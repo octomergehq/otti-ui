@@ -35,9 +35,11 @@ export function RemoteBranchSourcePicker({ projectId, id, value, onChange, disab
   useRemoteBranchRead(projectId, open);
   const list = useRemoteBranches(projectId, { filter: query ? "all" : "not_merged", ...(query ? { q: query } : {}), limit: 20, enabled: open });
   const payload = list.data?.status === 200 ? list.data.payload : undefined;
+  // A project without a remote has no branch of it to offer, nor one to take by its name: the list says so instead.
+  const noRemote = !!payload && !payload.remote;
   const remoteName = payload?.remote?.name ?? "the remote";
   const branches = payload?.branches ?? [];
-  const typed = typedName(text);
+  const typed = noRemote ? null : typedName(text);
   const offerTyped = typed && !branches.some((branch) => branch.name === typed);
   const choose = (name: string) => {
     onChange(name);
@@ -79,7 +81,11 @@ export function RemoteBranchSourcePicker({ projectId, id, value, onChange, disab
           <CommandInput ref={search} aria-label="Find a branch by name" placeholder="Find a branch, or type its name…" value={text} onValueChange={setText} />
           <CommandList aria-label={`Branches on ${remoteName}`} className="min-h-0 max-h-72">
             {!status && !branches.length && !offerTyped ? (
-              <CommandEmpty>{query ? `No branch only on ${remoteName} matches “${query}”.` : `Every branch on ${remoteName} is in ${PRODUCT_NAME}, merged or closed: type a branch's name.`}</CommandEmpty>
+              <CommandEmpty>
+                {noRemote ? "This project has no remote, so there is no repository branch to start from."
+                  : query ? `No branch only on ${remoteName} matches “${query}”.`
+                  : `Every branch on ${remoteName} is in ${PRODUCT_NAME}, merged or closed: type a branch's name.`}
+              </CommandEmpty>
             ) : null}
             {offerTyped ? (
               <CommandGroup heading="By its name">

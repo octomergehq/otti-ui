@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useNavigate } from "@richie-router/react";
+import { Link, useNavigate } from "@richie-router/react";
 import { GitBranch, Loader2, MessageSquarePlus } from "lucide-react";
 import { api, queryClient } from "@/api/client";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
@@ -21,7 +21,9 @@ import { storageNameRefusal, unassignedCodePointsNote, useBranchNameStorage } fr
 import { RemoteBranchSourcePicker, remoteSourcePushLine } from "@/app/branch/RemoteBranchSourcePicker";
 import { useRemoteBranchSummary } from "@/app/branch/remote-branches-data";
 import { useCreationStep } from "@/app/branch/creation-progress";
+import type { Project } from "@/app/branch/use-branch-data";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ProjectHistoryNotice } from "./ProjectHistoryNotice";
 import { repositoryViewQueryKey } from "./SshRemoteSetup";
 
@@ -54,6 +56,67 @@ export type NewBranchChoice = {
   source: { type: "worktree" | "remote"; branchName: string };
   workingTree: ProjectWorktreeWorkingTreeMode;
 };
+
+type RemoteStatus = Project["repositoryConnectionSummary"]["status"];
+
+/**
+ * Whether a branch of the project's repository can be the source. The server starts a branch from the remote only while
+ * the project's remote is connected, so the dialog follows the project list's word on it (`repositoryConnectionSummary`,
+ * which the change feed refreshes whenever the remote's state changes), as New Chat's branch menu does: `pending` until
+ * the list has loaded, so an option that would then turn unavailable never shows as one to choose; `unavailable`, with
+ * the remote's status, for a project without a remote or one still being set up or whose import failed. A list that
+ * can't be read, or doesn't hold the project, leaves it to the server, which refuses with its reason.
+ */
+type RepositorySource = { state: "available" } | { state: "pending" } | { state: "unavailable"; status: RemoteStatus };
+
+function repositorySourceOf(project: Project | undefined, listPending: boolean): RepositorySource {
+  const summary = project?.repositoryConnectionSummary;
+  if (!summary) return listPending ? { state: "pending" } : { state: "available" };
+  return summary.connected && summary.status === "active" ? { state: "available" } : { state: "unavailable", status: summary.status };
+}
+
+/** Why a branch of the repository can't be the source while the remote stands so, and what to do about it in the
+ * project's Repository settings: add a remote, finish setting it up (Check access, then connect it), or retry its
+ * import. */
+function repositorySourceReason(status: RemoteStatus): { why: string; next: string } {
+  if (status === "disconnected") return { why: "this project has no remote", next: "Add one in" };
+  if (status === "connecting") return { why: "the project’s remote is still being set up", next: "Finish it in" };
+  if (status === "invalid") return { why: "the import of the project’s remote failed", next: "Retry import in" };
+  return { why: "the project’s remote isn’t connected", next: "See" };
+}
+
+/** The reason in words alone: the unavailable option's title. */
+function repositorySourceTitle(status: RemoteStatus): string {
+  const { why, next } = repositorySourceReason(status);
+  return `A repository branch can’t be the source: ${why}. ${next} its Repository settings.`;
+}
+
+/** The reason as a line under the source switch, with a link to the project's Repository settings. `branch`: the
+ * repository branch the dialog was asked to start from, which it can't take (the source is then a worktree); else the
+ * line answers a tap on the unavailable Repository branch. */
+function RepositorySourceNote({ id, projectId, status, branch, onNavigate }: {
+  id: string;
+  projectId: string;
+  status: RemoteStatus;
+  branch: string | null;
+  onNavigate: () => void;
+}) {
+  const { why, next } = repositorySourceReason(status);
+  return (
+    <p id={id} role="status" className="text-xs text-muted-foreground">
+      {branch ? <span className="break-all font-mono text-foreground">{branch}</span> : "A repository branch"} can’t be the source: {why}. {next}{" "}
+      <Link
+        to={APP_ROUTE_PATHS.projectSettingsSection}
+        params={{ projectId, section: "repository" }}
+        onClick={onNavigate}
+        className="font-medium text-foreground underline underline-offset-2"
+      >
+        its Repository settings
+      </Link>
+      .
+    </p>
+  );
+}
 
 /** How long a creation whose answer was lost is asked for again, with the
  * same requestId: the server continues the same creation and answers its
@@ -95,17 +158,21 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const navigate = useNavigate();
   const id = useId();
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: open });
-  const projectName = useMemo(() => {
-    const projects = projectsQuery.data?.status === 200 ? projectsQuery.data.payload : [];
-    const project = projects.find((candidate) => candidate.id === projectId);
-    return project ? projectDisplayName(project) : null;
-  }, [projectsQuery.data, projectId]);
+  const project = useMemo(
+    () => (projectsQuery.data?.status === 200 ? projectsQuery.data.payload : []).find((candidate) => candidate.id === projectId),
+    [projectsQuery.data, projectId],
+  );
+  const projectName = project ? projectDisplayName(project) : null;
+  const repositorySource = repositorySourceOf(project, projectsQuery.isPending);
   const [branchName, setBranchName] = useState("");
   const [worktreeBranchName, setWorktreeBranchName] = useState("");
-  const [sourceType, setSourceType] = useState<"worktree" | "remote">("worktree");
-  const [remoteBranchName, setRemoteBranchName] = useState("");
-  // The remote's name for the line under a repository branch source (where pushes go).
-  const remoteSummary = useRemoteBranchSummary(projectId, open && sourceType === "remote");
+  // What the person chose (or the dialog was opened with): a branch of the repository is the source only while it can
+  // be (`sourceShown`).
+  const [sourceType, setSourceType] = useState<"worktree" | "remote">(() => (initialRemoteBranch ? "remote" : "worktree"));
+  const [remoteBranchName, setRemoteBranchName] = useState(initialRemoteBranch ?? "");
+  // Why a branch of the repository can't be the source, shown under the switch: after a tap on the unavailable
+  // Repository branch (`branch` null), or naming the repository branch the dialog was asked to start from.
+  const [remoteNote, setRemoteNote] = useState<{ branch: string | null } | null>(null);
   const [workingTree, setWorkingTree] = useState<ProjectWorktreeWorkingTreeMode>(readStoredWorkingTree);
   const [creationError, setCreationError] = useState<string | null>(null);
   // While a lost answer is asked for again: why it was lost.
@@ -118,6 +185,13 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   // Whether the creation that runs goes on to New Chat on the branch ("Create and start a session").
   const [startsSession, setStartsSession] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The source the form shows: a branch of the repository while one can be the source (or while a creation from one
+  // runs), nothing yet while that isn't known, else a worktree.
+  const sourceShown: "worktree" | "remote" | "pending" = sourceType === "worktree" ? "worktree"
+    : busy || repositorySource.state === "available" ? "remote"
+    : repositorySource.state === "pending" ? "pending" : "worktree";
+  // The remote's name for the line under a repository branch source (where pushes go).
+  const remoteSummary = useRemoteBranchSummary(projectId, open && sourceShown === "remote");
   const busyRef = useRef(false);
   const wasOpen = useRef(false);
   const callbacks = useRef({ onBranchCreated, onOpenChange, onBusyChange, navigate });
@@ -153,11 +227,24 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
       setWorktreeBranchName(initialSourceBranch ?? "");
       setSourceType(initialRemoteBranch ? "remote" : "worktree");
       setRemoteBranchName(initialRemoteBranch ?? "");
+      setRemoteNote(null);
       setWorkingTree(readStoredWorkingTree());
       setCreationError(null);
     }
     wasOpen.current = open;
   }, [open, initialBranchName, initialSourceBranch, initialRemoteBranch]);
+  // Asked to start from a branch of the repository (a remote branch's New branch from it…) while the remote isn't
+  // connected, or the remote stopped being connected meanwhile: the source is a worktree, and the line under the switch
+  // names the branch and says why. The dialog stays on the worktree should the remote connect later.
+  const remoteUnavailable = repositorySource.state === "unavailable";
+  useEffect(() => {
+    if (!open || busy || sourceType !== "remote" || !remoteUnavailable) return;
+    setSourceType("worktree");
+    setRemoteNote({ branch: remoteBranchName.trim() || null });
+  }, [open, busy, sourceType, remoteUnavailable, remoteBranchName]);
+  // The line's branch, also in the render before that fallback (undefined: no line); nothing to say while a creation runs.
+  const noteBranch = remoteNote ? remoteNote.branch : sourceType === "remote" && remoteUnavailable ? remoteBranchName.trim() || null : undefined;
+  const noteShown = remoteUnavailable && !busy && noteBranch !== undefined;
   useEffect(() => {
     if (!open || busy || managedBranchesQuery.isLoading || managedBranchesQuery.isError || managedBranches.includes(worktreeBranchName)) return;
     // The source the dialog was opened from, else the project's primary branch, else its first.
@@ -224,15 +311,15 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   // A name storage can't keep yet: the server would refuse it (storage_upgrade_required).
   const storageRefusal = validName && !duplicateName && !conflictReason ? storageNameRefusal(trimmedName, storageTakesAnyName) : null;
   const unassignedNote = validName && !duplicateName && !conflictReason && !storageRefusal ? unassignedCodePointsProblem(trimmedName) : null;
-  const selectedSource = sourceType === "worktree" ? { type: "worktree" as const, branchName: worktreeBranchName } : { type: "remote" as const, branchName: remoteBranchName.trim() };
+  const selectedSource = sourceShown === "remote" ? { type: "remote" as const, branchName: remoteBranchName.trim() } : { type: "worktree" as const, branchName: worktreeBranchName };
   const canCreate = !busy && !canonicalMutationsDisabled && validName && !duplicateName && !conflictReason && !storageRefusal && Boolean(selectedSource.branchName)
-    && (sourceType === "remote" || (!managedBranchesQuery.isLoading && !managedBranchesQuery.isError && managedBranches.includes(worktreeBranchName)));
+    && (sourceShown === "remote" || (sourceShown === "worktree" && !managedBranchesQuery.isLoading && !managedBranchesQuery.isError && managedBranches.includes(worktreeBranchName)));
   const choosing = mode === "choose";
   const handleCreate = async (startSession: boolean) => {
     // Synchronous guard also covers repeated Enter events before React renders.
     if (busyRef.current || !canCreate) return;
     if (choosing) {
-      onChoose?.({ branchName: trimmedName, source: selectedSource, workingTree: sourceType === "remote" ? "clean" : workingTree });
+      onChoose?.({ branchName: trimmedName, source: selectedSource, workingTree: selectedSource.type === "remote" ? "clean" : workingTree });
       onOpenChange(false);
       return;
     }
@@ -249,7 +336,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
     // progress or continues on a new release) asks again with the same
     // requestId: the server continues the same creation and answers its
     // outcome; it never creates the branch twice.
-    const body = { requestId: crypto.randomUUID(), branchName: trimmedName, source: selectedSource, workingTree: sourceType === "remote" ? "clean" as const : workingTree };
+    const body = { requestId: crypto.randomUUID(), branchName: trimmedName, source: selectedSource, workingTree: selectedSource.type === "remote" ? "clean" as const : workingTree };
     setCreationId(body.requestId);
     const until = Date.now() + BRANCH_CREATION_REPEAT_MS;
     const stop = (error: string) => {
@@ -313,7 +400,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           <DialogTitle className="break-words">{choosing ? "New branch" : projectName ? `New branch in ${projectName}` : "New branch"}</DialogTitle>
           <DialogDescription>
             {historyView ? "There is no branch to start one from yet."
-              : sourceType === "remote" ? `Start from a branch of the project’s repository, fetched ${choosing ? "when the branch is created" : "now"}. The new branch starts clean.`
+              : sourceShown !== "worktree" ? `Start from a branch of the project’s repository, fetched ${choosing ? "when the branch is created" : "now"}. The new branch starts clean.`
               : workingTree === "carry" ? "Start from the source branch’s synchronized files, including published uncommitted changes."
                 : "Start from the source branch’s last commit, without its uncommitted changes."}
             {choosing && !historyView ? " The branch is created when you send your message." : null}
@@ -352,19 +439,49 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
             </div>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor={`${id}-source`} className="text-sm font-medium">{sourceType === "worktree" ? "Source worktree" : "Branch on the repository"}</label>
+                <label htmlFor={`${id}-source`} className="text-sm font-medium">{sourceShown === "worktree" ? "Source worktree" : "Branch on the repository"}</label>
                 <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Branch source">
-                  {(["worktree", "remote"] as const).map((type) => (
-                    <button key={type} type="button" aria-pressed={sourceType === type} onClick={() => { setSourceType(type); setCreationError(null); }} className={cn("rounded px-2 py-1 text-xs transition-colors", sourceType === type ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                      {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
-                    </button>
-                  ))}
+                  {(["worktree", "remote"] as const).map((type) => {
+                    // While a branch of the repository can't be the source (or before that is known), its option stays
+                    // in view, greyed: its title says why, and so does a tap, under the switch, with where to fix it.
+                    const unavailable = type === "remote" && repositorySource.state !== "available";
+                    const pressed = sourceShown === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        aria-pressed={pressed}
+                        aria-disabled={unavailable || undefined}
+                        aria-describedby={unavailable && noteShown ? `${id}-remote-note` : undefined}
+                        title={type === "remote" && repositorySource.state === "unavailable" ? repositorySourceTitle(repositorySource.status) : undefined}
+                        onClick={() => {
+                          if (unavailable) {
+                            if (repositorySource.state === "unavailable") setRemoteNote((note) => note ?? { branch: null });
+                            return;
+                          }
+                          setSourceType(type);
+                          setCreationError(null);
+                        }}
+                        className={cn(
+                          "rounded px-2 py-1 text-xs transition-colors",
+                          pressed ? "bg-primary text-primary-foreground" : unavailable ? "cursor-default text-muted-foreground opacity-50" : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-              {sourceType === "remote" ? <>
+              {noteShown && repositorySource.state === "unavailable" ? (
+                <RepositorySourceNote id={`${id}-remote-note`} projectId={projectId} status={repositorySource.status} branch={noteBranch ?? null} onNavigate={() => handleOpenChange(false)} />
+              ) : null}
+              {sourceShown === "remote" ? <>
                 <RemoteBranchSourcePicker projectId={projectId} id={`${id}-source`} value={remoteBranchName} onChange={(name) => { setRemoteBranchName(name); setCreationError(null); }} disabled={busy} />
                 <p className="text-xs text-muted-foreground">{remoteSourcePushLine(trimmedName, remoteBranchName, remoteSummary?.remoteName ?? "the repository")}</p>
-              </> : managedBranchesQuery.isLoading ? (
+              </> : sourceShown === "pending" ? (
+                <div role="status" className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Checking the project’s remote…</div>
+              ) : managedBranchesQuery.isLoading ? (
                 <div role="status" className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading worktrees…</div>
               ) : (
                 <Select value={worktreeBranchName} onValueChange={(value) => { setWorktreeBranchName(value); setCreationError(null); }} disabled={busy || managedBranchesQuery.isError}>
@@ -372,7 +489,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
                   <SelectContent>{managedBranches.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
                 </Select>
               )}
-              {sourceType === "worktree" && <>
+              {sourceShown === "worktree" && <>
                 <RadioGroup aria-label="Working tree" value={workingTree} disabled={busy} onValueChange={(value) => { if (isProjectWorktreeWorkingTreeMode(value)) { setWorkingTree(value); storeWorkingTree(value); setCreationError(null); } }} className="grid-cols-1 sm:grid-cols-2 gap-2">
                   {WORKING_TREE_OPTIONS.map((option) => (
                     <label key={option.mode} htmlFor={`${id}-${option.mode}`} className={cn("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted/60", workingTree === option.mode && "border-primary bg-muted/40")}>
