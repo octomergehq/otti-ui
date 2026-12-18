@@ -15,6 +15,7 @@ import { useDesktopInfo } from "../state";
 import { AboutSection } from "./AboutSection";
 import { AccountSection } from "./AccountSection";
 import { AppSection, ConsentSection } from "./AppSettingsSections";
+import { BranchesHereSection } from "./BranchesHereSection";
 import { ClientsSection } from "./ClientsSection";
 import { UiSourceSection } from "./UiSourceSection";
 
@@ -58,6 +59,7 @@ function DesktopThisComputerPage() {
         <>
           <AccountSection />
           <ClientsSection />
+          <BranchesHereSection />
           <ConsentSection />
           <AppSection />
           <AboutSection />

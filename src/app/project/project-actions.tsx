@@ -6,7 +6,9 @@
  * the dialogs, which the caller renders outside the menu, since a menu's content leaves when it closes (as the
  * branch's `useBranchMenu` does). A live project has Mark all as seen while one of its sessions is unseen, Pin
  * or Unpin and Share…, then Archive project… and Delete project…; an archived one has Unarchive project… and Delete
- * project… (the archive dialogs). What can't be done now is disabled with its reason in the menu.
+ * project… (the archive dialogs). Inside Otti Desktop a live project also has its folder on this computer (`local`:
+ * Reveal in Finder and Copy path), which each menu places itself. What can't be done now is disabled with its reason
+ * in the menu.
  */
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "@richie-router/react";
@@ -26,6 +28,8 @@ import { useChatAttention } from "@/app/components/chat-attention";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { deletionRetryText, sendDeletion } from "@/app/components/projects-sidebar-deletion";
 import { MenuItem, MenuSeparator } from "@/app/sidebar/menu";
+import { useLocalFoldersShown } from "@/app/desktop/local-folders";
+import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
 
 /** The project a menu acts on: its slug names it in the dialogs; `archive` says whether it is archived or being archived. */
 export type ProjectMenuTarget = { id: string; slug: string; archive?: { status: "pending" | "archived" } | null };
@@ -38,6 +42,9 @@ export type ProjectMenu = {
   archiveDelete: ReactNode;
   /** Both, with a separator between them. */
   items: ReactNode;
+  /** Inside Otti Desktop, a live project's folder on this computer, which holds a folder for each branch: Reveal in
+   * Finder (File Explorer, the file manager) and Copy path. Null elsewhere. */
+  local: ReactNode;
   /** The Share and Delete dialogs: render them outside the menu. */
   dialogs: ReactNode;
   /** One of the dialogs is open: a menu mounted only while it shows stays mounted until it closes. */
@@ -61,6 +68,7 @@ export function useProjectMenu({
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
+  const localShown = useLocalFoldersShown();
   const target = { id: project.id, slug: project.slug };
   const archived = isArchivedProject(project);
   const pinned = pins?.isProjectPinned(project.id) ?? false;
@@ -117,7 +125,7 @@ export function useProjectMenu({
       {dialog === "delete" ? <DeleteProjectDialog project={target} label={label} onClose={() => setDialog(null)} /> : null}
     </>
   );
-  return { live, archiveDelete, items, dialogs, active: dialog !== null };
+  return { live, archiveDelete, items, local: localShown && !archived ? <LocalFolderItems projectSlug={project.slug} /> : null, dialogs, active: dialog !== null };
 }
 
 /**

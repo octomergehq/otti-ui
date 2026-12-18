@@ -31,6 +31,8 @@ import { MenuCaption, MenuItem, MenuRow, MenuTile } from "./menu";
 import { REVIEW_MARK_ICON } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { inDesktop } from "@/app/desktop/bridge";
+import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
 
 /** The branch a menu acts on. `projectSlug` names it in the archive dialog. */
 export type BranchMenuTarget = { projectId: string; projectSlug: string; branchName: string };
@@ -145,6 +147,15 @@ export function useBranchMenu({
             Branch settings
           </MenuItem>
         </>
+      ) : null}
+      {/* Otti Desktop: the branch's checkout on this computer (Open in VS Code, Reveal in Finder, Copy path). */}
+      {inDesktop ? (
+        <LocalFolderItems
+          projectSlug={target.projectSlug}
+          branchName={target.branchName}
+          reason={state.known && state.branchId === null ? `This branch no longer exists on ${PRODUCT_NAME}.` : state.lifecycle === "deleting" ? "The branch is being deleted." : null}
+          onNavigate={actions.onNavigate}
+        />
       ) : null}
       {review && ReviewIcon ? (
         <MenuItem icon={<ReviewIcon />} href={review.url} external hint={review.title ?? undefined}>

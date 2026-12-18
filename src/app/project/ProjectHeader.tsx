@@ -188,6 +188,13 @@ function ProjectHeaderMenu({
             <MenuSeparator />
           </>
         ) : null}
+        {/* Otti Desktop: the project's folder on this computer. */}
+        {menu.local ? (
+          <>
+            {menu.local}
+            <MenuSeparator />
+          </>
+        ) : null}
         {menu.items}
       </RowMenu>
       {menu.dialogs}

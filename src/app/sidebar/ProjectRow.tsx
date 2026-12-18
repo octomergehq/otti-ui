@@ -287,6 +287,8 @@ function ProjectMenu({
         <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
           Settings
         </MenuItem>
+        {/* Otti Desktop: the project's folder on this computer, with a folder for each branch. */}
+        {projectMenu.local}
         <MenuSeparator />
         {projectMenu.live}
         {reorder ? (

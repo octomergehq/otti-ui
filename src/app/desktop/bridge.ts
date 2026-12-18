@@ -25,7 +25,9 @@ export type DesktopCapability =
   /** `checkForUpdates` and `installUpdate`. */
   | "update-install"
   /** `uiSource` and `setUiSource`: a build from source can show a fork's UI. */
-  | "ui-source";
+  | "ui-source"
+  /** `AppSettings.editor`, `chooseEditor` and `openInEditor`: opens folders of this computer's workspaces in an editor. */
+  | "editor";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
 
@@ -62,6 +64,20 @@ export interface AppSettings {
   /** The servers allowed to install and run clients on this computer (each asked once, in a
    * native dialog of the app), with the registry and packages allowed. */
   clientConsent: Array<{ server: string; registry: string; packages: string[] }>;
+  /** What opens folders (Open in editor). Absent from apps without the "editor" capability. */
+  editor?: EditorSettings;
+}
+
+/** What opens this computer's folders in an editor: Visual Studio Code, by its `vscode://` links, or an application
+ * the person chose in the app's own dialog (a page never names a program). */
+export interface EditorSettings {
+  /** The one Open in editor uses. "application" only while one was chosen. */
+  use: "vscode" | "application";
+  /** Whether something on this computer opens `vscode://` links: Visual Studio Code is installed. */
+  vscode: boolean;
+  /** The application the person chose: what the menus call it (theirs to change), where it is (an .app on macOS, an
+   * .exe on Windows, a program on Linux), and whether it is still there. Kept while VS Code is used. */
+  application: { name: string; path: string; available: boolean } | null;
 }
 
 /** Whether a newer version of the app exists, and what the app's updater is doing. The fields
@@ -155,8 +171,14 @@ export interface LocalClientStatus {
   /** The worker's status only: the account's other workers on the connected server that run on this computer,
    * started outside the app, on the computer itself or in one of its WSL distributions (`wsl`, the distribution's
    * name). Lists mark them "this computer", for information: they never keep the app from starting its own worker.
-   * Absent from apps that predate it. */
-  otherWorkersHere?: Array<{ label: string; wsl: string | null }>;
+   * `workspace`: where the worker keeps the account's workspace (`projects/<slug>/<branch>` in it), as this computer
+   * reaches it (`\\wsl.localhost\<name>\…` in WSL); null for a remote, which holds none. Absent from apps that
+   * predate them. */
+  otherWorkersHere?: Array<{ label: string; wsl: string | null; workspace?: string | null }>;
+  /** The worker's status only: where the app's own worker keeps the account's workspace while it runs
+   * (`projects/<slug>/<branch>` in it); null while it runs none (stopped, before its first copy, or on Windows, where
+   * it is a remote). Absent from apps that predate it. */
+  workspace?: string | null;
 }
 
 export interface ClientStartOptions {
@@ -239,9 +261,14 @@ export interface OttiDesktopBridge {
   contextMenu(items: MenuItem[]): Promise<string | null>;
   notify(notification: NotificationRequest): Promise<void>;
   copyText(text: string): Promise<void>;
-  /** Reveals a local file in its folder (for files this computer's worker has). Files are never
-   * opened: `reveal` is accepted for compatibility and changes nothing. */
+  /** Reveals a local file in its folder (for files this computer's worker has; from bridge 5 also a folder of a
+   * workspace in WSL). Files are never opened: `reveal` is accepted for compatibility and changes nothing. */
   openPath(path: string, options?: { reveal?: boolean }): Promise<{ ok: boolean; error: string | null }>;
+  /** Opens a folder of a workspace on this computer (a branch's checkout) in the editor the settings name. */
+  openInEditor(path: string): Promise<{ ok: boolean; error: string | null }>;
+  /** Asks in a native dialog for the application that opens folders, and uses it; resolves with the settings
+   * (unchanged when the person cancels). */
+  chooseEditor(): Promise<AppSettings>;
 
   // Where the UI comes from (builds from source)
   uiSource(): Promise<UiSource>;
@@ -249,7 +276,8 @@ export interface OttiDesktopBridge {
 
   // The app
   appSettings(): Promise<AppSettings>;
-  setAppSettings(settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge">>): Promise<AppSettings>;
+  /** `editor` chooses between VS Code and the application chosen before; `editorName` renames that application. */
+  setAppSettings(settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge">> & { editor?: EditorSettings["use"]; editorName?: string }): Promise<AppSettings>;
   /** Withdraws a server's permission to install and run clients here; its running clients stop. */
   revokeClientConsent(server: string): Promise<AppSettings>;
   updateStatus(): Promise<UpdateStatus>;
