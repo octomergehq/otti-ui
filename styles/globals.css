@@ -234,6 +234,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Every button shows the pointer, as links do: Tailwind's preflight leaves buttons the default arrow. This covers the
+     hand-made ones (a dialog's close button, the composer's pickers); the Button component sets it itself, also where
+     it renders another element. A disabled button keeps the arrow, and a cursor class on a button still decides. */
+  button:not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
 }
 
 @keyframes shimmer {

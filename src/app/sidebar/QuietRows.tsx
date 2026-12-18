@@ -177,7 +177,7 @@ export function ArchivedGroupRow({ open, count, onToggle, className, ...focus }:
   );
 }
 
-/** New project: the list's last row, or a full-width button for an account without a project. */
+/** New project: the list's last row, or a full-width button where it is all the list shows (nothing listed yet). */
 export function NewProjectRow({ button, onNavigate, className, ...focus }: RowFocus & { button: boolean; onNavigate: () => void; className?: string }) {
   const navigate = useNavigate();
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();

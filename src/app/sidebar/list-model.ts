@@ -74,6 +74,7 @@ export type RowEntry =
   | { kind: "more"; key: string; parentKey?: string; page: PageTarget; count: number; remaining: number }
   /** An open project with no sessions yet: offers to start a new chat. */
   | { kind: "start-chat"; key: string; parentKey: string; projectId: string }
+  /** New project, the list's last row: a quiet row, or a full-width button where it is all the list shows. */
   | { kind: "new-project"; key: string; button: boolean }
   /** Sessions on their way: `count` skeleton rows where a loading page's sessions will be. Not a row of the tree. */
   | { kind: "skeleton"; key: string; level: number; count: number };
@@ -115,7 +116,8 @@ export type ListModelInput = {
   pinnedProjects: readonly ListProject[];
   /** The pinned sessions, in the order they were pinned. */
   pinnedSessionIds: readonly string[];
-  /** Whether the account has a project at all (else New project is a full-width button). */
+  /** Whether the account has a project at all: a list without project rows (None, Status) ends with New project only
+   * for an account without one. */
   hasProjects: boolean;
   /** Groups that are open: a project's ID, `workspace`, a team project's `repo:<repository key>`. Closed until the user
    * opens them; while a filter is on, every group with matches is open unless the user closed it since. */
@@ -563,7 +565,9 @@ export function buildListModel(input: ListModelInput): ListModel {
       else projectBlock(project, false);
     }
   }
-  if (!narrowed && (!flat || !input.hasProjects)) rows.push({ kind: "new-project", key: "new-project", button: !input.hasProjects });
+  // New project is the quiet last row under whatever the list shows: the user's projects, a team's projects (an account
+  // can have those and none of its own), the workspace chats. Only an empty list has it as a full-width button.
+  if (!narrowed && (!flat || !input.hasProjects)) rows.push({ kind: "new-project", key: "new-project", button: rows.length === 0 });
 
   const sessionsShown = rows.some((row) => row.kind === "session");
   const shown = flat ? data.total : data.groups.reduce((sum, group) => sum + group.total, 0);
