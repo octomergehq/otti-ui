@@ -1,9 +1,10 @@
 /**
  * A worker's or remote's settings, from the cog on its row in every worker
- * menu and in Settings → Workers: what it is for, its command slots, its
- * access, and its danger zone: Disconnect while it is connected, and Remove,
- * connected or not. Its label stays as it is. Edits save as you make them;
- * anything that disconnects or removes something asks first.
+ * menu and in Settings → Workers: while it is disconnected, the command that
+ * connects it again (worker-reconnect.tsx); what it is for, its command
+ * slots, its access, and its danger zone: Disconnect while it is connected,
+ * and Remove, connected or not. Its label stays as it is. Edits save as you
+ * make them; anything that disconnects or removes something asks first.
  *
  * Access: the sign-in the machine uses and what else uses it. Lowering it
  * happens here, with what it changes shown first (a remote's levels come
@@ -20,8 +21,8 @@
  * dialog sits beside this one, so that it stays open with what the removal
  * did once this one closes.
  *
- * The worker-only sections (description, command slots) are here; the parts
- * about the sign-in are the generic machine-settings ones
+ * The worker-only sections (reconnecting, description, command slots) are
+ * here; the parts about the sign-in are the generic machine-settings ones
  * (components/machine-settings/), which the browser menu's settings share.
  */
 import { useEffect, useState, type ReactNode } from "react";
@@ -45,6 +46,7 @@ import { formatBytes } from "./worker-capacity-text";
 import { promptWorkers } from "./worker-selection";
 import { workerRowState, type WorkerRowState } from "./worker-row";
 import { removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
+import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
 
@@ -164,6 +166,8 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
           }
           subtitle={subtitle}
         />
+        {/* While it is disconnected, how to connect it again; not while it is being removed. */}
+        {removing ? null : <WorkerReconnect worker={worker} state={state} use={use} signIn={signIn} />}
         <MachineSection className="mt-4">
           <WorkerDescriptionField label={label} description={worker.description ?? null} />
         </MachineSection>

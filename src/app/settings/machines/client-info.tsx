@@ -67,9 +67,46 @@ export function workerCommandNames(worker: {
 /** `otti-worker start …` (`command`: the worker's command, `r5d-worker` for an
  * install from before the front doors) of the installed CLI for this
  * environment: "Add a worker or remote"'s start step and a worker's reconnect
- * command. */
-export function workerStartCommand(command: string, label: string, remote = false): string {
-  return `${command} start ${remote ? "--remote " : ""}--label ${label} --base-url ${appOrigin()}`;
+ * command (`workerReconnectCommand`). `root`: its `--root`, as a word of the
+ * command (`shellWord`). */
+export function workerStartCommand(command: string, label: string, remote = false, root: string | null = null): string {
+  return `${command} start ${remote ? "--remote " : ""}--label ${label}${root ? ` --root ${root}` : ""} --base-url ${appOrigin()}`;
+}
+
+/** The root a worker keeps its state under (its `--root`), from the data
+ * directory it last reported, `<root>/personal/<key>`; null when it
+ * reported none, or another layout. */
+export function workerRoot(dataDirectory: string | null | undefined): string | null {
+  return dataDirectory?.match(/^(.+)[\\/]personal[\\/][0-9a-f]{32}[\\/]?$/)?.[1] ?? null;
+}
+
+/** Whether `root` is the worker's default root, `~/.local/share/r5d` under the home of whoever ran it. */
+const isDefaultWorkerRoot = (root: string) => /[\\/]\.local[\\/]share[\\/]r5d$/.test(root);
+
+/** `value` as one word of a command pasted in a terminal: as it is when
+ * it is plain, else quoted: in double quotes on Windows (PowerShell, cmd and
+ * Git Bash take them; a path there has no `"`), in single quotes elsewhere. */
+export function shellWord(value: string, windows = false): string {
+  if (/^[\w@%+=:,./-]+$/.test(value)) return value;
+  return windows ? `"${value}"` : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** The command that connects a worker or remote again: the start of the
+ * installed CLI its install knows (`workerCommandNames`), with the root it
+ * last ran on when that isn't the default, since a start on another root is
+ * another worker, with a fresh copy of the workspace. Settings → Workers
+ * copies it, and the machine's settings show it while it is disconnected. */
+export function workerReconnectCommand(worker: {
+  label: string;
+  remote?: unknown;
+  dataDirectory?: string | null;
+  hostInfo: Record<string, unknown> | null | undefined;
+  commandNames?: { cli: string; worker: string };
+  identity?: { launch?: { command?: unknown } | null } | null;
+}): string {
+  const root = workerRoot(worker.dataDirectory);
+  const rootWord = root && !isDefaultWorkerRoot(root) ? shellWord(root, hostInfoString(worker.hostInfo, "platform") === "win32") : null;
+  return workerStartCommand(workerCommandNames(worker).worker, worker.label, !!worker.remote, rootWord);
 }
 
 /** A client's sign-in for this environment, as the installed CLI runs

@@ -49,7 +49,7 @@ import {
   useConfirm,
   type RowMenuItem,
 } from "../settings-ui";
-import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerCommandNames, workerStartCommand } from "../machines/client-info";
+import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerCommandNames, workerReconnectCommand } from "../machines/client-info";
 import { WorkerBadges, WorkerDetailsSheet, workerLiveStatus, workerStatus, workerVersionSummary, type UserWorker } from "../machines/worker-parts";
 import { WorkerProcesses } from "../machines/WorkerProcesses";
 import { CapacitySegments } from "@/app/chat/worker-selector";
@@ -125,8 +125,8 @@ function WorkerRow({
   useErrorToast(syncStartError, `Could not start the workspace sync on ${worker.label}`);
   useErrorToast(cliUpdateStartError, `Could not start the CLI update on ${worker.label}`);
 
-  // The installed CLI's start, for a worker npx started too (its details say to install first).
-  const reconnectCommand = workerStartCommand(names.worker, worker.label, !!worker.remote);
+  // The installed CLI's start, for a worker npx started too (its details say to install first), as its settings show it.
+  const reconnectCommand = workerReconnectCommand(worker);
   const canUpdateClis = worker.cliUpdateAvailable && worker.cliUpdateSupported && !worker.autoUpdate?.enabled;
   const notConnected = () => toast.error(`${worker.label} is not connected`, "Start the worker with its reconnect command, then try again.");
 
