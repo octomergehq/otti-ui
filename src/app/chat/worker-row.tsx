@@ -229,7 +229,8 @@ export function WorkerRow({
     <>
       <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", DOT[state])} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className={cn("flex min-w-0 items-center gap-1.5", reserve)}>
+        {/* The note and the badge go under a label they don't fit beside, rather than cutting the label short. */}
+        <span className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5", reserve)}>
           <span className="truncate text-[12.5px] font-medium leading-4">{worker.label}</span>
           {labelNote ? <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">{labelNote}</span> : null}
           {worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null}

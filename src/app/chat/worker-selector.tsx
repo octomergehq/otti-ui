@@ -203,7 +203,8 @@ export function WorkerSelector({
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
   const room = usePopoverRoom(open);
-  // Inside Otti Desktop: this computer's worker, marked in the list, and its Start (src/app/desktop/menus).
+  // Inside Otti Desktop: the app's own worker and the account's other workers on this computer, marked in the list,
+  // and the app's worker's Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("worker");
   // The account's agents per worker and near a limit the notice: read
   // when the menu mounts, so they are there as it opens, then again on
@@ -285,7 +286,7 @@ export function WorkerSelector({
             : undefined
         }
         note={pickable ? undefined : remoteNote(worker.label)}
-        labelNote={thisComputer.label !== null && worker.label === thisComputer.label ? THIS_COMPUTER_NOTE : undefined}
+        labelNote={thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
         // A selected machine that isn't listed any more has no settings to open.
         actions={worker.id.startsWith("missing:") ? undefined : <MachineSettingsButton label={worker.label} onClick={() => openSettings(worker.label)} />}
       />

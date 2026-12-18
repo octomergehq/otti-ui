@@ -135,7 +135,7 @@ export type LocalClientState =
   | "running"
   | "stopping"
   | "failed"
-  | "external"; /** already running on this computer, started outside the app */
+  | "external"; /** another process, started outside the app, holds the app's own worker's state */
 
 /** A client the app runs on this computer for the connected server. */
 export interface LocalClientStatus {
@@ -152,10 +152,15 @@ export interface LocalClientStatus {
   lastError: string | null;
   /** Start it whenever the app starts (per server). */
   autoStart: boolean;
+  /** The worker's status only: the account's other workers on the connected server that run on this computer,
+   * started outside the app, on the computer itself or in one of its WSL distributions (`wsl`, the distribution's
+   * name). Lists mark them "this computer", for information: they never keep the app from starting its own worker.
+   * Absent from apps that predate it. */
+  otherWorkersHere?: Array<{ label: string; wsl: string | null }>;
 }
 
 export interface ClientStartOptions {
-  /** The worker's label (default: this computer's name). */
+  /** The worker's label (default: this computer's name followed by `-desktop`). */
   label?: string;
 }
 

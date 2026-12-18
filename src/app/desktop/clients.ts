@@ -1,8 +1,9 @@
 /**
  * This computer's clients inside the desktop app: its worker, browser and Otti Connect, which the app
- * installs at the server's release and runs. One worker per computer: a worker that runs on this
- * computer without the app (by hand, a service, an earlier install) is this computer's worker, and
- * the app offers no Start while it runs (its state is "external").
+ * installs at the server's release and runs. The app runs one worker of its own. A worker started with
+ * otti-worker, on this computer or in its WSL, is a separate worker that never keeps the app from starting
+ * its own; the lists mark it "this computer" while it runs here. The worker's state is "external" only while
+ * another process holds the app's worker's state.
  */
 import { toast } from "@/components/ui/toast";
 import { desktop, desktopErrorText, type LocalClientKind, type LocalClientState, type LocalClientStatus } from "./bridge";
@@ -42,8 +43,8 @@ export function clientRuns(status: LocalClientStatus | null | undefined): boolea
   return status?.state === "running" || status?.state === "external";
 }
 
-/** Whether it runs on this computer without the app (a worker started by hand, by a service or an earlier install).
- * The app uses that one: one worker per computer. */
+/** Whether another process, started outside the app, runs the app's worker (it holds the worker's state): the app
+ * doesn't start a second copy. */
 export function clientOutside(status: LocalClientStatus | null | undefined): boolean {
   return status?.state === "external";
 }
@@ -87,6 +88,15 @@ export function thisComputerLabel(status: LocalClientStatus | null | undefined):
   return clientRuns(status) || status.state === "starting" ? status.label : null;
 }
 
+/** Every label lists mark "this computer": the app's worker's or browser's while it runs (`thisComputerLabel`), and
+ * for the worker, the account's other workers the app found running on this computer or in its WSL. */
+export function thisComputerLabels(status: LocalClientStatus | null | undefined): string[] {
+  const own = thisComputerLabel(status);
+  const others = status?.kind === "worker" && Array.isArray(status.otherWorkersHere) ? status.otherWorkersHere : [];
+  const labels = others.map((worker) => worker?.label).filter((label): label is string => typeof label === "string" && label.length > 0);
+  return [...new Set(own ? [own, ...labels] : labels)];
+}
+
 function applyStatus(status: LocalClientStatus) {
   setDesktopState({ clients: [...desktopState().clients.filter((client) => client.kind !== status.kind), status] });
 }
@@ -118,7 +128,7 @@ export async function startClient(kind: LocalClientKind): Promise<LocalClientSta
     applyStatus(status);
     const problem = clientStartProblem(status);
     if (problem) toast.error(`${CLIENT_NAMES[kind]} didn't start`, problem);
-    // One worker per computer: this computer runs one already, which the app uses.
+    // Another process runs the app's worker already: the app doesn't start a second copy.
     else if (kind === "worker" && clientOutside(status)) toast.info(`${clientRunningLine(status)}.`, status.lastError ?? undefined);
     else if (kind === "connect" && !clientUnavailable(status) && desktopState().info?.platform !== "win32")
       toast.info("Otti Connect is starting", "It signs in with a code it prints in its log: Settings → This computer → Otti Connect → Log.");

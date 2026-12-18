@@ -1,10 +1,12 @@
 /**
  * This computer in the worker and browser menus, inside Otti Desktop: Start worker (or browser) on this computer
- * while none runs here, what the app does while it installs, starts or stops it, and why a start didn't go through.
- * One worker per computer: a worker that runs here without the app (its state "external") is this computer's
- * worker, so the menu offers no Start then and says what runs. A worker needs a sign-in with Full access, which the
- * app refuses to start one without: the menu then leads to Settings → This computer, which asks for it. Starting
- * selects nothing: once the client connects, the menu lists it, marked "this computer".
+ * while the app's own doesn't run, what the app does while it installs, starts or stops it, and why a start didn't go
+ * through. The app runs one worker of its own: a worker started with otti-worker is a separate worker, which the menu
+ * marks "this computer" when it runs on this computer or in its WSL, and Start is offered beside it. While another
+ * process holds the app's worker's state (its state "external"), the menu offers no Start and says what runs. A
+ * worker needs a sign-in with Full access, which the app refuses to start one without: the menu then leads to
+ * Settings → This computer, which asks for it. Starting selects nothing: once the client connects, the menu lists
+ * it, marked "this computer".
  *
  * Outside the desktop app the hook returns nothing and the parts aren't rendered (their callers check `inDesktop`).
  */
@@ -28,6 +30,7 @@ import {
   refreshClients,
   startClient,
   thisComputerLabel,
+  thisComputerLabels,
 } from "../clients";
 import { useDesktopAccount, useDesktopCapability, useLocalClient } from "../state";
 
@@ -47,14 +50,21 @@ const BROWSER_HINT = "It drives Google Chrome on this computer, with its own pro
 
 /**
  * This computer's worker or browser as a menu uses it: its status (null in a browser, in an app that runs no clients,
- * or before the app answered), the label of the row to mark "this computer", and whether the menu offers its Start
- * (or shows it starting).
+ * or before the app answered), the label of the app's own client while it runs, whether a row's label is marked
+ * "this computer" (the app's own, and for workers the account's other workers on this computer), and whether the menu
+ * offers its Start (or shows it starting).
  */
-export function useThisComputer(kind: MenuClientKind): { status: LocalClientStatus | null; label: string | null; offersStart: boolean } {
+export function useThisComputer(kind: MenuClientKind): {
+  status: LocalClientStatus | null;
+  label: string | null;
+  marked: (label: string | null | undefined) => boolean;
+  offersStart: boolean;
+} {
   const capable = useDesktopCapability("local-clients");
   const local = useLocalClient(kind);
   const status = capable ? local : null;
-  return { status, label: thisComputerLabel(status), offersStart: clientCanStart(status) || clientBusy(status) };
+  const labels = thisComputerLabels(status);
+  return { status, label: thisComputerLabel(status), marked: (label) => !!label && labels.includes(label), offersStart: clientCanStart(status) || clientBusy(status) };
 }
 
 /** What the part shows for a status: Start (with its progress or problem), the way to Full access, what runs here, or
@@ -67,7 +77,7 @@ function shown(status: LocalClientStatus | null, listed: boolean, needsFullAcces
   if (clientCanStart(status)) return needsFullAccess ? { kind: "full-access" } : { kind: "start" };
   const line = clientRunningLine(status);
   if (!line) return null;
-  // One the app started shows as its row once it connects; one started outside the app says why the app uses it.
+  // One the app started shows as its row once it connects; one another process runs says why the app doesn't start it.
   if (clientOutside(status)) return { kind: "running", line, detail: status.lastError };
   return listed ? null : { kind: "running", line, detail: null };
 }

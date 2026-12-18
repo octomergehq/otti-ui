@@ -1,7 +1,8 @@
 /**
  * This computer's worker, browser and Otti Connect, one card each: what each is doing, its version against the
- * server's release, Start or Stop, whether it starts with the app, and its log. A worker that runs here without the
- * app ("external") is this computer's worker: one worker per computer, so it has no Start or Stop here.
+ * server's release, Start or Stop, whether it starts with the app, and its log. The worker card is the app's own
+ * worker: workers started with otti-worker are separate. While another process holds the app's worker's state
+ * ("external"), its card says so and has no Start or Stop.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Square, type LucideIcon } from "lucide-react";
