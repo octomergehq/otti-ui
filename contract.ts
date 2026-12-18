@@ -2526,6 +2526,9 @@ const queuedMessageSchema = z.object({
   queuedAt: z.string().datetime(),
   // While an editor holds it (shared/queued-message-hold.ts): when the server lets it go unless the hold is renewed.
   heldUntil: z.string().datetime().optional(),
+  // A message sent with otti keeps the worker it was accepted on, which this names: an edit changes its text, files and
+  // model, never its worker.
+  fixedWorker: z.string().optional(),
   value: z.object({
     message: z.string(),
     attachments: messageAttachmentsSchema.optional(),

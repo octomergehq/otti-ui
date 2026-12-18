@@ -10,13 +10,13 @@
  * every request and records who wrote the message, which the agent reads and the transcript shows ("You" here, their
  * name for everyone else). A banner above the box says whose name they prompt in, and until when.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2, Lock, MessageSquarePlus, Monitor, Send } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Composer } from "@/app/chat/composer";
+import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
@@ -50,30 +50,6 @@ export type SharedChatHandle = Pick<ReturnType<typeof useChat>, "handleSendMessa
 
 /** A teammate's message is queued or steered, never forced. */
 const TEAMMATE_DELIVERIES: readonly MessageDelivery[] = ["queue", "steer"];
-
-/** The class of the composer's model and worker chips (model-selector.tsx, worker-selector.tsx), which these copy. */
-const CHIP_CLASS =
-  "inline-flex min-w-0 shrink cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/60 data-[state=open]:text-foreground";
-
-/**
- * A choice the owner made for the teammate's messages, drawn as the owner's composer draws its chip, with a lock where
- * that one has its chevron. A click says who chose it: the teammate can't change it.
- */
-function OwnerChoiceChip({ label, className, note, children }: { label: string; className?: string; note: ReactNode; children: ReactNode }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button type="button" aria-label={label} className={className ? `${CHIP_CLASS} ${className}` : CHIP_CLASS}>
-          {children}
-          <Lock aria-hidden className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" side="top" sideOffset={6} className="w-72 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed text-muted-foreground">
-        {note}
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export function SharedSessionComposer({
   team,
@@ -267,11 +243,12 @@ export function SharedSessionComposer({
         onRemovePending={handleRemoveFile}
         model={null}
         worker={null}
-        // The model and worker the owner chose for their messages, as the owner's chips draw them, locked.
+        // The model and worker the owner chose for their messages, as the owner's chips draw them, locked: a click says
+        // who chose them.
         chips={
           <>
             {model ? (
-              <OwnerChoiceChip
+              <LockedChip
                 label={`Model: ${modelText}, chosen by ${ownerName}`}
                 note={
                   <>
@@ -280,9 +257,9 @@ export function SharedSessionComposer({
                 }
               >
                 <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="max-w-44 text-foreground/80 @max-[400px]/composer:max-w-24" />
-              </OwnerChoiceChip>
+              </LockedChip>
             ) : null}
-            <OwnerChoiceChip
+            <LockedChip
               label={`Worker: ${grant.workerLabel}, chosen by ${ownerName}`}
               className="max-w-40"
               note={
@@ -293,7 +270,7 @@ export function SharedSessionComposer({
             >
               <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">{grant.workerLabel}</span>
-            </OwnerChoiceChip>
+            </LockedChip>
           </>
         }
         context={

@@ -10,6 +10,12 @@ export type QueuedMessages = Array<{
    * neither it nor the Queue and Steer messages after it meanwhile.
    */
   heldUntil?: string;
+  /**
+   * A message sent with otti keeps the worker it was accepted on, which this
+   * names: an edit changes its text, files and model, never its worker, and
+   * its editor shows the worker locked.
+   */
+  fixedWorker?: string;
   value: UserMessagePayload;
 }>;
 export type QueueVersion = { epoch: string; revision: number };

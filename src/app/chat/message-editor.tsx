@@ -19,11 +19,15 @@
  * A queued message's editor holds the message while it is open (`hold`,
  * queued-edit-hold.tsx): activity in the box renews the hold, and a countdown
  * left of Cancel says when the edit is cancelled without activity.
+ *
+ * A message that can't choose its worker names none (`workerFixed`): a
+ * remediation chat's shows no worker chip, and a queued message sent with otti
+ * shows the worker it keeps, locked (`fixedWorker`).
  */
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Loader2, Save, Send } from "lucide-react";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, Monitor, Save, Send } from "lucide-react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import type { CliBinding } from "../../../shared/cli-binding";
@@ -48,6 +52,7 @@ import { QueuedEditCountdown, queuedEditActivityHandlers, type QueuedEditHold } 
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
 import { choiceRefusalOf } from "../../../shared/chat-session-client";
 import { ContinueChoicePopover, type ContinueTrigger } from "./session-choices-ui";
+import { LockedChip } from "./locked-chip";
 
 export type MessageEditorMode = "draft" | "message" | "queued";
 
@@ -76,8 +81,12 @@ export interface MessageEditorProps {
   initialWorkerLabel: string | null;
   /** The conversation's worker: shown when the message names none. New files upload to it. */
   sessionWorkerLabel: string | null;
-  /** A workspace remediation chat's messages can't choose a worker. */
+  /** The message can't choose its worker, and the editor names none: a workspace remediation chat's messages, and a
+   * queued message that keeps its worker (queued-messages.tsx). */
   workerFixed?: boolean;
+  /** With `workerFixed`: the worker the message keeps, shown locked, whose click shows `note` saying why (a queued
+   * message sent with otti keeps the worker it was accepted on). Absent: no worker shows. */
+  fixedWorker?: { label: string; note: ReactNode };
   /** The conversation's artifacts folder: new files never replace its files, and Select artifact offers them. */
   artifacts?: readonly AvailableArtifact[];
   /**
@@ -125,6 +134,7 @@ export function MessageEditor({
   initialWorkerLabel,
   sessionWorkerLabel,
   workerFixed = false,
+  fixedWorker,
   artifacts = NO_ARTIFACTS,
   cliBinding,
   onCancel,
@@ -370,6 +380,14 @@ export function MessageEditor({
           workerFixed
             ? null
             : { workers, selectedLabel: shownWorker.label, onSelect: (label) => setWorkerLabel(label), disabled, loading: workersQuery.isPending, useLabel: "Use for this message" }
+        }
+        chips={
+          workerFixed && fixedWorker ? (
+            <LockedChip label={`Worker: ${fixedWorker.label}, which this message keeps`} className="max-w-40" note={fixedWorker.note}>
+              <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{fixedWorker.label}</span>
+            </LockedChip>
+          ) : null
         }
         // A draft and a queued message continue the conversation's context. An earlier message's edit starts a branch
         // from where the original was sent, which the conversation's latest request doesn't describe: no meter.

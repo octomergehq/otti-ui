@@ -51,6 +51,7 @@ import { useQueuedEditHold } from "./queued-edit-hold";
 import { useQueueReorder, type QueueReorderHandleProps } from "./queued-message-reorder";
 import type { AvailableArtifact } from "./composer";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
+import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
 
 type QueuedMessageEntry = QueuedMessageEntries[number];
 /** The two deliveries a queued item can wait with; Force is an action, never a stored state. */
@@ -857,8 +858,11 @@ function QueuedMessageEditor({
   onClose: () => void;
 }) {
   const key = entry.key;
-  // A message an agent or a worker sent with r5dctl keeps the worker it was accepted on.
-  const workerFixed = editing.workerFixed || (!!entry.value.origin && entry.value.origin.kind !== "user");
+  // The editor names no worker for a message that can't choose one: a remediation chat's (no chip), one sent with otti,
+  // which keeps the worker it was accepted on and shows it locked, and anything else an agent, a worker or the platform
+  // sent.
+  const keptWorker = editing.workerFixed ? undefined : entry.fixedWorker;
+  const workerFixed = editing.workerFixed || !!entry.fixedWorker || (!!entry.value.origin && entry.value.origin.kind !== "user");
   const hold = useQueuedEditHold({
     hold: ({ report }) => actions.holdQueuedMessage(key, { report }),
     release: ({ keepalive }) => actions.releaseQueuedMessage(key, { keepalive }),
@@ -875,6 +879,7 @@ function QueuedMessageEditor({
       initialWorkerLabel={entry.value.workerLabel ?? null}
       sessionWorkerLabel={editing.sessionWorkerLabel}
       workerFixed={workerFixed}
+      fixedWorker={keptWorker ? { label: keptWorker, note: fixedWorkerNote(keptWorker) } : undefined}
       artifacts={editing.artifacts}
       cliBinding={cliBinding}
       hold={hold}
@@ -892,6 +897,16 @@ function QueuedMessageEditor({
         return true;
       }}
     />
+  );
+}
+
+/** Why the editor of a queued message sent with otti shows its worker locked, and what runs it elsewhere. */
+function fixedWorkerNote(worker: string): ReactNode {
+  return (
+    <>
+      <span className="font-medium text-foreground">{worker}</span>: a message sent with <code className="font-mono">{OTTI_COMMANDS.cli}</code> keeps the
+      worker it was accepted on. To run it on another worker, remove it and send it again from the chat input.
+    </>
   );
 }
 
