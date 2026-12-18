@@ -41,7 +41,7 @@ export function useRowStatus(session: ListSession) {
   }
   const execution = sessionExecutionOf(session);
   const indicator = sessionStatusIndicator(execution, { done: true });
-  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle" }) };
+  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped" }) };
 }
 
 /** What the timeline colours: work going on, a wait it ends by itself, a question to the user; else nothing live. */

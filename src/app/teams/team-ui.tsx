@@ -56,16 +56,17 @@ export type TeamStatusPresentation = { indicator: SessionStatusIndicator; words:
 export function teamStatusPresentation(session: Pick<TeamSession, "execution" | "agentRunning" | "agentWaiting" | "status" | "owner" | "archived">, viewerId: string | null): TeamStatusPresentation {
   const ownerName = viewerId !== null && session.owner.id === viewerId ? undefined : session.owner.name;
   const options = { ownerName, done: true };
-  const shown = sessionStatusIndicator(sessionExecutionOf(session), options);
+  const execution = sessionExecutionOf(session);
+  const shown = sessionStatusIndicator(execution, options);
   const indicator = shown.kind === "idle" && session.status === "completed" ? sessionStatusIndicator({ status: "completed" }, options) : shown;
-  return { indicator, words: teamStatusWords(indicator.kind, session.status, ownerName, !!session.archived), ownerName };
+  return { indicator, words: teamStatusWords(indicator.kind, session.status, ownerName, !!session.archived, execution.status === "stopped"), ownerName };
 }
 
-function teamStatusWords(kind: SessionIndicatorKind, status: TeamSessionStatus, ownerName: string | undefined, archived: boolean): string {
+function teamStatusWords(kind: SessionIndicatorKind, status: TeamSessionStatus, ownerName: string | undefined, archived: boolean, stopped: boolean): string {
   // Frozen (its owner archived it, or its branch): "archived" whatever it did, as its row's icon says.
   if (archived) return "archived";
   if (status === "failed") return "failed";
-  if (kind !== "idle") return sessionStatusWords(kind, { ownerName });
+  if (kind !== "idle") return sessionStatusWords(kind, { ownerName, stopped });
   return status === "stopped" ? "stopped" : status === "provisioning" ? "starting" : sessionStatusWords(kind, { neverRan: status === "idle" });
 }
 

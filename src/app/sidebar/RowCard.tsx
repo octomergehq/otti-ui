@@ -334,8 +334,9 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
   const families = own ? rows.ownFamilies : rows.teammateFamilies;
   const descendants = families.descendantsOf(session.id);
   const reader = session.kind === "teammate" ? teamStatusPresentation(session, viewerId) : null;
-  const indicator = reader ? reader.indicator : sessionStatusIndicator(sessionExecutionOf(session), { done: true });
-  const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: sessionExecutionOf(session).status === "idle" });
+  const execution = sessionExecutionOf(session);
+  const indicator = reader ? reader.indicator : sessionStatusIndicator(execution, { done: true });
+  const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped" });
   const at = sessionActiveAt(session);
   // What reads the user's own session: a share of it, of a session above it, of its branch or of its project.
   const shareChain = own && session.target.type === "project" ? [session, ...rows.ownFamilies.ancestorsOf(session.id)].map((link) => ({ id: link.id, name: link.name, target: link.target })) : [];

@@ -290,7 +290,11 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
   const underlying = executionIndicatorKind(execution, options);
   const status = underlying === "question" || underlying === "idle" || underlying === "done" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
   const draft = asking && execution.draft && !options.ownerName ? " You also saved a draft here." : "";
-  return status || draft ? { ...indicator, description: `${indicator.description}${status}${draft}` } : indicator;
+  // An asking session that is stopped (a Stop or a model failure holds it) says so in its label too, as its words do
+  // (`sessionStatusWords`): "Stopped, waiting for your answer". A list row's link covers its icon, so the row reads
+  // the label and the words, never the tooltip.
+  const label = asking && underlying === "stopped" ? `Stopped, ${indicator.label.charAt(0).toLowerCase()}${indicator.label.slice(1)}` : indicator.label;
+  return status || draft || label !== indicator.label ? { ...indicator, label, description: `${indicator.description}${status}${draft}` } : indicator;
 }
 
 /**
@@ -298,9 +302,11 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
  * "working", "waiting for Priya", "done", "not started". Written for
  * the reader as the indicator is (`ownerName`, IndicatorOptions); `neverRan`
  * says an idle session never ran, so it has not started rather than being
- * idle.
+ * idle. `stopped` says its execution is stopped (status `stopped`): one that
+ * asks reads "stopped, waiting for your answer", as its indicator's label
+ * does.
  */
-export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerName?: string; neverRan?: boolean } = {}): string {
+export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerName?: string; neverRan?: boolean; stopped?: boolean } = {}): string {
   switch (kind) {
     case "running":
     case "draftRunning":
@@ -326,8 +332,10 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
     case "provider":
       return "waiting for the model provider";
     case "question":
-    case "questionRunning":
-      return options.ownerName ? `waiting for ${personFirstName(options.ownerName)}` : "waiting for your answer";
+    case "questionRunning": {
+      const waiting = options.ownerName ? `waiting for ${personFirstName(options.ownerName)}` : "waiting for your answer";
+      return options.stopped ? `stopped, ${waiting}` : waiting;
+    }
     case "draft":
       return "draft saved";
     case "stopped":
