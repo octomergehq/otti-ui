@@ -59,12 +59,14 @@ const GREY = "text-muted-foreground/85";
 /**
  * The pulsing dot in the running colour at an icon's corner: an agent works on while it asks something or
  * while its chat holds the user's draft, or, on the sub-agents' mark, one of them works while one asks.
- * It goes in a `relative` box around the icon. `palette` and `grey` are `SessionStatusIcon`'s.
+ * It goes in a `relative` box around the icon. `palette` and `grey` are `SessionStatusIcon`'s. A highlighted row whose
+ * background would hide its colour recolours it by `data-working-badge` (the composer's mention list).
  */
 export function WorkingBadge({ palette = "default", grey = false }: { palette?: "default" | "list"; grey?: boolean }) {
   return (
     <span
       aria-hidden="true"
+      data-working-badge=""
       className={cn(
         "pointer-events-none absolute -bottom-px -right-px size-[40%] min-h-1 min-w-1 rounded-full ring-1 ring-background motion-safe:animate-pulse",
         grey ? "bg-muted-foreground" : palette === "list" ? "bg-cyan-600 dark:bg-cyan-400" : "bg-cyan-500",

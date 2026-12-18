@@ -230,6 +230,17 @@ function $insertSessionMention(mention: CaretMention, session: SessionMention): 
   rest.select(caret, caret);
 }
 
+/**
+ * The mention list's highlighted option (the arrow keys move it) and a hovered one are the accent colour, green in the
+ * dark theme. Everything on them takes the label's colour, as on the shared pickers' highlighted rows (command.tsx): the
+ * muted lines (a session's owner and status, a project's path), and the icons, whose own colours (a session's status and
+ * its working dot) would be hard to see on the green. Other rows keep their grey and their colours.
+ */
+const MENTION_OPTION_HIGHLIGHTED =
+  "bg-accent text-accent-foreground [--muted-foreground:var(--accent-foreground)] [&_svg]:text-accent-foreground [&_[data-working-badge]]:bg-accent-foreground";
+const MENTION_OPTION_HOVERED =
+  "hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)] hover:[&_svg]:text-accent-foreground hover:[&_[data-working-badge]]:bg-accent-foreground";
+
 /** A session in the `@` list: its status and name, and under them whose it is with its status in words ("Alex Kim · working", "You · done"). */
 function SessionMentionOption({ session }: { session: SessionMention }) {
   const status = teamStatusPresentation(session, session.own ? session.owner.id : null);
@@ -707,10 +718,7 @@ function PromptEditorBody({
       type="button"
       tabIndex={-1}
       title={option.kind === "session" ? `${sessionMentionTitle(option.session)} (${option.session.projectSlug} · ${option.session.branchName})` : undefined}
-      // The highlighted or hovered option is the accent colour (green in the dark theme): its muted lines (a session's
-      // owner and status, a project's path) take its label's colour instead of staying grey on it, as the shared
-      // pickers' rows do (command.tsx).
-      className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === index ? "bg-accent text-accent-foreground [--muted-foreground:var(--accent-foreground)]" : "hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)]"}`}
+      className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === index ? MENTION_OPTION_HIGHLIGHTED : MENTION_OPTION_HOVERED}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => choose(option)}
     >
