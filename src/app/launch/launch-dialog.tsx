@@ -26,6 +26,7 @@ import { promptBranchName } from "../branch-name";
 import { launchMessageBytes, launchRemoteOf, MAX_LAUNCH_MESSAGE_BYTES, relabelLaunchItems, type LaunchPayload, type LaunchWorkItem } from "../../../shared/launch-link";
 import { workItemNoun, workItemOf } from "../../../shared/work-items";
 import { useGitProviders } from "@/app/git-providers/git-providers";
+import { repositorySourceOfView, RepositorySourceNote, repositorySourceTitle, type RepositorySource } from "@/app/branch/repository-source";
 import type { HostKindLookup } from "../../../shared/git-host-kinds";
 import { teamMembersPath, type ShareScope } from "../../../shared/teams";
 import { launchBranchName, r5dBranchNameFor, remoteLaunchBranchName, suggestLaunchBranchName, uniqueBranchName, type LaunchBranchName } from "./launch-branch";
@@ -234,7 +235,7 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
             link={link}
             project={project}
             defaultBranch={repositoryView?.connection?.defaultBranch ?? null}
-            remoteConnected={repositoryView?.connection?.status === "active"}
+            repositorySource={repositorySourceOfView(repositoryView)}
             sending={sending}
             setSending={setSending}
             entry={entry}
@@ -321,8 +322,12 @@ function NoMatchingProject({ remote, resolveError, candidate, candidateError, pr
 type Plan = { type: "existing"; name: string } | { type: "new"; name: string; sourceType: "worktree" | "remote"; worktree: string; remote: string };
 
 /** What the link's branch asks for, resolved against the project's r5d
- * branches and, when that decides it, the remote's branches. */
-function initialPlan(payload: LaunchPayload, items: readonly LaunchWorkItem[], branches: readonly string[], defaultBranch: string, remoteHas: (name: string) => boolean | undefined, kindOf: HostKindLookup) {
+ * branches and, when that decides it, the remote's branches. `unread`: the
+ * branch the link names, not one of the project's, while no branch of the
+ * repository can be the source (the remote's branches can't be read): the
+ * plan starts from the default branch, and the line under the source switch
+ * names the branch and says why, in place of a notice that the remote lacks it. */
+function initialPlan(payload: LaunchPayload, items: readonly LaunchWorkItem[], branches: readonly string[], defaultBranch: string, remoteHas: (name: string) => boolean | undefined, unread: string | null, kindOf: HostKindLookup) {
   const notices: string[] = [];
   const request = payload.branch;
   const suggested = () => suggestLaunchBranchName(items, branches, kindOf);
@@ -343,25 +348,26 @@ function initialPlan(payload: LaunchPayload, items: readonly LaunchWorkItem[], b
     if (remoteHas(request.name) === true)
       return { plan: { type: "new", name: named(remoteLaunchBranchName(request.name, branches)), sourceType: "remote", worktree: defaultBranch, remote: request.name } as Plan, notices };
     const name = named(launchBranchName(request.name, branches));
-    notices.push(`${request.name} is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so a new branch starts from ${defaultBranch}.`);
+    if (request.name !== unread) notices.push(`${request.name} is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so a new branch starts from ${defaultBranch}.`);
     return { plan: { type: "new", name, sourceType: "worktree", worktree: defaultBranch, remote: "" } as Plan, notices };
   }
   const name = request?.mode === "new" && request.name ? named(launchBranchName(request.name, branches)) : suggested();
   const from = request?.mode === "new" ? request.from : undefined;
   if (from && !branches.includes(from)) {
     if (remoteHas(from) === true) return { plan: { type: "new", name, sourceType: "remote", worktree: defaultBranch, remote: from } as Plan, notices };
-    notices.push(`The link asks to start from ${from}, which is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so the new branch starts from ${defaultBranch}.`);
+    if (from !== unread) notices.push(`The link asks to start from ${from}, which is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so the new branch starts from ${defaultBranch}.`);
   }
   return { plan: { type: "new", name, sourceType: "worktree", worktree: from && branches.includes(from) ? from : defaultBranch, remote: "" } as Plan, notices };
 }
 
 type Share = { team: string; scope: ShareScope };
 
-function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteConnected, sending, setSending, entry, onEnqueued, onMoveToDrafts }: {
+function LaunchForm({ link, project, defaultBranch: connectionDefault, repositorySource, sending, setSending, entry, onEnqueued, onMoveToDrafts }: {
   link: StoredLaunchLink;
   project: { id: string; slug: string; launchModel?: ModelSelection | null; launchWorkerLabel?: string | null };
   defaultBranch: string | null;
-  remoteConnected: boolean;
+  /** Whether a branch of the project's repository can be the source, and if not, why (repository-source.tsx). */
+  repositorySource: RepositorySource;
   sending: boolean;
   setSending: (value: boolean) => void;
   /** The queue entry the first message went to: null until Start session. */
@@ -389,6 +395,8 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
   // The project's primary branch (its remote's default branch, else `main` while it has one, else its oldest).
   const primaryBranch = branchesQuery.data?.status === 200 ? branchesQuery.data.payload.primaryBranch : null;
   const defaultBranch = primaryBranch && branches.includes(primaryBranch) ? primaryBranch : connectionDefault && branches.includes(connectionDefault) ? connectionDefault : (branches[0] ?? connectionDefault ?? "main");
+  // The remote's branches are read, and one can be the source, only while the project's remote is connected.
+  const remoteConnected = repositorySource.state === "available";
   // The remote decides `use` (an r5d branch from origin/<name>) and a `from` that is not an r5d branch.
   const remoteName = !branchesQuery.data ? null
     : payload.branch?.mode === "use" && !branches.includes(payload.branch.name) ? payload.branch.name
@@ -402,6 +410,9 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
   const remoteResolved = !remoteName || !remoteConnected || !isBranchName(remoteName, { unassigned: false }) || !remoteBranchQuery.isLoading;
   const remoteExists = remoteBranchQuery.data?.status === 200 ? remoteBranchQuery.data.payload.exists : undefined;
   const remoteError = remoteBranchQuery.error ? apiErrorMessage(remoteBranchQuery.error, "unknown error") : null;
+  // That branch while no branch of the repository can be the source: whether the remote has it can't be told, so the
+  // line under the source switch names it and says why (initialPlan's `unread`).
+  const unreadRemote = repositorySource.state === "unavailable" && remoteName && isBranchName(remoteName, { unassigned: false }) ? remoteName : null;
 
   // Preserve explicit link names and issue/PR naming. A prompt-only launch
   // names its new branch after the message's opening words, as New Chat does,
@@ -409,6 +420,9 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
   const initialMessage = useMemo(() => launchFirstMessage(payload), [payload]);
   const [draftMessage, setDraftMessage] = useState(initialMessage);
   const [editedPlan, setPlan] = useState<Plan | null>(null);
+  // Why no branch of the repository can be the source, under the source switch: once Repository branch was tapped
+  // (`branch` null), or once the dialog took a repository branch away as the source (`branch`, below).
+  const [remoteNote, setRemoteNote] = useState<{ branch: string | null } | null>(null);
   const suggestFromPrompt = !items.length && payload.branch?.mode !== "use" && !payload.branch?.name;
   const promptBranch = useMemo(() => !suggestFromPrompt || !branchesQuery.data ? null : promptBranchName(draftMessage, [
     ...branchesQuery.data.payload.branches.map((branch) => branch.branchName),
@@ -421,11 +435,11 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
   // queue entry's branch.
   const linkPlan = useMemo(() => {
     if (!branchesQuery.data || !remoteResolved) return null;
-    const resolved = initialPlan(payload, items, branches, defaultBranch, (name) => (name === remoteName ? remoteExists : undefined), kindOf);
+    const resolved = initialPlan(payload, items, branches, defaultBranch, (name) => (name === remoteName ? remoteExists : undefined), unreadRemote, kindOf);
     if (promptBranch && resolved.plan.type === "new") resolved.plan.name = promptBranch;
     if (remoteError) resolved.notices.push(`${PRODUCT_NAME} could not read the remote's branches (${remoteError}).`);
     return resolved;
-  }, [branchesQuery.data, remoteResolved, payload, items, branches, defaultBranch, remoteName, remoteExists, remoteError, promptBranch, kindOf]);
+  }, [branchesQuery.data, remoteResolved, payload, items, branches, defaultBranch, remoteName, remoteExists, unreadRemote, remoteError, promptBranch, kindOf]);
   const entryPlan: Plan | null = !entry ? null
     : entry.newBranch
       ? { type: "new", name: entry.branchName, sourceType: entry.newBranch.source.type, worktree: entry.newBranch.source.type === "worktree" ? entry.newBranch.source.branchName : defaultBranch,
@@ -516,6 +530,19 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
                   : branches.includes(plan.worktree) ? null : `Choose the ${PRODUCT_NAME} branch to start from.`;
   // A launch started keeps its project, branch, worker and share.
   const locked = sending || Boolean(entry);
+  // While no branch of the repository can be the source, Repository branch says why (its title, and a tap's line under
+  // the switch); nothing to say once the launch started, when the switch shows what the queue entry was given.
+  const remoteStatus = repositorySource.state === "unavailable" && !locked ? repositorySource.status : null;
+  // A repository branch chosen while the remote was connected, which stopped being connected meanwhile: the source is
+  // an r5d branch again, and the line under the switch names the repository branch and says why, as in New branch.
+  useEffect(() => {
+    if (!remoteStatus || plan?.type !== "new" || plan.sourceType !== "remote") return;
+    setPlan({ ...plan, sourceType: "worktree" });
+    setRemoteNote({ branch: plan.remote.trim() || null });
+  }, [remoteStatus, plan]);
+  // The line names the repository branch taken away, else the one the link names, and shows with the source switch.
+  const noteBranch = remoteNote?.branch ?? unreadRemote;
+  const noteShown = Boolean(remoteStatus) && plan?.type === "new" && (Boolean(remoteNote) || Boolean(unreadRemote));
   const ready = !entry && !canonicalMutationsDisabled && Boolean(plan) && !branchError && sharesKnown;
   // The branch whose AGENTS.md and skills the session starts with, for the
   // composer's context panel: an existing branch, or a new branch's r5d
@@ -584,15 +611,35 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, remoteCon
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-medium text-muted-foreground">Start from</span>
                     <div className="inline-flex rounded-md border bg-background p-0.5" role="radiogroup" aria-label="Start from">
-                      {(["worktree", "remote"] as const).map((type) => (
-                        <button key={type} type="button" role="radio" aria-checked={plan.sourceType === type} disabled={type === "remote" && !remoteConnected}
-                          onClick={() => setPlan({ ...plan, sourceType: type })}
-                          className={cn("rounded px-2 py-0.5 text-xs transition-colors disabled:opacity-40", plan.sourceType === type ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                          {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
-                        </button>
-                      ))}
+                      {(["worktree", "remote"] as const).map((type) => {
+                        // While no branch of the repository can be the source, its option stays in view, greyed: its
+                        // title says why, and so does a tap, under the switch, with where to fix it.
+                        const unavailable = type === "remote" && !remoteConnected;
+                        return (
+                          <button key={type} type="button" role="radio" aria-checked={plan.sourceType === type}
+                            aria-disabled={unavailable || undefined}
+                            aria-describedby={unavailable && noteShown ? "launch-remote-note" : undefined}
+                            title={unavailable && remoteStatus ? repositorySourceTitle(remoteStatus) : undefined}
+                            onClick={() => {
+                              if (!unavailable) setPlan({ ...plan, sourceType: type });
+                              else if (remoteStatus) setRemoteNote((note) => note ?? { branch: null });
+                            }}
+                            className={cn(
+                              "rounded px-2 py-0.5 text-xs transition-colors disabled:opacity-40",
+                              plan.sourceType === type ? "bg-primary text-primary-foreground" : unavailable ? "cursor-default text-muted-foreground" : "text-muted-foreground hover:text-foreground",
+                              unavailable && "opacity-40",
+                            )}>
+                            {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
+                  {/* Its Repository settings link opens a new tab: in this one it would leave the launch, and the choices
+                      made in this dialog with it. */}
+                  {noteShown && remoteStatus ? (
+                    <RepositorySourceNote id="launch-remote-note" projectId={project.id} status={remoteStatus} branch={noteBranch} newTab />
+                  ) : null}
                   {plan.sourceType === "worktree" ? (
                     <Select value={plan.worktree} onValueChange={(worktree) => setPlan({ ...plan, worktree })}>
                       <SelectTrigger aria-label={`${PRODUCT_NAME} branch to start from`} className="w-full"><SelectValue placeholder="Choose a branch" /></SelectTrigger>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "@richie-router/react";
+import { useNavigate } from "@richie-router/react";
 import { GitBranch, Loader2, MessageSquarePlus } from "lucide-react";
 import { api, queryClient } from "@/api/client";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
@@ -21,9 +21,8 @@ import { storageNameRefusal, unassignedCodePointsNote, useBranchNameStorage } fr
 import { RemoteBranchSourcePicker, remoteSourcePushLine } from "@/app/branch/RemoteBranchSourcePicker";
 import { useRemoteBranchSummary } from "@/app/branch/remote-branches-data";
 import { useCreationStep } from "@/app/branch/creation-progress";
-import type { Project } from "@/app/branch/use-branch-data";
+import { repositorySourceOf, RepositorySourceNote, repositorySourceTitle } from "@/app/branch/repository-source";
 import { PRODUCT_NAME } from "@/app/product-name";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ProjectHistoryNotice } from "./ProjectHistoryNotice";
 import { repositoryViewQueryKey } from "./SshRemoteSetup";
 
@@ -56,67 +55,6 @@ export type NewBranchChoice = {
   source: { type: "worktree" | "remote"; branchName: string };
   workingTree: ProjectWorktreeWorkingTreeMode;
 };
-
-type RemoteStatus = Project["repositoryConnectionSummary"]["status"];
-
-/**
- * Whether a branch of the project's repository can be the source. The server starts a branch from the remote only while
- * the project's remote is connected, so the dialog follows the project list's word on it (`repositoryConnectionSummary`,
- * which the change feed refreshes whenever the remote's state changes), as New Chat's branch menu does: `pending` until
- * the list has loaded, so an option that would then turn unavailable never shows as one to choose; `unavailable`, with
- * the remote's status, for a project without a remote or one still being set up or whose import failed. A list that
- * can't be read, or doesn't hold the project, leaves it to the server, which refuses with its reason.
- */
-type RepositorySource = { state: "available" } | { state: "pending" } | { state: "unavailable"; status: RemoteStatus };
-
-function repositorySourceOf(project: Project | undefined, listPending: boolean): RepositorySource {
-  const summary = project?.repositoryConnectionSummary;
-  if (!summary) return listPending ? { state: "pending" } : { state: "available" };
-  return summary.connected && summary.status === "active" ? { state: "available" } : { state: "unavailable", status: summary.status };
-}
-
-/** Why a branch of the repository can't be the source while the remote stands so, and what to do about it in the
- * project's Repository settings: add a remote, finish setting it up (Check access, then connect it), or retry its
- * import. */
-function repositorySourceReason(status: RemoteStatus): { why: string; next: string } {
-  if (status === "disconnected") return { why: "this project has no remote", next: "Add one in" };
-  if (status === "connecting") return { why: "the project’s remote is still being set up", next: "Finish it in" };
-  if (status === "invalid") return { why: "the import of the project’s remote failed", next: "Retry import in" };
-  return { why: "the project’s remote isn’t connected", next: "See" };
-}
-
-/** The reason in words alone: the unavailable option's title. */
-function repositorySourceTitle(status: RemoteStatus): string {
-  const { why, next } = repositorySourceReason(status);
-  return `A repository branch can’t be the source: ${why}. ${next} its Repository settings.`;
-}
-
-/** The reason as a line under the source switch, with a link to the project's Repository settings. `branch`: the
- * repository branch the dialog was asked to start from, which it can't take (the source is then a worktree); else the
- * line answers a tap on the unavailable Repository branch. */
-function RepositorySourceNote({ id, projectId, status, branch, onNavigate }: {
-  id: string;
-  projectId: string;
-  status: RemoteStatus;
-  branch: string | null;
-  onNavigate: () => void;
-}) {
-  const { why, next } = repositorySourceReason(status);
-  return (
-    <p id={id} role="status" className="text-xs text-muted-foreground">
-      {branch ? <span className="break-all font-mono text-foreground">{branch}</span> : "A repository branch"} can’t be the source: {why}. {next}{" "}
-      <Link
-        to={APP_ROUTE_PATHS.projectSettingsSection}
-        params={{ projectId, section: "repository" }}
-        onClick={onNavigate}
-        className="font-medium text-foreground underline underline-offset-2"
-      >
-        its Repository settings
-      </Link>
-      .
-    </p>
-  );
-}
 
 /** How long a creation whose answer was lost is asked for again, with the
  * same requestId: the server continues the same creation and answers its
@@ -163,6 +101,8 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
     [projectsQuery.data, projectId],
   );
   const projectName = project ? projectDisplayName(project) : null;
+  // Whether a branch of the repository can be the source: the project list's word on the remote, `pending` until the
+  // list has loaded (repository-source.tsx, which also says why not, for the option's title and the line under it).
   const repositorySource = repositorySourceOf(project, projectsQuery.isPending);
   const [branchName, setBranchName] = useState("");
   const [worktreeBranchName, setWorktreeBranchName] = useState("");
