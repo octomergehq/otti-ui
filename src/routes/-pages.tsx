@@ -51,6 +51,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { useOwnChatTitle } from "@/app/chat/chat-tab-title";
 import { inDesktop } from "@/app/desktop/bridge";
 import { DesktopIntegration } from "@/app/desktop/integration";
+import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
 import { useSearchShortcut } from "@/app/search/search-shortcut";
 
@@ -225,12 +226,14 @@ export function RootLayout() {
   }
 
   // Inside Otti Desktop, signed out: the app's own sign-in (a device code approved in the browser), on every page;
-  // never the web sign-in or the landing page.
-  if (inDesktop && !session.data)
+  // never the web sign-in or the landing page. So with a sign-in that can't show the chats: the app's session leaves
+  // out one whose access says so (src/app/desktop/session.ts), and the server refuses the others.
+  const desktopRefusal = inDesktop && session.data ? chatAccessRefusal(currentUserQuery.error) : null;
+  if (inDesktop && (!session.data || desktopRefusal))
     return (
       <>
         <DesktopIntegration />
-        <DesktopSignIn />
+        <DesktopSignIn refusal={desktopRefusal} />
         <Toaster />
       </>
     );

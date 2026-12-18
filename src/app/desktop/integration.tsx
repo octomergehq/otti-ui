@@ -8,9 +8,9 @@ import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { toast } from "@/components/ui/toast";
 import { frontendRelease } from "@/platform-lib/frontend-release";
-import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent } from "./bridge";
+import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent, type SignInState } from "./bridge";
 import { desktopSession } from "./session";
-import { desktopState, onDesktopEvent, startDesktopState, useDesktopAccount } from "./state";
+import { desktopState, onDesktopEvent, startDesktopState, useDesktopAccount, useDesktopSignIn } from "./state";
 
 /** Before the first render, inside the desktop app only: marks the page for the app's window (its title bar), and
  * reads what the app knows. */
@@ -39,11 +39,16 @@ function openConversationSearch() {
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "F", code: "KeyF", shiftKey: true, metaKey: apple, ctrlKey: !apple, bubbles: true, cancelable: true }));
 }
 
+/** The approved sign-in after which the account was last read again. */
+let rereadFor: SignInState | null = null;
+
 /** Follows the app's account and events while the web app runs inside it. Renders nothing. */
 export function DesktopIntegration() {
   const navigate = useNavigate();
   const account = useDesktopAccount();
-  const userId = account?.signedIn ? (account.user?.id ?? null) : null;
+  const signIn = useDesktopSignIn();
+  // The session's person: none while the sign-in can't show the chats either.
+  const userId = desktopSession(account)?.user.id ?? null;
   const previousUser = useRef<string | null | undefined>(undefined);
 
   // The session follows the app's sign-in. Another person (or none) drops what the page read for the previous one; the
@@ -55,6 +60,14 @@ export function DesktopIntegration() {
     previousUser.current = userId;
     queryClient.setQueryData(["auth", "session"], desktopSession(account));
   }, [account, userId]);
+
+  // A sign-in approved here may have added what the server refused the page's account for: read the account again,
+  // once for each approval (the page shows the app's sign-in again, with this component, when it is still refused).
+  useEffect(() => {
+    if (signIn.state !== "approved" || rereadFor === signIn) return;
+    rereadFor = signIn;
+    if (queryClient.getQueryState(["getCurrentUser"])?.status === "error") void queryClient.resetQueries({ queryKey: ["getCurrentUser"], exact: true });
+  }, [signIn]);
 
   useEffect(
     () =>

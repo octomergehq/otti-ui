@@ -15,6 +15,7 @@ import { queryClient } from "@/api/client";
 import { router } from "@/router";
 import { isChatNotFoundError, isHistoryUnavailableError } from "@/app/chat/chat-session-registry";
 import { FrontendReleaseNotice } from "@/app/components/FrontendReleaseNotice";
+import { AppErrorBoundary } from "@/app/app-error-boundary";
 import { recoverFromAssetLoadError, startFrontendRelease } from "@/platform-lib/frontend-release";
 import { restoreReloadScroll, saveReloadScroll } from "@/platform-lib/reload-scroll";
 import { trackScrollbarWidth } from "@/platform-lib/scrollbar-width";
@@ -61,10 +62,13 @@ const onUncaughtError = (error: unknown) => {
 };
 const app = (
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
-    <FrontendReleaseNotice />
+    {/* An error nothing closer catches shows a page with Reload, never a blank page. */}
+    <AppErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+      <FrontendReleaseNotice />
+    </AppErrorBoundary>
   </StrictMode>
 );
 
