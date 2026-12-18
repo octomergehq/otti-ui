@@ -12,7 +12,8 @@
  * them, **View questions** shows them again, read-only, with every option.
  * A long custom answer or note shows its start and expands in place, or
  * opens whole in a dialog when it is longer still, as a long message does
- * (`CappedPreview`).
+ * (`CappedPreview`). A question the reply left open, its notes standing in
+ * for the answer, reads "No answer".
  */
 
 import { useMemo } from "react";
@@ -73,6 +74,8 @@ export function AnswersPanel({ answers, additionalNotes, dismissed = false, quie
             {a.customAnswer && (
               <CustomAnswer question={a.question} text={a.customAnswer} attachments={attachments} sessionId={sessionId} expansionKey={`answers:${expansionKey}:${j}`} />
             )}
+            {/* A question the reply left open: the notes stood in for its answer. */}
+            {!dismissed && a.selectedOptions.length === 0 && !a.customAnswer ? <p className="text-xs text-muted-foreground">No answer</p> : null}
           </div>
         </div>
       ))}

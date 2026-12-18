@@ -200,8 +200,9 @@ export function getQueuedInteractiveResponse(entry: QueuedMessageEntry): QueuedI
   if (answers?.length) {
     // The agent's questions and option labels are Markdown; the one-line
     // summary reads them as plain text. The user's own answer stays as typed.
+    // A question the reply left open, its notes standing in, has none.
     const summary = answers
-      .map((answer) => answer.selectedLabels.map(markdownPlainText).join(", ") || answer.customAnswer || answer.selectedOptionIds.join(", ") || "Answered")
+      .map((answer) => answer.selectedLabels.map(markdownPlainText).join(", ") || answer.customAnswer || answer.selectedOptionIds.join(", ") || "No answer")
       .join("; ");
     return { kind: "answers", summary, question: answers.map((answer) => markdownPlainText(answer.question)).join(" · ") };
   }

@@ -7,10 +7,18 @@
  * reply. A single question shows with its reply at once. Picking an option
  * of a question that takes one moves on after a beat; several-choice
  * questions and Other wait for Next, and Skip leaves a question for later.
- * Use recommended answers every open question that has a recommendation and
- * shows the review. The steps share the height of the tallest question (at
- * most the dock's), so the dock keeps its height from step to step, and each
- * step scrolls only its own content.
+ * Picking Other puts the caret in its field, unless the arrow keys picked it
+ * on their way through the choices. Use recommended answers every open
+ * question that has a recommendation and shows the review. The steps share
+ * the height of the tallest question (at most the dock's), so the dock keeps
+ * its height from step to step, and each step scrolls only its own content.
+ *
+ * Continue sends once every question has an answer, or once the notes say
+ * something: what someone writes in the reply's box is their reply, even
+ * when it was meant for Other's field. A single question left open takes the
+ * notes as its custom answer; with several, the questions left open go
+ * without an answer, next to the notes. Beside Continue, the panel says
+ * what it still waits for.
  *
  * The questions stay open while the agent goes on: the panel takes an
  * answer, or a dismissal, at any time until one of them reaches the agent.
@@ -167,6 +175,23 @@ export function questionAnswered(question: AIQuestion, responses: QuestionRespon
 /** Whether every question has an answer. */
 export function allQuestionsAnswered(questions: AIQuestion[], responses: QuestionResponses): boolean {
   return questions.every((question) => questionAnswered(question, responses));
+}
+
+/** Whether the reply can go: every question has an answer, or the notes say something, which then stand in for the
+ * answers left open (`replyContent`). */
+export function replyReady(questions: AIQuestion[], responses: QuestionResponses, notes: string): boolean {
+  return notes.trim().length > 0 || allQuestionsAnswered(questions, responses);
+}
+
+/**
+ * The answers and notes a reply sends. A single question still open takes the notes as its custom answer: written in
+ * the reply's box rather than under Other, they are the answer. With several questions the notes stay notes, and the
+ * questions still open go without an answer.
+ */
+export function replyContent(questions: AIQuestion[], responses: QuestionResponses, notes: string): { responses: QuestionResponses; notes: string } {
+  const only = questions.length === 1 ? questions[0] : undefined;
+  if (!only || !notes.trim() || questionAnswered(only, responses)) return { responses, notes };
+  return { responses: { ...responses, [only.id]: { selectedOptionIds: [], customAnswer: notes, customAnswerActive: true } }, notes: "" };
 }
 
 /**
@@ -438,8 +463,9 @@ export function QuestionsPanel({
   const panelId = useId();
   const storedDraft = useMemo(() => loadQuestionDraft(projectId, sessionId, toolCallId), [projectId, sessionId, toolCallId]);
   const [responses, setResponses] = useState<QuestionResponses>(storedDraft?.responses ?? {});
-  const allAnswered = allQuestionsAnswered(questions, responses);
   const [questionsContext, setQuestionsContext] = useState(storedDraft?.additionalNotes ?? "");
+  // Every question has an answer, or the notes stand in for the answers left open.
+  const ready = replyReady(questions, responses, questionsContext);
   const [pendingSubmission, setPendingSubmission] = useState<PendingQuestionSubmission | undefined>(storedDraft?.pendingSubmission);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
@@ -684,7 +710,7 @@ export function QuestionsPanel({
 
   const submit = async () => {
     // Files another tab added to the reply are still being read: the reply waits for them.
-    if (panelDisabled || isSyncingFiles || !allAnswered) return;
+    if (panelDisabled || isSyncingFiles || !ready) return;
     const optimisticResponseId = pendingSubmission?.optimisticResponseId ?? crypto.randomUUID();
     const nextPendingSubmission: PendingQuestionSubmission = {
       optimisticResponseId,
@@ -699,7 +725,8 @@ export function QuestionsPanel({
     try {
       // The files upload to the conversation first; a retry resumes the same uploads.
       const attachments = await uploadFiles(sessionId);
-      await onSubmit({ responses, notes: questionsContext, attachments, optimisticResponseId, target: targetChoice.target });
+      const content = replyContent(questions, responses, questionsContext);
+      await onSubmit({ ...content, attachments, optimisticResponseId, target: targetChoice.target });
       finishReply();
     } catch (error) {
       setSubmitError(replyFailure(error, "Failed to submit answers. Please try again."));
@@ -739,8 +766,23 @@ export function QuestionsPanel({
     }, AUTO_ADVANCE_MS);
   };
 
-  const onSelectCustomAnswer = (questionId: string) => {
+  // Picking Other puts the caret in its field once it shows: what follows is typing. The arrow keys pick each choice
+  // on their way through a question's choices, so Other picked with them leaves the focus on its choice.
+  const pickedWithArrow = useRef(false);
+  const focusAnswer = useRef<number | null>(null);
+  useEffect(() => {
+    const questionIndex = focusAnswer.current;
+    if (questionIndex === null) return;
+    focusAnswer.current = null;
+    const field = answerField(questionIndex);
+    editors.current.get(field)?.focus();
+    // The editor takes the focus without scrolling: a question taller than the dock may hold its field out of view.
+    bodyRef.current?.querySelector(`[data-question-field="${field}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [responses]);
+
+  const onSelectCustomAnswer = (questionIndex: number, questionId: string) => {
     clearTimeout(advanceTimer.current);
+    if (!pickedWithArrow.current) focusAnswer.current = questionIndex;
     setResponses((previous) => {
       const response = getQuestionResponse(previous, questionId);
       return { ...previous, [questionId]: { ...response, selectedOptionIds: [], customAnswerActive: true } };
@@ -799,7 +841,17 @@ export function QuestionsPanel({
           </div>
           {q.allowMultiple ? <p className="mt-0.5 text-xs text-muted-foreground">Choose any that apply</p> : null}
         </div>
-        <div role={q.allowMultiple ? "group" : "radiogroup"} aria-labelledby={`${questionKey}-question`} className="grid gap-2 @xl/dock:grid-cols-2">
+        <div
+          role={q.allowMultiple ? "group" : "radiogroup"}
+          aria-labelledby={`${questionKey}-question`}
+          className="grid gap-2 @xl/dock:grid-cols-2"
+          onKeyDown={(event) => {
+            pickedWithArrow.current = event.key.startsWith("Arrow");
+          }}
+          onPointerDown={() => {
+            pickedWithArrow.current = false;
+          }}
+        >
           {q.options.map((opt) => {
             const isSelected = response.selectedOptionIds.includes(opt.id) && (!response.customAnswerActive || Boolean(q.allowMultiple));
             const isRecommended = q.recommendedOptionId === opt.id;
@@ -817,7 +869,13 @@ export function QuestionsPanel({
             );
           })}
           {!q.allowMultiple && (
-            <OptionCard type="radio" name={`${questionKey}-choice`} selected={response.customAnswerActive} disabled={panelDisabled} onSelect={() => onSelectCustomAnswer(q.id)}>
+            <OptionCard
+              type="radio"
+              name={`${questionKey}-choice`}
+              selected={response.customAnswerActive}
+              disabled={panelDisabled}
+              onSelect={() => onSelectCustomAnswer(questionIndex, q.id)}
+            >
               <p className="font-medium text-sm">Other</p>
               <p className="text-xs text-muted-foreground mt-0.5">Enter a custom answer</p>
             </OptionCard>
@@ -866,9 +924,30 @@ export function QuestionsPanel({
     />
   ) : null;
 
+  // Beside Continue: what it waits for, or with several questions, how many it sends without an answer. Notes stand in
+  // for the answers left open: a single question takes them as its answer.
   const openCount = answered.filter((done) => !done).length;
+  const hasNotes = questionsContext.trim().length > 0;
+  const replyHint =
+    openCount === 0
+      ? null
+      : stepped
+        ? hasNotes
+          ? { text: `${openCount} unanswered`, title: "They go to the agent without an answer, next to your note" }
+          : { text: `${openCount} to go`, title: "Answer them, or write a note to send without their answers" }
+        : hasNotes
+          ? null
+          : { text: "Pick or write an answer", title: undefined };
+  const replyHintId = `${panelId}-reply-hint`;
   const continueButton = (
-    <Button type="button" size="sm" onClick={() => void submit()} className={COMPACT_BUTTON} disabled={panelDisabled || isSyncingFiles || !allAnswered}>
+    <Button
+      type="button"
+      size="sm"
+      onClick={() => void submit()}
+      className={COMPACT_BUTTON}
+      disabled={panelDisabled || isSyncingFiles || !ready}
+      aria-describedby={replyHint ? replyHintId : undefined}
+    >
       {isSubmitting ? "Submitting..." : "Continue"}
       {isSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}
     </Button>
@@ -908,7 +987,7 @@ export function QuestionsPanel({
         placeholder="Additional context (optional)..."
         onKeyDown={(event) => {
           // Enter continues as it sends in the chat input: on a desktop only. On a touch device it adds a line.
-          if (!enterSends(event) || !allAnswered || panelDisabled) return false;
+          if (!enterSends(event) || !ready || panelDisabled) return false;
           event.preventDefault();
           void submit();
           return true;
@@ -927,7 +1006,11 @@ export function QuestionsPanel({
         chips={<span className="min-w-0 truncate px-1 text-[11px] text-muted-foreground">{replyNote}</span>}
         actions={
           <>
-            {stepped && openCount > 0 ? <span className="px-1 text-xs text-muted-foreground tabular-nums">{openCount} to go</span> : null}
+            {replyHint ? (
+              <span id={replyHintId} title={replyHint.title} className="px-1 text-xs text-muted-foreground tabular-nums">
+                {replyHint.text}
+              </span>
+            ) : null}
             {dismissButton}
             {continueButton}
           </>
