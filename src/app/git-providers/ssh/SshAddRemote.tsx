@@ -28,7 +28,8 @@ export function SshAddRemote({ projectId, onConnected, onError, disabled, disabl
         params: { projectId },
         body: { remote: { type: "ssh", url: draft.url.trim(), key: draft.key }, ...(replace ? { replace: true } : {}) },
       });
-      onConnected(replace ? replacedRemoteNotice(payload.replaced, "Finish connecting the SSH remote in its setup.") : "The remote was added. Finish connecting it below.");
+      // The remote's setup shows what is left to connect it.
+      onConnected(replace ? replacedRemoteNotice(payload.replaced, "Finish connecting the SSH remote in its setup.") : undefined);
     } catch (cause) {
       onError(apiErrorMessage(cause, "Could not add the remote."));
     } finally {

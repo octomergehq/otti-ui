@@ -64,7 +64,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { getChatSessionHref, getChatSessionTextHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
-import { chatSessionQueryKey, releaseChatSessionClient } from "@/app/chat/chat-session-registry";
+import { chatSessionQueryKey, forgetDeletedChat } from "@/app/chat/chat-session-registry";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
 import { ConversationFilesDialog } from "@/app/chat/conversation-files";
@@ -342,7 +342,7 @@ export function ChatActionsMenu({
     setError(null);
     try {
       await deleteMutation.mutateAsync({ params: { sessionId: chat.id } });
-      releaseChatSessionClient(chat.id);
+      forgetDeletedChat(chat.id);
       // New Chat's slot of the message that started it says that it was deleted.
       markNewChatsDeleted({ sessionIds: [chat.id] });
       if (pins?.isSessionPinned(chat.id) && projectTarget) pins.toggleSessionPin(chat.id, projectTarget.projectId);

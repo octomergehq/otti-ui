@@ -61,8 +61,14 @@ export function teamSessionsBasePath(team: string) {
   return isPublicReadTeam(team) ? PUBLIC_SESSIONS_BASE_PATH : `/api/teams/${encodeURIComponent(team)}/sessions`;
 }
 
-/** Forget a retained transport, e.g. after its chat was deleted. */
-export function releaseChatSessionClient(sessionId: string) {
+/** Chats this tab deleted. Their address answers 404 from then on, so nothing here asks the server about them again:
+ * not their transports, and not the session queries of what still shows one until it moves on (the chat's page, the
+ * tabs of its sidebar). A deleted chat never comes back, so the set only grows, by a chat ID per deletion. */
+const deletedChats = new Set<string>();
+
+/** A chat this tab deleted: its retained transport stops and is forgotten, and its session queries ask no more. */
+export function forgetDeletedChat(sessionId: string) {
+  deletedChats.add(sessionId);
   clients.get(sessionId)?.disconnect();
   clients.delete(sessionId);
 }
@@ -96,12 +102,17 @@ function historyErrorBody(error: unknown) {
   return (isErrorResponse(error) ? error.payload : error instanceof HTTPError ? error.body : null) as { code?: unknown; error?: unknown } | null;
 }
 
-/** The chat session query: one window of the displayed path, never the complete transcript. */
-export function chatSessionQueryOptions(sessionId: string) {
+/** The chat session query: one window of the displayed path, never the complete transcript. `enabled` is the
+ * caller's own condition; a chat this tab deleted is asked for no more either way, except by a suspense query, which
+ * always asks: the chat's own page, which leaves the chat once it has deleted it. */
+export function chatSessionQueryOptions(sessionId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return {
     queryKey: [...chatSessionQueryKey(sessionId)],
     queryData: { params: { sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } },
     // Asking again does not make a missing chat appear.
     retry: (failureCount: number, error: unknown) => !isChatNotFoundError(error) && failureCount < 1,
+    // Read whenever the query would ask, so that a deletion holds at once, before what shows the chat renders again
+    // (the Usage tab's Compact now… turns its query on when the chat's transport goes).
+    enabled: () => enabled && !deletedChats.has(sessionId),
   };
 }

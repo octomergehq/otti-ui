@@ -41,8 +41,8 @@ export function useCompactingNow(sessionId: string): boolean {
   const subscribe = useCallback((listener: () => void) => (live ? live.subscribe(listener) : () => {}), [live]);
   const liveStatus = useSyncExternalStore(subscribe, () => live?.getState().status?.status);
   const query = api.getChatSession.useQuery({
-    ...chatSessionQueryOptions(sessionId),
-    enabled: !live,
+    // Only without the chat's transport; a chat this tab deleted, whose transport went with it, isn't asked for again.
+    ...chatSessionQueryOptions(sessionId, { enabled: !live }),
     // What it does now, not when its window was last read (Notify me on completion reads the same query).
     staleTime: 0,
   });

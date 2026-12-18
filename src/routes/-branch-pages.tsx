@@ -108,7 +108,7 @@ function useChatShell(projectId: string, branchName: string): { status: "none" }
   const linked = useMemo(() => linkedShellSession(searchStr), [searchStr]);
   const sessions = useBranchSessions(projectId, branchName);
   const own = !linked ? false : sessions.loaded ? sessions.own.some((chat) => chat.id === linked) : undefined;
-  const chatQuery = api.getChatSession.useQuery({ ...chatSessionQueryOptions(linked ?? ""), enabled: own === true });
+  const chatQuery = api.getChatSession.useQuery(chatSessionQueryOptions(linked ?? "", { enabled: own === true }));
   const chat = chatQuery.data?.status === 200 ? chatQuery.data.payload : undefined;
   const valid =
     own === true && chat?.target.type === "project" && chat.target.projectId === projectId && chat.target.branchName === branchName && !!chat.workerLabel;

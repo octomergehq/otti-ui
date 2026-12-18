@@ -19,7 +19,7 @@ import { offersProvider, useGitProviders } from "./git-providers";
 import { gitProviderPieces } from "./registry";
 import { PRODUCT_NAME } from "@/app/product-name";
 
-export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: string; view: ProjectRepositoryView; onReplaced?: (message: string) => void }) {
+export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: string; view: ProjectRepositoryView; onReplaced?: (notice?: string) => void }) {
   const providers = useGitProviders();
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [open, setOpen] = useState(false);
@@ -105,11 +105,11 @@ export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: stri
         disabled={canonicalMutationsDisabled}
         disabledReason={disabledReason}
         onError={setError}
-        onConnected={(message) => {
+        onConnected={(notice) => {
           setOpen(false);
           setError(null);
-          setNotice(message);
-          onReplaced?.(message);
+          setNotice(notice ?? null);
+          onReplaced?.(notice);
           void queryClient.invalidateQueries({ queryKey: repositoryViewQueryKey(projectId) });
           void queryClient.invalidateQueries({ queryKey: ["getProjects"] });
           void queryClient.invalidateQueries({ queryKey: ["getProject"] });

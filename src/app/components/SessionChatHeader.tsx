@@ -73,7 +73,7 @@ export function SessionChatHeader({
   const [shareOpen, setShareOpen] = useState(false);
   // The Agents dialog, from the sub-agents dropdown's Show details….
   const [agentsOpen, setAgentsOpen] = useState(false);
-  const pageQuery = api.getChatSession.useQuery({ ...chatSessionQueryOptions(sessionId), enabled: !preview });
+  const pageQuery = api.getChatSession.useQuery(chatSessionQueryOptions(sessionId, { enabled: !preview }));
   const previewQuery = useQuery({ ...chatPreviewQueryOptions(sessionId), enabled: !!preview });
   const session = preview ? previewQuery.data : pageQuery.data?.status === 200 ? pageQuery.data.payload : undefined;
   const knownTarget = session?.target ?? preview?.chat.target;

@@ -30,11 +30,8 @@ export function HttpsAddRemote({ projectId, onConnected, onError, disabled, disa
     setBusy(true);
     try {
       const { payload } = await client.connectProjectRepository({ params: { projectId }, body: { remote: draft.input(), ...(replace ? { replace: true } : {}) } });
-      onConnected(
-        replace
-          ? replacedRemoteNotice(payload.replaced, "The HTTPS remote's setup shows its access check and whether it is connected.")
-          : "The remote was added. Its access check and connection state are below.",
-      );
+      // The remote's setup shows its access check and connection itself.
+      onConnected(replace ? replacedRemoteNotice(payload.replaced, "The HTTPS remote's setup shows its access check and whether it is connected.") : undefined);
     } catch (cause) {
       onError(apiErrorMessage(cause, "Could not add the remote."));
     } finally {

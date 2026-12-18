@@ -46,7 +46,8 @@ const refreshRenamedProject = async (projectId: string) => {
 };
 
 /** Adds an identifying remote to a project without one: from each offered provider that has a source, a
- * repository of its list (GitHub's) or its own form (SSH's URL and key). */
+ * repository of its list (GitHub's) or its own form (SSH's URL and key). Once added, the remote's own panel takes its
+ * place and shows how far it is set up. */
 function AddRemotePanel({
   projectId,
   initialized,
@@ -54,7 +55,7 @@ function AddRemotePanel({
 }: {
   projectId: string;
   initialized: boolean;
-  onConnected: (message: string) => void;
+  onConnected: (notice?: string) => void;
 }) {
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const view = useGitProviders();
@@ -105,7 +106,7 @@ function AddRemotePanel({
           provider={kind}
           connected={view.connected(kind.id)}
           projectId={projectId}
-          onConnected={() => onConnected("Repository connection is being prepared.")}
+          onConnected={() => onConnected()}
           onError={setError}
           disabled={canonicalMutationsDisabled}
           disabledReason={disabledReason}
@@ -366,8 +367,10 @@ function RepositorySettings({ projectId, view, loadError }: { projectId: string;
       Remove remote
     </Button>
   ) : null;
-  const onConnected = (message: string) => {
-    setInfo(message);
+  // A remote added (or one replacing the remote being set up): its panel shows its state, so the line under it says
+  // only what that panel can't, and an earlier action's line goes.
+  const onConnected = (notice?: string) => {
+    setInfo(notice ?? null);
     setError(null);
     setRemoved(null);
     refreshProjectRepository(projectId);

@@ -28,7 +28,7 @@ export type ChatNotificationSetting = {
 export function useChatNotificationSetting(sessionId: string, { refetchInterval }: { refetchInterval?: number } = {}): ChatNotificationSetting {
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const available = settings.data?.payload.installation?.email !== false;
-  const query = api.getChatSession.useQuery({ ...chatSessionQueryOptions(sessionId), enabled: available, refetchInterval });
+  const query = api.getChatSession.useQuery({ ...chatSessionQueryOptions(sessionId, { enabled: available }), refetchInterval });
   const session = query.data?.status === 200 ? (query.data.payload as ChatSession) : null;
   const loaded = session !== null;
   // One client per chat for as long as it shows; the registry hands the open chat's own.

@@ -10887,7 +10887,8 @@ export const contract = defineContract({
     body: z.object({ requestId: z.string().min(1).max(200), confirm: z.literal(true), recovery: chatRecoveryRequestSchema.optional(), group: groupChoiceSchema.optional() }).strict(),
     responses: {
       [Status.OK]: r5dctlAcceptedResponseSchema({
-        resume: z.object({ requestId: z.string(), status: z.enum(["queued", "applied", "blocked"]) }),
+        // `restored`: with `group: all`, the session went back to waiting or to idle at once, without a run (`applied`).
+        resume: z.object({ requestId: z.string(), status: z.enum(["queued", "applied", "blocked"]), restored: z.enum(["waiting", "idle"]).optional() }),
         group: cascadeResumeResultSchema.optional(),
       }),
     },

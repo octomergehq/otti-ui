@@ -96,7 +96,7 @@ const lastActive = (row: { updatedAt: string; activeAt?: string | null }) => row
 
 function useOwnerSubagents(sessionId: string, enabled: boolean): ChatSubagents {
   // The chat's own row may not be listed yet; its target is: the chat's page has read it.
-  const sessionQuery = api.getChatSession.useQuery({ ...chatSessionQueryOptions(sessionId), enabled });
+  const sessionQuery = api.getChatSession.useQuery(chatSessionQueryOptions(sessionId, { enabled }));
   const target = sessionQuery.data?.status === 200 ? sessionQuery.data.payload.target : undefined;
   const projectId = target?.type === "project" ? target.projectId : undefined;
   // The header's queries, by the header's keys: one request each for both of them.

@@ -27,12 +27,13 @@ import { PRODUCT_NAME } from "@/app/product-name";
 
 /** What the new-project page gives a source. */
 export type SourceProps = { takenSlugs: readonly string[]; slugProblem: (slug: string) => string | null; disabled: boolean; disabledReason?: string };
-/** What a project's Add a remote gives a provider's way to add one. `replace`: the remote replaces the project's
- * remote being set up (Use another remote instead, ReplaceRemote.tsx), whose URL made over this transport is
- * `initialUrl`. */
+/** What a project's Add a remote gives a provider's way to add one. `onConnected`: the remote was added; the remote's
+ * setup, which takes the form's place, shows its access check and connection, so `notice` says only what it can't (what
+ * a replaced remote took with it). `replace`: the remote replaces the project's remote being set up (Use another remote
+ * instead, ReplaceRemote.tsx), whose URL made over this transport is `initialUrl`. */
 export type AddRemoteProps = {
   projectId: string;
-  onConnected: (message: string) => void;
+  onConnected: (notice?: string) => void;
   onError: (message: string) => void;
   disabled: boolean;
   disabledReason?: string;
