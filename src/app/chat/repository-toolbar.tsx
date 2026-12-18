@@ -4,7 +4,8 @@
  * Working tree, each with its count) and, where the bar has room, what the tab changes; then Refresh. Beside a chat the
  * view has a head of its own, with Expand and Close (`BranchViewPanel`, a team's `TeamBranchViewPanel`): there the view
  * and the branch stand in the head in place of the view's name and Refresh before Expand (`head`, as Code's toolbar
- * does, panel-head.tsx), and only Compare's tabs stay in a bar under it.
+ * does, panel-head.tsx), and only Compare's tabs stay in a bar under it. A commit opened in the place of Compare's list
+ * (a narrow panel) takes the tabs' place too: its own header leads back to them (`commitInPlace`).
  *
  * At its bottom, what to do with what the view shows: under History and Commits the branch against its remote with Pull
  * and Push (`RepositoryRemoteBar`); under Files changed the uncommitted changes with Commit… (`RepositoryCommitBar`);
@@ -249,6 +250,9 @@ export function RepositoryToolbar({
     tab: RepositoryCompareTab;
     onTabChange: (tab: RepositoryCompareTab) => void;
     compared?: Compared;
+    /** A commit stands in the place of Compare's list (a panel too narrow to show it beside): the commit's header,
+     * whose back button returns to the list, is the bar under the toolbar, and the tabs give way to it. */
+    commitInPlace: boolean;
   };
   /** The uncommitted changes, once read: Working tree's count and lines. */
   uncommitted?: Changes;
@@ -311,7 +315,7 @@ export function RepositoryToolbar({
     </Button>
   );
   const tabs =
-    view === "compare" ? (
+    view === "compare" && !compare.commitInPlace ? (
       <>
         <div className={SEGMENTS} role="group" aria-label="Comparison view">
           {(
@@ -351,7 +355,7 @@ export function RepositoryToolbar({
           ? createPortal(<div className="@container/git-head flex min-w-0 flex-1 items-center gap-2">{where}</div>, head.title)
           : null}
         {head?.actions ? createPortal(refresh, head.actions) : null}
-        {/* Under the head, Compare's tabs; History has nothing more to choose. */}
+        {/* Under the head, Compare's tabs; History, and a commit in the place of Compare's list, have none. */}
         {tabs ? <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">{tabs}</div> : null}
       </>
     );

@@ -8,9 +8,21 @@
  * panel's toolbar (repository-toolbar.tsx) chooses the view, and Compare's
  * branch and tab: the views here are what shows under it.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Cloud, CloudOff, GitBranch, GitCommitHorizontal, GitMerge, Loader2, X } from "lucide-react";
+import { ArrowLeft, Cloud, CloudOff, Ellipsis, GitBranch, GitCommitHorizontal, GitMerge, Loader2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -502,21 +514,181 @@ function RepositoryRevisionDiff({ source, from, to, changes, empty }: { source: 
   );
 }
 
-function ChangeTotals({ changes }: { changes: RevisionChanges }) {
+type CommitDetail = RepositoryCommitPayload["commit"];
+
+/** Between two groups of a commit's facts. The no-break space ahead of the dot keeps it at the end of a line where the
+ * facts wrap, never at the start of the next. */
+const FACT_SEPARATOR = (
+  <>
+    {"\u00a0"}
+    <span aria-hidden="true">·</span>{" "}
+  </>
+);
+
+/**
+ * The line under a commit's subject: who made it and when, its parents (each opens that commit), the branches whose
+ * head it is (this branch's first), and the files and lines it changes. It runs as text, wrapping between words where
+ * the header is narrow.
+ */
+function CommitFacts({
+  commit,
+  changes,
+  comparedWith,
+  branchName,
+  onOpenCommit,
+}: {
+  commit: CommitDetail;
+  changes: RevisionChanges;
+  comparedWith: string | null;
+  branchName: string;
+  onOpenCommit: (hash: string) => void;
+}) {
+  const merge = commit.parents.length > 1;
+  const branches = [...commit.branches].sort((left, right) => Number(right === branchName) - Number(left === branchName));
+  const committer = commit.committerName && commit.committerName !== commit.authorName ? commit.committerName : null;
+  // As tall as the line, so that a line with pills is no taller than another.
+  const pill = "py-0 align-middle";
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-2">
-      <span className="font-medium text-foreground">{plural(changes.filesChanged, "file")} changed</span>
-      <LineCounts additions={changes.additions} deletions={changes.deletions} />
-    </span>
+    <p className="min-w-0 text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
+      <span className="font-medium text-foreground" title={commit.authorEmail}>
+        {commit.authorName || commit.authorEmail || "Unknown author"}
+      </span>{" "}
+      committed <time dateTime={commit.committedAt}>{formatFullTime(commit.committedAt)}</time>
+      {committer ? ` by ${committer}` : null}
+      {FACT_SEPARATOR}
+      {commit.parents.length === 0 ? "No parent: the first commit" : merge ? "Merge of " : "Parent "}
+      {commit.parents.map((parent, index) => (
+        <Fragment key={parent}>
+          {index > 0 ? " and " : null}
+          <button
+            type="button"
+            onClick={() => onOpenCommit(parent)}
+            className="rounded font-mono text-[11px] text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={`Show commit ${parent}`}
+          >
+            {shortHash(parent)}
+          </button>
+        </Fragment>
+      ))}
+      {branches.slice(0, 3).map((name) => (
+        <Fragment key={name}>
+          {" "}
+          <RefPill className={cn(pill, name === branchName ? "border-primary/40 bg-primary/10 text-primary" : LANE_STYLES[0].pill)}>
+            <span className="truncate">{name}</span>
+          </RefPill>
+        </Fragment>
+      ))}
+      {branches.length > 3 ? (
+        <>
+          {" "}
+          <RefPill className={cn(pill, "border-border bg-muted/60 text-muted-foreground")} title={branches.slice(3).join("\n")}>
+            +{branches.length - 3}
+          </RefPill>
+        </>
+      ) : null}
+      {FACT_SEPARATOR}
+      {/* The count and its lines on one line. */}
+      <span className="whitespace-nowrap">
+        <span className="font-medium text-foreground">{plural(changes.filesChanged, "file")} changed</span>{" "}
+        <span className="inline-flex gap-x-1.5">
+          <LineCounts additions={changes.additions} deletions={changes.deletions} />
+        </span>
+      </span>
+      {merge && comparedWith ? ` against its first parent ${shortHash(comparedWith)}` : null}
+    </p>
   );
 }
 
-/** One commit: its message and details, and the files it changes against its first parent. */
+/** The lines a commit's subject keeps while its message is folded (the subject's `line-clamp-2`). */
+const FOLDED_SUBJECT_LINES = 2;
+
+/**
+ * How many lines the inline element at `ref` takes, counted again as its box's width changes and once the fonts have
+ * loaded. Its client rectangles are counted by line: a line can hold several (a clamp's ellipsis, runs of another
+ * direction), and a clamped box lays out its hidden lines too.
+ */
+function useInlineLineCount<T extends HTMLElement>(text: string | undefined) {
+  const ref = useRef<T>(null);
+  const [lines, setLines] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    const box = element?.parentElement;
+    if (!element || !box) return;
+    let live = true;
+    const measure = () => {
+      if (!live) return;
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight) || 20;
+      const tops = [...element.getClientRects()].map(({ top }) => top).sort((left, right) => left - right);
+      let count = 0;
+      let lineTop = -Infinity;
+      for (const top of tops) {
+        if (top - lineTop < lineHeight / 2) continue;
+        count += 1;
+        lineTop = top;
+      }
+      setLines(count);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [text]);
+  return [ref, lines] as const;
+}
+
+/** Unfolds a commit's message and folds it again: an ellipsis pill, centred on the subject's last line wherever it
+ * stands (`className`), whose margins keep it from making that line taller. */
+function MessageToggle({
+  ref,
+  open,
+  controls,
+  onToggle,
+  className,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+  open: boolean;
+  controls?: string;
+  onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
+  className?: string;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+      title={open ? "Show less" : "Show the whole message"}
+      className={cn(
+        "inline-flex h-6 w-8 shrink-0 items-center justify-center rounded-full border transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:h-[18px] md:w-7",
+        open ? "border-foreground/20 bg-muted text-foreground" : "border-border bg-muted/40 text-muted-foreground",
+        className,
+      )}
+    >
+      <Ellipsis className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">Commit message</span>
+    </button>
+  );
+}
+
+/**
+ * One commit: a header over the files it changes against its first parent. The header is one bar, however long the
+ * message: on the left, back to the list it replaced (`page`) or the commit's mark beside it (`pane`); its subject; its
+ * hash with Copy (and, beside the list, Close); and under the subject a line of facts (`CommitFacts`). The message
+ * folds: the subject keeps two lines, and a toggle after it shows the rest (`messageOpen`, which the panel keeps while
+ * other commits open): the whole subject and, under the facts, the body, at most about half the window high, scrolling.
+ */
 export function RepositoryCommitView({
   source,
   hash,
   backLabel,
   variant = "page",
+  messageOpen,
+  onMessageOpenChange,
   onBack,
   onOpenCommit,
 }: {
@@ -525,10 +697,14 @@ export function RepositoryCommitView({
   backLabel: string;
   /** `page` replaces the list it was opened from (← back); `pane` sits beside it (✕ closes). */
   variant?: "page" | "pane";
+  /** Whether the whole message shows: the subject unclamped, and the body. */
+  messageOpen: boolean;
+  onMessageOpenChange: (open: boolean) => void;
   onBack: () => void;
   onOpenCommit: (hash: string) => void;
 }) {
   const { branchName } = source;
+  const bodyId = useId();
   const query = useQuery({
     ...repositoryReads(source).commit(hash),
     // A commit never changes.
@@ -540,97 +716,113 @@ export function RepositoryCommitView({
   const commit = detail?.commit;
   const body = commit ? commit.message.split("\n").slice(1).join("\n").trim() : "";
   const merge = (commit?.parents.length ?? 0) > 1;
-  // This branch's own name first.
-  const branches = commit ? [...commit.branches].sort((left, right) => Number(right === branchName) - Number(left === branchName)) : [];
+  const CommitIcon = merge ? GitMerge : GitCommitHorizontal;
+  const [subjectRef, subjectLines] = useInlineLineCount<HTMLHeadingElement>(commit?.subject);
+  const longSubject = subjectLines > FOLDED_SUBJECT_LINES;
+  // Something to unfold: a body, or a subject longer than the folded lines. Folded, a long subject is clamped, and the
+  // toggle stands after its box, where the clamp's ellipsis ends it; otherwise it follows the subject's last word.
+  const foldable = Boolean(body) || longSubject;
+  const clamped = longSubject && !messageOpen;
+  // The toggle moves as a long subject folds and unfolds: the focus moves with it.
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const refocusToggle = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocusToggle.current) return;
+    refocusToggle.current = false;
+    toggleRef.current?.focus({ preventScroll: true });
+  }, [clamped]);
+  const toggle = (className?: string) => (
+    <MessageToggle
+      ref={toggleRef}
+      open={messageOpen}
+      controls={body ? bodyId : undefined}
+      onToggle={(event) => {
+        // A long subject's toggle moves (clamped or not); a short one's stays where it is.
+        refocusToggle.current = longSubject && document.activeElement === event.currentTarget;
+        onMessageOpenChange(!messageOpen);
+      }}
+      className={className}
+    />
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-2 py-1.5">
-        {variant === "pane" ? (
-          <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
-            <GitCommitHorizontal className="size-4 shrink-0" aria-hidden="true" />
-            Commit
-          </span>
-        ) : (
-          <Button type="button" variant="ghost" size="sm" className="h-11 shrink-0 gap-1.5 px-2 md:h-8" onClick={onBack}>
+      {/* Three columns: the lead (back, or the commit's mark), the subject, the hash and its buttons. The facts and the
+       * unfolded body run under the subject to the right edge, below the buttons. The subject's first line is centred
+       * on the buttons (a phone's 44 px, a pointer's 32 px), and the toggle on its last line. */}
+      <section
+        aria-label={`Commit ${shortHash(hash)}`}
+        className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-1 border-b border-border px-2 py-1"
+      >
+        {variant === "page" ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="size-11 md:size-8"
+            onClick={onBack}
+            aria-label={`Back to ${backLabel}`}
+            title={`Back to ${backLabel}`}
+          >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            {backLabel}
           </Button>
+        ) : (
+          <span className="flex size-11 items-center justify-center text-muted-foreground md:size-8" title={merge ? "Merge commit" : "Commit"}>
+            <CommitIcon className="size-4" aria-hidden="true" />
+          </span>
         )}
-        <span className="min-w-0 flex-1" />
-        <code className="shrink-0 font-mono text-xs text-muted-foreground" title={hash}>
-          {shortHash(hash)}
-        </code>
-        <CopyButton text={hash} title="Copy the commit's full id" variant="ghost" size="icon-xs" className="size-11 shrink-0 md:size-7" />
-        {variant === "pane" ? (
-          <Button type="button" variant="ghost" size="icon-xs" className="size-11 shrink-0 md:size-7" onClick={onBack} aria-label="Close the commit" title="Close the commit">
-            <X className="size-4" aria-hidden="true" />
-          </Button>
+        <div className="flex min-w-0 items-end gap-1.5 px-1 pt-3 md:pt-1.5">
+          {commit ? (
+            <>
+              <div className={cn("min-w-0 text-sm leading-5 [overflow-wrap:anywhere]", clamped && "line-clamp-2")}>
+                <h2 ref={subjectRef} className="inline font-semibold">
+                  {commit.subject || "Untitled commit"}
+                </h2>
+                {/* A word joiner that cannot wrap away from the toggle: the toggle never starts a line of its own, it
+                 * takes the subject's last word with it. */}
+                {foldable && !clamped ? (
+                  <span className="whitespace-nowrap">
+                    {"\u2060"}
+                    {toggle("-my-1 ml-1.5 align-middle md:-my-0.5")}
+                  </span>
+                ) : null}
+              </div>
+              {foldable && clamped ? toggle("-mb-0.5 md:mb-px") : null}
+            </>
+          ) : null}
+        </div>
+        <div className="flex h-11 items-center md:h-8">
+          <code className="px-1 font-mono text-xs text-muted-foreground" title={hash}>
+            {shortHash(hash)}
+          </code>
+          <CopyButton text={hash} title="Copy the commit's full id" variant="ghost" size="icon-xs" className="size-11 md:size-7" />
+          {variant === "pane" ? (
+            <Button type="button" variant="ghost" size="icon-xs" className="size-11 md:size-7" onClick={onBack} aria-label="Close the commit" title="Close the commit">
+              <X className="size-4" aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
+        {detail && commit ? (
+          <div className="col-span-2 col-start-2 min-w-0 px-1 pt-0.5 pb-1">
+            <CommitFacts commit={commit} changes={detail} comparedWith={detail.comparedWith} branchName={branchName} onOpenCommit={onOpenCommit} />
+          </div>
         ) : null}
-      </div>
+        {commit && body ? (
+          <pre
+            id={bodyId}
+            hidden={!messageOpen}
+            className="col-span-2 col-start-2 mx-1 mt-1 mb-1.5 max-h-[45dvh] overflow-y-auto overscroll-contain border-l-2 border-border pl-3 font-sans text-xs leading-5 whitespace-pre-wrap text-foreground/80 [overflow-wrap:anywhere]"
+          >
+            {body}
+            {commit.messageTruncated ? "\n…" : ""}
+          </pre>
+        ) : null}
+      </section>
       {error ? (
         <Status error>{error}</Status>
       ) : !detail || !commit ? (
         <Status>Loading commit {shortHash(hash)}…</Status>
       ) : (
-        <>
-          <section aria-label={`Commit ${shortHash(hash)}`} className="shrink-0 space-y-2 border-b border-border px-4 py-3">
-            <h2 className="flex items-start gap-2 text-sm font-semibold leading-5 [overflow-wrap:anywhere]">
-              {merge ? <GitMerge className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" /> : <GitCommitHorizontal className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-              <span>{commit.subject || "Untitled commit"}</span>
-            </h2>
-            {body ? (
-              <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-                {body}
-                {commit.messageTruncated ? "\n…" : ""}
-              </pre>
-            ) : null}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground" title={commit.authorEmail}>
-                {commit.authorName || commit.authorEmail || "Unknown author"}
-              </span>
-              <span>
-                committed <time dateTime={commit.committedAt}>{formatFullTime(commit.committedAt)}</time>
-              </span>
-              {commit.committerName && commit.committerName !== commit.authorName ? <span>by {commit.committerName}</span> : null}
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex flex-wrap items-center gap-1">
-                {commit.parents.length === 0 ? "No parent: the first commit" : merge ? "Merge of" : "Parent"}
-                {commit.parents.map((parent, index) => (
-                  <span key={parent} className="inline-flex items-center gap-1">
-                    {index > 0 ? <span>and</span> : null}
-                    <button
-                      type="button"
-                      onClick={() => onOpenCommit(parent)}
-                      className="rounded font-mono text-[11px] text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      title={`Show commit ${parent}`}
-                    >
-                      {shortHash(parent)}
-                    </button>
-                  </span>
-                ))}
-              </span>
-              {branches.length ? (
-                <span className="inline-flex min-w-0 flex-wrap items-center gap-1">
-                  {branches.slice(0, 3).map((name) => (
-                    <RefPill key={name} className={name === branchName ? "border-primary/40 bg-primary/10 text-primary" : LANE_STYLES[0].pill}>
-                      <span className="truncate">{name}</span>
-                    </RefPill>
-                  ))}
-                  {branches.length > 3 ? (
-                    <RefPill className="border-border bg-muted/60 text-muted-foreground" title={branches.slice(3).join("\n")}>
-                      +{branches.length - 3}
-                    </RefPill>
-                  ) : null}
-                </span>
-              ) : null}
-            </div>
-            <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              <ChangeTotals changes={detail} />
-              {merge && detail.comparedWith ? <span>· against its first parent {shortHash(detail.comparedWith)}</span> : null}
-            </p>
-          </section>
-          <RepositoryRevisionDiff key={hash} source={source} from={detail.comparedWith} to={commit.hash} changes={detail} empty="This commit changes no files." />
-        </>
+        <RepositoryRevisionDiff key={hash} source={source} from={detail.comparedWith} to={commit.hash} changes={detail} empty="This commit changes no files." />
       )}
     </div>
   );

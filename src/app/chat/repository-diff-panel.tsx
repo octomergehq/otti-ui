@@ -262,6 +262,9 @@ function RepositoryDiffPanelContent({
   const [activeView, setActiveView] = useState<RepositoryView>(onPrimary ? "history" : "compare");
   // The commit each committed-history view shows instead of its list.
   const [openCommits, setOpenCommits] = useState<{ history?: string; compare?: string }>({});
+  // Whether an open commit's header shows its whole message: kept while other commits open (the arrow keys of a list
+  // beside it, a parent), folded again when the panel opens anew.
+  const [commitMessageOpen, setCommitMessageOpen] = useState(false);
   const [historyLimit, setHistoryLimit] = useState(100);
   const [compareBase, setCompareBase] = useState<string | null>(onPrimary ? null : primaryBranch);
   // The primary branch compares with nothing until a branch is chosen: its working tree first.
@@ -536,12 +539,9 @@ function RepositoryDiffPanelContent({
     messageRef.current?.focus({ preventScroll: true });
     setFocusMessage(false);
   }, [focusMessage, activeView, compareTab]);
-  /** One of Compare's tabs. Where a commit opened from Compare takes the comparison's place (a narrow panel), the tab
-   * shows instead of it; beside a wide panel's comparison, the commit shows while its Commits are listed. */
-  const showCompareTab = (tab: RepositoryCompareTab) => {
-    if (!commitBeside) setOpenCommits((open) => ({ ...open, compare: undefined }));
-    setCompareTab(tab);
-  };
+  /** One of Compare's tabs. Beside a wide panel's comparison, an open commit shows while its Commits are listed; a
+   * narrow panel's commit stands in the place of the comparison and its tabs, until its back button closes it. */
+  const showCompareTab = (tab: RepositoryCompareTab) => setCompareTab(tab);
   /** Another branch to compare with: its comparison, not the working tree, from the top. */
   const changeCompareBase = (base: string) => {
     compareScroll.current = 0;
@@ -922,6 +922,8 @@ function RepositoryDiffPanelContent({
     );
 
   const refreshing = stateQuery.isFetching || diffQuery.isFetching || historyFetching;
+  // A commit opened from Compare in a narrow panel stands in its list's place, with its header in the tabs' place.
+  const compareCommitInPlace = activeView === "compare" && Boolean(openCommits.compare) && !commitBeside;
   return (
     <div ref={panelRef} className="@container flex h-full min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-background">
       <RepositoryToolbar
@@ -936,6 +938,7 @@ function RepositoryDiffPanelContent({
           tab: compareTab,
           onTabChange: showCompareTab,
           compared: comparison.compared,
+          commitInPlace: compareCommitInPlace,
         }}
         uncommitted={state}
         refreshing={refreshing}
@@ -953,6 +956,8 @@ function RepositoryDiffPanelContent({
                 hash={openCommits.history}
                 backLabel="History"
                 variant={commitBeside ? "pane" : "page"}
+                messageOpen={commitMessageOpen}
+                onMessageOpenChange={setCommitMessageOpen}
                 onBack={() => setOpenCommits((open) => ({ ...open, history: undefined }))}
                 onOpenCommit={openCommit("history")}
               />
@@ -984,6 +989,8 @@ function RepositoryDiffPanelContent({
                 hash={openCommits.compare}
                 backLabel="Compare"
                 variant={commitBeside ? "pane" : "page"}
+                messageOpen={commitMessageOpen}
+                onMessageOpenChange={setCommitMessageOpen}
                 onBack={() => setOpenCommits((open) => ({ ...open, compare: undefined }))}
                 onOpenCommit={openCommit("compare")}
               />
