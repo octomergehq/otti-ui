@@ -2851,6 +2851,8 @@ const conversationSearchHitSchema = z.object({
 /** One page of `r5dctl search`. */
 const conversationSearchPageSchema = z.object({
   results: z.array(conversationSearchHitSchema),
+  // First page only: the session whose ID the query is, and the sessions found by their name as the search page finds
+  // them (none with `kind` or `from`; within `since` and `until`, those that changed in that time).
   sessions: z.array(z.object({
     id: z.string(),
     name: z.string().nullable(),
