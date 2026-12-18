@@ -21,7 +21,8 @@ const MAX_LEVEL = HEADER_FOLD.compact;
 export const HEADER_TITLE_MIN = 240;
 
 /** One title or context line's unwrapped width: a flex row sums its children's natural widths and gaps (so truncated
- * flex items still report their full text width), else the element's own scrollWidth. */
+ * flex items still report their full text width), a group of places in it (`data-header-group`, `HeaderPlaces`) as
+ * the row it is, else the element's own scrollWidth. */
 function lineWidth(line: HTMLElement): number {
   const style = getComputedStyle(line);
   if (style.display !== "flex" && style.display !== "inline-flex") return line.scrollWidth;
@@ -29,6 +30,10 @@ function lineWidth(line: HTMLElement): number {
   const gap = Number.parseFloat(style.columnGap) || 0;
   let total = gap * Math.max(0, children.length - 1);
   for (const child of children) {
+    if (child.hasAttribute("data-header-group")) {
+      total += lineWidth(child);
+      continue;
+    }
     const sizer = child.querySelector<HTMLElement>("[data-header-sizer]");
     total += sizer ? sizer.scrollWidth : Math.max(child.scrollWidth, child.getBoundingClientRect().width);
   }

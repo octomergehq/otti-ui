@@ -37,7 +37,7 @@ export type RowsContext = {
   activeTeamSessionId?: string;
   /** After a row opened something: the phone's sidebar closes. */
   onNavigate: () => void;
-  /** What the list calls a group: a project by its name, or its slug where two share a name; a team project
+  /** What the list calls a group: a project by its name (`projectDisplayName`); a team project
    * (`repo:<repository key>`) by its repository's name; null: workspace chats. */
   projectLabel: (group: string | null) => string;
   projectSlug: (projectId: string) => string | undefined;

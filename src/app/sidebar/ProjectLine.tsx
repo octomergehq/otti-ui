@@ -79,8 +79,8 @@ function Marked({ text, hit, rest }: { text: string; hit: Hit; rest: string }) {
   );
 }
 
-/** A project's name as a search found it: the part found in it set apart, or, found in its slug alone, the name with
- * its slug after it, so the line says why it is there. */
+/** A project's name as a search found it: the part found in it set apart, or, found in its repository's name alone, the
+ * name with the repository's after it, so the line says why it is there. */
 export function FoundName({ label, found }: { label: string; found: Found }) {
   if (found.in === "name") return <Marked text={label} hit={found.hit} rest={TONE.t2} />;
   return (
@@ -88,7 +88,7 @@ export function FoundName({ label, found }: { label: string; found: Found }) {
       <span className={TONE.t2}>{label}</span>
       <span className={cn("font-normal", QUIET_TEXT)}>
         {" · "}
-        <Marked text={found.slug} hit={found.hit} rest={QUIET_TEXT} />
+        <Marked text={found.repository} hit={found.hit} rest={QUIET_TEXT} />
       </span>
     </>
   );
@@ -109,7 +109,7 @@ export function ProjectLine({
   onNavigate,
 }: {
   project: TabProject;
-  /** Its name, or its slug where two of the user's live projects share a name. */
+  /** Its name (`projectDisplayName`). */
   label: string;
   /** What a search found of it. */
   found: Found | null;

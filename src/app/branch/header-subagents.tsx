@@ -20,7 +20,9 @@ import { MenuCaption } from "@/app/sidebar/menu";
  * them in All sessions (`tableHref`; the owner's) and Show details… (`onShowDetails`), which opens the Agents dialog. */
 export type HeaderSubagents = { sessions: SubagentEntry[]; activity: SubagentActivity; tableHref?: string; onShowDetails?: () => void };
 
-/** "↰ Subagent of <parent>": the start of a subagent's context line, a way back to the chat that started it. */
+/** "↰ Subagent of <parent>": the start of a subagent's context line, a way back to the chat that started it. Where the
+ * line is short of room it gives way four times as fast as what follows it (per pixel), so the chat's own place, such
+ * as its project and branch (`HeaderPlaces`), keeps what it needs longer. */
 export function ParentSessionLink({ parent, onNavigate }: { parent: ChatHeaderSessionLink; onNavigate?: (sessionId: string) => void }) {
   return (
     <SessionLink
@@ -28,7 +30,7 @@ export function ParentSessionLink({ parent, onNavigate }: { parent: ChatHeaderSe
       onNavigate={onNavigate}
       aria-label={`Subagent of ${parent.name}. Open parent chat`}
       title={`Subagent of ${parent.name} — Open parent chat`}
-      className="min-w-12 shrink-[2] truncate rounded-sm font-medium text-foreground/80 underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="min-w-12 shrink-[4] truncate rounded-sm font-medium text-foreground/80 underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <CornerLeftUp className="mr-0.5 inline size-3 align-[-0.125em]" aria-hidden="true" />
       Subagent of {parent.name}

@@ -220,7 +220,7 @@ export function SessionList({
     (project) => project.updatedAt,
   );
 
-  // A project goes by its name, or by its slug where two of the user's live projects share a name.
+  // A project goes by its own name (`projectDisplayName`), not its repository's.
   const projectLabel = useMemo(() => projectLabels(projects), [projects]);
 
   // Paging, from the start again whenever the filter, Whose, the grouping or the order changes.

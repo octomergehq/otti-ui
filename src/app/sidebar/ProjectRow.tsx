@@ -112,7 +112,7 @@ export const ProjectRow = memo(function ProjectRow({
   className,
 }: {
   project: ListProject;
-  /** Its name, or its slug where two of the user's live projects share a name. */
+  /** Its name (`projectDisplayName`). */
   label: string;
   open: boolean;
   /** Opens or closes the project's group (by the project's ID). */

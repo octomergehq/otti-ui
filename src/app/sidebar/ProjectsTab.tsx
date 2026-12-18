@@ -2,9 +2,9 @@
  * The Projects tab: every project of the user, one line each, beside the session list. Sessions are activity and
  * projects are places: the tab holds no sessions and no branches, which stay in Sessions and on the project's page.
  *
- * - **Its head:** a field that finds a project by its name or slug (`/` puts the focus in it while the focus is
- *   nowhere that takes text; Enter opens the first project found, Down moves into the lines, Escape clears it), and
- *   the order: Recent (pinned, then This week and Earlier by the latest session) or Name.
+ * - **Its head:** a field that finds a project by its name or its repository's name (`/` puts the focus in it while
+ *   the focus is nowhere that takes text; Enter opens the first project found, Down moves into the lines, Escape clears
+ *   it), and the order: Recent (pinned, then This week and Earlier by the latest session) or Name.
  * - **Its lines** (ProjectLine.tsx) open the project's page at Branches; the line of the project whose page shows is
  *   marked. Archived projects are a group at the end, closed until opened, and only here; New project is last.
  * - **One query:** `getProjects`, which the change feed refreshes (a session's status, a chat seen, a project

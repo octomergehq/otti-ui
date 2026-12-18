@@ -32,11 +32,34 @@ export function useBranchView(projectId: string, branchName: string): BranchPage
   return "sessions";
 }
 
+/** A place of a header's context line (`HeaderPlaces`): never wider than its whole name, and as narrow as the line
+ * needs. */
+export const HEADER_PLACE = "min-w-0 max-w-max flex-1";
+
+/**
+ * A header's context of two places, such as a project and its branch, with their separator: each whole while the line
+ * has room for both, and where it hasn't, each up to half of it, what one doesn't need going to the other. The places
+ * grow alike from nothing and stop at their whole width (`HEADER_PLACE`). A cap of half the line instead would cut a
+ * long name also where there is room to spare, as the line is only as wide as its words. The header measures the pair
+ * as the row it is (`data-header-group`, use-header-fold.ts).
+ */
+export function HeaderPlaces({ first, separator, second }: { first: ReactNode; separator: string; second: ReactNode }) {
+  return (
+    <span data-header-group="" className="flex min-w-0 items-center gap-1">
+      {first}
+      <span aria-hidden="true" className="shrink-0">
+        {separator}
+      </span>
+      {second}
+    </span>
+  );
+}
+
 /** The project's name, which leads to the project's page, at its Sessions, where the page opens. */
 export function ProjectNameLink({ projectId, name }: { projectId: string; name: string }) {
   const href = resolveRoutePath(APP_ROUTE_PATHS.projectSessions, { projectId }) ?? "/";
   return (
-    <AppLink href={href} title={`${name}: the project's page`} className="min-w-0 max-w-[50%] shrink-0 truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+    <AppLink href={href} title={`${name}: the project's page`} className={`${HEADER_PLACE} truncate rounded-sm hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}>
       {name}
     </AppLink>
   );
@@ -85,15 +108,11 @@ export function BranchPageHeader({ projectId, branchName, leading }: { projectId
         title={branchName}
         titleIsBranch
         context={
-          <>
+          host ? (
+            <HeaderPlaces first={<ProjectNameLink projectId={projectId} name={projectName} />} separator="·" second={<span className={`${HEADER_PLACE} truncate`}>{host}</span>} />
+          ) : (
             <ProjectNameLink projectId={projectId} name={projectName} />
-            {host ? (
-              <>
-                <span aria-hidden="true" className="shrink-0">·</span>
-                <span className="min-w-0 truncate">{host}</span>
-              </>
-            ) : null}
-          </>
+          )
         }
         contextText={[projectName, host].filter(Boolean).join(" · ")}
         // No review on the primary branch; none where the project has no remote.

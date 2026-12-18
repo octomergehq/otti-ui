@@ -6,8 +6,8 @@
  *   session activity (`updatedAt`, getProjects), under "This week" (the last seven days) and "Earlier".
  * - **Name**: the pinned projects as above, then the others by name, under "Projects".
  * - Then the archived projects, a group closed until opened, with "All archived work…"; New project last.
- * - **Finding a project**: while a name is looked for, the projects whose name or slug holds it, in the order, without
- *   groups, the archived ones after the others; the footer says how many of all match.
+ * - **Finding a project**: while a name is looked for, the projects whose name or repository's name holds it, in the
+ *   order, without groups, the archived ones after the others; the footer says how many of all match.
  */
 import { groupIndicatorKind, sessionExecutionOf, type SessionExecutionWire, type SessionIndicatorKind } from "../../../shared/session-execution";
 import type { ListProject } from "./ProjectRow";
@@ -25,11 +25,11 @@ export type TabProject = ListProject & {
   unseen?: boolean;
 };
 
-/** Where a name looked for is in a project's name or slug: its start and end, for the line to set it apart. */
+/** Where a name looked for is in a project's name or its repository's: its start and end, for the line to set it apart. */
 export type Hit = { start: number; end: number };
-/** What a search found of a project: the part of its name, or, where only its slug holds what was typed, the part of
- * its slug, which the line then shows after the name. */
-export type Found = { in: "name"; hit: Hit } | { in: "slug"; slug: string; hit: Hit };
+/** What a search found of a project: the part of its name, or, where only its repository's name holds what was typed,
+ * the part of that, which the line then shows after the project's name. */
+export type Found = { in: "name"; hit: Hit } | { in: "repository"; repository: string; hit: Hit };
 
 export type ProjectsRow =
   | { kind: "caption"; key: string; text: string; count?: number }
@@ -129,15 +129,17 @@ export function projectOfPath(pathname: string): string | null {
   }
 }
 
-/** Whether a project holds the name looked for in its name or its slug, and which part of either its line shows. */
+/** Whether a project holds the name looked for in its name or its repository's name, and which part of either its line
+ * shows. */
 function matchProject(project: TabProject, label: string, query: string): { match: boolean; found: Found | null } {
   const at = (text: string) => text.toLocaleLowerCase().indexOf(query);
   const inLabel = at(label);
   if (inLabel >= 0) return { match: true, found: { in: "name", hit: { start: inLabel, end: inLabel + query.length } } };
-  const inSlug = at(project.slug);
-  if (inSlug >= 0) return { match: true, found: { in: "slug", slug: project.slug, hit: { start: inSlug, end: inSlug + query.length } } };
-  // A project that goes by its slug (another has its name) is found by its name too.
-  return { match: at(project.name) >= 0, found: null };
+  // Its repository's name, where that is another than its own (a project without a remote has its own name there).
+  const repository = project.name.trim();
+  const inRepository = repository && repository !== label ? at(repository) : -1;
+  if (inRepository >= 0) return { match: true, found: { in: "repository", repository, hit: { start: inRepository, end: inRepository + query.length } } };
+  return { match: false, found: null };
 }
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
@@ -152,7 +154,7 @@ export function buildProjectsModel(input: {
   /** The name looked for, as typed. */
   query: string;
   archivedOpen: boolean;
-  /** A project's name, or its slug where two share a name (project-names.ts). */
+  /** A project's name (`projectDisplayName`). */
   label: (projectId: string) => string;
   now: Date;
 }): ProjectsModel {

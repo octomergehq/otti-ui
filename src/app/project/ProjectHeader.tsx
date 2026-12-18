@@ -5,7 +5,7 @@
  *
  * | Part | What it shows |
  * | --- | --- |
- * | Title | the project's name, or its slug where two of the user's live projects share one (`projectDisplayName`) |
+ * | Title | the project's name (`projectDisplayName`) |
  * | Under it | its remote, as host and path (a link to the repository's page where the host's is known), or "No remote"; who reads it ("shared with Acme") |
  * | Right | the views, Sessions (where the page opens, as a branch's header has its Sessions first), Branches (n) and Settings, as one segmented control; New chat (the New chat page with the project chosen); the menu |
  *

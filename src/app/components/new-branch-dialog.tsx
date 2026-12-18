@@ -98,7 +98,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const projectName = useMemo(() => {
     const projects = projectsQuery.data?.status === 200 ? projectsQuery.data.payload : [];
     const project = projects.find((candidate) => candidate.id === projectId);
-    return project ? projectDisplayName(project, projects) : null;
+    return project ? projectDisplayName(project) : null;
   }, [projectsQuery.data, projectId]);
   const [branchName, setBranchName] = useState("");
   const [worktreeBranchName, setWorktreeBranchName] = useState("");

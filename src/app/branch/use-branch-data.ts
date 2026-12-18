@@ -58,12 +58,12 @@ export function useProjects() {
   return query.data?.payload ?? [];
 }
 
-/** A project and the name the header calls it. */
+/** A project and the name the header calls it (`projectDisplayName`). */
 export function useProject(projectId: string | undefined) {
   const projects = useProjects();
   return useMemo(() => {
     const project = projects.find((candidate) => candidate.id === projectId);
-    return project ? { project, name: projectDisplayName(project, projects) } : undefined;
+    return project ? { project, name: projectDisplayName(project) } : undefined;
   }, [projects, projectId]);
 }
 

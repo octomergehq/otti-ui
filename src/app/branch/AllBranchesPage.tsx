@@ -537,7 +537,7 @@ function AllBranchesView() {
             searchPlaceholder="Search branches, projects and reviews"
             searchAriaLabel="Search branches by name, project or review"
             searchText={(row) =>
-              [row.branchName, row.projectName, row.project.slug, row.review?.label ?? "", row.review?.title ?? ""].join(" ")
+              [row.branchName, row.projectName, row.project.name, row.review?.label ?? "", row.review?.title ?? ""].join(" ")
             }
             quickFilters={quickFilters}
             filters={filters}

@@ -15,7 +15,7 @@ import { AppLink } from "@/app/teams/team-ui";
 import { BranchHeader } from "@/app/branch/BranchHeader";
 import { branchPageHref } from "@/app/branch/branch-views";
 import { headerLinks } from "@/app/branch/branch-review";
-import { newChatUnavailable, ProjectNameLink } from "@/app/branch/BranchPageHeader";
+import { HEADER_PLACE, HeaderPlaces, newChatUnavailable, ProjectNameLink } from "@/app/branch/BranchPageHeader";
 import { branchMenuFacts, useBranchFacts, useBranchGitView, useBranchProcesses, useBranchRemote, useBranchRepositoryState, useBranchSessions, useBranchStateRefresh } from "@/app/branch/use-branch-data";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { projectDisplayName } from "@/app/sidebar/project-names";
@@ -180,7 +180,7 @@ export function SessionChatHeader({
   } : null;
   // An archived conversation: the Archived chip beside its name.
   const sessionArchive = session?.archive ?? null;
-  const projectName = project ? projectDisplayName(project, projects) : projectId ? "Project" : "Chats";
+  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "Chats";
   const workerName = session ? session.workerLabel ?? "No worker" : undefined;
   const onNavigateToSession = (id: string) => {
     const destination = familyRows.find((row) => row.id === id)?.target;
@@ -198,14 +198,16 @@ export function SessionChatHeader({
         titleMark={sessionArchive ? <ArchivedChip archive={sessionArchive} /> : undefined}
         context={
           navigation ? (
-            <>
-              {project ? <ProjectNameLink projectId={navigation.projectId} name={projectName} /> : <span className="min-w-0 max-w-[50%] shrink-0 truncate">{projectName}</span>}
-              <span aria-hidden="true" className="shrink-0">/</span>
-              {/* As wide as the branch's name it shows, never wider: the line has no link where it shows none. */}
-              <AppLink href={branchPageHref(navigation.projectId, navigation.branchName)} title={`${navigation.branchName}: the branch's page`} className="flex min-w-0 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                <BranchName name={navigation.branchName} title={`${navigation.branchName}: the branch's page`} className="hover:underline" namespaceClassName="" hug />
-              </AppLink>
-            </>
+            <HeaderPlaces
+              first={project ? <ProjectNameLink projectId={navigation.projectId} name={projectName} /> : <span className={`${HEADER_PLACE} truncate`}>{projectName}</span>}
+              separator="/"
+              second={
+                // As wide as the branch's name it shows, never wider: the line has no link where it shows none.
+                <AppLink href={branchPageHref(navigation.projectId, navigation.branchName)} title={`${navigation.branchName}: the branch's page`} className={`flex ${HEADER_PLACE} rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}>
+                  <BranchName name={navigation.branchName} title={`${navigation.branchName}: the branch's page`} className="hover:underline" namespaceClassName="" hug />
+                </AppLink>
+              }
+            />
           ) : (
             <span className="min-w-0 truncate">{[projectName, workerName].filter(Boolean).join(" · ")}</span>
           )
