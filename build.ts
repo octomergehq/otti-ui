@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
 /**
- * Builds otti-ui into dist/: the route tree (scripts/generate-app-routes.ts), then the app, src/index.html, with
- * Tailwind CSS. dist/ is a static site: serve index.html for every path without a file extension, and pass /api/ and
- * /preview-api/ to the server the app talks to. A build from source of Otti Desktop shows it as its local UI
- * (README.md).
+ * Builds otti-ui into dist/: the route tree (scripts/generate-app-routes.ts), then the diff workers
+ * (src/app/pierre/workers), then the app, src/index.html, with Tailwind CSS and the workers' addresses. dist/ is a static
+ * site: serve index.html for every path without a file extension, and pass /api/ and /preview-api/ to the server the
+ * app talks to. A build from source of Otti Desktop shows it as its local UI (README.md).
  *
  *   bun run build [--outdir DIR]
  *
@@ -24,6 +24,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import tailwind from "bun-plugin-tailwind";
 import { version as monacoVersion } from "monaco-editor/package.json";
+import { buildDiffWorkers } from "@/app/pierre/workers/build";
 
 const ROOT = import.meta.dir;
 const { values } = parseArgs({ args: Bun.argv.slice(2), options: { outdir: { type: "string" } }, allowPositionals: false });
@@ -107,6 +108,9 @@ function copyMonaco() {
 }
 
 run([process.execPath, "scripts/generate-app-routes.ts"]);
+// The workers that compute and highlight large diffs off the page's main thread: the app is compiled with their
+// addresses.
+const diffWorkers = await buildDiffWorkers();
 const result = await Bun.build({
   entrypoints: [path.join(ROOT, "src/index.html")],
   plugins: [tailwind],
@@ -122,6 +126,7 @@ const result = await Bun.build({
     __R5D_ISSUES_URL__: JSON.stringify(issuesUrl),
     __R5D_COMMUNITY_PATH__: JSON.stringify(communityPath),
     __R5D_LEGAL_PAGES__: JSON.stringify(legalPages),
+    __R5D_DIFF_WORKERS__: JSON.stringify(diffWorkers.addresses),
   },
 });
 if (!result.success) {
@@ -142,5 +147,8 @@ for (const output of result.outputs) {
   } else fs.writeFileSync(path.join(outdir, name), new Uint8Array(await output.arrayBuffer()));
 }
 if (documents !== 1) throw new Error(`The build made ${documents} documents, not one: update build.ts`);
+for (const file of diffWorkers.files) fs.writeFileSync(path.join(outdir, file.name), file.bytes);
 copyMonaco();
-console.log(`Built ${productName}'s web app into ${path.relative(process.cwd(), outdir) || "."} (${result.outputs.length + 1} files, and Monaco ${monacoVersion})`);
+console.log(
+  `Built ${productName}'s web app into ${path.relative(process.cwd(), outdir) || "."} (${result.outputs.length + diffWorkers.files.length + 1} files, and Monaco ${monacoVersion})`,
+);

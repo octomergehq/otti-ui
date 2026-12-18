@@ -3,9 +3,9 @@
  * window does, with the user's optional instructions for the summary. It asks what `r5dctl session compact` asks,
  * through the web app's route (`POST /api/sessions/:id/compact`), so the server decides as it does for r5dctl: a working session compacts at its next
  * settled tool boundary and works on, an idle one right away and stays idle, a stopped one right away and stays
- * stopped (after a model failure, with tool calls to run again or without its worker, when it continues), and a
- * compaction in progress is not started twice. The chat then shows who asked, with the instructions, and the usual
- * Compacting context status.
+ * stopped (after a model failure or with tool calls to run again, when it continues), each also without its worker,
+ * and a compaction in progress is not started twice. The chat then shows who asked, with the instructions, and the
+ * usual Compacting context status.
  *
  * The item is in the menu of the user's own sessions only (`ChatActionsMenu`: a teammate's session has its own menu
  * and a read-only view), in each of them: a row's, the header's at every width (beside a large desktop's sidebar, whose

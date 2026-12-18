@@ -1,7 +1,9 @@
 /**
  * A file's change drawn by Pierre's diffs (@pierre/diffs), in the app's look (pierre-theme.ts): the two versions'
- * text, either absent where the file is added or deleted. Pierre diffs them (jsdiff), highlights the code (Shiki, by
- * the file's name) and marks the words that changed within a line.
+ * text, either absent where the file is added or deleted. The change is computed as Pierre's `parseDiffFromFile`
+ * computes it (file-change.ts: jsdiff's line diff, bounded); Pierre highlights the code (Shiki, by the file's name)
+ * and marks the words that changed within a line. A large change is computed and highlighted off the page's main
+ * thread (diff-workers.ts): it shows plain until its highlighting arrives.
  *
  * - `ScrollingCodeDiff` fills its box and scrolls in it (Pierre's `CodeView`, which renders only the rows in view, so
  *   a file of any length opens at once): the Git page's diffs and the Code panel's compare.
@@ -10,10 +12,14 @@
  * Unchanged runs longer than the context around each change fold into a bar that opens them.
  */
 import { useMemo, useRef, type CSSProperties } from "react";
-import { parseDiffFromFile, preloadHighlighter, type FileDiffMetadata } from "@pierre/diffs";
-import { CodeView, FileDiff, type CodeViewItem, type FileDiffOptions } from "@pierre/diffs/react";
+import { preloadHighlighter, type FileDiffMetadata } from "@pierre/diffs";
+import { CodeView, FileDiff, WorkerPoolContext, type CodeViewItem, type FileDiffOptions } from "@pierre/diffs/react";
 import { cn } from "@/lib/utils";
+import { useFileChange, useHighlightPool } from "./diff-workers";
 import { CODE_THEMES, diffHostStyle, useCodeThemeType } from "./pierre-theme";
+
+export { useFileChange, useFileChanges } from "./diff-workers";
+export { previewFileChange, type FileChangeRequest } from "./file-change";
 
 export type CodeDiffStyle = "split" | "unified";
 
@@ -27,20 +33,16 @@ if (typeof window !== "undefined") {
   else setTimeout(preload, 1_000);
 }
 
-/**
- * The change from `original` to `modified` of the file at `path` (whose name picks the highlighting), with `context`
- * unchanged lines around each change (Infinity: all of them). A side that is null is absent: the file was added or
- * deleted.
- */
-export function parseFileChange(path: string, original: string | null, modified: string | null, context?: number): FileDiffMetadata {
-  const side = (contents: string | null) => (contents === null ? null : { name: path, contents });
-  // Pierre needs one side: neither is an empty file's.
-  const before = original === null && modified === null ? side("") : side(original);
-  const after = side(modified);
-  return parseDiffFromFile(before, after, context === undefined ? undefined : { context });
-}
-
 const SCROLLING_LINE_HEIGHT = 18;
+
+/** What a diff shows while its change is computed. */
+function Comparing({ className, style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <div role="status" aria-busy className={cn("flex items-center justify-center px-6 py-8 text-center text-sm text-muted-foreground", className)} style={style}>
+      Comparing…
+    </div>
+  );
+}
 
 /**
  * One file's change in a box it fills, scrolling in it: split (the old and the new version side by side) or
@@ -62,12 +64,13 @@ export function ScrollingCodeDiff({
   style?: CSSProperties;
 }) {
   const themeType = useCodeThemeType();
+  const pool = useHighlightPool();
+  const fileDiff = useFileChange(useMemo(() => ({ path, original, modified }), [path, original, modified]));
   // CodeView takes an item again only when its version moves.
   const version = useRef(0);
-  const fileDiff = useMemo(() => parseFileChange(path, original, modified), [path, original, modified]);
   const items = useMemo((): CodeViewItem<undefined>[] => {
     version.current += 1;
-    return [{ id: "change", type: "diff", fileDiff, version: version.current }];
+    return fileDiff ? [{ id: "change", type: "diff", fileDiff, version: version.current }] : [];
   }, [fileDiff]);
   const options = useMemo(
     () => ({
@@ -81,6 +84,7 @@ export function ScrollingCodeDiff({
     }),
     [themeType, diffStyle],
   );
+  if (!fileDiff) return <Comparing className={className} style={style} />;
   // Nothing to draw (the same text twice, as a file renamed or with its mode changed has, or an empty file): Pierre
   // would show an empty box, so this says so instead.
   if (!fileDiff.hunks.length)
@@ -90,12 +94,14 @@ export function ScrollingCodeDiff({
       </div>
     );
   return (
-    <CodeView
-      items={items}
-      options={options}
-      className={cn("overflow-auto overscroll-contain", className)}
-      style={{ ...diffHostStyle({ lineHeight: SCROLLING_LINE_HEIGHT }), ...style }}
-    />
+    <WorkerPoolContext.Provider value={pool}>
+      <CodeView
+        items={items}
+        options={options}
+        className={cn("overflow-auto overscroll-contain", className)}
+        style={{ ...diffHostStyle({ lineHeight: SCROLLING_LINE_HEIGHT }), ...style }}
+      />
+    </WorkerPoolContext.Provider>
   );
 }
 
@@ -103,13 +109,15 @@ export function ScrollingCodeDiff({
 const DIFF_PADDING = 8;
 
 /**
- * One file's change (`parseFileChange`) as tall as its rows, unified unless `diffStyle` says split. `lineNumbers`
- * false leaves the line numbers out (a snippet's own count would be wrong) and marks lines with + and −.
- * `background` is under the code, the page's by default. Until Pierre has drawn it (its highlighter loads with the
- * first diff), it keeps the height of its rows unwrapped, so what is under it doesn't jump when it shows.
+ * One file's change (`useFileChange`) as tall as its rows, unified unless `diffStyle` says split; null while it is
+ * computed, which keeps `pendingRows` rows' height (unwrapped) and says so. `lineNumbers` false leaves the line
+ * numbers out (a snippet's own count would be wrong) and marks lines with + and −. `background` is under the code,
+ * the page's by default. Until Pierre has drawn it (its highlighter loads with the first diff), it keeps the height of
+ * its rows unwrapped, so what is under it doesn't jump when it shows.
  */
 export function CodeDiff({
   fileDiff,
+  pendingRows = 1,
   diffStyle = "unified",
   lineNumbers = true,
   fontSize,
@@ -117,7 +125,8 @@ export function CodeDiff({
   background,
   className,
 }: {
-  fileDiff: FileDiffMetadata;
+  fileDiff: FileDiffMetadata | null;
+  pendingRows?: number;
   diffStyle?: CodeDiffStyle;
   lineNumbers?: boolean;
   fontSize?: number;
@@ -126,6 +135,7 @@ export function CodeDiff({
   className?: string;
 }) {
   const themeType = useCodeThemeType();
+  const pool = useHighlightPool();
   const options = useMemo(
     (): FileDiffOptions<undefined, undefined> => ({
       theme: CODE_THEMES,
@@ -138,10 +148,20 @@ export function CodeDiff({
     }),
     [themeType, diffStyle, lineNumbers],
   );
-  const rows = diffStyle === "split" ? fileDiff.splitLineCount : fileDiff.unifiedLineCount;
+  const rows = fileDiff ? (diffStyle === "split" ? fileDiff.splitLineCount : fileDiff.unifiedLineCount) : pendingRows;
   const style = useMemo(
     () => ({ ...diffHostStyle({ fontSize, lineHeight, background }), minHeight: rows ? rows * lineHeight + 2 * DIFF_PADDING : undefined }),
     [fontSize, lineHeight, background, rows],
   );
-  return <FileDiff fileDiff={fileDiff} options={options} className={className} style={style} />;
+  if (!fileDiff)
+    return (
+      <div role="status" aria-busy className={cn("px-3 py-2 text-muted-foreground", className)} style={style}>
+        Comparing…
+      </div>
+    );
+  return (
+    <WorkerPoolContext.Provider value={pool}>
+      <FileDiff fileDiff={fileDiff} options={options} className={className} style={style} />
+    </WorkerPoolContext.Provider>
+  );
 }

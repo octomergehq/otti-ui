@@ -12,7 +12,8 @@
  */
 import { Fragment, useId, useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { CodeDiff, parseFileChange } from "@/app/pierre/code-diff";
+import { CodeDiff, previewFileChange, useFileChanges, type FileChangeRequest } from "@/app/pierre/code-diff";
+import type { FileDiffMetadata } from "@pierre/diffs";
 import type { ToolCall } from "../../../shared/conversation";
 import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { StreamingToolCall } from "./use-chat";
@@ -279,11 +280,16 @@ function textRows(text: string): CodeRow[] {
 /** An edit's text as a snippet: ending in a newline, so neither side reads as a file that lacks its last one. */
 const snippetText = (text: unknown) => (typeof text !== "string" || text === "" ? "" : text.endsWith("\n") ? text : `${text}\n`);
 
+/** The lines of a snippet (snippetText). */
+const snippetLines = (text: string | null) => (text ? text.split("\n").length - 1 : 0);
+
 /** Rows an edit box shows before "Show all N lines", as a code box does, at its line height (px), under the diff's own
  * space above its rows (Pierre's, 8 px). */
 const EDIT_DIFF_LINES = 12;
 const EDIT_DIFF_LINE_HEIGHT = 19;
 const EDIT_DIFF_TOP = 8;
+/** Rows a box that shows its first lines draws (a few past what it shows). */
+const EDIT_DIFF_PREVIEW_ROWS = EDIT_DIFF_LINES + 4;
 /** The code box's background (bg-muted/45 over the page), under the diff's own colours. */
 const EDIT_DIFF_BACKGROUND = "color-mix(in oklab, var(--muted) 45%, var(--background))";
 
@@ -294,23 +300,45 @@ const EDIT_DIFF_BACKGROUND = "color-mix(in oklab, var(--muted) 45%, var(--backgr
  * highlighted by the file's name. A long box shows its first lines and "Show all N lines", as a code box does, the last
  * one it shows fading out (a wrapped line may be cut through); while the model writes the call, all of it. `linked`:
  * the path is a link to the file (tool-file-link.tsx), on `worker` when the call names one; not while the model writes
- * the call.
+ * the call. A large edit's diff is computed off the page's main thread (code-diff.tsx): until it is, the edit keeps
+ * the height of its longer side and says it is comparing, without "Show all N lines". A box that shows its first lines
+ * draws only those (`previewFileChange`): an edit of thousands of lines draws them when "Show all N lines" asks.
  */
 function EditDiff({ path, edits, linked = false, worker }: { path?: string; edits: unknown; linked?: boolean; worker?: unknown }) {
-  const changes = useMemo(
-    () =>
-      (Array.isArray(edits) ? edits.filter(isToolRecord) : []).map((edit) =>
-        parseFileChange(path ?? "", snippetText(edit.oldText), snippetText(edit.newText), Infinity),
-      ),
+  const requests = useMemo(
+    (): FileChangeRequest[] =>
+      (Array.isArray(edits) ? edits.filter(isToolRecord) : []).map((edit) => ({
+        path: path ?? "",
+        original: snippetText(edit.oldText),
+        modified: snippetText(edit.newText),
+        context: Infinity,
+      })),
     [path, edits],
   );
+  const changes = useFileChanges(requests);
   const [expanded, setExpanded] = useChatExpansion("code-box:diff");
   const streaming = useStreamingBody();
   const id = useId();
   if (!path && !changes.length) return null;
   const several = changes.length > 1;
-  const lines = changes.reduce((total, change) => total + change.unifiedLineCount + (several ? 1 : 0), 0);
+  const pendingRows = (index: number) => Math.max(snippetLines(requests[index]!.original), snippetLines(requests[index]!.modified));
+  const lines = changes.reduce((total, change, index) => total + (change?.unifiedLineCount ?? pendingRows(index)) + (several ? 1 : 0), 0);
+  const comparing = changes.some((change) => !change);
   const long = !streaming && lines > EDIT_DIFF_LINES;
+  const collapsed = long && !expanded;
+  // Collapsed, each edit is drawn with the rows left to show and an edit past them isn't drawn: Pierre lays out every
+  // row of a diff it draws, which takes seconds for thousands.
+  const drawn: Array<{ change: FileDiffMetadata | null; pendingRows: number }> = [];
+  for (let index = 0, left = collapsed ? EDIT_DIFF_PREVIEW_ROWS : Infinity; index < changes.length && left > 0; index++) {
+    if (several) left -= 1;
+    const change = changes[index] ?? null;
+    const rows = Math.max(1, left);
+    drawn.push({
+      change: change && collapsed ? previewFileChange(change, rows) : change,
+      pendingRows: Math.min(pendingRows(index), rows),
+    });
+    left -= change ? change.unifiedLineCount : pendingRows(index);
+  }
   return (
     <div className="min-w-0">
       <div id={id} className="overflow-hidden rounded-lg border border-border bg-muted/45 font-mono text-xs leading-[19px]">
@@ -319,19 +347,26 @@ function EditDiff({ path, edits, linked = false, worker }: { path?: string; edit
         ) : null}
         <div
           className="relative overflow-hidden"
-          style={long && !expanded ? { maxHeight: EDIT_DIFF_TOP + EDIT_DIFF_LINES * EDIT_DIFF_LINE_HEIGHT } : undefined}
+          style={collapsed ? { maxHeight: EDIT_DIFF_TOP + EDIT_DIFF_LINES * EDIT_DIFF_LINE_HEIGHT } : undefined}
         >
-          {changes.map((change, index) => (
+          {drawn.map(({ change, pendingRows }, index) => (
             <Fragment key={index}>
               {several ? (
                 <div className="px-3 text-muted-foreground">
                   edit {index + 1} of {changes.length}
                 </div>
               ) : null}
-              <CodeDiff fileDiff={change} lineNumbers={false} fontSize={12} lineHeight={EDIT_DIFF_LINE_HEIGHT} background={EDIT_DIFF_BACKGROUND} />
+              <CodeDiff
+                fileDiff={change}
+                pendingRows={pendingRows}
+                lineNumbers={false}
+                fontSize={12}
+                lineHeight={EDIT_DIFF_LINE_HEIGHT}
+                background={EDIT_DIFF_BACKGROUND}
+              />
             </Fragment>
           ))}
-          {long && !expanded ? (
+          {collapsed ? (
             <div
               aria-hidden
               className="pointer-events-none absolute inset-x-0 bottom-0"
@@ -340,7 +375,7 @@ function EditDiff({ path, edits, linked = false, worker }: { path?: string; edit
           ) : null}
         </div>
       </div>
-      {long ? (
+      {long && !comparing ? (
         <PartLinkButton aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? <ChevronUp aria-hidden className="size-3" /> : <ChevronDown aria-hidden className="size-3" />}
           {expanded ? "Show fewer lines" : `Show all ${lines.toLocaleString("en-US")} lines`}
