@@ -137,9 +137,9 @@ function CommandSeparator({
   )
 }
 
-/** The highlighted row (`data-selected`) is the accent colour, which is bright green in the dark theme, so what a row
- * shows in muted grey (its icons by the rule below, a description or detail in `text-muted-foreground`) would be grey on
- * green. A highlighted row therefore gives its muted content the accent foreground, as it does its label. */
+/** The highlighted row (`data-selected`) is the accent colour, which is green in the dark theme, so what a row shows in
+ * muted grey (its icons by the rule below, a description or detail in `text-muted-foreground`) would be grey on green. A
+ * highlighted row therefore gives its muted content the accent foreground, as it does its label. */
 function CommandItem({
   className,
   ...props

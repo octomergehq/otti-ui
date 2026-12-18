@@ -707,7 +707,10 @@ function PromptEditorBody({
       type="button"
       tabIndex={-1}
       title={option.kind === "session" ? `${sessionMentionTitle(option.session)} (${option.session.projectSlug} · ${option.session.branchName})` : undefined}
-      className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === index ? "bg-accent text-accent-foreground" : "hover:bg-accent"}`}
+      // The highlighted or hovered option is the accent colour (green in the dark theme): its muted lines (a session's
+      // owner and status, a project's path) take its label's colour instead of staying grey on it, as the shared
+      // pickers' rows do (command.tsx).
+      className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === index ? "bg-accent text-accent-foreground [--muted-foreground:var(--accent-foreground)]" : "hover:bg-accent hover:text-accent-foreground hover:[--muted-foreground:var(--accent-foreground)]"}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => choose(option)}
     >

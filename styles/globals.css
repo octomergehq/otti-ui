@@ -65,7 +65,9 @@
   --muted-foreground: oklch(0.5547 0.0407 257.4404);
   --accent: oklch(0.9684 0.0068 247.8951);
   --accent-foreground: oklch(0.2079 0.0399 265.7275);
-  --destructive: oklch(0.6368 0.2078 25.3259);
+  /* Destructive text, icons and buttons: deep enough to read on white and on its own 10% tint (6.2:1 and 5.1:1), and
+     for white on it (6.2:1). */
+  --destructive: oklch(0.52 0.21 25.33);
   --destructive-foreground: oklch(0.9838 0.0035 247.8583);
   --border: oklch(0.929 0.0126 255.5317);
   --input: oklch(0.929 0.0126 255.5317);
@@ -142,9 +144,13 @@
   --secondary-foreground: oklch(1 0 0);
   --muted: oklch(0.26 0.037 261.7676);
   --muted-foreground: oklch(0.7391 0.0231 250.2845);
-  --accent: oklch(0.6959 0.1491 162.4796);
+  /* The highlight of pickers', menus' and selects' rows and of a hovered ghost button: a green deep enough for white on
+     it (5.2:1). */
+  --accent: oklch(0.52 0.113 162.4796);
   --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.6368 0.2078 25.3313);
+  /* Destructive text and icons: light enough to read on the menus and cards (6.9:1) and on its own 20% tint (5.1:1); a
+     destructive button shows it at 60% under white (5.8:1 or more). */
+  --destructive: oklch(0.72 0.174 25.33);
   --destructive-foreground: oklch(1 0 0);
   --border: oklch(0.2885 0.0422 261.2323);
   --input: oklch(0.26 0.037 261.7676);

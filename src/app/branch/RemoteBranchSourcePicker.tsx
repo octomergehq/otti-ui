@@ -87,7 +87,7 @@ export function RemoteBranchSourcePicker({ projectId, id, value, onChange, disab
                   <GitBranch aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1">
                     <span className="block break-all font-mono text-[13px]">{typed}</span>
-                    <span className="block text-xs opacity-75">The branch of that name on {remoteName}, as it is when the branch is created</span>
+                    <span className="block text-xs text-muted-foreground">The branch of that name on {remoteName}, as it is when the branch is created</span>
                   </span>
                 </CommandItem>
               </CommandGroup>
@@ -97,8 +97,8 @@ export function RemoteBranchSourcePicker({ projectId, id, value, onChange, disab
                 <CommandItem key={branch.name} value={branch.name} onSelect={() => choose(branch.name)} className="min-h-11 gap-2 py-2">
                   <GitBranch aria-hidden="true" className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 break-all font-mono text-[13px]">{branch.name}</span>
-                  {/* The item's own colour, lighter: grey on the highlighted item's colour would be hard to read. */}
-                  <span className="shrink-0 text-xs opacity-75">
+                  {/* Muted grey, which on the highlighted item takes its label's colour (command.tsx). */}
+                  <span className="shrink-0 text-xs text-muted-foreground">
                     {[branch.review?.label, branch.commit?.login ?? branch.commit?.author, branch.commit?.date ? shortRelativeTime(branch.commit.date) : null].filter(Boolean).join(" · ")}
                   </span>
                   {branch.name === value ? (
