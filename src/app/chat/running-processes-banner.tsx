@@ -1,0 +1,117 @@
+import { Terminal } from "lucide-react";
+import { useRef, useState } from "react";
+import { ProcessStopButton, ProcessStopConfirmation, RunningProcessesDialog, useProcessStopRequest } from "./running-processes-dialog";
+import { processAgentLabel, processScopeText } from "./process-scope";
+import type { ProcessReader } from "./use-process-run-output";
+
+/** `unresolved`: its worker could not confirm that it stopped; it
+ * still counts as running, keeps its slot and can be stopped again. */
+export type ProcessRunStatus = "starting" | "running" | "unresolved" | "exited" | "cancelled" | "failed";
+
+export type ActiveProcessRun = {
+  runId: string;
+  workerLabel: string;
+  command: string;
+  description?: string;
+  cwd?: string;
+  /** The directory as its terminal's prompt says it: `<slug>/<branch>/…` in a checkout, `$OTTI_ROOT/…` elsewhere in the workspace. */
+  cwdLabel?: string;
+  status: ProcessRunStatus;
+  startedAt: string;
+  cancelRequested: boolean;
+  /** Why an unresolved one is unresolved, and what to do. */
+  error?: string;
+  /** The chat that started it: this one, or one of its subagents. */
+  sessionId?: string;
+  sessionName?: string;
+};
+
+export function RunningProcessesBanner({
+  processes,
+  stoppingRunIds,
+  onCancel,
+  sessionId,
+  reader = null,
+}: {
+  processes: ActiveProcessRun[];
+  /** Stops remain pending through the process's shutdown grace period. */
+  stoppingRunIds: ReadonlySet<string>;
+  /** Absent: a teammate's read-only banner (`reader`), without Stop. */
+  onCancel?: (runIds: string[]) => void;
+  /** The chat open here; the list also holds its subagents' processes. */
+  sessionId?: string;
+  /** A teammate reads the shared session's commands through the team. */
+  reader?: ProcessReader | null;
+}) {
+  const [dialog, setDialog] = useState<{ initialProcess: ActiveProcessRun | null } | null>(null);
+  // The stop confirmation, as the sidebar's Commands and Command tabs ask it on a large desktop.
+  const { request: requestStop, confirmation } = useProcessStopRequest();
+  const bannerRef = useRef<HTMLButtonElement>(null);
+  const singleProcess = processes.length === 1 ? processes[0] : undefined;
+  // Processes whose stop their worker could not confirm.
+  const unresolved = processes.filter((process) => process.status === "unresolved").length;
+  const stopping = (process: ActiveProcessRun) => stoppingRunIds.has(process.runId) || process.cancelRequested;
+
+  return (
+    <>
+      {processes.length > 0 && (
+        <div className="flex min-w-0 items-center gap-1 rounded-lg border border-border bg-background text-xs text-foreground">
+          <button
+            ref={bannerRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={dialog !== null}
+            onClick={() => setDialog({ initialProcess: singleProcess ?? null })}
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <Terminal className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              {singleProcess ? (
+                <>
+                  <span className="block truncate font-medium">{singleProcess.description ?? "Shell command"}</span>
+                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                    {singleProcess.status === "unresolved" && (
+                      <span className="font-sans text-amber-700 dark:text-amber-300" title={singleProcess.error}>
+                        Stop unconfirmed ·{" "}
+                      </span>
+                    )}
+                    {processAgentLabel(singleProcess, sessionId) ? `${processAgentLabel(singleProcess, sessionId)} · ` : ""}
+                    {singleProcess.command}
+                  </span>
+                </>
+              ) : (
+                <span>
+                  {processes.length} processes running {processScopeText(processes, sessionId)}
+                  {unresolved > 0 && <span className="text-amber-700 dark:text-amber-300"> · {unresolved} stop unconfirmed</span>}
+                </span>
+              )}
+            </span>
+          </button>
+          {singleProcess && onCancel && (
+            <div className="pr-2">
+              <ProcessStopButton compact stopping={stopping(singleProcess)} onClick={() => requestStop([singleProcess])} />
+            </div>
+          )}
+        </div>
+      )}
+      {dialog && (
+        <RunningProcessesDialog
+          processes={processes}
+          initialProcess={dialog.initialProcess}
+          sessionId={sessionId}
+          stopping={stopping}
+          onRequestStop={onCancel ? requestStop : undefined}
+          reader={reader}
+          onClose={() => setDialog(null)}
+          onCloseAutoFocus={(event) => {
+            if (bannerRef.current) {
+              event.preventDefault();
+              bannerRef.current.focus();
+            }
+          }}
+        />
+      )}
+      {onCancel ? <ProcessStopConfirmation confirmation={confirmation} processes={processes} stopping={stopping} onStop={onCancel} /> : null}
+    </>
+  );
+}

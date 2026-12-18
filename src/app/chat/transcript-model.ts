@@ -1,0 +1,527 @@
+/**
+ * The transcript's rows: the outline's blocks laid out as the
+ * history virtualizer's rows, for the disclosures that are open.
+ *
+ * - An item block is one row: a message, agent text, a question, a card, an
+ *   MCP call that involves the user.
+ * - A folded segment is one row (its line, "Worked for 1m 28s"); open, it
+ *   adds one row per item it covers, which shows the item's parts there (tool
+ *   calls, a platform notice, results without their call) and a step's
+ *   thinking, indented below the line. A pinned block, and a segment of one
+ *   part (folding one row saves nothing), is its item's row.
+ * - While the agent works, the work after the last item block is the live
+ *   segment: a "Working" header and its last three parts, with "Show N earlier".
+ * - A divider closes each turn (a user message, or the user's answers to a
+ *   question, starts one), and follows a head that is a visible item in the
+ *   middle of a turn. It names what the turn ran on (`turnRun`), read
+ *   from the turn's last items, and loads the one it reads next.
+ *
+ * Which of a step's calls are tool work the outline decides (an MCP call's
+ * results do): a work or part row carries its step's item block, from
+ * which `outlineStepCallRoles` reads it.
+ *
+ * Folded segments need none of their items. Rows whose item is not loaded
+ * yet render placeholders and name the depths they need (`rowNeeds`): an item
+ * row also needs the results of the calls that show with it, wherever they
+ * are on the path, and an answers row the step that asked its questions,
+ * which it shows again.
+ */
+import type { ResponseNode } from "../../../shared/conversation";
+import type { ChatWindowItemMeta } from "../../../shared/chat-window";
+import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import {
+  blockSpan,
+  buildChatOutline,
+  compareOutlineParts,
+  outlineFacts,
+  outlineStepCallRoles,
+  type ChatOutline,
+  type ChatOutlineBlock,
+  type ChatOutlineFacts,
+  type ChatOutlineItem,
+  type ChatOutlineWork,
+} from "../../../shared/chat-outline";
+import type { MessageGroup } from "./chat-state";
+
+export type TranscriptItem = {
+  depth: number;
+  /** The item at this depth; undefined while it is not loaded (and unknown). */
+  id?: string;
+  node?: ResponseNode;
+  group?: MessageGroup;
+  meta?: ChatWindowItemMeta;
+};
+
+export type TranscriptPartKind = "call" | "notice" | "orphan";
+
+export type TranscriptPartRow = {
+  type: "part";
+  key: string;
+  depth: number;
+  id: string;
+  index: number;
+  kind: TranscriptPartKind;
+  block: ChatOutlineWork;
+  /** The item block of the part's step, when it has one: which of the step's calls show with it, not as tool work. */
+  itemBlock?: ChatOutlineItem;
+  /** Inside an open segment: indented under its line. */
+  nested: boolean;
+  /** In the live segment. */
+  live: boolean;
+  detached: boolean;
+};
+
+export type TranscriptRow =
+  /**
+   * A visible item. `asked`: on the user's answers to questions, the depth of
+   * the step that asked them, which the row loads too: the answers show the
+   * questions again, read-only.
+   */
+  | { type: "item"; key: string; depth: number; id: string; block: ChatOutlineItem; detached: boolean; asked?: number }
+  | { type: "segment"; key: string; openKey: string; block: ChatOutlineWork; open: boolean; detached: boolean }
+  /**
+   * One item of a work block: its parts there (tool calls, a notice, results
+   * without their call), and its thinking before its first call. One row per
+   * depth, loaded or not, so loading changes row sizes, never the rows: the
+   * history virtualizer keeps what the reader sees in place only when rows
+   * change size, not when rows appear above them. `itemBlock` as on a part.
+   */
+  | { type: "work"; key: string; depth: number; block: ChatOutlineWork; itemBlock?: ChatOutlineItem; nested: boolean; live: boolean; detached: boolean }
+  /** A part of the folded live segment's last rows. */
+  | TranscriptPartRow
+  | { type: "live"; key: string; openKey: string; calls: number; start: string; open: boolean }
+  | { type: "earlier"; key: string; openKey: string; count: number }
+  /**
+   * Closes a turn: when it ended and started, and what it ran on (`run`, as
+   * far as its loaded items say). `needs` is the depth of the item it reads
+   * next, which is not loaded yet.
+   */
+  | { type: "divider"; key: string; time: string; start?: string; head: boolean; detached: boolean; run?: TurnRun; needs?: number };
+
+/**
+ * What a turn ran on, as its divider names it: the provider, model
+ * and effort the context of its latest item records (a context that names no
+ * model ran on its scope's default one), and the worker of its latest item
+ * that records one: an agent step or a tool result (`fileOrigin`). Messages,
+ * answers, cards and notices record the turn's context but no worker, and
+ * steps recorded before r5d recorded their worker name none either.
+ */
+export type TurnRun = { selection: ContextSelection; worker?: string };
+
+/** How many of a turn's last items its divider reads, at most, for the worker. */
+const TURN_RUN_ITEMS = 4;
+
+/** An item's recorded worker label; persisted items are untrusted display data. */
+export function recordedWorkerLabel(node: ResponseNode): string | undefined {
+  const label = (node.fileOrigin as { worker?: { label?: unknown } } | undefined)?.worker?.label;
+  return typeof label === "string" && label.trim() ? label : undefined;
+}
+
+function movedWorkerLabel(node: ResponseNode): string | undefined {
+  if (node.type === "user_message") {
+    const to = (node.workerMove as { to?: unknown } | undefined)?.to;
+    if (typeof to === "string" && to.trim()) return to;
+  }
+  return undefined;
+}
+
+function isTurnStarterNode(node: ResponseNode): boolean {
+  if (node.type === "user_message") {
+    return (
+      !node.subagentFinished &&
+      !node.modelFailure &&
+      !node.providerUnavailable &&
+      !node.freshContext &&
+      !node.workspaceRemediation &&
+      node.origin?.kind !== "platform"
+    );
+  }
+  return false;
+}
+
+/**
+ * The worker the conversation ran on at `items[depth]`: the item's own
+ * recorded `fileOrigin` worker (steps and tool results), an explicit move on
+ * the message, the server-resolved `meta.worker` (which sees folded work and
+ * model requests), or—for unwindowed snapshots without `meta.worker`—the
+ * nearest recorded worker in the same loaded turn.
+ */
+export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number): string | undefined {
+  const item = items[depth];
+  const node = item?.node;
+  if (!node) return undefined;
+  const direct = recordedWorkerLabel(node);
+  if (direct) return direct;
+  const moved = movedWorkerLabel(node);
+  if (moved) return moved;
+  const metaWorker = item.meta?.worker;
+  if (typeof metaWorker === "string" && metaWorker.trim()) return metaWorker;
+
+  const forward = (): string | undefined => {
+    for (let i = depth + 1; i < items.length; i++) {
+      const candidate = items[i]?.node;
+      if (!candidate) return undefined;
+      if (isTurnStarterNode(candidate)) return undefined;
+      const worker = recordedWorkerLabel(candidate);
+      if (worker) return worker;
+    }
+    return undefined;
+  };
+
+  if (isTurnStarterNode(node)) return forward();
+  for (let i = depth - 1; i >= 0; i--) {
+    const candidate = items[i]?.node;
+    if (!candidate) break;
+    const worker = recordedWorkerLabel(candidate) ?? movedWorkerLabel(candidate);
+    if (worker) return worker;
+    if (isTurnStarterNode(candidate)) break;
+  }
+  return forward();
+}
+
+/**
+ * What the turn whose items are at depths `first`…`last` ran on, from its
+ * last items, latest first: the selection of the latest loaded item and the
+ * worker of the latest one that records a worker. Reading stops at an item
+ * that is not loaded, which the divider then needs (`needs`), and after
+ * `TURN_RUN_ITEMS` items, so a turn whose items record no worker never loads
+ * more than those.
+ */
+export function turnRun(items: readonly TranscriptItem[], first: number, last: number): { run?: TurnRun; needs?: number } {
+  let selection: ContextSelection | undefined;
+  const known = (): { run?: TurnRun } => (selection && (selection.model || selection.effort) ? { run: { selection } } : {});
+  for (let depth = last; depth >= Math.max(first, last - TURN_RUN_ITEMS + 1); depth--) {
+    const node = items[depth]?.node;
+    if (!node) return { ...known(), needs: depth };
+    selection ??= contextSelectionOf(node.context);
+    const metaWorker = items[depth]?.meta?.worker;
+    const worker = recordedWorkerLabel(node) ?? (typeof metaWorker === "string" && metaWorker.trim() ? metaWorker : undefined);
+    if (worker) return { run: { selection, worker } };
+  }
+  return known();
+}
+
+/** The outline items' facts. An unloaded item stands in as a step of unknown text: shown, never a turn's start. */
+function itemFacts(item: TranscriptItem): ChatOutlineFacts {
+  if (!item.node) return { id: item.id ?? `depth:${item.depth}`, time: "", siblings: 1, type: "step", text: null, calls: [] };
+  return outlineFacts(item.node, item.meta?.siblings?.length ?? 1);
+}
+
+function shiftBlock(block: ChatOutlineBlock, by: number): ChatOutlineBlock {
+  if (block.type === "item")
+    return { ...block, depth: block.depth + by, ...(block.results ? { results: block.results.map(([index, depth]) => [index, depth + by] as [number, number]) } : {}) };
+  return {
+    ...block,
+    first: { ...block.first, depth: block.first.depth + by },
+    last: { ...block.last, depth: block.last.depth + by },
+    from: block.from + by,
+    to: block.to + by,
+    ...(block.orphans ? { orphans: block.orphans.map(([depth, index]) => [depth + by, index] as [number, number]) } : {}),
+  };
+}
+
+/**
+ * The outline to lay out: the server's, extended over items it does not
+ * cover yet (an accepted message shown before the next poll), or one built
+ * from the items themselves when there is none (a complete snapshot).
+ */
+export function resolveTranscriptOutline(items: TranscriptItem[], outline: ChatOutline | undefined, path: { active: number; headOnPath: boolean }): ChatOutline {
+  const length = items.length;
+  if (!outline) return buildChatOutline(items.map(itemFacts), path).outline;
+  if (outline.length >= length) {
+    return outline.length === length ? outline : { length, blocks: outline.blocks.filter((block) => blockSpan(block)[1] < length) };
+  }
+  const covered = outline.length;
+  const tail = buildChatOutline(items.slice(covered).map(itemFacts), {
+    active: Math.max(0, path.active - covered),
+    headOnPath: path.headOnPath && path.active > covered,
+  }).outline;
+  return { length, blocks: [...outline.blocks, ...tail.blocks.map((block) => shiftBlock(block, covered))] };
+}
+
+export function blockStartTime(block: ChatOutlineBlock): string {
+  return block.type === "item" ? block.time : block.start;
+}
+
+export function blockEndTime(block: ChatOutlineBlock): string {
+  return block.type === "item" ? block.time : block.end;
+}
+
+export function hasStepText(node: ResponseNode | undefined): boolean {
+  return node?.type === "assistant_message" && typeof node.content === "string" && node.content.trim() !== "";
+}
+
+export function stepThinking(node: ResponseNode | undefined): string | undefined {
+  if (node?.type !== "assistant_message") return undefined;
+  const content = node.thinking?.content;
+  return typeof content === "string" && content.trim() ? content : undefined;
+}
+
+/** Index of a step's first tool call that shows as tool work; `itemBlock` is the step's item block. */
+function firstWorkCall(node: ResponseNode, itemBlock: ChatOutlineItem | undefined): number {
+  if (node.type !== "assistant_message") return -1;
+  return outlineStepCallRoles(node.toolCalls, itemBlock).indexOf("work");
+}
+
+/** A loaded item's parts in a work block, in order; `itemBlock` is its step's item block. */
+export function blockParts(item: TranscriptItem, block: ChatOutlineWork, itemBlock: ChatOutlineItem | undefined): Array<{ index: number; kind: TranscriptPartKind }> {
+  const node = item.node;
+  if (!node) return [];
+  let parts: Array<{ index: number; kind: TranscriptPartKind }>;
+  if (node.type === "assistant_message") {
+    parts = outlineStepCallRoles(node.toolCalls, itemBlock).flatMap((role, index) => (role === "work" ? [{ index, kind: "call" as const }] : []));
+  } else if (node.type === "tool_result") {
+    parts = (block.orphans ?? []).filter(([depth]) => depth === item.depth).map(([, index]) => ({ index, kind: "orphan" as const }));
+  } else {
+    const facts = itemFacts(item);
+    parts = facts.type === "user" && facts.role === "notice" ? [{ index: 0, kind: "notice" }] : [];
+  }
+  return parts.filter(
+    (part) =>
+      compareOutlineParts({ depth: item.depth, index: part.index }, block.first) >= 0 &&
+      compareOutlineParts({ depth: item.depth, index: part.index }, block.last) <= 0,
+  );
+}
+
+export function segmentOpenKey(block: ChatOutlineWork): string {
+  return `seg:${block.first.id}:${block.first.index}`;
+}
+
+/** A work block of one part: a call, a platform notice or a result without its call. */
+export function singlePart(block: ChatOutlineWork): boolean {
+  return compareOutlineParts(block.first, block.last) === 0;
+}
+
+/** The row of an item in a work block. */
+export function workRowKey(block: ChatOutlineWork, depth: number): string {
+  return `w:${block.first.id}:${block.first.index}:${depth}`;
+}
+
+/** The work after the last visible item: what the live segment shows while the agent works. */
+export function trailingWork(outline: ChatOutline): ChatOutlineWork[] {
+  const lastItem = outline.blocks.findLastIndex((block) => block.type === "item");
+  return outline.blocks.slice(lastItem + 1) as ChatOutlineWork[];
+}
+
+/** Depth of the current turn's first item: the user's last message or answers, else 0. */
+export function currentTurnDepth(outline: ChatOutline): number {
+  return outline.blocks.findLast((block): block is ChatOutlineItem => block.type === "item" && (block.kind === "user" || block.kind === "answers"))?.depth ?? 0;
+}
+
+/** The live segment's disclosure key (its earlier rows), for the trailing work. */
+export function liveOpenKey(trailing: ChatOutlineWork[]): string | null {
+  const first = trailing[0];
+  return first ? `live:${first.first.id}:${first.first.index}` : null;
+}
+
+/** What a loaded item shows in a work block: its parts, and whether its thinking shows before them (the step has no text, and its first call is here). */
+export function workRowContent(
+  item: TranscriptItem,
+  block: ChatOutlineWork,
+  itemBlock: ChatOutlineItem | undefined,
+): { parts: Array<{ index: number; kind: TranscriptPartKind }>; thinking: boolean } {
+  const parts = blockParts(item, block, itemBlock);
+  const node = item.node;
+  const thinking =
+    !!node && !hasStepText(node) && !!stepThinking(node) && parts.some((part) => part.kind === "call" && part.index === firstWorkCall(node, itemBlock));
+  return { parts, thinking };
+}
+
+export type TranscriptLayout = {
+  rows: TranscriptRow[];
+  /** The live segment was laid out (it takes the streaming calls as its own). */
+  live: boolean;
+  /** Item depth of each row, for loading and for jumping to items. */
+  rowOfItem: Map<string, number>;
+};
+
+export function buildTranscriptRows(input: {
+  items: TranscriptItem[];
+  outline: ChatOutline;
+  active: number;
+  /** Depth of the head on the path, or -1. */
+  headDepth: number;
+  /** The agent works: trailing tool work is the live segment. */
+  running: boolean;
+  /** The model is writing text: the recorded work above it is no longer live. */
+  streamingText: boolean;
+  streamingCalls: number;
+  isOpen: (key: string) => boolean;
+}): TranscriptLayout {
+  const { items, outline, active, headDepth, running, streamingText, streamingCalls, isOpen } = input;
+  const blocks = outline.blocks;
+  const rows: TranscriptRow[] = [];
+  const rowOfItem = new Map<string, number>();
+  const detachedAt = (depth: number) => depth >= active;
+  // Each step's item block, which says which of its calls are not tool work.
+  const itemBlocks = new Map<number, ChatOutlineItem>();
+  for (const block of blocks) if (block.type === "item") itemBlocks.set(block.depth, block);
+  // The step that asked the questions of each answers item: the reverse of
+  // the question item's `results`.
+  const askedAt = new Map<number, number>();
+  for (const block of blocks) {
+    if (block.type !== "item" || block.kind !== "question") continue;
+    for (const [, depth] of block.results ?? []) if (!askedAt.has(depth)) askedAt.set(depth, block.depth);
+  }
+
+  const partRow = (item: TranscriptItem, part: { index: number; kind: TranscriptPartKind }, block: ChatOutlineWork, nested: boolean, live: boolean): TranscriptPartRow => ({
+    type: "part",
+    key: `r:${item.id}:${part.index}`,
+    depth: item.depth,
+    id: item.id!,
+    index: part.index,
+    kind: part.kind,
+    block,
+    itemBlock: itemBlocks.get(item.depth),
+    nested,
+    live,
+    detached: detachedAt(item.depth),
+  });
+
+  /** A work block's rows: one per item depth, loaded or not. */
+  const blockRows = (block: ChatOutlineWork, nested: boolean, live: boolean): TranscriptRow[] => {
+    const out: TranscriptRow[] = [];
+    for (let depth = block.first.depth; depth <= block.last.depth; depth++) {
+      out.push({ type: "work", key: workRowKey(block, depth), depth, block, itemBlock: itemBlocks.get(depth), nested, live, detached: detachedAt(depth) });
+    }
+    return out;
+  };
+
+  /** The last `limit` part rows of the live blocks, as far back as items are loaded. */
+  const liveTail = (live: ChatOutlineWork[], limit: number): TranscriptRow[] => {
+    const out: TranscriptRow[] = [];
+    for (let b = live.length - 1; b >= 0; b--) {
+      const block = live[b]!;
+      for (let depth = block.last.depth; depth >= block.first.depth; depth--) {
+        const item = items[depth];
+        if (!item?.node || !item.id) return out;
+        const parts = blockParts(item, block, itemBlocks.get(depth));
+        for (let p = parts.length - 1; p >= 0; p--) {
+          out.unshift(partRow(item, parts[p]!, block, true, true));
+          if (out.length >= limit) return out;
+        }
+      }
+    }
+    return out;
+  };
+
+  const lastItem = blocks.findLastIndex((block) => block.type === "item");
+  const trailing = trailingWork(outline);
+  const live = running && !streamingText && trailing.length > 0;
+  const end = live ? lastItem + 1 : blocks.length;
+
+  // A turn starts at a user message; a divider follows its last block. When
+  // the head is a visible item in the middle of a turn (the conversation
+  // continues from there), a divider with "Head" closes the active part of
+  // the turn before the faded rest. A head on a call or a result shows on its
+  // row instead.
+  let turnStart = 0;
+  const firstDepth = (block: ChatOutlineBlock) => (block.type === "item" ? block.depth : block.first.depth);
+  const divider = (from: number, to: number, key: string, head: boolean): TranscriptRow => {
+    const last = blocks[to]!;
+    // The turn's last item: an item block's, or the item of a work block's
+    // last part (a call's step, a notice, a result without its call).
+    const lastDepth = last.type === "item" ? last.depth : last.last.depth;
+    const { run, needs } = turnRun(items, firstDepth(blocks[from]!), lastDepth);
+    return {
+      type: "divider",
+      key,
+      time: blockEndTime(last),
+      start: blockStartTime(blocks[from]!),
+      head,
+      detached: detachedAt(lastDepth),
+      ...(run ? { run } : {}),
+      ...(needs !== undefined ? { needs } : {}),
+    };
+  };
+  const isHeadItem = (block: ChatOutlineBlock | undefined) => block?.type === "item" && block.depth === headDepth;
+
+  for (let index = 0; index < end; index++) {
+    const block = blocks[index]!;
+    const previous = blocks[index - 1];
+    // The user's message, or their answers to the agent's questions, starts a turn.
+    const userItem = block.type === "item" && (block.kind === "user" || block.kind === "answers");
+    if (!userItem && previous && isHeadItem(previous) && detachedAt(firstDepth(block)) && !detachedAt(firstDepth(previous)) && index > turnStart) {
+      rows.push(divider(turnStart, index - 1, `d:head:${previous.type === "item" ? previous.id : index}`, true));
+      turnStart = index;
+    }
+    if (block.type === "item") {
+      if (userItem) {
+        if (index > turnStart) rows.push(divider(turnStart, index - 1, `d:${block.id}`, isHeadItem(previous)));
+        turnStart = index;
+      }
+      rowOfItem.set(block.id, rows.length);
+      const asked = block.kind === "answers" ? askedAt.get(block.depth) : undefined;
+      rows.push({ type: "item", key: `i:${block.id}`, depth: block.depth, id: block.id, block, detached: detachedAt(block.depth), ...(asked !== undefined ? { asked } : {}) });
+      continue;
+    }
+    if (block.pin || singlePart(block)) {
+      rows.push(...blockRows(block, false, false));
+      continue;
+    }
+    const openKey = segmentOpenKey(block);
+    const open = isOpen(openKey);
+    rows.push({ type: "segment", key: `s:${block.first.id}:${block.first.index}`, openKey, block, open, detached: detachedAt(block.first.depth) });
+    if (open) rows.push(...blockRows(block, true, false));
+  }
+
+  if (live) {
+    const first = trailing[0]!;
+    const openKey = liveOpenKey(trailing)!;
+    const open = isOpen(openKey);
+    const calls = trailing.reduce((sum, block) => sum + Object.values(block.calls).reduce((total, count) => total + count, 0), 0);
+    const parts = trailing.reduce((sum, block) => sum + Object.values(block.calls).reduce((total, count) => total + count, 0) + (block.notices ?? 0), 0);
+    rows.push({ type: "live", key: "live", openKey, calls: calls + streamingCalls, start: first.start, open });
+    if (open) for (const block of trailing) rows.push(...blockRows(block, true, true));
+    else {
+      const tail = liveTail(trailing, 3);
+      const hidden = parts - tail.length;
+      if (hidden > 0) rows.push({ type: "earlier", key: "live:earlier", openKey, count: hidden });
+      rows.push(...tail);
+    }
+  } else if (!running && end > 0 && blocks.length > 0 && end > turnStart) {
+    rows.push(divider(turnStart, end - 1, "d:end", isHeadItem(blocks[end - 1])));
+  }
+  return { rows, live, rowOfItem };
+}
+
+/**
+ * The depths a row needs loaded to render, as ranges: its item, the results
+ * its call rows show, an item's results of the calls that show with it
+ * (an MCP call that involves the user, an environment request, a question),
+ * which can be anywhere below it, the step that asked the questions an
+ * answers item answers, anywhere above it, and the item a divider
+ * reads next.
+ */
+export function rowNeeds(row: TranscriptRow): Array<[number, number]> {
+  switch (row.type) {
+    case "item":
+      return [
+        [row.depth, row.depth],
+        ...(row.block.results ?? []).map(([, depth]): [number, number] => [depth, depth]),
+        ...(row.asked !== undefined ? [[row.asked, row.asked] as [number, number]] : []),
+      ];
+    case "work":
+    case "part":
+      // A call's result follows it closely; the window loads in pages anyway.
+      return [[row.depth, Math.min(row.block.to, row.depth + 40)]];
+    case "divider":
+      return row.needs === undefined ? [] : [[row.needs, row.needs]];
+    default:
+      return [];
+  }
+}
+
+/** The depths of `rows`' needs that are not loaded, by `rowNeeds`, within the path. */
+export function missingDepths(rows: Iterable<TranscriptRow>, items: readonly TranscriptItem[]): Set<number> {
+  const missing = new Set<number>();
+  for (const row of rows)
+    for (const [from, to] of rowNeeds(row))
+      for (let depth = Math.max(0, from); depth <= to && depth < items.length; depth++) if (!items[depth]?.node) missing.add(depth);
+  return missing;
+}
+
+/** The item a row shows, when it shows one item (for search matches and loading states). */
+export function rowDepth(row: TranscriptRow): number | null {
+  return row.type === "item" || row.type === "work" || row.type === "part" ? row.depth : null;
+}

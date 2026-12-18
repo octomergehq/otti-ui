@@ -1,0 +1,935 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+import { markdownPlainText } from "../../../shared/markdown-text";
+import { useIsMobile } from "@/hooks/use-mobile";
+import {
+  ArrowDown,
+  ArrowUp,
+  Bot,
+  ChevronDown,
+  CircleHelp,
+  CirclePause,
+  Clock,
+  GripVertical,
+  Hourglass,
+  Loader2,
+  MessageSquareReply,
+  MoreHorizontal,
+  PenLine,
+  Sparkles,
+  Terminal,
+  Trash2,
+  User,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { api } from "@/api/client";
+import type { QueuedMessages as QueuedMessageEntries } from "../../../shared/chat-queue";
+import type { ChatSession } from "../../../shared/chat-session";
+import type { QueuedMessageUpdate } from "../../../shared/session-draft";
+import { QUEUED_EDIT_IDLE_MS, type QueuedMessageHold } from "../../../shared/queued-message-hold";
+import type { SessionTarget } from "../../../shared/session-target";
+import { describeMessageOriginParts, formatMessageAttribution, messageSentBy, sentByName, type MessageOriginParts } from "../../../shared/message-origin";
+import { getMessageDeliveryInfo, MESSAGE_DELIVERY_OPTIONS } from "./delivery-selector";
+import { ModelMakerMark } from "@/app/components/ModelMakerMark";
+import type { ModelMaker } from "../../../shared/model-maker";
+import { messageModelFields, recordedSelectionLabel, type ModelProviders } from "./model-selection";
+import { contextSelectionOf } from "../../../shared/model-selection";
+import { cliBindingRefusal, type CliBinding } from "../../../shared/cli-binding";
+import { contextAgent } from "./cli-availability";
+import { MessageEditor } from "./message-editor";
+import { useQueuedEditHold } from "./queued-edit-hold";
+import { useQueueReorder, type QueueReorderHandleProps } from "./queued-message-reorder";
+import type { AvailableArtifact } from "./composer";
+import { isPublicReadTeam } from "../../../shared/public-sessions";
+
+type QueuedMessageEntry = QueuedMessageEntries[number];
+/** The two deliveries a queued item can wait with; Force is an action, never a stored state. */
+type PendingDelivery = "queue" | "steer";
+
+/** What editing a queued message in the embedded composer needs. */
+export type QueuedMessageEditing = {
+  sessionId: string;
+  target: SessionTarget | null;
+  sessionWorkerLabel: string | null;
+  /** A workspace remediation chat's messages can't choose a worker. */
+  workerFixed: boolean;
+  /** The conversation's artifacts folder, for the editor. */
+  artifacts?: readonly AvailableArtifact[];
+};
+
+/** What the owner does to a queued message: change how it waits, deliver it now, take it out of the queue, hold it
+ * while editing it, or move it in the queue. */
+export type QueuedMessageActions = {
+  /** Rejects when the edit was refused (the session's error banner says why too). */
+  editQueuedMessage: (id: string, update: QueuedMessageUpdate) => Promise<void>;
+  dequeueMessage: (id: string) => void;
+  /** Force delivery: the queued message replaces the agent's current tool round, resuming a stopped session. */
+  sendNowMessage: (id: string) => void;
+  /**
+   * Hold the message while its editor is open, or renew the hold (shared/queued-message-hold.ts): the agent receives
+   * neither it nor the Queue and Steer messages after it meanwhile. Rejects when refused; `report: false` (a
+   * renewal) keeps the failure out of the error banner.
+   */
+  holdQueuedMessage: (id: string, options?: { report?: boolean }) => Promise<QueuedMessageHold>;
+  /** Release that hold: the editor closed without saving. `keepalive`: the page is going away. */
+  releaseQueuedMessage: (id: string, options?: { keepalive?: boolean }) => Promise<void>;
+  /** Move the message right before queued message `before`, or last (null). Rejects when refused (the error banner says why too). */
+  moveQueuedMessage: (id: string, before: string | null) => Promise<void>;
+};
+
+/** A teammate reading a shared session's queue through its team: read-only,
+ * with the models as the owner's catalog names them. `ownerName` names the owner's messages; null when the owner reads
+ * their own session through the team, whose messages need no name, as in their chat. */
+export type QueuedMessagesReader = { team: string; sessionId: string; ownerName: string | null; viewerId?: string | null };
+
+type QueuedMessagesProps = { state: Pick<ChatSession, "queuedMessages" | "status" | "agentRunning" | "resumeState" | "cliBinding"> } & (
+  | (QueuedMessageActions & {
+      /** Every model the account offers here, which name each message's model; the editor offers those the conversation may run on (`cliBinding`). */
+      providers: ModelProviders;
+      /** Absent: messages are not editable here. */
+      editing?: QueuedMessageEditing;
+      /** A move is in flight: the drag handles and Move up / Move down wait for it. */
+      movingQueuedMessage?: boolean;
+      reader?: undefined;
+    })
+  | { reader: QueuedMessagesReader }
+);
+
+/** What holds queued delivery until the user acts: interrupted tool calls
+ * whose replay waits for the user's confirmation, or an explicit Stop or
+ * infrastructure stop. Each gate is lifted by resuming the session. */
+export type QueueGate = "replay" | "stopped" | null;
+export function queueGate(state: Pick<ChatSession, "status" | "agentRunning" | "resumeState">): QueueGate {
+  const resume = state.resumeState;
+  if (!state.agentRunning && resume.resumable && resume.reason === "pending_tool_calls" && resume.requiresConfirmation) return "replay";
+  return state.status.status === "stopped" ? "stopped" : null;
+}
+
+export function getPendingDelivery(entry: QueuedMessageEntry): PendingDelivery | "force" {
+  const delivery = entry.value.delivery ?? (entry.value.subagentFinished ? "steer" : "queue");
+  return delivery;
+}
+
+/**
+ * How holds show on each queued message (shared/queued-message-hold.ts): `editing`, the one this tab's editor holds;
+ * `held`, one held elsewhere (another tab or device, or, for a teammate, its owner's editor); `waits`, a Queue or
+ * Steer message after either, which the agent doesn't get until the edit is saved or cancelled. A retained Force
+ * doesn't wait.
+ */
+export type QueuedHoldState = "editing" | "held" | "waits" | null;
+export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editingKey: string | null): QueuedHoldState[] {
+  let heldAbove = false;
+  return entries.map((entry) => {
+    const hold: QueuedHoldState =
+      entry.key === editingKey ? "editing" : entry.heldUntil ? "held" : heldAbove && getPendingDelivery(entry) !== "force" ? "waits" : null;
+    if (hold === "editing" || hold === "held") heldAbove = true;
+    return hold;
+  });
+}
+
+/** What happens to a queued item next, in the words the delivery selector uses. */
+export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate: QueueGate): string {
+  switch (delivery) {
+    case "queue":
+      return gate
+        ? "Waits until the session is resumed and its current turn finishes."
+        : "Waits until the agent finishes its current turn.";
+    case "steer":
+      return gate === "replay"
+        ? "Joins the next model request after Review and resume has run the interrupted action. Force now continues at once without it."
+        : gate
+        ? "Session stopped: Resume is required before it can join the next model request. Force now resumes the session at once."
+        : "Joins the agent's next model request, after the next tool results.";
+    case "force":
+      return gate
+        ? "Resume delivers urgent messages in order and abandons the interrupted action instead of retrying it."
+        : "Force retained across a stop: joins the agent's next model request.";
+  }
+}
+
+/**
+ * What "Force now" does to this item. It is an action, distinct from how the
+ * item waits: it never merely joins the next model request like a Steer.
+ */
+export function describeForceNow(gate: QueueGate, target: "message" | "response"): string {
+  if (target === "response") {
+    return gate === "stopped"
+      ? "Resumes the stopped session and applies this response to the pending request at once."
+      : "Applies this response to the pending request at once.";
+  }
+  return gate === "replay"
+    ? "Continues from this message at once: the agent receives the interrupted action as not run, instead of running it again."
+    : gate
+    ? "Resumes the stopped session and continues from this message, abandoning its interrupted action instead of retrying it."
+    : "Aborts the agent's current tool round and continues from this message.";
+}
+
+/**
+ * The user's reply to one of the agent's requests: answers to its
+ * questions, the environment variables it asked for, or a dismissal. It
+ * steers: the agent reads it at its next step, or when it continues. It has
+ * no Queue/Steer choice. A quiet dismissal (`quiet`) reaches no one: it waits
+ * only for the working agent's next step, which records it without telling
+ * the agent, so it has nothing to edit and no Force now (which would deliver
+ * it); removing it opens the request again.
+ */
+export type QueuedInteractiveResponse =
+  | { kind: "answers"; summary: string; question: string }
+  | { kind: "environment"; summary: string; question: string }
+  | { kind: "dismissal"; summary: string; question: string; quiet?: true };
+
+export function getQueuedInteractiveResponse(entry: QueuedMessageEntry): QueuedInteractiveResponse | null {
+  const { answers, envResponse, reply } = entry.value;
+  if (reply?.dismissed && reply.quiet) {
+    return { kind: "dismissal", summary: "Dismissed without telling the agent", question: "Closes the request at the agent's next step; the agent isn't told", quiet: true };
+  }
+  if (reply?.dismissed) {
+    return { kind: "dismissal", summary: "Dismissed without answering", question: "The agent learns that you dismissed its request" };
+  }
+  if (answers?.length) {
+    // The agent's questions and option labels are Markdown; the one-line
+    // summary reads them as plain text. The user's own answer stays as typed.
+    const summary = answers
+      .map((answer) => answer.selectedLabels.map(markdownPlainText).join(", ") || answer.customAnswer || answer.selectedOptionIds.join(", ") || "Answered")
+      .join("; ");
+    return { kind: "answers", summary, question: answers.map((answer) => markdownPlainText(answer.question)).join(" · ") };
+  }
+  if (envResponse !== undefined) {
+    return { kind: "environment", summary: "Environment variables provided", question: "Applied to the agent's environment request" };
+  }
+  return null;
+}
+
+const SENDER_ICONS: Record<MessageOriginParts["kind"], LucideIcon> = {
+  user: User,
+  agent: Bot,
+  worker: Terminal,
+  platform: Sparkles,
+  unverified: User,
+  unattributed: User,
+};
+
+/**
+ * The compact sender line: the kind is an icon (never the word "Agent" ahead
+ * of a session whose name already starts with it) and the subject is the
+ * server-verified session, worker or platform. A plain message from the
+ * signed-in user carries no line, as in the transcript. A teammate's read
+ * (`reader`) names the owner over the owner's messages and no worker, as the
+ * shared transcript does (`ownerMessageLabel`, `useNamesWorkers`).
+ */
+export function getQueuedSender(entry: QueuedMessageEntry, reader?: { ownerName: string | null; viewerId?: string | null }): { kind: MessageOriginParts["kind"]; label: string; title: string } | null {
+  const { sender, origin } = entry.value;
+  const naming = reader ? { workers: false } : {};
+  const ownerName = reader?.ownerName ?? null;
+  // A teammate's message with the owner's prompt access names them, "You" for themselves.
+  const sentBy = messageSentBy({ origin });
+  if (sentBy) {
+    const who = reader?.viewerId && reader.viewerId === sentBy.userId ? "You" : sentByName(sentBy);
+    const parts = describeMessageOriginParts({ origin, sender }, naming);
+    return { kind: "user", label: parts.subject ? `${who} · ${parts.subject}` : who, title: formatMessageAttribution({ origin, sender }, naming) };
+  }
+  if (!sender && (!origin || origin.kind === "user")) return ownerName ? { kind: "user", label: ownerName, title: `From ${ownerName}` } : null;
+  const parts = describeMessageOriginParts({ origin, sender }, naming);
+  const you = ownerName ?? "You";
+  const label =
+    parts.kind === "user" ? `${you} · ${parts.subject}` : parts.kind === "unverified" ? `${parts.subject} (unverified sender)` : parts.subject;
+  return { kind: parts.kind, label, title: formatMessageAttribution({ origin, sender }, naming) };
+}
+
+/** Per-item callbacks; kept separate from the list so the wiring can be tested without a renderer. */
+export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMessageActions): QueuedMessageItemActions {
+  return {
+    onSetDelivery: (delivery) => {
+      if (getPendingDelivery(entry) === delivery) return;
+      // Do not resend text from this render: another client may have edited it.
+      void actions.editQueuedMessage(entry.key, { delivery }).catch(() => undefined);
+    },
+    onForceNow: () => actions.sendNowMessage(entry.key),
+    onRemove: () => actions.dequeueMessage(entry.key),
+  };
+}
+
+/** What the owner can do to one queued item. */
+export type QueuedMessageItemActions = {
+  onSetDelivery: (delivery: PendingDelivery) => void;
+  onForceNow: () => void;
+  onRemove: () => void;
+};
+
+/** Moving one queued item in the owner's queue of two or more (queued-message-reorder.ts). */
+export type QueuedMessageItemReorder = {
+  /** The drag handle's pointer drag (mouse, pen, touch) and arrow keys. */
+  handle: QueueReorderHandleProps;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  /** A move is in flight: the handle and Move up / Move down wait for it. */
+  disabled: boolean;
+  /** This item is being dragged: it is lifted above the others, which slide aside where it would land. */
+  dragging: boolean;
+};
+
+export interface QueuedMessageItemProps {
+  entry: QueuedMessageEntry;
+  /** The model it runs on (with its maker's mark), with its effort and worker, as one line; its title names the provider too. */
+  executionLabel: ReactNode;
+  /** Why it can't run as it is, such as a refusal of the conversation's agent binding: a line under the card's two rows. */
+  executionNote?: ReactNode;
+  gate: QueueGate;
+  /** The embedded composer editing this item, shown in the card's place. */
+  editor: ReactNode | null;
+  /** Absent: the item can't be edited here. */
+  onStartEdit?: () => void;
+  /** Absent: a teammate's read-only queue (`reader`): how it waits shows, nothing changes it. */
+  actions?: QueuedMessageItemActions;
+  /** A teammate reads it through the team: the owner's name over the owner's messages, no worker in its sender line. */
+  reader?: { ownerName: string | null; viewerId?: string | null };
+  /** How a hold shows on it (`queuedHoldStates`): held by an editor elsewhere, or waiting for one above it. */
+  hold?: QueuedHoldState;
+  /** Absent: it doesn't move (a teammate's queue, a queue of one). */
+  reorder?: QueuedMessageItemReorder;
+}
+
+const PENDING_DELIVERIES: readonly PendingDelivery[] = ["queue", "steer"];
+
+let queuedTimeToday: Intl.DateTimeFormat | undefined;
+let queuedTimeEarlier: Intl.DateTimeFormat | undefined;
+/** When a message was queued, as its card shows it: the time when it was today, else the day (its title has both). */
+function formatQueuedTime(timestamp: string): string | null {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return null;
+  if (date.toDateString() === new Date().toDateString()) {
+    queuedTimeToday ??= new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+    return queuedTimeToday.format(date);
+  }
+  queuedTimeEarlier ??= new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+  return queuedTimeEarlier.format(date);
+}
+
+/**
+ * One queued item in two rows, compact enough for a phone (the owner's choice of 16 Dec 2026). The first row holds
+ * its text, up to two lines and after its sender when the owner didn't type it, which opens the whole message; when
+ * it was queued; a chip while it is edited elsewhere; and the owner's drag handle and actions menu (edit, move,
+ * remove). The second holds how it waits (Queue or Steer, or what kind of reply it is), the model, effort and worker
+ * it runs on (the provider in its title), and the separate, deliberate Force now, its icon alone in a narrow card.
+ * Behind a message being edited, an hourglass before its time says that it waits. Below the rows, only when it
+ * applies: why it can't run as it is. The delivery semantics live once in the list's legend and in each control's title rather than in a sentence under
+ * every card. Read-only (no `actions`), it shows how the item waits and nothing that changes it.
+ */
+export function QueuedMessageItem({
+  entry,
+  executionLabel,
+  executionNote,
+  gate,
+  editor,
+  onStartEdit,
+  actions,
+  reader,
+  hold = null,
+  reorder,
+}: QueuedMessageItemProps) {
+  const sender = getQueuedSender(entry, reader);
+  const SenderIcon = sender ? SENDER_ICONS[sender.kind] : null;
+  const response = getQueuedInteractiveResponse(entry);
+  // A quiet dismissal runs nowhere and must never be forced: it would be delivered.
+  const quiet = response?.kind === "dismissal" && response.quiet === true;
+  const delivery = getPendingDelivery(entry);
+  const forceTitle = `Force now: ${describeForceNow(gate, response ? "response" : "message")}`;
+  const preview = entry.value.message.trim();
+  const queuedTime = formatQueuedTime(entry.queuedAt);
+  const fullQueuedTime = queuedTime ? new Date(entry.queuedAt).toLocaleString(undefined, { timeZoneName: "short" }) : null;
+  const held = hold === "held" && !editor;
+  const time = queuedTime ? (
+    <time dateTime={entry.queuedAt} title={`Queued ${fullQueuedTime}`} className="shrink-0 tabular-nums">
+      <span className="sr-only">Queued </span>
+      {queuedTime}
+    </time>
+  ) : null;
+
+  return (
+    <li
+      className={cn(
+        "min-w-0 rounded-md border border-border bg-background px-2 py-1 text-xs",
+        // Its rows follow the card's own width (Force now's label); not around an editor, which brings its own layout.
+        !editor && "@container/queued",
+        // Lifted while dragged: it follows the pointer (queued-message-reorder.ts) above the others, opaque, so that the
+        // cards it passes don't show through it.
+        reorder?.dragging && "relative z-10 border-primary/40 shadow-xl ring-2 ring-primary/20",
+      )}
+      data-queue-key={entry.key}
+    >
+      {editor ? (
+        <>
+          {queuedTime ? (
+            <p className="mt-0.5 mb-1 text-[11px] tabular-nums text-muted-foreground">
+              Queued{" "}
+              <time dateTime={entry.queuedAt} title={`Queued ${fullQueuedTime}`}>
+                {queuedTime}
+              </time>
+            </p>
+          ) : null}
+          {editor}
+        </>
+      ) : (
+        <>
+          <div className="flex min-w-0 items-start gap-2">
+            <Dialog>
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className="min-w-0 flex-1 cursor-pointer rounded-sm py-1.5 text-left text-foreground [overflow-wrap:anywhere] hover:text-foreground/75 focus-visible:outline-2 focus-visible:outline-ring"
+                  title="Show the whole message"
+                >
+                  <span className="line-clamp-2">
+                    {sender && SenderIcon ? (
+                      <span className="text-muted-foreground" title={sender.title}>
+                        <SenderIcon className="mr-1 inline size-3 align-[-2px]" aria-hidden="true" />
+                        {sender.label}
+                        <span aria-hidden="true"> · </span>
+                      </span>
+                    ) : null}
+                    {response ? (
+                      <>
+                        <MessageSquareReply className="mr-1 inline h-3 w-3 align-[-2px] text-primary" aria-hidden="true" />
+                        <span className="font-medium">{response.summary}</span>
+                        {preview || response.question ? (
+                          <span className="text-muted-foreground">
+                            <span aria-hidden="true"> · </span>
+                            {preview || response.question}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      preview
+                    )}
+                  </span>
+                </button>
+              </DialogTrigger>
+              <DialogContent className="max-h-[85svh] sm:max-w-2xl flex flex-col">
+                <DialogHeader className="pr-6">
+                  <DialogTitle>Queued message</DialogTitle>
+                  <DialogDescription>
+                    {sender?.label ?? "Your queued message"} · Read-only preview
+                    {fullQueuedTime && <time dateTime={entry.queuedAt} className="mt-1 block">Queued {fullQueuedTime}</time>}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="min-h-0 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">
+                  {response && (
+                    <p className="mb-3">
+                      {response.summary}
+                      {"\n"}
+                      {response.question}
+                    </p>
+                  )}
+                  {entry.value.message}
+                </div>
+              </DialogContent>
+            </Dialog>
+            <div className="flex min-h-7 shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+              {hold === "waits" ? (
+                // Behind a message being edited: an hourglass, so the card keeps its two rows; the queue's header says why.
+                <span className="inline-flex shrink-0" title="Waits for the message being edited above">
+                  <Hourglass className="size-3" aria-hidden="true" />
+                  <span className="sr-only">Waits for the message being edited above.</span>
+                </span>
+              ) : null}
+              {time}
+              {held ? <EditingChip reader={!!reader} /> : null}
+              {actions && reorder ? (
+                <button
+                  type="button"
+                  {...reorder.handle}
+                  data-queue-handle=""
+                  aria-label="Move queued message"
+                  aria-disabled={reorder.disabled || undefined}
+                  title="Drag to move this message in the queue (or focus it and press ↑ or ↓)"
+                  // No panning or long-press callout from the handle: a touch on it drags the card.
+                  className="inline-flex h-7 w-7 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-muted-foreground [-webkit-touch-callout:none] hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50"
+                >
+                  <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+              {actions ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="h-7 w-7 shrink-0 touch-manipulation cursor-pointer text-muted-foreground"
+                      aria-label="More actions for this queued message"
+                      title={reorder ? "Edit, move or remove this queued message" : "Edit or remove this queued message"}
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-44">
+                    {onStartEdit ? (
+                      <DropdownMenuItem onSelect={onStartEdit} aria-label="Edit message">
+                        <PenLine aria-hidden="true" />
+                        Edit
+                      </DropdownMenuItem>
+                    ) : null}
+                    {reorder ? (
+                      <>
+                        <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveUp} onSelect={reorder.onMoveUp}>
+                          <ArrowUp aria-hidden="true" />
+                          Move up
+                        </DropdownMenuItem>
+                        <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveDown} onSelect={reorder.onMoveDown}>
+                          <ArrowDown aria-hidden="true" />
+                          Move down
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    {onStartEdit || reorder ? <DropdownMenuSeparator /> : null}
+                    <DropdownMenuItem variant="destructive" onSelect={actions.onRemove} aria-label="Remove from queue">
+                      <Trash2 aria-hidden="true" />
+                      Remove from queue
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+            </div>
+          </div>
+          <div className="mt-0.5 mb-0.5 flex min-w-0 items-center gap-1.5">
+            {response ? (
+              <span
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 font-medium text-primary"
+                title={
+                  quiet
+                    ? `${reader ? "Its owner's" : "Your"} dismissal: it closes the request at the agent's next step without telling the agent`
+                    : `${reader ? "Its owner's" : "Your"} reply to the agent's request: the agent reads it at its next step`
+                }
+              >
+                <MessageSquareReply className="h-3 w-3" aria-hidden="true" />
+                {response.kind === "answers" ? "Answer" : response.kind === "environment" ? "Env response" : "Dismissal"}
+              </span>
+            ) : !actions ? (
+              // Read-only: how it waits, which only its owner changes.
+              <DeliveryChip delivery={delivery} gate={gate} />
+            ) : (
+              <div
+                role="radiogroup"
+                aria-label="Pending delivery"
+                className="inline-flex shrink-0 overflow-hidden rounded-md border border-border"
+                title="How this message waits: Queue until the turn ends, or Steer into the next model request"
+              >
+                {PENDING_DELIVERIES.map((option) => {
+                  const info = getMessageDeliveryInfo(option);
+                  const Icon = info.icon;
+                  const checked = delivery === option;
+                  return (
+                    <label
+                      key={option}
+                      title={describeQueuedDelivery(option, gate)}
+                      className={cn(
+                        "inline-flex h-7 min-w-[3.5rem] items-center justify-center gap-1 px-2 touch-manipulation transition-colors cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2",
+                        checked ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name={`queued-delivery-${entry.key}`}
+                        value={option}
+                        checked={checked}
+                        onChange={() => actions.onSetDelivery(option)}
+                        aria-label={`${info.label}: ${info.description}`}
+                        className="sr-only"
+                      />
+                      <Icon className="h-3 w-3" aria-hidden="true" />
+                      {info.label}
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+            {delivery === "force" && !response && (
+              <span
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 font-medium text-primary"
+                title={describeQueuedDelivery("force", gate)}
+              >
+                <Zap className="h-3 w-3" aria-hidden="true" />
+                Force retained
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{quiet ? null : executionLabel}</span>
+            {quiet || !actions ? null : (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 shrink-0 gap-1 px-2 has-[>svg]:px-2 text-xs touch-manipulation cursor-pointer"
+                onClick={actions.onForceNow}
+                aria-label="Force now"
+                title={forceTitle}
+              >
+                <Zap className="size-3" aria-hidden="true" />
+                {/* Its icon alone where the card is narrow, as on a phone. */}
+                <span className="hidden @min-[24rem]/queued:inline">Force now</span>
+              </Button>
+            )}
+          </div>
+          {executionNote ? (
+            <p role="note" className="mb-0.5 text-[11px] text-amber-700 dark:text-amber-400 [overflow-wrap:anywhere]">
+              {executionNote}
+            </p>
+          ) : null}
+        </>
+      )}
+    </li>
+  );
+}
+
+/** A queued message held by an editor elsewhere: another tab or device of its owner, or, for a teammate, the owner's. */
+function EditingChip({ reader }: { reader: boolean }) {
+  return (
+    <span
+      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 font-medium text-amber-700 dark:text-amber-400"
+      title={
+        reader
+          ? "Being edited. The agent gets neither it nor the messages queued after it until the edit is saved or cancelled."
+          : "Being edited in another tab or on another device. The agent gets neither it nor the messages queued after it until the edit is saved or cancelled."
+      }
+    >
+      <PenLine className="size-3" aria-hidden="true" />
+      {reader ? "Being edited" : "Editing"}
+    </span>
+  );
+}
+
+/** How a read-only queued message waits (a teammate's queue): Queue or Steer, as the owner's choice shows it. A retained
+ * Force has its own chip. */
+function DeliveryChip({ delivery, gate }: { delivery: PendingDelivery | "force"; gate: QueueGate }) {
+  if (delivery === "force") return null;
+  const info = getMessageDeliveryInfo(delivery);
+  const Icon = info.icon;
+  return (
+    <span className="inline-flex h-7 items-center gap-1 rounded-md border border-border px-2 font-medium text-foreground" title={describeQueuedDelivery(delivery, gate)}>
+      <Icon className="h-3 w-3" aria-hidden="true" />
+      {info.label}
+    </span>
+  );
+}
+
+/**
+ * The delivery semantics, shown once for the whole list instead of under
+ * every card: how Queue and Steer wait, what the Force now action does, how a
+ * queued answer is applied, and what editing a message does to the queue. A
+ * retained Force is described on its own chip.
+ */
+export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate }) {
+  const idleMinutes = Math.round(QUEUED_EDIT_IDLE_MS / 60_000);
+  return (
+    <dl id={id} className="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">
+      {MESSAGE_DELIVERY_OPTIONS.map((option) => {
+        const Icon = option.icon;
+        return [
+          <dt key={`${option.id}-term`} className="flex items-center gap-1 font-medium text-foreground">
+            <Icon className="h-3 w-3" aria-hidden="true" />
+            {option.id === "force" ? "Force now" : option.label}
+          </dt>,
+          <dd key={`${option.id}-detail`} className="[overflow-wrap:anywhere]">
+            {option.id === "force" ? describeForceNow(gate, "message") : describeQueuedDelivery(option.id, gate)}
+          </dd>,
+        ];
+      })}
+      <dt className="flex items-center gap-1 font-medium text-foreground">
+        <MessageSquareReply className="h-3 w-3" aria-hidden="true" />
+        Answer
+      </dt>
+      <dd className="[overflow-wrap:anywhere]">
+        Applied to the agent's pending question when the session continues; Force now applies it at once.
+      </dd>
+      <dt className="flex items-center gap-1 font-medium text-foreground">
+        <PenLine className="h-3 w-3" aria-hidden="true" />
+        Editing
+      </dt>
+      <dd className="[overflow-wrap:anywhere]">
+        While a message is edited, the agent gets neither it nor the Queue and Steer messages after it. After {idleMinutes}{" "}
+        minutes without activity in the editor, the edit is cancelled and the message is sent as it was.
+      </dd>
+    </dl>
+  );
+}
+
+/**
+ * The queued and steered messages above the composer: each with how it waits and what it runs on. The owner edits,
+ * removes, re-chooses, forces and rearranges them (a drag handle and Move up / Move down, queued-message-reorder.ts);
+ * a message being edited holds itself and the Queue and Steer messages after it (queued-edit-hold.tsx), which the
+ * list shows. A teammate reading the shared session (`reader`) follows them
+ * above the driver bar, read-only.
+ */
+export function QueuedMessages(props: QueuedMessagesProps) {
+  const { state } = props;
+  const isMobile = useIsMobile();
+  const queueRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const isExpanded = expanded ?? !isMobile;
+  const contentId = useId();
+  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendId = useId();
+  const keys = state.queuedMessages.map((entry) => entry.key);
+  const moving = !props.reader && !!props.movingQueuedMessage;
+  const reorder = useQueueReorder({
+    keys,
+    listRef,
+    scrollRef,
+    disabled: !!props.reader || moving,
+    onMove: (key, before) => (props.reader ? Promise.resolve() : props.moveQueuedMessage(key, before)),
+  });
+
+  useEffect(() => {
+    if (!isMobile) return;
+    const collapseForInput = (event: FocusEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || queueRef.current?.contains(target)) return;
+      if (target.matches("input, textarea") || target.isContentEditable) {
+        setExpanded(false);
+        setLegendOpen(false);
+      }
+    };
+    document.addEventListener("focusin", collapseForInput);
+    return () => document.removeEventListener("focusin", collapseForInput);
+  }, [isMobile]);
+
+  if (state.queuedMessages.length === 0) return null;
+  const gate = queueGate(state);
+  const StateIcon = gate ? CirclePause : state.agentRunning ? Loader2 : Clock;
+  const stopEditing = () => setEditingQueueId(null);
+  // The message this tab edits, while it is queued. The embedded composer needs the room of the whole list while it is open.
+  const editingKey = editingQueueId !== null && keys.includes(editingQueueId) ? editingQueueId : null;
+  const holds = queuedHoldStates(state.queuedMessages, editingKey);
+  const holding = holds.some((hold) => hold === "editing" || hold === "held");
+  // The owner's queue of two or more rearranges; the card this tab edits has its editor in its place, no handle.
+  const reorderable = !props.reader && keys.length > 1;
+  return (
+    <div ref={queueRef} className="min-w-0 rounded-lg border border-border bg-background/95 px-3 backdrop-blur-lg mb-2">
+      <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <button
+          type="button"
+          className="flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md text-left touch-manipulation cursor-pointer hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          onClick={() => setExpanded(!isExpanded)}
+          aria-label={`${isExpanded ? "Collapse" : "Expand"} queued messages (${state.queuedMessages.length})`}
+          aria-expanded={isExpanded}
+          aria-controls={contentId}
+        >
+          <StateIcon className={cn("h-3 w-3 shrink-0", !gate && state.agentRunning && "animate-spin")} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-medium">Queued ({state.queuedMessages.length})</span>
+            {gate && (
+              <>
+                <span aria-hidden="true"> · </span>
+                {gate === "replay" ? "Waiting for Review and resume, which runs the interrupted action first." : "Session stopped. Resume delivers Steer and Force."}
+              </>
+            )}
+            {holding && (
+              <>
+                <span aria-hidden="true"> · </span>
+                Held while a message is edited
+              </>
+            )}
+          </span>
+          <ChevronDown className={cn("h-4 w-4 shrink-0", isExpanded && "rotate-180")} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md touch-manipulation cursor-pointer hover:bg-muted/60 hover:text-foreground"
+          onClick={() => {
+            setExpanded(true);
+            setLegendOpen((open) => !open || !isExpanded);
+          }}
+          aria-label="Explain Queue, Steer and Force now"
+          aria-expanded={isExpanded && legendOpen}
+          aria-controls={legendId}
+          title="What Queue, Steer and Force now do"
+        >
+          <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      <div
+        id={contentId}
+        ref={scrollRef}
+        hidden={!isExpanded}
+        className={cn("mt-2 mb-2.5 overflow-y-auto overscroll-contain", editingKey ? "max-h-[min(36rem,70svh)]" : "max-h-[min(15rem,30svh)] md:max-h-60")}
+      >
+        {legendOpen && <QueuedDeliveryLegend id={legendId} gate={gate} />}
+        {/* Positioned: the drag reads its cards' offsets in it (queued-message-reorder.ts). */}
+        <ul ref={listRef} className="relative space-y-1.5">
+          {state.queuedMessages.map((entry, index) => {
+            const hold = holds[index] ?? null;
+            if (props.reader) {
+              const reader = props.reader;
+              return (
+                <QueuedMessageItem
+                  key={entry.key}
+                  entry={entry}
+                  executionLabel={<ReaderExecutionLabel entry={entry} reader={reader} />}
+                  gate={gate}
+                  editor={null}
+                  reader={{ ownerName: reader.ownerName, viewerId: reader.viewerId ?? null }}
+                  hold={hold}
+                />
+              );
+            }
+            const { providers, editing } = props;
+            // The provider, model and effort the message runs on, with the model's maker's mark, then its worker.
+            const model = recordedSelectionLabel(providers, entry.value.context);
+            // A message naming an agent of Your agents the conversation can't run on is refused when it is delivered:
+            // why, and what can run it (shared/cli-binding.ts).
+            const agent = contextAgent(providers, contextSelectionOf(entry.value.context));
+            const refusal = agent ? cliBindingRefusal(state.cliBinding, agent) : null;
+            // A quiet dismissal has no text to edit (the server refuses it).
+            const quietDismissal = entry.value.reply?.dismissed === true && entry.value.reply.quiet === true;
+            const editable = !!editing && !quietDismissal;
+            return (
+              <QueuedMessageItem
+                key={entry.key}
+                entry={entry}
+                executionLabel={<ExecutionLabel provider={model.provider} model={model.model} maker={model.maker} worker={entry.value.workerLabel} />}
+                executionNote={refusal ? `${refusal}${editable ? " Edit it to choose one." : ""}` : null}
+                gate={gate}
+                editor={
+                  editing && editingKey === entry.key ? (
+                    <QueuedMessageEditor entry={entry} editing={editing} cliBinding={state.cliBinding} actions={props} onClose={stopEditing} />
+                  ) : null
+                }
+                onStartEdit={editable ? () => setEditingQueueId(entry.key) : undefined}
+                actions={queuedItemHandlers(entry, props)}
+                hold={hold}
+                reorder={
+                  reorderable
+                    ? {
+                        handle: reorder.handleProps(entry.key),
+                        canMoveUp: index > 0,
+                        canMoveDown: index < keys.length - 1,
+                        onMoveUp: () => reorder.moveBy(entry.key, -1),
+                        onMoveDown: () => reorder.moveBy(entry.key, 1),
+                        disabled: moving,
+                        dragging: reorder.dragging === entry.key,
+                      }
+                    : undefined
+                }
+              />
+            );
+          })}
+        </ul>
+      </div>
+      {/* Where a move put a card, for screen readers. */}
+      <p className="sr-only" aria-live="polite">
+        {reorder.announcement}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The editor of a queued message, in its card's place, and the hold it keeps while it is open
+ * (queued-edit-hold.tsx): opening it holds the message, activity in the box renews the hold, and closing it without
+ * a successful save (Cancel, Escape, the idle deadline, the chat left) releases it. A save replaces the message,
+ * which keeps its place in the queue, and its hold with it.
+ */
+function QueuedMessageEditor({
+  entry,
+  editing,
+  cliBinding,
+  actions,
+  onClose,
+}: {
+  entry: QueuedMessageEntry;
+  editing: QueuedMessageEditing;
+  cliBinding: CliBinding | undefined;
+  actions: QueuedMessageActions;
+  onClose: () => void;
+}) {
+  const key = entry.key;
+  // A message an agent or a worker sent with r5dctl keeps the worker it was accepted on.
+  const workerFixed = editing.workerFixed || (!!entry.value.origin && entry.value.origin.kind !== "user");
+  const hold = useQueuedEditHold({
+    hold: ({ report }) => actions.holdQueuedMessage(key, { report }),
+    release: ({ keepalive }) => actions.releaseQueuedMessage(key, { keepalive }),
+    cancel: onClose,
+  });
+  return (
+    <MessageEditor
+      sessionId={editing.sessionId}
+      target={editing.target ?? undefined}
+      mode="queued"
+      initialMessage={entry.value.message}
+      initialAttachments={entry.value.attachments ?? []}
+      initialContext={entry.value.context}
+      initialWorkerLabel={entry.value.workerLabel ?? null}
+      sessionWorkerLabel={editing.sessionWorkerLabel}
+      workerFixed={workerFixed}
+      artifacts={editing.artifacts}
+      cliBinding={cliBinding}
+      hold={hold}
+      onCancel={onClose}
+      onSave={async (edit) => {
+        await actions.editQueuedMessage(key, {
+          message: edit.message,
+          attachments: edit.attachments,
+          ...(edit.selection ? { context: messageModelFields(edit.selection) } : {}),
+          ...(!workerFixed ? { workerLabel: edit.workerLabel } : {}),
+        });
+        // Saved: the server replaced the message, and its hold with it.
+        hold.saved();
+        onClose();
+        return true;
+      }}
+    />
+  );
+}
+
+/** What a teammate's queued message runs on: the model as the owner's catalog names it, the provider's kind
+ * (the owner's connections are not the reader's), and its worker. */
+function ReaderExecutionLabel({ entry, reader }: { entry: QueuedMessageEntry; reader: QueuedMessagesReader }) {
+  const modelId = contextSelectionOf(entry.value.context).model;
+  // The transcript's dividers ask the same (`useSharedSessionModel`): one request per model and session. Anyone reading
+  // a published conversation (`PUBLIC_READ_TEAM`) asks its public route.
+  const publicRead = isPublicReadTeam(reader.team);
+  const query = api.getTeamSessionModel.useQuery({
+    queryKey: ["getTeamSessionModel", reader.team, reader.sessionId, modelId ?? null],
+    queryData: { params: { team: reader.team, sessionId: reader.sessionId }, query: { id: modelId ?? "" } },
+    enabled: !!modelId && !publicRead,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const publicQuery = api.getPublicSessionModel.useQuery({
+    queryKey: ["getPublicSessionModel", reader.sessionId, modelId ?? null],
+    queryData: { params: { sessionId: reader.sessionId }, query: { id: modelId ?? "" } },
+    enabled: !!modelId && publicRead,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const answer = publicRead ? publicQuery.data : query.data;
+  const shared = answer?.status === 200 ? (answer.payload.model ?? null) : null;
+  const model = recordedSelectionLabel(null, entry.value.context, shared);
+  return <ExecutionLabel provider={model.provider} model={model.model} maker={model.maker} worker={entry.value.workerLabel} />;
+}
+
+/** What a queued message runs on, in its card's second row: the model with its maker's mark and its effort, then the
+ * worker; the provider, which the mark and the model's name rarely leave in doubt, is in its title. */
+function ExecutionLabel({ provider, model, maker, worker }: { provider: string; model: string; maker: ModelMaker | null; worker?: string }) {
+  const workerName = worker ?? "Current worker";
+  return (
+    <span title={`Runs on ${provider} · ${model} · ${workerName}`}>
+      <ModelMakerMark maker={maker} className="mr-1 inline-block size-3 align-[-2px]" />
+      {model} · {workerName}
+    </span>
+  );
+}

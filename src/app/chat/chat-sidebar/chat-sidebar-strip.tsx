@@ -1,0 +1,482 @@
+/**
+ * The strip's tabs, top to bottom: the conversation's (Plan, Commands, Agents, Files, Usage), a
+ * separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a teammate's shared session Git and
+ * Code), and the closable tabs while they are open (a file, a command), each with × when pointed at. Each is an icon
+ * with its name as its tooltip, the open one marked; while the sidebar is folded none is. The badges say what each
+ * tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
+ *
+ * - Plan: the plan's progress as a ring (green once done) (`usePlanBadge`).
+ * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed (`useCommandsBadge`).
+ * - Agents: how many sub-agents, cyan while one works, violet while one asks (`useAgentsBadge`).
+ * - Usage: the context's fill in percent, amber over 80% as the composer's meter (`useUsageBadge`).
+ * - Git: what the header's Git button said (`gitButtonState`): ↑ the commits not pushed (↓ the remote's), else a dot
+ *   for changes not committed or a state that may be out of date.
+ *
+ * Pointing at Plan, Commands or Git shows a card that says what their badge means. A tablist: one tab stop (the open
+ * tab), the arrow keys, Home and End move between the tabs, Enter or Space opens one, and Delete closes a closable one.
+ * The chat renders it (`Chat`, through `ChatSidebarTabs`), since its badges need what only the chat knows.
+ */
+import type { KeyboardEvent, ReactNode } from "react";
+import { Tooltip as TooltipPrimitive } from "radix-ui";
+import { ArrowDown, ArrowUp, Bot, FileImage, FileText, Files, Gauge, ListChecks, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { plural, type GitButtonState } from "@/app/branch/branch-git";
+import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
+import { useBranchFacts, useBranchGitView, useBranchRemote, useBranchRepositoryState, useBranchSessions } from "@/app/branch/use-branch-data";
+import { TONE } from "@/app/sidebar/tones";
+import { cn } from "@/lib/utils";
+import { type ChatSidebarControl, type PanelPlace } from "../chat-side-panel";
+import { useShownFileName } from "../worker-file-viewer";
+import { useAgentsBadge } from "./agents-tab";
+import { CHAT_SIDEBAR_PANEL_ID, chatSidebarTabId } from "./chat-sidebar";
+import { useCommandsBadge } from "./commands-tab";
+import { usePlanBadge } from "./plan-tab";
+import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type UsageBadge } from "./types";
+import { useUsageBadge } from "./usage-tab";
+
+const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge };
+/** The Command tab's: one command, of the list Commands draws. */
+const COMMAND_ICON = SquareChevronRight;
+/** How many running commands Commands' card names; the rest it counts. */
+const COMMANDS_CARD_ROWS = 4;
+
+/** A tab's button: 34 px, as the app's sidebar rail's are, its icon muted until pointed at. */
+const TAB_BUTTON =
+  "relative flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
+/** The open tab: lifted on the page's background, with the primary colour's bar at the strip's edge. */
+const TAB_OPEN =
+  "bg-background text-foreground shadow-xs ring-1 ring-border hover:bg-background before:pointer-events-none before:absolute before:inset-y-[7px] before:-left-[5px] before:w-[3px] before:rounded-r-sm before:bg-primary";
+
+/** A badge's tones: neutral, live work (cyan), a question for the person (violet), something to look at (amber).
+ * White on the 700 shades (600 for violet) keeps 4.5:1 or more at the badge's 9 px. */
+const BADGE_TONES = {
+  neutral: "bg-background text-muted-foreground ring-1 ring-border",
+  live: "bg-cyan-700 text-white ring-[1.5px] ring-background",
+  ask: "bg-violet-600 text-white ring-[1.5px] ring-background",
+  warn: "bg-amber-700 text-white ring-[1.5px] ring-background",
+} as const;
+
+function Badge({ tone, children }: { tone: keyof typeof BADGE_TONES; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute -bottom-0.5 -right-1 flex h-3.5 min-w-3.5 items-center justify-center gap-px rounded-full px-[3px] text-[9px] font-bold leading-none tabular-nums [&_svg]:size-2 [&_svg]:stroke-[3]",
+        BADGE_TONES[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** The plan's progress around Plan's icon (28 px in its 34 px button). */
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const size = 28;
+  const radius = size / 2 - 2.5;
+  const circumference = 2 * Math.PI * radius;
+  const complete = total > 0 && done >= total;
+  const share = total > 0 ? Math.min(1, done / total) : 0;
+  return (
+    <svg aria-hidden="true" width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="pointer-events-none absolute inset-0 m-auto">
+      <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={2} className="stroke-border" />
+      {share > 0 ? (
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={`${(share * circumference).toFixed(2)} ${circumference.toFixed(2)}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          className={complete ? "stroke-emerald-500" : "stroke-primary"}
+        />
+      ) : null}
+    </svg>
+  );
+}
+
+const planWords = (badge: PlanBadge) => (badge ? `Plan: ${badge.done} of ${badge.total} done` : "Plan");
+
+function commandsWords(badge: CommandsBadge): string {
+  const parts = [
+    badge.running.length ? `${badge.running.length} running` : null,
+    badge.unresolved ? `${plural(badge.unresolved, "stop")} the worker couldn't confirm` : null,
+  ].filter(Boolean);
+  return parts.length ? `Commands: ${parts.join(", ")}` : "Commands";
+}
+
+function agentsWords(badge: AgentsBadge): string {
+  if (!badge) return "Agents";
+  const state = badge.state === "asking" ? "one asks you" : badge.state === "working" ? "at work" : "none at work";
+  return `Agents: ${plural(badge.count, "sub-agent")}, ${state}`;
+}
+
+const usageWords = (badge: UsageBadge) => (badge ? `Usage: the context is ${Math.round(badge.percent)}% full` : "Usage");
+
+/** The Git button's state of the chat's branch, as the header computed it before the views became tabs; the same
+ * queries, which the header and the sidebar's list keep, so nothing more is asked. */
+function useChatBranchGit(sessionId: string, projectId: string | undefined, branchName: string | undefined): GitButtonState {
+  const remote = useBranchRemote(projectId);
+  const { state: branch, archived, absent } = useBranchFacts(projectId, branchName);
+  const sessions = useBranchSessions(projectId, branchName);
+  // A chat whose branch is gone has no repository state to show (as in the header).
+  const repository = useBranchRepositoryState(projectId, branchName, branch.known && archived !== undefined && !absent);
+  return useBranchGitView({ projectId, branchName, remote, branch, sessions, repository, preferredSessionId: sessionId }).gitButton;
+}
+
+function GitBadge({ git }: { git: GitButtonState }) {
+  if (git.ahead > 0)
+    return (
+      <Badge tone="warn">
+        <ArrowUp aria-hidden="true" />
+        {git.ahead.toLocaleString()}
+      </Badge>
+    );
+  if (git.behind > 0 || git.newCommits)
+    return (
+      <Badge tone="warn">
+        <ArrowDown aria-hidden="true" />
+        {git.behind > 0 ? git.behind.toLocaleString() : null}
+      </Badge>
+    );
+  if (git.changes || git.dot)
+    return <span aria-hidden="true" className="absolute bottom-0 right-0 size-2 rounded-full bg-slate-500 ring-[1.5px] ring-background dark:bg-slate-400" />;
+  return null;
+}
+
+/** The card's lines of a branch's git state: what is counted, coloured as on the Git button, then the rest in words. */
+function GitCardLines({ git }: { git: GitButtonState }) {
+  const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+  // The counted parts start with their number; the rest is said in words.
+  const words = git.parts.filter((part) => !/^\d/.test(part));
+  const lines: ReactNode[] = [];
+  if (git.ahead > 0)
+    lines.push(
+      <p key="ahead" className="flex items-center gap-1.5">
+        <span className="flex items-center font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+          <ArrowUp className="size-3" aria-hidden="true" />
+          {git.ahead.toLocaleString()}
+        </span>
+        {git.ahead === 1 ? "commit" : "commits"} not pushed
+      </p>,
+    );
+  if (git.behind > 0)
+    lines.push(
+      <p key="behind" className="flex items-center gap-1.5">
+        <span className="flex items-center font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+          <ArrowDown className="size-3" aria-hidden="true" />
+          {git.behind.toLocaleString()}
+        </span>
+        behind the remote
+      </p>,
+    );
+  if (git.changes)
+    lines.push(
+      <p key="changes" className="flex items-center gap-1.5">
+        <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">+{git.changes.additions.toLocaleString()}</span>
+        <span className="font-semibold tabular-nums text-red-700 dark:text-red-400">−{git.changes.deletions.toLocaleString()}</span>
+        in {plural(git.changes.files, "file")}, not committed
+      </p>,
+    );
+  for (const [index, part] of words.entries()) lines.push(<p key={`words-${index}`}>{sentence(part)}</p>);
+  return lines.length ? <>{lines}</> : <p>Nothing to commit or push.</p>;
+}
+
+/**
+ * A card's frame (304 px): its head, what the badge means, and what a click does. A tooltip's content,
+ * not a hover card's: it says what the tab's badge means and holds nothing to act on, and a hover card's trigger
+ * cancels a touch, which would leave the tab untappable on a touch screen.
+ */
+function TabCard({ icon: Icon, title, meta, footer, children }: { icon: LucideIcon; title: string; meta?: ReactNode; footer: string; children: ReactNode }) {
+  return (
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Content
+        side="left"
+        align="start"
+        sideOffset={10}
+        collisionPadding={8}
+        className="z-50 flex w-[304px] origin-(--radix-tooltip-content-transform-origin) flex-col gap-2 rounded-md border bg-popover p-3 text-xs text-muted-foreground shadow-md animate-in fade-in-0 zoom-in-95 data-[side=left]:slide-in-from-right-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95"
+      >
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Icon className="size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+          <span className="font-semibold text-foreground">{title}</span>
+          {meta ? <span className="ml-auto min-w-0 truncate tabular-nums">{meta}</span> : null}
+        </div>
+        <div className="flex flex-col gap-1">{children}</div>
+        <p className="border-t border-border/60 pt-1.5 text-[11px]">{footer}</p>
+      </TooltipPrimitive.Content>
+    </TooltipPrimitive.Portal>
+  );
+}
+
+/** The name of the File tab's file: the one the chat's file viewer shows, else the one its address names. */
+function fileTabName(shown: string | null, place: PanelPlace | null): string {
+  if (shown) return shown;
+  const path = place?.artifact ?? place?.path ?? "";
+  return path.split("/").filter(Boolean).at(-1) ?? CHAT_SIDEBAR_TAB_NAMES.file;
+}
+
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg|bmp|ico)$/i;
+
+type StripTabProps = {
+  tab: ChatSidebarTab;
+  /** Its name, its tooltip. */
+  name: string;
+  /** Its name and what its badge says, for assistive technology. */
+  label: string;
+  open: boolean;
+  /** The tab stop of the strip: the open tab's, else the first tab's. */
+  focusable: boolean;
+  onSelect: (tab: ChatSidebarTab) => void;
+  /** A closable tab's ×, and its Delete key. */
+  onClose?: () => void;
+  /** Pointing at it shows this card instead of its name. */
+  card?: ReactNode;
+  children: ReactNode;
+};
+
+function StripTab({ tab, name, label, open, focusable, onSelect, onClose, card, children }: StripTabProps) {
+  const button = (
+    <button
+      type="button"
+      role="tab"
+      id={chatSidebarTabId(tab)}
+      aria-selected={open}
+      aria-controls={open ? CHAT_SIDEBAR_PANEL_ID : undefined}
+      aria-label={label}
+      aria-keyshortcuts={onClose ? "Delete" : undefined}
+      tabIndex={focusable ? 0 : -1}
+      onClick={() => onSelect(tab)}
+      onKeyDown={
+        onClose
+          ? (event) => {
+              if (event.key !== "Delete" && event.key !== "Backspace") return;
+              event.preventDefault();
+              onClose();
+            }
+          : undefined
+      }
+      className={cn(TAB_BUTTON, open && TAB_OPEN)}
+    >
+      {children}
+    </button>
+  );
+  // Pointed at (or reached from the keyboard), its name, or its card; a click closes either.
+  const trigger = (
+    <Tooltip>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
+      {card ?? (
+        <TooltipContent side="left" sideOffset={10}>
+          {name}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  );
+  if (!onClose) return trigger;
+  return (
+    <div className="group relative">
+      {trigger}
+      {/* For a pointer; the keyboard closes it with Delete, or with the Close in its panel's head. */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        title={`Close ${name}`}
+        onClick={onClose}
+        className="absolute -right-1 -top-1 hidden size-3.5 cursor-pointer items-center justify-center rounded-full bg-background text-muted-foreground shadow-xs ring-1 ring-border hover:text-foreground group-hover:flex"
+      >
+        <X className="size-2 stroke-[3]" />
+      </button>
+    </div>
+  );
+}
+
+const Separator = () => <span aria-hidden="true" className="my-1 h-px w-5 shrink-0 bg-border" />;
+
+/** The arrow keys, Home and End move between the tabs; the tab to open is chosen with Enter or Space. */
+function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const index = tabs.findIndex((tab) => tab === document.activeElement);
+  if (index < 0) return;
+  const next =
+    event.key === "ArrowDown" ? (index + 1) % tabs.length : event.key === "ArrowUp" ? (index - 1 + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  tabs[next]?.focus();
+}
+
+export function ChatSidebarStrip({
+  sidebar,
+  sessionId,
+  team = null,
+  teamGit = null,
+  projectId,
+  branchName,
+  planPath,
+  agentRunning,
+}: {
+  sidebar: ChatSidebarControl;
+  sessionId: string;
+  /** A teammate reads the shared session through `team`: the badges read what the team reads. Null or absent for the
+   * owner. */
+  team?: string | null;
+  /** A teammate's Git badge and card: the shared session's branch as the team reads it; null while unknown. */
+  teamGit?: GitButtonState | null;
+  projectId: string | undefined;
+  branchName: string | undefined;
+  planPath: string | null;
+  /** The agent works now: Plan's card names the task it works on, else the next one. */
+  agentRunning: boolean;
+}) {
+  const plan = usePlanBadge({ sessionId, team, planPath, agentRunning });
+  const commands = useCommandsBadge({ sessionId, team });
+  const agents = useAgentsBadge({ sessionId, team });
+  const usage = useUsageBadge({ sessionId });
+  // The owner's branch, from the queries the header keeps; a teammate's comes from the team's read of it (`teamGit`).
+  const ownGit = team === null && sidebar.branchTabs.includes("git");
+  const ownerGit = useChatBranchGit(sessionId, ownGit ? projectId : undefined, ownGit ? branchName : undefined);
+  const git = team === null ? ownerGit : teamGit;
+  // A recorded file (Files) or one on this device has no place in the address: the viewer names it.
+  const shownFile = useShownFileName();
+  const { tab: shown, folded, selectTab, closeTab } = sidebar;
+  const isOpen = (tab: ChatSidebarTab) => !folded && shown === tab;
+  const footer = (tab: ChatSidebarTab) => (isOpen(tab) ? "Click to fold the sidebar" : `Click to open ${CHAT_SIDEBAR_TAB_NAMES[tab]}`);
+  const closable: { tab: ClosableTab; name: string; icon: LucideIcon }[] = [];
+  if (sidebar.file) {
+    const name = fileTabName(shownFile, sidebar.file);
+    closable.push({ tab: "file", name, icon: IMAGE_FILE.test(name) ? FileImage : FileText });
+  }
+  if (sidebar.command) closable.push({ tab: "command", name: CHAT_SIDEBAR_TAB_NAMES.command, icon: COMMAND_ICON });
+  const tabProps = (tab: ChatSidebarTab, name: string, label: string) => ({
+    tab,
+    name,
+    label,
+    open: isOpen(tab),
+    focusable: shown === tab,
+    onSelect: selectTab,
+  });
+  const running = commands.running;
+
+  return (
+    <TooltipProvider delayDuration={300} skipDelayDuration={100}>
+      <div role="tablist" aria-orientation="vertical" aria-label="Sidebar tabs" onKeyDown={moveFocus} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain py-2">
+        <StripTab
+          {...tabProps("plan", CHAT_SIDEBAR_TAB_NAMES.plan, planWords(plan))}
+          card={
+            <TabCard icon={CONVERSATION_ICONS.plan} title="Plan" meta={plan ? `${plan.done}/${plan.total}` : undefined} footer={footer("plan")}>
+              {plan ? (
+                <>
+                  <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{plan.name}</p>
+                  <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <div className={cn("h-full rounded-full", plan.done >= plan.total ? "bg-emerald-500" : "bg-primary")} style={{ width: `${plan.total ? Math.min(100, (plan.done / plan.total) * 100) : 0}%` }} />
+                  </div>
+                  {plan.current ? (
+                    <p className="flex min-w-0 items-baseline gap-1.5">
+                      <span className={cn("shrink-0", agentRunning && TONE.liveText)}>{agentRunning ? "Now" : "Next"}</span>
+                      <span className="min-w-0 truncate text-foreground">{plan.current}</span>
+                    </p>
+                  ) : (
+                    <p>Every task is done.</p>
+                  )}
+                </>
+              ) : (
+                <p>No plan shown.</p>
+              )}
+            </TabCard>
+          }
+        >
+          {plan ? (
+            <>
+              <ProgressRing done={plan.done} total={plan.total} />
+              <CONVERSATION_ICONS.plan className="size-[13px]" aria-hidden="true" />
+            </>
+          ) : (
+            <CONVERSATION_ICONS.plan className="size-4" aria-hidden="true" />
+          )}
+        </StripTab>
+        <StripTab
+          {...tabProps("commands", CHAT_SIDEBAR_TAB_NAMES.commands, commandsWords(commands))}
+          card={
+            <TabCard icon={CONVERSATION_ICONS.commands} title="Commands" meta={running.length ? `${running.length} running` : undefined} footer={footer("commands")}>
+              {running.length ? (
+                <ul className="flex flex-col gap-1">
+                  {running.slice(0, COMMANDS_CARD_ROWS).map((title, index) => (
+                    <li key={index} className="flex min-w-0 items-center gap-1.5">
+                      <span className="size-1.5 shrink-0 rounded-full bg-cyan-500" aria-hidden="true" />
+                      <span className={cn("min-w-0 truncate text-foreground", title.isCommand && "font-mono text-[11px]")}>{title.text}</span>
+                    </li>
+                  ))}
+                  {running.length > COMMANDS_CARD_ROWS ? <li className="pl-3">and {running.length - COMMANDS_CARD_ROWS} more</li> : null}
+                </ul>
+              ) : (
+                <p>No commands running.</p>
+              )}
+              {commands.unresolved ? (
+                <p className="text-amber-700 dark:text-amber-400">
+                  {plural(commands.unresolved, "stop")} the worker couldn't confirm
+                </p>
+              ) : null}
+            </TabCard>
+          }
+        >
+          <CONVERSATION_ICONS.commands className="size-4" aria-hidden="true" />
+          {commands.unresolved ? (
+            <Badge tone="warn">
+              <TriangleAlert aria-hidden="true" />
+            </Badge>
+          ) : running.length ? (
+            <Badge tone="live">{running.length}</Badge>
+          ) : null}
+        </StripTab>
+        <StripTab {...tabProps("agents", CHAT_SIDEBAR_TAB_NAMES.agents, agentsWords(agents))}>
+          <CONVERSATION_ICONS.agents className="size-4" aria-hidden="true" />
+          {agents ? <Badge tone={agents.state === "asking" ? "ask" : agents.state === "working" ? "live" : "neutral"}>{agents.count}</Badge> : null}
+        </StripTab>
+        <StripTab {...tabProps("files", CHAT_SIDEBAR_TAB_NAMES.files, CHAT_SIDEBAR_TAB_NAMES.files)}>
+          <CONVERSATION_ICONS.files className="size-4" aria-hidden="true" />
+        </StripTab>
+        <StripTab {...tabProps("usage", CHAT_SIDEBAR_TAB_NAMES.usage, usageWords(usage))}>
+          <CONVERSATION_ICONS.usage className="size-4" aria-hidden="true" />
+          {usage ? <Badge tone={usage.percent > 80 ? "warn" : "neutral"}>{Math.round(usage.percent)}</Badge> : null}
+        </StripTab>
+        {sidebar.branchTabs.length ? (
+          <>
+            <Separator />
+            {sidebar.branchTabs.map((view) => {
+              const Icon = BRANCH_VIEW_ICONS[view];
+              const name = CHAT_SIDEBAR_TAB_NAMES[view];
+              return (
+                <StripTab
+                  key={view}
+                  {...tabProps(view, name, view === "git" && git ? git.words : name)}
+                  card={
+                    view === "git" ? (
+                      <TabCard icon={Icon} title="Git" meta={branchName ? <span className="font-mono text-[11px]">{branchName}</span> : undefined} footer={footer("git")}>
+                        {git ? <GitCardLines git={git} /> : <p>Reading the branch's state…</p>}
+                      </TabCard>
+                    ) : undefined
+                  }
+                >
+                  <Icon className="size-4" aria-hidden="true" />
+                  {view === "git" && git ? <GitBadge git={git} /> : null}
+                </StripTab>
+              );
+            })}
+          </>
+        ) : null}
+        {closable.length ? (
+          <>
+            <Separator />
+            {closable.map(({ tab, name, icon: Icon }) => (
+              <StripTab key={tab} {...tabProps(tab, name, name)} onClose={() => closeTab(tab)}>
+                <Icon className="size-4" aria-hidden="true" />
+              </StripTab>
+            ))}
+          </>
+        ) : null}
+      </div>
+    </TooltipProvider>
+  );
+}

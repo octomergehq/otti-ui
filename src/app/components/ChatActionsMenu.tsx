@@ -1,0 +1,919 @@
+/**
+ * The one chat menu: on every session row of the sidebar's list, in the chat's
+ * header and in Latest's preview. Rename, Pin, Tags…, Mark as unread/read, Archive session (E; a main session's,
+ * with its sub-agents), Preview, Sub-agents (n) (a wide
+ * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork conversation, New session in same
+ * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Commands… (the chat's commands, running and the last finished,
+ * in the header and the preview), Usage & cost…, View
+ * text, Files… (the conversation's files and the images its model saw) and completion notifications; on a row of the list also its branch's group (`useBranchMenu`:
+ * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete session…. A row's menu is a sheet on a phone
+ * (`RowMenu`). A workspace chat has no branch, so no branch's group; its Share… shares the session alone. It acts on its one session:
+ * several at once are the session table's (All sessions). It is the menu of the user's own sessions: a teammate's
+ * shared session has its own (`TeammateSessionMenu`), without what would prompt or change it.
+ *
+ * An archived session's menu has Unarchive session in Archive session's place, on the same key, and leaves
+ * out what would change or prompt it: Pin, Mark as unread, Preview, Compact context…, New session in same branch,
+ * Detach from parent…, Share…, its notifications and its branch's group. Fork conversation stays: a fork is a
+ * conversation of its own.
+ *
+ * On a phone the top bar shows only the sidebar button, the chat's name, project and branch, and this menu:
+ * its menu (`phone`) also holds the bar's details and says under Share… who can read the chat.
+ *
+ * On a large desktop the header's menu (`sidebar`) keeps the verbs and
+ * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
+ * cost… to Usage, Files… to Files, Commands… to Commands) and New session in same branch is the header's New chat.
+ * Compact context… is a verb and stays, though Usage has it too, as Compact now… beside the context it shrinks. Its
+ * groups: the conversation (Rename to Archive session, Detach from parent…, Share…), Notify me on completion, the
+ * transcript (Compact context…, Fork conversation, Search conversation, Expand all tool work, View text), the branch,
+ * Delete session….
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "@richie-router/react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowUpRight,
+  Check,
+  EllipsisVertical,
+  FileText,
+  Files,
+  GitBranch,
+  ListChevronsUpDown,
+  Loader2,
+  Mail,
+  MailOpen,
+  MoreHorizontal,
+  PenLine,
+  Plus,
+  Pin,
+  PinOff,
+  ScanEye,
+  Search,
+  Share2,
+  Tag,
+  Trash2,
+  Unlink,
+  X,
+} from "lucide-react";
+import { api, queryClient } from "@/api/client";
+import { apiErrorMessage } from "@/api/api-error";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { getChatSessionHref, getChatSessionTextHref, navigateToChatSession } from "@/app/chat/session-navigation";
+import { useOpenNewChat } from "@/app/chat/new-chat-selection";
+import { chatSessionQueryKey, releaseChatSessionClient } from "@/app/chat/chat-session-registry";
+import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
+import { ConversationFilesDialog } from "@/app/chat/conversation-files";
+import { SessionUsageDialog, SessionUsageMenuItem } from "@/app/usage/SessionUsageDialog";
+import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
+import { ChatCommandsDialog, CommandsMenuItem } from "@/app/chat/running-processes-dialog";
+import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import type { SessionTarget } from "../../../shared/session-target";
+import { useChatAttention } from "./chat-attention";
+import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
+import { useChatSearchControl } from "@/app/chat/chat-search-state";
+import { ChatTagsDialog } from "./chat-tags";
+import { ChatNotificationMenuItem } from "./ChatNotificationMenuItem";
+import { useSidebarPins } from "./sidebar-pins";
+import type { SessionExecutionRow } from "./SessionExecutionIndicator";
+import type { SubagentLocation } from "./session-family";
+import { SubagentsMenuSub } from "./subagent-list";
+import { sessionFamilyHref } from "@/app/sessions/table-link";
+import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
+import { searchConversationShortcut } from "@/app/chat/chat-sidebar/shortcuts";
+import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
+import { useRowActions } from "@/app/sidebar/rows-context";
+import { useBranchMenu, type BranchMenuFacts, type BranchMenuTarget } from "@/app/sidebar/BranchMenu";
+import { CompactContextDialog, CompactContextMenuItem } from "./compact-context";
+import { UNKNOWN_BRANCH_ROW, type BranchRowState } from "@/app/sidebar/branch-state";
+import { HOVER_BUTTON } from "@/app/sidebar/row-parts";
+import { subagentsSummary } from "@/app/sidebar/subagent-tree";
+import { PRODUCT_NAME } from "@/app/product-name";
+import { useSessionArchive } from "@/app/archive/session-archive";
+import type { SessionArchiveView } from "@/app/archive/session-archive-model";
+
+export type ChatMenuChat = {
+  id: string;
+  name: string | null;
+  fixedMode?: string | null;
+  target: SessionTarget;
+  parentSessionId?: string | null;
+  /** The parent chat's name, when the caller knows it: Detach from parent… names it. */
+  parentName?: string | null;
+  /** Its conversation's archive: the menu offers Unarchive session instead of Archive. */
+  archive?: SessionArchiveView | null;
+};
+
+/** The phone's top bar menu; MobileChatHeader builds it. */
+export type PhoneChatMenu = {
+  /** The parent chat, subagents, work items, Git and Shell, as menu items. */
+  details?: ReactNode;
+  /** Who can read the chat, shown under Share…. */
+  sharing?: string;
+};
+
+/** A sub-agent of the session, as Sub-agents (n) lists it: every one at any depth, finished ones included, each
+ * `depth` levels under the sessions the chat started itself (0), and where it works beyond the session's checkout
+ * (`subagentLocation`). */
+export type ChatMenuSubagent = SessionExecutionRow & { id: string; name: string; target: SessionTarget; depth: number; location?: SubagentLocation };
+
+/** The branch's group of a row's menu: what the branch is, what the row knows of its sessions. */
+/** The chat's branch, for the branch's group of its menu. `views: false` leaves out Code, Git, Shell and Branch
+ * settings, where the branch header's switch has them. */
+export type ChatMenuBranch = { target: BranchMenuTarget; state: BranchRowState; facts: BranchMenuFacts; views?: boolean };
+
+/** The running processes a chat's deletion stops with it, listed in
+ * its confirmation. Its worker not answering hides nothing: the deletion
+ * itself is refused while a process cannot be stopped, and says why. */
+export function DeleteChatProcesses({ sessionId }: { sessionId: string }) {
+  const query = api.getActiveProcessRuns.useQuery({
+    queryKey: ["getActiveProcessRuns", "delete", sessionId],
+    queryData: { query: { sessionId } },
+    staleTime: 0,
+  });
+  const processes = query.data?.status === 200 ? query.data.payload.processes : [];
+  if (!processes.length) return null;
+  const one = processes.length === 1;
+  return (
+    <div className="min-w-0 text-sm">
+      <p>
+        {one ? "Its running process is" : `Its ${processes.length} running processes are`} stopped with it: {one ? "it gets" : "each gets"} 10 seconds to shut down before it is killed.
+      </p>
+      <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5 text-muted-foreground">
+        {processes.map((process) => (
+          <li key={process.runId} className="truncate" title={process.command}>
+            {process.description ?? process.command}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Every list that shows the chat, after it changed. */
+export async function refreshChatLists(target: SessionTarget) {
+  await Promise.all([
+    target.type === "project"
+      ? queryClient.invalidateQueries({ queryKey: ["getProjectChats", target.projectId] })
+      : queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] }),
+    queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
+    queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+  ]);
+}
+
+/** Saves a chat's new name; shared by the rows' inline editor and the top bar's dialog. */
+export function useRenameChat(chat: Pick<ChatMenuChat, "id" | "target">) {
+  const mutation = api.r5dctlSessionUpdate.useMutation();
+  return {
+    pending: mutation.isPending,
+    rename: async (name: string) => {
+      await mutation.mutateAsync({ params: { sessionId: chat.id }, body: { name } });
+      await Promise.all([refreshChatLists(chat.target), queryClient.invalidateQueries({ queryKey: [...chatSessionQueryKey(chat.id)] })]);
+    },
+  };
+}
+
+export function ChatActionsMenu({
+  chat,
+  displayName,
+  isOpenChat = false,
+  onRename,
+  onPreview,
+  previewDisabled = false,
+  onOpenTags,
+  onDeleted,
+  onOpenChat,
+  onNavigateToSession,
+  variant = "row",
+  phone,
+  extraItems,
+  className,
+  branch,
+  subagents,
+  sidebar = false,
+  open: controlledOpen,
+  onOpenChange,
+  onActiveChange,
+}: {
+  chat: ChatMenuChat;
+  displayName: string;
+  /** The chat is open in the main area: deleting it navigates away. */
+  isOpenChat?: boolean;
+  /** Rows rename in place; without it, Rename opens a dialog (the top bar). */
+  onRename?: () => void;
+  /** Preview, which shows the chat in Latest's preview. `opener` is this menu's button: the list gives the
+   * focus back to its row when the preview closes (to the button itself on a phone, where it always shows). */
+  onPreview?: (opener: HTMLElement | null) => void;
+  /** Preview shows but can't open yet: the list still shows the previous filter's chats. */
+  previewDisabled?: boolean;
+  /** Tags… in the list's own dialog, which outlives the row (a tag changed under a tag filter can take the row out of
+   * the list); without it, the menu hosts the dialog. */
+  onOpenTags?: (sessionIds: string[], description: string) => void;
+  /** After Delete removed the chat (Latest's preview leaves it out). */
+  onDeleted?: () => void;
+  /** Preview's Go to session: closes the preview and opens this chat. */
+  onOpenChat?: () => void;
+  /** A preview closes its dialog and sidebar before opening a created/forked session. */
+  onNavigateToSession?: (target: SessionTarget, sessionId: string) => void;
+  /** `row`: a row of the sidebar's list, whose button shows on hover and whose menu is a sheet on a phone.
+   * `header` and `preview`: the top bar, with Search conversation and Expand all tool work for the transcript shown. */
+  variant?: "row" | "header" | "preview";
+  /** The phone's top bar. */
+  phone?: PhoneChatMenu;
+  /** A page's own items after the branch's group, before Delete session… (the team page's "For everyone in
+   * <team>" on the user's own session). */
+  extraItems?: ReactNode;
+  className?: string;
+  /** The branch's group: the session's branch, its state and what the caller knows of its sessions. */
+  branch?: ChatMenuBranch;
+  /** The session's sub-agents, all of them: Sub-agents (n). */
+  subagents?: readonly ChatMenuSubagent[];
+  /** The header's menu beside the chat's sidebar on a large desktop: without what the sidebar and the header hold. */
+  sidebar?: boolean;
+  /** Controlled: the list opens a row's menu with the menu key. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /**
+   * Whether the menu holds something open: itself, one of its dialogs, or work it started (a fork, a deletion). A row
+   * that mounts its menu only while it shows keeps it mounted while this is true.
+   */
+  onActiveChange?: (active: boolean) => void;
+}) {
+  const navigate = useNavigate();
+  const openNewChat = useOpenNewChat();
+  // A row of the sidebar's list: what closes the phone's sidebar, also where New Chat is the page open already.
+  const rowActions = useRowActions();
+  const pins = useSidebarPins();
+  const attention = useChatAttention();
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const search = useChatSearchControl();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const searchOpening = useRef(false);
+  const navigating = useRef(false);
+  const [dialog, setDialogState] = useState<"rename" | "tags" | "share" | "usage" | "commands" | "files" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
+  // A dialog opened from an item takes the focus the closing menu would return to its trigger.
+  const dialogOpening = useRef(false);
+  const setDialog = (next: typeof dialog) => {
+    dialogOpening.current = next !== null;
+    setDialogState(next);
+  };
+  const [error, setError] = useState<string | null>(null);
+  const [errorTitle, setErrorTitle] = useState("Could not fork chat");
+  const forkMutation = api.forkChatSession.useMutation();
+  const deleteMutation = api.deleteProjectSession.useMutation();
+  // The open chat's menu: every tool segment and row opened, remembered per browser.
+  const [expandAll, setExpandAll] = useExpandAllToolWork();
+  const sessionArchive = useSessionArchive();
+  // An archived conversation is read-only: its menu offers nothing that would change it.
+  const archived = !!chat.archive;
+
+  const projectTarget = chat.target.type === "project" ? chat.target : null;
+  const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
+  const allPinned = pinTargets.length > 0 && pinTargets.every((item) => pins?.isSessionPinned(item.sessionId));
+  const isMain = !chat.parentSessionId;
+  // What Tags… and Mark as read act on: a main chat. Subagents carry no tags and are never unseen.
+  const mainTargets = isMain ? [chat.id] : [];
+  const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
+  const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
+  // A workspace chat is shared by session alone, with no code or Git.
+  const shareTarget = { kind: "session" as const, sessionId: chat.id, projectId: projectTarget?.projectId ?? null, branchName: projectTarget?.branchName ?? null, name: chat.name };
+  const branchMenu = useBranchMenu({
+    target: branch?.target ?? { projectId: "", projectSlug: "", branchName: "" },
+    state: branch?.state ?? UNKNOWN_BRANCH_ROW,
+    facts: branch?.facts ?? { sessions: null, busy: 0, processes: 0 },
+    share: projectTarget ? shareTarget : undefined,
+    // On a phone the menu says who reads the chat under Share… (the header has no Shared mark there).
+    shareHint: phone?.sharing,
+    views: branch?.views,
+  });
+  const withBranchGroup = !!branch && !!projectTarget && !archived;
+  const active = open || dialog !== null || branchMenu.active || forkMutation.isPending || deleteMutation.isPending;
+  useEffect(() => {
+    onActiveChange?.(active);
+  }, [active, onActiveChange]);
+  useEffect(() => () => onActiveChange?.(false), [onActiveChange]);
+  const setOpen = (next: boolean) => {
+    if (next) navigating.current = false;
+    setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
+  const openTags = () => (onOpenTags ? onOpenTags(mainTargets, displayName) : setDialog("tags"));
+
+  const openSession = (target: SessionTarget, sessionId: string) => {
+    navigating.current = true;
+    if (onNavigateToSession) onNavigateToSession(target, sessionId);
+    else navigateToChatSession(navigate, target, sessionId);
+  };
+
+  // Sub-agents (n): each one a link to its chat in the wide submenu, which ends with Show details… (the Agents dialog)
+  // and the session with them in All sessions; on a phone it opens the Agents dialog itself.
+  const subagentEntries = subagents?.length ? subagents.map((subagent) => ({ ...subagent, href: getChatSessionHref(subagent.target, subagent.id) })) : [];
+  const subagentSummary = subagentEntries.length ? subagentsSummary(subagentEntries) : "";
+  const subagentsTableHref = sessionFamilyHref(chat.id);
+
+  // New session in same branch: New Chat with the chat's project and branch chosen, as New chat on a branch. Nothing of
+  // this chat carries over (its worker, model, parent or conversation): the next chat is chosen and written there.
+  const newSessionInBranch = () => {
+    if (!projectTarget) return;
+    navigating.current = true;
+    rowActions.onNavigate();
+    openNewChat({ projectId: projectTarget.projectId, branchName: projectTarget.branchName });
+  };
+
+  const fork = async () => {
+    try {
+      const response = await forkMutation.mutateAsync({ params: { sessionId: chat.id }, query: { window: DEFAULT_CHAT_WINDOW_SIZE }, body: {} });
+      queryClient.setQueryData(chatSessionQueryKey(response.payload.sessionId), { status: 200, payload: response.payload.session });
+      await refreshChatLists(response.payload.session.target);
+      openSession(response.payload.session.target, response.payload.sessionId);
+    } catch (cause) {
+      setErrorTitle("Could not fork chat");
+      setError(apiErrorMessage(cause, "This chat could not be forked."));
+      setDialog("error");
+    }
+  };
+
+  const remove = async () => {
+    setError(null);
+    try {
+      await deleteMutation.mutateAsync({ params: { sessionId: chat.id } });
+      releaseChatSessionClient(chat.id);
+      if (pins?.isSessionPinned(chat.id) && projectTarget) pins.toggleSessionPin(chat.id, projectTarget.projectId);
+      setDialog(null);
+      // At once: a preview showing it moves on instead of polling a deleted chat.
+      onDeleted?.();
+      // The storage it held is free at once: a composer waiting for space reads it again.
+      await Promise.all([
+        refreshChatLists(chat.target),
+        queryClient.invalidateQueries({ queryKey: ["getChatTags"] }),
+        queryClient.invalidateQueries({ queryKey: ["getStorage"] }),
+        queryClient.invalidateQueries({ queryKey: ["getUsage"] }),
+      ]);
+      if (isOpenChat) {
+        if (projectTarget) navigate({ to: APP_ROUTE_PATHS.branchCode, params: { projectId: projectTarget.projectId, branchName: projectTarget.branchName } });
+        else navigate({ to: APP_ROUTE_PATHS.home });
+      }
+    } catch (cause) {
+      setError(apiErrorMessage(cause, "This chat could not be deleted."));
+    }
+  };
+
+  const row = variant === "row";
+  // The header's menu beside the chat's sidebar on a large desktop.
+  const besideSidebar = sidebar && variant === "header";
+  // ⌘⇧F opens the search on the chat's page (`useSearchConversationShortcut`), not in a preview.
+  const searchKeys = variant === "header" ? searchConversationShortcut() : undefined;
+  // Every menu of the user's own session has it, the large desktop's header too, beside its sidebar's Compact now….
+  const compactItem = archived ? null : <CompactContextMenuItem chat={chat} onSelect={() => setDialog("compact")} />;
+  const forkItem = (
+    <MenuItem icon={forkMutation.isPending ? <Loader2 className="animate-spin" /> : <GitBranch />} disabled={forkDisabled || forkMutation.isPending} onSelect={() => void fork()}>
+      Fork conversation
+    </MenuItem>
+  );
+  // A subagent the user takes over stops reporting to the chat that started it.
+  const detachItem =
+    chat.parentSessionId && !archived ? (
+      <MenuItem icon={<Unlink />} onSelect={() => setDialog("detach")}>
+        Detach from parent…
+      </MenuItem>
+    ) : null;
+  // Without the branch's group, Share… is the session's own (the header, Latest's preview), a workspace chat's too.
+  const shareItem =
+    !withBranchGroup && !archived ? (
+      <MenuItem icon={<Share2 />} hint={phone?.sharing} onSelect={() => setDialog("share")}>
+        Share…
+      </MenuItem>
+    ) : null;
+  const viewTextItem = (
+    <MenuItem icon={<FileText />} href={getChatSessionTextHref(chat.target, chat.id)} external>
+      View text
+    </MenuItem>
+  );
+  const transcriptItems = (
+    <>
+      <MenuItem
+        icon={<Search />}
+        keys={searchKeys}
+        onSelect={() => {
+          // Open after the menu's focus trap unmounts.
+          searchOpening.current = true;
+        }}
+      >
+        Search conversation
+      </MenuItem>
+      <MenuItem icon={<ListChevronsUpDown />} onSelect={() => setExpandAll(!expandAll)}>
+        <span className="flex items-center gap-2">
+          Expand all tool work
+          {expandAll ? <Check className="ml-auto size-4" aria-label="On" /> : null}
+        </span>
+      </MenuItem>
+    </>
+  );
+  const items = (
+    <>
+      {onOpenChat ? (
+        <MenuItem
+          icon={<ArrowUpRight />}
+          onSelect={() => {
+            navigating.current = true;
+            onOpenChat();
+          }}
+        >
+          Go to session
+        </MenuItem>
+      ) : null}
+      {phone?.details ? (
+        <>
+          {phone.details}
+          <MenuSeparator />
+        </>
+      ) : null}
+      <MenuItem
+        icon={<PenLine />}
+        onSelect={() => {
+          if (!onRename) return setDialog("rename");
+          // The row's editor takes the focus.
+          dialogOpening.current = true;
+          onRename();
+        }}
+      >
+        Rename
+      </MenuItem>
+      {pins && pinTargets.length > 0 && !archived ? (
+        <MenuItem icon={allPinned ? <PinOff /> : <Pin />} onSelect={() => pins.setSessionPins(pinTargets, !allPinned)}>
+          {allPinned ? "Unpin" : "Pin"}
+        </MenuItem>
+      ) : null}
+      {/* Main chats only: the list filters conversations by their main chat's tags. */}
+      {mainTargets.length ? (
+        <MenuItem
+          icon={<Tag />}
+          onSelect={() => {
+            // The dialog takes the focus.
+            dialogOpening.current = true;
+            openTags();
+          }}
+        >
+          Tags…
+        </MenuItem>
+      ) : null}
+      {mainTargets.length && !archived ? (
+        <MenuItem icon={anyUnseen ? <MailOpen /> : <Mail />} onSelect={() => (anyUnseen ? attention.markSeen(mainTargets) : attention.markUnseen(mainTargets))}>
+          {anyUnseen ? "Mark as read" : "Mark as unread"}
+        </MenuItem>
+      ) : null}
+      {/* A main session archives with its sub-agents; a sub-agent has no Archive of its own. */}
+      {isMain ? (
+        archived ? (
+          <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void sessionArchive.unarchive([chat.id])}>
+            Unarchive session
+          </MenuItem>
+        ) : (
+          <MenuItem icon={<Archive />} shortcut="E" onSelect={() => void sessionArchive.archive([chat.id])}>
+            Archive session
+          </MenuItem>
+        )
+      ) : null}
+      {onPreview && !archived ? (
+        <MenuItem
+          icon={<ScanEye />}
+          disabled={previewDisabled}
+          onSelect={() => {
+            // The preview takes the focus, and gives it back to this menu's row when it closes.
+            dialogOpening.current = true;
+            onPreview(trigger.current);
+          }}
+        >
+          Preview
+        </MenuItem>
+      ) : null}
+      {subagentEntries.length ? (
+        // Every sub-agent at any depth, each under the one that started it: the row's mark opens only those at work.
+        // Its item is a link, which takes the click, so opening one closes the menu here.
+        <SubagentsMenuSub
+          subagents={subagentEntries}
+          summary={subagentSummary}
+          tableHref={subagentsTableHref}
+          onOpen={(subagent) => {
+            openSession(subagent.target, subagent.id);
+            setOpen(false);
+          }}
+          onTable={() => {
+            // All sessions takes the focus.
+            navigating.current = true;
+            setOpen(false);
+          }}
+          onShowDetails={() => setDialog("subagents")}
+        />
+      ) : null}
+      {besideSidebar ? (
+        <>
+          {detachItem}
+          {shareItem}
+          {/* Notify me on completion, on a large desktop too: a group of its own (it brings its separator; nothing where
+              the installation sends no email, and an archived session sends none). */}
+          {archived ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          <MenuSeparator />
+          {compactItem}
+          {forkItem}
+          {transcriptItems}
+          {viewTextItem}
+        </>
+      ) : (
+        <>
+          {compactItem}
+          {forkItem}
+          {projectTarget && !archived ? (
+            <MenuItem icon={<Plus />} onSelect={newSessionInBranch}>
+              New session in same branch
+            </MenuItem>
+          ) : null}
+          {detachItem}
+          {shareItem}
+          <MenuSeparator />
+          {/* The commands the sidebar's Commands lists on a large desktop: the chat's own menu has them, not a row's. */}
+          {!row ? <CommandsMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("commands")} /> : null}
+          <SessionUsageMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("usage")} />
+          {viewTextItem}
+          {/* The conversation's files: what its messages link, attach and save, and the images its model saw. */}
+          <MenuItem icon={<Files />} onSelect={() => setDialog("files")}>
+            Files…
+          </MenuItem>
+          {/* It brings its own separator, and nothing at all where the installation sends no email. An archived session
+              sends none. */}
+          {archived ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          {!row ? (
+            <>
+              <MenuSeparator />
+              {transcriptItems}
+            </>
+          ) : null}
+        </>
+      )}
+      {withBranchGroup ? (
+        <>
+          <MenuSeparator />
+          {branchMenu.items}
+        </>
+      ) : null}
+      {extraItems ? (
+        <>
+          <MenuSeparator />
+          {extraItems}
+        </>
+      ) : null}
+      <MenuSeparator />
+      <MenuItem
+        icon={<Trash2 />}
+        destructive
+        onSelect={() => {
+          setError(null);
+          setDialog("delete");
+        }}
+      >
+        Delete session…
+      </MenuItem>
+    </>
+  );
+
+  const triggerButton = (
+    <button
+      ref={trigger}
+      type="button"
+      tabIndex={row ? -1 : undefined}
+      aria-label={`Chat actions for ${displayName}`}
+      title="Chat actions"
+      data-row-menu-button={row ? "" : undefined}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      className={cn(
+        row
+          ? HOVER_BUTTON
+          : "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-muted",
+        className,
+      )}
+    >
+      {row ? <MoreHorizontal /> : <EllipsisVertical className="size-5" />}
+    </button>
+  );
+
+  return (
+    <>
+      {/* The preview already owns the modal lock. A second modal menu can leave
+          body pointer-events locked when navigation unmounts the dialog during
+          the menu's exit animation (its lock entry outlives its open state). */}
+      <RowMenu
+        open={open}
+        onOpenChange={setOpen}
+        trigger={triggerButton}
+        label={`Actions for ${displayName}`}
+        modal={variant !== "preview"}
+        sheet={row ? undefined : false}
+        contentClassName={cn(phone && "max-w-[calc(100vw-1rem)]")}
+        onCloseAutoFocus={(event) => {
+          if (searchOpening.current) {
+            event.preventDefault();
+            searchOpening.current = false;
+            search.openSearch(trigger.current);
+          }
+          if (dialogOpening.current || navigating.current) event.preventDefault();
+          dialogOpening.current = false;
+        }}
+      >
+        {items}
+      </RowMenu>
+
+      {branch ? branchMenu.dialogs : null}
+      {dialog === "tags" ? <ChatTagsDialog sessionIds={[chat.id]} description={displayName} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
+      {dialog === "share" ? <ShareDialog target={shareTarget} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
+      {dialog === "usage" ? (
+        <SessionUsageDialog
+          key={chat.id}
+          sessionId={chat.id}
+          displayName={displayName}
+          onNavigateToSession={(target, targetSessionId) => openSession(target, targetSessionId)}
+          onClose={() => setDialog(null)}
+          returnFocus={() => {
+            if (!navigating.current) trigger.current?.focus();
+          }}
+        />
+      ) : null}
+      {dialog === "files" ? (
+        <ConversationFilesDialog
+          key={chat.id}
+          sessionId={chat.id}
+          displayName={displayName}
+          reader={{ kind: "owner", chatHref: getChatSessionHref(chat.target, chat.id), share: shareTarget }}
+          onClose={() => setDialog(null)}
+          returnFocus={() => trigger.current?.focus()}
+        />
+      ) : null}
+      {dialog === "subagents" ? (
+        <AgentsDialog
+          sessionId={chat.id}
+          // Latest's preview opens a chat its own way; elsewhere the Agents list opens it in the app.
+          onNavigate={
+            onNavigateToSession
+              ? (targetSessionId, target) => {
+                  if (target) openSession(target, targetSessionId);
+                }
+              : undefined
+          }
+          onClose={() => setDialog(null)}
+          returnFocus={() => trigger.current?.focus()}
+        />
+      ) : null}
+      {dialog === "commands" ? <ChatCommandsDialog sessionId={chat.id} onClose={() => setDialog(null)} returnFocus={() => trigger.current?.focus()} /> : null}
+      {dialog === "rename" ? <RenameChatDialog chat={chat} onClose={() => setDialog(null)} /> : null}
+      {dialog === "compact" ? <CompactContextDialog sessionId={chat.id} displayName={displayName} onClose={() => setDialog(null)} /> : null}
+      {dialog === "detach" ? <DetachChatDialog chat={chat} displayName={displayName} onClose={() => setDialog(null)} /> : null}
+      <Dialog
+        open={dialog === "delete"}
+        onOpenChange={(next) => {
+          if (!next && !deleteMutation.isPending) setDialog(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete session?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes. Files the agent saved on
+              your workers stay there, and its branch stays as it is. This can't be undone.
+            </DialogDescription>
+          </DialogHeader>
+          {dialog === "delete" ? <DeleteChatProcesses sessionId={chat.id} /> : null}
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDialog(null)} disabled={deleteMutation.isPending}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={() => void remove()} disabled={deleteMutation.isPending}>
+              {deleteMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+              Delete session
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={dialog === "error"} onOpenChange={(next) => !next && setDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{errorTitle}</DialogTitle>
+            <DialogDescription>{error}</DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end">
+            <Button onClick={() => setDialog(null)}>OK</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/**
+ * Detach from parent…: the subagent becomes a top-level chat that the
+ * user talks to directly. The chat that started it stops hearing about its
+ * turns and questions (it is told once if it is working), and the lists show
+ * it on its own. Teams that read it only through a chat above it keep reading
+ * it through a share of its own, which the dialog says before the user
+ * confirms.
+ */
+function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; displayName: string; onClose: () => void }) {
+  const mutation = api.detachChatSession.useMutation();
+  const [error, setError] = useState<string | null>(null);
+  const shareTarget = chat.target.type === "project"
+    ? { kind: "session" as const, sessionId: chat.id, projectId: chat.target.projectId, branchName: chat.target.branchName, name: chat.name }
+    : { kind: "session" as const, sessionId: chat.id, projectId: null, branchName: null, name: chat.name };
+  const sharesQuery = useTargetShares(shareTarget);
+  const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload.shares : [];
+  const own = new Set(shares.filter((share) => share.depth === 0).map((share) => share.team.id));
+  const inherited = [...new Map(shares.filter((share) => share.depth > 0 && !own.has(share.team.id)).map((share) => [share.team.id, share.team.name])).values()];
+  const parent = chat.parentName?.trim() ? `“${chat.parentName.trim()}”` : "the chat that started it";
+  const detach = async () => {
+    setError(null);
+    try {
+      await mutation.mutateAsync({ params: { sessionId: chat.id }, body: {} });
+      await Promise.all([
+        refreshChatLists(chat.target),
+        // The parent's project lists a subagent that works in another project under the parent.
+        queryClient.invalidateQueries({ queryKey: ["getProjectChats"] }),
+        queryClient.invalidateQueries({ queryKey: [...chatSessionQueryKey(chat.id)] }),
+        queryClient.invalidateQueries({ queryKey: ["getChatSessionJob"] }),
+        invalidateShares(),
+      ]);
+      onClose();
+    } catch (cause) {
+      setError(apiErrorMessage(cause, "This chat could not be detached."));
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && !mutation.isPending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Detach from parent?</DialogTitle>
+          <DialogDescription>
+            “{displayName}” becomes a chat of its own that you talk to directly. Its turns and questions no longer reach {parent}, which is told once if
+            it is working, and the chat lists show it on its own. Its conversation, branch and worker stay as they are. It can't be attached again.
+          </DialogDescription>
+        </DialogHeader>
+        {inherited.length ? (
+          <p className="text-sm">
+            {inherited.length === 1 ? "Team" : "Teams"} {listOf(inherited)} {inherited.length === 1 ? "reads" : "read"} it only as part of a chat above it:{" "}
+            {inherited.length === 1 ? "it keeps" : "they keep"} reading it, through a share of its own.
+          </p>
+        ) : null}
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={mutation.isPending}>
+            Cancel
+          </Button>
+          <Button onClick={() => void detach()} disabled={mutation.isPending}>
+            {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Unlink className="size-4" />}
+            Detach
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function RenameChatDialog({ chat, onClose }: { chat: ChatMenuChat; onClose: () => void }) {
+  const [name, setName] = useState(chat.name?.trim() || "");
+  const [error, setError] = useState<string | null>(null);
+  const { rename, pending } = useRenameChat(chat);
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    inputRef.current?.select();
+  }, []);
+  const save = async () => {
+    const trimmed = name.trim();
+    if (!trimmed || pending) return;
+    if (trimmed === chat.name?.trim()) return onClose();
+    setError(null);
+    try {
+      await rename(trimmed);
+      onClose();
+    } catch (cause) {
+      setError(apiErrorMessage(cause, "The chat could not be renamed."));
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && !pending && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Rename chat</DialogTitle>
+          <DialogDescription>The name shows in the sidebar and the chat's top bar.</DialogDescription>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <Input ref={inputRef} autoFocus aria-label="Chat name" value={name} maxLength={200} onChange={(event) => setName(event.target.value)} disabled={pending} />
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={pending || !name.trim()}>
+              {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+              Save
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A row's name, edited in place: Enter or leaving the field saves, Escape cancels. */
+export function InlineChatRename({ chat, initialName, onDone, className }: { chat: ChatMenuChat; initialName: string; onDone: () => void; className?: string }) {
+  const [name, setName] = useState(initialName);
+  const [error, setError] = useState<string | null>(null);
+  const { rename, pending } = useRenameChat(chat);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Enter, focus leaving the editor and the save button can fire together.
+  const inFlight = useRef(false);
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+  const cancel = () => {
+    if (inFlight.current) return;
+    onDone();
+  };
+  const save = async () => {
+    if (inFlight.current) return;
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === initialName.trim()) return cancel();
+    inFlight.current = true;
+    setError(null);
+    try {
+      await rename(trimmed);
+      inFlight.current = false;
+      onDone();
+    } catch (cause) {
+      inFlight.current = false;
+      setError(apiErrorMessage(cause, "The chat could not be renamed."));
+    }
+  };
+  return (
+    <div
+      className={cn("min-w-0 flex-1", className)}
+      onBlur={(event) => {
+        // Moving focus to Save/Cancel is not leaving the editor.
+        if (!event.currentTarget.contains(event.relatedTarget)) void save();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        }
+      }}
+    >
+      <div className="flex items-center gap-1">
+        <Input
+          ref={inputRef}
+          aria-label="Chat name"
+          value={name}
+          disabled={pending}
+          maxLength={200}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void save();
+            }
+          }}
+          className="h-7 text-xs"
+        />
+        <Button type="button" variant="ghost" size="icon-xs" aria-label="Save chat name" disabled={pending} onMouseDown={(event) => event.preventDefault()} onClick={() => void save()}>
+          {pending ? <Loader2 className="animate-spin" /> : <Check className="text-emerald-600 dark:text-emerald-400" />}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Cancel rename"
+          disabled={pending}
+          // Keep the field focused until cancelling, so its blur can't save first.
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={cancel}
+        >
+          <X />
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="mt-1 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,334 @@
+/**
+ * A model step the provider refused or never answered, recorded on the
+ * transcript when the driver gave up its bounded transport retries.
+ *
+ * Nothing of the step was committed, so the platform parks the session and
+ * retries it later instead of marking the outcome unknown. The server, the CLI
+ * and the web UI all read this shape; it stays dependency-free.
+ */
+
+/** Why the provider did not answer. Never carries a response body or header. */
+export type ModelProviderRefusalReason =
+  /** The request never completed because of a network failure. */
+  | "transport"
+  /** The bounded model wait expired, independently of network reachability. */
+  | "timeout"
+  /** HTTP 429 with a quota or usage wording: the account's plan is exhausted for a while. */
+  | "usage_limit"
+  /** HTTP 429 without a quota wording: too many requests right now. */
+  | "rate_limited"
+  /** HTTP 401 or 403: the connection's credential was refused. */
+  | "auth"
+  /** HTTP 5xx or another failure the provider reported itself. */
+  | "provider_error"
+  /** Any other HTTP rejection (4xx) of a well-formed request. */
+  | "rejected"
+  /** The SDK refused to build the request, so nothing was sent: for
+   * example a tool call without a result. Retrying sends the same thing. */
+  | "invalid_request";
+
+/** Every refusal reason, for validating recorded notices. */
+export const MODEL_PROVIDER_REFUSAL_REASONS: readonly ModelProviderRefusalReason[] = [
+  "transport", "timeout", "usage_limit", "rate_limited", "auth", "provider_error", "rejected", "invalid_request",
+];
+
+export type ModelProviderUnavailableNotice = {
+  /** Classified from the HTTP status; `transport` when there was no response. */
+  reason: ModelProviderRefusalReason;
+  /** The HTTP status when the provider answered at all. */
+  status?: number;
+  /** A short provider error token such as `usage_limit_reached`, when the body carried one. */
+  code?: string;
+  /** Transport attempts the driver made before parking the session. */
+  attempts: number;
+  /** How many consecutive parked steps this one is, starting at 1. */
+  consecutive: number;
+  /** When the platform retries the step, ISO 8601. */
+  retryAt: string;
+  /** The redacted error message of the final attempt. */
+  error: string;
+};
+
+/** Why the summary a fresh context starts from could not be written, when a
+ * context compaction stopped the chat. */
+export type ContextSummaryFailureCause =
+  /** The provider refused or failed the requests; `reason`, `status` and `code` say how. */
+  | "provider"
+  /** Every request timed out. A retry after a timeout gets twice the time
+   * limit, at most ten minutes, which is also the default limit. */
+  | "timeout"
+  /** The model answered, but no answer could be used (`answer` names the last). */
+  | "answer"
+  /** The provider refused even the shortest request as too long. */
+  | "context_limit"
+  /** The conversation's model configuration is missing or invalid. */
+  | "unavailable"
+  /** The conversation's model connection cannot make the request. */
+  | "unsupported";
+/** How the last unusable answer failed: it called a tool, was empty, was cut
+ * off at the output limit, was longer than a summary may be, or was not
+ * enclosed in its tags. */
+export type ContextSummaryAnswer = "tool_calls" | "empty" | "truncated" | "oversized" | "unparsable";
+/** `requested` when someone asked for the compaction (`r5dctl session
+ * compact`) and the context window had not filled up. */
+export type ContextSummaryFailure = { cause: ContextSummaryFailureCause; answer?: ContextSummaryAnswer; requested?: true };
+const CONTEXT_SUMMARY_CAUSES: readonly ContextSummaryFailureCause[] = ["provider", "timeout", "answer", "context_limit", "unavailable", "unsupported"];
+const CONTEXT_SUMMARY_ANSWERS: readonly ContextSummaryAnswer[] = ["tool_calls", "empty", "truncated", "oversized", "unparsable"];
+
+/** Terminal failure: no automatic wake or retry is scheduled. */
+export type ModelProviderFailureNotice = {
+  reason: ModelProviderRefusalReason;
+  attempts: number;
+  error: string;
+  status?: number;
+  code?: string;
+  modelId?: string;
+  exhaustedBy?: "attempts" | "budget" | "non_retryable";
+  /** Set when a context compaction stopped the chat: the context is full, or
+   * someone asked for the compaction (`requested`), and the summary its fresh
+   * context starts from could not be written. Resume compacts again.
+   * `reason` is the provider's refusal for `provider` and `context_limit`,
+   * `timeout` for timeouts, else `rejected`. */
+  compaction?: ContextSummaryFailure;
+};
+
+/** The title of a stop that left the context full without its summary. */
+export const CONTEXT_SUMMARY_FAILURE_TITLE = "Context summary could not be written";
+
+export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason"> & { compaction?: unknown }): string {
+  return notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE : modelProviderUnavailableTitle(notice);
+}
+
+const SUMMARY_ANSWERS: Record<ContextSummaryAnswer, string> = {
+  tool_calls: "called a tool instead of answering",
+  empty: "was empty",
+  truncated: "was cut off at the output limit",
+  oversized: "was longer than a summary may be",
+  unparsable: "was not enclosed in its <handover> tags",
+};
+
+/** Why the summary could not be written, as one clause. */
+function contextSummaryCause(notice: ModelProviderFailureNotice, failure: ContextSummaryFailure): string {
+  const status = modelProviderStatus(notice);
+  switch (failure.cause) {
+    case "provider":
+      return `the model provider refused or failed the requests for it (${modelProviderUnavailableTitle(notice)}${status ? `, ${status}` : ""})`;
+    case "timeout":
+      return "every request for it timed out";
+    case "answer":
+      return `the model's answers could not be used; the last one ${SUMMARY_ANSWERS[failure.answer ?? "unparsable"]}`;
+    case "context_limit":
+      return `the provider refused even the shortest request for it as too long${status ? ` (${status})` : ""}`;
+    case "unavailable":
+      return "the conversation's model configuration is missing or invalid";
+    case "unsupported":
+      return "the conversation's model connection cannot write one";
+  }
+}
+
+/** A compaction stop's text: the context is full (or someone asked for the
+ * compaction), the summary could not be written and why, what to fix, and
+ * that Resume tries again. */
+function contextSummaryDetail(notice: ModelProviderFailureNotice, failure: ContextSummaryFailure): string {
+  const fix = failure.cause === "unavailable" ? " Choose a model in the chat, or fix its connection in Settings → Models."
+    : failure.cause === "provider" && notice.reason === "auth" ? " Check the provider connection in Settings."
+    : failure.cause === "provider" && notice.reason === "usage_limit" ? " Check the provider quota, or select another provider."
+    : "";
+  const opening = failure.requested
+    ? "A compaction of this conversation's context was asked for, and the summary its fresh context starts from could not be written"
+    : "The conversation filled the model's context window, and the summary its fresh context starts from could not be written";
+  return `${opening}: ${contextSummaryCause(notice, failure)}. Stopped after ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"}; no automatic retry is scheduled.${fix} Resume to try the summary again.`;
+}
+
+/** The driver records the title itself as the error of most failures, since
+ * the exception could carry URLs, headers or credentials. */
+function failureErrorIsTitle(notice: ModelProviderFailureNotice): boolean {
+  return notice.error.trim() === modelProviderFailureTitle(notice);
+}
+
+/** Where the person opens Open LLM Router from, as the cards name it. */
+const MANAGE_IN_ROUTER = "(Settings → Models, the connection's menu → Manage in router)";
+
+/** The codes with which Open LLM Router itself refused a request it couldn't
+ * run: the cards say only that it failed there and where to check it, never
+ * how the router works (the two services stay separate). */
+const OPEN_LLM_ROUTER_SERVICE_CODES: readonly string[] = ["upstream_auth_failed", "tunnel_offline", "accounts_out"];
+/** The start of the action for those codes, which every card shares. */
+const OPEN_LLM_ROUTER_FAILED = `The request failed in Open LLM Router: check it there ${MANAGE_IN_ROUTER}`;
+
+/** What the user can do about a code Open LLM Router answered with, or a
+ * managed connection's own refusal: check it in the router, or
+ * connect the connection again. Undefined for any other code. */
+function openLlmRouterAction(code: string | undefined): string | undefined {
+  if (code !== undefined && OPEN_LLM_ROUTER_SERVICE_CODES.includes(code)) return `${OPEN_LLM_ROUTER_FAILED}, or choose another model.`;
+  switch (code) {
+    case "open_llm_router_reconnect":
+      return "Reconnect it from its menu in Settings → Models, or choose another model.";
+    case "open_llm_router_unavailable":
+      return "Open LLM Router can't be used on this installation right now; choose another model.";
+    default:
+      return undefined;
+  }
+}
+
+function failureOutcome(notice: ModelProviderFailureNotice): string {
+  const stopped = `Stopped after ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"}; no automatic retry is scheduled.`;
+  // Nothing reached the provider: resuming sends the same conversation again.
+  if (notice.reason === "invalid_request")
+    return `${stopped} Nothing was sent to the provider. Continue from an earlier message, or resume once the conversation has changed.`;
+  const action = openLlmRouterAction(notice.code)
+    ?? (notice.reason === "auth" ? "Check the provider connection in Settings."
+    : notice.reason === "timeout" ? "Try a lower thinking effort or inspect the model request diagnostics."
+    : notice.reason === "usage_limit" ? "Check the provider quota or select another provider."
+    : notice.reason === "rejected" ? "Check the request or select another model or provider."
+    : "Check the provider connection or try again later.");
+  return `${stopped} ${action} Resume explicitly to continue.`;
+}
+
+/** The failure card's text under its title, which it never repeats:
+ * the provider's error when it says more than the title, otherwise only the
+ * HTTP status or provider token, then what happens next. */
+export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): string {
+  if (notice.compaction) return contextSummaryDetail(notice, notice.compaction);
+  const status = modelProviderStatus(notice);
+  const cause = !failureErrorIsTitle(notice) ? modelProviderUnavailableDetail(notice) : status ? `The provider answered ${status}` : null;
+  return cause ? `${cause}. ${failureOutcome(notice)}` : failureOutcome(notice);
+}
+
+/** The transcript text: the title once, then the detail. */
+export function modelProviderFailureText(notice: ModelProviderFailureNotice): string {
+  if (notice.compaction) return `${CONTEXT_SUMMARY_FAILURE_TITLE}: ${contextSummaryDetail(notice, notice.compaction)}`;
+  const cause = modelProviderUnavailableDetail(notice);
+  return `${failureErrorIsTitle(notice) ? cause : `${modelProviderFailureTitle(notice)}: ${cause}`}. ${failureOutcome(notice)}`;
+}
+
+export function modelProviderFailureNotice(value: ModelProviderFailureNotice): ModelProviderFailureNotice {
+  return {
+    reason: value.reason,
+    attempts: value.attempts,
+    error: value.error,
+    ...(value.status !== undefined ? { status: value.status } : {}),
+    ...(value.code !== undefined ? { code: value.code } : {}),
+    ...(value.modelId !== undefined ? { modelId: value.modelId } : {}),
+    ...(value.exhaustedBy !== undefined ? { exhaustedBy: value.exhaustedBy } : {}),
+    ...(value.compaction !== undefined
+      ? { compaction: { cause: value.compaction.cause, ...(value.compaction.answer !== undefined ? { answer: value.compaction.answer } : {}),
+          ...(value.compaction.requested === true ? { requested: true as const } : {}) } }
+      : {}),
+  };
+}
+
+function isContextSummaryFailure(value: unknown): value is ContextSummaryFailure {
+  if (!value || typeof value !== "object") return false;
+  const failure = value as Record<string, unknown>;
+  return (CONTEXT_SUMMARY_CAUSES as readonly string[]).includes(String(failure.cause)) &&
+    (failure.answer === undefined || (CONTEXT_SUMMARY_ANSWERS as readonly string[]).includes(String(failure.answer))) &&
+    (failure.requested === undefined || failure.requested === true);
+}
+
+export function isModelProviderFailureNotice(value: unknown): value is ModelProviderFailureNotice {
+  if (!value || typeof value !== "object") return false;
+  const notice = value as Record<string, unknown>;
+  return (MODEL_PROVIDER_REFUSAL_REASONS as readonly string[]).includes(String(notice.reason)) &&
+    Number.isSafeInteger(notice.attempts) && (notice.attempts as number) >= 1 &&
+    typeof notice.error === "string" &&
+    (notice.status === undefined || Number.isSafeInteger(notice.status)) &&
+    (notice.code === undefined || typeof notice.code === "string") &&
+    (notice.modelId === undefined || typeof notice.modelId === "string") &&
+    (notice.exhaustedBy === undefined || ["attempts", "budget", "non_retryable"].includes(String(notice.exhaustedBy))) &&
+    (notice.compaction === undefined || isContextSummaryFailure(notice.compaction));
+}
+
+/** Consecutive parked steps after which a plain rejection stops being described
+ * as something the next retry might fix on its own. */
+export const REPEATED_REJECTION_STEPS = 3;
+
+export function modelProviderUnavailableTitle(notice: Pick<ModelProviderUnavailableNotice, "reason">): string {
+  switch (notice.reason) {
+    case "timeout":
+      return "Model response timed out";
+    case "usage_limit":
+      return "Model provider usage limit reached";
+    case "rate_limited":
+      return "Model provider rate limited";
+    case "auth":
+      return "Model provider refused the credential";
+    case "provider_error":
+      return "Model provider error";
+    case "rejected":
+      return "Model provider rejected the request";
+    case "invalid_request":
+      return "Conversation could not be sent to the model";
+    default:
+      return "Model provider unreachable";
+  }
+}
+
+/** One sentence naming the refusal, with its HTTP status and provider token when known. */
+export function modelProviderUnavailableDetail(notice: Pick<ModelProviderUnavailableNotice, "reason" | "status" | "code" | "error">): string {
+  const status = modelProviderStatus(notice);
+  return status && !notice.error.includes(status) ? `${notice.error} (${status})` : notice.error;
+}
+
+/** `HTTP 401 authentication_error`, `HTTP 503`, or the provider token alone. */
+function modelProviderStatus(notice: Pick<ModelProviderUnavailableNotice, "status" | "code">): string | undefined {
+  return notice.status ? `HTTP ${notice.status}${notice.code ? ` ${notice.code}` : ""}` : notice.code;
+}
+
+/** The transcript text: what happened, what the platform does about it, and what the user can do. */
+export function modelProviderUnavailableText(notice: ModelProviderUnavailableNotice): string {
+  const retryAt = formatRetryAt(notice.retryAt);
+  const action =
+    notice.code !== undefined && OPEN_LLM_ROUTER_SERVICE_CODES.includes(notice.code)
+      ? `${OPEN_LLM_ROUTER_FAILED}, or choose another model in the chat; the session retries automatically.`
+      : notice.reason === "auth"
+      ? "Check the provider connection in Settings; the session retries automatically once the credential is accepted."
+      : notice.reason === "usage_limit"
+        ? "The session retries automatically and continues once the provider accepts requests again; switching the active provider connection in Settings takes effect on the next retry."
+        : // A 4xx rejection is the provider's verdict on this exact request, so a
+          // retry sends the same thing again. The platform keeps retrying, since
+          // the account or the connection can change underneath it, but once the
+          // same verdict has come back several times it says so rather than
+          // implying the wait alone will clear it.
+          notice.reason === "rejected" && notice.consecutive >= REPEATED_REJECTION_STEPS
+          ? "The provider has refused this request the same way every time, so waiting alone is unlikely to clear it; change the active provider connection or the model in Settings, and the next retry uses the new one."
+          : "The session retries automatically and continues where it left off.";
+  return `${modelProviderUnavailableTitle(notice)}: ${modelProviderUnavailableDetail(notice)}. ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"} failed${
+    notice.consecutive > 1 ? ` (${notice.consecutive} steps in a row)` : ""
+  }; the next retry is at ${retryAt}. ${action}`;
+}
+
+/** The status line shown while the session waits for the retry. */
+export function modelProviderUnavailableStatus(notice: ModelProviderUnavailableNotice): string {
+  return `${modelProviderUnavailableTitle(notice)} (${modelProviderUnavailableDetail(notice)}); retrying automatically`;
+}
+
+function formatRetryAt(value: string): string {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? value : new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/** Only the notice fields of a transcript node or receipt that carries one, in a fixed order. */
+export function modelProviderUnavailableNotice(value: ModelProviderUnavailableNotice): ModelProviderUnavailableNotice {
+  return {
+    reason: value.reason,
+    ...(value.status !== undefined ? { status: value.status } : {}),
+    ...(value.code !== undefined ? { code: value.code } : {}),
+    attempts: value.attempts,
+    consecutive: value.consecutive,
+    retryAt: value.retryAt,
+    error: value.error,
+  };
+}
+
+export function isModelProviderUnavailableNotice(value: unknown): value is ModelProviderUnavailableNotice {
+  if (!value || typeof value !== "object") return false;
+  const notice = value as Record<string, unknown>;
+  return (
+    typeof notice.reason === "string" &&
+    typeof notice.attempts === "number" &&
+    typeof notice.consecutive === "number" &&
+    typeof notice.retryAt === "string" &&
+    typeof notice.error === "string"
+  );
+}

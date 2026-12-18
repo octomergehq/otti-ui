@@ -1,0 +1,26 @@
+import { HTTPError, isErrorResponse } from "@richie-rpc/client";
+
+function reason(body: unknown): string | undefined {
+  const error = (body as { error?: unknown } | null | undefined)?.error;
+  return typeof error === "string" && error ? error : undefined;
+}
+
+/**
+ * The one wording rule for an API failure shown to the user: the server's
+ * reason (`{ error }`) when it gave one, otherwise the error's own message,
+ * otherwise `fallback`. A status the API contract does not declare (such as an
+ * upload's 409 name conflict or 413 size limit) still carries the server's
+ * reason in its body.
+ */
+export function apiErrorMessage(error: unknown, fallback: string): string {
+  if (isErrorResponse(error)) return reason(error.payload) ?? fallback;
+  if (error instanceof HTTPError) return reason(error.body) ?? fallback;
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+/** The machine-readable `code` of an API error response, if any. */
+export function apiErrorCode(error: unknown): string | null {
+  if (!isErrorResponse(error)) return null;
+  const code = (error.payload as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : null;
+}

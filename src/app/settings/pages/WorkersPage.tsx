@@ -1,0 +1,451 @@
+/**
+ * `/settings/workers`: the default worker, one compact row per worker
+ * with its actions in a ⋯ menu, its settings behind a cog (the worker menu's
+ * machine settings dialog) and its details in a sheet, and the commands
+ * agents run on them. Only this page polls workers (2 s), processes (3 s) and
+ * worker operations. **Add worker or remote** opens the worker menu's dialog
+ * (AddWorker.tsx), the one place that walks someone through connecting a
+ * machine, with its sign-in paired with the dialog. Enrollment tokens
+ * connect a server or container with no sign-in there: one-time, for
+ * one worker label, shown once; the dialog's "Use an enrollment token" leads
+ * down to them.
+ *
+ * The menu's last action, **Remove…**, opens the removal's dialog
+ * (worker-remove-dialog.tsx), as the danger zone of
+ * its settings does: it takes the worker or remote off your account, connected
+ * or not, and cleans up after it. A removal that goes on shows under its row
+ * with its message, and one that paused (the worker has changes it couldn't
+ * publish) or failed lately says so; each opens the dialog again.
+ */
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Copy, Download, Info, Loader2, Monitor, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { api, queryClient } from "@/api/client";
+import { apiErrorMessage } from "@/api/api-error";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { useWorkspaceRemediation } from "@/app/workspace-remediation";
+import { DefaultWorkerSetting } from "@/app/components/DefaultWorkerSetting";
+import {
+  describeCliUpdate,
+  isActiveWorkerOperation,
+  useStartWorkerCliUpdate,
+  useStartWorkerSync,
+  useWorkerOperations,
+  WORKER_OPERATIONS_QUERY_KEY,
+  workerOperationTitle,
+} from "@/app/components/worker-operations";
+import { estimatedServerNow, observedLiveness } from "../../../../shared/external-freshness";
+import {
+  CompactList,
+  ErrorState,
+  ListRow,
+  LoadingState,
+  RowMenu,
+  SettingsPage,
+  SettingsSection,
+  StatusBadge,
+  TOUCH_BUTTON,
+  useConfirm,
+  type RowMenuItem,
+} from "../settings-ui";
+import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerCommandNames, workerStartCommand } from "../machines/client-info";
+import { WorkerBadges, WorkerDetailsSheet, workerLiveStatus, workerStatus, workerVersionSummary, type UserWorker } from "../machines/worker-parts";
+import { WorkerProcesses } from "../machines/WorkerProcesses";
+import { CapacitySegments } from "@/app/chat/worker-selector";
+import { agentsSegment, runningAgentsOn, workerUsageSegments } from "@/app/chat/worker-capacity-text";
+import { MachineSettingsDialog } from "@/app/chat/machine-settings-dialog";
+import { WorkerRemovalLine, WorkerRemoveDialog } from "@/app/chat/worker-remove-dialog";
+import { AddWorkerDialog } from "@/app/components/AddWorker";
+import { WorkerEnrollment } from "../machines/WorkerEnrollment";
+
+type WorkerOperations = ReturnType<typeof useWorkerOperations>;
+type SyncStarter = ReturnType<typeof useStartWorkerSync>;
+type CliUpdateStarter = ReturnType<typeof useStartWorkerCliUpdate>;
+
+/** Start errors already toasted, so a row that mounts again (Show all, search) does not repeat them. */
+const toastedErrors = new Map<string, string>();
+
+/** A failed start, in a toast as well as under its row. */
+function useErrorToast(error: string | null, title: string) {
+  useEffect(() => {
+    if (!error) {
+      toastedErrors.delete(title);
+      return;
+    }
+    if (toastedErrors.get(title) === error) return;
+    toastedErrors.set(title, error);
+    toast.error(title, error);
+  }, [error, title]);
+}
+
+function WorkerRow({
+  worker,
+  now,
+  operations,
+  syncStart,
+  cliUpdateStart,
+  onSync,
+  onOpen,
+  open,
+  onOpenChange,
+  onSettings,
+  onRemove,
+  runningAgents,
+}: {
+  worker: UserWorker;
+  /** The account's agents running on it; null while unknown. */
+  runningAgents: number | null;
+  now: number;
+  operations: WorkerOperations;
+  syncStart: SyncStarter;
+  cliUpdateStart: CliUpdateStarter;
+  onSync: (worker: UserWorker) => void;
+  onOpen: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Opens its settings: what it is for, command slots, access, disconnect and remove. */
+  onSettings: () => void;
+  /** Opens its removal's dialog: the confirmation, or the removal that goes on or paused. */
+  onRemove: () => void;
+}) {
+  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
+  // Liveness is evaluated at read time and aged at the estimated server clock.
+  const liveness = observedLiveness(worker, now);
+  const status = workerStatus(worker, liveness);
+  const { workspace: workspaceOperation, cliUpdate: cliUpdateOperation } = operations.forWorker(worker.label);
+  const workspaceOperationActive = workspaceOperation ? isActiveWorkerOperation(workspaceOperation) : false;
+  const syncStarting = syncStart.isStarting(worker.label);
+  const syncStartError = syncStart.startError(worker.label);
+  // The commands its install knows: its reconnect and restart name them.
+  const names = workerCommandNames(worker);
+  const cliUpdate = describeCliUpdate(cliUpdateOperation, { targetVersion: worker.targetWorkerVersion, updateAvailable: worker.cliUpdateAvailable, worker: names.worker });
+  const cliUpdateStarting = cliUpdateStart.isStarting(worker.label);
+  const cliUpdateStartError = cliUpdateStart.startError(worker.label);
+  useErrorToast(syncStartError, `Could not start the workspace sync on ${worker.label}`);
+  useErrorToast(cliUpdateStartError, `Could not start the CLI update on ${worker.label}`);
+
+  // The installed CLI's start, for a worker npx started too (its details say to install first).
+  const reconnectCommand = workerStartCommand(names.worker, worker.label, !!worker.remote);
+  const canUpdateClis = worker.cliUpdateAvailable && worker.cliUpdateSupported && !worker.autoUpdate?.enabled;
+  const notConnected = () => toast.error(`${worker.label} is not connected`, "Start the worker with its reconnect command, then try again.");
+
+  const sync = () => {
+    if (!worker.live) return notConnected();
+    if (canonicalMutationsDisabled) return toast.error("Workspace sync is paused", disabledReason ?? undefined);
+    onSync(worker);
+  };
+  const updateClis = async () => {
+    if (!worker.live) return notConnected();
+    if (await cliUpdateStart.start(worker.label)) toast(`Updating the CLIs on ${worker.label}`);
+  };
+
+  const menu: RowMenuItem[] = [
+    { label: "Settings", icon: Settings, onSelect: onSettings },
+    ...(worker.remote
+      ? []
+      : [
+          {
+            label: workspaceOperation && workspaceOperationActive ? `${workerOperationTitle(workspaceOperation.kind)} in progress…` : syncStarting ? "Starting sync…" : "Sync workspace",
+            icon: RefreshCw,
+            disabled: workspaceOperationActive || syncStarting,
+            onSelect: sync,
+          },
+        ]),
+    ...(canUpdateClis
+      ? [
+          {
+            label: cliUpdateStarting && !cliUpdate.blocksStart ? "Installing..." : cliUpdate.buttonLabel,
+            icon: Download,
+            disabled: cliUpdate.blocksStart || cliUpdateStarting,
+            onSelect: () => void updateClis(),
+          },
+        ]
+      : []),
+    { label: "Copy reconnect command", icon: Copy, onSelect: () => void copyWithToast(reconnectCommand, "reconnect command") },
+    { label: "Details", icon: Info, onSelect: onOpen, separated: true },
+    { label: "Remove…", icon: Trash2, destructive: true, separated: true, onSelect: onRemove },
+  ];
+
+  // Errors and progress stay in view under the row the action started from.
+  const liveStatus = workerLiveStatus({ worker, statusLabel: status.label, workspaceOperation, cliUpdate, syncStartError, cliUpdateStartError, now });
+  // Its slots in use and the load of its host, while it is connected.
+  const usage = [
+    ...(runningAgents !== null && (runningAgents > 0 || liveness !== "disconnected") ? [agentsSegment(runningAgents)] : []),
+    ...(liveness === "disconnected" ? [] : workerUsageSegments(worker.capacity, worker.load)),
+  ];
+  const startupFailed = worker.startup?.state === "failed" && worker.startupMessage ? (
+    <p role="alert" className="-mt-1 line-clamp-2 text-xs text-destructive">{worker.startupMessage}</p>
+  ) : null;
+  // Its removal, going on, paused or failed lately.
+  const removal = worker.removal && worker.removal.status !== "succeeded" ? <WorkerRemovalLine removal={worker.removal} onOpen={onRemove} /> : null;
+
+  const sheetActions: ReactNode = (
+    <>
+      <Button type="button" variant="outline" className={TOUCH_BUTTON} onClick={() => void copyWithToast(reconnectCommand, "reconnect command")}>
+        <Copy aria-hidden className="size-4" />
+        Copy reconnect command
+      </Button>
+      {canUpdateClis ? (
+        <Button type="button" variant="outline" className={TOUCH_BUTTON} disabled={cliUpdate.blocksStart || cliUpdateStarting} onClick={() => void updateClis()}>
+          {cliUpdate.busy || cliUpdateStarting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Download aria-hidden className="size-4" />}
+          {cliUpdateStarting && !cliUpdate.blocksStart ? "Installing..." : cliUpdate.buttonLabel}
+        </Button>
+      ) : null}
+      {worker.remote ? null : (
+        <Button
+          type="button"
+          variant="outline"
+          className={TOUCH_BUTTON}
+          disabled={workspaceOperationActive || syncStarting}
+          title={canonicalMutationsDisabled ? (disabledReason ?? undefined) : "Synchronize this worker through the per-user workspace Git remote"}
+          onClick={sync}
+        >
+          {workspaceOperationActive || syncStarting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />}
+          Sync workspace
+        </Button>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      <ListRow
+        title={worker.label}
+        openLabel={`Details of ${worker.label}`}
+        onOpen={onOpen}
+        badges={
+          <>
+            <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+            <WorkerBadges worker={worker} />
+          </>
+        }
+        subtitle={
+          <>
+            <span className="block truncate">{formatHostInfo(worker.hostInfo)}</span>
+            <span className="block truncate">
+              {/* Connection first: on a phone the line truncates, and the badges repeat the version's tail. */}
+              <ConnectionText liveness={liveness} lastSeenAt={worker.lastSeenAt} now={now} /> · {workerVersionSummary(worker)}
+            </span>
+            {usage.length ? (
+              <span className="block truncate">
+                <CapacitySegments segments={usage} />
+              </span>
+            ) : null}
+          </>
+        }
+        menu={<RowMenu label={`Actions for ${worker.label}`} items={menu} />}
+        trailing={
+          <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-foreground" aria-label={`Settings of ${worker.label}`} title={`Settings of ${worker.label}`} onClick={onSettings}>
+            <Settings aria-hidden className="size-4" />
+          </Button>
+        }
+      >
+        {liveStatus || startupFailed || removal ? (
+          <div className="space-y-2">
+            {removal}
+            {startupFailed}
+            {liveStatus}
+          </div>
+        ) : null}
+      </ListRow>
+      <WorkerDetailsSheet
+        worker={worker}
+        open={open}
+        onOpenChange={onOpenChange}
+        onSettings={() => {
+          onOpenChange(false);
+          onSettings();
+        }}
+        liveness={liveness}
+        now={now}
+        workspaceOperation={workspaceOperation}
+        cliUpdate={cliUpdate}
+        syncStartError={syncStartError}
+        cliUpdateStartError={cliUpdateStartError}
+        actions={sheetActions}
+      />
+    </>
+  );
+}
+
+/** No worker yet: what one is for, and the dialog that connects one (as the worker menu's empty state offers it). */
+function NoWorkers({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 rounded-lg border border-dashed px-4 py-6 text-center">
+      <div aria-hidden className="mb-1.5 grid size-11 place-items-center rounded-xl bg-muted text-muted-foreground">
+        <Monitor className="size-[22px]" />
+      </div>
+      <p className="text-sm font-semibold">No workers yet</p>
+      <p className="max-w-md text-sm text-muted-foreground">Agents run commands and keep your workspace on machines you connect: your laptop, a server or a VM.</p>
+      <Button type="button" className={cn(TOUCH_BUTTON, "mt-2")} onClick={onAdd}>
+        <Plus aria-hidden className="size-4" />
+        Add worker or remote
+      </Button>
+    </div>
+  );
+}
+
+/** The dialog's "Use an enrollment token", once it has closed: the section below, with its label field to type in. */
+function showEnrollmentTokens() {
+  const section = document.getElementById("enrollment");
+  if (!section) return;
+  section.scrollIntoView({ block: "start" });
+  section.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus({ preventScroll: true });
+}
+
+export function WorkersPage() {
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 2000 });
+  // The account's agents per worker.
+  const agentCapacityQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, refetchInterval: 5000 });
+  const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
+  // Worker sync and CLI updates are durable server operations; only the
+  // start request's own errors are local.
+  const operations = useWorkerOperations(true);
+  const syncStart = useStartWorkerSync();
+  const cliUpdateStart = useStartWorkerCliUpdate();
+  const { canonicalMutationsDisabled } = useWorkspaceRemediation();
+  const { confirm, dialog } = useConfirm();
+  const [openLabel, setOpenLabel] = useState<string | null>(null);
+  const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
+  const [removeLabel, setRemoveLabel] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
+  // The commands this environment's install gives a machine: Octomerge's front doors when its release has them.
+  const installNames = installCommandNames(payload);
+  const workers = useMemo(
+    () => [...(payload?.workers ?? [])].sort((first, second) => Number(second.live) - Number(first.live) || first.label.localeCompare(second.label)),
+    [payload],
+  );
+  const workersError = workersQuery.error ? apiErrorMessage(workersQuery.error, "Failed to load workers") : null;
+  // No worker yet: the list's place says so and offers the dialog, which the section's actions then don't repeat.
+  const noWorkers = !workersError && !workersQuery.isLoading && workers.length === 0;
+  // Ages use the estimated server clock; the page re-renders with every poll.
+  const now = estimatedServerNow(payload?.serverTime, workersQuery.dataUpdatedAt, Date.now());
+  // The worker menu's Add dialog links to #enrollment (in a new tab): scroll there once the list above it has loaded.
+  const listLoaded = !workersQuery.isLoading;
+  useEffect(() => {
+    if (!listLoaded || typeof window === "undefined" || window.location.hash !== "#enrollment") return;
+    const frame = window.requestAnimationFrame(() => document.getElementById("enrollment")?.scrollIntoView({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [listLoaded]);
+
+  const handleSync = async (worker: UserWorker) => {
+    // A second request while the start is in flight or the sync runs joins nothing new.
+    if (canonicalMutationsDisabled || syncStart.isBlocked(worker.label)) return;
+    const confirmed = await confirm({
+      title: `Sync the workspace on ${worker.label}?`,
+      description: (
+        <p>
+          This commits, rebases and pushes Git-eligible files and plans from {worker.label} now. If another worker changed the same files and Git cannot
+          rebase them automatically, ordinary sessions pause and a global conflict-remediation task preserves and reconciles both sides.
+        </p>
+      ),
+      confirmLabel: "Sync workspace",
+    });
+    if (!confirmed) return;
+    if (await syncStart.start(worker.label)) toast(`Syncing the workspace on ${worker.label}`);
+  };
+
+  return (
+    <SettingsPage
+      title="Workers"
+      description="Machines you control, where agents run commands and keep your workspace."
+      docs={{ page: "get-started/add-worker" }}
+    >
+      {dialog}
+      <MachineSettingsDialog
+        label={settingsLabel}
+        from="settings"
+        onOpenChange={(next) => {
+          if (!next) setSettingsLabel(null);
+        }}
+      />
+      <WorkerRemoveDialog
+        label={removeLabel}
+        onOpenChange={(next) => {
+          if (!next) setRemoveLabel(null);
+        }}
+        // A removed machine's details and settings have nothing left to show.
+        onRemoved={(removed) => {
+          setOpenLabel((current) => (current === removed ? null : current));
+          setSettingsLabel((current) => (current === removed ? null : current));
+        }}
+      />
+      <AddWorkerDialog open={adding} onOpenChange={setAdding} onEnrollment={showEnrollmentTokens} />
+      <DefaultWorkerSetting workers={workers.filter((worker) => !worker.remote)} workersLoading={workersQuery.isLoading} workersError={!!workersError} />
+
+      <SettingsSection
+        id="workers"
+        title="Your workers"
+        description="A worker's cog opens its settings: what it is for (agents read it when they choose one), its command slots and its access."
+        docs={{ page: "get-started/add-worker", anchor: "describe-a-worker" }}
+        actions={
+          <>
+            <RefreshButton
+              label="Refresh workers"
+              onRefresh={() => Promise.all([workersQuery.refetch(), queryClient.invalidateQueries({ queryKey: [...WORKER_OPERATIONS_QUERY_KEY] })])}
+            />
+            {noWorkers ? null : (
+              <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => setAdding(true)}>
+                <Plus aria-hidden className="size-4" />
+                Add worker or remote
+              </Button>
+            )}
+          </>
+        }
+      >
+        {workersError ? (
+          <ErrorState message={workersError} onRetry={() => void workersQuery.refetch()} />
+        ) : workersQuery.isLoading ? (
+          <LoadingState label="Loading workers…" />
+        ) : noWorkers ? (
+          <NoWorkers onAdd={() => setAdding(true)} />
+        ) : (
+          <CompactList
+            items={workers}
+            label="Workers"
+            getKey={(worker) => worker.id}
+            search={{ placeholder: "Search workers", text: (worker) => `${worker.label} ${worker.description ?? ""} ${formatHostInfo(worker.hostInfo)}` }}
+            renderItem={(worker) => (
+              <WorkerRow
+                worker={worker}
+                now={now}
+                operations={operations}
+                syncStart={syncStart}
+                cliUpdateStart={cliUpdateStart}
+                onSync={(target) => void handleSync(target)}
+                onOpen={() => setOpenLabel(worker.label)}
+                open={openLabel === worker.label}
+                onOpenChange={(open) => setOpenLabel(open ? worker.label : null)}
+                onSettings={() => setSettingsLabel(worker.label)}
+                onRemove={() => setRemoveLabel(worker.label)}
+                runningAgents={agentCapacity ? runningAgentsOn(agentCapacity, worker.label) : null}
+              />
+            )}
+          />
+        )}
+        {operations.error ? <p className="text-xs text-destructive">{operations.error}</p> : null}
+        <p className="text-xs text-muted-foreground">
+          Chats keep their bound worker, or pick one automatically when exactly one is live; you can choose a worker for each chat.
+        </p>
+      </SettingsSection>
+
+      <SettingsSection
+        id="enrollment"
+        title="Enrollment tokens"
+        description="Connect a server or container without signing in on it: a one-time token for one worker label, valid for an hour."
+        docs={{ page: "get-started/add-worker", anchor: "enroll-a-machine-with-a-token" }}
+      >
+        <WorkerEnrollment
+          installCommand={payload?.installCommand ?? null}
+          names={installNames}
+          existingWorkers={workers.map((worker) => ({ label: worker.label, remote: !!worker.remote }))}
+        />
+      </SettingsSection>
+
+      <WorkerProcesses />
+    </SettingsPage>
+  );
+}

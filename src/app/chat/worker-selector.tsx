@@ -1,0 +1,399 @@
+/**
+ * The worker menu: every place that chooses where a prompt or a shell runs
+ * (the composer, a message's editor, the answer to an agent's request, Resume,
+ * the onboarding's first task, the Shell page) shows the account's workers in
+ * it, and its remotes below them.
+ *
+ * Rows you can pick come first, then not responding, starting, update
+ * required and disconnected (worker-row.tsx says how each shows). Above them,
+ * only near a limit, an amber notice says that a new agent would wait (there
+ * is no header otherwise). Remotes get a section of their own
+ * under the workers: where a chat picks its worker they are only shown, since
+ * agents reach them by naming them but a chat can't run on one, and the
+ * section starts folded into one line, which the menu remembers per device;
+ * on the Shell page (`remotes`), which opens shells on them, they are picked
+ * like workers and the section starts open. Every row has a cog that opens
+ * the machine's settings (machine-settings-dialog.tsx). Below them, "Add
+ * worker or remote" opens the dialog with the commands to run on a machine
+ * (AddWorker.tsx, which Settings → Workers opens too), and the cog opens
+ * Settings → Workers; with no machine at all, the menu says so and offers
+ * the dialog. Like the model
+ * picker, the menu stays in view wherever its chip is (popover-room.ts): its
+ * rows give way first when the room on its side is short.
+ */
+import { Fragment, useCallback, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Loader2, Monitor, Server, TriangleAlert } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { api } from "@/api/client";
+import { cn } from "@/lib/utils";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { MachineMenuEmpty, MachineMenuFooter } from "@/app/components/connect-machine/MachineMenu";
+import type { PromptWorker } from "./worker-selection";
+import { promptWorkers, workerStatusText } from "./worker-selection";
+import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
+import { compareWorkerRows, MachineSettingsButton, WorkerRow, workerRowState, type WorkerRowState } from "./worker-row";
+import { AddWorkerDialog } from "@/app/components/AddWorker";
+import { MachineSettingsDialog } from "./machine-settings-dialog";
+import { usePopoverRoom } from "./popover-room";
+import { inDesktop } from "@/app/desktop/bridge";
+import { THIS_COMPUTER_NOTE, ThisComputerEmptyStart, ThisComputerMenuSection, useThisComputer } from "@/app/desktop/menus/this-computer";
+
+/** The parts of a capacity line joined by " · ", as Settings → Workers
+ * shows them. A part never breaks, so a line too narrow for all of them wraps
+ * between parts. */
+export function CapacitySegments({ segments }: { segments: CapacitySegment[] }) {
+  return (
+    <>
+      {segments.map((segment, index) => (
+        <Fragment key={segment.key}>
+          {index > 0 ? " · " : null}
+          <span className={cn("whitespace-nowrap", segment.warn && "text-amber-700 dark:text-amber-400")}>{segment.text}</span>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+/** At or near a limit of agents running at once: the account's own or
+ * this server's. A new agent would wait, or soon will. */
+function AgentLimitNotice({ summary }: { summary: AgentCapacitySummary }) {
+  return (
+    <div role="status" title={summary.details} className="mb-1 flex items-start gap-2 rounded-md bg-amber-500/10 px-2.5 py-[7px] text-[11px] leading-[15px] text-amber-700 dark:text-amber-400">
+      <TriangleAlert aria-hidden className="mt-px size-[13px] shrink-0" />
+      <p className="min-w-0">
+        <b className="font-semibold">{summary.text}.</b> {summary.state}
+        <span className="sr-only"> {summary.details}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Whether the remotes section is open, remembered on this device: where a
+ * chat picks its worker (closed until opened) apart from the Shell page (open
+ * until closed). */
+function useRemotesOpen(shell: boolean): [boolean, (open: boolean) => void] {
+  const key = shell ? "r5d:shell-menu-remotes" : "r5d:worker-menu-remotes";
+  const [open, setOpenState] = useState(() => {
+    try {
+      const stored = localStorage.getItem(key);
+      return stored === "open" ? true : stored === "closed" ? false : shell;
+    } catch {
+      return shell;
+    }
+  });
+  const setOpen = useCallback(
+    (next: boolean) => {
+      setOpenState(next);
+      try {
+        localStorage.setItem(key, next ? "open" : "closed");
+      } catch {
+        /* Storage may be unavailable. */
+      }
+    },
+    [key],
+  );
+  return [open, setOpen];
+}
+
+const SUMMARY_DOT: Record<WorkerRowState, string> = {
+  ready: "bg-emerald-500",
+  stale: "bg-amber-500",
+  update: "bg-destructive",
+  starting: "bg-muted-foreground/45",
+  offline: "bg-muted-foreground/45",
+};
+
+/** The folded remotes: one line with a dot per remote and how many are connected. */
+function RemotesFolded({ remotes, onOpen }: { remotes: PromptWorker[]; onOpen: () => void }) {
+  const connected = remotes.filter((remote) => remote.live).length;
+  const offline = remotes.length - connected;
+  const summary = [connected ? `${connected} connected` : null, offline ? `${offline} offline` : null].filter(Boolean).join(" · ");
+  return (
+    <button
+      type="button"
+      aria-expanded={false}
+      onClick={onOpen}
+      className="flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
+    >
+      <Server aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="text-[12.5px] font-medium">Remotes</span>
+      <span aria-hidden className="flex shrink-0 items-center gap-[3px]">
+        {remotes.slice(0, 6).map((remote) => (
+          <span key={remote.id} className={cn("size-1.5 rounded-full", SUMMARY_DOT[workerRowState(remote)])} />
+        ))}
+      </span>
+      <span className="min-w-0 truncate text-[11px] text-muted-foreground">{summary}</span>
+      <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
+/** The open remotes' heading: what they are for here, and the fold (none while it must stay open). */
+function RemotesHeading({ hint, onFold }: { hint: string; onFold: (() => void) | null }) {
+  const content = (
+    <>
+      <Server aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+      <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Remotes</span>
+      <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">· {hint}</span>
+      {onFold ? <ChevronDown aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" /> : null}
+    </>
+  );
+  const className = "flex w-full min-w-0 items-center gap-1 rounded-md px-2.5 pb-1 pt-2 text-left";
+  return (
+    <h3 className="min-w-0">
+      {onFold ? (
+        <button
+          type="button"
+          aria-expanded
+          onClick={onFold}
+          className={cn(className, "outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50")}
+        >
+          {content}
+        </button>
+      ) : (
+        <span className={className}>{content}</span>
+      )}
+    </h3>
+  );
+}
+
+/** How agents use a remote from a chat, where the menu only shows it. */
+function remoteNote(label: string): ReactNode {
+  return (
+    <>
+      Agents in this chat run commands and file tools here by naming it (<code className="font-mono">worker: {label}</code>). It holds no workspace, so a chat can't run on it.
+    </>
+  );
+}
+
+export function WorkerSelector({
+  workers,
+  selectedLabel,
+  disabled,
+  loading,
+  onSelect,
+  className,
+  side = "top",
+  slots = "commands",
+  remotes = false,
+  useLabel,
+}: {
+  workers: PromptWorker[];
+  selectedLabel: string | null;
+  disabled: boolean;
+  loading: boolean;
+  onSelect: (label: string) => void;
+  className?: string;
+  side?: "top" | "bottom";
+  /** The slots each worker shows: agent commands where a conversation
+   * picks its worker, terminals on the Shell page. Only a menu of command
+   * slots says when a new agent would wait. */
+  slots?: SlotKind;
+  /** Whether this menu can choose remotes, which `workers` then holds:
+   * the Shell page's. Elsewhere the menu reads the remotes itself and only
+   * shows them. The Add dialog offers to use a remote it connected only here. */
+  remotes?: boolean;
+  /** The Add dialog's button that chooses the machine it connected, such as
+   * "Use for this reply"; "Use in this chat" by default. */
+  useLabel?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
+  const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
+  const room = usePopoverRoom(open);
+  // Inside Otti Desktop: this computer's worker, marked in the list, and its Start (src/app/desktop/menus).
+  const thisComputer = useThisComputer("worker");
+  // The account's agents per worker and near a limit the notice: read
+  // when the menu mounts, so they are there as it opens, then again on
+  // opening and every 5 s while it is open. A server without it shows
+  // neither, and after a failure the menu asks again only when it opens again.
+  const agentCapacityQuery = api.getAgentCapacity.useQuery({
+    queryKey: ["getAgentCapacity"],
+    queryData: {},
+    refetchInterval: (query) => (open && query.state.status !== "error" ? 5_000 : false),
+    refetchOnWindowFocus: false,
+    staleTime: 0,
+    retry: false,
+  });
+  // Where the menu only shows remotes, it reads them from the list its caller polls.
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: !remotes });
+  const onOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (next) void agentCapacityQuery.refetch();
+  };
+  const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
+  const summary = slots === "commands" && agentCapacity ? agentCapacitySummary(agentCapacity) : null;
+  const notice = summary && summary.tone !== "normal" ? summary : null;
+  const selectedWorker = workers.find((worker) => worker.label === selectedLabel);
+  const selectedStale = selectedWorker?.live === true && selectedWorker.liveness === "stale";
+  const selectedUpdateRequired = selectedWorker?.live === true && !!selectedWorker.updateRequired;
+  // Every slot of this kind in use: a command (or terminal) started now is refused until one ends.
+  const selectedSlots = selectedWorker?.live && !selectedUpdateRequired ? (selectedWorker.capacity?.[slots] ?? null) : null;
+  const selectedFullText = selectedSlots && freeSlots(selectedSlots) === 0 ? freeSlotsText(slots, selectedSlots).toLowerCase() : null;
+  const rows = (
+    selectedLabel && !selectedWorker
+      ? [
+          ...workers,
+          {
+            id: `missing:${selectedLabel}`,
+            label: selectedLabel,
+            live: false,
+            socketConnected: false,
+            activity: null,
+            aheadOfOriginBranches: [],
+          },
+        ]
+      : [...workers]
+  ).sort(compareWorkerRows);
+  const workerRows = rows.filter((worker) => !worker.remote);
+  const remoteRows = (
+    remotes
+      ? rows.filter((worker) => worker.remote)
+      : workersQuery.data?.status === 200
+        ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).filter((worker) => worker.remote)
+        : []
+  ).sort(compareWorkerRows);
+  // On the Shell page a selected remote keeps its section open.
+  const remotesForcedOpen = remotes && !!selectedWorker?.remote;
+  const remotesShown = remotesForcedOpen || remotesOpen;
+  const openAdd = () => {
+    setOpen(false);
+    setAdding(true);
+  };
+  const openSettings = (label: string) => {
+    setOpen(false);
+    setSettingsLabel(label);
+  };
+  const row = (worker: PromptWorker) => {
+    const pickable = !worker.remote || remotes;
+    return (
+      <WorkerRow
+        key={worker.id}
+        worker={worker}
+        slots={slots}
+        // Your agents run on a worker, never on a remote, and a shell starts none: only where a conversation picks its worker.
+        agents={slots === "terminals" || worker.remote || !agentCapacity ? null : runningAgentsOn(agentCapacity, worker.label)}
+        selected={worker.label === selectedLabel}
+        onSelect={
+          pickable
+            ? () => {
+                onSelect(worker.label);
+                setOpen(false);
+              }
+            : undefined
+        }
+        note={pickable ? undefined : remoteNote(worker.label)}
+        labelNote={thisComputer.label !== null && worker.label === thisComputer.label ? THIS_COMPUTER_NOTE : undefined}
+        // A selected machine that isn't listed any more has no settings to open.
+        actions={worker.id.startsWith("missing:") ? undefined : <MachineSettingsButton label={worker.label} onClick={() => openSettings(worker.label)} />}
+      />
+    );
+  };
+
+  return (
+    <>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild ref={room.anchorRef}>
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={`Select worker: ${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`}
+            className={cn(
+              "inline-flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors",
+              "hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+              className,
+            )}
+            title={
+              disabled
+                ? "The worker can only be changed while the agent is stopped"
+                : selectedUpdateRequired
+                  ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
+                  : selectedStale
+                    ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
+                    : selectedFullText
+                      ? `Select worker (${selectedLabel}: ${selectedFullText})`
+                      : selectedWorker?.description
+                        ? `Select worker (${selectedWorker.label}: ${selectedWorker.description})`
+                        : "Select worker"
+            }
+          >
+            {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : selectedWorker?.remote ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Monitor className="h-3.5 w-3.5 shrink-0" />}
+            <span className="truncate">{selectedLabel ?? (loading ? "Workers" : "Choose worker")}</span>
+            {selectedUpdateRequired ? <span aria-label="Selected worker needs an update" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
+              : selectedStale ? <span aria-label="Selected worker is not responding" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+              : selectedFullText ? <span aria-label={`Selected worker: ${selectedFullText}`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> : null}
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+          </button>
+        </PopoverTrigger>
+        {/* Never taller than the room on its side (popover-room.ts): the rows give way, and below one row the whole menu scrolls. */}
+        <PopoverContent
+          align="start"
+          side={side}
+          collisionPadding={room.collisionPadding}
+          aria-label="Select worker"
+          className="flex max-h-[var(--radix-popover-content-available-height)] w-75 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-1"
+        >
+          <TooltipProvider delayDuration={150}>
+            {rows.length === 0 && remoteRows.length === 0 ? (
+              loading ? (
+                <p className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
+                  <Loader2 aria-hidden className="size-3.5 animate-spin" />
+                  Loading workers…
+                </p>
+              ) : (
+                <MachineMenuEmpty
+                  icon={Monitor}
+                  title="No workers yet"
+                  description="Agents run commands and keep your workspace on machines you connect: your laptop, a server or a VM."
+                  actionLabel="Add worker or remote"
+                  onAction={openAdd}
+                  actionVariant={thisComputer.offersStart ? "outline" : "default"}
+                >
+                  {inDesktop ? <ThisComputerEmptyStart kind="worker" /> : null}
+                </MachineMenuEmpty>
+              )
+            ) : (
+              <>
+                {notice ? <AgentLimitNotice summary={notice} /> : null}
+                <div className="max-h-[28rem] min-h-8 overflow-y-auto">
+                  <section aria-label={remoteRows.length ? "Workers" : undefined} className="flex min-w-0 flex-col gap-px">
+                    {workerRows.length ? workerRows.map(row) : !remotes ? <p className="px-2.5 py-2 text-xs text-muted-foreground">No workers yet: add one for chats to run on.</p> : null}
+                  </section>
+                  {remoteRows.length ? (
+                    <section aria-label="Remotes" className="mt-1 flex min-w-0 flex-col gap-px border-t pt-1">
+                      {remotesShown ? (
+                        <>
+                          <RemotesHeading hint={remotes ? "no checkout of this branch" : "agents can run commands here"} onFold={remotesForcedOpen ? null : () => setRemotesOpen(false)} />
+                          {remoteRows.map(row)}
+                        </>
+                      ) : (
+                        <RemotesFolded remotes={remoteRows} onOpen={() => setRemotesOpen(true)} />
+                      )}
+                    </section>
+                  ) : null}
+                </div>
+                {inDesktop ? <ThisComputerMenuSection kind="worker" listed={thisComputer.label !== null && rows.concat(remoteRows).some((worker) => worker.label === thisComputer.label)} /> : null}
+                <MachineMenuFooter
+                  actionLabel="Add worker or remote"
+                  onAction={openAdd}
+                  settingsLabel="Manage workers"
+                  settingsTo={APP_ROUTE_PATHS.settingsWorkers}
+                  onNavigate={() => setOpen(false)}
+                />
+              </>
+            )}
+          </TooltipProvider>
+        </PopoverContent>
+      </Popover>
+      <AddWorkerDialog open={adding} onOpenChange={setAdding} onUse={onSelect} useLabel={useLabel} remotesSelectable={remotes} slots={slots} />
+      <MachineSettingsDialog
+        label={settingsLabel}
+        onOpenChange={(next) => {
+          if (!next) setSettingsLabel(null);
+        }}
+      />
+    </>
+  );
+}

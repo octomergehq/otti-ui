@@ -1,0 +1,581 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@source "../node_modules/streamdown/dist/*.js";
+
+@plugin "@tailwindcss/typography";
+@plugin "tailwind-scrollbar";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  /* Loaded by src/fonts.ts; the fallbacks cover the moment before they arrive. */
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Fira Code Variable", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.1371 0.036 258.5258);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.1371 0.036 258.5258);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.1371 0.036 258.5258);
+  --primary: oklch(0.2079 0.0399 265.7275);
+  --primary-foreground: oklch(0.9838 0.0035 247.8583);
+  --secondary: oklch(0.9684 0.0068 247.8951);
+  --secondary-foreground: oklch(0.2079 0.0399 265.7275);
+  --muted: oklch(0.9684 0.0068 247.8951);
+  --muted-foreground: oklch(0.5547 0.0407 257.4404);
+  --accent: oklch(0.9684 0.0068 247.8951);
+  --accent-foreground: oklch(0.2079 0.0399 265.7275);
+  --destructive: oklch(0.6368 0.2078 25.3259);
+  --destructive-foreground: oklch(0.9838 0.0035 247.8583);
+  --border: oklch(0.929 0.0126 255.5317);
+  --input: oklch(0.929 0.0126 255.5317);
+  --ring: oklch(0.1371 0.036 258.5258);
+  --chart-1: oklch(0.7106 0.1167 193.5668);
+  --chart-2: oklch(0.4503 0.1826 312.4782);
+  --chart-3: oklch(0.8919 0.1776 100.5863);
+  --chart-4: oklch(0.7048 0.1868 47.602);
+  --chart-5: oklch(0.4748 0.0914 232.3597);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.1371 0.036 258.5258);
+  --sidebar-primary: oklch(0.2079 0.0399 265.7275);
+  --sidebar-primary-foreground: oklch(0.9838 0.0035 247.8583);
+  --sidebar-accent: oklch(0.9684 0.0068 247.8951);
+  --sidebar-accent-foreground: oklch(0.2079 0.0399 265.7275);
+  --sidebar-border: oklch(0.929 0.0126 255.5317);
+  --sidebar-ring: oklch(0.1371 0.036 258.5258);
+  --radius: 0.5rem;
+  --shadow-x: 0px;
+  --shadow-y: 4px;
+  --shadow-blur: 10px;
+  --shadow-spread: 0px;
+  --shadow-opacity: 0.1;
+  --shadow-color: hsl(222.2 84% 4.9%);
+  --ansi-black: #000000;
+  --ansi-red: #a31515;
+  --ansi-green: #008000;
+  --ansi-yellow: #795e26;
+  --ansi-blue: #0451a5;
+  --ansi-magenta: #a626a4;
+  --ansi-cyan: #007f8b;
+  --ansi-white: #d4d4d4;
+  --ansi-bright-black: #666666;
+  --ansi-bright-red: #cd3131;
+  --ansi-bright-green: #14a339;
+  --ansi-bright-yellow: #8a7300;
+  --ansi-bright-blue: #0066cc;
+  --ansi-bright-magenta: #bc3fbc;
+  --ansi-bright-cyan: #008fa1;
+  --ansi-bright-white: #f5f5f5;
+  --shadow-2xs: 0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.05);
+  --shadow-xs: 0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.05);
+  --shadow-sm:
+    0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.1), 0px 1px 2px -1px
+    hsl(222.2 84% 4.9000% / 0.1);
+  --shadow:
+    0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.1), 0px 1px 2px -1px
+    hsl(222.2 84% 4.9000% / 0.1);
+  --shadow-md:
+    0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.1), 0px 2px 4px -1px
+    hsl(222.2 84% 4.9000% / 0.1);
+  --shadow-lg:
+    0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.1), 0px 4px 6px -1px
+    hsl(222.2 84% 4.9000% / 0.1);
+  --shadow-xl:
+    0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.1), 0px 8px 10px -1px
+    hsl(222.2 84% 4.9000% / 0.1);
+  --shadow-2xl: 0px 4px 10px 0px hsl(222.2 84% 4.9000% / 0.25);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.1296 0.0274 261.6924);
+  --foreground: oklch(1 0 0);
+  --card: oklch(0.1918 0.033 262.286);
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0.1918 0.033 262.286);
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.6056 0.2189 292.7172);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.6231 0.188 259.8145);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.26 0.037 261.7676);
+  --muted-foreground: oklch(0.7391 0.0231 250.2845);
+  --accent: oklch(0.6959 0.1491 162.4796);
+  --accent-foreground: oklch(1 0 0);
+  --destructive: oklch(0.6368 0.2078 25.3313);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.2885 0.0422 261.2323);
+  --input: oklch(0.26 0.037 261.7676);
+  --ring: oklch(0.6056 0.2189 292.7172);
+  --chart-1: oklch(0.6056 0.2189 292.7172);
+  --chart-2: oklch(0.6231 0.188 259.8145);
+  --chart-3: oklch(0.6959 0.1491 162.4796);
+  --chart-4: oklch(0.7686 0.1647 70.0804);
+  --chart-5: oklch(0.6559 0.2118 354.3084);
+  --sidebar: oklch(0.1296 0.0274 261.6924);
+  --sidebar-foreground: oklch(0.9238 0.0093 232.3718);
+  --sidebar-primary: oklch(0.6056 0.2189 292.7172);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.6231 0.188 259.8145);
+  --sidebar-accent-foreground: oklch(1 0 0);
+  --sidebar-border: oklch(0.2885 0.0422 261.2323);
+  --sidebar-ring: oklch(0.6056 0.2189 292.7172);
+  --radius: 0.5rem;
+  --shadow-x: 0px;
+  --shadow-y: 10px;
+  --shadow-blur: 15px;
+  --shadow-spread: -3px;
+  --shadow-opacity: 0.3;
+  --shadow-color: #000000;
+  --ansi-black: #000000;
+  --ansi-red: #cd3131;
+  --ansi-green: #0dbc79;
+  --ansi-yellow: #e5e510;
+  --ansi-blue: #2472c8;
+  --ansi-magenta: #bc3fbc;
+  --ansi-cyan: #11a8cd;
+  --ansi-white: #e5e5e5;
+  --ansi-bright-black: #666666;
+  --ansi-bright-red: #f14c4c;
+  --ansi-bright-green: #23d18b;
+  --ansi-bright-yellow: #f5f543;
+  --ansi-bright-blue: #3b8eea;
+  --ansi-bright-magenta: #d670d6;
+  --ansi-bright-cyan: #29b8db;
+  --ansi-bright-white: #ffffff;
+  --shadow-2xs: 0px 10px 15px -3px hsl(0 0% 0% / 0.15);
+  --shadow-xs: 0px 10px 15px -3px hsl(0 0% 0% / 0.15);
+  --shadow-sm:
+    0px 10px 15px -3px hsl(0 0% 0% / 0.3), 0px 1px 2px -4px hsl(0 0% 0% / 0.3);
+  --shadow:
+    0px 10px 15px -3px hsl(0 0% 0% / 0.3), 0px 1px 2px -4px hsl(0 0% 0% / 0.3);
+  --shadow-md:
+    0px 10px 15px -3px hsl(0 0% 0% / 0.3), 0px 2px 4px -4px hsl(0 0% 0% / 0.3);
+  --shadow-lg:
+    0px 10px 15px -3px hsl(0 0% 0% / 0.3), 0px 4px 6px -4px hsl(0 0% 0% / 0.3);
+  --shadow-xl:
+    0px 10px 15px -3px hsl(0 0% 0% / 0.3), 0px 8px 10px -4px hsl(0 0% 0% / 0.3);
+  --shadow-2xl: 0px 10px 15px -3px hsl(0 0% 0% / 0.75);
+}
+
+/* A command's terminal (process-terminal.tsx) is dark in both themes: the colours a program prints read for its
+   surface, as the dark theme's do. */
+.terminal-surface {
+  --ansi-black: #3f3f46;
+  --ansi-red: #f87171;
+  --ansi-green: #4ade80;
+  --ansi-yellow: #facc15;
+  --ansi-blue: #60a5fa;
+  --ansi-magenta: #e879f9;
+  --ansi-cyan: #22d3ee;
+  --ansi-white: #e4e4e7;
+  --ansi-bright-black: #71717a;
+  --ansi-bright-red: #fca5a5;
+  --ansi-bright-green: #86efac;
+  --ansi-bright-yellow: #fde047;
+  --ansi-bright-blue: #93c5fd;
+  --ansi-bright-magenta: #f0abfc;
+  --ansi-bright-cyan: #67e8f9;
+  --ansi-bright-white: #fafafa;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+/******************************************* 
+  Sunset Glow Animations
+*******************************************/
+
+/* Base wave styling */
+.sunset_glow__wave {
+  border-radius: 50%;
+  min-width: 100vw;
+  aspect-ratio: 1/1;
+}
+
+.sunset_glow__gradient {
+  background: radial-gradient(
+    100% 100% at 50.02% 0.1%,
+    #E0E7FF 0%,
+    #818CF8 18.9%,
+    #312E81 41.9%
+  );
+}
+
+/* Slide-in keyframes - matching original example spacing */
+@keyframes sunset-in-base {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, -25px, 0);
+  }
+}
+
+@keyframes sunset-in-wave1 {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, -40px, 0);
+  }
+}
+
+@keyframes sunset-in-wave2 {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, -62px, 0);
+  }
+}
+
+@keyframes sunset-in-wave3 {
+  from {
+    transform: translate3d(-50%, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, -73px, 0);
+  }
+}
+
+@keyframes sunset-in-blur {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-50%, -50px, 0) scale(1.5);
+    opacity: 0.4;
+    filter: blur(100px);
+  }
+}
+
+/* Pulse keyframes - subtle movement matching original */
+@keyframes sunset-pulse-base {
+  from {
+    transform: translate3d(-50%, -25px, 0);
+  }
+  to {
+    transform: translate3d(-50%, -25px, 0);
+  }
+}
+
+@keyframes sunset-pulse-wave1 {
+  from {
+    transform: translate3d(-50%, -40px, 0);
+  }
+  to {
+    transform: translate3d(-50%, -33px, 0);
+  }
+}
+
+@keyframes sunset-pulse-wave2 {
+  from {
+    transform: translate3d(-50%, -62px, 0);
+  }
+  to {
+    transform: translate3d(-50%, -43px, 0);
+  }
+}
+
+@keyframes sunset-pulse-wave3 {
+  from {
+    transform: translate3d(-50%, -73px, 0);
+  }
+  to {
+    transform: translate3d(-50%, -50px, 0);
+  }
+}
+
+@keyframes sunset-pulse-blur {
+  from {
+    transform: translate3d(-50%, -50px, 0) scale(1.5);
+    opacity: 0.4;
+    filter: blur(100px);
+  }
+  to {
+    opacity: 0.3;
+    filter: blur(80px);
+    transform: translate3d(-50%, -40px, 0) scale(1.3);
+  }
+}
+
+/* Apply animations to elements */
+#sunset_glow__base {
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1),
+    cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 2s, 3s;
+  animation-name: sunset-in-base, sunset-pulse-base;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, forwards;
+  animation-direction: normal, alternate;
+  animation-delay: 0s, 2s;
+}
+
+#sunset_glow__wave1 {
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1),
+    cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 2s, 3s;
+  animation-name: sunset-in-wave1, sunset-pulse-wave1;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, forwards;
+  animation-direction: normal, alternate;
+  animation-delay: 0s, 2s;
+}
+
+#sunset_glow__wave2 {
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1),
+    cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 2s, 3s;
+  animation-name: sunset-in-wave2, sunset-pulse-wave2;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, forwards;
+  animation-direction: normal, alternate;
+  animation-delay: 0s, 2s;
+}
+
+#sunset_glow__wave3 {
+  animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1),
+    cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 2s, 3s;
+  animation-name: sunset-in-wave3, sunset-pulse-wave3;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, forwards;
+  animation-direction: normal, alternate;
+  animation-delay: 0s, 2s;
+}
+
+#sunset_glow__blur {
+  transform-origin: center;
+  animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45),
+    cubic-bezier(0.45, 0, 0.55, 1);
+  animation-duration: 2s, 3s;
+  animation-name: sunset-in-blur, sunset-pulse-blur;
+  animation-iteration-count: 1, infinite;
+  animation-fill-mode: forwards, forwards;
+  animation-direction: normal, alternate;
+  animation-delay: 0s, 2s;
+}
+
+/* Size chat content against its pane, not the window (sidebar, split views,
+   shared chats and the Latest preview all have different available space). */
+.chat-surface {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.chat-column {
+  width: 100%;
+  min-width: 0;
+  max-width: 48rem;
+}
+
+.chat-max-width {
+  min-width: 0;
+  max-width: min(100%, calc(100dvw - 64px));
+  overflow: auto;
+}
+
+@media (min-width: 768px) {
+  .chat-max-width {
+    max-width: min(100%, 40rem);
+  }
+}
+
+.chat-assistant-message {
+  width: 100%;
+  min-width: 0;
+  /* Reserve space for the message menu without clipping table breakouts. */
+  padding-inline-end: 2rem;
+}
+
+/* Only top-level assistant tables can leave the text lane. Keep a 3rem pane
+   gutter for the conversation rail; narrow panes get no breakout at all. */
+.chat-surface .chat-assistant-message > .prose > [data-streamdown="table-wrapper"] {
+  --table-gutter: clamp(0px, calc((100cqi - 48rem) / 2 - 3rem), 8rem);
+  width: calc(100% + 2 * var(--table-gutter));
+  max-width: none;
+  margin-inline: calc(-1 * var(--table-gutter));
+}
+
+/* Leave Streamdown's toolbar outside the scrollport so its menus are not
+   clipped. Both axes scroll on the table itself, never on the whole message. */
+.chat-surface [data-streamdown="table-wrapper"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chat-surface [data-streamdown="table-wrapper"] > div:has(> table) {
+  min-width: 0;
+  max-height: min(32rem, 60dvh);
+  overflow: auto;
+}
+
+.chat-surface [data-streamdown="table"],
+[data-streamdown="table-fullscreen"] table {
+  margin: 0;
+  table-layout: auto;
+}
+
+.chat-surface [data-streamdown="table"] :is(th, td),
+[data-streamdown="table-fullscreen"] :is(th, td) {
+  min-width: 10rem;
+  max-width: 24rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+}
+
+.chat-surface [data-streamdown="table-header"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--muted);
+}
+
+/* Rendered Markdown files: a table keeps its words whole and scrolls
+   sideways in its own box, instead of squeezing its columns until words break
+   between letters (the document wraps anywhere, which lets a column shrink to
+   one letter). Short cells (an ID, a name, a status; headers too) stay on one
+   line, and longer text gets a column wide enough to read; only a token
+   longer than a column may be, such as a URL, breaks. TextFilePreview marks
+   each body cell short or long. */
+.markdown-document [data-streamdown="table-wrapper"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.markdown-document [data-streamdown="table-wrapper"] > div:has(> table) {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.markdown-document [data-streamdown="table"] {
+  margin: 0;
+  table-layout: auto;
+}
+
+.markdown-document [data-streamdown="table"] :is(th, td) {
+  max-width: 28rem;
+  overflow-wrap: break-word;
+  word-break: normal;
+  vertical-align: top;
+}
+
+.markdown-document [data-streamdown="table"] td[data-cell-length="short"] {
+  white-space: nowrap;
+}
+
+.markdown-document [data-streamdown="table"] td[data-cell-length="long"] {
+  min-width: 12rem;
+}
+
+/* The code editor's lines a link named: a band across them, as GitHub marks a linked line, with
+   a bar in the gutter beside their numbers. Monaco's own theme (light or vs-dark) decides which. */
+.monaco-editor .code-linked-line {
+  background-color: rgb(255 248 197 / 0.9);
+}
+
+.monaco-editor.vs-dark .code-linked-line {
+  background-color: rgb(187 128 9 / 0.22);
+}
+
+.monaco-editor .code-linked-gutter {
+  background-color: #d4a72c;
+  width: 3px !important;
+  margin-left: 4px;
+}
+
+/* The code viewer's search: its matches marked in the editor, as VS Code marks a search's
+   matches (its find match highlight), and as the Search tab's results mark them. */
+.monaco-editor .code-search-match {
+  background-color: rgb(234 92 0 / 0.2);
+  border-radius: 2px;
+}
+
+.monaco-editor.vs-dark .code-search-match {
+  background-color: rgb(234 92 0 / 0.33);
+}
+
+/* Rendered Markdown target a section or line link scrolled to:
+   matches the code editor's warm amber highlight and left accent bar in light and dark themes. */
+.markdown-document [data-linked-target="true"] {
+  background-color: rgb(255 248 197 / 0.72);
+  box-shadow: inset 3px 0 0 #d4a72c;
+  border-radius: 0.25rem;
+  padding-inline: 0.5rem;
+  margin-inline: -0.5rem;
+  transition: background-color 200ms ease;
+}
+
+.dark .markdown-document [data-linked-target="true"] {
+  background-color: rgb(187 128 9 / 0.22);
+}
+
+.markdown-document tr[data-linked-target="true"] {
+  padding-inline: 0;
+  margin-inline: 0;
+}
+
+.markdown-document tr[data-linked-target="true"] > :first-child {
+  box-shadow: inset 3px 0 0 #d4a72c;
+}

@@ -1,0 +1,234 @@
+/**
+ * The sidebar: one copy for the current layout. On a phone it covers the whole screen and
+ * stays mounted while closed (hidden and inert), so its tab, scroll position and pages survive closing and
+ * reopening; on desktop it is the resizable column (240 to 480 px), or the collapsed rail.
+ *
+ * - The list: the user's sessions and their teammates' shared ones in one list (SessionList). Its tab uses
+ *   `MessagesSquare` with the number of unseen sessions.
+ * - Projects: every project, one line each (ProjectsTab), which opens the project's page.
+ * - Teams: pending team invitations, the user's teams, and Create team (TeamsTab).
+ * - Settings: account Settings navigation (SettingsTab), so Settings has no second sidebar of its own on desktop.
+ * - More: workspace page destinations that overflowed the top bar at the current sidebar width, plus the account
+ *   card, Help links, and the user's tags.
+ */
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useMatches, useNavigate } from "@richie-router/react";
+import { api } from "@/api/client";
+import { cn } from "@/lib/utils";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { useUserEvents } from "@/platform-hooks/use-user-events";
+import { SidebarOrderingProvider } from "@/app/components/SidebarOrdering";
+import { ResizableDesktopSidebar, type SidebarWidthProps } from "@/app/components/ResizableDesktopSidebar";
+import {
+  SidebarMoreTab,
+  SidebarRail,
+  SidebarTabBar,
+  computeVisiblePageCount,
+  sidebarPanelId,
+  sidebarTabId,
+  useSidebarTab,
+  type SidebarTab,
+} from "@/app/components/SidebarTabs";
+import type { SidebarLayout } from "@/app/components/use-sidebar-layout";
+import { SessionList } from "./SessionList";
+import { ProjectsTab } from "./ProjectsTab";
+import { TeamsTab } from "./TeamsTab";
+import { SettingsTab } from "./SettingsTab";
+import { sidebarTitlebar, useMacTitlebar } from "@/app/desktop/titlebar";
+
+interface SidebarProps extends SidebarWidthProps {
+  /** Phones: the full-screen sidebar is open. Desktop: the column is expanded, not the rail. */
+  isExpanded: boolean;
+  layout: SidebarLayout;
+  /** Controlled active tab when lifted to RootLayout; falls back to local `useSidebarTab()` in standalone fixtures. */
+  tab?: SidebarTab;
+  onTabChange?: (tab: SidebarTab) => void;
+  onToggleExpanded: () => void;
+  onOpenUsage?: () => void;
+}
+
+export function Sidebar(props: SidebarProps) {
+  return (
+    <SidebarOrderingProvider>
+      <SidebarContent {...props} />
+    </SidebarOrderingProvider>
+  );
+}
+
+/** One tab's content. The inactive tabs stay mounted, invisible and inert, so each keeps its scroll position; they are
+ * also transparent, since a row's buttons that always show on a phone (`max-md:visible`) would show through
+ * `invisible` alone. */
+function SidebarTabPanel({ tab, active, children }: { tab: SidebarTab; active: boolean; children: ReactNode }) {
+  return (
+    <div id={sidebarPanelId(tab)} role="tabpanel" aria-labelledby={sidebarTabId(tab)} inert={!active} className={cn("absolute inset-0 flex flex-col", !active && "invisible pointer-events-none opacity-0")}>
+      {children}
+    </div>
+  );
+}
+
+function SidebarContent({ isExpanded, layout, tab: controlledTab, onTabChange, onToggleExpanded, onOpenUsage, width, maxWidth, onWidthChange }: SidebarProps) {
+  const navigate = useNavigate();
+  const [localTab, setLocalTab] = useSidebarTab();
+  const tab = controlledTab ?? localTab;
+  const setTab = onTabChange ?? setLocalTab;
+  const phone = layout === "phone";
+  const closeOnNavigate = () => {
+    if (phone && isExpanded) onToggleExpanded();
+  };
+  const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
+  const user = userQuery.data?.payload ?? null;
+  // The user's change feed: the list and everything else the sidebar shows follow it.
+  useUserEvents();
+  const matches = useMatches();
+  const params = (matches.at(-1)?.params ?? {}) as { sessionId?: string; team?: string };
+  // A teammate's session open on its team page is selected in the list too.
+  const activeSessionId = params.team ? undefined : params.sessionId;
+  const activeTeamSessionId = params.team ? params.sessionId : undefined;
+
+  const newChat = () => {
+    navigate({ to: APP_ROUTE_PATHS.newChat });
+    closeOnNavigate();
+  };
+  const openUsage =
+    onOpenUsage ??
+    (() => {
+      navigate({ to: APP_ROUTE_PATHS.usage });
+      closeOnNavigate();
+    });
+
+  // Opening the phone's sidebar moves the focus into it, onto the selected tab; closing it returns the focus to
+  // what opened it, unless the focus moved elsewhere.
+  const phoneSidebarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sidebar = phoneSidebarRef.current;
+    if (!phone || !isExpanded || !sidebar) return;
+    const active = document.activeElement;
+    const opener = active instanceof HTMLElement && active !== document.body && !sidebar.contains(active) ? active : null;
+    sidebar.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+    return () => {
+      const current = document.activeElement;
+      if (opener?.isConnected && (!current || current === document.body || sidebar.contains(current))) opener.focus({ preventScroll: true });
+    };
+  }, [phone, isExpanded]);
+  // It covers the screen, so Escape closes it wherever the focus is, unless the Escape closed a menu, a dialog or an
+  // edit in it, or cleared the selection.
+  useEffect(() => {
+    if (!phone || !isExpanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onToggleExpanded();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [phone, isExpanded, onToggleExpanded]);
+
+  // Track the phone sidebar's live width so the top bar promotes as many page links as fit.
+  // On desktop, `width` is already the exact column width (minus the 1 px right border).
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [phoneWidth, setPhoneWidth] = useState(() => (typeof window !== "undefined" ? window.innerWidth : 375));
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const node = contentRef.current;
+    if (!node) return;
+    const update = () => {
+      if (node.clientWidth > 0) setPhoneWidth(node.clientWidth);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [phone, isExpanded]);
+  // Inside Otti Desktop on macOS, the window's traffic lights sit at the sidebar's top left: its tab bar starts after
+  // them, or a strip above it holds them, and the collapsed rail makes room (src/app/desktop/titlebar.tsx).
+  const macTitlebar = useMacTitlebar();
+  const titlebar = sidebarTitlebar(macTitlebar, phone, width);
+  const visiblePageCount = computeVisiblePageCount(Math.max(0, (phone ? phoneWidth : width - 1) - (titlebar?.barRoom ?? 0)), phone);
+
+  const content = (
+    <div ref={contentRef} data-desktop-sidebar={titlebar?.mode} className="flex h-full w-full min-w-0 flex-shrink-0 flex-col border-r border-border bg-background">
+      {titlebar?.mode === "strip" ? <div data-desktop-titlebar-strip="" aria-hidden className="hidden h-12 shrink-0" /> : null}
+      <SidebarTabBar
+        tab={tab}
+        onTabChange={setTab}
+        onClose={onToggleExpanded}
+        onNewChat={newChat}
+        onNavigate={closeOnNavigate}
+        onOpenUsage={openUsage}
+        visiblePageCount={visiblePageCount}
+        phone={phone}
+      />
+      <div className="relative min-h-0 flex-1">
+        <SidebarTabPanel tab="list" active={tab === "list"}>
+          <SessionList activeSessionId={activeSessionId} activeTeamSession={params.team && activeTeamSessionId ? { team: params.team, sessionId: activeTeamSessionId } : undefined} onNavigate={closeOnNavigate} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="projects" active={tab === "projects"}>
+          <ProjectsTab active={tab === "projects" && isExpanded} onNavigate={closeOnNavigate} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="teams" active={tab === "teams"}>
+          <TeamsTab active={tab === "teams" && isExpanded} onNavigate={closeOnNavigate} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="settings" active={tab === "settings"}>
+          <SettingsTab active={tab === "settings" && isExpanded} onNavigate={closeOnNavigate} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="more" active={tab === "more"}>
+          <div className="h-full overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            <SidebarMoreTab user={user} visiblePageCount={visiblePageCount} onOpenUsage={openUsage} onNavigate={closeOnNavigate} />
+          </div>
+        </SidebarTabPanel>
+      </div>
+    </div>
+  );
+
+  const rail = (
+    <SidebarRail
+      activeTab={tab}
+      onExpand={(next) => {
+        if (next) setTab(next);
+        onToggleExpanded();
+      }}
+      onNewChat={newChat}
+      onOpenUsage={openUsage}
+    />
+  );
+
+  // The user's shares, which the cards and chips read, come from the root layout (`OwnSharesProvider`).
+  return (
+    <>
+      {phone ? (
+        // Covers the screen, safe areas included; closed, it stays mounted but hidden and inert. Its content keeps
+        // beside the page's scrollbar place, as the page does.
+        <div
+          ref={phoneSidebarRef}
+          role="dialog"
+          aria-modal={isExpanded}
+          aria-label="Sidebar"
+          inert={!isExpanded}
+          className={cn(
+            "fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[calc(env(safe-area-inset-right)+var(--scrollbar-compensation))] duration-200 ease-out motion-reduce:transition-none",
+            // It slides in already visible, so the focus can move into it at once, and stays visible until it has slid out.
+            isExpanded ? "visible translate-x-0 transition-[translate]" : "invisible -translate-x-full transition-[translate,visibility]",
+          )}
+        >
+          {content}
+        </div>
+      ) : (
+        <>
+          {!isExpanded ? (
+            macTitlebar ? (
+              <div className="contents" data-desktop-rail="">
+                {rail}
+                <div data-desktop-titlebar-strip="rail" aria-hidden className="hidden" />
+              </div>
+            ) : (
+              rail
+            )
+          ) : null}
+          {/* Collapsed, the column stays mounted, so its tabs keep their state. */}
+          <ResizableDesktopSidebar width={width} maxWidth={maxWidth} onWidthChange={onWidthChange} hidden={!isExpanded}>
+            {content}
+          </ResizableDesktopSidebar>
+        </>
+      )}
+    </>
+  );
+}

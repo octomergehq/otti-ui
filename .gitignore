@@ -1,0 +1,8 @@
+node_modules/
+dist/
+# The route generator's output (bun run routes:generate)
+src/route-tree.gen.ts
+src/route-manifest.gen.ts
+src/spa-routes.gen.json
+*.log
+.DS_Store

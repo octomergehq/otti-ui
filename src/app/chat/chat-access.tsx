@@ -1,0 +1,93 @@
+import { createContext, useContext } from "react";
+import { describeMessageOriginParts, sentByName, type MessageAttributionInput, type MessageSentBy } from "../../../shared/message-origin";
+import { readerSessionPath } from "../../../shared/public-sessions";
+
+/**
+ * How the transcript on screen may be used. Its owner acts in it; a team
+ * member reads a shared session, and anyone reads a published one (`team`
+ * PUBLIC_READ_TEAM): no composer, no controls that change anything or reach
+ * a worker, no MCP App views, and links to the other sessions of the
+ * conversation open their team pages (their public pages); the owner's own
+ * messages carry the owner's name. The owner's preview of a chat from Latest
+ * (`preview`) shows the owner's own links but answers nothing: its questions
+ * and requests say to open the chat to answer them. An archived branch's chat
+ * (`archived`) is read-only for its owner too until the branch is unarchived:
+ * no composer, edit, rewind or fork, and its questions and requests say to
+ * unarchive it. So is an archived conversation (`archivedSession`), whose
+ * questions and requests say to unarchive it.
+ */
+export type ChatAccess =
+  | { readOnly: false; preview?: boolean; archived?: boolean; archivedSession?: boolean }
+  | {
+      readOnly: true;
+      /** The team it is read through; `PUBLIC_READ_TEAM` for a published conversation, which anyone reads. */
+      team: string;
+      /** The session routes' base path for this read (`/api/teams/<team>/sessions`, `/api/public/sessions`). */
+      basePath: string;
+      /** The session owner's name, over their messages as the landing page's demo shows them; null when the
+       * reader is the owner, whose messages need no label, as in their own chat. */
+      ownerName: string | null;
+      /** The signed-in reader: the messages they wrote with the owner's prompt access read "You". */
+      viewerId?: string | null;
+    };
+
+const OWNER: ChatAccess = { readOnly: false };
+/** The owner's chat on an archived branch. */
+export const ARCHIVED_OWNER: ChatAccess = { readOnly: false, archived: true };
+/** The owner's archived conversation. */
+export const ARCHIVED_SESSION_OWNER: ChatAccess = { readOnly: false, archived: true, archivedSession: true };
+export const ChatAccessContext = createContext<ChatAccess>(OWNER);
+
+export function useChatAccess(): ChatAccess {
+  return useContext(ChatAccessContext);
+}
+
+/**
+ * Whether the transcript on screen names the workers its conversation ran on:
+ * its owner's chat does; a teammate's read of a shared session never does.
+ * There, turn dividers show the model and effort only, and rows, notes,
+ * details and attributions leave the worker out; raw tool output (results'
+ * JSON, shell output) stays as the conversation recorded it, since the whole
+ * transcript is shared.
+ */
+export function useNamesWorkers(): boolean {
+  return !useChatAccess().readOnly;
+}
+
+const NO_WORKERS: readonly string[] = [];
+/**
+ * The workers the loaded records of the transcript on screen name (each
+ * step's `fileOrigin.worker`, a message's sender and move), which the
+ * transcript provides: where a template of the platform's text quotes one
+ * without the word "worker", a teammate's read leaves it out there too
+ * (`withoutWorkerNames`). None outside a transcript.
+ */
+export const RecordedWorkersContext = createContext<readonly string[]>(NO_WORKERS);
+
+export function useRecordedWorkers(): readonly string[] {
+  return useContext(RecordedWorkersContext);
+}
+
+/** Where another session of the conversation opens: its owner's chat route,
+ * or its page in the team a member reads it through, or its public page. */
+export function useSessionHref(): (sessionId: string, ownerPath: string) => string {
+  const access = useChatAccess();
+  return (sessionId, ownerPath) => (access.readOnly ? readerSessionPath(access.team, sessionId) : ownerPath);
+}
+
+/** Who sent the owner's message, as a teammate reads it in a shared session
+ * (`ownerName`): the owner's name, with the message's title when it has
+ * one ("Alex Kim · Deploy check", where the owner reads "You · Deploy check"). */
+export function ownerMessageLabel(ownerName: string, message: MessageAttributionInput): string {
+  const parts = describeMessageOriginParts(message);
+  return parts.kind === "user" && parts.subject ? `${ownerName} · ${parts.subject}` : ownerName;
+}
+
+/** Who wrote a message a teammate sent with the owner's prompt access: their name,
+ * in the owner's chat and for every other reader, or "You" for the teammate reading their own; with the message's
+ * title when it has one. */
+export function teammateMessageLabel(sentBy: MessageSentBy, access: ChatAccess, message: MessageAttributionInput): string {
+  const who = access.readOnly && access.viewerId && access.viewerId === sentBy.userId ? "You" : sentByName(sentBy);
+  const parts = describeMessageOriginParts(message);
+  return parts.kind === "user" && parts.subject ? `${who} · ${parts.subject}` : who;
+}

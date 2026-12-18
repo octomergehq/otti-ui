@@ -1,0 +1,205 @@
+/**
+ * Teams (https://docs.octomerge.dev/platform/teams): names and paths shared by the server, the web
+ * app and the agent's context.
+ *
+ * A team page groups shared sessions by repository and branch:
+ * - a repository is a project's identifying remote, by its normalized
+ *   identity (`github.com/acme/api`), so members' projects for the same
+ *   repository meet on one page; a project without a remote is
+ *   `~<owner's handle>/<project>` (an identity always starts with a host, never `~`);
+ * - a branch's permanent page is `/t/<team>/<repository>/tree/<branch>`.
+ */
+
+import { parseHandle } from "./handles";
+
+export type TeamRole = "admin" | "member";
+/** What a share covers: one session, every session of a branch incarnation,
+ * or every session of a project. Each includes the subagents of what it covers. */
+export type ShareScope = "session" | "branch" | "project";
+export const SHARE_SCOPES: readonly ShareScope[] = ["session", "branch", "project"];
+
+/** One URL path segment: `/t/<slug>`. */
+export const TEAM_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+export const TEAM_SLUG_HINT = "Lowercase letters, digits and hyphens, up to 40 characters, starting and ending with a letter or digit.";
+export const TEAM_NAME_MAX_LENGTH = 100;
+
+export function isValidTeamSlug(value: string): boolean {
+  return TEAM_SLUG_PATTERN.test(value);
+}
+
+/** A slug suggested from a team's name: `Acme Platform` → `acme-platform`. */
+export function suggestTeamSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/g, "");
+}
+
+/** An invitee as typed: an account's handle (an optional leading `@`),
+ * or an email address, lowercased: of someone without an account, or the
+ * address an account signs in with (the invitation then names that account). */
+export function parseTeamInvitee(value: string): { handle: string } | { email: string } | null {
+  const trimmed = value.trim();
+  if (trimmed.includes("@") && !trimmed.startsWith("@")) {
+    const email = trimmed.toLowerCase();
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 320 ? { email } : null;
+  }
+  const handle = parseHandle(trimmed);
+  return handle ? { handle } : null;
+}
+
+/** Team invitation emails, limited so that invitations can't be used to send unwanted email: one account's
+ * invitations and resends send at most `perAccountPerDay` in 24 hours, one address gets at most `perAddressPerDay` in
+ * 24 hours across all teams, and so an invitation's email is sent again (Resend) only `resendIntervalMs` after its
+ * last one that may have reached them. Over a limit an invitation is still made, without its email. */
+export const TEAM_INVITATION_EMAIL_LIMITS = { perAccountPerDay: 20, perAddressPerDay: 1, resendIntervalMs: 24 * 60 * 60_000 } as const;
+
+/** How long a wait is, rounded up, for "Resend in …" and the limits' refusals: "9 minutes", "23 hours"; `short`:
+ * "9 min", "23 h". */
+export function teamInvitationWait(ms: number, short = false): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return short ? `${minutes} min` : `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const hours = Math.ceil(minutes / 60);
+  return short ? `${hours} h` : `${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
+/** The key a team page groups a project's sessions under; an account workspace conversation (no project: `projectSlug`
+ * null) is grouped under its owner's workspace (`teamWorkspaceKey`). */
+export function teamRepositoryKey(remoteIdentity: string | null | undefined, ownerHandle: string, projectSlug: string | null): string {
+  if (projectSlug === null) return teamWorkspaceKey(ownerHandle);
+  return remoteIdentity || `~${ownerHandle.toLowerCase()}/${projectSlug}`;
+}
+
+/** The key a team page groups an account workspace conversation under: its owner's workspace, `~<handle>`. A
+ * project's key always holds a slash (an identity has a host and a path, a project without a remote is
+ * `~<owner>/<project>`), so none is a workspace's. */
+export function teamWorkspaceKey(ownerHandle: string): string {
+  return `~${ownerHandle.toLowerCase()}`;
+}
+
+/** Whether a repository key is an owner's account workspace (`teamWorkspaceKey`), which has no branches, code or Git. */
+export function isTeamWorkspaceKey(key: string): boolean {
+  return key.startsWith("~") && !key.includes("/");
+}
+
+/** A member's choice of a team's projects in their sidebar: the longest
+ * repository key it takes, and how many projects of one team a member hides at most (`setTeamSidebar`). */
+export const TEAM_SIDEBAR_KEY_MAX_LENGTH = 512;
+export const TEAM_SIDEBAR_HIDDEN_MAX = 1000;
+
+/** The sidebar's group of a team project (a repository the reader has no live project for):
+ * `repo:<repository key>`, which no project ID or `workspace` can be. */
+export const TEAM_PROJECT_GROUP_PREFIX = "repo:";
+export const teamProjectGroupKey = (repositoryKey: string) => `${TEAM_PROJECT_GROUP_PREFIX}${repositoryKey}`;
+/** The repository key of a team project's group key; null for any other group. */
+export const teamProjectOfGroup = (groupKey: string): string | null =>
+  groupKey.startsWith(TEAM_PROJECT_GROUP_PREFIX) && groupKey.length > TEAM_PROJECT_GROUP_PREFIX.length ? groupKey.slice(TEAM_PROJECT_GROUP_PREFIX.length) : null;
+
+/** How a repository key reads: the identity, `owner / project` for a project without a remote, or `owner's chats`
+ * for an owner's account workspace. */
+export function teamRepositoryLabel(key: string): string {
+  if (!key.startsWith("~")) return key;
+  // A member's chats without a project, as the app names them ("Chats").
+  if (isTeamWorkspaceKey(key)) return `${key.slice(1)}'s chats`;
+  const [owner, ...project] = key.slice(1).split("/");
+  return `${owner} / ${project.join("/")}`;
+}
+
+/** A remote URL of a team project's repository, what the user's projects and git providers are searched with when the
+ * user adds it as a project of theirs (the team project's `+`): the HTTPS clone URL of its identity, which a provider
+ * with repositories (GitHub) reads as its repository, and whose transport the dialog then preselects for a remote
+ * (`resolveLaunchRemote`). An identity with a port keeps the SSH form: a port other than the default is mostly SSH's
+ * (a Gitea or GitLab answering SSH on 2222), and the HTTPS remote made of it then has none. Null for a project
+ * without a remote (`~owner/project`). */
+export function teamRepositoryRemoteUrl(key: string): string | null {
+  const slash = key.indexOf("/");
+  if (key.startsWith("~") || slash <= 0 || slash === key.length - 1) return null;
+  const host = key.slice(0, slash), path = key.slice(slash + 1);
+  return host.includes(":") ? `ssh://git@${host}/${path}.git` : `https://${host}/${path}.git`;
+}
+
+/** The repository's web page, for remotes on hosts whose page URL is known. */
+export function teamRepositoryWebUrl(key: string): string | null {
+  return key.startsWith("github.com/") || key.startsWith("gitlab.com/") ? `https://${key}` : null;
+}
+
+/** A repository's names, shortest first: its last segment (`api`), its owner and name (`acme/api`), the whole label
+ * (`github.com/acme/api`; `priya / notes` for a project without a remote). An owner's workspace (`~priya`) is named
+ * `workspace`, `priya/workspace` and its label, `priya's chats`. */
+export function teamRepositoryNames(key: string): string[] {
+  const label = teamRepositoryLabel(key);
+  if (isTeamWorkspaceKey(key)) return [...new Set(["workspace", `${key.slice(1)}/workspace`, label])];
+  const parts = (key.startsWith("~") ? key.slice(1) : key).split("/").map((part) => part.trim()).filter(Boolean);
+  const names = [parts.at(-1) ?? label, parts.length > 1 ? parts.slice(-2).join("/") : label, label];
+  return [...new Set(names)];
+}
+
+const encodeSegments = (value: string) => value.split("/").map(encodeURIComponent).join("/");
+
+export function teamPath(teamSlug: string): string {
+  return `/t/${encodeURIComponent(teamSlug)}`;
+}
+
+export function teamMembersPath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/members`;
+}
+
+/** The team page's Archive: branches archived for the team, and those their owners archived. */
+export function teamArchivePath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/archive`;
+}
+
+/** The team's integrations: API keys, webhooks and their delivery log. Admins only. */
+export function teamIntegrationsPath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/integrations`;
+}
+
+/** The team's Billing tab: its Team plan, where billing is on. */
+export function teamBillingPath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/billing`;
+}
+
+/** A shared session as a team member reads it. */
+export function teamSessionPath(teamSlug: string, sessionId: string): string {
+  return `${teamPath(teamSlug)}/s/${encodeURIComponent(sessionId)}`;
+}
+
+/** The team page's Files tab: every file the team can open, from the conversations shared with it and those shared on
+ * their own. */
+export function teamFilesPath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/files`;
+}
+
+/**
+ * A conversation's file as a team member opens it, on a page of its own: the newest version shared with the team, of
+ * the conversation the team reads or of the file shared on its own. `path` is the file
+ * as the conversation names it, `$OTTI_SESSION_ID` resolved.
+ */
+export function teamFilePagePath(teamSlug: string, sessionId: string, path: string): string {
+  return `${teamSessionPath(teamSlug, sessionId)}/file?${new URLSearchParams({ path: path.replaceAll("$OTTI_SESSION_ID", sessionId) })}`;
+}
+
+/** A branch's permanent team page. Readable: slashes in the repository key
+ * and the branch name stay slashes. */
+export function teamBranchPath(teamSlug: string, repositoryKey: string, branchName: string): string {
+  return `${teamPath(teamSlug)}/${encodeSegments(repositoryKey)}/tree/${encodeSegments(branchName)}`;
+}
+
+/**
+ * The (repository key, branch) readings of a branch page's path after
+ * `/t/<team>/`, at each `tree` segment, the first one first. A repository key
+ * may itself contain a `tree` segment, so the server picks the reading whose
+ * repository the team has.
+ */
+export function teamBranchPathReadings(path: string): Array<{ repositoryKey: string; branchName: string }> {
+  const parts = path.split("/").filter((part) => part.length > 0);
+  const readings: Array<{ repositoryKey: string; branchName: string }> = [];
+  for (let index = 1; index < parts.length - 1; index++) {
+    if (parts[index] === "tree") readings.push({ repositoryKey: parts.slice(0, index).join("/"), branchName: parts.slice(index + 1).join("/") });
+  }
+  return readings;
+}

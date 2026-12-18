@@ -1,0 +1,59 @@
+/**
+ * The chat's sidebar on a large desktop: one sidebar, full height beside the top bar, with a
+ * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the conversation's (Plan,
+ * Commands, Agents, Files, Usage), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
+ * closable ones (a file opened from the chat, a command expanded from Commands).
+ */
+import type { BranchPanelView } from "../chat-side-panel";
+
+/** The conversation's tabs. */
+export type ConversationTab = "plan" | "commands" | "agents" | "files" | "usage";
+/** The branch's tabs: today's views of the branch. */
+export type BranchTab = BranchPanelView;
+/** Opened from the chat or from Commands, and closed with their ×. */
+export type ClosableTab = "file" | "command";
+export type ChatSidebarTab = ConversationTab | BranchTab | ClosableTab;
+
+export const CONVERSATION_TABS: readonly ConversationTab[] = ["plan", "commands", "agents", "files", "usage"];
+export const CLOSABLE_TABS: readonly ClosableTab[] = ["file", "command"];
+
+export function isConversationTab(tab: string): tab is ConversationTab {
+  return (CONVERSATION_TABS as readonly string[]).includes(tab);
+}
+
+export function isClosableTab(tab: string): tab is ClosableTab {
+  return (CLOSABLE_TABS as readonly string[]).includes(tab);
+}
+
+/** Each tab's name: its tooltip in the strip, and what assistive technology calls it. */
+export const CHAT_SIDEBAR_TAB_NAMES: Record<ChatSidebarTab, string> = {
+  plan: "Plan",
+  commands: "Commands",
+  agents: "Agents",
+  files: "Files",
+  usage: "Usage",
+  git: "Git",
+  shell: "Shell",
+  code: "Code",
+  settings: "Settings",
+  file: "File",
+  command: "Command",
+};
+
+/** What Plan's place in the strip says: the shown plan's name, progress and current task; null without a renderable
+ * plan. */
+export type PlanBadge = { name: string; done: number; total: number; current: string | null } | null;
+
+/** What Commands' place in the strip says: the running commands of the chat and its sub-agents. */
+export type CommandsBadge = {
+  /** What each running command is called, the newest first: its description, else its command line (`isCommand`). */
+  running: { text: string; isCommand: boolean }[];
+  /** Running commands whose stop the worker could not confirm. */
+  unresolved: number;
+};
+
+/** What Agents' place in the strip says; null without sub-agents. `asking`: one waits for the person's answer. */
+export type AgentsBadge = { count: number; state: "asking" | "working" | "idle" } | null;
+
+/** What Usage's place in the strip says: the context window's fill; null before a request measured it. */
+export type UsageBadge = { percent: number } | null;

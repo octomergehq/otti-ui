@@ -1,0 +1,322 @@
+/*
+ * Octomerge Wrapped: the story's stage. Deep ink, bright fields per chapter, Otti's arms as
+ * the year's branches merging, and Anybody's width animating with the numbers. Every animation starts from its
+ * keyframes' `from` and rests in the element's own style, so with reduced motion (index.css turns animations off)
+ * everything simply shows.
+ */
+.wrapped {
+  --w-ink: #060a18;
+  --w-ink-2: #0d1430;
+  --w-lime: #c6f432;
+  --w-cyan: #22d3ee;
+  --w-pink: #ff5d8f;
+  --w-amber: #ffb547;
+  --w-violet: #8b5cf6;
+  --w-mist: #cbd5e1;
+  --w-dim: #7c89a6;
+  --w-display: "Wrapped Anybody", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --w-mono: "Fira Code Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--w-ink);
+  color: #fff;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.wrapped-display {
+  font-family: var(--w-display);
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.wrapped-mono {
+  font-family: var(--w-mono);
+}
+
+/* The current chapter's colour, blurred behind the story on a wide screen. */
+.wrapped-backdrop {
+  position: absolute;
+  inset: -25%;
+  filter: blur(90px) saturate(1.35);
+  opacity: 0.5;
+  transition: background-color 700ms ease;
+}
+
+.wrapped-frame {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  margin: 0 auto;
+  overflow: hidden;
+  container-type: size;
+  isolation: isolate;
+}
+
+@media (min-width: 640px) and (min-height: 560px) {
+  .wrapped-frame {
+    height: min(calc(100dvh - 56px), 940px);
+    width: auto;
+    aspect-ratio: 9 / 16;
+    margin-top: max(28px, calc((100dvh - min(calc(100dvh - 56px), 940px)) / 2));
+    border-radius: 28px;
+    box-shadow:
+      0 40px 120px rgba(0, 0, 0, 0.55),
+      0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+}
+
+.wrapped-slide {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Film grain over every chapter. */
+.wrapped-grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.13;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* The progress bar: one segment per chapter, the current one filling for its length. */
+.wrapped-progress {
+  display: flex;
+  gap: 1cqw;
+}
+
+.wrapped-progress > span {
+  position: relative;
+  flex: 1;
+  height: 0.75cqw;
+  min-height: 2px;
+  max-height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, currentColor 26%, transparent);
+}
+
+.wrapped-progress > span > i {
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform-origin: left center;
+  transform: scaleX(0);
+}
+
+.wrapped-progress > span[data-state="done"] > i,
+.wrapped-progress > span[data-state="active"] > i {
+  transform: scaleX(1);
+}
+
+.wrapped-progress > span[data-state="active"][data-timed] > i {
+  animation: wrapped-progress var(--wrapped-slide-ms, 6500ms) linear both;
+}
+
+.wrapped[data-paused] .wrapped-progress > span[data-state="active"] > i {
+  animation-play-state: paused;
+}
+
+@keyframes wrapped-progress {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* Slow glows drifting behind a chapter. */
+.wrapped-glow {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(14cqw);
+  animation: wrapped-drift 16s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes wrapped-drift {
+  from {
+    transform: translate3d(-6%, -4%, 0) scale(0.92);
+  }
+  to {
+    transform: translate3d(6%, 5%, 0) scale(1.1);
+  }
+}
+
+/* A branch drawing itself (an SVG path with pathLength="1"). */
+.wrapped-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: wrapped-draw 1.5s cubic-bezier(0.22, 0.8, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Rising into place. */
+.wrapped-rise,
+[data-wrapped-rise] {
+  animation: wrapped-rise 800ms cubic-bezier(0.2, 0.75, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5cqw, 0);
+  }
+}
+
+.wrapped-pop {
+  animation: wrapped-pop 700ms cubic-bezier(0.3, 1.4, 0.4, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.wrapped-fade {
+  animation: wrapped-fade 900ms ease both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A bar growing from its start (horizontal) or its base (vertical). */
+.wrapped-grow-x {
+  transform-origin: left center;
+  animation: wrapped-grow-x 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.wrapped-grow-y {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: wrapped-grow-y 900ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* The merge commit's pulse. */
+.wrapped-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wrapped-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes wrapped-pulse {
+  50% {
+    transform: scale(1.35);
+    opacity: 0.55;
+  }
+}
+
+/* Otti's arms waving on the first chapter. */
+.wrapped-wave {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: wrapped-wave 3.2s ease-in-out infinite alternate;
+  animation-delay: var(--delay, 0ms);
+}
+
+@keyframes wrapped-wave {
+  from {
+    transform: rotate(-7deg);
+  }
+  to {
+    transform: rotate(7deg);
+  }
+}
+
+/* Wrapped's components sit in Tailwind's components layer, so a utility on the same element (px-0, h-11, min-h-9,
+   text-sm) wins over them, as it does over the app's own components. */
+@layer components {
+  .wrapped-kicker {
+    font-family: var(--w-mono);
+    font-size: 3.1cqw;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+
+  .wrapped-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2cqw;
+    min-height: 44px;
+    border-radius: 999px;
+    padding: 0 4.5cqw;
+    font-size: clamp(13px, 3.5cqw, 16px);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      transform 160ms ease,
+      background-color 160ms ease,
+      opacity 160ms ease;
+  }
+
+  .wrapped-button:active {
+    transform: scale(0.97);
+  }
+
+  .wrapped-button:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
+
+  .wrapped-button:focus-visible,
+  .wrapped-icon-button:focus-visible {
+    outline: 2px solid var(--w-lime);
+    outline-offset: 2px;
+  }
+
+  .wrapped-icon-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 160ms ease;
+  }
+
+  .wrapped-icon-button:hover {
+    background: color-mix(in srgb, currentColor 14%, transparent);
+  }
+
+  .wrapped-button > svg {
+    flex-shrink: 0;
+  }
+}

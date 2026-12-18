@@ -1,0 +1,156 @@
+import type { ComponentProps, ReactNode } from "react";
+import { useRouter } from "@richie-router/react";
+import { Info } from "lucide-react";
+import { api } from "@/api/client";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import type { WorkItem } from "../../../shared/work-items";
+import { sessionExecutionOf, sessionStatusIndicator, sessionStatusWords, type SessionExecutionWire, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
+import type { TeamSessionStatus } from "../../../shared/team-integrations";
+
+/** Teams: pieces the team pages, the shared chat and the sidebar share. The team page's rows
+ * are the list's (src/app/team-list/). */
+export const TEAMS_QUERY_KEY = ["listTeams"] as const;
+export type TeamPerson = { id: string; name: string; handle: string; avatarUrl: string | null };
+/** A session shared with a team, as the team's pages read it (`teamSessionWire`): never its owner's worker, queue or
+ * settings. */
+export type TeamSession = {
+  id: string;
+  name: string | null;
+  fixedMode?: "agent" | "workspace_remediation" | "large_diff_remediation" | null;
+  /** Null, with `branchName`, for an account workspace conversation (`workspace`), which has no project or branch. */
+  projectSlug: string | null;
+  branchName: string | null;
+  workspace: boolean;
+  repositoryKey: string;
+  owner: TeamPerson;
+  parentSessionId: string | null;
+  execution: SessionExecutionWire;
+  /** Its status as integrations see it: it tells a session that never ran from an idle one. */
+  status: TeamSessionStatus;
+  agentRunning: boolean;
+  agentWaiting: boolean;
+  workItems: WorkItem[];
+  /** Frozen: its owner archived it, or its branch in their project. Their own
+   * archive, never the team's: teammates keep listing it, read-only, until a team or they archive it. */
+  archived?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  path: string;
+};
+
+/** The signed-in user's ID, to word a session's status for its reader. */
+export function useViewerId(): string | null {
+  // Only its answer: a list renders this in every teammate's row, which a refetch of the user would render again.
+  const query = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {}, notifyOnChangeProps: ["data"] });
+  return query.data?.status === 200 ? String(query.data.payload.id) : null;
+}
+
+/** A shared session's status as its reader reads it: its indicator
+ * (with the done check) and its status in words, both naming the owner unless
+ * the reader is the owner (`viewerId`). The team status tells a session that
+ * never ran ("not started") from one that stopped or failed. A frozen
+ * conversation (its owner archived it or its branch) reads "archived" whatever it did, and its rows show the
+ * archive's icon in its status's place. */
+export type TeamStatusPresentation = { indicator: SessionStatusIndicator; words: string; ownerName: string | undefined };
+export function teamStatusPresentation(session: Pick<TeamSession, "execution" | "agentRunning" | "agentWaiting" | "status" | "owner" | "archived">, viewerId: string | null): TeamStatusPresentation {
+  const ownerName = viewerId !== null && session.owner.id === viewerId ? undefined : session.owner.name;
+  const options = { ownerName, done: true };
+  const shown = sessionStatusIndicator(sessionExecutionOf(session), options);
+  const indicator = shown.kind === "idle" && session.status === "completed" ? sessionStatusIndicator({ status: "completed" }, options) : shown;
+  return { indicator, words: teamStatusWords(indicator.kind, session.status, ownerName, !!session.archived), ownerName };
+}
+
+function teamStatusWords(kind: SessionIndicatorKind, status: TeamSessionStatus, ownerName: string | undefined, archived: boolean): string {
+  // Frozen (its owner archived it, or its branch): "archived" whatever it did, as its row's icon says.
+  if (archived) return "archived";
+  if (status === "failed") return "failed";
+  if (kind !== "idle") return sessionStatusWords(kind, { ownerName });
+  return status === "stopped" ? "stopped" : status === "provisioning" ? "starting" : sessionStatusWords(kind, { neverRan: status === "idle" });
+}
+
+/** A plain link the app opens in place: team paths keep their slashes readable
+ * (`/t/acme/github.com/acme/api/tree/main`), which typed routes would encode. */
+export function AppLink({ href, onClick, children, ...props }: ComponentProps<"a"> & { href: string; children: ReactNode }) {
+  const router = useRouter();
+  return (
+    <a
+      {...props}
+      href={href}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        router.history.push(href);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function PersonAvatar({ person, className }: { person: Pick<TeamPerson, "name" | "avatarUrl">; className?: string }) {
+  return person.avatarUrl ? (
+    <img src={person.avatarUrl} alt="" className={cn("size-5 shrink-0 rounded-full", className)} />
+  ) : (
+    <span aria-hidden="true" className={cn("flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] text-muted-foreground", className)}>
+      {person.name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * A small info button beside a heading whose explanation would crowd the page, such as the Share dialog's: a click, a
+ * tap or Enter shows it in a popover. `label` names the button.
+ */
+export function InfoPopover({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          title={label}
+          className={cn(
+            "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors",
+            "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-foreground",
+            className,
+          )}
+        >
+          <Info aria-hidden className="size-4" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={16} className="w-80 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed text-muted-foreground">
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function relativeTime(value: string): string {
+  const seconds = Math.round((Date.now() - new Date(value).getTime()) / 1000);
+  if (!Number.isFinite(seconds)) return "";
+  if (seconds < 60) return "just now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days} d ago`;
+  return new Date(value).toLocaleDateString();
+}
+
+/** How long ago, as a list's time column says it: "now", "2 min", "1 h", "3 d", then the date (the team page's rows). */
+export function shortRelativeTime(value: string, now = Date.now()): string {
+  const seconds = Math.round((now - new Date(value).getTime()) / 1000);
+  if (!Number.isFinite(seconds)) return "";
+  if (seconds < 60) return "now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days} d`;
+  return new Date(value).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}

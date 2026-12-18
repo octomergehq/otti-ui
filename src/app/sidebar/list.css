@@ -1,0 +1,54 @@
+/* The sidebar's list. A row centres its 12 px icon in its 16 px
+   cell on the text beside it. Engines place text in its line box with rounding (Chromium floors the half-leading to a
+   whole device pixel, every engine rounds ascent and descent), so a line's centre is up to 0.8 px off the capitals'.
+   Trimmed to its capitals and padded back to its line, the text's box is centred on the capitals, and so is the icon:
+   the landing page's rule (src/landing/styles.css). min-height keeps the box a line tall where the trimmed capitals
+   round a hair short. Browsers without text-box (Firefox) centre on the line, as before. */
+@supports (text-box: trim-both cap alphabetic) {
+  .list-caps {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc((1lh - 1cap) / 2);
+    min-height: 1lh;
+  }
+}
+
+/* A row off screen skips its style, layout and paint until it comes near the screen: a
+   long list is mostly off screen, and a change that restyles the list restyles only what shows. Rows stay in the
+   document, so the keyboard, find in page and screen readers reach every one. A row's height is its own (ROW_HEIGHT),
+   so skipping it moves nothing; what it draws stays in its box (marks, buttons, a chevron's target), but for the drop
+   indicator of a project being dragged, its own shadow, which content-visibility doesn't clip. */
+.session-list-rows > [data-list-row] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 28px;
+}
+
+/* A row that animates (a spinner, the working dot) is never skipped, and keeps the containment it has on screen. Safari
+   stops the animations of a row it skips (the phone's sidebar closed, the row scrolled away) and doesn't start them
+   again when the row shows: a spinner then turns only when something else redraws the page, a few times a second.
+   Only the running rows are kept, a few among hundreds. */
+.session-list-rows > [data-list-row]:has(.animate-spin, .motion-safe\:animate-pulse) {
+  content-visibility: visible;
+  contain: layout style paint;
+}
+
+/* On a phone a top-level row's chevron takes taps across 44 px, from the screen's edge to its icon's end (docs, "Rows"),
+   and a tap on the name still opens the chat. The row reaches the list's edge with a transparent border as wide as the
+   list's padding (a tap there is the row's own: its chevron's, else its chat's, SessionRow.tsx), which its
+   content-visibility doesn't cut as it cuts what is inside its padding box; its columns start 4 px further in than on a
+   desktop, its chevron's target (PHONE_CHEVRON_TARGET) reaching the border. The background, the selected row's ring and
+   the corners stay where they were (inside the border; the outer corners as much wider as the border), the tree's lines
+   move with the columns (`--tree-inset`), and what isn't a row moves the same 4 px. */
+@media (width < 48rem) {
+  .session-list-rows > [data-list-row] {
+    margin-left: -8px;
+    border-left: 8px solid transparent;
+    padding-left: 4px;
+    background-clip: padding-box;
+    border-top-left-radius: 14px 6px;
+    border-bottom-left-radius: 14px 6px;
+    --tree-inset: 4px;
+  }
+  .session-list-rows > :not([data-list-row]) {
+    margin-left: 4px;
+  }
+}

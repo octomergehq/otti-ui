@@ -1,0 +1,373 @@
+/**
+ * Settings → Delete account: what deleting the account does (its
+ * projects, running conversations, teams, a cancelled plan's rest and its
+ * sign-in at r5d's broker), what must change first (a plan that still renews,
+ * the installation's only administrator), and the deletion. Where the
+ * installation offers Open LLM Router, it says that the person's account
+ * there isn't deleted: a separate service's.
+ *
+ * The confirmation names the account and asks for its handle. Then the page
+ * repeats the deletion's request while it answers `continuing` (conversations
+ * stopping, projects being deleted), and leaves for the provider's sign-out
+ * when the broker couldn't forget the person, else for /account-deleted, with
+ * what to say there in sessionStorage.
+ */
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "@richie-router/react";
+import { Loader2 } from "lucide-react";
+import { api, expectSignOut } from "@/api/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Callout } from "@/app/onboarding/onboarding-ui";
+import { formatBillingDate, planName } from "@/app/billing/billing-format";
+import { AppLink } from "@/app/teams/team-ui";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { AccountDeletionError, authClient } from "@/platform-lib/auth-client";
+import { clearStoredThemePreference } from "@/platform-lib/theme";
+import { cn } from "@/lib/utils";
+import { ACCOUNT_DELETED_PATH, ACCOUNT_DELETED_STORAGE_KEY, type AccountDeletionResult, type AccountDeletionView } from "../../../../shared/account-deletion";
+import { teamBillingPath } from "../../../../shared/teams";
+import { ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, TOUCH_BUTTON, useReturnFocus } from "../settings-ui";
+import { PRODUCT_NAME } from "@/app/product-name";
+
+type AccountDeletionResultDeleted = Extract<AccountDeletionResult, { status: "deleted" }>;
+
+const METHOD_LABELS: Record<string, string> = { google: "Google", apple: "Apple", github: "GitHub" };
+/** How many requests one deletion makes before it stops and says what is left: each runs for up to a minute. */
+const MAX_STEPS = 40;
+
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const sameHandle = (typed: string, handle: string) => typed.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase();
+/** "a", "a and b", "a, b and c". */
+const listed = (items: string[]) => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
+
+/** One line of what goes with the account: a label and what happens. */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <li className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[10rem_1fr] sm:gap-4">
+      <span className="text-sm font-medium">{label}</span>
+      <div className="min-w-0 space-y-1 text-sm text-muted-foreground">{children}</div>
+    </li>
+  );
+}
+
+function teamLine(team: AccountDeletionView["teams"][number]) {
+  if (team.outcome === "deleted") return <>deleted with your account: you're its only member.</>;
+  if (team.outcome === "admin_promoted") {
+    const heir = team.promoted?.handle ? `@${team.promoted.handle}` : (team.promoted?.name ?? "Its longest-standing member");
+    return <>{heir} becomes its admin: you're its only admin.</>;
+  }
+  return <>you leave it.</>;
+}
+
+/** Open LLM Router: a separate service whose account the deletion leaves alone. Shown where the installation
+ * offers it, without asking the router anything. */
+function RouterRow() {
+  return (
+    <Row label="Open LLM Router">
+      <p>If you have an Open LLM Router account, it isn't deleted: Open LLM Router is a separate service with its own account.</p>
+    </Row>
+  );
+}
+
+/** What deleting the account does, from the server's view of it. */
+function WhatGoes({ view }: { view: AccountDeletionView }) {
+  const { projects, conversations, teams, endingPlan, signIn, routerOffered } = view;
+  return (
+    <SettingsCard>
+      <ul className="divide-y">
+        <Row label="Projects">
+          {projects.length ? (
+            <>
+              <p>
+                {projects.length === 1 ? "1 project, with its" : `${projects.length} projects, each with its`} branches, conversations, files and
+                history at {PRODUCT_NAME}: <span className="text-foreground">{projects.map((project) => project.slug).join(", ")}</span>.
+              </p>
+              <p>Your repositories on your git hosts aren't touched.</p>
+            </>
+          ) : (
+            <p>None.</p>
+          )}
+        </Row>
+        <Row label="Conversations">
+          <p>{conversations.total ? `${plural(conversations.total, "conversation")}, in your projects and your workspace.` : "None."}</p>
+          {conversations.runningTotal ? <p>Still running, so stopped first:</p> : null}
+          {conversations.running.length ? (
+            <ul className="list-disc space-y-0.5 pl-5">
+              {conversations.running.map((conversation) => (
+                <li key={conversation.id} className="break-words">
+                  {conversation.path ? (
+                    <a href={conversation.path} className="text-foreground underline-offset-4 hover:underline">
+                      {conversation.name ?? "Untitled conversation"}
+                    </a>
+                  ) : (
+                    (conversation.name ?? "Untitled conversation")
+                  )}
+                </li>
+              ))}
+              {conversations.runningTotal > conversations.running.length ? <li>and {conversations.runningTotal - conversations.running.length} more</li> : null}
+            </ul>
+          ) : null}
+        </Row>
+        {teams.length ? (
+          <Row label="Teams">
+            <ul className="space-y-0.5">
+              {teams.map((team) => (
+                <li key={team.slug}>
+                  <span className="text-foreground">{team.name}</span>: {teamLine(team)}
+                </li>
+              ))}
+            </ul>
+          </Row>
+        ) : null}
+        <Row label="Everything else">
+          <p>
+            Your workspace's files, instructions and skills, secrets, model connections, MCP servers, the enrollments of your workers and browsers,
+            and your otti devices and API keys. Files on your own workers stay on them.
+          </p>
+        </Row>
+        {signIn ? (
+          <Row label="Sign-in">
+            <p>
+              {signIn.host} forgets your sign-in{signIn.method && METHOD_LABELS[signIn.method] ? ` with ${METHOD_LABELS[signIn.method]}` : ""}, and any
+              method you linked to it, so you can sign up with it again or connect it to another {PRODUCT_NAME} account.
+            </p>
+          </Row>
+        ) : null}
+        {routerOffered ? <RouterRow /> : null}
+        {endingPlan ? (
+          <Row label="Plan">
+            <p>
+              Your {planName(endingPlan.plan)} plan is cancelled
+              {endingPlan.endsAt ? ` and runs until ${formatBillingDate(endingPlan.endsAt)}` : ""}: deleting your account now gives up the rest of it,
+              without a refund.
+            </p>
+          </Row>
+        ) : null}
+      </ul>
+    </SettingsCard>
+  );
+}
+
+/** What must change before the account can be deleted. */
+function Blockers({ blockers }: { blockers: AccountDeletionView["blockers"] }) {
+  if (!blockers.length) return null;
+  return (
+    <Callout tone="error" role="alert" title="Your account can't be deleted yet">
+      <ul className="space-y-2">
+        {blockers.map((blocker) =>
+          blocker.code === "plan_renews" ? (
+            <li key={blocker.code}>
+              Your {blocker.plan ? `${planName(blocker.plan)} plan` : "plan"} renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}. Cancel it in{" "}
+              <Link to={APP_ROUTE_PATHS.settingsBilling} className="font-medium text-foreground underline underline-offset-4">
+                Billing
+              </Link>{" "}
+              first: deleting your account doesn't cancel it.
+            </li>
+          ) : blocker.code === "team_plan_renews" ? (
+            <li key={`${blocker.code}:${blocker.team.slug}`}>
+              {blocker.team.name}'s Team plan renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}, and the team goes with your account. Cancel it on
+              the team's{" "}
+              <AppLink href={teamBillingPath(blocker.team.slug)} className="font-medium text-foreground underline underline-offset-4">
+                Billing tab
+              </AppLink>{" "}
+              first: deleting your account doesn't cancel it.
+            </li>
+          ) : (
+            <li key={blocker.code}>{blocker.message}</li>
+          ),
+        )}
+      </ul>
+    </Callout>
+  );
+}
+
+type Progress = { state: "idle" } | { state: "deleting"; message: string } | { state: "failed"; message: string };
+
+/** Whether this browser still has a session: after a lost answer, whether the deletion went through. */
+async function signedOut() {
+  try {
+    return (await fetch("/api/auth/session", { credentials: "same-origin" })).status === 401;
+  } catch {
+    return false;
+  }
+}
+
+/** Leaves for the deleted page, or the provider's sign-out first, with what the page says. */
+function leave(result: { handle: string; signIn: AccountDeletionResultDeleted["signIn"]; routerOffered: boolean; endSession?: string }) {
+  clearStoredThemePreference();
+  sessionStorage.setItem(ACCOUNT_DELETED_STORAGE_KEY, JSON.stringify({ handle: result.handle, signIn: result.signIn, routerOffered: result.routerOffered }));
+  window.location.replace(result.endSession ?? ACCOUNT_DELETED_PATH);
+}
+
+/** The confirmation, then the deletion's requests until the account is gone. */
+function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: AccountDeletionView; open: boolean; onOpenChange: (open: boolean) => void; onFailed: () => void }) {
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const returnFocus = useReturnFocus();
+  const [typed, setTyped] = useState("");
+  const [progress, setProgress] = useState<Progress>({ state: "idle" });
+  const deleting = progress.state === "deleting";
+  const confirmed = sameHandle(typed, view.handle);
+
+  useEffect(() => {
+    if (!open) {
+      setTyped("");
+      setProgress({ state: "idle" });
+    }
+  }, [open]);
+
+  const run = async () => {
+    // The server checks the confirmation too: what the person typed, sent with every step.
+    const handle = typed.trim();
+    // The first request does what it can in its time: say what that is (later answers say what is left).
+    const first = view.conversations.runningTotal
+      ? view.projects.length
+        ? "Stopping your running conversations and deleting your projects…"
+        : "Stopping your running conversations…"
+      : view.projects.length
+        ? "Deleting your projects…"
+        : "Deleting your account…";
+    setProgress({ state: "deleting", message: first });
+    // Requests still in flight get 401 once the account is gone: the page leaves on its own.
+    expectSignOut(true);
+    try {
+      for (let step = 0; step < MAX_STEPS; step++) {
+        const result = await authClient.deleteAccount(handle);
+        if (result.status === "deleted") return leave({ ...result, routerOffered: view.routerOffered });
+        setProgress({ state: "deleting", message: result.message });
+        if (result.step === "stopping") await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      throw new AccountDeletionError(0, "Deleting your account didn't finish. Delete it again to continue where it stopped.");
+    } catch (error) {
+      // An answer that got lost (a timeout, a dropped connection, the session already gone) may have come after the
+      // account was deleted: a browser without a session is a deleted account's.
+      const definite = error instanceof AccountDeletionError && error.status >= 400 && error.status < 500 && error.status !== 401;
+      if (!definite && (await signedOut())) return leave({ handle: view.handle, signIn: null, routerOffered: view.routerOffered });
+      expectSignOut(false);
+      setProgress({ state: "failed", message: error instanceof Error && error.message ? error.message : "Your account couldn't be deleted. Try again." });
+      onFailed();
+    }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (confirmed && !deleting) void run();
+  };
+
+  const counts = [
+    view.projects.length ? plural(view.projects.length, "project") : null,
+    view.conversations.total ? plural(view.conversations.total, "conversation") : null,
+  ].filter((count): count is string => Boolean(count));
+  const soloTeams = view.teams.filter((team) => team.outcome === "deleted").map((team) => team.name);
+
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !deleting && onOpenChange(next)}>
+      <AlertDialogContent
+        onOpenAutoFocus={(event) => {
+          returnFocus.onOpenAutoFocus();
+          event.preventDefault();
+          inputRef.current?.focus();
+        }}
+        onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+      >
+        <form onSubmit={submit} className="space-y-4">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete @{view.handle}?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>
+                  This deletes your account and everything in it{counts.length ? `: ${listed(counts)}` : ""}.
+                  {view.conversations.runningTotal ? " Running conversations are stopped first." : ""} It can't be undone.
+                </p>
+                {soloTeams.length ? (
+                  <p>
+                    {soloTeams.length === 1 ? `The team ${soloTeams[0]} goes with it: you're its only member.` : `The teams ${soloTeams.join(", ")} go with it: you're their only member.`}
+                  </p>
+                ) : null}
+                {view.routerOffered ? <p>If you have an Open LLM Router account, it stays: that's a separate service.</p> : null}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor={inputId}>
+              Type <span className="font-mono">{view.handle}</span> to confirm
+            </Label>
+            <Input
+              ref={inputRef}
+              id={inputId}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+              disabled={deleting}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-h-11 md:min-h-9"
+            />
+          </div>
+          {progress.state === "deleting" ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 aria-hidden className="size-4 animate-spin" />
+              {progress.message}
+            </p>
+          ) : progress.state === "failed" ? (
+            <p role="alert" className="text-sm text-destructive">
+              {progress.message}
+            </p>
+          ) : null}
+          <AlertDialogFooter>
+            <Button type="button" variant="outline" className={TOUCH_BUTTON} disabled={deleting} onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="destructive" className={TOUCH_BUTTON} disabled={!confirmed || deleting}>
+              {deleting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+              Delete account
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+export function DeleteAccountPage() {
+  const query = api.getAccountDeletion.useQuery({ queryKey: ["getAccountDeletion"], queryData: {}, refetchOnWindowFocus: true });
+  const [open, setOpen] = useState(false);
+  const view = query.data?.status === 200 ? query.data.payload : null;
+  const blocked = !view || view.blockers.length > 0;
+
+  return (
+    <SettingsPage
+      title="Delete account"
+      description="Delete your account and everything in it, at once. This can't be undone."
+      docs={{ page: "get-started/sign-in", anchor: "deleting-your-account" }}
+    >
+      {query.isError ? (
+        <ErrorState message="Could not load what deleting your account would delete." onRetry={() => void query.refetch()} />
+      ) : !view ? (
+        <LoadingState label="Loading your account…" />
+      ) : (
+        <>
+          <Blockers blockers={view.blockers} />
+          <SettingsSection title="What is deleted" description="Everything in your account goes with it.">
+            <WhatGoes view={view} />
+          </SettingsSection>
+          <SettingsSection
+            title="Delete your account"
+            description={`You'll confirm by typing your handle, ${view.handle}. Then you're signed out.`}
+          >
+            <div>
+              <Button type="button" variant="destructive" className={cn(TOUCH_BUTTON)} disabled={blocked} onClick={() => setOpen(true)}>
+                Delete account…
+              </Button>
+            </div>
+          </SettingsSection>
+          <DeleteAccountDialog view={view} open={open} onOpenChange={setOpen} onFailed={() => void query.refetch()} />
+        </>
+      )}
+    </SettingsPage>
+  );
+}

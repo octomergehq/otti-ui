@@ -1,0 +1,707 @@
+/**
+ * A project's row: 30 px, its name in 12.5 px medium, a row that opens and closes.
+ * A heading over its sessions by its place (the arrow's column, its sessions indented under it) and half a step of
+ * size and weight, not by bold: closed projects stack as one quiet list, and an open one stands apart from the next.
+ * Open, it names its team (the chip); closed, it shows what it hides of the user's own work, a question first,
+ * then work, then something unseen. On hover, `+` (New chat) and its menu: New chat, New branch…, Sessions,
+ * Manage in All sessions (All sessions with the project's chip: the list has no selection, bulk work is the table's),
+ * Branches, Settings; Mark all as seen (while one of its sessions is unseen), Pin, Share…, Move up or down;
+ * Archive project…, Delete project…. The workspace chats are a group like a project, and so is a team project
+ * (`TeamProjectRow`: a repository the user reads teammates' sessions on and has no project for, or a member's account
+ * workspace whose chats they share). An archived project is a dimmed row in the Projects tab's archived projects'
+ * group (ProjectsTab.tsx), which opens its put-away branches.
+ *
+ * The list's project rows are memoized on what they show, and mount their menu only while it shows.
+ */
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "@richie-router/react";
+import {
+  Archive,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
+  EyeOff,
+  ExternalLink,
+  FolderGit2,
+  GitBranchPlus,
+  ListTree,
+  LoaderCircle,
+  MessageCircleQuestion,
+  MessagesSquare,
+  MoreHorizontal,
+  Plus,
+  RotateCcw,
+  Settings,
+  Users,
+} from "lucide-react";
+import { queryClient } from "@/api/client";
+import { cn } from "@/lib/utils";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { useWorkspaceRemediation } from "@/app/workspace-remediation";
+import { NewBranchDialog } from "@/app/components/new-branch-dialog";
+import { sidebarDragProps, sidebarReorderClass, type SidebarReorderControls } from "@/app/components/SidebarOrdering";
+import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
+import { useProjectMenu } from "@/app/project/project-actions";
+import { projectTableHref } from "@/app/sessions/table-link";
+import { changeTeamProjects } from "@/app/teams/sidebar-projects";
+import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
+import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
+import { Cell, HOVER_BUTTON, Mark, MENU_ROOM, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, ownClick, roomStyle } from "./row-parts";
+import { useRowActions } from "./rows-context";
+import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
+import { SELECTED_ROW, TONE } from "./tones";
+import { openCloseKeys } from "./tree-keyboard";
+import type { SessionListGroup } from "./list-data";
+import { isTeamWorkspaceKey, teamPath, teamRepositoryWebUrl } from "../../../shared/teams";
+
+export type ListProject = { id: string; slug: string; name: string; archive?: { status: "pending" | "archived"; archivedAt?: string | null } | null };
+/** A team project in the list: its group's key (`repo:<repository key>`), its
+ * repository and the name its row shows. A member's account workspace (`repo:~<handle>`) is one too
+ * (`isTeamWorkspaceKey` of its repository key): their shared workspace chats, without a repository. */
+export type ListTeamProject = { kind: "team-project"; id: string; repositoryKey: string; label: string };
+/** The user's teams as the list's rows read them. */
+export type ListTeams = ReadonlyMap<string, { name: string; role: "admin" | "member" }>;
+
+const NO_TEAMS: readonly string[] = [];
+/** A group's name (a project, the workspace chats): half a step above a session's 12 px regular. */
+const GROUP_NAME = cn("text-[12.5px] font-medium", TONE.t1);
+/** A project row's room on hover: its two buttons, `+` and `⋯`. */
+const PROJECT_HOVER_ROOM = 52;
+/** How far the team chip steps aside while the row's two buttons show. */
+const CHIP_STEP = 44;
+/** How far it steps aside while a row's one button (`⋯`: a member's workspace has no `+`) shows. */
+const CHIP_STEP_ONE = 22;
+/** The team chip's place: it steps aside for the row's buttons while they show, so it stays where it can
+ * be clicked; on a phone the buttons always show, and it stays past them (`--row-menu`). Each width written out, as
+ * Tailwind reads classes from the source. */
+const CHIP_ASIDE = {
+  two: "absolute top-1/2 z-[1] flex -translate-y-1/2 md:group-hover/row:[--chip-step:44px] md:group-focus-visible/row:[--chip-step:44px] md:group-data-[menu=open]/row:[--chip-step:44px]",
+  one: "absolute top-1/2 z-[1] flex -translate-y-1/2 md:group-hover/row:[--chip-step:22px] md:group-focus-visible/row:[--chip-step:22px] md:group-data-[menu=open]/row:[--chip-step:22px]",
+} as const;
+/** On a phone both buttons always show: the row's marks keep their places past them. */
+const PHONE_BUTTONS = "max-md:[--row-menu:62px]";
+
+/** What a closed project hides of the user's own work: a question first, then work, then something unseen. */
+function HiddenMark({ group, archiving }: { group: SessionListGroup | undefined; archiving: boolean }) {
+  if (archiving) return <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-label="Its branches are being archived" />;
+  if (!group) return null;
+  if (group.asking) return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A session asks for your answer" />;
+  if (group.running) return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-label="Work in progress" />;
+  if (group.unseen) return <span role="img" aria-label="Something you haven't seen" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
+  return null;
+}
+
+function hiddenWords(group: SessionListGroup | undefined): string | null {
+  if (!group) return null;
+  return group.asking ? "a session asks for your answer" : group.running ? "work in progress" : group.unseen ? "something you haven't seen" : null;
+}
+
+export const ProjectRow = memo(function ProjectRow({
+  project,
+  label,
+  open,
+  onToggle,
+  group,
+  reorder,
+  rowKey,
+  tabStop,
+  current,
+  teams,
+  className,
+}: {
+  project: ListProject;
+  /** Its name, or its slug where two of the user's live projects share a name. */
+  label: string;
+  open: boolean;
+  /** Opens or closes the project's group (by the project's ID). */
+  onToggle: (projectId: string) => void;
+  group: SessionListGroup | undefined;
+  reorder?: SidebarReorderControls;
+  rowKey: string;
+  tabStop: boolean;
+  /** A page of the project shows (its Branches, its Settings): the row is marked. */
+  current: boolean;
+  /** The user's teams: none, no chip. */
+  teams: ListTeams;
+  className?: string;
+}) {
+  const navigate = useNavigate();
+  const actions = useRowActions();
+  const element = useRef<HTMLDivElement>(null);
+  const menu = useRowMenu(element);
+  // While the chip's popover is open the row keeps its pointed-at layout, so the chip stays where it was opened.
+  const [chipOpen, setChipOpen] = useState(false);
+  const archiving = project.archive?.status === "pending";
+  const toggle = () => onToggle(project.id);
+  // The phone's sidebar closes here, not on the route change: on New Chat itself the route stays the same.
+  const newChat = () => {
+    chooseNewChatSelection({ projectId: project.id, branchName: "" });
+    actions.onNavigate();
+    navigate({ to: APP_ROUTE_PATHS.newChat });
+  };
+  const hides = open ? null : hiddenWords(group);
+  const entries = useProjectTeams(project.id, group?.teams ?? NO_TEAMS, group?.hiddenTeams ?? NO_TEAMS, teams);
+  const chip = open && entries.length > 0;
+  // The name keeps the room of what follows it: the chip while open (6 px from the edge, 8 px apart), what a closed
+  // project hides, or the spinner of an archive under way.
+  const room = chip ? teamChipWidth(entries) + 14 : !open || archiving ? 28 : 6;
+  return (
+    <div
+      ref={element}
+      role="treeitem"
+      aria-level={1}
+      aria-expanded={open}
+      aria-selected={current}
+      aria-label={[label, hides ? `closed, hides ${hides}` : null, archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
+      tabIndex={tabStop ? 0 : -1}
+      data-list-row=""
+      data-row-key={rowKey}
+      data-expandable=""
+      data-selected={current || undefined}
+      data-menu={menu.open || chipOpen ? "open" : undefined}
+      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", PHONE_BUTTONS, current && SELECTED_ROW, sidebarReorderClass(reorder), className)}
+      style={roomStyle(room, chip ? room + CHIP_STEP : Math.max(room, PROJECT_HOVER_ROOM))}
+      onClick={ownClick(toggle)}
+      onFocus={() => actions.onRowFocus(rowKey)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || openCloseKeys(event, open, toggle)) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggle();
+        } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+          event.preventDefault();
+          menu.onOpenChange(true);
+        }
+      }}
+      {...sidebarDragProps(reorder)}
+    >
+      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
+      <RowName className={GROUP_NAME}>{label}</RowName>
+      {chip ? (
+        // While the row's two buttons show, the chip steps aside for them, so it stays where it can be
+        // clicked. On a phone the buttons always show, and it stays aside.
+        <span className={CHIP_ASIDE.two} style={{ right: "calc(6px + var(--row-menu, 0px) + var(--chip-step, 0px))" }}>
+          <TeamChip projectId={project.id} projectSlug={project.slug} repositoryKey={group?.repositoryKey ?? null} label={label} entries={entries} onOpenChange={setChipOpen} />
+        </span>
+      ) : null}
+      {!open || archiving ? (
+        <Mark place={PLACE.status} align="center" last>
+          <HiddenMark group={open ? undefined : group} archiving={archiving} />
+        </Mark>
+      ) : null}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`New chat in ${label}`}
+        title="New chat"
+        onClick={(event) => {
+          event.stopPropagation();
+          newChat();
+        }}
+        className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}
+      >
+        <Plus />
+      </button>
+      {menu.mounted ? (
+        <ProjectMenu project={project} label={label} reorder={reorder} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} onNewChat={newChat} />
+      ) : (
+        <MenuButton label={`Project actions for ${label}`} title="Project actions" onOpen={() => menu.onOpenChange(true)} />
+      )}
+    </div>
+  );
+});
+
+function ProjectMenu({
+  project,
+  label,
+  reorder,
+  open,
+  onOpenChange,
+  onActiveChange,
+  onNewChat,
+}: {
+  project: ListProject;
+  label: string;
+  reorder?: SidebarReorderControls;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onActiveChange: (active: boolean) => void;
+  onNewChat: () => void;
+}) {
+  const navigate = useNavigate();
+  const actions = useRowActions();
+  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
+  const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
+  const [branchDialog, setBranchDialog] = useState(false);
+  // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
+  const projectMenu = useProjectMenu({ project, label });
+  // A page of the project: the phone's sidebar closes first, also when the page is the one open.
+  const go = (to: typeof APP_ROUTE_PATHS.projectSessions | typeof APP_ROUTE_PATHS.projectBranches | typeof APP_ROUTE_PATHS.projectSettings) => {
+    actions.onNavigate();
+    navigate({ to, params: { projectId: project.id } });
+  };
+  // Mounted while it shows, and while one of its dialogs is open.
+  const active = open || branchDialog || projectMenu.active;
+  useEffect(() => {
+    onActiveChange(active);
+  }, [active, onActiveChange]);
+  useEffect(() => () => onActiveChange(false), [onActiveChange]);
+  return (
+    <>
+      <RowMenu
+        open={open}
+        onOpenChange={onOpenChange}
+        label={`Actions for ${label}`}
+        trigger={
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Project actions for ${label}`}
+            title="Project actions"
+            data-row-menu-button=""
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+            className={HOVER_BUTTON}
+          >
+            <MoreHorizontal />
+          </button>
+        }
+      >
+        <MenuItem icon={<Plus />} onSelect={onNewChat}>
+          New chat
+        </MenuItem>
+        <MenuItem icon={<GitBranchPlus />} reason={blocked} onSelect={() => setBranchDialog(true)}>
+          New branch…
+        </MenuItem>
+        <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>
+          Sessions
+        </MenuItem>
+        <MenuItem icon={<ListTree />} href={projectTableHref(project.id)} onSelect={actions.onNavigate}>
+          Manage in All sessions
+        </MenuItem>
+        <MenuItem icon={<FolderGit2 />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
+          Branches
+        </MenuItem>
+        <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
+          Settings
+        </MenuItem>
+        <MenuSeparator />
+        {projectMenu.live}
+        {reorder ? (
+          <MenuSub icon={<ArrowUpDown />} label="Move up or down">
+            <MenuItem icon={<ArrowUp />} disabled={!reorder.canMoveUp} onSelect={reorder.onMoveUp}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={!reorder.canMoveDown} onSelect={reorder.onMoveDown}>
+              Move down
+            </MenuItem>
+            {reorder.manual ? (
+              <MenuItem icon={<RotateCcw />} disabled={reorder.disabled} onSelect={reorder.onReset}>
+                Sort by activity
+              </MenuItem>
+            ) : null}
+          </MenuSub>
+        ) : null}
+        <MenuSeparator />
+        {projectMenu.archiveDelete}
+      </RowMenu>
+      {branchDialog ? (
+        <NewBranchDialog
+          projectId={project.id}
+          open
+          onOpenChange={(next) => !next && setBranchDialog(false)}
+          onBranchCreated={() => {
+            void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", project.id] });
+            void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
+          }}
+        />
+      ) : null}
+      {projectMenu.dialogs}
+    </>
+  );
+}
+
+/** The workspace chats: a group like a project, with `+` for a new workspace chat, which opens New Chat with No
+ * project selected, as a project's `+` opens it with the project. */
+export const WorkspaceRow = memo(function WorkspaceRow({
+  open,
+  onToggle,
+  group,
+  rowKey,
+  tabStop,
+  className,
+}: {
+  open: boolean;
+  /** Opens or closes the group (by its key, `workspace`). */
+  onToggle: (key: string) => void;
+  group: SessionListGroup | undefined;
+  rowKey: string;
+  tabStop: boolean;
+  className?: string;
+}) {
+  const navigate = useNavigate();
+  const actions = useRowActions();
+  const hides = open ? null : hiddenWords(group);
+  const toggle = () => onToggle("workspace");
+  const newChat = () => {
+    chooseNewChatSelection({ workspace: true });
+    actions.onNavigate();
+    navigate({ to: APP_ROUTE_PATHS.newChat });
+  };
+  return (
+    <div
+      role="treeitem"
+      aria-level={1}
+      aria-expanded={open}
+      aria-label={["Chats", hides ? `closed, hides ${hides}` : null].filter(Boolean).join(", ")}
+      tabIndex={tabStop ? 0 : -1}
+      data-list-row=""
+      data-row-key={rowKey}
+      data-expandable=""
+      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", PHONE_BUTTONS, className)}
+      style={roomStyle(28, PROJECT_HOVER_ROOM)}
+      onClick={ownClick(toggle)}
+      onFocus={() => actions.onRowFocus(rowKey)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || openCloseKeys(event, open, toggle)) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggle();
+        }
+      }}
+    >
+      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
+      <RowName className={GROUP_NAME}>Chats</RowName>
+      {!open ? (
+        <Mark place={PLACE.status} align="center" last>
+          <HiddenMark group={group} archiving={false} />
+        </Mark>
+      ) : null}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="New chat"
+        title="New chat"
+        onClick={(event) => {
+          event.stopPropagation();
+          newChat();
+        }}
+        className={HOVER_BUTTON}
+      >
+        <Plus />
+      </button>
+    </div>
+  );
+});
+
+/**
+ * A team project's row: a repository the user reads teammates' sessions on and
+ * has no live project for, a group among their projects in the same order. Its
+ * team chip always shows, as the project is the team's; it marks nothing it hides (a teammate's status is theirs to act
+ * on). On hover, `+` (New chat) and its menu, as a project's: a session of the user's starts in a project of theirs,
+ * so New chat first adds the repository as one (team-project-dialog.tsx), whose group then takes this one's place.
+ * Its menu: New chat…, Open in <team> for each team that lists sessions there, Open on its host, Hide from my sidebar
+ * (for every one of those teams, with Undo), and Move up or down.
+ *
+ * A member's account workspace ("alice's workspace", `repo:~alice`) is a team
+ * project without a repository: nobody starts a chat in someone else's workspace, so it has no `+` and no New chat…,
+ * and no host to open it on. Its menu keeps Open in <team>, Hide from my sidebar and Move up or down.
+ */
+export const TeamProjectRow = memo(function TeamProjectRow({
+  project,
+  open,
+  onToggle,
+  group,
+  reorder,
+  rowKey,
+  tabStop,
+  teams,
+  className,
+}: {
+  project: ListTeamProject;
+  open: boolean;
+  /** Opens or closes the group (by its key, `repo:<repository key>`). */
+  onToggle: (key: string) => void;
+  group: SessionListGroup;
+  reorder?: SidebarReorderControls;
+  rowKey: string;
+  tabStop: boolean;
+  teams: ListTeams;
+  className?: string;
+}) {
+  const actions = useRowActions();
+  const element = useRef<HTMLDivElement>(null);
+  const menu = useRowMenu(element);
+  // While the chip's popover is open the row keeps its pointed-at layout, so the chip stays where it was opened.
+  const [chipOpen, setChipOpen] = useState(false);
+  const toggle = () => onToggle(project.id);
+  const entries = useProjectTeams(null, group.teams, group.hiddenTeams, teams);
+  const teamNames = entries.map((entry) => entry.name).join(" and ");
+  // A member's account workspace: their shared workspace chats, where the reader starts nothing.
+  const workspace = isTeamWorkspaceKey(project.repositoryKey);
+  const newChat = workspace
+    ? null
+    : () =>
+        openTeamProjectDialog({
+          repositoryKey: project.repositoryKey,
+          label: project.label,
+          // The teams whose sessions the group holds (one that hid the project holds none here).
+          teams: entries.filter((entry) => !entry.hidden).map((entry) => entry.name),
+          onNavigate: actions.onNavigate,
+        });
+  // The name keeps the chip's room (6 px from the edge, 8 px apart); while the row's buttons show (`+` and `⋯`, or a
+  // workspace's `⋯` alone), the chip steps aside for them, as a project's does.
+  const room = entries.length ? teamChipWidth(entries) + 14 : 6;
+  const hoverRoom = entries.length ? room + (workspace ? CHIP_STEP_ONE : CHIP_STEP) : Math.max(room, workspace ? MENU_ROOM : PROJECT_HOVER_ROOM);
+  const what = workspace ? "chats shared with" : "a project of";
+  return (
+    <div
+      ref={element}
+      role="treeitem"
+      aria-level={1}
+      aria-expanded={open}
+      aria-label={`${project.label}, ${teamNames ? `${what} ${teamNames}` : workspace ? "shared chats" : "a team project"}`}
+      tabIndex={tabStop ? 0 : -1}
+      data-list-row=""
+      data-row-key={rowKey}
+      data-expandable=""
+      data-menu={menu.open || chipOpen ? "open" : undefined}
+      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", !workspace && PHONE_BUTTONS, sidebarReorderClass(reorder), className)}
+      style={roomStyle(room, hoverRoom)}
+      onClick={ownClick(toggle)}
+      onFocus={() => actions.onRowFocus(rowKey)}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || openCloseKeys(event, open, toggle)) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          toggle();
+        } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+          event.preventDefault();
+          menu.onOpenChange(true);
+        }
+      }}
+      {...sidebarDragProps(reorder)}
+    >
+      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
+      <RowName className={GROUP_NAME} title={workspace ? `${project.label}, shared` : project.repositoryKey}>
+        {project.label}
+      </RowName>
+      {entries.length ? (
+        // While the row's buttons show, the chip steps aside for them, so it stays where it can be clicked.
+        <span className={workspace ? CHIP_ASIDE.one : CHIP_ASIDE.two} style={{ right: "calc(6px + var(--row-menu, 0px) + var(--chip-step, 0px))" }}>
+          <TeamChip projectId={null} projectSlug={null} repositoryKey={project.repositoryKey} label={project.label} entries={entries} onOpenChange={setChipOpen} />
+        </span>
+      ) : null}
+      {newChat ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`New chat in ${project.label}`}
+          title="New chat"
+          onClick={(event) => {
+            event.stopPropagation();
+            newChat();
+          }}
+          className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}
+        >
+          <Plus />
+        </button>
+      ) : null}
+      {menu.mounted ? (
+        <TeamProjectMenu project={project} group={group} teams={teams} reorder={reorder} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} onNewChat={newChat} />
+      ) : (
+        <MenuButton label={`Actions for ${project.label}`} title={workspace ? "Chats actions" : "Project actions"} onOpen={() => menu.onOpenChange(true)} />
+      )}
+    </div>
+  );
+});
+
+function TeamProjectMenu({
+  project,
+  group,
+  teams,
+  reorder,
+  open,
+  onOpenChange,
+  onActiveChange,
+  onNewChat,
+}: {
+  project: ListTeamProject;
+  group: SessionListGroup;
+  teams: ListTeams;
+  reorder?: SidebarReorderControls;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onActiveChange: (active: boolean) => void;
+  /** New chat…: null for a member's workspace, where the reader starts nothing. */
+  onNewChat: (() => void) | null;
+}) {
+  const actions = useRowActions();
+  useEffect(() => {
+    onActiveChange(open);
+  }, [open, onActiveChange]);
+  useEffect(() => () => onActiveChange(false), [onActiveChange]);
+  const listed = group.teams.flatMap((slug) => {
+    const team = teams.get(slug);
+    return team ? [{ slug, name: team.name }] : [];
+  });
+  const workspace = isTeamWorkspaceKey(project.repositoryKey);
+  const webUrl = workspace ? null : teamRepositoryWebUrl(project.repositoryKey);
+  // Hidden for every team that lists its sessions, so that none of them brings it back; Undo shows it for each again.
+  const hide = () => void changeTeamProjects(listed, [{ key: project.repositoryKey, shown: false }], project.label);
+  return (
+    <RowMenu
+      open={open}
+      onOpenChange={onOpenChange}
+      label={`Actions for ${project.label}`}
+      trigger={
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={`Actions for ${project.label}`}
+          title={workspace ? "Chats actions" : "Project actions"}
+          data-row-menu-button=""
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+          className={HOVER_BUTTON}
+        >
+          <MoreHorizontal />
+        </button>
+      }
+    >
+      {/* A repository by its key; a member's workspace, which has none, by what it holds. */}
+      <MenuCaption>{workspace ? project.label : project.repositoryKey}</MenuCaption>
+      {onNewChat ? (
+        <>
+          <MenuItem icon={<Plus />} onSelect={onNewChat}>
+            New chat…
+          </MenuItem>
+          <MenuSeparator />
+        </>
+      ) : null}
+      {listed.map((team) => (
+        <MenuItem key={team.slug} icon={<Users />} href={teamPath(team.slug)} onSelect={actions.onNavigate}>
+          Open in {team.name}
+        </MenuItem>
+      ))}
+      {webUrl ? (
+        <MenuItem icon={<ExternalLink />} href={webUrl} external>
+          Open on {new URL(webUrl).host}
+        </MenuItem>
+      ) : null}
+      <MenuSeparator />
+      <MenuItem
+        icon={<EyeOff />}
+        hint={`Its sessions stay on ${listed.length === 1 ? `${listed[0]!.name}'s page` : "the team pages"}.`}
+        disabled={!listed.length}
+        onSelect={hide}
+      >
+        Hide from my sidebar
+      </MenuItem>
+      {reorder ? (
+        <MenuSub icon={<ArrowUpDown />} label="Move up or down">
+          <MenuItem icon={<ArrowUp />} disabled={!reorder.canMoveUp} onSelect={reorder.onMoveUp}>
+            Move up
+          </MenuItem>
+          <MenuItem icon={<ArrowDown />} disabled={!reorder.canMoveDown} onSelect={reorder.onMoveDown}>
+            Move down
+          </MenuItem>
+          {reorder.manual ? (
+            <MenuItem icon={<RotateCcw />} disabled={reorder.disabled} onSelect={reorder.onReset}>
+              Sort by activity
+            </MenuItem>
+          ) : null}
+        </MenuSub>
+      ) : null}
+    </RowMenu>
+  );
+}
+
+/**
+ * An archived project (the Projects tab's archived projects' group, and its matches while a name is looked for):
+ * dimmed, with its menu (Unarchive project…, Delete project…). It opens its Branches page at what was put away, and
+ * is marked while a page of it shows. `name` is what the line shows of its label (the part a search found set apart).
+ */
+export function ArchivedProjectRow({
+  project,
+  label,
+  name,
+  selected = false,
+  rowKey,
+  parentKey,
+  tabStop,
+  onFocusRow,
+  onNavigate,
+}: {
+  project: ListProject;
+  label: string;
+  name?: ReactNode;
+  selected?: boolean;
+  rowKey: string;
+  parentKey?: string;
+  tabStop: boolean;
+  onFocusRow: (key: string) => void;
+  onNavigate: () => void;
+}) {
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Unarchive project… and Delete project… of an archived project (project-actions.tsx).
+  const projectMenu = useProjectMenu({ project, label });
+  const go = () => {
+    onNavigate();
+    navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: project.id }, hash: "put-away" });
+  };
+  return (
+    <div
+      role="treeitem"
+      aria-level={parentKey ? 2 : 1}
+      aria-selected={selected}
+      aria-label={`${label}, archived`}
+      tabIndex={tabStop ? 0 : -1}
+      data-list-row=""
+      data-row-key={rowKey}
+      data-parent-key={parentKey}
+      data-selected={selected || undefined}
+      data-menu={menuOpen ? "open" : undefined}
+      className={cn(ROW_FRAME, ROW_HEIGHT.session, "cursor-pointer", selected && SELECTED_ROW)}
+      style={roomStyle(6, 32)}
+      onClick={ownClick(go)}
+      onFocus={() => onFocusRow(rowKey)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenuOpen(true);
+      }}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          go();
+        } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+          event.preventDefault();
+          setMenuOpen(true);
+        }
+      }}
+    >
+      {parentKey ? <span aria-hidden="true" className="w-4 shrink-0" /> : null}
+      <Cell>
+        <Archive className={cn("size-3", TONE.dim)} aria-hidden="true" />
+      </Cell>
+      <RowName className={selected ? TONE.t1 : "text-slate-600 group-hover/row:text-foreground dark:text-slate-300"}>{name ?? label}</RowName>
+      <RowMenu
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        label={`Actions for the archived project ${label}`}
+        trigger={
+          <button type="button" tabIndex={-1} aria-label={`Archived project actions for ${label}`} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()} className={HOVER_BUTTON}>
+            <MoreHorizontal />
+          </button>
+        }
+      >
+        {projectMenu.archiveDelete}
+      </RowMenu>
+      {projectMenu.dialogs}
+    </div>
+  );
+}

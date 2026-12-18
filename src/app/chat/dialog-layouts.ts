@@ -1,0 +1,2 @@
+export const documentOverlayDialogClassName =
+  "fixed inset-0 top-0 left-0 flex h-[100dvh] w-[100dvw] max-h-none max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none md:inset-auto md:top-[50%] md:left-[50%] md:h-[calc(100dvh-4rem)] md:max-h-[56rem] md:w-[calc(100vw-4rem)] md:max-w-7xl md:translate-x-[-50%] md:translate-y-[-50%] md:rounded-2xl md:border md:shadow-2xl";

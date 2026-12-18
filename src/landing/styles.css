@@ -1,0 +1,7274 @@
+/* The r5d landing page, served at /.
+   The category standard played straight: r5d's own app identity (Inter, Fira Code, slate, cyan action, the
+   cyan/violet chevrons) at marketing scale, with the product itself as the imagery. */
+
+/* ------------------------------------------------------------------ fonts */
+/* By the paths the server's build serves content-hashed and rewrites here: a relative url() would be inlined into
+   this stylesheet as data:, and the document's response preloads Inter. */
+@font-face {
+  font-family: "r5d Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/landing/fonts/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "r5d Fira Code";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/landing/fonts/fira-code-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ------------------------------------------------------------------ tokens */
+:root {
+  --sans: "r5d Inter", "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "r5d Fira Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --brand-cyan: #06b6d4;
+  --brand-violet: #8b5cf6;
+
+  --gutter: clamp(20px, 4vw, 48px);
+  --max: 1280px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 14px;
+
+  /* Enterprise's self-hosted panel: the terminal's ink (its ground below), with text and marks that stay light in
+     both schemes */
+  --ink-line-2: rgb(255 255 255 / 0.16);
+  --ink-fg: #f1f5f9; /* slate-100 */
+  --ink-fg-2: #cbd5e1; /* slate-300 */
+  --ink-fg-3: #94a3b8; /* slate-400, 7:1 on the ink */
+  --ink-cyan: #67e8f9; /* cyan-300, the terminal's prompt */
+  --ink-ok: #6ee7b7; /* emerald-300, the terminal's success */
+}
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  /* page */
+  --bg: #ffffff;
+  --bg-band: #f8fafc; /* slate-50 */
+  --surface: #ffffff;
+  --line: #e2e8f0; /* slate-200 */
+  --line-soft: #eef2f6;
+  --line-2: #cbd5e1; /* slate-300 */
+  --fg: oklch(0.1371 0.036 258.5258); /* the app's foreground */
+  --fg-2: #475569; /* slate-600: body copy */
+  --fg-3: #64748b; /* slate-500: metadata, 4.7:1 on white */
+  --fg-4: #94a3b8; /* slate-400: decoration only */
+  --cta: #0e7490; /* cyan-700: white text at 5.4:1 */
+  --cta-hover: #155e75; /* cyan-800 */
+  --cta-fg: #ffffff;
+  --link: #0e7490;
+  --focus: #0891b2;
+  --live: #0891b2; /* cyan-600 for live state icons */
+  --live-text: #0e7490; /* cyan-700 for small live text, 5.4:1 */
+  --violet: #7c3aed; /* violet-600 text */
+  --violet-mark: #8b5cf6;
+  --ok: #059669;
+  --ok-text: #047857;
+  --warn-text: #b45309;
+  --bad: #dc2626;
+  --bad-text: #b91c1c;
+  --tint-cyan: #ecfeff;
+  --tint-violet: #f5f3ff;
+  --shadow-win: 0 1px 2px rgb(15 23 42 / 0.06), 0 18px 40px -18px rgb(15 23 42 / 0.28);
+  --shadow-pop: 0 2px 4px rgb(15 23 42 / 0.06), 0 12px 28px -8px rgb(15 23 42 / 0.22);
+  --shadow-phone: 0 2px 6px rgb(15 23 42 / 0.12), 0 28px 48px -20px rgb(15 23 42 / 0.45);
+  --ink: #0a0f1c; /* the terminal's ground */
+  --ink-line: rgb(255 255 255 / 0.09);
+
+  /* the r5d app inside the devices (styles/globals.css, light) */
+  --app-bg: #ffffff;
+  --app-chrome: #f8fafc;
+  --app-muted: oklch(0.9684 0.0068 247.8951);
+  --app-primary: oklch(0.2079 0.0399 265.7275);
+  --app-primary-fg: oklch(0.9838 0.0035 247.8583);
+  --app-destructive: oklch(0.6368 0.2078 25.3259);
+  --app-line: var(--line);
+  --app-code: #334155; /* slate-700 */
+  --app-code-bg: color-mix(in oklab, var(--app-muted) 60%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: oklch(0.1296 0.0274 261.6924);
+    --bg-band: oklch(0.155 0.03 262);
+    --surface: oklch(0.1918 0.033 262.286);
+    --line: oklch(0.2885 0.0422 261.2323);
+    --line-soft: oklch(0.22 0.035 262);
+    --line-2: oklch(0.36 0.045 261);
+    --fg: oklch(0.985 0.003 248);
+    --fg-2: oklch(0.84 0.018 252);
+    --fg-3: oklch(0.7391 0.0231 250.2845);
+    --fg-4: oklch(0.55 0.03 255);
+    --cta: oklch(0.715 0.143 215.221); /* cyan-500 */
+    --cta-hover: oklch(0.789 0.154 211.53); /* cyan-400 */
+    --cta-fg: oklch(0.302 0.056 229.695); /* cyan-950 */
+    --link: oklch(0.82 0.13 209);
+    --focus: oklch(0.789 0.154 211.53);
+    --live: oklch(0.789 0.154 211.53);
+    --live-text: oklch(0.789 0.154 211.53);
+    --violet: oklch(0.79 0.12 293);
+    --violet-mark: oklch(0.7 0.18 293);
+    --ok: oklch(0.77 0.15 163);
+    --ok-text: oklch(0.8 0.15 163);
+    --warn-text: oklch(0.83 0.15 80);
+    --bad: oklch(0.72 0.17 22);
+    --bad-text: oklch(0.72 0.17 22);
+    --tint-cyan: oklch(0.24 0.05 220);
+    --tint-violet: oklch(0.24 0.06 292);
+    --shadow-win: 0 1px 2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.75);
+    --shadow-pop: 0 2px 4px rgb(0 0 0 / 0.35), 0 16px 32px -10px rgb(0 0 0 / 0.7);
+    --shadow-phone: 0 2px 6px rgb(0 0 0 / 0.5), 0 32px 56px -20px rgb(0 0 0 / 0.85);
+    --ink: oklch(0.105 0.024 262); /* below the ground, a well in the band */
+    --ink-line: oklch(0.3 0.05 230 / 0.55);
+
+    --app-bg: oklch(0.155 0.029 262);
+    --app-chrome: oklch(0.18 0.031 262);
+    --app-muted: oklch(0.26 0.037 261.7676);
+    --app-primary: oklch(0.6056 0.2189 292.7172);
+    --app-primary-fg: #ffffff;
+    --app-action: #7c3aed; /* violet-600: white text 5.7:1 (the app's violet primary gives 4.2:1) */
+    --app-destructive: oklch(0.6368 0.2078 25.3313);
+    --app-code: #e2e8f0;
+    --app-code-bg: color-mix(in oklab, var(--app-muted) 45%, transparent);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.1296 0.0274 261.6924);
+  --bg-band: oklch(0.155 0.03 262);
+  --surface: oklch(0.1918 0.033 262.286);
+  --line: oklch(0.2885 0.0422 261.2323);
+  --line-soft: oklch(0.22 0.035 262);
+  --line-2: oklch(0.36 0.045 261);
+  --fg: oklch(0.985 0.003 248);
+  --fg-2: oklch(0.84 0.018 252);
+  --fg-3: oklch(0.7391 0.0231 250.2845);
+  --fg-4: oklch(0.55 0.03 255);
+  --cta: oklch(0.715 0.143 215.221);
+  --cta-hover: oklch(0.789 0.154 211.53);
+  --cta-fg: oklch(0.302 0.056 229.695);
+  --link: oklch(0.82 0.13 209);
+  --focus: oklch(0.789 0.154 211.53);
+  --live: oklch(0.789 0.154 211.53);
+  --live-text: oklch(0.789 0.154 211.53);
+  --violet: oklch(0.79 0.12 293);
+  --violet-mark: oklch(0.7 0.18 293);
+  --ok: oklch(0.77 0.15 163);
+  --ok-text: oklch(0.8 0.15 163);
+  --warn-text: oklch(0.83 0.15 80);
+  --bad: oklch(0.72 0.17 22);
+  --bad-text: oklch(0.72 0.17 22);
+  --tint-cyan: oklch(0.24 0.05 220);
+  --tint-violet: oklch(0.24 0.06 292);
+  --shadow-win: 0 1px 2px rgb(0 0 0 / 0.4), 0 24px 48px -20px rgb(0 0 0 / 0.75);
+  --shadow-pop: 0 2px 4px rgb(0 0 0 / 0.35), 0 16px 32px -10px rgb(0 0 0 / 0.7);
+  --shadow-phone: 0 2px 6px rgb(0 0 0 / 0.5), 0 32px 56px -20px rgb(0 0 0 / 0.85);
+  --ink: oklch(0.105 0.024 262);
+  --ink-line: oklch(0.3 0.05 230 / 0.55);
+  --app-bg: oklch(0.155 0.029 262);
+  --app-chrome: oklch(0.18 0.031 262);
+  --app-muted: oklch(0.26 0.037 261.7676);
+  --app-primary: oklch(0.6056 0.2189 292.7172);
+  --app-primary-fg: #ffffff;
+  --app-action: #7c3aed;
+  --app-destructive: oklch(0.6368 0.2078 25.3313);
+  --app-code: #e2e8f0;
+  --app-code-bg: color-mix(in oklab, var(--app-muted) 45%, transparent);
+}
+
+/* ------------------------------------------------------------------ base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  scroll-padding-top: 76px;
+  caret-color: var(--cta);
+  accent-color: var(--cta);
+  scrollbar-color: var(--line-2) var(--bg);
+  scrollbar-width: thin;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+::selection {
+  background: color-mix(in oklab, var(--brand-cyan) 30%, transparent);
+  color: inherit;
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-2);
+  border-radius: 99px;
+  border: 3px solid var(--bg);
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+pre {
+  margin: 0;
+}
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+img,
+svg {
+  display: block;
+}
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+code,
+pre {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+time,
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+[hidden] {
+  display: none !important;
+}
+.nobr {
+  white-space: nowrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -48px;
+  z-index: 100;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip:focus {
+  top: 12px;
+}
+
+.wrap {
+  width: min(var(--max), 100% - var(--gutter) * 2);
+  margin-inline: auto;
+}
+
+/* icons */
+.i {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.i--sm {
+  width: 12px;
+  height: 12px;
+}
+.i--muted {
+  color: var(--fg-3);
+}
+.i--ghost {
+  visibility: hidden;
+}
+.i--violet {
+  color: var(--violet-mark);
+}
+.i--cyan {
+  color: var(--live);
+}
+.b {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.b--claude {
+  color: #d97757;
+}
+.b--qwen {
+  color: #082dff;
+}
+.b--hetzner {
+  color: #d50c2d;
+}
+.b--docker {
+  color: #1d63ed;
+}
+.b--k8s {
+  color: #326ce5;
+}
+
+/* ------------------------------------------------------------------ buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--r-md);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease, box-shadow 150ms ease, transform 150ms var(--ease-out);
+}
+.btn--primary {
+  background: var(--cta);
+  color: var(--cta-fg);
+  box-shadow: 0 1px 2px rgb(8 51 68 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.14);
+}
+.btn--primary:hover {
+  background: var(--cta-hover);
+}
+.btn--primary:active {
+  transform: translateY(1px);
+}
+.btn--sm {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.linkbtn {
+  color: var(--link);
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+}
+.linkbtn:hover {
+  color: var(--fg);
+}
+.linkbtn--icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The primary action: one button that carries the sign-in providers (Get started + Google, Apple, GitHub). */
+.cta {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  padding: 6px 18px 6px 6px;
+  border-radius: 12px;
+  background: var(--cta);
+  color: var(--cta-fg);
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgb(8 51 68 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.14);
+  transition: background-color 150ms ease, transform 150ms var(--ease-out);
+}
+.cta:hover {
+  background: var(--cta-hover);
+}
+.cta:active {
+  transform: translateY(1px);
+}
+.cta:focus-visible {
+  border-radius: 12px;
+}
+.cta__marks {
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a; /* the Apple and GitHub marks */
+  box-shadow: 0 0 0 1px rgb(15 23 42 / 0.08);
+}
+.cta__marks .b {
+  width: 17px;
+  height: 17px;
+}
+.cta__text {
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  line-height: 1.25;
+}
+.cta__label {
+  font-size: 16.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.cta__sub {
+  font-size: 13px;
+  font-weight: 500;
+}
+.cta__arrow {
+  width: 18px;
+  height: 18px;
+  transition: transform 200ms var(--ease-out);
+}
+.cta:hover .cta__arrow {
+  transform: translateX(2px);
+}
+
+/* ------------------------------------------------------------------ nav */
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: color-mix(in oklab, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid transparent;
+  transition: border-color 200ms ease;
+}
+.nav.is-stuck {
+  border-bottom-color: var(--line);
+}
+.nav__inner {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  text-decoration: none;
+  border-radius: 8px;
+}
+.brand__mark {
+  width: 28px;
+  height: 28px;
+}
+.brand__word {
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+}
+.brand__word span {
+  color: #0891b2;
+}
+:root:not([data-theme="light"]) .brand__word span {
+  color: var(--brand-cyan);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .brand__word span {
+    color: #0891b2;
+  }
+}
+.nav__links {
+  display: flex;
+  gap: 4px;
+}
+.nav__links a,
+.nav__signin {
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--fg-2);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.nav__links a:hover,
+.nav__signin:hover {
+  color: var(--fg);
+  background: color-mix(in oklab, var(--fg) 5%, transparent);
+}
+.nav__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav__menu {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  place-items: center;
+  color: var(--fg);
+  border: 1px solid var(--line);
+}
+.nav__menu .i {
+  width: 18px;
+  height: 18px;
+}
+.nav__sheet {
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.nav__sheet nav {
+  display: grid;
+  padding: 8px 0 16px;
+}
+.nav__sheet a {
+  padding: 12px 4px;
+  color: var(--fg);
+  font-weight: 500;
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-soft);
+}
+/* The nine links leave the sheet at 1100 px: up to 1279 px they sit closer, so they keep room beside Sign in. */
+@media (min-width: 68.75rem) and (max-width: 79.9375rem) {
+  .nav__inner {
+    gap: 20px;
+  }
+  .nav__links {
+    gap: 2px;
+  }
+  .nav__links a {
+    padding-inline: 7px;
+  }
+}
+
+/* ------------------------------------------------------------------ hero */
+.hero {
+  /* The headline's size, which the film's cover beside it follows (FILM · CSS). */
+  --hero-size: clamp(2.125rem, 1.1rem + 2.6vw, 3.375rem);
+  padding-top: clamp(20px, 2.8vh, 32px);
+}
+.hero__title {
+  font-size: var(--hero-size);
+  line-height: 1.04;
+  font-weight: 620;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.hero__line--muted {
+  color: var(--fg-3);
+}
+.hero__row {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+.hero__lede {
+  flex: 1 1 22rem;
+  max-width: 39.5rem;
+  color: var(--fg-2);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.hero__cta {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+/* Compact coding-agent CTA in the hero (~62px footprint matching .cta) */
+.agent-cta {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px 6px 10px;
+  border-radius: var(--r-lg);
+  border: 1px solid color-mix(in oklab, var(--cta) 28%, var(--line));
+  background: linear-gradient(135deg, var(--surface) 0%, color-mix(in oklab, var(--tint-cyan) 72%, var(--surface)) 100%);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 18px -14px rgb(14 116 144 / 0.32);
+}
+.agent-cta__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px 14px;
+  line-height: 1.2;
+}
+.agent-cta__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 620;
+  letter-spacing: -0.008em;
+  color: var(--fg);
+}
+.agent-cta__label .i {
+  width: 13px;
+  height: 13px;
+  color: var(--live-text);
+}
+.agent-cta__alt {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--fg-3);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.agent-cta__alt:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+.agent-cta__bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  min-width: 0;
+  padding: 2px 2px 2px 8px;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+}
+.agent-cta__glyph {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--live);
+  user-select: none;
+  flex: none;
+}
+.agent-cta__code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mono);
+  font-size: 11.8px;
+  font-weight: 500;
+  color: var(--fg);
+  white-space: nowrap;
+  letter-spacing: -0.015em;
+}
+.agent-cta__url {
+  color: var(--link);
+  font-weight: 600;
+}
+.agent-cta__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 76px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 5.5px;
+  background: var(--cta);
+  color: var(--cta-fg);
+  font-size: 11.8px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex: none;
+  transition: background-color 150ms ease, transform 150ms var(--ease-out);
+}
+.agent-cta__copy:hover {
+  background: var(--cta-hover);
+}
+.agent-cta__copy:active {
+  transform: translateY(1px);
+}
+.agent-cta__copy.is-copied {
+  background: var(--ok-text);
+  color: var(--cta-fg);
+}
+.agent-cta__copy .i {
+  width: 12px;
+  height: 12px;
+}
+@media (max-width: 44rem) {
+  .agent-cta__bar {
+    min-height: 36px;
+    padding: 5px 5px 5px 9px;
+  }
+  .agent-cta__code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .agent-cta__copy {
+    height: 28px;
+  }
+}
+@media (min-width: 67.5rem) {
+  .hero__line {
+    display: block;
+  }
+}
+
+/* ------------------------------------------------------------------ stage */
+.stage {
+  margin-top: clamp(20px, 2.8vh, 32px);
+}
+.stage__switch {
+  display: none;
+}
+.stage__devices {
+  position: relative;
+}
+.stage__caption {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 32px;
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.stage__note {
+  display: flex;
+  gap: 8px;
+  max-width: 46rem;
+}
+.stage__note .i {
+  margin-top: 3px;
+}
+.stage__note code {
+  font-size: 12px;
+  color: var(--fg-2);
+}
+.stage__try {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* desktop triptych: terminal · laptop · phone */
+@media (min-width: 68.75rem) {
+  .stage__devices {
+    height: 528px;
+  }
+  .dev-laptop {
+    position: absolute;
+    left: 7.5%;
+    width: 75%;
+    top: 0;
+    height: 492px;
+    z-index: 1;
+  }
+  .dev-phone {
+    position: absolute;
+    right: 0;
+    top: 8px;
+    width: clamp(236px, 21%, 268px);
+    z-index: 3;
+  }
+  .dev-term {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: clamp(300px, 27%, 352px);
+    height: 204px;
+    z-index: 2;
+  }
+  .laptop-fit {
+    height: 100%;
+  }
+  .dev-laptop .chat__scroll,
+  .dev-laptop .chat__dock {
+    padding-right: 64px;
+  }
+  .dev-laptop .chat__head {
+    padding-right: 60px;
+  }
+}
+
+/* ------------------------------------------------------------------ laptop: browser window + r5d app */
+.win {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--app-bg);
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  color: var(--fg);
+}
+.win__bar {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-line);
+  background: var(--app-chrome);
+}
+.win__dots {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+.win__dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+.win__url,
+.win__spacer {
+  flex: 0 1 380px;
+}
+.win__url {
+  margin-inline: auto;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--app-bg);
+  border: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--fg-3);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.win__url .i {
+  width: 11px;
+  height: 11px;
+}
+.win__spacer {
+  max-width: 46px;
+}
+
+.app {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: clamp(208px, 26%, 252px) minmax(0, 1fr);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* sidebar */
+.app__side {
+  min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--app-line);
+  background: var(--app-bg);
+  font-size: 12px;
+}
+.side__tabs {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--app-line);
+  color: var(--fg-3);
+}
+.side__ic,
+.side__tab {
+  height: 26px;
+  min-width: 26px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.side__ic {
+  margin-right: 4px;
+}
+.side__tab.is-on {
+  background: var(--app-muted);
+  color: var(--fg);
+  font-weight: 500;
+  padding: 0 9px 0 7px;
+}
+.side__new {
+  margin: 10px 10px 8px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--app-line);
+  border-radius: var(--r-md);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.tree {
+  padding: 2px 8px 8px;
+}
+.tree ul {
+  margin-left: 13px;
+  padding-left: 7px;
+  border-left: 1px solid color-mix(in oklab, var(--app-line) 70%, transparent);
+}
+.tree__project > ul {
+  margin-top: 2px;
+}
+.tree__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  min-width: 0;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.tree__row .i {
+  width: 12px;
+  height: 12px;
+}
+.tree__row--project {
+  height: 30px;
+  color: var(--fg);
+  font-size: 13px;
+}
+.tree__row--project .i--chev {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
+}
+.tree__row--branch {
+  font-weight: 500;
+}
+.tree__row--chat,
+.tree__row--sub {
+  color: var(--fg-2);
+}
+.tree__row--chat.is-active {
+  background: var(--app-muted);
+  color: var(--fg);
+  font-weight: 600;
+}
+.tree__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree__meta {
+  margin-left: auto;
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--fg-3);
+}
+.tree__proc {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--live-text);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.tree__proc .i {
+  width: 12px;
+  height: 12px;
+}
+.tree .tree__subs {
+  margin-left: 12px;
+  padding-left: 7px;
+  border-left: 1px dashed var(--line-2);
+}
+.tree__row--sub {
+  height: 24px;
+}
+.sub-pill {
+  margin-left: auto;
+  flex: none;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px;
+  border-radius: 99px;
+  border: 1px solid var(--app-line);
+  background: var(--app-bg);
+  color: var(--fg);
+  font-size: 10px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sub-pill .i {
+  width: 12px;
+  height: 12px;
+}
+.sub-pill .i--chev {
+  width: 10px;
+  height: 10px;
+  transition: transform 150ms ease;
+}
+.sub-pill[aria-expanded="false"] .i--chev {
+  transform: rotate(-90deg);
+}
+.sub-pill:hover {
+  background: var(--app-muted);
+}
+.sub-pill--static {
+  margin-left: 0;
+}
+.spin {
+  display: inline-flex;
+  flex: none;
+  color: var(--live);
+}
+/* A spinner turns its <svg> box about the box's centre, which is the circle's centre: the icon's 24-unit view box is
+   centred on the circle, and the box is square. A transform animation of the box runs on the compositor in Chrome,
+   Safari and Firefox, which turn the box's layer about that centre, its subpixel position included, so the turn's
+   centre is the circle's centre wherever the box sits (measured within 0.1 device px at 1x, 2x and 3.5x; Safari's
+   engine rounds the layer's position to a device pixel, which at a fractional pixel ratio such as 3.5x can put one
+   spinner's centre a quarter of a device pixel off; at 1x, 2x and 3x it doesn't). When the <use> inside it turned
+   instead, Chrome repainted every spinner in each frame the main thread drew, and Safari in every frame. */
+.spin .i {
+  transform-origin: 50% 50%;
+  animation: spin 900ms linear infinite;
+}
+/* Beside text, a spinner sits on the middle of the capitals beside it, and so do the icons that take its place in a
+   row's status slot, so none jumps when a spinner turns into a check; beside a count's figures, as tall as capitals, it
+   is centred the same way. Compared on the "Dead-letter queue" row at 3.5x: on the lowercase letters' middle (between
+   the mean line and the baseline) and half a pixel below the capitals' middle the spinner read low; on the capitals'
+   middle it reads centred. The row puts it there exactly: */
+/* The capitals' middle, exactly. A row centres its icon on the text's line box, and engines place the text in that
+   box with rounding: Chromium floors the half-leading to a whole device pixel and every engine rounds the font's
+   ascent and descent. So the text sat up to 0.8 px off its box's centre, by an amount that changed with the row's
+   font size and line height, the engine and the zoom: in Chrome, 0.6 px in the Teams sidebar and 0.1 px in the hero
+   at 1x, the other way round at 2x. Trimmed to its capitals (text-box) and padded back to its line height, the
+   text's box is centred on the capitals whatever the rounding, and the row centres the icon there. min-height keeps
+   the box as tall as the line, as the trimmed capitals can round a hair short; overflow: clip, as Firefox doesn't trim
+   a scroll container (overflow: hidden). */
+@supports (text-box: trim-both cap alphabetic) {
+  .tree__row--chat > .tree__name,
+  .tree__row--sub > .tree__name,
+  .tm__s > .tm__sn,
+  .tm__subrow > .tm__sn,
+  .line > .line__verb,
+  .line > .line__muted,
+  .line > .line__prose,
+  .line > .line__sum,
+  .line > .sep,
+  .line > .add,
+  .line > .del,
+  .sub-pill > span:not(.spin):not(.sr-only),
+  .wt__run > span:not(.spin),
+  .gh__live > span:not(.spin),
+  .host__status > span:not(.spin) {
+    text-box: trim-both cap alphabetic;
+    padding-block: calc((1lh - 1cap) / 2);
+    min-height: 1lh;
+  }
+  .tree__row--chat > .tree__name,
+  .tree__row--sub > .tree__name,
+  .tm__s > .tm__sn,
+  .tm__subrow > .tm__sn,
+  .line > .line__prose,
+  .line > .line__sum {
+    overflow: clip;
+  }
+}
+.spin--sm .i {
+  width: 11px;
+  height: 11px;
+}
+.ask {
+  display: inline-flex;
+  color: var(--violet-mark);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* main chat */
+.app__main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.chat__head {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 20px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-line) 70%, transparent);
+  white-space: nowrap;
+  min-width: 0;
+}
+.chat__crumb {
+  display: inline-flex;
+  gap: 5px;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.chat__crumb span {
+  color: var(--fg-4);
+}
+.chat__title {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.chat__tools {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.chat__git b {
+  font-weight: 500;
+}
+.chat__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 28px 4px;
+  /* scrolled-off history fades under the header */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 36px);
+  mask-image: linear-gradient(to bottom, transparent, #000 36px);
+}
+.chat__dock {
+  flex: none;
+  padding: 0 28px 12px;
+}
+.chat__scroll > .tx,
+.chat__dock > * {
+  width: 100%;
+  max-width: 600px;
+  margin-inline: auto;
+}
+.dock-note {
+  margin-bottom: 8px;
+  padding: 0 4px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+
+/* transcript vocabulary (chat-transcript.tsx: 28px lines, 13px text) */
+.tx {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.tx__divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 12px;
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.tx__divider span {
+  flex: 1;
+  height: 1px;
+  background: var(--app-line);
+}
+.tx__user {
+  display: flex;
+  justify-content: flex-end;
+  padding: 2px 0 10px;
+}
+.bubble {
+  max-width: 84%;
+  padding: 9px 13px;
+  border: 1px solid var(--app-line);
+  border-radius: 16px;
+  background: var(--app-bg);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.tx__user--steer {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.tx__user--steer .bubble {
+  border-color: color-mix(in oklab, var(--live) 45%, var(--app-line));
+}
+.tx__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tx__tag .i {
+  width: 11px;
+  height: 11px;
+}
+.tx__agent p {
+  padding: 2px 0 8px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--fg-2);
+}
+.line > * {
+  flex: none;
+}
+.line--btn {
+  width: fit-content;
+  max-width: calc(100% + 6px);
+  margin-left: -6px;
+  padding: 0 8px 0 6px;
+  border-radius: 6px;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+.line--btn:hover {
+  background: color-mix(in oklab, var(--app-muted) 80%, transparent);
+}
+.line--btn .i--chev {
+  transition: transform 150ms ease;
+}
+.line--btn[aria-expanded="true"] .i--chev {
+  transform: rotate(90deg);
+}
+.line--muted {
+  color: var(--fg-3);
+  gap: 6px;
+}
+.line__verb {
+  color: var(--fg-2);
+}
+.line__verb--strong {
+  font-weight: 500;
+  color: var(--fg);
+}
+.line__arg {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--app-code);
+}
+.line__prose {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-3);
+}
+/* A folded segment's summary truncates, as in the transcript. */
+.line__sum {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-2);
+}
+.line__muted {
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+.line .i {
+  color: var(--fg-3);
+}
+.line .i--violet {
+  color: var(--violet-mark);
+}
+.line .spin .i {
+  color: var(--live);
+}
+.sep {
+  color: var(--fg-4);
+}
+.add {
+  color: var(--ok-text);
+  font-variant-numeric: tabular-nums;
+}
+.del {
+  color: var(--bad);
+  font-variant-numeric: tabular-nums;
+}
+.tx__nest {
+  margin-left: 6px;
+  padding-left: 15px;
+  border-left: 1px solid var(--app-line);
+}
+.part {
+  margin: 2px 0 8px 20px;
+}
+.codebox {
+  padding: 8px 12px;
+  border: 1px solid var(--app-line);
+  border-radius: var(--r-md);
+  background: var(--app-code-bg);
+  color: var(--app-code);
+  font-size: 11.5px;
+  line-height: 19px;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.codebox .g {
+  color: var(--fg-4);
+  user-select: none;
+}
+.codebox .ok,
+.codebox .add {
+  color: var(--ok-text);
+}
+.codebox .dim {
+  color: var(--fg-3);
+}
+
+/* the plan banner (plan-banner.tsx) */
+.plan {
+  margin-bottom: 8px;
+  border: 1px solid var(--app-line);
+  border-radius: var(--r-md);
+  background: var(--app-bg);
+  overflow: hidden;
+}
+.plan__head {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  row-gap: 5px;
+  align-items: start;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.plan__icon {
+  width: 16px;
+  height: 16px;
+  color: var(--app-primary);
+}
+.plan__text {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.plan__l1,
+.plan__l2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan__l2 {
+  font-weight: 500;
+}
+.plan__count {
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.plan__chev {
+  width: 16px;
+  height: 16px;
+  color: var(--fg-3);
+  transition: transform 200ms ease;
+}
+.plan__head[aria-expanded="true"] .plan__chev {
+  transform: rotate(180deg);
+}
+.plan__bar {
+  grid-column: 2 / 4;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--app-muted);
+  overflow: hidden;
+}
+.plan__bar i {
+  display: block;
+  height: 100%;
+  background: var(--app-primary);
+  border-radius: inherit;
+}
+.plan__tasks {
+  border-top: 1px solid var(--app-line);
+  padding: 6px 8px;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+.plan__tasks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.plan__tasks .i {
+  width: 13px;
+  height: 13px;
+  color: var(--fg-4);
+}
+.plan__tasks .is-done {
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-4);
+}
+.plan__tasks .is-done .i {
+  color: var(--ok);
+}
+.plan__tasks .is-now {
+  background: color-mix(in oklab, var(--app-primary) 10%, transparent);
+  color: var(--fg);
+  font-weight: 500;
+}
+.plan__tasks .is-now .i {
+  color: var(--app-primary);
+}
+
+/* composer (prompt.tsx) */
+.composer {
+  border: 1px solid var(--app-line);
+  border-radius: var(--r-lg);
+  background: var(--app-bg);
+}
+.composer__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px 0;
+}
+.composer__top .i {
+  width: 15px;
+  height: 15px;
+  opacity: 0.75;
+}
+.ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 500;
+}
+.ctx i {
+  width: 40px;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--app-muted);
+  overflow: hidden;
+}
+.ctx b {
+  display: block;
+  height: 100%;
+  background: color-mix(in oklab, var(--fg-3) 45%, transparent);
+}
+.composer__field {
+  padding: 6px 12px 4px;
+  min-height: 38px;
+  color: var(--fg-3);
+  font-size: 13px;
+}
+.composer__bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px 7px;
+  min-width: 0;
+}
+.composer__right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.chip {
+  position: relative;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+button.chip:hover,
+button.chip[aria-expanded="true"] {
+  background: color-mix(in oklab, var(--app-muted) 80%, transparent);
+  color: var(--fg);
+}
+.chip__prov {
+  color: color-mix(in oklab, var(--fg) 82%, transparent);
+}
+.chip--icon {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+.chip--lg {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  gap: 6px;
+  border: 1px solid var(--app-line);
+  background: var(--app-bg);
+}
+.chip--lg .i {
+  width: 16px;
+  height: 16px;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg-4);
+}
+.dot--ok {
+  background: var(--ok);
+}
+.dot--corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 6px;
+  height: 6px;
+  box-shadow: 0 0 0 1.5px var(--app-bg);
+}
+.stopbtn,
+.sendbtn {
+  height: 28px;
+  min-width: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+}
+.stopbtn {
+  background: var(--app-destructive);
+  color: #fff;
+}
+.sendbtn {
+  background: var(--app-primary);
+  color: var(--app-primary-fg);
+  transition: filter 150ms ease, transform 150ms var(--ease-out);
+}
+.sendbtn:hover {
+  filter: brightness(1.15);
+}
+.sendbtn:active {
+  transform: scale(0.96);
+}
+
+/* popovers */
+.pop-anchor {
+  position: relative;
+}
+.pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+  background: var(--app-bg);
+  box-shadow: var(--shadow-pop);
+  transform-origin: bottom left;
+  animation: pop-in 180ms var(--ease-out);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+/* model and effort picker (the composer's model chip) */
+.chip__mark {
+  display: inline-flex;
+}
+.chip__mark .b,
+.chip__mark .i {
+  width: 13px;
+  height: 13px;
+}
+.chip--model .sep {
+  margin: 0 1px;
+}
+.chip__effort {
+  display: inline-flex;
+  gap: 4px;
+  color: var(--fg-3);
+}
+.pop--model {
+  /* wide enough for each model's full name, an open-weight model's with its maker's mark */
+  width: 484px;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+}
+.mpick__models {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px 10px;
+  border-radius: 6px;
+}
+.mpick__col {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.mpick__group {
+  display: grid;
+  gap: 1px;
+}
+.mpick__glabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 4px;
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.mpick__glabel span {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.mpick__glabel .b,
+.mpick__glabel .i {
+  width: 12px;
+  height: 12px;
+}
+.mopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mopt:hover {
+  background: color-mix(in oklab, var(--app-muted) 60%, transparent);
+}
+.mopt[aria-selected="true"] {
+  background: var(--app-muted);
+}
+.mopt:focus-visible {
+  outline-offset: -2px;
+}
+/* an open-weight model's maker's mark, 14 px as in the app's picker */
+.mopt .b {
+  width: 14px;
+  height: 14px;
+}
+.mopt__name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mopt__meta {
+  flex: none;
+  color: var(--fg-3);
+  font-size: 11px;
+}
+.mopt__check {
+  color: var(--app-primary);
+  visibility: hidden;
+}
+.mopt[aria-selected="true"] .mopt__check {
+  visibility: visible;
+}
+.mpick__effort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--app-line);
+}
+.mpick__elabel {
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.eseg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--app-muted);
+}
+.eseg button {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.eseg button:hover {
+  color: var(--fg);
+}
+.eseg button[aria-checked="true"] {
+  background: var(--app-bg);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), 0 0 0 1px var(--app-line);
+}
+.eseg button[aria-disabled="true"] {
+  cursor: default;
+}
+.eseg button:focus-visible {
+  outline-offset: 0;
+}
+.mpick__none {
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.mpick__foot {
+  padding: 0 4px;
+  color: var(--fg-3);
+  font-size: 11px;
+}
+.mpick__foot code {
+  color: var(--fg-2);
+  font-size: 11px;
+}
+.pop--worker {
+  width: 286px;
+  padding: 4px;
+}
+.wopt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.wopt:not(:disabled):hover {
+  background: color-mix(in oklab, var(--app-muted) 60%, transparent);
+}
+.wopt[aria-pressed="true"] {
+  background: var(--app-muted);
+}
+.wopt:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.wopt__text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  line-height: 1.35;
+}
+.wopt__text b {
+  font-size: 12px;
+  font-weight: 500;
+}
+.wopt__text span {
+  font-size: 11px;
+  color: var(--fg-3);
+}
+.wopt__text small {
+  font-size: 11px;
+  color: var(--fg-3);
+}
+.wopt__check {
+  color: var(--app-primary);
+  visibility: hidden;
+}
+.wopt[aria-pressed="true"] .wopt__check {
+  visibility: visible;
+}
+
+/* ------------------------------------------------------------------ phone */
+.phone {
+  font-size: 12px;
+  width: 100%;
+  aspect-ratio: 268 / 520;
+  padding: 7px;
+  border-radius: 40px;
+  background: #0b0f17;
+  box-shadow: var(--shadow-phone), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.phone__screen {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 33px;
+  background: var(--app-bg);
+  color: var(--fg);
+  overflow: hidden;
+}
+.phone__screen::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 72px;
+  height: 20px;
+  border-radius: 99px;
+  background: #0b0f17;
+  transform: translateX(-50%);
+}
+.phone__status {
+  height: 36px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 20px 0 26px;
+  font-size: 0.95em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.phone__sig {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.phone__sig svg {
+  height: 10px;
+  width: auto;
+  fill: currentColor;
+}
+.phone__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 8px;
+  border-bottom: 1px solid var(--app-line);
+}
+.phone__ic {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--fg-3);
+}
+.phone__titles {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  line-height: 1.3;
+}
+.phone__titles b {
+  font-size: 1.04em;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone__titles span {
+  font-size: 0.88em;
+  color: var(--fg-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.phone__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 10px 12px 0;
+}
+/* The phone and the terminal fill from the top, like the app; once full, the newest lines stay in view. */
+.phone__scroll.is-full,
+.term__scroll.is-full {
+  justify-content: flex-end;
+}
+.phone__scroll.is-full {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 32px);
+  mask-image: linear-gradient(to bottom, transparent, #000 32px);
+}
+.tx--phone {
+  font-size: 1em;
+}
+.tx--phone .bubble {
+  max-width: 90%;
+  padding: 0.6em 0.9em;
+  border-radius: 14px;
+}
+.tx--phone .line {
+  font-size: 1em;
+  height: 2.2em;
+}
+.tx--phone .line__arg {
+  font-size: 0.92em;
+}
+.tx--phone .tx__agent p {
+  padding-bottom: 0.5em;
+}
+.phone__dock {
+  flex: none;
+  padding: 6px 8px 12px;
+}
+.plan--mini {
+  margin-bottom: 6px;
+}
+.plan--mini .plan__head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  padding: 0.55em 0.8em;
+  font-size: 0.92em;
+}
+.plan--mini .plan__icon {
+  width: 14px;
+  height: 14px;
+}
+.plan--mini .plan__bar {
+  grid-column: 2 / 4;
+}
+.composer--phone .composer__field--draft {
+  min-height: 0;
+  padding: 0.75em 0.85em 0.35em;
+  color: var(--fg);
+  font-size: 1.04em;
+  line-height: 1.45;
+}
+.composer--phone .composer__field--draft.is-empty {
+  color: var(--fg-3);
+}
+.composer--phone .composer__bar {
+  padding: 4px 6px 6px;
+  gap: 0;
+}
+.composer--phone .chip {
+  height: 2.2em;
+  padding: 0 0.5em;
+  font-size: 0.92em;
+  gap: 3px;
+}
+.composer--phone .chip .i,
+.composer--phone .chip .b {
+  width: 12px;
+  height: 12px;
+}
+.composer--phone .chip--model {
+  gap: 4px;
+  min-width: 0;
+}
+.composer--phone .chip--model .chip__prov {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer--phone .sendbtn,
+.composer--phone .stopbtn {
+  height: 2.4em;
+  min-width: 2.9em;
+  padding: 0 0.8em;
+}
+
+/* "Try it" pulse on the phone's Send, until it is used. The ring is the outline of a layer over the button (::after),
+   drawn as the button's own outline would be, and its opacity pulses, so the compositor runs it (an outline-color
+   pulse made the main thread draw every frame). The button's own outline stays transparent while it pulses, so a
+   focused Send shows the pulse, not the focus ring, as before. */
+.sendbtn.is-hint {
+  position: relative;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+.sendbtn.is-hint::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: 2px solid color-mix(in oklab, var(--live) 75%, transparent);
+  outline-offset: 2px;
+  opacity: 0;
+  pointer-events: none;
+  animation: hint 2.4s var(--ease-out) 1.2s infinite;
+}
+@keyframes hint {
+  0%,
+  60%,
+  100% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ terminal */
+.term {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: #0a0f1c;
+  border: 1px solid rgb(255 255 255 / 0.09);
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  color: #cbd5e1;
+}
+.term__bar {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.06);
+}
+.term__bar .win__dots i {
+  background: rgb(255 255 255 / 0.18);
+}
+.term__title {
+  flex: 1;
+  text-align: center;
+  margin-right: 42px;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.term__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+.term__body {
+  padding: 10px 14px 12px;
+  font-size: 11px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #cbd5e1;
+  background: #0a0f1c;
+}
+.t-p {
+  color: #67e8f9;
+}
+.t-k {
+  color: #c4b5fd;
+}
+.t-v {
+  color: #f1f5f9;
+}
+.t-d {
+  color: #94a3b8;
+}
+.t-ok {
+  color: #6ee7b7;
+}
+/* A command line (the npx commands, with Octomerge's registry) wraps under its command, not under its prompt, where
+   its card is narrow: the line is a box of its own with a hanging indent as wide as "$ ". It breaks between words and
+   keeps a subcommand with its package (pretty); its hyphenated words are .nobr, and the registry's address, in two .nobr
+   halves, breaks after https:// only where it can't fit on a line of its own (overflow-wrap). */
+.t-cmd {
+  display: inline-block;
+  max-width: 100%;
+  padding-left: 2ch;
+  text-indent: -2ch;
+  text-wrap: pretty;
+}
+.t-c {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  vertical-align: -2px;
+  background: #67e8f9;
+  animation: blink 1.1s steps(1) infinite;
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+.term__body--card {
+  border-radius: var(--r-lg);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  padding: 14px 16px;
+  font-size: 12px;
+  line-height: 1.75;
+  white-space: pre;
+  overflow-x: auto;
+}
+.term__body--short {
+  white-space: pre-wrap;
+}
+
+/* arrivals of the signature interaction */
+.is-new {
+  animation: arrive 520ms var(--ease-out) both;
+}
+.is-new > .bubble {
+  animation: wash 2.4s ease 0.3s both;
+}
+.is-new > .line {
+  margin-inline: -4px;
+  padding-inline: 4px;
+  border-radius: 6px;
+  animation: wash 2.4s ease 0.3s both;
+}
+.term .is-new {
+  animation: arrive 520ms var(--ease-out) both, wash 2.4s ease 0.3s both;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+}
+@keyframes wash {
+  from {
+    background-color: color-mix(in oklab, var(--live) 16%, transparent);
+  }
+}
+
+/* ------------------------------------------------------------------ mobile + tablet stage: one device at a time */
+@media (max-width: 68.6875rem) {
+  .js .stage__switch {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg-band);
+  }
+  .stage__tab {
+    position: relative;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 12px;
+    border-radius: 7px;
+    color: var(--fg-2);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .stage__tab[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--fg);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 0 0 1px var(--line);
+  }
+  .stage__new {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    display: none;
+  }
+  .stage__tab.has-new .stage__new {
+    display: block;
+  }
+  .stage__devices {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+  .stage__devices > .dev {
+    min-width: 0;
+  }
+  .js .stage__devices .dev {
+    display: none;
+  }
+  .js .stage__devices .dev.is-shown {
+    display: block;
+  }
+  .dev-phone {
+    width: min(100%, 340px);
+    margin-inline: auto;
+  }
+  .dev-phone .phone {
+    font-size: 13px;
+  }
+  .dev-laptop {
+    height: calc(492px * var(--fit, 1));
+    overflow: hidden;
+    border-radius: 12px;
+  }
+  .laptop-fit {
+    width: 960px;
+    height: 492px;
+    transform: scale(var(--fit, 1));
+    transform-origin: 0 0;
+  }
+  .dev-term {
+    height: 300px;
+  }
+  .dev-term .term__body {
+    font-size: 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ sections */
+.sec {
+  padding-block: clamp(56px, 6vw, 88px);
+}
+.sec--band {
+  background: var(--bg-band);
+  border-block: 1px solid var(--line-soft);
+}
+.h2 {
+  max-width: 62rem;
+  font-size: clamp(1.75rem, 1.22rem + 1.45vw, 2.5rem);
+  line-height: 1.12;
+  font-weight: 620;
+  letter-spacing: -0.026em;
+  text-wrap: balance;
+}
+.h2 span {
+  color: var(--fg-3);
+}
+.h3 {
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.h3--code {
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body {
+  max-width: 38rem;
+  color: var(--fg-2);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+.body + .body {
+  margin-top: 14px;
+}
+.body strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.body code {
+  font-size: 0.86em;
+  color: var(--fg);
+}
+.body--sm {
+  font-size: 0.96875rem;
+  line-height: 1.6;
+}
+.lead2 {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 20px clamp(32px, 5vw, 72px);
+  align-items: end;
+}
+.lead2 .h2 {
+  max-width: 34rem;
+}
+.split {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 40px clamp(32px, 5vw, 72px);
+  align-items: start;
+}
+.split--rev {
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+}
+.split--rev .split__text {
+  order: 2;
+}
+.split--rev .split__media {
+  order: 1;
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+  overflow: hidden;
+}
+.panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.panel__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.panel__meta {
+  color: var(--fg-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* commands */
+.cmd {
+  margin-top: 28px;
+  max-width: 30rem;
+  border-radius: var(--r-lg);
+  background: #0a0f1c;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  overflow: hidden;
+}
+.cmd__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.07);
+  color: #94a3b8;
+  font-size: 12px;
+}
+.cmd__body {
+  padding: 12px 14px 14px;
+  color: #e2e8f0;
+  font-size: 13px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.copybtn {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 500;
+}
+.copybtn:hover {
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------------ machines: one account setup, any worker */
+.swap {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 22px 44px -28px rgb(15 23 42 / 0.3);
+  overflow: hidden;
+}
+.swap__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 12px 14px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.swap__title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-band);
+}
+.seg__opt {
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-radius: 7px;
+  color: var(--fg-2);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+}
+.seg__opt:hover {
+  color: var(--fg);
+}
+.seg__opt[aria-checked="true"] {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 0 0 1px var(--line);
+}
+.seg__opt .i,
+.seg__opt .b {
+  width: 15px;
+  height: 15px;
+}
+.seg__opt:focus-visible {
+  outline-offset: 0;
+}
+.swap__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1.12fr);
+}
+.acct {
+  padding: 6px 0 10px;
+}
+.acct__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.acct__on {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.acct__on b {
+  color: var(--fg);
+  font-weight: 600;
+  border-radius: 4px;
+}
+.acct__on b.is-new {
+  animation: wash 1.8s ease both;
+}
+.srow {
+  display: grid;
+  grid-template-columns: 28px 6.75rem minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 42px;
+  padding: 6px 20px;
+  border-top: 1px solid var(--line-soft);
+}
+.srow__ic {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--fg-2);
+}
+.srow__ic .i,
+.srow__ic .b {
+  width: 14px;
+  height: 14px;
+}
+.srow__name {
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.srow__val {
+  min-width: 0;
+  color: var(--fg-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.srow__val code {
+  display: inline-block;
+  margin: 1px 0;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-band);
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 18px;
+}
+.srow__ok {
+  display: inline-flex;
+  color: var(--ok);
+}
+.srow__ok .i {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.4;
+}
+.srow__ok .spin .i {
+  stroke-width: 2;
+}
+.acct__list.is-ticking .srow__ok .i {
+  animation: tick 340ms var(--ease-out) both;
+  animation-delay: calc(var(--n, 0) * 45ms);
+}
+.srow.is-arrived {
+  animation: wash 1.8s ease both;
+}
+@keyframes tick {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+/* the arrow from the account to the worker, on the seam between them */
+.swap__link {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  justify-self: center;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--fg-2);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+}
+.swap__link .i {
+  width: 14px;
+  height: 14px;
+}
+.swap__hosts {
+  min-width: 0;
+  display: grid;
+  padding: 20px 24px 20px 30px;
+  border-left: 1px solid var(--line);
+  background: var(--bg-band);
+  --app-bg: var(--surface);
+}
+/* The four workers share one cell, so the panel keeps the tallest one's height and nothing below it moves when the
+   job changes. A worker fills the cell: its job at the top, the account it runs as pinned to the foot. */
+.host {
+  grid-area: 1 / 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.host.is-off {
+  visibility: hidden;
+}
+.host__head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.host__ic {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.host__ic .i,
+.host__ic .b {
+  width: 19px;
+  height: 19px;
+}
+.host__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.host__meta {
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.host__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ok-text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.host__status.is-waiting {
+  color: var(--fg-2);
+}
+.host__desc {
+  margin-top: 12px;
+  color: var(--fg-2);
+  font-size: 13.5px;
+}
+.host__job {
+  margin-top: 14px;
+  margin-bottom: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.host__ask {
+  justify-self: end;
+  max-width: 88%;
+  font-size: 13px;
+}
+.host__lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.host__lines .line .i {
+  color: var(--fg-3);
+}
+.host__lines .line .i--violet {
+  color: var(--violet-mark);
+}
+.uses {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--fg-2);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.line .uses .i,
+.line .uses .b {
+  width: 11px;
+  height: 11px;
+  color: var(--fg-3);
+}
+.uses--grant {
+  font-family: var(--sans);
+  font-size: 11px;
+}
+.line .uses--grant .b {
+  color: var(--fg-2);
+}
+.host__term {
+  white-space: pre-wrap;
+  font-size: 11.5px;
+}
+.host__term [data-step].is-pending {
+  visibility: hidden;
+}
+.host__note {
+  color: var(--fg-3);
+  font-size: 13px;
+}
+.host__reply {
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.host__foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.host__foot .i {
+  color: var(--fg-3);
+}
+.host__foot code {
+  color: var(--fg);
+  font-size: 11.5px;
+}
+.host.is-in {
+  animation: host-in 380ms var(--ease-out) both;
+}
+@keyframes host-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(2px);
+  }
+}
+.tag {
+  display: inline-block;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--bg-band);
+  color: var(--fg-3);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+.tag--new {
+  border-color: color-mix(in oklab, var(--live) 40%, var(--line));
+  background: var(--tint-cyan);
+  color: var(--link);
+}
+.swap__foot {
+  margin-top: clamp(28px, 3.2vw, 40px);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 24px clamp(32px, 5vw, 72px);
+  align-items: start;
+}
+.swap__foot .body {
+  font-size: 1rem;
+}
+.swap__foot .cmd {
+  margin-top: 0;
+  max-width: none;
+}
+
+/* ------------------------------------------------------------------ models: providers in one conversation */
+.mix {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 32px clamp(32px, 5vw, 72px);
+  align-items: start;
+}
+.convo {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 22px 44px -28px rgb(15 23 42 / 0.3);
+  --app-bg: var(--surface);
+}
+.convo__tx {
+  padding: 16px 22px 18px;
+}
+.mtag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--fg-2);
+  font-size: 11.5px;
+}
+.line .mtag .b {
+  width: 12px;
+  height: 12px;
+}
+.mtag code {
+  color: var(--fg);
+  font-size: 11px;
+}
+.talk-wrap {
+  margin: 2px 0 10px 6px;
+  padding: 6px 0 4px 15px;
+  border-left: 1px solid var(--app-line);
+}
+.talk {
+  display: grid;
+  gap: 10px;
+}
+.turn {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.turn:nth-child(even) {
+  padding-left: 22px;
+}
+.turn__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.turn__who b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.turn__who .b {
+  width: 14px;
+  height: 14px;
+}
+.turn__msg {
+  max-width: 34rem;
+  padding: 8px 12px;
+  border: 1px solid var(--app-line);
+  border-radius: 12px;
+  background: var(--app-bg);
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.convo__plan p {
+  padding-bottom: 6px;
+}
+/* "Claude and Astra agree" opens the sentence and shares its baseline. */
+.agreed {
+  color: var(--ok-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.agreed .i {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  vertical-align: -3px;
+}
+.steps-list {
+  display: grid;
+  gap: 6px;
+  counter-reset: step;
+}
+/* The number hangs in a 30px indent, so inline code stays in the sentence. */
+.steps-list li {
+  position: relative;
+  padding-left: 30px;
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 20px;
+  counter-increment: step;
+}
+.steps-list li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--app-muted);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.steps-list code {
+  font-size: 12px;
+  color: var(--app-code);
+}
+.mix__side {
+  display: grid;
+  gap: 14px;
+}
+/* Beside the long conversation, the model list stays in view while it scrolls past. */
+@media (min-width: 60.0625rem) {
+  .mix__side {
+    position: sticky;
+    top: 84px;
+  }
+}
+.mix__side .body + .body {
+  margin-top: 0;
+}
+/* Flat: the conversation beside it is the section's one elevated object. */
+.term--card {
+  height: auto;
+  margin-top: 6px;
+  box-shadow: none;
+}
+.term__body--wide {
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+/* sub-agents: worktrees on every worker + git graph */
+.wt {
+  margin-top: 26px;
+  max-width: 32rem;
+}
+.wt__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  font-size: 12.5px;
+  overflow: hidden;
+}
+.wt__table caption {
+  caption-side: top;
+  padding-bottom: 10px;
+  text-align: left;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.wt__table caption code {
+  font-size: 0.9em;
+}
+.wt__table th,
+.wt__table td {
+  padding: 9px 12px;
+  border-top: 1px solid var(--line-soft);
+  text-align: center;
+  vertical-align: middle;
+}
+.wt__table thead th {
+  border-top: 0;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wt__table tbody th {
+  text-align: left;
+  font-weight: 400;
+}
+.wt__table tbody th code {
+  font-size: 11.5px;
+  color: var(--fg);
+}
+.wt__table .i {
+  display: inline-block;
+  vertical-align: middle;
+}
+.wt__ok {
+  width: 15px;
+  height: 15px;
+  color: var(--ok);
+  stroke-width: 2.4;
+}
+.wt__run {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--tint-cyan);
+  color: var(--link);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wt__run .i {
+  width: 12px;
+  height: 12px;
+}
+.wt__run--violet {
+  background: var(--tint-violet);
+  color: var(--violet);
+}
+.wt__key {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.wt__key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.wt__key .i {
+  width: 13px;
+  height: 13px;
+}
+/* From 961 to 1099 px the table's column is narrower than the table: tighter cells and text-only pills, as on phones. */
+@media (min-width: 60.0625rem) and (max-width: 68.6875rem) {
+  .wt__table th,
+  .wt__table td {
+    padding-inline: 7px;
+  }
+  .wt__run .i,
+  .wt__run .spin {
+    display: none;
+  }
+}
+.glog {
+  padding: 6px 0;
+}
+.glog__row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  height: 54px;
+  padding-right: 18px;
+  padding-left: 8px;
+}
+.glog__lanes {
+  width: 64px;
+  height: 54px;
+  overflow: visible;
+}
+.ln {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.ln--main {
+  stroke: var(--fg-4);
+}
+.ln--rev {
+  stroke: var(--violet-mark);
+}
+.ln--test {
+  stroke: var(--live);
+}
+.nd {
+  stroke-width: 2;
+}
+.nd--main {
+  fill: var(--fg-3);
+  stroke: var(--surface);
+}
+.nd--merge {
+  fill: var(--surface);
+  stroke: var(--fg-2);
+}
+.nd--rev {
+  fill: var(--violet-mark);
+  stroke: var(--surface);
+}
+.nd--test {
+  fill: var(--live);
+  stroke: var(--surface);
+}
+.glog__text {
+  min-width: 0;
+}
+.glog__msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.glog__meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-3);
+  font-size: 12px;
+}
+.who--rev {
+  color: var(--violet);
+}
+.who--test {
+  color: var(--link);
+}
+.ref {
+  margin-left: 12px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  color: var(--fg-2);
+}
+.ref--rev {
+  border-color: color-mix(in oklab, var(--violet-mark) 40%, var(--line));
+  background: var(--tint-violet);
+  color: var(--violet);
+}
+.ref--test {
+  border-color: color-mix(in oklab, var(--live) 40%, var(--line));
+  background: var(--tint-cyan);
+  color: var(--link);
+}
+.graph__foot {
+  display: grid;
+  gap: 2px;
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-band);
+}
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  min-width: 0;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--fg-3);
+}
+.notice b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.notice .i {
+  color: var(--fg-3);
+}
+.notice .i--violet {
+  color: var(--violet-mark);
+}
+.notice__meta {
+  min-width: 0;
+  white-space: normal;
+}
+.notice__verb {
+  color: var(--fg-2);
+}
+.notice code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--app-code);
+}
+.notice__ok {
+  color: var(--fg-3);
+}
+
+/* sub-agents: start from an issue (GitHub issue + r5d's launch dialog) */
+.launch {
+  margin-top: clamp(56px, 7vw, 96px);
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px clamp(32px, 5vw, 72px);
+  align-items: start;
+}
+.h3--lead {
+  margin-bottom: 16px;
+  max-width: 30rem;
+  font-size: clamp(1.375rem, 1.1rem + 0.7vw, 1.75rem);
+  line-height: 1.2;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.h3--lead span {
+  color: var(--fg-3);
+}
+.h3--lead code {
+  font-size: 0.82em;
+  letter-spacing: 0;
+}
+.launch__demo {
+  display: grid;
+  min-width: 0;
+}
+.gh {
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  overflow: hidden;
+  font-size: 13px;
+}
+.gh__bar {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+  background: var(--app-chrome);
+  color: var(--fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.gh__slash {
+  color: var(--fg-4);
+}
+.gh__head {
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid var(--line-soft);
+}
+.gh__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.gh__title span {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.gh__state {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.gh__open {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px 0 8px;
+  border: 1px solid color-mix(in oklab, var(--ok) 55%, var(--line));
+  border-radius: 99px;
+  color: var(--ok-text);
+  font-weight: 600;
+}
+.gh__thread {
+  display: grid;
+  padding: 4px 0 0;
+}
+.gh__c {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 18px;
+}
+.gh__av {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--app-muted);
+  color: var(--fg-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.gh__av--bot {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.gh__av--bot svg {
+  width: 20px;
+  height: 20px;
+}
+.gh__who {
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.gh__who b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.gh__text {
+  margin-top: 4px;
+  color: var(--fg-2);
+  line-height: 1.5;
+}
+.gh__text code {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--app-muted);
+  color: var(--fg);
+  font-size: 12px;
+}
+.gh__live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 7px;
+}
+.gh__c--status {
+  margin: 0 18px;
+  padding-inline: 0;
+  border-top: 1px dashed var(--line);
+}
+.gh__c--status.is-new {
+  border-radius: 8px;
+  animation: arrive 520ms var(--ease-out) both, wash 2.4s ease 0.3s both;
+}
+.ghlink {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 150ms ease;
+}
+.ghlink:hover {
+  background: var(--bg-band);
+}
+.ghlink .i {
+  width: 13px;
+  height: 13px;
+  color: var(--fg-3);
+}
+/* The issue's own comment box closes the thread; r5d's dialog overlaps it, never the comments. */
+.gh__new {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 12px 18px 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.gh__box {
+  height: 72px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--app-bg);
+  color: var(--fg-3);
+  font-size: 12.5px;
+}
+.ldialog {
+  position: relative;
+  z-index: 2;
+  width: min(430px, 86%);
+  /* Right edge flush with the issue's comment box (18px padding + 1px border), so no sliver of it shows. */
+  margin: -58px 19px 0 auto;
+  padding: 16px 18px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-win);
+}
+.ldialog.is-flash {
+  animation: flash 1.6s ease both;
+}
+@keyframes flash {
+  from {
+    box-shadow: var(--shadow-win), 0 0 0 4px color-mix(in oklab, var(--live) 40%, transparent);
+  }
+}
+.ldialog__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ldialog__mark {
+  width: 22px;
+  height: 22px;
+}
+.ldialog__title {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.ldialog__fields {
+  font-size: 12.5px;
+}
+.ldialog__fields > div {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr);
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.ldialog__fields dt {
+  color: var(--fg-3);
+}
+.ldialog__fields dd {
+  min-width: 0;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.ldialog__fields code {
+  font-size: 11.5px;
+}
+.ldialog__actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.abtn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--app-action, var(--app-primary));
+  color: var(--app-primary-fg);
+  font-size: 13px;
+  font-weight: 600;
+  transition: filter 150ms ease, transform 150ms var(--ease-out);
+}
+.abtn:hover {
+  filter: brightness(1.15);
+}
+.abtn:active {
+  transform: scale(0.97);
+}
+.abtn--ghost {
+  background: transparent;
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.abtn--ghost:hover {
+  filter: none;
+  background: var(--bg-band);
+  color: var(--fg);
+}
+.ldialog__result {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 4px 10px;
+  padding-top: 4px;
+  color: var(--fg-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ldialog__result > .i {
+  width: 17px;
+  height: 17px;
+  margin-top: 2px;
+  color: var(--ok);
+}
+.ldialog__result.is-cancelled > .i {
+  color: var(--fg-3);
+}
+.ldialog__result b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.ldialog__result code {
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+.ldialog__result .linkbtn {
+  grid-column: 2;
+  justify-self: start;
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ memory: earlier work, from any machine */
+.split--wide {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+}
+.body--muted {
+  color: var(--fg-3);
+}
+.recall {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 22px 44px -28px rgb(15 23 42 / 0.3);
+  --app-bg: var(--surface);
+}
+.panel__meta .i {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+.recall__tx {
+  padding: 16px 22px 18px;
+}
+.recall .part {
+  margin-bottom: 6px;
+}
+.codebox--scroll {
+  overflow-x: auto;
+  text-overflow: clip;
+  font-size: 11px;
+}
+.codebox--wrap {
+  white-space: pre-wrap;
+}
+.codebox .hl {
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--live) 15%, transparent);
+  color: var(--fg);
+}
+.recall__answer {
+  padding-top: 6px;
+}
+.recall__quote {
+  margin: 0 0 8px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.recall__quote .bubble {
+  margin: 0;
+  border-color: color-mix(in oklab, var(--live) 45%, var(--app-line));
+}
+.recall__answer b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.recall__answer code {
+  font-size: 12px;
+  color: var(--app-code);
+}
+
+/* Leading coding-agent setup strip (#setup) */
+.agent-strip {
+  margin-top: clamp(28px, 3.2vw, 36px);
+  border-radius: var(--r-xl);
+  border: 1px solid color-mix(in oklab, var(--cta) 26%, var(--line));
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--tint-cyan) 70%, var(--surface)) 0%,
+    var(--surface) 54%,
+    color-mix(in oklab, var(--tint-violet) 55%, var(--surface)) 100%
+  );
+  padding: 24px 28px;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 14px 32px -20px rgb(14 116 144 / 0.22);
+  display: grid;
+  gap: 20px;
+}
+.agent-strip__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+.agent-strip__title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.agent-strip__badge-ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--cta);
+  color: var(--cta-fg);
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-shadow: 0 2px 6px rgb(14 116 144 / 0.24);
+}
+.agent-strip__badge-ic .i {
+  width: 19px;
+  height: 19px;
+}
+.agent-strip__h3 {
+  font-size: 19px;
+  font-weight: 630;
+  letter-spacing: -0.018em;
+  color: var(--fg);
+  line-height: 1.25;
+}
+.agent-strip__sub {
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--fg-2);
+  line-height: 1.5;
+}
+.agent-flow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.agent-flow__step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--surface) 88%, transparent);
+}
+.agent-flow__num {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  background: var(--tint-cyan);
+  border: 1px solid color-mix(in oklab, var(--cta) 30%, transparent);
+  color: var(--live-text);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-top: 1px;
+}
+.agent-flow__t {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  line-height: 1.3;
+}
+.agent-flow__d {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--fg-2);
+  line-height: 1.45;
+}
+.agent-flow__d code {
+  font-size: 11.8px;
+  color: var(--fg);
+}
+.agent-flow__arrow {
+  position: absolute;
+  right: -19px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
+  color: var(--fg-3);
+  z-index: 2;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06);
+}
+.agent-flow__arrow .i {
+  width: 12px;
+  height: 12px;
+}
+.agent-prompt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  border: 1px solid var(--ink-line-2);
+  color: var(--ink-fg);
+}
+.agent-prompt-bar :focus-visible {
+  outline-color: var(--ink-cyan);
+}
+.agent-prompt-bar__cmd {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.agent-prompt-bar__caret {
+  font-family: var(--mono);
+  color: var(--ink-cyan);
+  font-weight: 600;
+  font-size: 14px;
+  user-select: none;
+  flex: none;
+}
+.agent-prompt-bar__text {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-fg);
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.agent-prompt-bar__url {
+  color: var(--ink-cyan);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: rgb(103 232 249 / 0.45);
+}
+.agent-prompt-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.agent-prompt-bar__copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 132px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  background: var(--brand-cyan);
+  color: #083344;
+  font-size: 13px;
+  font-weight: 620;
+  white-space: nowrap;
+  transition: background-color 150ms ease, transform 150ms var(--ease-out);
+}
+.agent-prompt-bar__copy:hover {
+  background: #22d3ee;
+}
+.agent-prompt-bar__copy:active {
+  transform: translateY(1px);
+}
+.agent-prompt-bar__copy.is-copied {
+  background: var(--ink-ok);
+  color: #052e16;
+}
+.agent-prompt-bar__copy .i {
+  width: 14px;
+  height: 14px;
+}
+.agent-prompt-bar__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--ink-line-2);
+  color: var(--ink-fg-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+.agent-prompt-bar__link:hover {
+  border-color: rgb(255 255 255 / 0.32);
+  background: rgb(255 255 255 / 0.06);
+  color: var(--ink-fg);
+}
+.agent-prompt-bar__link .i {
+  width: 13px;
+  height: 13px;
+}
+
+.setup-divider {
+  margin-top: clamp(32px, 3.6vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--fg-3);
+  font-size: 13px;
+  font-weight: 550;
+}
+.setup-divider::before,
+.setup-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+/* setup steps */
+.steps {
+  margin-top: clamp(24px, 3vw, 32px);
+  display: grid;
+}
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 5fr) minmax(0, 6fr);
+  gap: 16px clamp(24px, 3.5vw, 48px);
+  padding-bottom: clamp(36px, 4vw, 52px);
+}
+.step:last-child {
+  padding-bottom: 0;
+}
+.step::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: 40px;
+  bottom: 6px;
+  width: 1px;
+  background: var(--line-2);
+}
+.step:last-child::before {
+  display: none;
+}
+.step__n {
+  width: 33px;
+  height: 33px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--cta);
+  color: var(--cta-fg);
+  font-weight: 650;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.step__n--opt {
+  background: var(--surface);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.step__text {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding-top: 4px;
+}
+.optional {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  color: var(--fg-3);
+  font-size: 12px;
+  font-weight: 500;
+  vertical-align: 2px;
+}
+.step__art {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+}
+/* Setup's first step: Octomerge's form for an OpenAI-compatible connection (LiteLLM's, as the composer's open-weight
+   models come through it) */
+.endpoint {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  overflow: hidden;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  /* the narrow card's rules below (`@container endpoint`) put what doesn't fit on a line of its own, never cut off */
+  container: endpoint / inline-size;
+}
+.endpoint__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.endpoint__bar .i {
+  width: 16px;
+  height: 16px;
+  color: var(--fg-2);
+}
+.endpoint__bar span {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-3);
+  font-weight: 400;
+  font-size: 12px;
+}
+/* the endpoint's base URL, in Octomerge's form for an OpenAI-compatible connection */
+.endpoint__tunnel {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-band);
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.endpoint__tunnel > span:first-of-type {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.endpoint__tunnel b {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--fg);
+}
+.endpoint__tunnel .i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--fg-2);
+}
+.endpoint__ok {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok-text);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.endpoint__ok::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.endpoint__list {
+  display: grid;
+  padding: 6px 0;
+}
+.endpoint__list li {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.endpoint__list b {
+  font-weight: 600;
+}
+/* a model's ID, its efforts at the row's end */
+.endpoint__list code {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.endpoint__list code + span {
+  margin-left: auto;
+}
+.endpoint__list span {
+  min-width: 0;
+  color: var(--fg-3);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.endpoint__list .i {
+  width: 15px;
+  height: 15px;
+  color: var(--fg-2);
+}
+.endpoint__confirm {
+  margin: 4px 14px 14px auto;
+  width: fit-content;
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.endpoint__models {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 0 14px 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+}
+.endpoint__mlabel {
+  color: var(--fg-3);
+}
+.endpoint__chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-3);
+}
+.endpoint__chips code {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-band);
+  color: var(--fg);
+  font-size: 11px;
+}
+/* The card on phones. Below 380 px "Connected" leaves and the base URL goes under "Base URL" when it must; below
+   300 px "OpenAI-compatible" goes under the name; below 260 px each model's efforts go under its ID. */
+@container endpoint (max-width: 380px) {
+  .endpoint__tunnel .endpoint__ok {
+    display: none;
+  }
+  .endpoint__tunnel > span:first-of-type {
+    white-space: normal;
+  }
+  /* the URL goes under "Base URL" whole, and breaks only where a line can't hold it */
+  .endpoint__tunnel b {
+    display: inline-block;
+    overflow-wrap: anywhere;
+  }
+}
+@container endpoint (max-width: 300px) {
+  .endpoint__bar {
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+  .endpoint__bar span {
+    flex-basis: 100%;
+    margin-left: 24px;
+  }
+}
+@container endpoint (max-width: 260px) {
+  .endpoint__list li {
+    flex-wrap: wrap;
+    row-gap: 1px;
+  }
+  .endpoint__list code + span {
+    flex-basis: 100%;
+    margin-left: 26px;
+  }
+}
+/* Compact Otti Connect companion bar under Step 1's endpoint card */
+.connect-companion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg-band);
+  font-size: 12.5px;
+  color: var(--fg-2);
+}
+.connect-companion__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.connect-companion__left .i {
+  width: 15px;
+  height: 15px;
+  color: var(--violet);
+}
+.connect-companion__pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.connect-companion__pills span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.connect-companion__pills .b {
+  width: 13px;
+  height: 13px;
+}
+.setup__cta {
+  margin-top: clamp(32px, 4vw, 48px);
+  margin-left: calc(44px + clamp(24px, 3.5vw, 48px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 20px;
+}
+
+/* ledger */
+.ledger {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+.ledger__col {
+  padding: 26px 30px 14px;
+}
+.ledger__col--you {
+  background: var(--bg-band);
+  border-left: 1px solid var(--line);
+}
+.ledger__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ledger__title .brand__mark {
+  width: 22px;
+  height: 22px;
+}
+.ledger__title .i {
+  width: 18px;
+  height: 18px;
+  color: var(--fg-2);
+}
+.ledger dl > div {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.ledger dt {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ledger dd {
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ledger dd code {
+  font-size: 0.88em;
+  color: var(--fg);
+}
+
+/* plans: the cards rendered from the plan configuration (src/landing/pricing.ts). Where billing is on, four in a row,
+   grouped by who pays: Standard and Pro for individuals, Team and Enterprise for teams and companies. Where it's off,
+   Enterprise alone (.plans--solo). */
+.plans {
+  margin-top: clamp(28px, 3.2vw, 44px);
+}
+/* 1100 px and up: four columns, Enterprise's a little wider; each group spans two (the responsive section stacks the
+   groups, then the cards). */
+.plans__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.16fr);
+  gap: 0 16px;
+}
+.plans__group {
+  grid-column: span 2;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: subgrid;
+  gap: 0 16px;
+  align-content: start;
+}
+.plans__group-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  color: var(--fg-3);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0.01em;
+}
+.plans__group-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.plans__group-title .i {
+  width: 15px;
+  height: 15px;
+}
+.tier {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 24px clamp(18px, 1.7vw, 24px) 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  overflow: hidden;
+}
+/* The free trial's card (Standard) carries the mark's two colours along its top edge, and the filled button. */
+.tier--trial {
+  border-color: color-mix(in oklab, var(--brand-cyan) 38%, var(--line));
+}
+.tier--trial::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--brand-cyan), var(--brand-violet));
+}
+/* The name, with Team's members or Enterprise's tag at the right. */
+.tier__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 26px;
+}
+.tier__name {
+  font-size: 1.1875rem;
+  line-height: 1.3;
+  font-weight: 620;
+  letter-spacing: -0.015em;
+}
+.tier__summary {
+  margin-top: 4px;
+  color: var(--fg-2);
+  font-size: 14.5px;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.tier__price {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.tier__amount {
+  font-size: 2.5rem;
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.tier__unit {
+  margin-left: -6px;
+  color: var(--fg-3);
+  font-size: 15px;
+  font-weight: 500;
+}
+.tier__alt {
+  color: var(--fg-3);
+  font-size: 14px;
+}
+.tier__offer {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  background: var(--tint-cyan);
+  color: var(--live-text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.tier__offer .i {
+  margin-top: 2px;
+  color: var(--violet-mark);
+}
+.tier__offer strong {
+  font-weight: 650;
+}
+/* Team: how the bill follows its members. */
+.tier__note {
+  margin-top: 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--fg-3);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.tier__note .i {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.tier__limits {
+  margin-top: 18px;
+  margin-bottom: 22px;
+  display: grid;
+  align-content: start;
+  gap: 9px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.tier__limits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--fg-2);
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.tier__limits .i {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--fg-3);
+}
+.tier__cta {
+  margin-top: auto;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  color: var(--fg);
+  font-size: 14.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.tier__cta:hover {
+  border-color: var(--cta);
+  color: var(--link);
+}
+.tier__cta:focus-visible {
+  border-radius: 10px;
+}
+.tier--trial .tier__cta {
+  border-color: var(--cta);
+  background: var(--cta);
+  color: var(--cta-fg);
+}
+.tier--trial .tier__cta:hover {
+  background: var(--cta-hover);
+  color: var(--cta-fg);
+}
+.tier__cta .i {
+  width: 16px;
+  height: 16px;
+  transition: transform 200ms var(--ease-out);
+}
+.tier__cta:hover .i {
+  transform: translateX(2px);
+}
+/* Team's members, slate initials as the Teams section draws teammates. */
+.tier__faces {
+  display: inline-flex;
+  flex: none;
+}
+.tier__faces > span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  margin-left: -6px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+}
+.tier__faces > span:first-child {
+  margin-left: 0;
+}
+.tier__faces > span:last-child {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--fg-3);
+}
+
+/* Enterprise, self-hosted: the terminal's ink, with a dot grid and a cyan glow from its top right corner, and a dashed
+   line for the edge of the customer's network around Octomerge and its database. */
+.tier--ink {
+  isolation: isolate;
+  border-color: var(--ink-line);
+  background: var(--ink);
+  color: var(--ink-fg);
+}
+.tier--ink::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(120% 90% at 100% 0%, #000 0%, transparent 70%);
+  mask-image: radial-gradient(120% 90% at 100% 0%, #000 0%, transparent 70%);
+}
+.tier--ink::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: -30%;
+  right: -18%;
+  width: 70%;
+  height: 70%;
+  background: radial-gradient(closest-side, rgb(6 182 212 / 0.16), rgb(139 92 246 / 0.06) 60%, transparent);
+}
+.tier--ink .tier__name,
+.tier--ink .tier__amount {
+  color: var(--ink-fg);
+}
+.tier--ink .tier__summary,
+.tier--ink .tier__limits li {
+  color: var(--ink-fg-2);
+}
+.tier--ink .tier__alt {
+  color: var(--ink-fg-3);
+}
+.tier--ink .tier__limits {
+  border-top-color: var(--ink-line);
+}
+.tier--ink .tier__limits .i {
+  color: var(--ink-ok);
+}
+.tier__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--ink-line-2);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.07);
+  color: var(--ink-fg-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tier__tag .i {
+  width: 12px;
+  height: 12px;
+}
+.tier__perimeter {
+  position: relative;
+  margin-top: 25px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 17px 12px 12px;
+  border: 1px dashed rgb(103 232 249 / 0.38);
+  border-radius: 10px;
+}
+.tier__perimeter-label {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  background: var(--ink);
+  color: var(--ink-cyan);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 16px;
+}
+.tier__perimeter-label .i {
+  width: 12px;
+  height: 12px;
+}
+.tier__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--ink-line-2);
+  border-radius: var(--r-sm);
+  background: rgb(255 255 255 / 0.04);
+  color: var(--ink-fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.tier__chip .i {
+  width: 14px;
+  height: 14px;
+  margin-inline: 1px;
+  color: var(--ink-fg-3);
+}
+.tier__chip-mark {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+/* Talk to us: white on the ink. */
+.tier__cta--ink {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #0a0f1c;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+.tier__cta--ink:hover {
+  border-color: #e2e8f0;
+  background: #e2e8f0;
+  color: #0a0f1c;
+}
+
+/* From 641 px the cards of a group share its rows (subgrid), and from 1100 px the groups share the grid's: the names,
+   summaries, prices, the offer row (Standard's free trial, Team's note, Enterprise's network), the lists and the
+   buttons line up across the cards. Row 6 is free; row 7 holds the buttons. Where subgrid is missing, each card is a
+   column of its own. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 40.0625rem) {
+    .plans__group {
+      grid-template-rows: auto repeat(5, auto) 1fr auto;
+    }
+    .plans__group > .tier {
+      grid-row: 2 / -1;
+      display: grid;
+      grid-template-rows: subgrid;
+    }
+    .plans__group > .tier > * {
+      align-self: start;
+    }
+    .plans__group > .tier > .tier__head {
+      grid-row: 1;
+    }
+    .plans__group > .tier > .tier__summary {
+      grid-row: 2;
+    }
+    .plans__group > .tier > .tier__price {
+      grid-row: 3;
+    }
+    .plans__group > .tier > :is(.tier__offer, .tier__note, .tier__perimeter) {
+      grid-row: 4;
+    }
+    .plans__group > .tier > .tier__limits {
+      grid-row: 5;
+    }
+    .plans__group > .tier > .tier__cta {
+      grid-row: 7;
+      align-self: end;
+    }
+  }
+  @media (min-width: 68.75rem) {
+    .plans__grid {
+      grid-template-rows: auto repeat(5, auto) 1fr auto;
+    }
+    .plans__group {
+      grid-row: 1 / -1;
+      grid-template-rows: subgrid;
+    }
+  }
+}
+
+/* Where billing is off: Enterprise alone, one wide card under the lead. From 641 px its two parts sit side by side:
+   what it is (name, summary, price, network) and what it includes, with the button at the foot of the second part; on
+   phones, a card like the others. */
+.plans--solo {
+  display: grid;
+  gap: 16px;
+}
+.tier__part {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+@media (min-width: 40.0625rem) {
+  .tier--wide {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: clamp(32px, 6vw, 88px);
+    padding: clamp(24px, 2.6vw, 32px) clamp(22px, 2.8vw, 36px);
+  }
+  .tier--wide .tier__head {
+    justify-content: flex-start;
+    gap: 12px;
+  }
+  .tier--wide .tier__perimeter {
+    align-self: flex-start;
+  }
+  .tier--wide .tier__limits {
+    margin: 0 0 24px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .tier--wide .tier__cta {
+    align-self: flex-start;
+    min-width: 200px;
+  }
+}
+.plans__foot {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 14px clamp(24px, 4vw, 56px);
+  align-items: start;
+}
+.plans__includes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.plans__includes-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.plans__includes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  list-style: none;
+}
+.plans__includes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-2);
+  font-size: 14px;
+}
+.plans__includes .i {
+  color: var(--ok);
+}
+.plans__fine {
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* close: on the ground, because Pricing before it is a band (the sections alternate; the band's hairline separates
+   them) */
+.close {
+  padding-block: clamp(72px, 8vw, 112px);
+  background: var(--bg);
+}
+.close__inner {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+/* The full, eight-arm Otti in 3D, which needs more room than the small cut in the nav and the footer. The slot
+   reserves its box, so nothing moves when its parts arrive: the poster first (a render of the films' Otti, the live
+   one's first frame), then the canvas a worker draws Otti on (otti3d/), which takes the poster's place in a
+   crossfade. Both are transparent, so neither needs a colour scheme. The slot's top quarter is Otti's room to hop:
+   the margin lifts the head to where the 2D mark's stood. With reduced motion the poster is all there is. */
+.close__otti {
+  position: relative;
+  /* The crossfade blends the canvas with the poster alone, not with the page behind them. */
+  isolation: isolate;
+  width: 176px;
+  aspect-ratio: 1;
+  margin: -22px 0 4px;
+}
+.close__otti > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.close__otti canvas {
+  opacity: 0;
+}
+.close__otti.is-live canvas {
+  opacity: 1;
+  animation: otti-in 300ms ease-out;
+}
+.close__otti.is-live .close__otti-poster {
+  visibility: hidden;
+  animation: otti-out 300ms ease-out;
+}
+/* A true crossfade: while one fades in and the other out, the two are added (plus-lighter), so that neither Otti nor
+   its translucent shadow dips or doubles on the way. */
+@keyframes otti-in {
+  from {
+    opacity: 0;
+    mix-blend-mode: plus-lighter;
+  }
+  to {
+    opacity: 1;
+    mix-blend-mode: plus-lighter;
+  }
+}
+@keyframes otti-out {
+  from {
+    opacity: 1;
+    visibility: visible;
+  }
+  to {
+    opacity: 0;
+    visibility: visible;
+  }
+}
+@media (max-width: 40rem) {
+  .close__otti {
+    width: 152px;
+    margin-top: -19px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .close__otti canvas {
+    display: none;
+  }
+  .close__otti.is-live .close__otti-poster {
+    visibility: visible;
+    animation: none;
+  }
+}
+.close__title {
+  font-size: clamp(2.125rem, 1.4rem + 2.4vw, 3.5rem);
+  line-height: 1.06;
+  font-weight: 620;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.close__body {
+  margin-top: 18px;
+  max-width: 36rem;
+  color: var(--fg-2);
+  font-size: 1.125rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.close__cta {
+  margin-top: 32px;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+
+/* community: the community on Discord, a short block on the band between the close and the footer. Discord's mark
+   on its own Blurple tile, as brand marks keep their colours; the line in the headings' pattern, its second clause
+   muted; a secondary button, so Get started stays the close's one primary action. */
+.community {
+  background: var(--bg-band);
+  border-top: 1px solid var(--line-soft);
+}
+.community__inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px 24px;
+  padding-block: clamp(28px, 3.2vw, 40px);
+}
+.community__mark {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-xl);
+  background: #5865f2; /* Discord's Blurple (https://discord.com/branding) */
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12), inset 0 1px 0 rgb(255 255 255 / 0.16);
+}
+.community__mark .b {
+  width: 28px;
+  height: 28px;
+}
+.community__title {
+  max-width: 44rem;
+  font-size: clamp(1.1875rem, 0.95rem + 0.75vw, 1.5rem);
+  line-height: 1.3;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.community__title span {
+  color: var(--fg-3);
+}
+.community__join {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+.community__join:hover {
+  border-color: var(--cta);
+  color: var(--link);
+}
+.community__join:focus-visible {
+  border-radius: 10px;
+}
+.community__join .i {
+  width: 16px;
+  height: 16px;
+  transition: transform 200ms var(--ease-out);
+}
+.community__join:hover .i {
+  transform: translateX(2px);
+}
+/* On a phone the button takes the row under the line, full width like the page's other actions there. */
+@media (max-width: 40rem) {
+  .community__inner {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  .community__mark {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--r-lg);
+    align-self: start;
+  }
+  .community__mark .b {
+    width: 24px;
+    height: 24px;
+  }
+  .community__join {
+    grid-column: 1 / -1;
+  }
+}
+
+/* footer */
+.foot {
+  border-top: 1px solid var(--line);
+}
+.foot__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  padding-block: 28px;
+  font-size: 13.5px;
+}
+.brand--foot .brand__mark {
+  width: 22px;
+  height: 22px;
+}
+.brand--foot .brand__word {
+  font-size: 14px;
+}
+.foot__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.foot__links a {
+  color: var(--fg-3);
+  text-decoration: none;
+}
+.foot__links a:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+/* Octomerge's accounts: each brand's mark as a 32 px icon link, right-aligned before the copyright. The marks are in
+   the page's ink, black or white: the colours the brands allow (LinkedIn allows its [in] logo in a row of social icons
+   in no other), unlike the links' muted grey. Hover tints the link, as the app's icon buttons do. The block margins
+   keep the row no taller than the footer's text. */
+.foot__social {
+  display: flex;
+  gap: 4px;
+  margin-block: -6px;
+  margin-left: auto;
+}
+.foot__social a {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--fg);
+  transition: background-color 150ms ease;
+}
+.foot__social a:hover {
+  background: var(--app-muted);
+}
+.foot__social .b {
+  width: 16px;
+  height: 16px;
+}
+/* With a mouse or trackpad from 1024 px, the links are 28 px and touch: seven marks then take less room than six did
+   as 32 px links 4 px apart, and the row stays on one line. Touch screens keep the 32 px targets. */
+@media (min-width: 64rem) and (pointer: fine) {
+  .foot__social {
+    gap: 0;
+    margin-block: -4px;
+  }
+  .foot__social a {
+    width: 28px;
+    height: 28px;
+  }
+}
+.foot__copy {
+  color: var(--fg-3);
+}
+
+/* ------------------------------------------------------------------ responsive */
+@media (max-width: 68.6875rem) {
+  .nav__links {
+    display: none;
+  }
+  .nav__menu {
+    display: inline-grid;
+  }
+  /* plans: the groups stack, two cards to a row (2 x 2) */
+  .plans__grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 32px;
+  }
+  .plans__group {
+    grid-column: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 60rem) {
+  .lead2,
+  .split,
+  .split--rev,
+  .split--wide,
+  .mix,
+  .launch,
+  .swap__foot,
+  .ledger,
+  .plans__foot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split--rev .split__text,
+  .split--rev .split__media {
+    order: initial;
+  }
+  .ledger__col--you {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .agent-flow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .agent-flow__arrow {
+    display: none;
+  }
+  .agent-prompt-bar {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+  .step {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+  .step__art {
+    grid-column: 2;
+  }
+  .setup__cta {
+    margin-left: 0;
+  }
+  /* machines: the worker comes first, right under the job switch; the account setup follows it */
+  .swap__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 0 auto;
+  }
+  .swap__hosts {
+    order: 1;
+    padding: 18px 20px 22px;
+    border-left: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .swap__link {
+    order: 2;
+    transform: rotate(-90deg);
+    margin-top: -15px;
+  }
+  .acct {
+    order: 3;
+    padding-top: 10px;
+  }
+  .ldialog {
+    width: min(430px, 92%);
+  }
+  /* One column: every worker takes its own height, so none leaves a gap above its foot. */
+  .host.is-off {
+    display: none;
+  }
+}
+@media (max-width: 40rem) {
+  .nav__signin {
+    display: none;
+  }
+  .hero__cta,
+  .agent-cta,
+  .cta {
+    width: 100%;
+  }
+  .agent-cta {
+    padding: 7px 9px;
+    gap: 5px;
+  }
+  .agent-cta__top {
+    gap: 2px 8px;
+  }
+  .agent-cta__label {
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .agent-cta__alt {
+    font-size: 11px;
+  }
+  .agent-cta__bar {
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 4px 4px 8px;
+  }
+  .agent-cta__code {
+    font-size: 11px;
+  }
+  .agent-cta__copy {
+    min-width: 68px;
+    height: 26px;
+    padding: 0 7px;
+    font-size: 11px;
+  }
+  .agent-strip {
+    padding: 18px 16px;
+    gap: 16px;
+  }
+  .agent-strip__h3 {
+    font-size: 17px;
+  }
+  .agent-prompt-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+  .agent-prompt-bar__text {
+    font-size: 12px;
+  }
+  .agent-prompt-bar__actions {
+    width: 100%;
+  }
+  .agent-prompt-bar__copy,
+  .agent-prompt-bar__link {
+    flex: 1 1 auto;
+  }
+  .cta {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+    padding-right: 14px;
+  }
+  /* A full-width bar needs no arrow; its room keeps the providers line on one line at 390px. */
+  .cta__arrow {
+    display: none;
+  }
+  .cta__marks {
+    height: 42px;
+    gap: 7px;
+    padding: 0 9px;
+  }
+  .cta__label {
+    font-size: 16px;
+  }
+  .cta__sub {
+    font-size: 12.5px;
+    text-wrap: balance;
+  }
+  .setup__cta,
+  .close__cta {
+    width: 100%;
+  }
+  .stage__caption {
+    flex-direction: column;
+  }
+  .js .stage__switch {
+    display: flex;
+    width: 100%;
+  }
+  .stage__tab {
+    flex: 1;
+    justify-content: center;
+    padding: 0 8px;
+  }
+  .swap__head {
+    padding: 12px;
+  }
+  .swap__title {
+    padding-left: 4px;
+  }
+  .seg {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .seg__opt {
+    padding: 0 8px;
+  }
+  .srow {
+    grid-template-columns: 28px minmax(0, 1fr) 18px;
+    padding: 9px 16px;
+  }
+  .srow__val {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .srow__ok {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .acct__head {
+    padding-inline: 16px;
+  }
+  .swap__hosts {
+    padding: 16px 16px 20px;
+  }
+  .host__ask {
+    max-width: 100%;
+  }
+  .host__lines .line {
+    height: auto;
+    min-height: 28px;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 3px;
+  }
+  /* Prose wraps beside its icon instead of dropping to a line of its own. */
+  .host__lines .line__prose {
+    flex: 1 1 0 !important;
+    white-space: normal;
+    line-height: 1.45;
+  }
+  .convo__tx,
+  .recall__tx {
+    padding: 14px 14px 16px;
+  }
+  /* Tool rows in the panels wrap their model tag or result under the verb rather than run past the edge. */
+  .convo__tx > li > .line {
+    height: auto;
+    min-height: 28px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding-block: 3px;
+  }
+  .turn:nth-child(even) {
+    padding-left: 12px;
+  }
+  .wt__table th,
+  .wt__table td {
+    padding: 8px 6px;
+  }
+  .wt__table thead th {
+    font-size: 11px;
+  }
+  .wt__run {
+    padding: 0 6px;
+    font-size: 11px;
+  }
+  .wt__run .i,
+  .wt__run .spin {
+    display: none;
+  }
+  .gh__c {
+    padding: 12px 14px;
+  }
+  .gh__c--status {
+    margin: 0 14px;
+  }
+  /* The dialog no longer overlaps the issue here, so the issue's comment box is left out. */
+  .gh__new {
+    display: none;
+  }
+  .gh__thread {
+    padding-bottom: 6px;
+  }
+  .notice {
+    align-items: flex-start;
+    padding-block: 5px;
+    line-height: 18px;
+  }
+  .notice .i {
+    margin-top: 2px;
+  }
+  .ldialog {
+    width: auto;
+    margin: 12px 0 0;
+  }
+  .ldialog__fields > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .glog__row {
+    grid-template-columns: 64px minmax(0, 1fr);
+    padding-right: 12px;
+    padding-left: 0;
+  }
+  .ref {
+    display: none;
+  }
+  .ledger__col {
+    padding: 22px 18px 10px;
+  }
+  .ledger dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* plans: one column, each group's title over its cards */
+  .plans__group {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+  }
+  .plans__group-title {
+    margin-bottom: 0;
+  }
+  .tier {
+    padding: 22px 18px 20px;
+  }
+  /* The accounts get a line of their own, the first mark under the text's left edge. */
+  .foot__social {
+    width: 100%;
+    margin-left: -8px;
+  }
+  .foot__copy {
+    width: 100%;
+  }
+}
+
+/* ------------------------------------------------------------------ reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .spin .i,
+  .t-c,
+  .sendbtn.is-hint::after {
+    animation: none;
+  }
+  .is-new,
+  .host.is-in,
+  .acct__list.is-ticking .srow__ok .i,
+  .ldialog.is-flash {
+    animation: none;
+  }
+  .is-new > .bubble,
+  .is-new > .line,
+  .term .is-new,
+  .gh__c--status.is-new,
+  .srow.is-arrived,
+  .acct__on b.is-new {
+    animation: wash 1.6s ease 0.2s both;
+  }
+  .pop {
+    animation: none;
+  }
+  /* The plan buttons' and the community button's arrows stay put. */
+  .tier__cta:hover .i,
+  .community__join:hover .i,
+  .agent-cta__copy:active,
+  .agent-prompt-bar__copy:active {
+    transform: none;
+  }
+}
+
+/* ================================================================== TEAMS SECTION · CSS (start)
+   Your team's sessions, next to yours (#teams): a rail of two questions (a radiogroup) beside an Octomerge window
+   with the project's sidebar, where teammates' sessions sit next to yours, and the two views of its main pane: a
+   teammate's session read-only and live, with the app's one-line driver bar, whose Copy link shows the app's success
+   toast, and your session mentioning it.
+   One block, with the TEAMS SECTION blocks of landing.html and app.js. It reuses the page's
+   vocabulary (.tx, .bubble, .line, .chip, .sub-pill, .spin, .ask, .codebox, .composer, .abtn, .cmd,
+   .win__dots, .is-new) and adds .tm*. */
+.tm {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "rail" "win" "today";
+  gap: 24px;
+}
+.tm__rail {
+  grid-area: rail;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.tm__win {
+  grid-area: win;
+}
+.tm__today {
+  grid-area: today;
+}
+@media (min-width: 75rem) {
+  .tm {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "rail win" "today win";
+    gap: 28px clamp(36px, 4vw, 56px);
+  }
+  .tm__win {
+    align-self: start;
+  }
+  .tm__today {
+    align-self: end;
+  }
+}
+
+/* the rail: two questions; the chosen one shows its answer */
+.tm__q {
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.tm__q.is-on {
+  border-color: var(--line);
+  background: var(--bg-band);
+}
+.tm__qbtn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 14px 9px 9px;
+  border-radius: 11px;
+  color: var(--fg-2);
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  text-align: left;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+.tm__qbtn:hover {
+  color: var(--fg);
+}
+.tm__q:not(.is-on) .tm__qbtn:hover {
+  background: color-mix(in oklab, var(--fg) 4%, transparent);
+}
+.tm__q.is-on .tm__qbtn {
+  color: var(--fg);
+}
+.tm__qbtn:focus-visible {
+  outline-offset: 0;
+}
+.tm__qic {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--fg-2);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.tm__qic .i {
+  width: 16px;
+  height: 16px;
+}
+.tm__q.is-on .tm__qic {
+  border-color: color-mix(in oklab, var(--live) 45%, var(--line));
+  background: var(--tint-cyan);
+  color: var(--live-text);
+}
+.tm__a {
+  padding: 0 16px 14px 53px;
+  color: var(--fg-2);
+  font-size: 0.96875rem;
+  line-height: 1.6;
+}
+/* Replay follows the answer's last line rather than taking a line of its own. */
+.tm__a p {
+  display: inline;
+}
+.js .tm__q:not(.is-on) .tm__a {
+  display: none;
+}
+.tm__replay {
+  margin-left: 8px;
+  vertical-align: -1px;
+  font-size: 13.5px;
+}
+/* From 900 to 1199 px the two questions sit side by side, each with its answer, over the window; the facts and the
+   team page's link split 7:5 under it. */
+@media (min-width: 56.25rem) and (max-width: 74.9375rem) {
+  .tm__rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .tm__q {
+    border-color: var(--line);
+  }
+  .tm__q.is-on {
+    border-color: var(--line-2);
+  }
+  .js .tm__q:not(.is-on) .tm__a {
+    display: block;
+  }
+  .tm__a {
+    padding: 0 16px 16px;
+  }
+  .tm__today {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 20px clamp(32px, 5vw, 72px);
+    align-items: start;
+  }
+}
+
+/* the window: r5d with the project's sidebar and one session */
+.tm__win {
+  container: tm-win / inline-size;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--app-bg);
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  color: var(--fg);
+}
+.tm__bar {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--app-line);
+  background: var(--app-chrome);
+}
+.tm__bar::after {
+  content: "";
+  flex: 0 1 42px;
+}
+.tm__url {
+  flex: 0 1 430px;
+  min-width: 0;
+  height: 22px;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--app-line);
+  border-radius: 6px;
+  background: var(--app-bg);
+  color: var(--fg-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.tm__url > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm__url .i {
+  width: 11px;
+  height: 11px;
+}
+.tm__app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.tm__av {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--line);
+  color: var(--fg-2);
+  font-size: 8.5px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+/* sidebar: the project's branches with their pull requests, and every session on them, yours and your teammates' */
+.tm__side {
+  min-width: 0;
+  padding: 10px 8px 12px;
+  border-bottom: 1px solid var(--app-line);
+  font-size: 12px;
+}
+.tm__proj {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tm__proj .i--chev {
+  width: 14px;
+  height: 14px;
+  color: var(--fg-3);
+}
+.tm__pname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm__team {
+  margin-left: auto;
+  flex: none;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid var(--app-line);
+  border-radius: 99px;
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 500;
+}
+.tm__team .i {
+  width: 12px;
+  height: 12px;
+}
+.tm__tree {
+  margin: 2px 0 0 12px;
+  padding-left: 5px;
+  border-left: 1px solid color-mix(in oklab, var(--app-line) 70%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.tm__brow {
+  height: 28px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  color: var(--fg-3);
+  white-space: nowrap;
+}
+.tm__brow .i {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.tm__bname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg-2);
+  font-weight: 500;
+}
+.tm__br--shut .tm__bname {
+  color: var(--fg-3);
+}
+/* A branch's pull request, as the team page's badge shows an open one. */
+.tm__pr {
+  margin-left: auto;
+  flex: none;
+  height: 19px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in oklab, var(--ok) 40%, var(--app-line));
+  border-radius: 6px;
+  color: var(--ok-text);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.tm__pr .i {
+  width: 11px;
+  height: 11px;
+}
+.tm__list {
+  margin-left: 11px;
+  padding-left: 5px;
+  border-left: 1px solid color-mix(in oklab, var(--app-line) 70%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+/* A session: status, title and sub-agents on one line; whose it is and its status in words under it. */
+.tm__s {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  column-gap: 7px;
+  row-gap: 1px;
+  align-items: center;
+  padding: 5px 6px 6px;
+  border-radius: 6px;
+  color: var(--fg-2);
+}
+.tm__s.is-active {
+  background: var(--app-muted);
+  color: var(--fg);
+}
+.tm__st {
+  grid-column: 1;
+  display: inline-flex;
+  color: var(--fg-3);
+}
+.tm__st .i {
+  width: 13px;
+  height: 13px;
+}
+.tm__st .tm__done {
+  color: var(--ok);
+}
+.tm__sn {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.tm__s.is-active .tm__sn {
+  font-weight: 600;
+}
+.tm__subp {
+  grid-column: 3;
+  grid-row: 1;
+}
+.tm__who {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--fg-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tm__who > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm__s > .tm__who {
+  grid-column: 2 / 4;
+  grid-row: 2;
+}
+.tm__s.is-active .tm__who {
+  color: var(--fg-2);
+}
+.tm__subs {
+  grid-column: 1 / -1;
+  margin: 3px 0 0 6px;
+  padding-left: 8px;
+  border-left: 1px dashed var(--line-2);
+}
+.tm__subrow {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-2);
+}
+.tm__subrow .tm__sn {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* the main pane: one session at a time; the views share one cell, so the window keeps its height */
+.tm__views {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+}
+.tm__view {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tm__view.is-off {
+  visibility: hidden;
+}
+.tm__view.is-in {
+  animation: host-in 380ms var(--ease-out) both;
+}
+.tm__head {
+  flex: none;
+  min-width: 0;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px 0 18px;
+  border-bottom: 1px solid color-mix(in oklab, var(--app-line) 70%, transparent);
+}
+.tm__htext {
+  flex: 1;
+  min-width: 0;
+}
+.tm__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.tm__title:focus-visible {
+  outline-offset: 0;
+}
+.tm__sub {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--fg-3);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+.tm__mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.tm__ro {
+  flex: none;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid var(--app-line);
+  border-radius: 7px;
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.tm__ro .i {
+  width: 13px;
+  height: 13px;
+}
+.tm__more {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--fg-3);
+}
+/* A transcript keeps its newest lines in view, and older ones fade under the header. A short one fills from the
+   top, as in the app (.is-short, set by app.js). */
+.tm__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 22px 6px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34px);
+  mask-image: linear-gradient(to bottom, transparent, #000 34px);
+}
+.tm__scroll.is-short {
+  justify-content: flex-start;
+  padding-top: 12px;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.tm__tx,
+.tm__dock > * {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+.tm__tx code,
+.tm__tx .line__arg {
+  font-size: 12px;
+  color: var(--app-code);
+}
+.tm__them {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.tm__dock {
+  flex: none;
+  padding: 4px 18px 14px;
+}
+
+/* the one-driver rule, where a teammate's session would have its composer: one line, as the app's driver bar has it
+   (shared-session-driver-bar.tsx): the driver's initial, who drives the session and one small outline button, Copy
+   link. Where the pane is narrow the words wrap beside the button. */
+.tm__driver {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 11px;
+  border: 1px solid var(--app-line);
+  border-radius: var(--r-lg);
+  background: var(--app-chrome);
+}
+.tm__dtext {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg-2);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.tm__dtext b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.tm__btn {
+  flex: none;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.tm__btn .i {
+  width: 13px;
+  height: 13px;
+}
+/* hovered, the button fills as the app's outline buttons do (the ghost button's band would match the bar's fill) */
+.tm__btn:hover {
+  background: var(--app-muted);
+}
+/* the check that stands for the icon once the link is copied, emerald as the app's */
+.tm__btn .tm__ok {
+  color: var(--ok);
+}
+
+/* mentions: the composer's session picker and the chip it leaves in the message */
+.tm__mention {
+  margin-bottom: 8px;
+  padding: 6px;
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
+  background: var(--app-bg);
+  box-shadow: var(--shadow-pop);
+}
+.tm__mhead {
+  display: flex;
+  gap: 6px;
+  padding: 2px 6px 6px;
+  color: var(--fg-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.tm__mhead span {
+  color: var(--fg-3);
+  font-weight: 400;
+}
+.tm__mopt {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--app-muted);
+  text-align: left;
+}
+.tm__mopt:hover {
+  background: color-mix(in oklab, var(--app-muted) 70%, var(--line));
+}
+.tm__mopt:focus-visible {
+  outline-offset: 0;
+}
+.tm__mtext {
+  min-width: 0;
+  display: grid;
+}
+.tm__mname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.tm__mopt .tm__who {
+  color: var(--fg-2);
+}
+.tm__enter {
+  width: 13px;
+  height: 13px;
+  color: var(--fg-2);
+}
+/* Three pulses the first time Reference opens with the option showing (app.js). Its ring grows, which only the main
+   thread draws, so it runs then and not from the page's load, when its view was hidden. */
+.tm__mopt.is-hint {
+  animation: tm-hint 2.4s var(--ease-out) 0.8s 3;
+}
+@keyframes tm-hint {
+  0%,
+  60%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  20% {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--live) 45%, transparent);
+  }
+}
+.tm__composer .composer__field {
+  min-height: 0;
+  padding: 9px 12px 4px;
+  color: var(--fg);
+  line-height: 1.55;
+}
+.tm__composer .composer__field.is-empty {
+  color: var(--fg-3);
+}
+.tm__typed {
+  color: var(--live-text);
+  font-weight: 500;
+}
+.tm__caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.15em;
+  margin-left: 1px;
+  vertical-align: -0.22em;
+  background: var(--fg);
+  animation: blink 1.1s steps(1) infinite;
+}
+/* An inline flex box. Its label takes part in baseline alignment, so the chip's baseline is the label's and the label
+   sits on the text's baseline, while the initial is centred in the pill, 2 px from the border on every side. (Aligned
+   by its own small letter's baseline, the initial sat 2 px low and touched the bottom border.) The label's 16 px line
+   sets the pill's height, 20 px with padding and border; the -1 px block margins keep the chip's line no taller than
+   the text's (19.5 px in the bubble, 20 px in the composer). */
+.tm__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-block: -1px;
+  padding: 1px 7px 1px 2px;
+  border: 1px solid color-mix(in oklab, var(--live) 45%, var(--app-line));
+  border-radius: 99px;
+  background: var(--tint-cyan);
+  color: var(--fg);
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.tm__chipl {
+  align-self: baseline;
+}
+/* "See" travels with its chip and the period after it. */
+.tm__nb {
+  white-space: nowrap;
+}
+/* The initial: the base .tm__av grid centres the letter in its circle. */
+.tm__chip .tm__av {
+  width: 14px;
+  height: 14px;
+}
+.tm__composer .composer__bar {
+  gap: 2px;
+}
+.tm__mchip {
+  min-width: 0;
+}
+.tm__mchip .chip__prov {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm__composer .sendbtn:disabled,
+.tm__composer .sendbtn[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
+  filter: none;
+}
+.tm__composer .sendbtn.is-busy {
+  background: var(--app-destructive);
+  color: #fff;
+  opacity: 1;
+}
+/* the agent reading a teammate's conversation with otti: an open tool row with the skeleton it printed */
+.tm__run .part {
+  margin-bottom: 6px;
+}
+.tm__run .codebox {
+  font-size: 11px;
+}
+
+/* A message's menu (MessageActions in chat-transcript.tsx): a 24 px trigger, muted until hovered or focused, and the
+   menu (240 px) with the message's time, a separator and its items, as a read-only session has them (Copy message and
+   Copy reference). It opens upward here: the transcript's foot is the window's edge. */
+.tm__msg {
+  position: relative;
+}
+.tm__msg > p {
+  padding-right: 30px;
+}
+.tm__mact {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.tm__mbtn {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--fg-3);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.tm__mbtn .i {
+  width: 14px;
+  height: 14px;
+}
+.tm__mbtn:hover,
+.tm__mbtn:focus-visible,
+.tm__mbtn[aria-expanded="true"] {
+  background: var(--app-muted);
+  color: var(--fg);
+}
+.tm__mbtn:focus-visible {
+  outline-offset: 0;
+}
+.tm__menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  min-width: 240px;
+  padding: 4px;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  background: var(--app-bg);
+  box-shadow: var(--shadow-pop);
+  transform-origin: bottom right;
+  animation: pop-in 180ms var(--ease-out);
+}
+.tm__mlabel {
+  padding: 5px 8px;
+  color: var(--fg-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tm__msep {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--app-line);
+}
+.tm__mitem {
+  width: 100%;
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: var(--fg);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+.tm__mitem .i {
+  width: 15px;
+  height: 15px;
+  color: var(--fg-2);
+}
+.tm__mitem:hover,
+.tm__mitem:focus {
+  background: var(--app-muted);
+  outline: none;
+}
+.tm__mitem:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+/* The app's toast (Toaster in components/ui/toast.tsx) at the foot of the main pane, as at the foot of the app's screen:
+   a success toast with its emerald check, title and description, and its close button (here a picture of it). It
+   lines up with the dock's content, and app.js stands it just above the shown view's dock: over the transcript,
+   never over the driver bar and Copy link's check, nor over the message the link is pasted into. */
+.tm__toast {
+  position: absolute;
+  right: max(18px, calc((100% - 560px) / 2));
+  bottom: 14px;
+  z-index: 4;
+  width: min(21rem, calc(100% - 36px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-line);
+  border-radius: 8px;
+  background: var(--app-bg);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.45;
+  transition: bottom 220ms var(--ease-out);
+}
+.tm__toast.is-in {
+  animation: host-in 260ms var(--ease-out) both;
+}
+.tm__toast .i {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--fg-3);
+}
+.tm__toast .tm__ticon {
+  color: var(--ok);
+}
+.tm__ttext {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.tm__ttitle {
+  color: var(--fg);
+  font-weight: 500;
+}
+.tm__tdesc {
+  color: var(--fg-3);
+}
+/* your composer with the focus in it: on Send, once the mention is in your message */
+.tm__composer:focus-within {
+  border-color: color-mix(in oklab, var(--live) 55%, var(--app-line));
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--live) 16%, transparent);
+}
+
+/* what is true today, and the branch's team page for its pull request */
+.tm__today {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+.tm__today .body {
+  max-width: 40rem;
+}
+.tm__link {
+  margin-top: 0;
+  max-width: none;
+}
+.tm__lurl {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+/* a wide window: the sidebar beside the session, at a fixed height with the transcript anchored to its foot */
+@container tm-win (min-width: 640px) {
+  .tm__app {
+    grid-template-columns: clamp(240px, 40%, 330px) minmax(0, 1fr);
+    height: 590px;
+  }
+  .tm__side {
+    border-right: 1px solid var(--app-line);
+    border-bottom: 0;
+  }
+}
+/* a narrow window: the sidebar over the session, and only the chosen view is laid out */
+@container tm-win (max-width: 639.98px) {
+  .tm__view.is-off {
+    display: none;
+  }
+  .tm__toast {
+    left: max(12px, calc((100% - 560px) / 2));
+    right: max(12px, calc((100% - 560px) / 2));
+    bottom: 12px;
+    width: auto;
+  }
+  .tm__scroll {
+    max-height: 36rem;
+    padding-inline: 14px;
+  }
+  .tm__head {
+    padding-left: 14px;
+  }
+  .tm__dock {
+    padding-inline: 12px;
+  }
+}
+/* On a phone a tool row wraps its result under the verb rather than cutting it off, as the models panel's rows do. */
+@container tm-win (max-width: 480px) {
+  .tm__tx > li > .line {
+    height: auto;
+    min-height: 28px;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-block: 3px;
+  }
+  /* The otti command is the point of its row: it wraps rather than being cut. */
+  .tm__run .line__arg {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@container tm-win (max-width: 420px) {
+  .tm__wchip,
+  .tm__mchip .chip__effort {
+    display: none;
+  }
+  .tm__ro {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 40rem) {
+  .tm__a {
+    padding-left: 14px;
+  }
+  .tm__lurl {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm__view.is-in,
+  .tm__mopt.is-hint,
+  .tm__caret,
+  .tm__menu,
+  .tm__toast.is-in {
+    animation: none;
+  }
+  .tm__toast {
+    transition: none;
+  }
+}
+/* ================================================================== TEAMS SECTION · CSS (end) */
+
+/* ================================================================== BROWSER SECTION · CSS (start)
+   Your own browser for every agent (#browser): six films of what agents do with it, one at a time in a screen, with
+   a tab for each beside it (a list whose chosen row shows its line; chips under the screen on narrow screens), and
+   under them the other clients, otti and otti-macos-vm, in one row (#tools). The section stands on the ink, the
+   films' own ground, between Teams and Setup (both on the ground): the ink keeps the sections apart in both schemes
+   (below the ground in dark, as Enterprise's card is a well in the band).
+   One block, with the BROWSER SECTION blocks of landing.html and app.js. */
+.sec--ink {
+  background: var(--ink);
+  border-block: 1px solid var(--ink-line);
+  color: var(--ink-fg);
+}
+.sec--ink .h2 {
+  color: var(--ink-fg);
+}
+.sec--ink .h2 span {
+  color: var(--ink-fg-3);
+}
+.sec--ink .body {
+  color: var(--ink-fg-2);
+}
+.sec--ink .body code {
+  color: var(--ink-fg);
+}
+.gal {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas: "screen list";
+  gap: 24px clamp(28px, 4vw, 56px);
+  align-items: center;
+}
+.gal__screen {
+  grid-area: screen;
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: #070b14;
+  box-shadow: 0 0 0 1px var(--ink-line-2), 0 30px 60px -30px rgb(0 0 0 / 0.8);
+}
+.gal__poster,
+.gal__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* A film fades in over the one before it (or its poster) once it plays. */
+.gal__video {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+.gal__video.is-in {
+  opacity: 1;
+}
+.gal__toggle {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: rgb(2 6 23 / 0.6);
+  color: var(--ink-fg);
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background-color 150ms;
+}
+.gal__toggle:hover {
+  background: rgb(2 6 23 / 0.82);
+}
+.gal__toggle:focus-visible {
+  outline-color: var(--ink-cyan);
+}
+@media (pointer: coarse) {
+  .gal__toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+/* The line under the screen on narrow screens; on wide ones the chosen tab shows it, and this stays for screen readers
+   (the panel's description). */
+.gal__caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.gal__caption strong {
+  color: var(--ink-fg);
+  font-weight: 600;
+}
+.gal__list {
+  grid-area: list;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--ink-line-2);
+}
+.gal__tab {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 4px 15px;
+  border: 0;
+  border-top: 1px solid var(--ink-line-2);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.gal__tab:focus-visible {
+  outline-color: var(--ink-cyan);
+  outline-offset: -2px;
+}
+.gal__bar {
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 2px;
+  background: var(--ink-cyan);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+@keyframes gal-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.gal__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ink-line-2);
+  border-radius: var(--r-md);
+  color: var(--ink-fg-3);
+}
+.gal__text {
+  min-width: 0;
+}
+.gal__text b {
+  display: block;
+  color: var(--ink-fg-2);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.gal__text span {
+  display: none;
+  margin-top: 3px;
+  color: var(--ink-fg-3);
+  font-size: 0.96875rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.gal__tab:hover .gal__text b,
+.gal__tab[aria-selected="true"] .gal__text b {
+  color: var(--ink-fg);
+}
+.gal__tab[aria-selected="true"] .gal__text span {
+  display: block;
+}
+.gal__tab[aria-selected="true"] .gal__icon {
+  border-color: transparent;
+  background: rgb(103 232 249 / 0.12);
+  color: var(--ink-cyan);
+}
+@media (max-width: 60rem) {
+  .gal {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "screen" "list" "caption";
+    gap: 14px;
+  }
+  .gal__caption {
+    grid-area: caption;
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    margin: 0;
+    color: var(--ink-fg-2);
+    font-size: 1rem;
+    line-height: 1.6;
+  }
+  /* The tabs become chips that scroll sideways. */
+  .gal__list {
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    border: 0;
+    scrollbar-width: none;
+  }
+  .gal__list::-webkit-scrollbar {
+    display: none;
+  }
+  .gal__tab {
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-height: 44px;
+    padding: 6px 14px 6px 8px;
+    border: 1px solid var(--ink-line-2);
+    border-radius: 999px;
+  }
+  .gal__tab[aria-selected="true"] {
+    border-color: var(--ink-cyan);
+  }
+  .gal__bar,
+  .gal__text span,
+  .gal__tab[aria-selected="true"] .gal__text span {
+    display: none;
+  }
+  .gal__icon {
+    width: 24px;
+    height: 24px;
+    border: 0;
+  }
+  .gal__text b {
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gal__video {
+    transition: none;
+  }
+}
+/* The other clients under the films (#tools): a lead and the two clients in a row above a hairline, on the same
+   ink; one column on narrow screens. Each client's picture (a command card, a status row) sits at the foot of its
+   column, so the two line up. */
+.kit {
+  margin-top: clamp(44px, 5vw, 64px);
+  padding-top: clamp(28px, 3vw, 36px);
+  border-top: 1px solid var(--ink-line-2);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px clamp(28px, 4vw, 56px);
+}
+.kit__title,
+.kit__name {
+  color: var(--ink-fg);
+}
+.kit__body,
+.kit__text {
+  color: var(--ink-fg-3);
+  font-size: 0.96875rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.kit__body {
+  margin-top: 8px;
+}
+.kit__body code {
+  font-size: 0.86em;
+  color: var(--ink-fg-2);
+  white-space: nowrap;
+}
+.kit__item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.kit__name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kit__icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--ink-line-2);
+  border-radius: var(--r-md);
+  color: var(--ink-fg-3);
+}
+.kit__text {
+  margin-bottom: 6px;
+}
+.kit__text strong {
+  color: var(--ink-fg);
+  font-weight: 600;
+}
+.kit__term,
+.kit__status {
+  margin-top: auto;
+  border: 1px solid var(--ink-line-2);
+  border-radius: var(--r-lg);
+}
+/* Its longest line (33 characters) fits a 320px phone. */
+.kit__term {
+  padding: 12px 14px;
+  background: rgb(255 255 255 / 0.035);
+  color: var(--ink-fg-2);
+  font-size: 11.5px;
+  line-height: 1.7;
+  white-space: pre;
+  overflow-x: auto;
+}
+.kit__term:focus-visible {
+  outline-color: var(--ink-cyan);
+}
+.kit__status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  color: var(--ink-fg-3);
+  font-size: 13px;
+}
+.kit__status .dot--ok {
+  background: var(--ink-ok);
+  box-shadow: 0 0 0 3px rgb(110 231 183 / 0.16);
+}
+.kit__status b {
+  color: var(--ink-fg);
+  font-weight: 600;
+}
+@media (max-width: 60rem) {
+  .kit {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+/* ================================================================== BROWSER SECTION · CSS (end) */
+
+/* ================================================================== FILM · CSS (start)
+   The launch film: the cover beside the headline from 1280 px, the hero's button below that, the footer's link, and
+   the player they open, a modal dialog. One block, with FILM · HTML in landing.html and FILM · JS in app.js. Every
+   picture's box is reserved, so nothing moves when it arrives. */
+
+/* The play mark on the cover and on the button's thumbnail, the page's only sign of the film there (no words): a
+   round button in the primary action's colours over the picture's lower left, where it covers a laptop and not Otti.
+   The triangle sits a little right of the circle's centre, where it looks centred. */
+.film-play {
+  position: absolute;
+  left: var(--film-play-inset);
+  bottom: var(--film-play-inset);
+  display: grid;
+  place-items: center;
+  width: var(--film-play-size);
+  height: var(--film-play-size);
+  border-radius: 50%;
+  background: var(--cta);
+  color: var(--cta-fg);
+  box-shadow: 0 1px 2px rgb(8 51 68 / 0.2), 0 6px 16px -6px rgb(8 51 68 / 0.55);
+  transition: background-color 150ms ease;
+}
+.film-play .i {
+  width: 38%;
+  height: 38%;
+  margin-left: 8%;
+  fill: currentColor;
+  stroke: none;
+}
+.film-cover:hover .film-play,
+.film-btn:hover .film-play {
+  background: var(--cta-hover);
+}
+
+/* Both buttons are their picture: it fills the box the button reserves, so nothing moves when it arrives, and grows
+   3 % on hover inside the round corners (each button is its own layer, so Safari keeps the corners while it grows). */
+.film-cover picture,
+.film-btn picture {
+  display: contents;
+}
+.film-cover__img,
+.film-btn__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 400ms var(--ease-out);
+}
+.film-cover:hover .film-cover__img,
+.film-btn:hover .film-btn__img {
+  transform: scale(1.03);
+}
+
+/* The button below 1280 px: the film's thumbnail, 16:9 and as tall as Get started, beside it. */
+.film-btn {
+  --film-play-size: 26px;
+  --film-play-inset: 6px;
+  position: relative;
+  display: block;
+  flex: none;
+  width: 103px;
+  height: 58px;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 12px;
+  background: #eef2f7;
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px rgb(15 23 42 / 0.08);
+}
+.film-btn:focus-visible {
+  border-radius: 12px;
+}
+/* Keep the hero subline flexible alongside the coding-agent prompt and the film thumbnail below 1280 px. */
+.hero__lede {
+  flex-basis: 22rem;
+}
+
+/* The cover: the tour's picture in the space the headline leaves at the top right. Its height is the headline's three
+   lines (3 x 1.04em) and the row's 16 px margin less 12 px, so its foot ends 12 px above Get started at every width. */
+.film-cover {
+  display: none;
+}
+@media (min-width: 80rem) {
+  .hero__wrap {
+    position: relative;
+  }
+  .film-cover {
+    --film-play-size: 44px;
+    --film-play-inset: 12px;
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: block;
+    height: calc(var(--hero-size) * 3.12 + 4px);
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: var(--r-lg);
+    background: #eef2f7;
+    box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
+  }
+  .film-cover:focus-visible {
+    border-radius: var(--r-lg);
+  }
+  /* The cover takes the button's place. */
+  .film-btn {
+    display: none;
+  }
+}
+/* On a phone, the button is a card under Get started (beside Get started, 58 px wide, it went unseen): the cover's
+   picture, 16:9 and as wide as Get started, with the cover's play mark, corners and shadow. */
+@media (max-width: 40rem) {
+  .film-btn {
+    --film-play-size: 44px;
+    --film-play-inset: 12px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--r-lg);
+    box-shadow: 0 0 0 1px var(--line), var(--shadow-pop);
+  }
+  .film-btn:focus-visible {
+    border-radius: var(--r-lg);
+  }
+}
+
+/* The footer's link, first in Help. */
+.foot__film {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.foot__film .i {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  stroke: none;
+}
+.foot__film-time {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The player: the film over the page, its title and Close above it and the transcript below, on a dark backdrop in
+   both schemes. As wide as the window allows, up to 1280 px, and low enough that the transcript's line shows below
+   it; on a phone held upright, the 9:16 cut as tall as the window allows. */
+html.film-open {
+  overflow: hidden;
+}
+/* The film's width (--film-w) and 4 px each side for the focus rings: the dialog scrolls when the transcript is open
+   and longer than the window. */
+.film {
+  --film-w: min(100% - 2 * var(--gutter), 1280px, (100dvh - 148px) * 16 / 9);
+  width: calc(var(--film-w) + 8px);
+  max-width: none;
+  max-height: 100dvh;
+  margin: auto;
+  padding: 0 4px;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: var(--ink-fg);
+}
+.film--portrait {
+  --film-w: min(100% - 32px, (100dvh - 140px) * 9 / 16);
+}
+.film::backdrop {
+  background: rgb(2 6 23 / 0.94);
+}
+.film[open] {
+  animation: film-in 240ms var(--ease-out);
+}
+.film[open]::backdrop {
+  animation: film-fade 200ms ease;
+}
+@keyframes film-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@keyframes film-fade {
+  from {
+    opacity: 0;
+  }
+}
+.film__frame {
+  display: grid;
+  gap: 12px;
+  padding-block: 12px;
+}
+.film__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.film__title {
+  color: var(--ink-fg);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.film__close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--ink-line-2);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.04);
+  color: var(--ink-fg);
+  transition: background-color 150ms ease;
+}
+.film__close:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+.film__close:focus-visible {
+  border-radius: 10px;
+  outline-color: var(--ink-cyan);
+}
+.film__close .i {
+  width: 18px;
+  height: 18px;
+}
+.film__screen {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0b1120;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08), 0 32px 80px -32px rgb(0 0 0 / 0.7);
+}
+.film--portrait .film__screen {
+  aspect-ratio: 9 / 16;
+}
+.film__screen video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.film__screen video:focus-visible {
+  outline: 2px solid var(--ink-cyan);
+  outline-offset: -2px;
+  border-radius: 14px;
+}
+.film__transcript {
+  color: var(--ink-fg-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.film__transcript summary {
+  width: fit-content;
+  color: var(--ink-fg);
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.film__transcript summary:focus-visible {
+  outline-color: var(--ink-cyan);
+}
+.film__lines {
+  display: grid;
+  gap: 2px;
+  max-width: 46rem;
+  margin-top: 8px;
+  text-wrap: pretty;
+}
+@media (max-width: 40rem) {
+  .film__title {
+    font-size: 15px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .film[open],
+  .film[open]::backdrop {
+    animation: none;
+  }
+  .film-cover__img,
+  .film-btn__img {
+    transition: none;
+  }
+  .film-cover:hover .film-cover__img,
+  .film-btn:hover .film-btn__img {
+    transform: none;
+  }
+}
+/* ================================================================== FILM · CSS (end) */
+
+/* ================================================================== AGENTS SECTION · CSS (start)
+   Bring your own agents (#agents): Otti Connect in a terminal on your computer, its mark, and the model menu that
+   offers your agents in a chat, side by side from 1100 px; below, the mark over the other two, and from 960 px one
+   column. Then three facts, the small print and the call to action. One block, with the AGENTS SECTION block of
+   landing.html. The agents' logos keep their own colours (OpenAI's is the page's ink, black or white); nothing here
+   moves but the button's arrow on hover, which stays put with reduced motion. */
+
+/* The Models band follows: its hairline is the one between the two bands. */
+.agents {
+  border-bottom: 0;
+}
+/* Antigravity's gradients for WebKit (landing.html says why): zero-sized, since display: none would drop them. */
+.agents__defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.agents__works {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.agents__works-label {
+  margin-right: 2px;
+  color: var(--fg-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.agents__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.agents__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.agents__stage {
+  margin-top: clamp(32px, 3.6vw, 52px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 230px minmax(0, 1fr);
+  grid-template-areas: "term otti menu";
+  gap: 20px 28px;
+  align-items: center;
+}
+.agents__col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.agents__col--term {
+  grid-area: term;
+}
+.agents__col--menu {
+  grid-area: menu;
+}
+.agents__cap {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--fg-3);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+/* a step's number: cyan on the cyan tint, centred on the caption's first line */
+.agents__n {
+  width: 22px;
+  height: 22px;
+  margin-top: -1px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--tint-cyan);
+  color: var(--live-text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+/* The terminal card is as tall as its text (the page's .term fills a device). It wraps like the other terminal
+   cards: a command under itself (.t-cmd), the rest where it must. */
+.agents__term {
+  height: auto;
+}
+.agents__term .term__body {
+  padding: 14px 16px 16px;
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+.agents__otti {
+  grid-area: otti;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.agents__mark {
+  width: 210px;
+  height: auto;
+  flex: none;
+  filter: drop-shadow(0 10px 18px rgb(14 116 144 / 0.16));
+}
+.agents__otti-text {
+  display: grid;
+  gap: 2px;
+}
+.agents__name {
+  color: var(--fg);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.agents__sub {
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* the composer's model menu, at the app's size, with the popover shadow */
+.agents__menu {
+  padding: 6px;
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.agents__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  padding: 8px 8px 4px;
+  color: var(--fg-3);
+  font-size: 11px;
+}
+.agents__group b {
+  color: var(--fg);
+  font-weight: 600;
+  opacity: 0.78;
+}
+.agents__opt {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--fg);
+}
+.agents__opt.is-on {
+  background: var(--app-muted);
+}
+.agents__opt .b {
+  width: 15px;
+  height: 15px;
+}
+.agents__opt b {
+  display: block;
+  font-weight: 500;
+}
+.agents__opt small {
+  display: block;
+  color: var(--fg-3);
+  font-size: 11px;
+  line-height: 15px;
+}
+.agents__eff {
+  color: var(--fg-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.agents__check {
+  width: 13px;
+  height: 13px;
+}
+.agents__composer {
+  margin: 6px 2px 0;
+  padding: 9px 6px 3px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.agents__composer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.agents__composer .b,
+.agents__composer .i {
+  width: 13px;
+  height: 13px;
+}
+.agents__composer .i--sm {
+  width: 12px;
+  height: 12px;
+  color: var(--fg-3);
+}
+
+.agents__facts {
+  margin-top: clamp(36px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.agents__fact {
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.agents__fact .h3 {
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.agents__fact .h3 .i {
+  width: 17px;
+  height: 17px;
+  color: var(--live);
+}
+.agents__fact a {
+  font-weight: 550;
+}
+/* the small print: whose trademarks the agents' names and marks are */
+.agents__note {
+  margin-top: 18px;
+  max-width: 62rem;
+  color: var(--fg-3);
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.agents__cta {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 22px;
+}
+.agents__start {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+.agents__start .i {
+  width: 16px;
+  height: 16px;
+  transition: transform 200ms var(--ease-out);
+}
+.agents__start:hover .i {
+  transform: translateX(2px);
+}
+/* the command on one line where it fits; narrower, it wraps under itself (.t-cmd) */
+.agents__cta .cmd {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  flex: 0 1 auto;
+}
+.agents__cmd .cmd__body {
+  padding: 10px 14px 12px;
+}
+
+/* Below 1100 px: Otti Connect over the terminal and the menu, which sit side by side. */
+@media (max-width: 68.6875rem) {
+  .agents__stage {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "otti otti"
+      "term menu";
+    align-items: start;
+  }
+  .agents__otti {
+    flex-direction: row;
+    justify-content: center;
+    gap: 14px;
+    text-align: left;
+  }
+  .agents__mark {
+    width: 72px;
+  }
+}
+@media (max-width: 60rem) {
+  /* One column, as every split here: Otti Connect between what you run and what you pick, on the column's left edge,
+     and the menu about as wide as in the app. */
+  .agents__stage {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "term"
+      "otti"
+      "menu";
+  }
+  .agents__otti {
+    justify-content: flex-start;
+  }
+  .agents__col--menu {
+    max-width: 34rem;
+  }
+  .agents__facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Phones: the terminal's text a size down; the button full width, without its arrow, as the page's call to action. */
+@media (max-width: 40rem) {
+  .agents__term .term__body {
+    padding: 12px 14px 14px;
+    font-size: 11.5px;
+  }
+  .agents__mark {
+    width: 64px;
+  }
+  .agents__fact {
+    padding: 16px 18px 18px;
+  }
+  .agents__start,
+  .agents__cta .cmd {
+    width: 100%;
+  }
+  .agents__start .i {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agents__start:hover .i {
+    transform: none;
+  }
+}
+/* ================================================================== AGENTS SECTION · CSS (end) */

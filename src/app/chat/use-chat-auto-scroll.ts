@@ -1,0 +1,356 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useReloadHold } from "@/platform-hooks/use-frontend-release";
+import {
+  canScrollUp,
+  distanceFromBottom,
+  getDocumentScrollPosition,
+  isAtEnd,
+  isElasticScroll,
+  isTextEntryFocused,
+  LIVE_END_TOLERANCE,
+  maxScrollTop,
+  resolveAutoScrollState,
+  shouldSuspendAutoScroll,
+  type ScrollPosition,
+} from "./auto-scroll-state";
+
+/**
+ * Why following is paused: the reader's own scrolling (touch, wheel, keys or
+ * the scrollbar), or a navigation (search, the rail, opening something).
+ */
+type PauseReason = "scrolling" | "navigation";
+
+/** How long after the reader's last upward wheel or key a scroll may still be theirs (smooth scrolling, momentum). */
+const INPUT_QUIET_MS = 500;
+
+/**
+ * How much collapsing a phone's chat input (composer.css) would shorten the page: its bars, which fold away,
+ * and its text field's height beyond what the collapsed field shows (one or two lines); nothing on wider screens.
+ * `composer` is the page's `.chat-composer`: the owner's chat input, or a teammate's with prompt access.
+ */
+export function composerCollapseHeight(composer: HTMLElement | null): number {
+  if (!composer || !window.matchMedia("(max-width: 767px)").matches) return 0;
+  let collapse = 0;
+  for (const bar of composer.querySelectorAll<HTMLElement>(".composer-box .composer-bar")) collapse += bar.getBoundingClientRect().height;
+  // The chat input's field: a queued message's editor above it is a composer too, and doesn't fold.
+  const field = composer.querySelector<HTMLElement>('.composer-box .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback)');
+  if (field) {
+    const style = getComputedStyle(field);
+    const line = parseFloat(style.lineHeight);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    const height = field.getBoundingClientRect().height;
+    // A field at its minimum height may hold less text than it shows, down
+    // to one line; a taller one holds as much as it shows.
+    const collapsed = height <= parseFloat(style.minHeight) + 0.5 ? line + padding : Math.min(height, 2 * line + padding);
+    if (Number.isFinite(collapsed)) collapse += Math.max(0, height - collapsed);
+  }
+  return collapse;
+}
+
+const isUpwardKey = (event: KeyboardEvent) => ["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey);
+
+/**
+ * Follow the document's live bottom until the reader navigates away.
+ *
+ * `detached` says the reader has left the live end: the chat then shows the
+ * jump button. A pause that leaves the reader within LIVE_END_TOLERANCE of the
+ * bottom does not: a finger slipping at the bottom, or an empty chat's rubber
+ * band, is not reading back.
+ *
+ * `composerCollapsed` says the phone's composer may collapse to its text, at
+ * most two lines, to give the transcript room. Collapsing shortens the
+ * page by `composerCollapse()` pixels, so it waits until the reader is that much
+ * further away: it never brings them to the end of the page, where they would
+ * see the latest messages and a jump button at once.
+ */
+export function useChatAutoScroll(sessionId: string, { composerCollapse }: { composerCollapse?: () => number } = {}) {
+  // Observe the always-mounted page, not a transcript inside Suspense. This also
+  // includes composer banners, queued messages and delayed history measurements.
+  const pageRef = useRef<HTMLDivElement>(null);
+  const jumpRef = useRef(() => {});
+  const pauseRef = useRef(() => {});
+  const composerCollapseRef = useRef(composerCollapse);
+  composerCollapseRef.current = composerCollapse;
+  const [detached, setDetached] = useState(false);
+  const [composerCollapsed, setComposerCollapsed] = useState(false);
+  const jumpToLatest = useCallback(() => jumpRef.current(), []);
+  const pauseFollowing = useCallback(() => pauseRef.current(), []);
+  // A reload shows the conversation's latest window, not older history: a new
+  // release waits while the reader is scrolled back.
+  useReloadHold(detached && "reading");
+
+  useLayoutEffect(() => {
+    let follow = true;
+    let pausedBy: PauseReason | null = null;
+    // Set once a paused reader is further than LIVE_END_TOLERANCE from the
+    // bottom (and for the composer, further by its collapse too), until
+    // following resumes. Collapsing the composer shortens the page, which must
+    // not bring the reader back by itself.
+    let away = false;
+    let collapsed = false;
+    let frame: number | null = null;
+    const position = getDocumentScrollPosition;
+    let touching = false;
+    let touchScrolling = false;
+    let touchBouncedAtBottom = false;
+    let settleTimer: ReturnType<typeof setTimeout> | null = null;
+    let previous = position();
+    // The reader's input that can move the page up: a pointer down (the
+    // scrollbar, a selection dragged past the edge), an upward wheel or key
+    // (touch sets touchScrolling).
+    let pointerDown = false;
+    let upwardInputAt = -Infinity;
+    const noteInput = (event: Event) => {
+      if (event.type === "pointerdown") pointerDown = true;
+      else if (event.type === "pointerup" || event.type === "pointercancel") pointerDown = false;
+      else if (event instanceof WheelEvent ? event.deltaY < 0 : event instanceof KeyboardEvent && isUpwardKey(event)) upwardInputAt = performance.now();
+    };
+    const markAway = () => {
+      if (follow || collapsed) return;
+      const distance = distanceFromBottom(position());
+      if (distance <= LIVE_END_TOLERANCE) return;
+      if (!away) {
+        away = true;
+        setDetached(true);
+      }
+      if (distance > LIVE_END_TOLERANCE + (composerCollapseRef.current?.() ?? 0)) {
+        collapsed = true;
+        setComposerCollapsed(true);
+      }
+    };
+    const resume = () => {
+      follow = true;
+      pausedBy = null;
+      if (away) {
+        away = false;
+        setDetached(false);
+      }
+      if (collapsed) {
+        collapsed = false;
+        setComposerCollapsed(false);
+      }
+    };
+    const pause = (reason: PauseReason) => {
+      // A navigation outranks the scrolling around it: only the reader's
+      // return to the bottom (or the jump button) resumes it.
+      if (follow || reason === "navigation") pausedBy = reason;
+      follow = false;
+      if (frame !== null) {
+        window.cancelAnimationFrame(frame);
+        frame = null;
+      }
+      markAway();
+    };
+    const scrollToBottom = () => {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      // Record the actual clamped offset, not a one-frame 'programmatic' flag.
+      // Its eventual scroll event must not be interpreted as reader navigation.
+      previous = position();
+    };
+    const schedule = () => {
+      if (!follow || frame !== null) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = null;
+        // Check again at execution time: focus/intent may change before paint.
+        // An offset outside the page while no touch or momentum runs is not
+        // Safari's rubber band (that scrolls, which sets touchScrolling):
+        // WebKit left it there when the page shrank under the reader, for
+        // example as a finished reply replaces its streamed text. The write
+        // clamps it.
+        const next = position();
+        if (follow && !touchScrolling && !shouldSuspendAutoScroll() && Math.abs(maxScrollTop(next) - next.top) > 1) {
+          scrollToBottom();
+        }
+      });
+    };
+    // The reader's scrolling has stopped: writes deferred during touch and
+    // momentum catch up. A pause by that scrolling which never took the reader
+    // away from the live end was not a decision to read back, so following
+    // resumes. A navigation's pause stays.
+    let elasticTop: number | null = null;
+    const settle = () => {
+      if (settleTimer !== null) clearTimeout(settleTimer);
+      settleTimer = null;
+      if (touching) return;
+      // Safari rebounds from an elastic offset by itself, scrolling as it goes:
+      // wait for that. An offset that stays outside the page without scrolling
+      // is no rebound, and settles like any other.
+      const now = position();
+      if (isElasticScroll(now) && now.top !== elasticTop) {
+        elasticTop = now.top;
+        settleLater();
+        return;
+      }
+      elasticTop = null;
+      touchScrolling = false;
+      touchBouncedAtBottom = false;
+      markAway();
+      if (!follow && pausedBy === "scrolling" && !away) resume();
+      schedule();
+    };
+    // scrollend isn't available on older iOS. Debounce actual scroll activity,
+    // rather than repeatedly forcing the bottom while Safari owns momentum.
+    const settleLater = () => {
+      if (settleTimer !== null) clearTimeout(settleTimer);
+      settleTimer = setTimeout(settle, 200);
+    };
+    // The reader can't leave the live end without input: an upward wheel or
+    // key, a finger, or a pointer on the scrollbar. A move up from the very
+    // bottom without any, in a frame whose page height changed as well, is the
+    // browser clamping the offset to content that shrank before other content
+    // grew: rows measured and loaded together after a reload, say. Not reading
+    // back; following goes on to the new bottom.
+    const layoutCorrection = (next: ScrollPosition) =>
+      !touchScrolling && !pointerDown && performance.now() - upwardInputAt > INPUT_QUIET_MS && isAtEnd(previous) && next.height !== previous.height;
+    const onScroll = () => {
+      const next = position();
+      if (isElasticScroll(next)) touchScrolling = true;
+      if (touching && next.top > maxScrollTop(next) + 1) touchBouncedAtBottom = true;
+      if (!shouldSuspendAutoScroll()) {
+        const following = resolveAutoScrollState({ current: follow, previous, next });
+        if (following && !follow) resume();
+        else if (!following && follow && !layoutCorrection(next)) pause("scrolling");
+        schedule();
+      }
+      previous = next;
+      markAway();
+      // A trackpad nudge or a scrollbar drag that stays at the live end
+      // settles like touch.
+      if (touchScrolling || (!follow && pausedBy === "scrolling" && !away)) settleLater();
+    };
+
+    // Stop before the next follow frame, including a small upward gesture still
+    // within the bottom tolerance. Scrolling an editor/tool output is not a
+    // request to detach the document from the live response. Upward input that
+    // cannot move the document (a chat that fits the window, the top's rubber
+    // band) does not stop following; scrolling down at the end resumes it, also
+    // where content shrinking below left a detached reader at the bottom.
+    const scrollsNestedElement = (target: EventTarget | null, direction: "up" | "down") => {
+      // A dialog over the chat (Latest's preview, or the phone's sidebar)
+      // scrolls itself: its gestures and keys are not about the chat behind it.
+      if (target instanceof Element && target.closest("[role='dialog'], [role='alertdialog']")) return true;
+      for (let node = target instanceof Element ? target : null; node && node !== document.body; node = node.parentElement) {
+        const style = getComputedStyle(node);
+        if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(style.overflowY)) {
+          // At its edge, wheel/touch movement may chain to the document.
+          const moves = direction === "up" ? node.scrollTop > 0 : node.scrollTop + node.clientHeight < node.scrollHeight - 1;
+          if (moves || /contain|none/.test(style.overscrollBehaviorY)) return true;
+        }
+      }
+      return false;
+    };
+    const scrollIntent = (direction: "up" | "down", target: EventTarget | null) => {
+      // Only input that would change following needs a look at what it scrolls.
+      if (direction === "up" ? !follow : follow) return;
+      if (scrollsNestedElement(target, direction)) return;
+      const next = position();
+      if (direction === "up") {
+        if (!canScrollUp(next)) return;
+        pause("scrolling");
+        settleLater();
+      } else if (isAtEnd(next)) {
+        resume();
+        schedule();
+      }
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.deltaY === 0) return;
+      scrollIntent(event.deltaY < 0 ? "up" : "down", event.target);
+    };
+    let touchY: number | null = null;
+    const onTouchStart = (event: TouchEvent) => {
+      if (event.target instanceof Element && event.target.closest("[role='dialog'], [role='alertdialog']")) return;
+      touching = true;
+      touchScrolling = true;
+      const next = position();
+      touchBouncedAtBottom = next.top > maxScrollTop(next) + 1;
+      touchY = event.touches.length === 1 ? event.touches[0]!.clientY : null;
+    };
+    const onTouchMove = (event: TouchEvent) => {
+      const nextY = event.touches.length === 1 ? event.touches[0]!.clientY : null;
+      const next = position();
+      if (next.top > maxScrollTop(next) + 1) touchBouncedAtBottom = true;
+      if (touchY !== null && nextY !== null && nextY !== touchY) {
+        // A finger moving down pulls the page toward older messages, unless it
+        // only reverses a pull past the end.
+        const reversingBounce = touchBouncedAtBottom && next.top >= maxScrollTop(next) - 1;
+        if (nextY < touchY) scrollIntent("down", event.target);
+        else if (!reversingBounce) scrollIntent("up", event.target);
+      }
+      touchY = nextY;
+    };
+    const onTouchEnd = () => {
+      if (!touching) return;
+      touching = false;
+      touchY = null;
+      settleLater();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || isTextEntryFocused()) return;
+      if (isUpwardKey(event)) scrollIntent("up", event.target);
+      else if (!event.altKey && !event.ctrlKey && !event.metaKey && (["ArrowDown", "PageDown", "End"].includes(event.key) || event.key === " ")) {
+        scrollIntent("down", event.target);
+      }
+    };
+    // Geometry changes do not express a decision to stop following. While
+    // following is paused, content arriving below takes the reader away from
+    // the live end.
+    const onGeometry = () => {
+      markAway();
+      schedule();
+    };
+    pauseRef.current = () => {
+      pause("navigation");
+      // Record the current scroll position so a programmatic navigation jump
+      // (useTranscriptJump's scrollTo/scrollBy) is not mistaken by onScroll for
+      // the reader scrolling back down to the bottom.
+      previous = position();
+    };
+    jumpRef.current = () => {
+      resume();
+      scrollToBottom();
+      schedule();
+    };
+    setDetached(false);
+    setComposerCollapsed(false);
+    schedule();
+    const observer = new ResizeObserver(onGeometry);
+    if (pageRef.current) observer.observe(pageRef.current);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scrollend", settle);
+    window.addEventListener("resize", onGeometry);
+    window.visualViewport?.addEventListener("resize", onGeometry);
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: true });
+    window.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    window.addEventListener("keydown", onKeyDown);
+    // In the capture phase, so input that a page element stops still counts.
+    const inputEvents = ["wheel", "keydown", "pointerdown", "pointerup", "pointercancel"] as const;
+    for (const type of inputEvents) window.addEventListener(type, noteInput, { capture: true, passive: true });
+    // Resume even when streaming finished while a protected editor had focus.
+    document.addEventListener("focusout", schedule);
+    return () => {
+      observer.disconnect();
+      if (frame !== null) window.cancelAnimationFrame(frame);
+      if (settleTimer !== null) clearTimeout(settleTimer);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scrollend", settle);
+      window.removeEventListener("resize", onGeometry);
+      window.visualViewport?.removeEventListener("resize", onGeometry);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
+      window.removeEventListener("touchend", onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+      window.removeEventListener("keydown", onKeyDown);
+      for (const type of inputEvents) window.removeEventListener(type, noteInput, { capture: true });
+      document.removeEventListener("focusout", schedule);
+      jumpRef.current = () => {};
+      pauseRef.current = () => {};
+    };
+  }, [sessionId]);
+
+  return { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing };
+}

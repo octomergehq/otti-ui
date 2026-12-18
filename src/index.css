@@ -1,0 +1,58 @@
+@import "../styles/globals.css";
+@import "./app/chat/composer.css";
+@import "./app/sidebar/list.css";
+@import "./app/wrapped/wrapped.css";
+
+@layer base {
+  :root {
+    @apply font-sans;
+    /* A classic scrollbar's width; overlay scrollbars take none. Measured and
+       kept current by platform-lib/scrollbar-width.ts. */
+    --scrollbar-width: 0px;
+    /* The part of that width the page's own scrollbar leaves free: all of it
+       while the page fits the window or a dialog locks scrolling, none while
+       the page scrolls. 100vw - 100% is that scrollbar's current width only
+       where 100% is the viewport's width, so use this only there: in body's
+       padding, and in the offsets and padding of fixed boxes and of boxes
+       positioned in a full-width fixed one (the app's header). */
+    --scrollbar-compensation: max(0px, var(--scrollbar-width) - (100vw - 100%));
+    /* The height of the notice stuck under the app's header on a chat (the
+       maintenance notice), which the chat's other sticky parts keep
+       clear of: the search panel, the side panel and the outline. Published
+       by maintenance-banner.tsx while it sticks; 0 without one. */
+    --sticky-notice-height: 0px;
+    /* The width of the chat's sidebar on a large desktop,
+       fixed at the window's right edge: the page beside the app's sidebar keeps
+       it free (ChatPanelRoom), and the app's header ends where it starts.
+       Published by chat-sidebar.tsx while it shows; 0 elsewhere. */
+    --chat-sidebar-width: 0px;
+  }
+
+  /* The page reserves no gutter for its scrollbar. Body pads its right
+     side in the scrollbar's place instead, so the page keeps the width it has
+     beside a scrollbar, and nothing moves sideways while content grows and
+     shrinks past the window's height (a streaming chat) or a dialog locks
+     scrolling. Unlike a gutter, the padding has the page's background, and
+     fixed boxes and overlays still reach the window's edge; fixed boxes on the
+     right add --scrollbar-compensation to their own offsets. Important, because
+     Radix's scroll lock sets body's padding. */
+  body {
+    @apply min-h-dvh relative m-0 bg-background text-foreground;
+    padding-right: var(--scrollbar-compensation) !important;
+  }
+
+  /* Radix's scroll lock (react-remove-scroll-bar) hides the scrollbar and puts
+     a margin of its width in its place, which body's padding already fills.
+     That margin is an unlayered `!important`, which a layered one beats. */
+  body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+  }
+}

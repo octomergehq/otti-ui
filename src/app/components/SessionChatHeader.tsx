@@ -1,0 +1,301 @@
+import { useMemo, useState, type ReactNode } from "react";
+import { useNavigate } from "@richie-router/react";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/api/client";
+import { chatPreviewQueryOptions } from "@/app/chat/chat-preview";
+import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
+import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
+import { useOpenNewChat } from "@/app/chat/new-chat-selection";
+import { resolveChatHeaderBranchNavigation } from "@/app/chat/chat-header-branch-navigation";
+import { useChatSidePanel } from "@/app/chat/chat-side-panel";
+import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
+import { publicationSummary, ShareDialog, sharingSummary, teamArchivesSummary, useSessionPublication, useTargetShares, type ShareTarget } from "@/app/teams/share-dialog";
+import { promptAccessSummary, useSessionPromptAccess } from "@/app/teams/prompt-access";
+import { AppLink } from "@/app/teams/team-ui";
+import { BranchHeader } from "@/app/branch/BranchHeader";
+import { branchPageHref } from "@/app/branch/branch-views";
+import { headerLinks } from "@/app/branch/branch-review";
+import { newChatUnavailable, ProjectNameLink } from "@/app/branch/BranchPageHeader";
+import { branchMenuFacts, useBranchFacts, useBranchGitView, useBranchProcesses, useBranchRemote, useBranchRepositoryState, useBranchSessions, useBranchStateRefresh } from "@/app/branch/use-branch-data";
+import { BranchName } from "@/app/sidebar/BranchName";
+import { projectDisplayName } from "@/app/sidebar/project-names";
+import type { SessionTarget } from "../../../shared/session-target";
+import type { WorkItem } from "../../../shared/work-items";
+import { ChatActionsMenu, type ChatMenuChat, type ChatMenuSubagent } from "./ChatActionsMenu";
+import { ArchivedChip } from "@/app/archive/session-archive";
+import { getMobileChatHeaderSessionName, type ChatHeaderSessionLink } from "./MobileChatHeader";
+import { useOwnChatRows } from "@/app/chat/own-chat-rows";
+import type { SessionExecutionRow } from "./SessionExecutionIndicator";
+import { buildSessionFamilies, subagentActivity, subagentLocation, type SessionFamilyRow } from "./session-family";
+import { subagentTree } from "@/app/sidebar/subagent-tree";
+import { sessionFamilyHref } from "@/app/sessions/table-link";
+
+type HeaderSummary = ChatMenuChat & SessionFamilyRow & SessionExecutionRow & { workItems?: WorkItem[] };
+
+/**
+ * The owner's chat header: the branch header
+ * on a chat, on its page and in Latest's preview. All details resolve
+ * from the session shown here, never from the page behind a preview. The
+ * preview shares its own window query with ChatPreview, not the page's cached
+ * window or transport. Team readers have their own read-only header. On the
+ * chat's page, where the page has room for a panel, the branch's views open
+ * beside the chat; elsewhere, and in the preview, they go to their pages. Its
+ * sub-agents dropdown ends with Show details…, the Agents dialog (each one's
+ * worker, model and cost). On a large desktop the chat's sidebar has the views
+ * and the sub-agents as tabs, so the header has neither, and has New chat, the
+ * menu's New session in same branch: New Chat with the chat's project and branch
+ * chosen.
+ */
+export function SessionChatHeader({
+  sessionId,
+  projectId: routeProjectId,
+  branchName: routeBranchName,
+  leading,
+  preview,
+}: {
+  sessionId: string;
+  projectId?: string;
+  branchName?: string;
+  leading: ReactNode;
+  preview?: {
+    chat: HeaderSummary;
+    /** A sequence keeps the chat's family even after an unseen filter stops listing it. */
+    family: readonly HeaderSummary[];
+    isOpenChat: boolean;
+    onOpenChat: (target: SessionTarget, sessionId: string) => void;
+    onDeleted: () => void;
+  };
+}) {
+  const navigate = useNavigate();
+  const panels = useChatSidePanel();
+  // The chat's sidebar beside the header, on a large desktop (never in Latest's preview).
+  const besideSidebar = !preview && panels.sidebar !== null;
+  const [shareOpen, setShareOpen] = useState(false);
+  // The Agents dialog, from the sub-agents dropdown's Show details….
+  const [agentsOpen, setAgentsOpen] = useState(false);
+  const pageQuery = api.getChatSession.useQuery({ ...chatSessionQueryOptions(sessionId), enabled: !preview });
+  const previewQuery = useQuery({ ...chatPreviewQueryOptions(sessionId), enabled: !!preview });
+  const session = preview ? previewQuery.data : pageQuery.data?.status === 200 ? pageQuery.data.payload : undefined;
+  const knownTarget = session?.target ?? preview?.chat.target;
+  const projectId = knownTarget?.type === "project" ? knownTarget.projectId : knownTarget?.type === "workspace" ? undefined : routeProjectId;
+  const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
+  // Its project's (or the workspace's) chats and recent conversations, which carry whole families, cross-project
+  // subagents included: the rows the chat's tab is named from too (chat-tab-title.ts).
+  const ownRows = useOwnChatRows(projectId);
+  const familyRows = useMemo(() => [...ownRows, ...(preview?.family ?? [])], [ownRows, preview?.family]);
+  const families = useMemo(() => buildSessionFamilies(familyRows), [familyRows]);
+  const chat = familyRows.find((row) => row.id === sessionId) ?? preview?.chat;
+  const target = session?.target ?? chat?.target;
+  const projects = useMemo(() => projectsQuery.data?.payload ?? [], [projectsQuery.data]);
+  const project = projects.find((candidate) => candidate.id === (target?.type === "project" ? target.projectId : projectId));
+  const projectNames = useMemo(() => new Map(projects.map((candidate) => [candidate.id, candidate.slug])), [projects]);
+  const name = getMobileChatHeaderSessionName(chat);
+  const navigation = resolveChatHeaderBranchNavigation({
+    // A preview always supplies its own target, including before its window loads.
+    routeProjectId: preview ? undefined : routeProjectId,
+    routeBranchName: preview ? undefined : routeBranchName,
+    sessionTarget: target,
+  });
+  // A workspace chat is shared by session alone; either is published
+  // to the web from the same dialog.
+  const shareTarget: Extract<ShareTarget, { kind: "session" }> | null = target?.type === "project"
+    ? { kind: "session", sessionId, projectId: target.projectId, branchName: target.branchName, name: chat?.name }
+    : target?.type === "workspace" ? { kind: "session", sessionId, projectId: null, branchName: null, name: chat?.name } : null;
+  const sharesQuery = useTargetShares(shareTarget);
+  const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
+  const publicationQuery = useSessionPublication(shareTarget ? sessionId : null);
+  const published = publicationSummary(publicationQuery.data?.status === 200 ? publicationQuery.data.payload : null);
+  // Who may prompt it as its owner, and who asks to.
+  const promptAccessQuery = useSessionPromptAccess(shareTarget ? sessionId : null);
+  const prompting = promptAccessSummary(promptAccessQuery.data?.status === 200 ? promptAccessQuery.data.payload : null);
+  // Who reads it, and the teams' archives of it: a team archive never takes the
+  // owner's own work out of their lists, so the Shared chip's popover says it, "Archived for Acme by Sam Lee, Nov 24".
+  const sharing = shares?.shares.length || published || prompting
+    ? [
+        shares?.shares.length ? sharingSummary(shares.shares, shares.project?.slug) : null,
+        shares?.teamArchives.length ? teamArchivesSummary(shares.teamArchives) : null,
+        prompting,
+        published,
+      ].filter(Boolean).join(". ")
+    : undefined;
+  // The branch's state: its remote, its stored state in the branch list (merged, own work, the remote, the review;
+  // lifecycle) and whether it is archived, its sessions (their links, and what its menu says of them) and its synced
+  // changes. The page's header asks the server to refresh the branch's state when it opens (a preview doesn't).
+  const remote = useBranchRemote(navigation?.projectId);
+  const { state: branchState, archived: archivedBranch, absent } = useBranchFacts(navigation?.projectId, navigation?.branchName);
+  const branchProcesses = useBranchProcesses(preview ? undefined : navigation?.projectId, navigation?.branchName);
+  const branchSessions = useBranchSessions(navigation?.projectId, navigation?.branchName);
+  // A chat whose branch is gone has no repository state to show: asked for only once the branch list and the archive
+  // say the project has the branch.
+  const repositoryState = useBranchRepositoryState(navigation?.projectId, navigation?.branchName, branchState.known && archivedBranch !== undefined && !absent);
+  // An archived branch keeps its views: its Git is read-only and its Shell says there is no checkout.
+  const archived = !!archivedBranch;
+  useBranchStateRefresh(navigation?.projectId, navigation?.branchName, !preview && branchState.known && !absent && !archived);
+  const git = useBranchGitView({
+    projectId: navigation?.projectId,
+    branchName: navigation?.branchName,
+    remote,
+    branch: branchState,
+    sessions: branchSessions,
+    repository: repositoryState,
+    preferredSessionId: sessionId,
+    title: chat?.name ?? undefined,
+  });
+  const review = navigation ? git.review : null;
+  const links = useMemo(() => headerLinks(chat?.workItems ?? [], review), [chat?.workItems, review]);
+  // New chat on the branch, as the branch's pages have it: the header's on a large desktop.
+  const openNewChat = useOpenNewChat();
+  const locationOf = (row: HeaderSummary) => (target ? subagentLocation(target, row.target, (id) => projectNames.get(id)) : undefined);
+  const sessionLink = (row: HeaderSummary): ChatHeaderSessionLink => ({
+    id: row.id,
+    name: getMobileChatHeaderSessionName(row),
+    href: getChatSessionHref(row.target, row.id),
+    location: locationOf(row),
+    execution: row.execution,
+    agentRunning: row.agentRunning,
+    agentWaiting: row.agentWaiting,
+  });
+  const parent = families.parentOf(sessionId);
+  // Every subagent at any depth, each under the one that started it: the header's count and its list, and where the
+  // header is compact, its menu's Sub-agents (n).
+  const subagentRows = subagentTree(families, sessionId);
+  const menuSubagents: ChatMenuSubagent[] = subagentRows.map(({ session: row, depth }) => ({
+    id: row.id,
+    name: getMobileChatHeaderSessionName(row),
+    target: row.target,
+    depth,
+    location: locationOf(row),
+    execution: row.execution,
+    agentRunning: row.agentRunning,
+    agentWaiting: row.agentWaiting,
+  }));
+  const menuChat: ChatMenuChat | null = target ? {
+    id: sessionId,
+    name: chat?.name ?? null,
+    target,
+    fixedMode: session?.fixedMode ?? chat?.fixedMode,
+    parentSessionId: parent?.id ?? chat?.parentSessionId,
+    parentName: parent ? getMobileChatHeaderSessionName(parent) : undefined,
+    archive: session?.archive ?? null,
+  } : null;
+  // An archived conversation: the Archived chip beside its name.
+  const sessionArchive = session?.archive ?? null;
+  const projectName = project ? projectDisplayName(project, projects) : projectId ? "Project" : "Chats";
+  const workerName = session ? session.workerLabel ?? "No worker" : undefined;
+  const onNavigateToSession = (id: string) => {
+    const destination = familyRows.find((row) => row.id === id)?.target;
+    if (!destination) return;
+    if (preview) preview.onOpenChat(destination, id);
+    else navigateToChatSession(navigate, destination, id);
+  };
+
+  return (
+    <>
+      <BranchHeader
+        placement={preview ? "dialog" : "page"}
+        leading={leading}
+        title={name}
+        titleMark={sessionArchive ? <ArchivedChip archive={sessionArchive} /> : undefined}
+        context={
+          navigation ? (
+            <>
+              {project ? <ProjectNameLink projectId={navigation.projectId} name={projectName} /> : <span className="min-w-0 max-w-[50%] shrink-0 truncate">{projectName}</span>}
+              <span aria-hidden="true" className="shrink-0">/</span>
+              {/* As wide as the branch's name it shows, never wider: the line has no link where it shows none. */}
+              <AppLink href={branchPageHref(navigation.projectId, navigation.branchName)} title={`${navigation.branchName}: the branch's page`} className="flex min-w-0 rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+                <BranchName name={navigation.branchName} title={`${navigation.branchName}: the branch's page`} className="hover:underline" namespaceClassName="" hug />
+              </AppLink>
+            </>
+          ) : (
+            <span className="min-w-0 truncate">{[projectName, workerName].filter(Boolean).join(" · ")}</span>
+          )
+        }
+        contextText={[navigation ? `${projectName} / ${navigation.branchName}` : projectName, workerName].filter(Boolean).join(" · ")}
+        parentSession={parent ? sessionLink(parent) : undefined}
+        onNavigateToSession={onNavigateToSession}
+        review={
+          navigation && remote !== undefined && !git.isPrimary
+            ? {
+                review,
+                none: git.none,
+                branchName: navigation.branchName,
+              }
+            : null
+        }
+        links={links}
+        // On a large desktop the sub-agents are the sidebar's Agents tab, and the views its branch's tabs.
+        subagents={
+          subagentRows.length && !besideSidebar
+            ? {
+                sessions: subagentRows.map(({ session: row, depth }) => ({ ...sessionLink(row), depth })),
+                activity: subagentActivity(subagentRows.map(({ session: row }) => row)),
+                tableHref: sessionFamilyHref(sessionId),
+                onShowDetails: () => setAgentsOpen(true),
+              }
+            : undefined
+        }
+        // The branch's views: beside the chat where the page has room for a panel, else (and in the preview) their pages.
+        views={
+          navigation && !besideSidebar
+            ? {
+                projectId: navigation.projectId,
+                branchName: navigation.branchName,
+                git: git.gitButton,
+                chat: { sessionId, panel: !preview && panels.room ? { active: panels.activePanel, toggle: panels.togglePanel } : null },
+              }
+            : undefined
+        }
+        // The menu's New session in same branch, which an archived conversation's menu leaves out too.
+        newChat={
+          besideSidebar && navigation && !sessionArchive
+            ? { onOpen: () => openNewChat({ projectId: navigation.projectId, branchName: navigation.branchName }), disabledReason: newChatUnavailable(branchState, archivedBranch) }
+            : undefined
+        }
+        besideSidebar={besideSidebar}
+        shared={sharing ? { summary: sharing, onManage: shareTarget ? () => setShareOpen(true) : undefined } : undefined}
+        menu={
+          menuChat
+            ? ({ details, compact, sharing: phoneSharing }) => (
+                <ChatActionsMenu
+                  chat={menuChat}
+                  displayName={name}
+                  isOpenChat={preview ? preview.isOpenChat : true}
+                  variant={preview ? "preview" : "header"}
+                  phone={details || phoneSharing ? { details, sharing: phoneSharing } : undefined}
+                  // Where the header has no room for its sub-agents menu, this menu lists them (a dialog on a phone); on a
+                  // large desktop the sidebar's Agents tab does.
+                  subagents={compact && menuSubagents.length && !besideSidebar ? menuSubagents : undefined}
+                  // On a large desktop what the sidebar and the header hold leaves the menu.
+                  sidebar={besideSidebar}
+                  // The branch's group, for a live branch on the chat's page; a preview opens no branch's pages.
+                  // The header has the branch's views, so the group leaves them out.
+                  branch={
+                    navigation && !preview && !archived
+                      ? {
+                          target: { projectId: navigation.projectId, projectSlug: project?.slug ?? "", branchName: navigation.branchName },
+                          state: branchState,
+                          facts: branchMenuFacts(branchSessions, branchProcesses, sessionId),
+                          views: false,
+                        }
+                      : undefined
+                  }
+                  onOpenChat={preview ? () => preview.onOpenChat(menuChat.target, sessionId) : undefined}
+                  onNavigateToSession={preview?.onOpenChat}
+                  onDeleted={preview?.onDeleted}
+                />
+              )
+            : undefined
+        }
+      />
+      {shareTarget ? <ShareDialog target={shareTarget} open={shareOpen} onOpenChange={setShareOpen} /> : null}
+      {agentsOpen ? (
+        <AgentsDialog
+          sessionId={sessionId}
+          // Latest's preview opens a chat its own way; elsewhere the Agents list opens it in the app.
+          onNavigate={preview ? (targetSessionId, target) => target && preview.onOpenChat(target, targetSessionId) : undefined}
+          onClose={() => setAgentsOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}

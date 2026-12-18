@@ -1,0 +1,371 @@
+import { ArrowRight, Check, Eye, EyeOff, KeyRound, Variable } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
+import type { PendingEnvResponse } from "../../../shared/agent-tool-results";
+import { parseRequestedEnvVariables } from "../../../shared/env-requests";
+import { loadEnvDraft, saveEnvDraft, type PendingEnvSubmission } from "./interactive-draft-storage";
+import { PromptTargetSelectors, usePromptTargetChoice, type PromptTarget } from "./prompt-target";
+import { RequestMarkdown } from "./request-markdown";
+import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
+import {
+  choiceOfKind,
+  durationText,
+  LifetimeChipButton,
+  LifetimeField,
+  lifetimeChoiceFields,
+  lifetimeChoiceLabel,
+  lifetimeChoiceOf,
+  lifetimeChoiceProblem,
+  NO_LIFETIME,
+  sameLifetimeChoice,
+  type LifetimeChoice,
+} from "@/app/components/EnvLifetime";
+
+export interface EnvVar {
+  name: string;
+  description: string;
+  /** Whether the agent suggests storing this as a secret (masked) or plain environment variable. Defaults to true. */
+  secret?: boolean;
+  /** The lifetime the agent suggests: at most one of the three. */
+  expiresAt?: string;
+  deleteAfter?: string;
+  ttl?: string;
+}
+
+/**
+ * Where the reply saves its values (`storeProductEnvironmentResponse`): a
+ * project chat's in its project's environment variables, a workspace chat's
+ * in the account's entries, which Settings → Secrets lists.
+ */
+export type EnvDestination = "project" | "account";
+
+export interface EnvInputPanelProps {
+  envVars: EnvVar[];
+  destination: EnvDestination;
+  /** The draft's scope (`sessionTargetScopeKey`): the project, or the account's workspace. */
+  draftScope: string;
+  sessionId: string;
+  toolCallId: string;
+  /** `target`: the model and worker the reply runs on; null without a chat composer to start from. */
+  onResolve: (response: PendingEnvResponse, optimisticResponseId: string, target: PromptTarget | null) => Promise<void>;
+  /** Close the request without providing values: quietly, without
+   * telling the agent (the note is discarded), or telling the agent, with the
+   * note, on the panel's model and worker. */
+  onDismiss?: (options: { mode: DismissMode; note: string; optimisticResponseId: string; target: PromptTarget | null }) => Promise<void>;
+  /** A reply is already queued for the agent: values or a dismissal that tells it (`reply`), or a quiet dismissal (`quiet`). */
+  replied?: false | "reply" | "quiet";
+  disabled?: boolean;
+}
+
+const SENSITIVE_PATTERNS = /SECRET|KEY|TOKEN|PASSWORD|CREDENTIAL|API_KEY/i;
+
+/** The lifetime the agent suggests for a variable, or undefined without one. */
+function suggestedLifetime(env: EnvVar): LifetimeChoice | undefined {
+  const choice = lifetimeChoiceOf({ ttl: env.ttl ?? null, deleteAfter: env.deleteAfter ?? null, expiresAt: env.expiresAt ?? null });
+  return choice.kind === "none" ? undefined : choice;
+}
+
+/**
+ * The reply: each value given, with the lifetime chosen for it when there is one to name: one
+ * the agent suggested or the user picked. A value naming none gets the request's suggestion, which is none.
+ */
+export function buildEnvResponse(
+  envVars: EnvVar[],
+  values: Record<string, string>,
+  additionalContext: string,
+  lifetimes: Record<string, LifetimeChoice> = {},
+  secrets: Record<string, boolean> = {},
+): PendingEnvResponse {
+  const providedValues = envVars.flatMap((env) => {
+    const value = values[env.name] ?? "";
+    const lifetime = lifetimes[env.name];
+    const secret = secrets[env.name] ?? env.secret ?? true;
+    return value.trim().length > 0 ? [{ name: env.name, value, secret, ...(lifetime ? lifetimeChoiceFields(lifetime) : {}) }] : [];
+  });
+  const context = additionalContext.trim();
+  return {
+    values: providedValues,
+    ...(context ? { additionalContext: context } : {}),
+  };
+}
+
+export function canSubmitEnvResponse(response: PendingEnvResponse): boolean {
+  return response.values.length > 0 || Boolean(response.additionalContext?.trim());
+}
+
+export function isEnvValueMasked(maskOverride: boolean | undefined, isSensitive: boolean): boolean {
+  return maskOverride ?? isSensitive;
+}
+
+const DESTINATIONS: Record<EnvDestination, { title: string; saved: string }> = {
+  project: { title: "Project environment variables", saved: "Saved to this project's environment variables. Commands its agents start afterwards receive them." },
+  account: {
+    title: "Account environment variables",
+    saved: "Saved to Settings → Secrets. Commands your agents start afterwards receive them, in every project and chat.",
+  },
+};
+
+/** The durations the chip's menu offers, counted from when the value is saved. */
+const MENU_TTLS = [600, 3_600, 86_400];
+
+/**
+ * A variable's lifetime in the chat form: a chip by the eye toggle (a faint
+ * timer without one) and its menu: no limit, a few durations after the value
+ * is saved, the agent's suggestion, or a date, which opens the Lifetime field
+ * under the variable.
+ */
+function LifetimeMenu({ name, choice, suggestion, disabled, onChange }: { name: string; choice: LifetimeChoice; suggestion?: LifetimeChoice; disabled: boolean; onChange: (choice: LifetimeChoice) => void }) {
+  const options: Array<{ choice: LifetimeChoice; label: string }> = [
+    { choice: NO_LIFETIME, label: "No limit" },
+    ...MENU_TTLS.map((seconds) => ({ choice: { kind: "ttl", seconds } as LifetimeChoice, label: `${durationText(seconds)} after you save it` })),
+  ];
+  if (suggestion && !options.some((option) => sameLifetimeChoice(option.choice, suggestion)))
+    options.splice(1, 0, { choice: suggestion, label: suggestion.kind === "ttl" ? `${durationText(suggestion.seconds)} after you save it` : lifetimeChoiceLabel(suggestion)! });
+  const dated = choice.kind === "expires" || choice.kind === "delete";
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <LifetimeChipButton choice={choice} suggested={!!suggestion && sameLifetimeChoice(choice, suggestion)} disabled={disabled} aria-label={`Lifetime of ${name}`} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 max-w-[calc(100vw-2rem)]">
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Lifetime of {name}</DropdownMenuLabel>
+        {options.map((option) => (
+          <DropdownMenuItem key={option.label} className="min-h-11 md:min-h-8" onSelect={() => onChange(option.choice)}>
+            <Check aria-hidden className={sameLifetimeChoice(option.choice, choice) ? "size-4 opacity-100" : "size-4 opacity-0"} />
+            <span className="flex-1">{option.label}</span>
+            {suggestion && sameLifetimeChoice(option.choice, suggestion) ? <span className="text-[11px] text-muted-foreground">suggested</span> : null}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem className="min-h-11 md:min-h-8" onSelect={() => onChange(dated ? choice : choiceOfKind("delete", choice))}>
+          <Check aria-hidden className={dated && !(suggestion && sameLifetimeChoice(choice, suggestion)) ? "size-4 opacity-100" : "size-4 opacity-0"} />
+          <span className="flex-1">Expires or delete on a date…</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export function EnvInputPanel({ envVars, destination, draftScope, sessionId, toolCallId, onResolve, onDismiss, replied = false, disabled = false }: EnvInputPanelProps) {
+  const storedDraft = useMemo(() => loadEnvDraft(draftScope, sessionId, toolCallId), [draftScope, sessionId, toolCallId]);
+  // The agent's suggestions: a variable with one starts with it, and the reply names its choice.
+  const suggestions = useMemo(() => Object.fromEntries(envVars.flatMap((env) => (suggestedLifetime(env) ? [[env.name, suggestedLifetime(env)!]] : []))), [envVars]);
+  const [values, setValues] = useState<Record<string, string>>(storedDraft?.values ?? {});
+  const [secrets, setSecrets] = useState<Record<string, boolean>>(() => ({
+    ...Object.fromEntries(envVars.map((env) => [env.name, env.secret ?? true])),
+    ...(storedDraft?.secrets ?? {}),
+  }));
+  const [lifetimes, setLifetimes] = useState<Record<string, LifetimeChoice>>(() => ({
+    ...suggestions,
+    ...Object.fromEntries(Object.entries(storedDraft?.lifetimes ?? {}).map(([name, fields]) => [name, lifetimeChoiceOf(fields)])),
+  }));
+  const [additionalContext, setAdditionalContext] = useState(storedDraft?.additionalContext ?? "");
+  const [pendingSubmission, setPendingSubmission] = useState<PendingEnvSubmission | undefined>(storedDraft?.pendingSubmission);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
+  const [error, setError] = useState<string | null>(null);
+  const [masked, setMasked] = useState<Record<string, boolean>>({});
+  const response = buildEnvResponse(envVars, values, additionalContext, lifetimes, secrets);
+  // A value given with a lifetime that can't be kept (a missing date, a deletion date that passed) waits for a change.
+  const lifetimeProblem = response.values
+    .map((value) => {
+      const problem = lifetimes[value.name] ? lifetimeChoiceProblem(lifetimes[value.name]!) : null;
+      return problem ? `${value.name}: ${problem}` : null;
+    })
+    .find(Boolean);
+  const canSubmit = canSubmitEnvResponse(response) && !lifetimeProblem;
+  const panelDisabled = disabled || isSubmitting || !!accepted || !!replied;
+  // The model and worker of this reply: the composer's until chosen here.
+  const targetChoice = usePromptTargetChoice();
+
+  useEffect(() => {
+    if (accepted) {
+      saveEnvDraft(draftScope, sessionId, toolCallId, null);
+      return;
+    }
+    saveEnvDraft(draftScope, sessionId, toolCallId, {
+      values,
+      additionalContext,
+      secrets,
+      lifetimes: Object.fromEntries(Object.entries(lifetimes).map(([name, choice]) => [name, lifetimeChoiceFields(choice)])),
+      ...(pendingSubmission ? { pendingSubmission } : {}),
+    });
+  }, [accepted, additionalContext, lifetimes, pendingSubmission, draftScope, secrets, sessionId, toolCallId, values]);
+
+  const submit = async () => {
+    if (panelDisabled || !canSubmit) return;
+    const optimisticResponseId = pendingSubmission?.optimisticResponseId ?? crypto.randomUUID();
+    const submission: PendingEnvSubmission = { optimisticResponseId, values, additionalContext, response };
+    setPendingSubmission(submission);
+    saveEnvDraft(draftScope, sessionId, toolCallId, { values, additionalContext, pendingSubmission: submission });
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await onResolve(response, optimisticResponseId, targetChoice.target);
+      setAccepted("reply");
+      saveEnvDraft(draftScope, sessionId, toolCallId, null);
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Failed to submit environment values");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // A quiet dismissal tells the agent nothing, so the additional context
+  // stays here; the one that tells the agent sends it as the note.
+  const dismiss = async (mode: DismissMode) => {
+    if (panelDisabled || !onDismiss) return;
+    const optimisticResponseId = pendingSubmission?.optimisticResponseId ?? crypto.randomUUID();
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await onDismiss({ mode, note: mode === "quiet" ? "" : additionalContext, optimisticResponseId, target: targetChoice.target });
+      setAccepted(mode === "quiet" ? "quiet" : "reply");
+      saveEnvDraft(draftScope, sessionId, toolCallId, null);
+    } catch (dismissError) {
+      setError(dismissError instanceof Error ? dismissError.message : "Failed to dismiss the request");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-4">
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-foreground">{DESTINATIONS[destination].title}</p>
+        <p className="text-xs text-muted-foreground">{DESTINATIONS[destination].saved}</p>
+        <p className="text-xs text-muted-foreground">
+          Provide the values you have. Leave others blank and use additional context to explain what is missing or ask the agent to generate
+          suitable values.
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        {envVars.map((env) => {
+          const isSecret = secrets[env.name] ?? env.secret ?? true;
+          const isSensitive = isSecret && (env.secret === true || SENSITIVE_PATTERNS.test(env.name));
+          const currentlyMasked = isSecret ? isEnvValueMasked(masked[env.name], isSensitive) : false;
+          const value = values[env.name] ?? "";
+          const lifetime = lifetimes[env.name] ?? NO_LIFETIME;
+          return (
+            <div key={env.name} className="space-y-1">
+              <div className="flex items-start justify-between gap-2">
+                {/* The description is the agent's Markdown, rendered as its messages are, links included.
+                    min-w-0 keeps a code block or a long link inside the row, beside the mask toggle. */}
+                <div className="min-w-0">
+                  <label htmlFor={`env-${toolCallId}-${env.name}`} className="font-mono text-sm font-medium">
+                    {env.name}
+                  </label>
+                  <RequestMarkdown text={env.description} compact className="max-w-prose text-muted-foreground" />
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setSecrets((current) => ({ ...current, [env.name]: !isSecret }))}
+                    disabled={panelDisabled}
+                    className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    title={isSecret ? "Stored as a secret (masked in shell output). Click to store as a plain variable." : "Stored as a plain variable (visible in shell output). Click to store as a secret."}
+                  >
+                    {isSecret ? <KeyRound className="h-3 w-3" /> : <Variable className="h-3 w-3" />}
+                    {isSecret ? "Secret" : "Variable"}
+                  </button>
+                  <LifetimeMenu
+                    name={env.name}
+                    choice={lifetime}
+                    suggestion={suggestions[env.name]}
+                    disabled={panelDisabled}
+                    onChange={(choice) => setLifetimes((current) => ({ ...current, [env.name]: choice }))}
+                  />
+                  {isSecret ? (
+                    <button
+                      type="button"
+                      onClick={() => setMasked((current) => ({ ...current, [env.name]: !currentlyMasked }))}
+                      disabled={panelDisabled}
+                      className="rounded p-1 text-muted-foreground hover:text-foreground"
+                      title={currentlyMasked ? "Show value" : "Hide value"}
+                    >
+                      {currentlyMasked ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <Textarea
+                id={`env-${toolCallId}-${env.name}`}
+                value={value}
+                onChange={(event) => setValues((current) => ({ ...current, [env.name]: event.target.value }))}
+                placeholder={isSensitive ? "••••••••" : `Enter ${env.name}`}
+                disabled={panelDisabled}
+                className="min-h-9 resize-y font-mono text-sm"
+                style={currentlyMasked ? ({ WebkitTextSecurity: "disc" } as CSSProperties) : undefined}
+                rows={value.includes("\n") ? undefined : 1}
+              />
+              {/* A date needs the Lifetime field of Settings, under the variable. */}
+              {lifetime.kind === "expires" || lifetime.kind === "delete" ? (
+                <LifetimeField
+                  className="pt-1"
+                  value={lifetime}
+                  disabled={panelDisabled}
+                  onChange={(choice) => setLifetimes((current) => ({ ...current, [env.name]: choice }))}
+                />
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="space-y-1">
+        <label htmlFor={`env-context-${toolCallId}`} className="text-sm font-medium">
+          Additional context
+        </label>
+        <Textarea
+          id={`env-context-${toolCallId}`}
+          value={additionalContext}
+          onChange={(event) => setAdditionalContext(event.target.value)}
+          placeholder="Explain missing values, ask the agent to generate the rest, or add setup instructions."
+          disabled={panelDisabled}
+          className="min-h-20 resize-y"
+        />
+      </div>
+
+      {error && <p className="text-xs text-destructive">{error}</p>}
+
+      <div className="space-y-1.5 pt-1">
+        <p className="text-xs text-muted-foreground">
+          {replied === "quiet" || accepted === "quiet"
+            ? "Dismissed without telling the agent."
+            : replied || accepted
+              ? "Your reply is on its way to the agent."
+              : lifetimeProblem
+                ? lifetimeProblem
+                : canSubmit
+                  ? "Ready to continue"
+                  : "Provide at least one value or additional context"}
+        </p>
+        {/* The chips take the row's width on a phone, and the buttons wrap under them. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <PromptTargetSelectors choice={targetChoice} subject="Your reply" what="this reply" disabled={panelDisabled} className="grow basis-64" />
+          <div className="ml-auto flex items-center gap-2">
+            {onDismiss ? (
+              <DismissRequestButton
+                disabled={panelDisabled}
+                onDismiss={(mode) => void dismiss(mode)}
+                quietDescription="The request closes without telling the agent: nothing wakes or starts it, and your additional context isn't sent."
+                tellDescription="The agent is told that you dismissed it, with your additional context: a waiting agent wakes, one that ended its turn starts again."
+              />
+            ) : null}
+            <Button type="button" onClick={() => void submit()} disabled={panelDisabled || !canSubmit} className="gap-2">
+              {isSubmitting ? "Saving..." : "Continue"}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function extractEnvVarsFromToolCall(input: { envs?: unknown }): EnvVar[] {
+  return parseRequestedEnvVariables(input);
+}

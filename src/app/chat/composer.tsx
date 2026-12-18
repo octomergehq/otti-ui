@@ -1,0 +1,571 @@
+/**
+ * The composer: the one box every prompt to the agent is written in. The chat
+ * input renders it (prompt.tsx: an existing chat, New Chat, a launch and the
+ * setup checklist's first task), and so do the editors of a draft, an earlier
+ * message and a queued message (message-editor.tsx) and the reply to the
+ * agent's questions (questions-panel.tsx). It has the same arrangement at
+ * every width:
+ * - top row: attach (Upload file, Select artifact) and the attachment chips
+ *   (files already uploaded, then files on this device) at the left, the
+ *   context meter at the right;
+ * - the text, where file references and session links are chips;
+ * - bottom row: the model, the worker and further chips (the chat's browser),
+ *   then the actions. When the box is too narrow for both, the actions wrap
+ *   under the chips.
+ *
+ * Files chosen with the paperclip, dropped on the box or pasted into the text
+ * go to the caller, which adds them and inserts their references. What the
+ * text and files start from, what the actions do and what shows around the
+ * box (banners, the queue, notes) belong to the caller.
+ */
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { File, FolderOpen, Image, Paperclip, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Streamdown } from "@/components/ui/streamdown";
+import { cn } from "@/lib/utils";
+import type { MessageAttachment } from "../../../shared/message-attachments";
+import type { ModelSelection } from "../../../shared/model-selection";
+import { SESSION_ARTIFACTS_REF } from "./artifact-reference";
+import { LocalFilePreviewDialog, PendingFileChip, UploadedFileChip } from "./attachment-chips";
+import { ModelSelector } from "./model-selector";
+import type { ModelProviders } from "./model-selection";
+import { NoModelSelector } from "./no-model-selector";
+import type { PendingFile } from "./pending-files";
+import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
+import type { useArtifactUpload } from "./use-artifact-upload";
+import { WorkerSelector } from "./worker-selector";
+import type { PromptWorker } from "./worker-selection";
+import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
+
+/** A file in the conversation's artifacts folder, which Select artifact offers. */
+export interface AvailableArtifact {
+  filename: string;
+  agentPath: string;
+  type: "image" | "text" | "binary";
+  size: number;
+}
+
+/** The caller's files on this device and their upload (`useArtifactUpload`). */
+export type ComposerFiles = Pick<
+  ReturnType<typeof useArtifactUpload>,
+  "pendingFiles" | "fileInputRef" | "openFilePicker" | "isUploading" | "uploadProgress" | "cancelUpload"
+>;
+
+/** How a file reached the composer: the caller may insert its reference elsewhere for the paperclip. */
+export type ComposerFileSource = "picker" | "drop" | "paste";
+
+/** An edited message's files, uploaded already. */
+export interface ComposerUploadedFiles {
+  attachments: readonly MessageAttachment[];
+  /** Files being deleted from their worker. */
+  deleting: ReadonlySet<string>;
+  /** Remove from this message; the file stays on its worker. */
+  onRemove: (attachment: MessageAttachment) => void;
+  /** Delete the file from its worker as well. */
+  onDelete: (attachment: MessageAttachment) => void;
+}
+
+/** The model chip. The labels name what the choice applies to (the next message by default). */
+export interface ComposerModel {
+  providers: ModelProviders;
+  /** Null while the providers' models are not known: no chip. */
+  selection: ModelSelection | null;
+  onSelect: (next: ModelSelection) => void;
+  disabled?: boolean;
+  label?: string;
+  popoverLabel?: string;
+  footerNote?: string;
+  /**
+   * Why the conversation leaves out models the account has (`cliModelNote`, cli-availability.ts): under the picker's
+   * list, or, when it leaves out all of them, in the menu of a chip that says no model can continue the chat.
+   */
+  note?: string | null;
+}
+
+/** The worker chip. */
+export interface ComposerWorker {
+  workers: PromptWorker[];
+  selectedLabel: string | null;
+  onSelect: (label: string) => void;
+  disabled?: boolean;
+  loading?: boolean;
+  /** The Add dialog's button that chooses the machine it connected ("Use for this message"). */
+  useLabel?: string;
+}
+
+export interface ComposerProps {
+  /** The box's accessible name: "Message composer" for the chat input, else what it edits. */
+  label: string;
+  /** The chat input: on a phone it folds while the reader scrolls up the transcript (composer.css). */
+  collapsible?: boolean;
+  /** Saving, sending or uploading: the text, the paperclip and the chips' buttons wait. */
+  busy: boolean;
+  className?: string;
+
+  editorRef: RefObject<PromptEditorHandle | null>;
+  text: string;
+  onTextChange: (value: string) => void;
+  /** The text field's accessible name. */
+  textLabel: string;
+  placeholder: string;
+  /** Key handling before the text field's own (Enter sends in the chat input; Escape cancels an edit). */
+  onKeyDown?: (event: KeyboardEvent) => boolean;
+  autoFocus?: boolean;
+  /** No `@` suggestions while the text is a recalled prompt. */
+  suppressMentions?: boolean;
+  /** The text is stored as a draft: an automatic reload may happen while it has focus. */
+  reloadSafe?: boolean;
+  /** The conversation the references and `@` belong to; null before it exists. */
+  sessionId: string | null;
+  /** The chips in the text. Files on this device preview here; the caller handles the rest. */
+  references: ArtifactReferenceActions;
+
+  files: ComposerFiles;
+  onAddFiles: (files: File[], source: ComposerFileSource) => void;
+  onRemovePending: (file: PendingFile) => void;
+  uploaded?: ComposerUploadedFiles;
+  /** The conversation's artifacts: Select artifact inserts references to them. */
+  artifacts?: readonly AvailableArtifact[];
+
+  /** Null: no model chip. Without configured providers the chip reads "Select a model to start" and offers what gets
+   * one: signing in the agents of Your agents when they are all signed out, else Settings (no-model-selector.tsx). When
+   * the conversation leaves out every model the account has (`model.note`), it says so and why instead. */
+  model: ComposerModel | null;
+  /** Null: no worker chip (a remediation chat's messages can't choose one). */
+  worker: ComposerWorker | null;
+  /** More chips after the worker: the chat's browser. */
+  chips?: ReactNode;
+  /** The context meter, at the right of the top row. */
+  context?: ReactNode;
+  /** The bottom row's right: Send, Save, Cancel, Continue… as compact buttons, the same in every composer: `size="sm"`, `h-7`, `rounded-md`, `text-xs` labels. */
+  actions: ReactNode;
+}
+
+/** A reference to a file of the conversation's artifacts folder, as Select artifact inserts it. */
+function artifactReference(artifacts: readonly AvailableArtifact[] | undefined, filename: string): string {
+  return `[${artifacts?.find((artifact) => artifact.filename === filename)?.agentPath ?? `${SESSION_ARTIFACTS_REF}/${filename}`}]`;
+}
+
+/** Horizontally scrollable attachment chip row with non-interactive edge fades when chips overflow. */
+function AttachmentStrip({ children }: { children: ReactNode }) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState({ left: false, right: false });
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    const content = contentRef.current;
+    if (!viewport || !content) return;
+    const update = () => {
+      const maxScroll = viewport.scrollWidth - viewport.clientWidth;
+      const canScroll = maxScroll > 1;
+      const next = canScroll
+        ? {
+            left: viewport.scrollLeft > 1,
+            right: maxScroll - viewport.scrollLeft > 1,
+          }
+        : { left: false, right: false };
+      setOverflow((previous) => (previous.left === next.left && previous.right === next.right ? previous : next));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(viewport);
+    observer.observe(content);
+    viewport.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  return (
+    <div className="composer-attachments-shell relative min-w-0 flex-1">
+      <div
+        ref={viewportRef}
+        className="flex scroll-px-5 items-center gap-1.5 overflow-x-auto overflow-y-hidden scrollbar-none"
+        data-attachment-strip=""
+      >
+        <div ref={contentRef} className="composer-attachments-track flex w-max items-center gap-1.5">
+          {children}
+        </div>
+      </div>
+      <span
+        aria-hidden="true"
+        data-overflow-fade="left"
+        data-visible={overflow.left ? "" : undefined}
+        className={cn("composer-attachments-fade composer-attachments-fade-left", overflow.left ? "opacity-100" : "opacity-0")}
+      />
+      <span
+        aria-hidden="true"
+        data-overflow-fade="right"
+        data-visible={overflow.right ? "" : undefined}
+        className={cn("composer-attachments-fade composer-attachments-fade-right", overflow.right ? "opacity-100" : "opacity-0")}
+      />
+    </div>
+  );
+}
+
+export function Composer({
+  label,
+  collapsible = false,
+  busy,
+  className,
+  editorRef,
+  text,
+  onTextChange,
+  textLabel,
+  placeholder,
+  onKeyDown,
+  autoFocus = false,
+  suppressMentions = false,
+  reloadSafe = false,
+  sessionId,
+  references,
+  files,
+  onAddFiles,
+  onRemovePending,
+  uploaded,
+  artifacts,
+  model,
+  worker,
+  chips,
+  context,
+  actions,
+}: ComposerProps) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [previewPending, setPreviewPending] = useState<PendingFile | null>(null);
+  const previewArtifact = useArtifactPreview();
+  // In a chat, files on this device show in its file viewer; elsewhere (New Chat) in a dialog of their own.
+  const previewLocal = useLocalFilePreview();
+  const showPending = (file: PendingFile) => (previewLocal ? previewLocal(file.file, file.filename) : setPreviewPending(file));
+  const insertReference = (filename: string) => editorRef.current?.insertTextAtCursor(artifactReference(artifacts, filename));
+  const hasProviders = !model || model.providers.providers.length > 0;
+  const { pendingFiles, isUploading, uploadProgress } = files;
+
+  // A chip in the text naming a file on this device previews it here.
+  const textReferences: ArtifactReferenceActions = {
+    ...references,
+    preview: (filename) => {
+      const pending = pendingFiles.find((file) => file.filename === filename);
+      if (pending) return showPending(pending);
+      references.preview(filename);
+    },
+  };
+
+  // Only files: a text dragged into the field is the field's own.
+  const dragsFiles = (event: React.DragEvent) => event.dataTransfer.types.includes("Files");
+
+  return (
+    <section
+      aria-label={label}
+      aria-busy={busy}
+      className={cn(
+        collapsible && "composer-box",
+        "@container/composer rounded-xl border border-border bg-background transition-colors focus-within:border-primary/50 focus-within:bg-background focus-within:ring-1 focus-within:ring-primary/20",
+        isDragOver && "border-primary ring-2 ring-primary/30",
+        className,
+      )}
+      onDragOver={(event) => {
+        if (!dragsFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setIsDragOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!dragsFiles(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setIsDragOver(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setIsDragOver(false);
+        onAddFiles(Array.from(event.dataTransfer.files), "drop");
+      }}
+    >
+      <input
+        ref={files.fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        aria-label="Upload attachments"
+        onChange={(event) => {
+          const chosen = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          if (chosen.length) onAddFiles(chosen, "picker");
+        }}
+      />
+      {isUploading && (
+        <div className="flex items-center gap-2 px-3 pt-2 text-xs" role="status" aria-live="polite">
+          <span className="min-w-0 flex-1 truncate">
+            {uploadProgress
+              ? `Uploading ${uploadProgress.filename}: ${uploadProgress.uploadedBytes.toLocaleString()} / ${uploadProgress.totalBytes.toLocaleString()} bytes${uploadProgress.bytesPerSecond === null ? "" : ` · ${Math.round(uploadProgress.bytesPerSecond).toLocaleString()} B/s`}${uploadProgress.etaSeconds === null ? "" : ` · File ETA ${Math.ceil(uploadProgress.etaSeconds)}s`}`
+              : "Starting upload…"}
+          </span>
+          {uploadProgress && <progress aria-label="Attachment upload progress" max={uploadProgress.totalBytes || 1} value={uploadProgress.uploadedBytes} className="w-20" />}
+          <button type="button" className="cursor-pointer underline" onClick={files.cancelUpload}>
+            Cancel upload
+          </button>
+        </div>
+      )}
+      {/* Top row and text: attach and attachment chips at the top-left, context usage at the top-right, and the text
+          field below. The attach button's 7px side padding puts the paperclip's centre 23px in, over the model chip's
+          maker mark in the bottom row (8px row padding, 8px chip padding, a 14px mark). While a phone's chat input is
+          collapsed (composer.css), attach and the chips fold away and the context meter stays beside the collapsed
+          text. */}
+      <div className="composer-main">
+        <div className={collapsible ? "composer-bar composer-top-bar" : "composer-top-bar"}>
+          <div className={cn("flex min-w-0 items-center gap-1.5 pt-1.5 pl-2", context ? "pr-1.5" : "pr-2")}>
+            <Popover open={attachOpen} onOpenChange={setAttachOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="shrink-0 cursor-pointer rounded px-[7px] py-1.5 text-muted-foreground/60 transition-colors hover:bg-muted/50 hover:text-muted-foreground disabled:opacity-50"
+                  title="Attach files"
+                  aria-label="Attach files"
+                >
+                  <Paperclip className="h-4 w-4" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent className="w-44 p-1" align="start" side="top">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachOpen(false);
+                    files.openFilePicker();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload file
+                </button>
+                {artifacts?.length ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachOpen(false);
+                      setLibraryOpen(true);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    Select artifact
+                  </button>
+                ) : null}
+              </PopoverContent>
+            </Popover>
+            {(uploaded?.attachments.length ?? 0) + pendingFiles.length > 0 ? (
+              <AttachmentStrip>
+                {uploaded?.attachments.map((attachment) => (
+                  <UploadedFileChip
+                    key={`uploaded:${attachment.filename}`}
+                    attachment={attachment}
+                    disabled={busy}
+                    deleting={uploaded.deleting.has(attachment.filename)}
+                    onPreview={() => previewArtifact?.(attachment.filename, attachment.worker ?? null)}
+                    onRemove={() => uploaded.onRemove(attachment)}
+                    onDelete={() => uploaded.onDelete(attachment)}
+                  />
+                ))}
+                {pendingFiles.map((file) => (
+                  <PendingFileChip
+                    key={`pending:${file.draftId}`}
+                    file={file}
+                    disabled={busy}
+                    progress={isUploading && uploadProgress ? { draftId: uploadProgress.draftId, fileBytes: uploadProgress.fileBytes, fileTotal: uploadProgress.fileTotal } : null}
+                    onPreview={() => showPending(file)}
+                    onReference={() => insertReference(file.filename)}
+                    onRemove={() => onRemovePending(file)}
+                  />
+                ))}
+              </AttachmentStrip>
+            ) : null}
+          </div>
+        </div>
+        {context ? <div className="composer-context">{context}</div> : null}
+
+        {/* The text, where references to files are chips. */}
+        <PromptEditor
+          ref={editorRef}
+          aria-label={textLabel}
+          {...(reloadSafe ? { "data-reload-safe": "" } : {})}
+          value={text}
+          onValueChange={onTextChange}
+          placeholder={placeholder}
+          className="rounded-none bg-transparent! focus-visible:ring-0"
+          variant="composer"
+          disabled={busy}
+          onKeyDown={onKeyDown}
+          onPasteFiles={(pasted) => onAddFiles(pasted, "paste")}
+          mentions
+          suppressMentions={suppressMentions}
+          sessionId={sessionId}
+          references={textReferences}
+          autoFocus={autoFocus}
+        />
+        {collapsible ? <div className="composer-collapse-shade" aria-hidden="true" /> : null}
+      </div>
+
+      {/* Bottom row: the model, worker and further chips at the left; the actions at the right, under the chips when
+          the box is too narrow for both. */}
+      <div className={collapsible ? "composer-bar" : undefined}>
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
+          <div className="flex min-w-0 grow basis-40 items-center gap-1">
+            {model && !hasProviders ? (
+              <NoModelSelector disabled={model.disabled} reason={model.note} />
+            ) : model && model.selection ? (
+              <ModelSelector
+                providers={model.providers}
+                selection={model.selection}
+                onSelect={model.onSelect}
+                disabled={model.disabled}
+                label={model.label}
+                popoverLabel={model.popoverLabel}
+                footerNote={model.footerNote}
+                note={model.note}
+              />
+            ) : null}
+            {/* The worker label shows in full; only a row too narrow for it truncates it. */}
+            {worker ? (
+              <div className="flex min-w-0 items-center">
+                <WorkerSelector
+                  workers={worker.workers}
+                  selectedLabel={worker.selectedLabel}
+                  disabled={worker.disabled ?? false}
+                  loading={worker.loading ?? false}
+                  className="min-w-0 max-w-full"
+                  onSelect={worker.onSelect}
+                  useLabel={worker.useLabel}
+                />
+              </div>
+            ) : null}
+            {chips}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
+        </div>
+      </div>
+
+      <LocalFilePreviewDialog file={previewPending} onClose={() => setPreviewPending(null)} />
+      {artifacts?.length ? (
+        <ArtifactLibraryDialog
+          open={libraryOpen}
+          onOpenChange={setLibraryOpen}
+          artifacts={artifacts}
+          pendingFiles={pendingFiles}
+          onAdd={(filenames) => {
+            for (const filename of filenames) insertReference(filename);
+          }}
+        />
+      ) : null}
+    </section>
+  );
+}
+
+/** Select artifact: references to files of the conversation's artifacts folder go into the text. */
+function ArtifactLibraryDialog({
+  open,
+  onOpenChange,
+  artifacts,
+  pendingFiles,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  artifacts: readonly AvailableArtifact[];
+  pendingFiles: readonly PendingFile[];
+  onAdd: (filenames: string[]) => void;
+}) {
+  const [selection, setSelection] = useState<Set<string>>(new Set());
+  const [previewing, setPreviewing] = useState<string | null>(null);
+  const close = (next: boolean) => {
+    onOpenChange(next);
+    if (!next) {
+      setSelection(new Set());
+      setPreviewing(null);
+    }
+  };
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="flex max-h-[70vh] max-w-2xl flex-col overflow-hidden">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FolderOpen className="h-4 w-4" />
+            Artifacts
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+          {/* File list */}
+          <div className="w-1/2 overflow-y-auto rounded-md border border-border">
+            {artifacts.map(({ filename, type }) => (
+              <div
+                key={filename}
+                className={cn("flex items-center gap-2 border-b border-border px-3 py-2 transition-colors last:border-b-0", previewing === filename && "bg-muted/50")}
+              >
+                <Checkbox
+                  checked={selection.has(filename)}
+                  onCheckedChange={() =>
+                    setSelection((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(filename)) next.delete(filename);
+                      else next.add(filename);
+                      return next;
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  onClick={() => setPreviewing(filename)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left hover:text-foreground"
+                >
+                  {type === "image" ? <Image className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <File className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+                  <span className="truncate text-xs">{filename}</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Preview pane */}
+          <div className="w-1/2 overflow-y-auto rounded-md border border-border p-3">
+            {(() => {
+              if (!previewing) return <p className="py-8 text-center text-xs text-muted-foreground">Click a filename to preview</p>;
+              const pending = pendingFiles.find((file) => file.filename === previewing);
+              const artifact = artifacts.find((candidate) => candidate.filename === previewing);
+              if (pending?.type === "image" && pending.previewUrl) return <img src={pending.previewUrl} alt={pending.filename} className="max-w-full rounded" />;
+              if (pending?.type === "text" && pending.textContent) {
+                return (
+                  <Streamdown mode="static" className="prose prose-sm max-w-none dark:prose-invert">
+                    {pending.textContent}
+                  </Streamdown>
+                );
+              }
+              if (artifact?.type === "image") return <p className="py-8 text-center text-xs text-muted-foreground">Image preview not available for server artifacts</p>;
+              return <p className="py-8 text-center text-xs text-muted-foreground">Preview not available</p>;
+            })()}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border pt-3">
+          <span className="text-xs text-muted-foreground">{selection.size} selected</span>
+          <Button
+            size="sm"
+            disabled={selection.size === 0}
+            onClick={() => {
+              onAdd([...selection]);
+              close(false);
+            }}
+          >
+            Add {selection.size > 0 ? `${selection.size} file${selection.size > 1 ? "s" : ""}` : "files"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

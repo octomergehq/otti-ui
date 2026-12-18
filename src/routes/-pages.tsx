@@ -1,0 +1,578 @@
+import { api, client } from "@/api/client";
+import { useSyncAccountTheme } from "@/platform-hooks/use-theme";
+import { Outlet, useLocation, useMatches, useNavigate, useParams } from "@richie-router/react";
+import { Loader2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Logo } from "@/bin-components/logo";
+import "../fonts";
+import "../index.css";
+import { isRoutePathActive, APP_ROUTE_PATHS } from "@/app/route-paths";
+import { Chat } from "@/app/chat/chat";
+import { Onboarding } from "@/app/chat/onboarding";
+import { ProductNavbar } from "@/app/components/ProductNavbar";
+import { ProjectCreationProvider, ProjectCreationStatus } from "@/app/project-creation";
+import { Sidebar } from "@/app/sidebar/Sidebar";
+import { SidebarControlsProvider, type OpenSidebarTabOptions } from "@/app/sidebar/sidebar-context";
+import { useSidebarTab, type SidebarTab } from "@/app/components/SidebarTabs";
+import { useSidebarWidth } from "@/app/components/use-sidebar-width";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { SidebarPinsProvider } from "@/app/components/sidebar-pins";
+import { OwnSharesProvider } from "@/app/teams/share-indicators";
+import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
+import { ChatAttentionProvider, usePageVisible } from "@/app/components/chat-attention";
+import { ProjectSettingsPage as ProjectSettingsView } from "@/app/components/ProjectSettingsPage";
+import { Toaster } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { authClient } from "@/platform-lib/auth-client";
+import { SignInPage } from "@/app/signup/SignInPage";
+import { isAccountDeletedReturn } from "../../shared/account-deletion";
+import { isPublicSessionPagePath } from "../../shared/public-sessions";
+import { WorkspaceRemediationBanner, WorkspaceRemediationProvider } from "@/app/workspace-remediation";
+import { MaintenanceBanner } from "@/app/maintenance-banner";
+import { BillingBanners } from "@/app/billing/BillingBanners";
+import { navigateToChatSession, searchRecord } from "@/app/chat/session-navigation";
+import { resumeNewChatQueue } from "@/app/chat/new-chat-queue";
+import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
+import { ChatPanelRoom, ChatSidePanelProvider, isBranchPanelView, useChatSidePanel } from "@/app/chat/chat-side-panel";
+import { ChatFilePanelAside, ChatSidePanelAside } from "@/app/chat/chat-side-panel-aside";
+import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
+import { BranchViewPanel } from "@/app/chat/branch-view-panel";
+import { ChatSearchProvider } from "@/app/chat/chat-search-state";
+import { BRANCH_VIEW_NAMES } from "@/app/branch/branch-views";
+import { NewProjectPage } from "@/app/new-project/NewProjectPage";
+import { PageTools, WebMCPAccountContext } from "@/app/webmcp/page-tools";
+import { useOnboardingLanding } from "@/app/onboarding/onboarding-state";
+import { isBrowserTakeoverPath } from "../../shared/browser-tab-link";
+import { isWorkerFilePagePath } from "@/lib/worker-file";
+import { isWrappedPagePath } from "../../shared/wrapped";
+import { ArchiveDialogsProvider } from "@/app/archive/archive-dialogs";
+import { SessionMentionPreviewProvider } from "@/app/components/session-mention-preview";
+import { PRODUCT_NAME } from "@/app/product-name";
+import { useOwnChatTitle } from "@/app/chat/chat-tab-title";
+import { inDesktop } from "@/app/desktop/bridge";
+import { DesktopIntegration } from "@/app/desktop/integration";
+import { DesktopSignIn } from "@/app/desktop/sign-in";
+import { useSearchShortcut } from "@/app/search/search-shortcut";
+
+/** Whether the server's edition has legal pages, which the server's build compiles in. A
+ * build without the constant shows no footer rather than links to pages that may answer 404. Read where it's used
+ * (RootLayout's footer): there the build folds it, and leaves the footer out of an edition without legal pages. */
+declare const __R5D_LEGAL_PAGES__: boolean | undefined;
+
+/**
+ * The route on screen, its params and its path, both from the router's matches. A navigation names its location at
+ * once (`useLocation`) and its matches only once it has resolved them, so for a render the location is the next
+ * route's while the params are still the previous one's (another chat's path with this chat's ID): read together,
+ * they made the layout take the chat for some other page and mount the chat again in that page's frame.
+ */
+function useActiveRoute<T extends Record<string, string | undefined>>() {
+  const location = useLocation();
+  const match = useMatches().at(-1);
+  return { params: (match?.params ?? {}) as T, pathname: match?.pathname ?? location.pathname };
+}
+
+// ============================================================================
+// Route Components
+// ============================================================================
+
+export function RootLayout() {
+  const session = authClient.useSession();
+  const currentUserQuery = api.getCurrentUser.useQuery({
+    queryKey: ["getCurrentUser"],
+    queryData: {},
+    enabled: Boolean(session.data),
+  });
+  const navigate = useNavigate();
+  const sidebarWidth = useSidebarWidth();
+  // One sidebar for the current layout: the phone's full-screen sidebar
+  // starts closed; the desktop column starts expanded. Each keeps its own state.
+  const sidebarLayout = useSidebarLayout();
+  const [sidebarTab, setSidebarTab] = useSidebarTab();
+  const [phoneSidebarOpen, setPhoneSidebarOpen] = useState(false);
+  const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(true);
+  const keepPhoneSidebarOpenRef = useRef(false);
+  const sidebarExpanded = sidebarLayout === "phone" ? phoneSidebarOpen : desktopSidebarExpanded;
+  const toggleSidebar = () => (sidebarLayout === "phone" ? setPhoneSidebarOpen((open) => !open) : setDesktopSidebarExpanded((expanded) => !expanded));
+  const openSidebarTab = useCallback(
+    (next: SidebarTab, options?: OpenSidebarTabOptions) => {
+      setSidebarTab(next);
+      if (sidebarLayout === "phone") {
+        if (options?.keepPhoneOpen) keepPhoneSidebarOpenRef.current = true;
+        setPhoneSidebarOpen(true);
+      } else {
+        setDesktopSidebarExpanded(true);
+      }
+    },
+    [setSidebarTab, sidebarLayout],
+  );
+  const sidebarControls = useMemo(() => ({ tab: sidebarTab, setTab: setSidebarTab, openTab: openSidebarTab }), [sidebarTab, setSidebarTab, openSidebarTab]);
+  const pageVisible = usePageVisible();
+
+  const currentUser = currentUserQuery.data?.status === 200 ? currentUserQuery.data.payload : null;
+  const isLoggedIn = Boolean(session.data && currentUser);
+  useSyncAccountTheme({ enabled: isLoggedIn, signedOut: !session.isPending && !session.isError && session.data === null });
+
+  // Get params if we're on a project route (will be undefined on home/settings)
+  const { params, pathname } = useActiveRoute<{ projectId?: string; sessionId?: string; branchName?: string; team?: string }>();
+  const projectId = params.projectId;
+  const sessionId = params.sessionId;
+
+  const isWorkspaceChatRoute = isRoutePathActive(pathname, APP_ROUTE_PATHS.workspaceChat, {
+    sessionId,
+  });
+
+  // Track if we have an active conversation for layout purposes
+  const hasActiveConversation = Boolean((projectId && (sessionId || params.branchName)) || isWorkspaceChatRoute);
+
+  // Detect branch routes so chat can keep body scrolling while code/shell stay fixed.
+  const isBranchRoute = isRoutePathActive(
+    pathname,
+    APP_ROUTE_PATHS.branchRoot,
+    { projectId, branchName: params.branchName },
+    { fuzzy: true },
+  );
+  const isBranchChatRoute = isRoutePathActive(pathname, APP_ROUTE_PATHS.branchChat, {
+    projectId,
+    branchName: params.branchName,
+    sessionId: params.sessionId,
+  });
+  const isChatRoute = isBranchChatRoute || isWorkspaceChatRoute;
+  // Teams: team pages scroll in place; a shared session reads like a chat.
+  const isTeamRoute = pathname === APP_ROUTE_PATHS.teams || pathname.startsWith("/t/");
+  const isSharedChatRoute = /^\/t\/[^/]+\/s\/[^/]+\/?$/.test(pathname);
+  // A conversation published to the web: anyone's, signed in or not, read like a chat.
+  const isPublicChatRoute = isPublicSessionPagePath(pathname);
+  const isChatLayout = isChatRoute || isSharedChatRoute || isPublicChatRoute;
+  // A project's pages, Branches and Settings, scroll in place under the project's
+  // header, as Archived does: in the page's own scroller, never the window, so that the Branches page's #put-away (its
+  // Archived part) moves nothing else.
+  const isProjectRoute = isRoutePathActive(pathname, APP_ROUTE_PATHS.project, { projectId }, { fuzzy: true });
+
+  const isSettingsRoute = pathname === APP_ROUTE_PATHS.settings || pathname.startsWith(`${APP_ROUTE_PATHS.settings}/`);
+
+  // Opening anything from the phone's full-screen sidebar closes it, unless a redirect explicitly opened a tab.
+  useEffect(() => {
+    if (keepPhoneSidebarOpenRef.current) {
+      keepPhoneSidebarOpenRef.current = false;
+      return;
+    }
+    setPhoneSidebarOpen(false);
+  }, [pathname]);
+
+  // Entering Settings from another area (or loading a `/settings/*` URL directly) switches the sidebar to Settings
+  // so its navigation appears right beside the page without blocking switching to other sidebar tabs afterwards.
+  const wasSettingsRouteRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!isLoggedIn) {
+      wasSettingsRouteRef.current = null;
+      return;
+    }
+    const previous = wasSettingsRouteRef.current;
+    wasSettingsRouteRef.current = isSettingsRoute;
+    if (isSettingsRoute && previous !== true) {
+      setSidebarTab("settings");
+    }
+  }, [isLoggedIn, isSettingsRoute, setSidebarTab]);
+
+  // New Chat's queued first messages continue wherever the app is open:
+  // after a reload, and ones a closed tab left behind.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    resumeNewChatQueue();
+    const timer = window.setInterval(resumeNewChatQueue, 15_000);
+    return () => window.clearInterval(timer);
+  }, [isLoggedIn]);
+
+  const handleOpenUsage = () => {
+    navigate({ to: APP_ROUTE_PATHS.usage });
+    setPhoneSidebarOpen(false);
+  };
+
+  // Global shortcut: ⌘U / Ctrl+U opens /usage when focus is outside inputs and terminals.
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== "u") return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"], .xterm, [data-terminal]'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      navigate({ to: APP_ROUTE_PATHS.usage });
+      setPhoneSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isLoggedIn, navigate]);
+
+  // Global shortcut: ⌘K / Ctrl+K opens Search.
+  useSearchShortcut(isLoggedIn);
+
+  if (session.isPending || (session.data && currentUserQuery.isLoading)) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-background text-foreground">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  // Inside Otti Desktop, signed out: the app's own sign-in (a device code approved in the browser), on every page;
+  // never the web sign-in or the landing page.
+  if (inDesktop && !session.data)
+    return (
+      <>
+        <DesktopIntegration />
+        <DesktopSignIn />
+        <Toaster />
+      </>
+    );
+
+  // A remote takeover fills its window, a phone's included: no navigation,
+  // sidebar or app-wide keyboard shortcuts around the tab's picture. So does a
+  // chat's file in a tab of its own, and Wrapped's story, the owner's and
+  // a shared one.
+  if (isBrowserTakeoverPath(pathname) || isWorkerFilePagePath(pathname) || isWrappedPagePath(pathname))
+    return (
+      <>
+        {inDesktop ? <DesktopIntegration /> : null}
+        <Outlet />
+        <Toaster />
+      </>
+    );
+
+  return (
+    <WebMCPAccountContext.Provider value={isLoggedIn ? currentUser!.id : null}>
+    {isLoggedIn && <PageTools key={currentUser!.id} />}
+    <WorkspaceRemediationProvider enabled={isLoggedIn}>
+      <ProjectCreationProvider key={currentUser?.id ?? "signed-out"}>
+      <ChatSearchProvider scopeKey={pathname}>
+      {/* A chat's side panel, kept in its address (`?view=`), and the room the page beside the sidebar has for it; on a
+          large desktop an owner's chat and a teammate's shared session have its sidebar instead. */}
+      {/* A published chat's page is a teammate's shared session's, read through its public routes. */}
+      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? "branch" : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute || isPublicChatRoute ? "shared" : null}>
+      <SidebarPinsProvider enabled={isLoggedIn}>
+      {/* Who reads what of the user's: the sidebar's cards and chips and the branch pages read one query. */}
+      <OwnSharesProvider enabled={isLoggedIn}>
+      {/* The archive dialogs, opened from the sidebar, the branch pages and the Archived view. */}
+      <ArchiveDialogsProvider>
+      {/* Unseen chats: the owner's open chat is seen while it is on screen,
+          not while the phone's full-screen sidebar covers it. */}
+      <ChatAttentionProvider
+        enabled={isLoggedIn}
+        openChatId={isChatRoute ? sessionId : undefined}
+        chatOnScreen={pageVisible && !(sidebarLayout === "phone" && phoneSidebarOpen)}
+      >
+      {/* A click on a session chip in a prompt editor previews that session over the page. */}
+      <SessionMentionPreviewProvider activeSessionId={isChatRoute ? sessionId : undefined}>
+      <SidebarControlsProvider value={sidebarControls}>
+        <div
+          className={cn("bg-background text-foreground flex items-stretch", isChatLayout ? "min-h-[100dvh]" : "h-[100dvh]")}
+          style={
+            {
+              "--app-sidebar-width": isLoggedIn && sidebarLayout === "desktop" ? (sidebarExpanded ? `${sidebarWidth.width}px` : "3rem") : "0rem",
+            } as React.CSSProperties
+          }
+        >
+          {/* Top Navigation - lifted to root level for proper fixed positioning */}
+          <ProductNavbar
+            isLoggedIn={isLoggedIn}
+            isLoading={session.isPending}
+            projectId={projectId}
+            branchName={params.branchName}
+            sessionId={isChatRoute ? sessionId : undefined}
+            sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
+            publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
+            showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
+            onToggleSidebar={toggleSidebar}
+            // The waitlist offers signing in itself where it leads somewhere: not while the person waits.
+            showSignIn={pathname !== APP_ROUTE_PATHS.waitlist}
+          />
+
+          {/* Sidebar for logged-in users - persistent */}
+          {isLoggedIn && (
+            <Sidebar
+              isExpanded={sidebarExpanded}
+              layout={sidebarLayout}
+              tab={sidebarTab}
+              onTabChange={setSidebarTab}
+              width={sidebarWidth.width}
+              maxWidth={sidebarWidth.maxWidth}
+              onWidthChange={sidebarWidth.setWidth}
+              onToggleExpanded={toggleSidebar}
+              onOpenUsage={handleOpenUsage}
+            />
+          )}
+
+          {/* Main content area: the page beside the sidebar, whose width says whether a chat's side panel has room. */}
+          <ChatPanelRoom className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
+            <div className={cn("h-12 shrink-0", !isChatLayout && "md:hidden")} aria-hidden="true" />
+            {/* A chat's page scrolls: there the maintenance notice sticks under the header. */}
+            <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
+            {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}
+            <WorkspaceRemediationBanner openChatId={isChatRoute ? sessionId : undefined} mobileHeaderOffsetReserved />
+            {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
+            <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
+            {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
+              <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <Outlet />
+              </main>
+            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
+              /* Most branch routes use a fixed viewport; chat keeps body scrolling for mobile. */
+              <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
+                <Outlet />
+              </div>
+            ) : (
+              <>
+                {/* Hero Fold - first viewport */}
+                <div
+                  className={`bg-background text-foreground relative z-1 flex flex-col ${
+                    isLoggedIn ? "h-full min-h-0 flex-1" : "min-h-[calc(100dvh-3rem)] shrink-0 md:min-h-[100dvh]"
+                  }`}
+                >
+                  <div className={`flex-1 relative flex flex-col ${isLoggedIn || hasActiveConversation ? "" : "pb-16"}`}>
+                    <div
+                      className={`container mx-auto px-4 sm:px-8 py-6 sm:py-8 relative z-1 flex flex-col ${hasActiveConversation ? "flex-1 max-w-full p-0!" : "max-w-6xl"}`}
+                    >
+                      {/* Route content */}
+                      <Outlet />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Below the fold - hidden when logged in or has active conversation, and in an edition without
+                    legal pages, whose /terms, /privacy and /cookies answer 404 */}
+                {(typeof __R5D_LEGAL_PAGES__ === "boolean" ? __R5D_LEGAL_PAGES__ : false) && !isLoggedIn && !hasActiveConversation && (
+                  <div className="relative z-10 bg-background pt-24">
+                    <div className="container mx-auto max-w-6xl px-4 sm:px-8">
+                      {/* Footer */}
+                      <footer className="border-t border-border pt-12 pb-8">
+                        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                          <div className="flex items-center gap-3">
+                            <Logo className="h-6 w-auto" />
+                            <p className="text-sm text-muted-foreground">&copy; 2026 {PRODUCT_NAME}. All rights reserved.</p>
+                          </div>
+                          <div className="flex items-center gap-6">
+                            <div className="flex gap-4 text-sm text-muted-foreground">
+                              <a href="/terms" className="hover:text-foreground transition-colors">
+                                Terms
+                              </a>
+                              <a href="/privacy" className="hover:text-foreground transition-colors">
+                                Privacy
+                              </a>
+                              <a href="/cookies" className="hover:text-foreground transition-colors">
+                                Cookies
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      </footer>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </ChatPanelRoom>
+        </div>
+        {isLoggedIn && pathname !== APP_ROUTE_PATHS.newProject && <ProjectCreationStatus />}
+        {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
+        {isLoggedIn && <TeamProjectDialogHost />}
+        {inDesktop ? <DesktopIntegration /> : null}
+        <Toaster />
+      </SidebarControlsProvider>
+      </SessionMentionPreviewProvider>
+      </ChatAttentionProvider>
+      </ArchiveDialogsProvider>
+      </OwnSharesProvider>
+      </SidebarPinsProvider>
+      </ChatSidePanelProvider>
+      </ChatSearchProvider>
+      </ProjectCreationProvider>
+    </WorkspaceRemediationProvider>
+    </WebMCPAccountContext.Provider>
+  );
+}
+
+export function ProjectCreationPage() {
+  const session = authClient.useSession();
+  return session.data ? <NewProjectPage /> : <HomePage />;
+}
+
+export function HomePage() {
+  const navigate = useNavigate();
+  const session = authClient.useSession();
+  // Sign-in returns here. The setup checklist opens while a step a first task
+  // needs isn't done and it hasn't been closed; otherwise New chat.
+  const landing = useOnboardingLanding(!session.isPending && !!session.data);
+
+  useEffect(() => {
+    if (session.isPending || !session.data || landing === "pending") return;
+    navigate({ to: landing === "onboarding" ? APP_ROUTE_PATHS.onboarding : APP_ROUTE_PATHS.newChat, replace: true });
+  }, [session.isPending, session.data, landing, navigate]);
+  // A browser whose account deleted itself, back from its provider's sign-out. With a landing page the
+  // server sends it on instead.
+  const deletedReturn = !session.isPending && !session.data && isAccountDeletedReturn(window.location.href);
+  useEffect(() => {
+    if (deletedReturn) navigate({ to: APP_ROUTE_PATHS.accountDeleted, replace: true });
+  }, [deletedReturn, navigate]);
+
+  if (session.isPending || session.data || deletedReturn) {
+    return (
+      <section className="flex-1 flex flex-col items-center justify-center">
+        <div className="flex items-center justify-center py-12 mx-auto">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </section>
+    );
+  }
+
+  // Signed out, `/` is the sign-in page. With a landing page the server
+  // sends that for `/` to visitors without a session instead: links to `/`
+  // are full page loads.
+  return <SignInPage />;
+}
+
+export function ProjectSettingsPage() {
+  const params = useParams() as { projectId: string; section?: string };
+  return <ProjectSettingsView projectId={params.projectId} section={params.section} />;
+}
+
+// Chat-only project layout (simplified - no view switching)
+export function ProjectSessionPage() {
+  const params = useParams() as { projectId: string; branchName: string; sessionId: string };
+  const { projectId, branchName, sessionId } = params;
+  const navigate = useNavigate();
+  const { searchStr } = useLocation();
+  const { activePanel, sidebar } = useChatSidePanel();
+  const getCurrentUserQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
+  const isLoggedIn = getCurrentUserQuery.data?.status === 200;
+
+  const sessionQuery = api.getChatSession.useSuspenseQuery(chatSessionQueryOptions(sessionId));
+  const session = sessionQuery.data.status === 200 ? sessionQuery.data.payload : undefined;
+  const routeMatchesSession =
+    session?.target.type === "project" && session.target.projectId === projectId && session.target.branchName === branchName;
+  // The tab names the chat as its header does, and says when it needs you or its agent works.
+  useOwnChatTitle(sessionId, session?.target, projectId, isLoggedIn);
+
+  useEffect(() => {
+    if (session && !routeMatchesSession) {
+      navigateToChatSession(navigate, session.target, sessionId, { replace: true, search: searchRecord(searchStr) });
+    }
+  }, [navigate, routeMatchesSession, searchStr, session, sessionId]);
+
+  const [optimisticUserMessage, setOptimisticUserMessage] = useState<{ prompt: string; optimisticResponseId: string } | undefined>(
+    undefined,
+  );
+
+  if (!isLoggedIn || !session) {
+    return (
+      <div className="w-full h-[100dvh] flex flex-col pt-16">
+        <Onboarding
+          prompt=""
+          onSuccess={() => {
+            getCurrentUserQuery.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (!routeMatchesSession) {
+    return (
+      <section className="flex min-h-[100dvh] flex-1 items-center justify-center px-6">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Opening chat…
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="relative flex h-full flex-1 items-stretch">
+      <div className="flex min-h-full min-w-0 flex-1 flex-col">
+        <div className="flex min-h-full w-full flex-1 flex-col">
+          <Chat key={sessionId} sessionId={sessionId} session={session} optimisticUserMessage={optimisticUserMessage} />
+        </div>
+      </div>
+      {sidebar ? (
+        // On a large desktop, the chat's sidebar: the branch's views are its tabs, unchanged.
+        <ChatSidebar
+          branchView={(view) => (
+            <BranchViewPanel key={view} view={view} projectId={projectId} branchName={branchName} sessionId={sessionId} workerLabel={session.workerLabel ?? null} placement="sidebar" />
+          )}
+        />
+      ) : activePanel === "file" ? (
+        // The chat's file viewer renders the previewed file here.
+        <ChatFilePanelAside />
+      ) : activePanel ? (
+        // A view of the branch from the header: its head with Expand and Close, then the view.
+        <ChatSidePanelAside panel={activePanel} label={`${BRANCH_VIEW_NAMES[activePanel]} panel`}>
+          <BranchViewPanel view={activePanel} projectId={projectId} branchName={branchName} sessionId={sessionId} workerLabel={session.workerLabel ?? null} />
+        </ChatSidePanelAside>
+      ) : null}
+    </section>
+  );
+}
+
+export function WorkspaceSessionPage() {
+  const { sessionId } = useParams() as { sessionId: string };
+  const navigate = useNavigate();
+  const { searchStr } = useLocation();
+  const { activePanel, sidebar, request, closePanel } = useChatSidePanel();
+  const getCurrentUserQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
+  const sessionQuery = api.getChatSession.useSuspenseQuery(chatSessionQueryOptions(sessionId));
+  const session = sessionQuery.data.status === 200 ? sessionQuery.data.payload : undefined;
+  const routeMatchesSession = session?.target.type === "workspace";
+  // The tab names the chat as its header does, and says when it needs you or its agent works.
+  useOwnChatTitle(sessionId, session?.target, undefined, getCurrentUserQuery.data?.status === 200);
+
+  useEffect(() => {
+    if (session && !routeMatchesSession) {
+      navigateToChatSession(navigate, session.target, sessionId, { replace: true, search: searchRecord(searchStr) });
+    }
+  }, [navigate, routeMatchesSession, searchStr, session, sessionId]);
+  // An account chat has no branch, so none of the branch's views: an address that names one opens nothing.
+  useEffect(() => {
+    if (routeMatchesSession && request && isBranchPanelView(request.view)) closePanel();
+  }, [closePanel, request, routeMatchesSession]);
+
+  if (getCurrentUserQuery.data?.status !== 200 || !session) {
+    return (
+      <div className="w-full h-[100dvh] flex flex-col pt-16">
+        <Onboarding prompt="" onSuccess={() => void getCurrentUserQuery.refetch()} />
+      </div>
+    );
+  }
+
+  if (!routeMatchesSession) {
+    return (
+      <section className="flex min-h-[100dvh] flex-1 items-center justify-center px-6">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Opening chat…
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="relative flex h-full flex-1 items-stretch">
+      <div className="flex min-h-full min-w-0 flex-1 flex-col">
+        <div className="flex min-h-full w-full flex-1 flex-col">
+          <Chat key={sessionId} sessionId={sessionId} session={session} />
+        </div>
+      </div>
+      {/* An account chat has no branch, so none of the branch's views: only its previewed files; on a large
+          desktop its sidebar, without the branch's tabs. */}
+      {sidebar ? <ChatSidebar /> : activePanel === "file" ? <ChatFilePanelAside /> : null}
+    </section>
+  );
+}

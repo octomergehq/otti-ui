@@ -1,0 +1,139 @@
+/**
+ * What the desktop app has told the web app: who is signed in, this computer's clients, the app's
+ * settings and its updates. Read once when the web app starts and kept current by the app's events.
+ * Empty in a browser.
+ */
+import { useSyncExternalStore } from "react";
+import { desktop, type AppSettings, type DesktopEvent, type DesktopInfo, type LocalClientKind, type LocalClientStatus, type ServerAccount, type SignInState, type UpdateStatus } from "./bridge";
+
+export type DesktopState = {
+  info: DesktopInfo | null;
+  /** The connected server and who is signed in there; null until the app answered. */
+  account: ServerAccount | null;
+  signIn: SignInState;
+  clients: LocalClientStatus[];
+  appSettings: AppSettings | null;
+  update: UpdateStatus | null;
+};
+
+let state: DesktopState = { info: null, account: null, signIn: { state: "idle" }, clients: [], appSettings: null, update: null };
+const listeners = new Set<() => void>();
+const eventListeners = new Set<(event: DesktopEvent) => void>();
+/** The latest request to show something (navigate, command) that came before the page listened: given to the first
+ * listener, so a chat opened from a notification while the page loads still opens. */
+let pendingRequest: DesktopEvent | null = null;
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function desktopState(): DesktopState {
+  return state;
+}
+
+export function setDesktopState(patch: Partial<DesktopState>) {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+}
+
+/** A part of the desktop state; re-renders when that part changes. `select` must return a part of the
+ * state as it is (not a new object). */
+export function useDesktopState<T>(select: (current: DesktopState) => T): T {
+  return useSyncExternalStore(
+    subscribe,
+    () => select(state),
+    () => select(state),
+  );
+}
+
+export const useDesktopInfo = () => useDesktopState((current) => current.info);
+export const useDesktopAccount = () => useDesktopState((current) => current.account);
+export const useDesktopSignIn = () => useDesktopState((current) => current.signIn);
+export const useDesktopClients = () => useDesktopState((current) => current.clients);
+export const useDesktopAppSettings = () => useDesktopState((current) => current.appSettings);
+export const useDesktopUpdate = () => useDesktopState((current) => current.update);
+
+/** This computer's client of `kind`, as the app runs it (null in a browser, or before the app answered). */
+export function useLocalClient(kind: LocalClientKind): LocalClientStatus | null {
+  const clients = useDesktopClients();
+  return clients.find((client) => client.kind === kind) ?? null;
+}
+
+/** Whether the app offers `capability` (false in a browser, and until the app answered). */
+export function useDesktopCapability(capability: DesktopInfo["capabilities"][number]): boolean {
+  const info = useDesktopInfo();
+  return info?.capabilities.includes(capability) ?? false;
+}
+
+/** Listens to the app's events (navigate, command, …) for as long as the returned function isn't called. */
+export function onDesktopEvent(listener: (event: DesktopEvent) => void): () => void {
+  eventListeners.add(listener);
+  if (pendingRequest) {
+    const request = pendingRequest;
+    pendingRequest = null;
+    queueMicrotask(() => eventListeners.has(listener) && listener(request));
+  }
+  return () => {
+    eventListeners.delete(listener);
+  };
+}
+
+function applyEvent(event: DesktopEvent) {
+  if (event.type === "account") setDesktopState({ account: event.account });
+  else if (event.type === "sign-in") setDesktopState({ signIn: event.signIn, ...(event.signIn.state === "approved" ? { account: event.signIn.account } : {}) });
+  else if (event.type === "clients") setDesktopState({ clients: event.clients });
+  else if (event.type === "update") setDesktopState({ update: event.update });
+  else if (event.type === "app-settings") setDesktopState({ appSettings: event.settings });
+  if ((event.type === "navigate" || event.type === "command") && eventListeners.size === 0) {
+    pendingRequest = event;
+    return;
+  }
+  for (const listener of eventListeners) {
+    try {
+      listener(event);
+    } catch (error) {
+      console.error("A desktop event listener failed", error);
+    }
+  }
+}
+
+let started: Promise<void> | null = null;
+
+/** Reads what the app knows and follows its events; once, and only inside the desktop app. Resolves
+ * once the account is known. */
+export function startDesktopState(): Promise<void> {
+  if (!desktop) return Promise.resolve();
+  if (started) return started;
+  const bridge = desktop;
+  bridge.on(applyEvent);
+  started = (async () => {
+    const [info, account] = await Promise.all([bridge.info().catch(() => null), bridge.account().catch(() => null)]);
+    setDesktopState({ info, account: account ?? state.account });
+    const capable = (capability: DesktopInfo["capabilities"][number]) => info?.capabilities.includes(capability) ?? false;
+    // The rest isn't needed to show the first page.
+    void (async () => {
+      const [clients, appSettings, update] = await Promise.all([
+        capable("local-clients") ? bridge.clients().catch(() => null) : Promise.resolve(null),
+        capable("app-settings") ? bridge.appSettings().catch(() => null) : Promise.resolve(null),
+        capable("updates") ? bridge.updateStatus().catch(() => null) : Promise.resolve(null),
+      ]);
+      setDesktopState({ ...(clients ? { clients } : {}), ...(appSettings ? { appSettings } : {}), ...(update ? { update } : {}) });
+    })();
+  })();
+  return started;
+}
+
+/** Reads the account again (the app checks the sign-in itself; this asks for what it knows now). */
+export async function refreshDesktopAccount(): Promise<ServerAccount | null> {
+  if (!desktop) return null;
+  try {
+    const account = await desktop.account();
+    setDesktopState({ account });
+    return account;
+  } catch {
+    return state.account;
+  }
+}

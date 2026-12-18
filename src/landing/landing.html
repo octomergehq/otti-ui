@@ -1,0 +1,1621 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- Octomerge's landing page. The server sends it for / to visitors without a session. The server's build rewrites
+       its /landing/ paths (the sprites, and the link preview's picture in og:image and twitter:image) to
+       content-hashed ones, and checks the link preview's tags against src/landing/link-preview.ts. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Octomerge — An agent workspace for your machines, your tools and your choice of model</title>
+  <meta name="description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
+  <meta property="og:title" content="Octomerge — An agent workspace for your machines, your tools and your choice of model">
+  <meta property="og:description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://octomerge.dev">
+  <meta property="og:image" content="https://octomerge.dev/landing/assets/link-preview.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="The octomerge wordmark and “Your agents work on more than one machine.” over Otti, Octomerge's octopus, with an arm on each machine around it: servers at AWS, Google Cloud and Hetzner, a desktop, two laptops and a phone.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@octomergehq">
+  <meta name="twitter:title" content="Octomerge — An agent workspace for your machines, your tools and your choice of model">
+  <meta name="twitter:description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
+  <meta name="twitter:image" content="https://octomerge.dev/landing/assets/link-preview.jpg">
+  <meta name="twitter:image:alt" content="The octomerge wordmark and “Your agents work on more than one machine.” over Otti, Octomerge's octopus, with an arm on each machine around it: servers at AWS, Google Cloud and Hetzner, a desktop, two laptops and a phone.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#060b18">
+  <link rel="icon" href="./assets/octomerge-favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+  <!-- The film's card on a phone (FILM): its picture is the first screen's largest, so a phone fetches it at once,
+       at 1x or 2x as its screen needs; wider screens never fetch it. -->
+  <link rel="preload" as="image" type="image/avif" href="./assets/film/card.avif" media="(max-width: 40rem) and (max-resolution: 1.49dppx)" fetchpriority="high">
+  <link rel="preload" as="image" type="image/avif" href="./assets/film/cover.avif" media="(max-width: 40rem) and (min-resolution: 1.5dppx)" fetchpriority="high">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" data-nav>
+    <div class="wrap nav__inner">
+      <a class="brand" href="/" aria-label="Octomerge home">
+        <svg class="brand__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          <path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/>
+          <path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/>
+        </svg>
+        <span class="brand__word">octo<span>merge</span></span>
+      </a>
+      <nav class="nav__links" aria-label="Main">
+        <a href="#machines">Machines</a>
+        <a href="#agents">Your agents</a>
+        <a href="#models">Models</a>
+        <a href="#subagents">Sub-agents</a>
+        <a href="#memory">Memory</a>
+        <a href="#teams">Teams</a>
+        <a href="#browser">Browser</a>
+        <a href="#pricing">Pricing</a>
+      </nav>
+      <div class="nav__actions">
+        <a class="nav__signin" href="/signin" data-from="landing-nav-signin">Sign in</a>
+        <a class="btn btn--primary btn--sm" href="/signin" data-from="landing-nav-start">Get started</a>
+        <button class="nav__menu" type="button" aria-expanded="false" aria-controls="nav-sheet" aria-label="Menu">
+          <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-ellipsis"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="nav__sheet" id="nav-sheet" hidden>
+      <nav class="wrap" aria-label="Sections">
+        <a href="#machines">Machines</a>
+        <a href="#agents">Your agents</a>
+        <a href="#models">Models</a>
+        <a href="#subagents">Sub-agents</a>
+        <a href="#memory">Memory</a>
+        <a href="#teams">Teams</a>
+        <a href="#browser">Browser</a>
+        <a href="#pricing">Pricing</a>
+        <a href="/signin" data-from="landing-menu">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ============================================================ HERO -->
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap hero__wrap">
+        <h1 class="hero__title" id="hero-title">
+          <span class="hero__line">An agent workspace for your machines,</span>
+          <span class="hero__line">your tools and your choice of model.</span>
+          <span class="hero__line hero__line--muted">Continued from anywhere.</span>
+        </h1>
+        <!-- The film's cover beside the headline, from 1280 px: its picture and a play button, no words (FILM). -->
+        <button type="button" class="film-cover" data-film-open="picture" aria-haspopup="dialog" aria-controls="film" aria-label="Watch the film with sound, 1 minute 10 seconds">
+          <picture>
+            <source type="image/avif" srcset="./assets/film/cover.avif">
+            <img class="film-cover__img" src="./assets/film/cover.webp" alt="" width="680" height="382" loading="lazy" decoding="async">
+          </picture>
+          <span class="film-play" aria-hidden="true"><svg class="i" focusable="false"><use href="/landing/assets/icons.svg#i-play"/></svg></span>
+        </button>
+        <div class="hero__row">
+          <p class="hero__lede">Agents run on machines you connect, with the model accounts you already have. Follow and steer every one of them from your phone, another laptop or a terminal.</p>
+          <div class="hero__cta">
+            <div class="agent-cta" role="group" aria-label="Set up with your coding agent">
+              <div class="agent-cta__top">
+                <span class="agent-cta__label">
+                  <span>Paste into a coding harness like Claude Code or Codex</span>
+                </span>
+              </div>
+              <div class="agent-cta__bar">
+                <span class="agent-cta__glyph" aria-hidden="true">&gt;</span>
+                <code class="agent-cta__code">Start my workspace on Octomerge: <span class="agent-cta__url">https://octomerge.dev/setup.md</span></code>
+                <button type="button" class="agent-cta__copy" data-copy="Start my workspace on Octomerge: https://octomerge.dev/setup.md" aria-label="Copy coding-agent setup prompt">
+                  <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-copy"/></svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+            <!-- The film's button below 1280 px: its thumbnail and a play button, no words; beside the coding-agent
+                 prompt, and on a phone a 16:9 card under it with the cover's picture. -->
+            <button type="button" class="film-btn" data-film-open="button" aria-haspopup="dialog" aria-controls="film" aria-label="Watch the film with sound, 1 minute 10 seconds">
+              <picture>
+                <source type="image/avif" media="(max-width: 40rem) and (max-resolution: 1.49dppx)" srcset="./assets/film/card.avif">
+                <source type="image/webp" media="(max-width: 40rem) and (max-resolution: 1.49dppx)" srcset="./assets/film/card.webp">
+                <source type="image/avif" media="(max-width: 40rem)" srcset="./assets/film/cover.avif">
+                <source type="image/webp" media="(max-width: 40rem)" srcset="./assets/film/cover.webp">
+                <source type="image/avif" srcset="./assets/film/thumb.avif">
+                <img class="film-btn__img" src="./assets/film/thumb.webp" alt="" width="256" height="144" loading="lazy" decoding="async">
+              </picture>
+              <span class="film-play" aria-hidden="true"><svg class="i" focusable="false"><use href="/landing/assets/icons.svg#i-play"/></svg></span>
+            </button>
+          </div>
+        </div>
+
+        <figure class="stage" aria-labelledby="stage-caption" data-stage>
+          <div class="stage__switch" role="group" aria-label="Show the chat on">
+            <button type="button" class="stage__tab" data-show="phone" aria-pressed="true" aria-controls="dev-phone">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-smartphone"/></svg>Phone<i class="stage__new" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="stage__tab" data-show="laptop" aria-pressed="false" aria-controls="dev-laptop">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-laptop"/></svg>Laptop<i class="stage__new" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="stage__tab" data-show="term" aria-pressed="false" aria-controls="dev-term">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-terminal"/></svg>Terminal<i class="stage__new" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <div class="stage__devices">
+            <!-- ======================================== LAPTOP: r5d in a browser -->
+            <div class="dev dev-laptop" id="dev-laptop" role="group" aria-label="Laptop: the chat in Octomerge in a browser">
+              <div class="laptop-fit" data-fit>
+                <div class="win">
+                  <div class="win__bar" aria-hidden="true">
+                    <span class="win__dots"><i></i><i></i><i></i></span>
+                    <span class="win__url">
+                      <svg class="i"><use href="/landing/assets/icons.svg#i-lock"/></svg>octomerge.dev/b/storefront/main/chat/4f2a91c
+                    </span>
+                    <span class="win__spacer"></span>
+                  </div>
+                  <div class="app">
+                    <div class="app__side">
+                      <div class="side__tabs" aria-hidden="true">
+                        <span class="side__ic"><svg class="i"><use href="/landing/assets/icons.svg#i-panel-left"/></svg></span>
+                        <span class="side__tab"><svg class="i"><use href="/landing/assets/icons.svg#i-bell"/></svg></span>
+                        <span class="side__tab is-on"><svg class="i"><use href="/landing/assets/icons.svg#i-folder-tree"/></svg>Projects</span>
+                        <span class="side__tab"><svg class="i"><use href="/landing/assets/icons.svg#i-ellipsis"/></svg></span>
+                      </div>
+                      <div class="side__new" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-plus"/></svg>New chat</div>
+                      <ul class="tree" aria-label="Projects, branches and chats">
+                        <li class="tree__project">
+                          <span class="tree__row tree__row--project">
+                            <svg class="i i--chev"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                            <span class="tree__name">storefront</span>
+                            <span class="tree__proc" title="1 active process"><svg class="i"><use href="/landing/assets/icons.svg#i-terminal"/></svg>1</span>
+                          </span>
+                          <ul>
+                            <li>
+                              <span class="tree__row tree__row--branch">
+                                <svg class="i i--chev"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                                <svg class="i"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                                <span class="tree__name">main</span>
+                              </span>
+                              <ul class="tree__chats">
+                                <li>
+                                  <span class="tree__row tree__row--chat is-active">
+                                    <span class="spin" role="img" aria-label="Running"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                                    <span class="tree__name">Rate limit the public API</span>
+                                    <button type="button" class="sub-pill" aria-expanded="true" aria-controls="sub-list" data-toggle-subs>
+                                      <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg><span>2</span>
+                                      <span class="spin spin--sm" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                                      <svg class="i i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                                      <span class="sr-only">Show or hide 2 sub-agents</span>
+                                    </button>
+                                  </span>
+                                  <ul class="tree__subs" id="sub-list" aria-label="Sub-agents of Rate limit the public API">
+                                    <li><span class="tree__row tree__row--sub">
+                                      <span class="spin" role="img" aria-label="Running"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                                      <span class="tree__name">Review the limiter</span>
+                                    </span></li>
+                                    <li><span class="tree__row tree__row--sub">
+                                      <span class="spin" role="img" aria-label="Running"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                                      <span class="tree__name">Load-test 429 handling</span>
+                                    </span></li>
+                                  </ul>
+                                </li>
+                                <li><span class="tree__row tree__row--chat">
+                                  <span class="ask" role="img" aria-label="Waiting for your answer"><svg class="i"><use href="/landing/assets/icons.svg#i-message-circle-question"/></svg></span>
+                                  <span class="tree__name">Upgrade Bun to 1.3</span>
+                                </span></li>
+                                <li><span class="tree__row tree__row--chat">
+                                  <svg class="i i--muted" aria-hidden="true"><use href="/landing/assets/icons.svg#i-message-square"/></svg>
+                                  <span class="tree__name">Fix the flaky checkout test</span>
+                                </span></li>
+                              </ul>
+                            </li>
+                            <li><span class="tree__row tree__row--branch">
+                              <svg class="i i--chev"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                              <svg class="i"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                              <span class="tree__name">ft/checkout-v2</span>
+                            </span></li>
+                          </ul>
+                        </li>
+                        <li class="tree__project"><span class="tree__row tree__row--project">
+                          <svg class="i i--chev"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                          <span class="tree__name">infra</span>
+                        </span></li>
+                        <li class="tree__project"><span class="tree__row tree__row--project">
+                          <svg class="i i--chev"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                          <span class="tree__name">ios-app</span>
+                        </span></li>
+                      </ul>
+                    </div>
+
+                    <div class="app__main">
+                      <div class="chat__head">
+                        <span class="chat__crumb">storefront<span aria-hidden="true">/</span>main</span>
+                        <span class="chat__title">Rate limit the public API</span>
+                        <span class="chat__tools" aria-hidden="true">
+                          <span class="chat__git">4 files <b class="add">+148</b> <b class="del">−9</b></span>
+                          <svg class="i"><use href="/landing/assets/icons.svg#i-ellipsis-vertical"/></svg>
+                        </span>
+                      </div>
+                      <div class="chat__scroll">
+                        <ol class="tx" data-tx="laptop">
+                          <li class="tx__divider" aria-hidden="true"><span></span><time>23:08</time><span></span></li>
+                          <li class="tx__user"><p class="bubble">Rate-limit the public API: 100 requests a minute per key, 429 with Retry-After. Test it on hetzner-vps, then ask GPT to review it on its own branch.</p></li>
+                          <li class="tx__agent"><p>Limiter and tests are in place and the integration suite passes. I'm starting the review on a separate branch.</p></li>
+                          <li class="tx__live">
+                            <span class="line line--live">
+                              <span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                              <span class="line__verb line__verb--strong">Working</span>
+                              <span class="sep" aria-hidden="true">·</span>
+                              <span class="line__muted" data-calls>9 calls</span>
+                              <span class="sep" aria-hidden="true">·</span>
+                              <span class="line__muted" data-elapsed>4m 12s</span>
+                            </span>
+                            <ol class="tx__nest" data-nest="laptop">
+                              <li class="line line--muted"><svg class="i i--sm" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>Show 5 earlier</li>
+                              <li>
+                                <button type="button" class="line line--btn" aria-expanded="false" data-row>
+                                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-pencil-line"/></svg>
+                                  <span class="line__verb">Edited</span>
+                                  <code class="line__arg">src/middleware/rate-limit.ts</code>
+                                  <span class="add">+84</span>
+                                </button>
+                                <div class="part" hidden>
+                                  <pre class="codebox"><span class="g">12</span> <span class="add">+export function rateLimit(opts: { perMinute: number }) {</span>
+<span class="g">13</span> <span class="add">+  return async (req, res, next) =&gt; {</span>
+<span class="g">14</span> <span class="add">+    const key = apiKeyOf(req);</span>
+<span class="g">15</span> <span class="add">+    const used = await redis.incr(`rl:${key}:${minute()}`);</span></pre>
+                                </div>
+                              </li>
+                              <li>
+                                <button type="button" class="line line--btn" aria-expanded="false" data-row>
+                                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg>
+                                  <span class="line__verb">Ran</span>
+                                  <span class="line__prose">Integration tests</span>
+                                  <span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span>
+                                  <span class="sep" aria-hidden="true">·</span><span class="line__muted">14s</span>
+                                </button>
+                                <div class="part" hidden>
+                                  <pre class="codebox">$ bun test test/api
+<span class="ok">(pass)</span> rate limit &gt; allows 100 requests per minute
+<span class="ok">(pass)</span> rate limit &gt; returns 429 with Retry-After
+<span class="dim">48 pass · 0 fail · ran on hetzner-vps</span></pre>
+                                </div>
+                              </li>
+                              <li><span class="line">
+                                <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                                <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                                <span class="line__verb">Started subagent</span>
+                                <code class="line__arg">review/rate-limit</code>
+                                <span class="sep" aria-hidden="true">·</span><span class="line__muted">GPT Sol 6.1 · High</span>
+                              </span></li>
+                              <li><span class="line">
+                                <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                                <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                                <span class="line__verb">Started subagent</span>
+                                <code class="line__arg">test/rate-limit-load</code>
+                                <span class="sep" aria-hidden="true">·</span><span class="line__muted">build-01</span>
+                              </span></li>
+                              <li><span class="line">
+                                <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                                <span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                                <span class="line__verb">Waiting</span>
+                                <span class="line__prose">for the review and the load test</span>
+                              </span></li>
+                            </ol>
+                          </li>
+                        </ol>
+                      </div>
+                      <div class="chat__dock">
+                        <p class="dock-note" data-worker-note hidden></p>
+                        <div class="plan">
+                          <button type="button" class="plan__head" aria-expanded="false" aria-controls="plan-tasks" data-plan>
+                            <svg class="i plan__icon" aria-hidden="true"><use href="/landing/assets/icons.svg#i-list-checks"/></svg>
+                            <span class="plan__text">
+                              <span class="plan__l1"><span class="line__muted">Working on</span> <strong>Rate limiting</strong></span>
+                              <span class="plan__l2"><span class="line__muted">now</span> Review by GPT on its own branch</span>
+                            </span>
+                            <span class="plan__count">3/5 done</span>
+                            <svg class="i i--sm plan__chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                            <span class="plan__bar" aria-hidden="true"><i style="width:60%"></i></span>
+                          </button>
+                          <ul class="plan__tasks" id="plan-tasks" hidden>
+                            <li class="is-done"><svg class="i"><use href="/landing/assets/icons.svg#i-circle-check"/></svg>Add a Redis-backed limiter middleware</li>
+                            <li class="is-done"><svg class="i"><use href="/landing/assets/icons.svg#i-circle-check"/></svg>Return 429 with Retry-After</li>
+                            <li class="is-done"><svg class="i"><use href="/landing/assets/icons.svg#i-circle-check"/></svg>Run the integration tests on hetzner-vps</li>
+                            <li class="is-now"><svg class="i"><use href="/landing/assets/icons.svg#i-circle"/></svg>Review by GPT on its own branch</li>
+                            <li><svg class="i"><use href="/landing/assets/icons.svg#i-circle"/></svg>Merge and deploy to staging</li>
+                          </ul>
+                        </div>
+                        <div class="composer" aria-label="Message composer" role="group">
+                          <div class="composer__top" aria-hidden="true">
+                            <svg class="i i--muted"><use href="/landing/assets/icons.svg#i-paperclip"/></svg>
+                            <span class="ctx">62k<i><b style="width:31%"></b></i></span>
+                          </div>
+                          <div class="composer__field" aria-hidden="true">Ask a question or describe a task...</div>
+                          <div class="composer__bar">
+                            <div class="pop-anchor">
+                              <button type="button" class="chip chip--model" aria-expanded="false" aria-controls="pop-model" data-pop="model">
+                                <span class="chip__mark" aria-hidden="true" data-model-mark><svg class="b b--claude" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg></span>
+                                <span class="chip__prov" data-model-name>Claude Opus 5.5</span>
+                                <span class="chip__effort" data-model-effort><span class="sep" aria-hidden="true">·</span> <span data-model-effort-label>High</span></span>
+                                <svg class="i i--sm i--muted" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                                <span class="sr-only">: choose the model and effort for the next message</span>
+                              </button>
+                              <div class="pop pop--model" id="pop-model" role="dialog" aria-label="Model and effort for the next message" hidden>
+                                <div class="mpick" data-mpick></div>
+                              </div>
+                            </div>
+                            <div class="pop-anchor">
+                              <button type="button" class="chip" aria-expanded="false" aria-controls="pop-worker" data-pop="worker">
+                                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-monitor"/></svg>
+                                <span data-worker-label>hetzner-vps</span>
+                                <svg class="i i--sm i--muted" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                                <span class="sr-only">: choose the worker</span>
+                              </button>
+                              <div class="pop pop--worker" id="pop-worker" role="dialog" aria-label="Select worker" hidden>
+                                <button type="button" class="wopt" aria-pressed="true" data-worker="hetzner-vps">
+                                  <i class="dot dot--ok" aria-hidden="true"></i>
+                                  <span class="wopt__text"><b>hetzner-vps</b><span>Always-on VPS with Docker, for long runs</span><small>Ready</small></span>
+                                  <svg class="i wopt__check" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg>
+                                </button>
+                                <button type="button" class="wopt" aria-pressed="false" data-worker="build-01">
+                                  <i class="dot dot--ok" aria-hidden="true"></i>
+                                  <span class="wopt__text"><b>build-01</b><span>Build host, 32 cores, Docker and Postgres</span><small>Ready</small></span>
+                                  <svg class="i wopt__check" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg>
+                                </button>
+                                <button type="button" class="wopt" aria-pressed="false" data-worker="gpu-box">
+                                  <i class="dot dot--ok" aria-hidden="true"></i>
+                                  <span class="wopt__text"><b>gpu-box</b><span>GPU server with CUDA, for training and inference</span><small>Ready</small></span>
+                                  <svg class="i wopt__check" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg>
+                                </button>
+                                <button type="button" class="wopt" aria-pressed="false" data-worker="macbook" disabled>
+                                  <i class="dot" aria-hidden="true"></i>
+                                  <span class="wopt__text"><b>macbook</b><span>MacBook Pro with Xcode</span><small>Disconnected · 23:12 (asleep)</small></span>
+                                  <svg class="i wopt__check" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg>
+                                </button>
+                              </div>
+                            </div>
+                            <span class="chip chip--icon" role="img" aria-label="Browser connected">
+                              <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-app-window"/></svg><i class="dot dot--ok dot--corner" aria-hidden="true"></i>
+                            </span>
+                            <span class="composer__right" aria-hidden="true">
+                              <span class="stopbtn" title="Stop the agent"><svg class="i"><use href="/landing/assets/icons.svg#i-square"/></svg></span>
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ======================================== PHONE: the same chat -->
+            <div class="dev dev-phone" id="dev-phone" role="group" aria-label="Phone: the same chat">
+              <div class="phone">
+                <div class="phone__screen">
+                  <div class="phone__status" aria-hidden="true">
+                    <span>23:47</span>
+                    <span class="phone__sig">
+                      <svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+                      <svg viewBox="0 0 26 12"><rect x="0.5" y="0.5" width="22" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2.5" y="2.5" width="14" height="7" rx="1.5"/><rect x="24" y="4" width="1.6" height="4" rx="0.8"/></svg>
+                    </span>
+                  </div>
+                  <div class="phone__head">
+                    <span class="phone__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-panel-left"/></svg></span>
+                    <span class="phone__titles">
+                      <b>Rate limit the public API</b>
+                      <span>main · hetzner-vps</span>
+                    </span>
+                    <span class="sub-pill sub-pill--static" aria-label="2 sub-agents, one running" role="img">
+                      <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg><span aria-hidden="true">2</span>
+                      <span class="spin spin--sm" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                    </span>
+                  </div>
+                  <div class="phone__scroll">
+                    <ol class="tx tx--phone" data-tx="phone">
+                      <li class="tx__user" aria-hidden="true"><p class="bubble">Rate-limit the public API: 100 requests a minute per key, 429 with Retry-After. Test it on hetzner-vps, then ask GPT to review it on its own branch.</p></li>
+                      <li class="tx__agent" aria-hidden="true"><p>Limiter and tests are in place and the integration suite passes. I'm starting the review on a separate branch.</p></li>
+                      <li class="tx__live" aria-hidden="true">
+                        <span class="line line--live">
+                          <span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                          <span class="line__verb line__verb--strong">Working</span>
+                          <span class="sep">·</span><span class="line__muted" data-calls>9 calls</span>
+                          <span class="sep">·</span><span class="line__muted" data-elapsed>4m 12s</span>
+                        </span>
+                        <ol class="tx__nest" data-nest="phone">
+                          <li><span class="line">
+                            <svg class="i i--violet"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                            <span class="line__verb">Started subagent</span>
+                            <code class="line__arg">review/rate-limit</code>
+                          </span></li>
+                          <li><span class="line">
+                            <span class="spin"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                            <span class="line__verb">Waiting</span>
+                            <span class="line__prose">for the review and the load test</span>
+                          </span></li>
+                        </ol>
+                      </li>
+                    </ol>
+                  </div>
+                  <div class="phone__dock">
+                    <div class="plan plan--mini" aria-hidden="true">
+                      <span class="plan__head">
+                        <svg class="i plan__icon"><use href="/landing/assets/icons.svg#i-list-checks"/></svg>
+                        <span class="plan__text"><span class="plan__l1"><strong>Rate limiting</strong></span></span>
+                        <span class="plan__count">3/5 done</span>
+                        <span class="plan__bar"><i style="width:60%"></i></span>
+                      </span>
+                    </div>
+                    <div class="composer composer--phone">
+                      <p class="composer__field composer__field--draft" data-phone-draft>Also exempt /healthz from the limiter.</p>
+                      <div class="composer__bar">
+                        <span class="chip chip--static chip--model" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.5</span><span class="sep">·</span>High</span>
+                        <span class="composer__right">
+                          <button type="button" class="sendbtn" data-send aria-label="Send “Also exempt /healthz from the limiter” from the phone, as a steer message">
+                            <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-send"/></svg>
+                          </button>
+                          <span class="stopbtn" data-phone-stop hidden aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-square"/></svg></span>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ======================================== TERMINAL: otti follows -->
+            <div class="dev dev-term" id="dev-term" role="group" aria-label="Terminal: the same chat in otti">
+              <div class="term">
+                <div class="term__bar" aria-hidden="true">
+                  <span class="win__dots"><i></i><i></i><i></i></span>
+                  <span class="term__title">otti · zsh</span>
+                </div>
+<div class="term__scroll"><pre class="term__body" data-term><span class="t-p">~ $</span> otti session status 4f2a91c
+running · hetzner-vps · 2 sub-agents
+<span class="t-p">~ $</span> otti -s 4f2a91c conversation -f
+<span class="t-k">tool</span>   start_subagent <span class="t-v">review/rate-limit</span>
+<span class="t-k">tool</span>   start_subagent <span class="t-v">test/rate-limit-load</span>
+<span class="t-k">tool</span>   wait <span class="t-d">for the review and the load test</span>
+<span class="t-c" aria-hidden="true"></span></pre></div>
+              </div>
+            </div>
+          </div>
+
+          <figcaption class="stage__caption" id="stage-caption">
+            <span class="stage__note">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-info"/></svg>
+              <span>Illustrative session. The agent runs on your own VPS so you can continue your work from any device or by monitoring via <code>otti</code>.</span>
+            </span>
+            <span class="stage__try" data-try>
+              <button type="button" class="linkbtn" data-send-alt>Click here to steer the agent</button>
+            </span>
+          </figcaption>
+          <p class="sr-only" aria-live="polite" data-live></p>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============================================================ MACHINES: configure once, any machine -->
+    <section class="sec" id="machines" aria-labelledby="machines-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="machines-title">Configure your agents once. <span>Then run them on whichever machine the job needs.</span></h2>
+          <div>
+            <p class="body">Harnesses that run on one host, or remote into one, need every host set up on its own, and each drifts into its own configuration. Octomerge keeps the setup in your account, and every worker you connect gets all of it.</p>
+            <p class="body">So swap or upgrade machines whenever you like. A new one is ready the moment it connects.</p>
+          </div>
+        </div>
+
+        <div class="swap" data-swap>
+          <div class="swap__head">
+            <h3 class="swap__title" id="swap-title">One setup, every machine</h3>
+            <div class="seg" role="radiogroup" aria-label="Choose a job, or a new machine" data-swap-jobs>
+              <button type="button" class="seg__opt" role="radio" aria-checked="true" tabindex="0" data-job="vps">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-moon"/></svg><span>Always on</span>
+              </button>
+              <button type="button" class="seg__opt" role="radio" aria-checked="false" tabindex="-1" data-job="gpu">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-gpu"/></svg><span>GPU work</span>
+              </button>
+              <button type="button" class="seg__opt" role="radio" aria-checked="false" tabindex="-1" data-job="ios">
+                <svg class="b" aria-hidden="true"><use href="/landing/assets/brands.svg#b-apple"/></svg><span>iOS app</span>
+              </button>
+              <button type="button" class="seg__opt" role="radio" aria-checked="false" tabindex="-1" data-job="new">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-laptop"/></svg><span>New laptop</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="swap__body">
+            <div class="acct" role="group" aria-labelledby="acct-title">
+              <p class="acct__head"><span id="acct-title">Your account</span><span class="acct__on">on <b data-swap-host>hetzner-vps</b></span></p>
+              <ul class="acct__list" data-acct>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-file-text"/></svg></span>
+                  <b class="srow__name">AGENTS.md</b>
+                  <span class="srow__val">“Deploy staging with <code>make deploy</code>.”</span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-wand-sparkles"/></svg></span>
+                  <b class="srow__name">Skills</b>
+                  <span class="srow__val"><code>deploy-staging</code> <code>ios-release</code> <code>train-ranker</code></span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-sparkles"/></svg></span>
+                  <b class="srow__name">Models</b>
+                  <span class="srow__val">7 models from 3 providers</span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-key-round"/></svg></span>
+                  <b class="srow__name">Secrets</b>
+                  <span class="srow__val"><code>KUBECONFIG</code> <code>ASC_API_KEY</code> <code>CLOUDFLARE_API_TOKEN</code></span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="b"><use href="/landing/assets/brands.svg#b-github"/></svg></span>
+                  <b class="srow__name">Git access</b>
+                  <span class="srow__val">GitHub repositories and GHCR, an SSH key for other hosts</span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-plug"/></svg></span>
+                  <b class="srow__name">MCP servers</b>
+                  <span class="srow__val"><code>threadline</code> <code>sentry</code></span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-notebook-pen"/></svg></span>
+                  <b class="srow__name">Memory</b>
+                  <span class="srow__val">Notes the agents kept in earlier sessions</span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+                <li class="srow">
+                  <span class="srow__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-git-branch"/></svg></span>
+                  <b class="srow__name">Worktrees</b>
+                  <span class="srow__val">Every branch of <code>storefront</code>, <code>infra</code> and <code>ios-app</code></span>
+                  <span class="srow__ok" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-check"/></svg></span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="swap__link" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></div>
+
+            <div class="swap__hosts" data-swap-hosts>
+              <article class="host" data-host="vps" aria-labelledby="host-vps">
+                <div class="host__head">
+                  <span class="host__ic" aria-hidden="true"><svg class="b b--hetzner"><use href="/landing/assets/brands.svg#b-hetzner"/></svg></span>
+                  <div class="host__id">
+                    <p class="host__label" id="host-vps">hetzner-vps <span class="tag">default</span></p>
+                    <p class="host__meta">Linux · x64 · Docker</p>
+                  </div>
+                  <p class="host__status"><i class="dot dot--ok" aria-hidden="true"></i><span>Ready</span></p>
+                </div>
+                <p class="host__desc">Always-on VPS with Docker, for long runs</p>
+                <div class="host__job">
+                  <p class="bubble host__ask">Rate-limit the public API, test it here, then deploy staging.</p>
+                  <ol class="host__lines">
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">bun test test/api</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="sep" aria-hidden="true">·</span><span class="line__muted">14s</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-wand-sparkles"/></svg><span class="line__verb">Used skill</span><code class="line__arg">deploy-staging</code></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">make deploy</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="uses"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-key-round"/></svg>KUBECONFIG</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-moon"/></svg><span class="line__prose">Kept working while the MacBook slept, 23:12 to 07:40</span></span></li>
+                  </ol>
+                  <p class="host__reply">Done. Staging runs the limiter, and all 48 API tests pass.</p>
+                </div>
+                <p class="host__foot"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-user-round"/></svg><span>Runs as <code>deploy</code>, a dedicated account on the VPS</span></p>
+              </article>
+
+              <article class="host is-off" data-host="gpu" aria-labelledby="host-gpu">
+                <div class="host__head">
+                  <span class="host__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-gpu"/></svg></span>
+                  <div class="host__id">
+                    <p class="host__label" id="host-gpu">gpu-box</p>
+                    <p class="host__meta">Linux · x64 · 2 GPUs</p>
+                  </div>
+                  <p class="host__status"><i class="dot dot--ok" aria-hidden="true"></i><span>Ready</span></p>
+                </div>
+                <p class="host__desc">GPU server with CUDA, for training and inference</p>
+                <div class="host__job">
+                  <p class="bubble host__ask">Retrain the ranking model on last week's clicks and roll it out.</p>
+                  <ol class="host__lines">
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-wand-sparkles"/></svg><span class="line__verb">Used skill</span><code class="line__arg">train-ranker</code></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">uv run train.py --gpus 2</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="sep" aria-hidden="true">·</span><span class="line__muted">38m</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">kubectl rollout restart deploy/ranker</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="uses"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-key-round"/></svg>KUBECONFIG</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-plug"/></svg><span class="line__verb">Called</span><code class="line__arg">sentry</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">no new errors after the rollout</span></span></li>
+                  </ol>
+                  <p class="host__reply">Done. The retrained ranker is rolled out and serving.</p>
+                </div>
+                <p class="host__foot"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-user-round"/></svg><span>Runs as <code>ml</code>, with that account's access to the GPUs</span></p>
+              </article>
+
+              <article class="host is-off" data-host="ios" aria-labelledby="host-ios">
+                <div class="host__head">
+                  <span class="host__ic" aria-hidden="true"><svg class="b"><use href="/landing/assets/brands.svg#b-apple"/></svg></span>
+                  <div class="host__id">
+                    <p class="host__label" id="host-ios">mac-vm</p>
+                    <p class="host__meta">macOS · arm64 · Xcode</p>
+                  </div>
+                  <p class="host__status"><i class="dot dot--ok" aria-hidden="true"></i><span>Ready</span></p>
+                </div>
+                <p class="host__desc">macOS VM on the Mac mini, for Xcode builds and the iOS simulators</p>
+                <div class="host__job">
+                  <p class="bubble host__ask">Fix the checkout crash on iPad and send a TestFlight build.</p>
+                  <ol class="host__lines">
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-wand-sparkles"/></svg><span class="line__verb">Used skill</span><code class="line__arg">ios-release</code></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">xcodebuild test -scheme Storefront</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="sep" aria-hidden="true">·</span><span class="line__muted">6m 10s</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">fastlane beta</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="uses"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-key-round"/></svg>ASC_API_KEY</span></span></li>
+                    <li><span class="line"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg><span class="line__verb">Ran</span><code class="line__arg">git push origin fix/ipad-checkout</code><span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span><span class="uses uses--grant"><svg class="b" aria-hidden="true"><use href="/landing/assets/brands.svg#b-github"/></svg>GitHub</span></span></li>
+                  </ol>
+                  <p class="host__reply">Done. The iPad crash is fixed, and the build is on TestFlight.</p>
+                </div>
+                <p class="host__foot"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-user-round"/></svg><span>Runs as <code>admin</code> inside the VM, apart from your own Mac account</span></p>
+              </article>
+
+              <article class="host host--new is-off" data-host="new" aria-labelledby="host-new">
+                <div class="host__head">
+                  <span class="host__ic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-laptop"/></svg></span>
+                  <div class="host__id">
+                    <p class="host__label" id="host-new">new-macbook <span class="tag tag--new">new</span></p>
+                    <p class="host__meta">macOS · arm64</p>
+                  </div>
+                  <p class="host__status" data-new-status><i class="dot dot--ok" aria-hidden="true"></i><span>Ready</span></p>
+                </div>
+                <p class="host__desc">MacBook Air, unboxed today</p>
+                <div class="host__job">
+<pre class="term__body term__body--card host__term" data-new-term><span class="t-cmd" data-step><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-worker</span> auth</span>
+<span data-step><span class="t-d">Approve QXRT-PLMK in the browser…</span> <span class="t-ok">signed in</span></span>
+<span class="t-cmd" data-step><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-worker</span> start</span>
+<span data-step><span class="t-ok">connected</span> as new-macbook <span class="t-d">· your setup arrived</span></span></pre>
+                  <p class="host__note">Or install nothing: a browser on the new laptop is enough to follow and steer.</p>
+                </div>
+                <p class="host__foot"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-user-round"/></svg><span>Runs as <code>sam</code>, your own account on this laptop</span></p>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <div class="swap__foot">
+          <div>
+            <p class="body">Nothing has to run on your own computer, so it stays free of development dependencies; a browser is enough to follow and steer. Commands run with the permissions of the worker's host account, so use a dedicated account or VM when you want a separate environment.</p>
+            <p class="body">Secret values reach agents as variables and files, never in instructions or the chat. Deploys go wherever a worker's tools and credentials reach: your VPS, Docker hosts, Kubernetes, Vercel or Cloudflare.</p>
+          </div>
+          <div class="cmd" aria-label="Connect a machine">
+            <div class="cmd__head"><span>Connect a machine</span>
+              <button type="button" class="copybtn" data-copy="npx --registry https://npm.octomerge.dev @octomerge/otti-worker auth&#10;npx --registry https://npm.octomerge.dev @octomerge/otti-worker start">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg><span>Copy</span>
+              </button>
+            </div>
+<pre class="cmd__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-worker</span> auth</span>
+<span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-worker</span> start</span></pre>
+          </div>
+        </div>
+        <p class="sr-only" aria-live="polite" data-swap-live></p>
+      </div>
+    </section>
+
+    <!-- AGENTS SECTION · HTML (start). One block, with the AGENTS SECTION block of styles.css.
+         Bring your own agents: Otti Connect, the open-source connector built by Octomerge and the community, runs the
+         coding agents people already use on their own computer, signed in as them, and the model menu offers them as
+         Your agents. Otti Connect in a terminal, its mark, the model menu, then three facts, the small print and the call
+         to action. The agents' logos stand next to their names only, never with Octomerge's or Otti Connect's marks, and
+         the small print says whose trademarks they are. Nothing in it moves; its Copy button is initDisclosures'. It
+         links to octomergehq/otti-connect, so it ships once that repository is public. -->
+    <section class="sec sec--band agents" id="agents" aria-labelledby="agents-title">
+      <!-- The gradients of brands.svg#b-gemini (Antigravity's mark) again: WebKit looks up the gradients of a sprite's
+           symbol in the page that uses it, not in the sprite, and draws only the sparkle's blue without them. Keep the
+           two copies the same. -->
+      <svg class="agents__defs" aria-hidden="true" focusable="false"><defs><linearGradient id="b-gemini-green" x1="7" y1="15.5" x2="11" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-red" x1="8" y1="5.5" x2="11.5" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-yellow" x1="3.5" y1="13.5" x2="17.5" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FABC12"/><stop offset=".46" stop-color="#FABC12" stop-opacity="0"/></linearGradient></defs></svg>
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="agents-title">Bring your own agents. <span>The coding agents you already use, in every chat.</span></h2>
+          <div>
+            <p class="body">Octomerge offers an open connector protocol. A connector on your computer runs your own coding agents there, signed in as you, and brings them into your chats: next to every other model, on any machine you connect, and on your phone.</p>
+            <p class="body"><strong>Otti&nbsp;Connect</strong> is the open-source connector, built by Octomerge and the community. It runs Claude Code, Codex and Antigravity's CLI. Or build your own: the protocol is open.</p>
+            <div class="agents__works">
+              <p class="agents__works-label" id="agents-works">Works with</p>
+              <ul class="agents__chips" aria-labelledby="agents-works">
+                <li class="agents__chip"><svg class="b b--claude" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code</li>
+                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-openai"/></svg>Codex</li>
+                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-gemini"/></svg>Antigravity</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="agents__stage">
+          <div class="agents__col agents__col--term">
+            <div class="term agents__term">
+              <div class="term__bar" aria-hidden="true"><span class="win__dots"><i></i><i></i><i></i></span><span class="term__title">macbook-pro · zsh</span></div>
+<pre class="term__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span>
+<span class="t-v">Otti Connect on <span class="nobr">darwin arm64,</span> for <span class="nobr">https://octomerge.dev</span></span>
+<span class="t-d">Approve this computer in your browser:</span> <span class="t-v nobr">KQ7M-42XD</span> <span class="t-ok">approved</span>
+<span class="t-d">Agents on <span class="nobr">macbook-pro,</span> at the versions Octomerge tests</span>
+  <span class="t-ok">✓</span> Claude Code   <span class="t-d">2.1.331</span>   <span class="t-ok">signed in</span>
+  <span class="t-ok">✓</span> Codex         <span class="t-d">0.177.3</span>   <span class="t-ok">signed in</span>
+  <span class="t-ok">✓</span> Antigravity   <span class="t-d">1.5.16</span>    <span class="t-ok">signed in</span>
+<span class="t-ok">connected</span> <span class="t-d">· your agents are in Octomerge</span></pre>
+            </div>
+            <p class="agents__cap"><span class="agents__n" aria-hidden="true">1</span>Run it on your computer, where your agents are signed in</p>
+          </div>
+
+          <!-- Otti Connect's mark (packages/r5d-connector/assets/otti-connect-mark.svg): Otti, whose arms end in sockets. -->
+          <div class="agents__otti">
+            <svg class="agents__mark" viewBox="-1 2 66 64" aria-hidden="true" focusable="false">
+              <path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/>
+              <circle cx="32" cy="20" r="16" fill="#06b6d4"/>
+              <path d="M23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#fff"/>
+              <circle cx="8" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="8" cy="44.5" r="2.3" fill="#8b5cf6"/>
+              <circle cx="22" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="22" cy="55" r="2.3" fill="#8b5cf6"/>
+              <circle cx="42" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="42" cy="55" r="2.3" fill="#8b5cf6"/>
+              <circle cx="56" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="56" cy="44.5" r="2.3" fill="#8b5cf6"/>
+            </svg>
+            <p class="agents__otti-text"><span class="agents__name">Otti Connect</span><span class="agents__sub">Open source, built with the community</span></p>
+          </div>
+
+          <div class="agents__col agents__col--menu">
+            <!-- A picture of the composer's model menu: one description for assistive technology (role=img). -->
+            <div class="panel agents__menu" role="img" aria-label="The model menu in a chat. Your agents, from Otti Connect on macbook-pro: Claude Code with Sonnet, chosen, or with Opus, on your Claude sign-in; Codex, on your ChatGPT sign-in; Antigravity with gemini-3.8-pro, on your Google sign-in. Then OpenAI's GPT Astra 6, billed to your API key. The composer sends with Claude Code, Sonnet, at High effort on hetzner-vps.">
+              <p class="agents__group"><b>Your agents</b><span>Otti Connect · macbook-pro</span></p>
+              <div class="agents__opt is-on"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Sonnet</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span><svg class="i agents__check"><use href="/landing/assets/icons.svg#i-check"/></svg></div>
+              <div class="agents__opt"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Opus</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span></div>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>Codex</b><small>Your ChatGPT sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-gemini"/></svg><span><b>Antigravity · gemini-3.8-pro</b><small>Your Google sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
+              <p class="agents__group"><b>OpenAI</b><span>API key</span></p>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>GPT Astra 6</b><small>Billed to your API key</small></span><span class="agents__eff">minimal–xhigh</span></div>
+              <div class="agents__composer">
+                <span><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code · Sonnet · High<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
+                <span><svg class="i"><use href="/landing/assets/icons.svg#i-monitor"/></svg>hetzner-vps<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
+              </div>
+            </div>
+            <p class="agents__cap"><span class="agents__n" aria-hidden="true">2</span>Pick one in any chat; it works on the chat's worker</p>
+          </div>
+        </div>
+
+        <ul class="agents__facts">
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-shield-check"/></svg>Your sign-ins stay put</h3>
+            <p class="body body--sm">Each agent uses the sign-in it already has on your computer. Otti&nbsp;Connect never reads, stores or relays one, and nothing is pooled or shared.</p>
+          </li>
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-refresh-cw"/></svg>Versions we test</h3>
+            <p class="body body--sm">Otti&nbsp;Connect brings the agent versions it is tested with and updates them with itself, so an agent's update can't break your chats. Your own installs stay as they are.</p>
+          </li>
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-plug"/></svg>Open source, open protocol</h3>
+            <p class="body body--sm">Read every line that runs on your computer, or write a connector for another agent: <a href="https://github.com/octomergehq/otti-connect">github.com/<wbr>octomergehq/<wbr>otti-connect</a></p>
+          </li>
+        </ul>
+        <p class="agents__note">Claude Code, Codex and Antigravity are trademarks of Anthropic, OpenAI and Google, which aren't affiliated with Octomerge.</p>
+
+        <div class="agents__cta">
+          <a class="btn btn--primary agents__start" href="/signin?returnTo=%2Fsettings%2Fagents" data-from="landing-agents">Connect your agents<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
+          <div class="cmd agents__cmd" role="group" aria-label="Run Otti Connect">
+            <div class="cmd__head"><span>Or run it now</span>
+              <button type="button" class="copybtn" data-copy="npx --registry https://npm.octomerge.dev @octomerge/otti-connect@latest">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg><span>Copy</span>
+              </button>
+            </div>
+<pre class="cmd__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- AGENTS SECTION · HTML (end) -->
+
+    <!-- ============================================================ MODELS: providers in one conversation -->
+    <section class="sec sec--band" id="models" aria-labelledby="models-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="models-title">Mix providers in one conversation. <span>Each message picks a model and an effort.</span></h2>
+          <div>
+            <p class="body">Octomerge runs no models of its own. Connect an API key or an OpenAI-compatible endpoint, then let Claude propose and GPT Astra push back, in the same chat.</p>
+            <p class="body">Your provider bills your usage.</p>
+          </div>
+        </div>
+
+        <div class="mix">
+          <div class="panel convo" role="group" aria-labelledby="convo-title">
+            <div class="panel__head">
+              <h3 class="panel__title" id="convo-title"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-messages-square"/></svg>Sessions in SQLite?</h3>
+              <span class="panel__meta">storefront · main · hetzner-vps</span>
+            </div>
+            <ol class="tx convo__tx">
+              <li class="tx__user"><p class="bubble">Ask Claude if moving sessions to SQLite is a good idea, and discuss it with Astra until you agree on a solution.</p></li>
+              <li>
+                <button type="button" class="line line--btn" aria-expanded="false" data-row>
+                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-list"/></svg>
+                  <span class="line__verb">Listed models</span>
+                  <span class="sep" aria-hidden="true">·</span><span class="line__muted">7 models from 3 providers</span>
+                </button>
+                <div class="part" hidden>
+                  <pre class="codebox" data-models-brief>claude-opus-5.5      low–max
+claude-sonnet-5.5    low–max
+claude-opus-5.5-max  max only
+gpt-sol-6.1          low–xhigh
+gpt-astra-6          minimal–xhigh
+qwen3-coder-480b     no effort setting
+gpt-oss-120b         low–high</pre>
+                </div>
+              </li>
+              <li><span class="line">
+                <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                <span class="line__verb">Started subagent</span>
+                <span class="mtag"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><code>claude-opus-5.5</code><span class="sep" aria-hidden="true">·</span>high</span>
+              </span></li>
+              <li><span class="line">
+                <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                <span class="line__verb">Started subagent</span>
+                <span class="mtag"><svg class="b" aria-hidden="true"><use href="/landing/assets/brands.svg#b-openai"/></svg><code>gpt-astra-6</code><span class="sep" aria-hidden="true">·</span>xhigh</span>
+              </span></li>
+              <li class="talk-wrap">
+                <ol class="talk" aria-label="The discussion, as the sub-agents reported it">
+                  <li class="turn">
+                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.5</b><span class="sep" aria-hidden="true">·</span>High</p>
+                    <p class="turn__msg">Yes, for one server. Sessions are small, SQLite in WAL mode keeps up with our writes, and every request skips a Redis round trip.</p>
+                  </li>
+                  <li class="turn">
+                    <p class="turn__who"><svg class="b" aria-hidden="true"><use href="/landing/assets/brands.svg#b-openai"/></svg><b>GPT Astra 6</b><span class="sep" aria-hidden="true">·</span>XHigh</p>
+                    <p class="turn__msg">Only while there is one server. Checkout v2 adds a second replica, and two machines can't share one SQLite file.</p>
+                  </li>
+                  <li class="turn">
+                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.5</b><span class="sep" aria-hidden="true">·</span>High</p>
+                    <p class="turn__msg">Then put sessions behind a store interface: SQLite now, Postgres when the second replica ships.</p>
+                  </li>
+                  <li class="turn">
+                    <p class="turn__who"><svg class="b" aria-hidden="true"><use href="/landing/assets/brands.svg#b-openai"/></svg><b>GPT Astra 6</b><span class="sep" aria-hidden="true">·</span>XHigh</p>
+                    <p class="turn__msg">Agreed, if the switch copies active sessions from Redis so nobody is signed out.</p>
+                  </li>
+                </ol>
+              </li>
+              <li class="tx__agent convo__plan">
+                <p><span class="agreed"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-circle-check"/></svg>Claude and Astra agree</span> after two rounds. The plan:</p>
+                <ol class="steps-list">
+                  <li>Add a <code>SessionStore</code> interface with SQLite and Postgres backends.</li>
+                  <li>Copy active sessions from Redis, then switch reads to SQLite.</li>
+                  <li>Keep Redis for the rate limiter only.</li>
+                </ol>
+              </li>
+            </ol>
+          </div>
+
+          <div class="mix__side">
+            <p class="body body--sm">Each model takes the efforts its provider offers, and Octomerge sends one with every request. A fixed-effort ID such as <code>claude-opus-5.5-max</code> takes none.</p>
+            <p class="body body--sm">Agents list the same models and pick one for each sub-agent. In the composer, you pick a model and an effort for the next message.</p>
+            <div class="term term--card">
+              <div class="term__bar" aria-hidden="true">
+                <span class="win__dots"><i></i><i></i><i></i></span>
+                <span class="term__title">otti · zsh</span>
+              </div>
+<pre class="term__body term__body--wide" data-models-list tabindex="0" aria-label="Output of otti get models"><span class="t-p">$</span> otti get models
+<span class="t-d">MODEL                PROVIDER   EFFORTS (* default)</span>
+claude-opus-5.5      Anthropic  low medium <span class="t-v">high*</span> xhigh max
+claude-sonnet-5.5    Anthropic  low <span class="t-v">medium*</span> high max
+claude-opus-5.5-max  Anthropic  max <span class="t-d">(fixed)</span>
+gpt-sol-6.1          OpenAI     low medium <span class="t-v">high*</span> xhigh
+gpt-astra-6          OpenAI     minimal low <span class="t-v">medium*</span> high xhigh
+qwen3-coder-480b     LiteLLM    <span class="t-d">-</span>
+gpt-oss-120b         LiteLLM    low <span class="t-v">medium*</span> high</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ SUB-AGENTS: branches, synced worktrees, issues -->
+    <section class="sec" id="subagents" aria-labelledby="subagents-title">
+      <div class="wrap">
+        <h2 class="h2" id="subagents-title">Sub-agents work on their own branches, on any worker. <span>Their parent merges them with ordinary git.</span></h2>
+        <div class="split split--rev">
+        <div class="split__text">
+          <p class="body">Hand a review, a load test or a second approach to a sub-agent. Each one gets its own branch and, when you want, another worker or another model. When it finishes, the agent on the target branch is notified and merges the branch, or discards it. Several run at once, each under its parent in the sidebar, where you can open and steer it.</p>
+          <p class="body">Worktrees sync to every worker, so every worker has the same branches. The load test runs on <code>build-01</code> while the parent merges on <code>hetzner-vps</code>: the branch is already there.</p>
+          <div class="wt">
+            <table class="wt__table">
+              <caption>Branches of <code>storefront</code> on each worker</caption>
+              <thead>
+                <tr><th scope="col"><span class="sr-only">Branch</span></th><th scope="col">hetzner-vps</th><th scope="col">build-01</th><th scope="col">mac-vm</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row"><code>main</code></th>
+                  <td><span class="wt__run"><span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span><span>Parent</span></span></td>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>review/rate-limit</code></th>
+                  <td><span class="wt__run wt__run--violet"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg>Review</span></td>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                </tr>
+                <tr>
+                  <th scope="row"><code>test/rate-limit-load</code></th>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                  <td><span class="wt__run wt__run--cyan"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg>Load test</span></td>
+                  <td><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg><span class="sr-only">Synced</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="wt__key"><span><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg>an agent works here</span><span><svg class="i wt__ok" aria-hidden="true"><use href="/landing/assets/icons.svg#i-check"/></svg>the same branch, synced</span></p>
+          </div>
+        </div>
+
+        <div class="split__media">
+          <div class="panel graph" role="group" aria-labelledby="graph-title">
+            <div class="panel__head">
+              <h3 class="panel__title" id="graph-title"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>main</h3>
+              <span class="panel__meta">git log --graph</span>
+            </div>
+            <ol class="glog">
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 27V54"/><path class="ln ln--rev" d="M32 54C32 39.46 12 41.54 12 27"/>
+                  <circle class="nd nd--main nd--merge" cx="12" cy="27" r="5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Merge branch 'review/rate-limit'</p><p class="glog__meta"><span class="who">Rate limit the public API</span> · hetzner-vps · 01:31</p></div>
+                <span class="ref ref--main">main</span>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V54"/><path class="ln ln--rev" d="M32 0V54"/>
+                  <circle class="nd nd--rev" cx="32" cy="27" r="4.5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Cap burst size; round Retry-After up</p><p class="glog__meta"><span class="who who--rev">Review the limiter</span> · GPT Sol 6.1 · 01:12</p></div>
+                <span class="ref ref--rev">review/rate-limit</span>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V54"/><path class="ln ln--rev" d="M32 0V54"/>
+                  <path class="ln ln--test" d="M52 54C52 39.46 12 41.54 12 27"/><circle class="nd nd--main nd--merge" cx="12" cy="27" r="5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Merge branch 'test/rate-limit-load'</p><p class="glog__meta"><span class="who">Rate limit the public API</span> · hetzner-vps · 00:47</p></div>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V54"/><path class="ln ln--rev" d="M32 0V54"/><path class="ln ln--test" d="M52 0V54"/>
+                  <circle class="nd nd--test" cx="52" cy="27" r="4.5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Add a k6 load test for 429 responses</p><p class="glog__meta"><span class="who who--test">Load-test 429 handling</span> · build-01 · 00:31</p></div>
+                <span class="ref ref--test">test/rate-limit-load</span>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V54"/><path class="ln ln--rev" d="M32 0V54"/><path class="ln ln--test" d="M52 0V54"/>
+                  <circle class="nd nd--main" cx="12" cy="27" r="4.5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Exempt /healthz from the limiter</p><p class="glog__meta"><span class="who">Rate limit the public API</span> · hetzner-vps · 23:49</p></div>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V54"/><path class="ln ln--rev" d="M12 27C12 12.46 32 14.54 32 0"/><path class="ln ln--test" d="M12 27C12 12.46 52 14.54 52 0"/>
+                  <circle class="nd nd--main" cx="12" cy="27" r="4.5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Return 429 with Retry-After</p><p class="glog__meta"><span class="who">Rate limit the public API</span> · hetzner-vps · 23:41</p></div>
+              </li>
+              <li class="glog__row">
+                <svg class="glog__lanes" viewBox="0 0 64 54" aria-hidden="true">
+                  <path class="ln ln--main" d="M12 0V41.54"/>
+                  <circle class="nd nd--main" cx="12" cy="27" r="4.5"/>
+                </svg>
+                <div class="glog__text"><p class="glog__msg">Add a Redis-backed rate limiter</p><p class="glog__meta"><span class="who">Rate limit the public API</span> · hetzner-vps · 23:20</p></div>
+              </li>
+            </ol>
+            <div class="graph__foot">
+              <p class="notice">
+                <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                <b>Subagent finished</b><span class="notice__meta">· test/rate-limit-load · on&nbsp;build-01</span>
+              </p>
+              <p class="notice">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg>
+                <span class="notice__verb">Ran</span><code>git merge --no-ff test/rate-limit-load</code><span class="notice__ok">on hetzner-vps · exit 0</span>
+              </p>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <!-- ---------------------------------------- start from an issue -->
+        <div class="launch">
+          <div class="launch__text">
+            <h3 class="h3 h3--lead">Start from an issue. <span>Comment <code>/otti implement</code> and confirm.</span></h3>
+            <p class="body">Comment <code>/otti implement</code> on a GitHub issue; on a pull request, the command is <code>/otti work on</code>. The Octomerge GitHub App answers with a launch link that opens Octomerge's dialog: the repository, a branch such as <code>issue/412-retry-failed-webhooks</code>, the issue as a work item and a first message.</p>
+            <p class="body">Nothing starts until you confirm. While the session is shared with your team, the issue shows its status. Threadline issues work the same way through its Octomerge plugin.</p>
+          </div>
+
+          <div class="launch__demo" data-launch>
+            <div class="gh" role="group" aria-label="GitHub issue 412 (illustrative)">
+              <div class="gh__bar" aria-hidden="true"><svg class="b"><use href="/landing/assets/brands.svg#b-github"/></svg><span>samrivera/storefront</span><span class="gh__slash">/</span><span>Issues</span></div>
+              <div class="gh__head">
+                <p class="gh__title">Retry failed webhook deliveries <span>#412</span></p>
+                <p class="gh__state"><span class="gh__open"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-circle-dot"/></svg>Open</span><span>samrivera opened this issue</span></p>
+              </div>
+              <ol class="gh__thread">
+                <li class="gh__c">
+                  <span class="gh__av" aria-hidden="true">S</span>
+                  <div class="gh__body">
+                    <p class="gh__who"><b>samrivera</b> commented</p>
+                    <p class="gh__text"><code>/otti implement</code></p>
+                  </div>
+                </li>
+                <li class="gh__c">
+                  <span class="gh__av gh__av--bot" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg></span>
+                  <div class="gh__body">
+                    <p class="gh__who"><b>octomerge-agents</b> <span class="tag">bot</span> replied</p>
+                    <p class="gh__text">Open the launch link to review the session for #412 before it starts.</p>
+                    <p class="gh__text"><button type="button" class="ghlink" data-launch-open>Start in Octomerge<svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-external-link"/></svg></button></p>
+                  </div>
+                </li>
+                <li class="gh__c gh__c--status" data-launch-status>
+                  <span class="gh__av gh__av--bot" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg></span>
+                  <div class="gh__body">
+                    <p class="gh__who"><b>octomerge-agents</b> <span class="tag">bot</span> session status</p>
+                    <p class="gh__text gh__live"><span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span><span>Running on </span><code>issue/412-retry-failed-webhooks</code><span> · hetzner-vps · 1/4 tasks</span></p>
+                  </div>
+                </li>
+              </ol>
+              <div class="gh__new" aria-hidden="true">
+                <span class="gh__av">S</span>
+                <span class="gh__box">Add a comment</span>
+              </div>
+            </div>
+
+            <div class="ldialog" role="group" aria-labelledby="ldialog-title" data-launch-dialog>
+              <div class="ldialog__head">
+                <svg class="ldialog__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg>
+                <p class="ldialog__title" id="ldialog-title">Start a session from #412</p>
+              </div>
+              <div class="ldialog__body" data-launch-form>
+                <dl class="ldialog__fields">
+                  <div><dt>Repository</dt><dd>samrivera/storefront</dd></div>
+                  <div><dt>Branch</dt><dd><code>issue/412-retry-failed-webhooks</code> <span class="tag tag--new">new</span></dd></div>
+                  <div><dt>Work item</dt><dd>#412 Retry failed webhook deliveries</dd></div>
+                  <div><dt>First message</dt><dd>Implement #412: retry failed webhook deliveries with backoff, and add tests.</dd></div>
+                  <div><dt>Runs on</dt><dd>hetzner-vps · Claude Opus 5.5 · High</dd></div>
+                </dl>
+                <div class="ldialog__actions">
+                  <button type="button" class="abtn abtn--ghost" data-launch-cancel>Cancel</button>
+                  <button type="button" class="abtn" data-launch-start>Start session</button>
+                </div>
+              </div>
+              <p class="ldialog__result" data-launch-result hidden></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ MEMORY: earlier work, readable on any machine -->
+    <section class="sec sec--band" id="memory" aria-labelledby="memory-title">
+      <div class="wrap">
+        <h2 class="h2" id="memory-title">Agents can read the work that came before. <span>Memory notes, worktrees and every conversation sync to your workspace.</span></h2>
+        <div class="split split--wide">
+        <div class="split__text">
+          <p class="body">Each session keeps memory notes in your workspace, and the workspace syncs: the notes, every worktree and every conversation are in one place, whichever worker did the work.</p>
+          <p class="body">So a new session on another machine can find out what was done, why and on which branch. <code>otti get sessions</code>, <code>conversation --last</code> and <code>conversation overview --skeleton</code> read earlier sessions without waking them.</p>
+          <p class="body body--sm body--muted">Sync is git-backed and is not a general backup: ignored files, databases and caches are not included.</p>
+        </div>
+
+        <div class="split__media">
+          <div class="panel recall" role="group" aria-labelledby="recall-title">
+            <div class="panel__head">
+              <h3 class="panel__title" id="recall-title"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-history"/></svg>Why is /healthz exempt?</h3>
+              <span class="panel__meta"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-monitor"/></svg>build-01 · 2 Nov</span>
+            </div>
+            <ol class="tx recall__tx">
+              <li class="tx__user"><p class="bubble">Why did we exempt /healthz from the rate limiter?</p></li>
+              <li>
+                <button type="button" class="line line--btn" aria-expanded="true" data-row>
+                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg>
+                  <span class="line__verb">Ran</span>
+                  <code class="line__arg">otti get sessions storefront</code>
+                  <span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span>
+                </button>
+                <div class="part">
+                  <pre class="codebox codebox--scroll" tabindex="0"><span class="dim">ID       PROJECT     BRANCH  STATUS   UPDATED_AT                CHILDREN  NAME</span>
+9d03b7e  storefront  main    running  2026-11-02T08:14:09.000Z  0         Why is /healthz exempt?
+<span class="hl">4f2a91c  storefront  main    idle     2026-10-12T23:31:40.000Z  2         Rate limit the public API</span>
+b81c0de  storefront  main    idle     2026-10-09T13:31:02.000Z  0         Fix the flaky checkout test</pre>
+                </div>
+              </li>
+              <li>
+                <button type="button" class="line line--btn" aria-expanded="true" data-row>
+                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-terminal"/></svg>
+                  <span class="line__verb">Ran</span>
+                  <code class="line__arg">otti conversation overview 4f2a91c --skeleton</code>
+                  <span class="sep" aria-hidden="true">·</span><span class="line__muted">exit 0</span>
+                </button>
+                <div class="part">
+                  <pre class="codebox codebox--scroll codebox--wrap"><span class="dim">## User — <span class="nobr">2026-10-12T21:08:03Z</span></span>
+Rate-limit the public API: 100 requests a minute per key…
+<span class="dim">[Agent work w1: 9 calls — inspect with conversation inspect-work]</span>
+<span class="dim">## User — <span class="nobr">2026-10-12T21:47:12Z</span></span>
+<span class="hl">Also exempt /healthz from the limiter.</span>
+<span class="dim">[Agent work w2: 7 calls — inspect with conversation inspect-work]</span>
+<span class="dim">## Agent response — <span class="nobr">2026-10-12T23:31:40Z</span></span>
+Done. /healthz is exempt, GPT's two fixes are merged…</pre>
+                </div>
+              </li>
+              <li>
+                <button type="button" class="line line--btn" aria-expanded="true" data-row>
+                  <svg class="i i--sm i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-notebook-pen"/></svg>
+                  <span class="line__verb">Read</span>
+                  <code class="line__arg">$OTTI_ROOT/memory/4f2a91c/notes.md</code>
+                </button>
+                <div class="part">
+                  <pre class="codebox codebox--wrap">- /healthz is exempt from the limiter: the load balancer's health checks carry no API key and share one limit, and a 429 there takes pods out of rotation. Sam asked for it from the phone, 23:47.
+- Load test (build-01) and GPT's review merged into main.</pre>
+                </div>
+              </li>
+              <li class="tx__agent recall__answer">
+                <p>You asked for it from your phone at 23:47 on 12 October, while the limiter was being built, in <b>Rate limit the public API</b>:</p>
+                <figure class="recall__quote">
+                  <figcaption class="tx__tag"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-corner-down-right"/></svg>Steer · from the phone · 23:47</figcaption>
+                  <blockquote class="bubble">Also exempt /healthz from the limiter.</blockquote>
+                </figure>
+                <p>That session's memory notes give the reason: the load balancer's health checks carry no API key and share one limit, so a 429 there takes pods out of rotation. The change went to <code>main</code> at 23:49.</p>
+              </li>
+            </ol>
+          </div>
+        </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ TEAMS: your team's sessions, next to yours -->
+    <!-- TEAMS SECTION · HTML (start). One block, with the TEAMS SECTION blocks of styles.css and app.js. -->
+    <section class="sec" id="teams" aria-labelledby="teams-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="teams-title">Your team's sessions, next to yours. <span>Follow them live and point your agent at them.</span></h2>
+          <div>
+            <p class="body">Share a session, a branch or a whole project with your team. Teammates find it in their own project, under its branch and pull request, and read it as it runs.</p>
+            <p class="body">Each session has one driver. Everyone else follows it, and copies its link into a session of their own to point their agent at it.</p>
+          </div>
+        </div>
+
+        <div class="tm" data-team>
+          <div class="tm__rail" role="radiogroup" aria-label="What to do with a teammate's session" data-team-picker>
+            <div class="tm__q is-on" data-team-q="see">
+              <button type="button" class="tm__qbtn" role="radio" aria-checked="true" tabindex="0" aria-controls="tm-win" aria-describedby="tm-a-see" data-team-view="see">
+                <span class="tm__qic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-users"/></svg></span>
+                <span class="tm__qt">See your team's sessions</span>
+              </button>
+              <div class="tm__a" id="tm-a-see">
+                <p>Shared sessions sit in your project, under their branch and pull request: who runs what, whether it's working, waiting for an answer or done, and its sub-agents. Open one to follow it live, read-only.</p>
+              </div>
+            </div>
+            <div class="tm__q" data-team-q="ref">
+              <button type="button" class="tm__qbtn" role="radio" aria-checked="false" tabindex="-1" aria-controls="tm-win" aria-describedby="tm-a-ref" data-team-view="ref">
+                <span class="tm__qic" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-at-sign"/></svg></span>
+                <span class="tm__qt">Reference a teammate's work</span>
+              </button>
+              <div class="tm__a" id="tm-a-ref">
+                <p>Type @ in the composer and pick a teammate's session, or paste its link. Your agent reads that conversation with <code>otti</code>, as it reads your own history, and uses what it finds, such as a decision or a commit. Their session isn't touched.</p>
+                <button type="button" class="linkbtn linkbtn--icon tm__replay" data-team-replay="ref" hidden><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-refresh-cw"/></svg>Replay</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tm__win" id="tm-win" role="group" aria-label="Octomerge with your team's sessions in the storefront project (illustrative)" data-team-win>
+            <div class="tm__bar" aria-hidden="true">
+              <span class="win__dots"><i></i><i></i><i></i></span>
+              <span class="tm__url"><svg class="i"><use href="/landing/assets/icons.svg#i-lock"/></svg><span data-team-url>octomerge.dev/t/acme/s/7c1e2d0</span></span>
+            </div>
+            <div class="tm__app">
+              <!-- the sidebar: your sessions and your teammates', by branch and pull request -->
+              <div class="tm__side" role="group" aria-label="Sidebar: storefront, your sessions and your team's">
+                <p class="tm__proj">
+                  <svg class="i i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
+                  <span class="tm__pname">storefront</span>
+                  <span class="tm__team"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-users"/></svg>Acme<span class="sr-only">: shared with team Acme</span></span>
+                </p>
+                <ul class="tm__tree">
+                  <li class="tm__br">
+                    <p class="tm__brow">
+                      <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                      <span class="tm__bname">issue/412-retry-failed-webhooks</span>
+                      <span class="tm__pr"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-pull-request"/></svg><span class="sr-only">Pull request </span>#418<span class="sr-only">, open</span></span>
+                    </p>
+                    <ul class="tm__list">
+                      <li class="tm__s" data-team-row="mine">
+                        <span class="tm__st" data-team-status><svg class="i tm__done" role="img" aria-label="Done"><use href="/landing/assets/icons.svg#i-circle-check"/></svg></span>
+                        <span class="tm__sn">Retry failed webhook deliveries</span>
+                        <span class="tm__who"><span class="tm__av" aria-hidden="true">S</span><span data-team-who>You · done</span></span>
+                      </li>
+                      <li class="tm__s is-active" data-team-row="alex" aria-current="page">
+                        <span class="tm__st"><span class="spin" role="img" aria-label="Working"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span></span>
+                        <span class="tm__sn">Dead-letter queue</span>
+                        <span class="sub-pill sub-pill--static tm__subp" role="img" aria-label="1 sub-agent" data-team-subpill>
+                          <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-bot"/></svg><span aria-hidden="true">1</span>
+                          <span class="spin spin--sm" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                        </span>
+                        <span class="tm__who"><span class="tm__av" aria-hidden="true">A</span><span>Alex Kim · working</span></span>
+                        <ul class="tm__subs" aria-label="Sub-agent of Dead-letter queue">
+                          <li class="tm__subrow"><span class="tm__st" data-team-substatus><span class="spin" role="img" aria-label="Working"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span></span><span class="tm__sn">Load-test the retry queue</span></li>
+                        </ul>
+                      </li>
+                    </ul>
+                  </li>
+                  <li class="tm__br">
+                    <p class="tm__brow">
+                      <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                      <span class="tm__bname">ft/checkout-v2</span>
+                      <span class="tm__pr"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-pull-request"/></svg><span class="sr-only">Pull request </span>#409<span class="sr-only">, open</span></span>
+                    </p>
+                    <ul class="tm__list">
+                      <li class="tm__s">
+                        <span class="tm__st"><span class="ask" role="img" aria-label="Waiting for an answer"><svg class="i"><use href="/landing/assets/icons.svg#i-message-circle-question"/></svg></span></span>
+                        <span class="tm__sn">Add a second API replica</span>
+                        <span class="tm__who"><span class="tm__av" aria-hidden="true">P</span><span>Priya Shah · waiting for Priya</span></span>
+                      </li>
+                    </ul>
+                  </li>
+                  <li class="tm__br tm__br--shut">
+                    <p class="tm__brow">
+                      <svg class="i i--chev" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
+                      <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                      <span class="tm__bname">main</span>
+                    </p>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="tm__views">
+                <!-- 1. See: Alex's session, read-only and live. Its decision message has the app's message menu, as a
+                     read-only session shows it, and its driver bar has the app's Copy link, whose link Reference then
+                     pastes into your message. -->
+                <div class="tm__view" data-team-pane="see">
+                  <div class="tm__head">
+                    <div class="tm__htext">
+                      <p class="tm__title">Dead-letter queue</p>
+                      <p class="tm__sub"><span class="tm__av" aria-hidden="true">A</span>Alex Kim<span class="sep" aria-hidden="true">·</span><span class="tm__mono">issue/412-retry-failed-webhooks</span></p>
+                    </div>
+                    <span class="tm__ro"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-eye"/></svg>Read-only</span>
+                  </div>
+                  <div class="tm__scroll">
+                    <ol class="tx tm__tx">
+                      <li class="tx__divider" aria-hidden="true"><span></span><time>13:02</time><span></span></li>
+                      <li class="tx__user tm__them"><span class="tx__tag">Alex Kim</span><p class="bubble">Where does #412 retry deliveries, and what happens after the last attempt?</p></li>
+                      <li class="tx__agent"><p>In <code>src/webhooks/retry.ts</code>: 8 attempts with exponential backoff and jitter. After the 8th, the delivery is dropped.</p></li>
+                      <li class="tx__divider" aria-hidden="true"><span></span><time>13:20</time><span></span></li>
+                      <li class="tx__user tm__them"><span class="tx__tag">Alex Kim</span><p class="bubble">Send deliveries that fail all 8 attempts to a dead-letter queue, with a replay command and tests. Then load-test the retry queue.</p></li>
+                      <li><span class="line"><svg class="i i--sm" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg><span class="line__sum">Edited 4 files, ran 5 commands</span><span class="sep" aria-hidden="true">·</span><span class="line__muted">14m 02s</span></span></li>
+                      <li class="tx__agent tm__msg" data-team-decision>
+                        <p>Committed and pushed <code>3f9c2ab</code>: dead letters now go to <code>webhook_dead_letters</code>, kept 30 days, and <code>bun run webhooks:replay</code> sends one again. Starting the load test.</p>
+                        <div class="tm__mact">
+                          <button type="button" class="tm__mbtn" aria-label="Message actions" aria-haspopup="menu" aria-expanded="false" aria-controls="tm-menu" data-team-menubtn><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-ellipsis-vertical"/></svg></button>
+                          <div class="tm__menu" id="tm-menu" role="menu" aria-label="Message actions, Nov 11, 13:52" data-team-menu hidden>
+                            <p class="tm__mlabel"><time>Nov 11, 13:52</time></p>
+                            <div class="tm__msep" role="separator"></div>
+                            <button type="button" class="tm__mitem" role="menuitem" tabindex="-1" data-team-act="copy"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg>Copy message</button>
+                            <button type="button" class="tm__mitem" role="menuitem" tabindex="-1" data-team-act="reference"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg>Copy reference</button>
+                          </div>
+                        </div>
+                      </li>
+                      <li class="tx__live">
+                        <span class="line line--live">
+                          <span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                          <span class="line__verb line__verb--strong">Working</span>
+                          <span class="sep" aria-hidden="true">·</span><span class="line__muted">3 calls</span>
+                          <span class="sep" aria-hidden="true">·</span><span class="line__muted" data-team-elapsed>3m 08s</span>
+                        </span>
+                        <ol class="tx__nest" data-team-nest>
+                          <li><span class="line">
+                            <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
+                            <span class="line__verb">Started subagent</span>
+                            <code class="line__arg">test/retry-queue-load</code>
+                          </span></li>
+                          <li data-team-waiting><span class="line">
+                            <span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span>
+                            <span class="line__verb">Waiting</span>
+                            <span class="line__prose">for the load test</span>
+                          </span></li>
+                        </ol>
+                      </li>
+                    </ol>
+                  </div>
+                  <div class="tm__dock">
+                    <div class="tm__driver">
+                      <span class="tm__av" aria-hidden="true">A</span>
+                      <p class="tm__dtext"><b>Alex Kim</b> drives this session. You follow it live.</p>
+                      <button type="button" class="abtn abtn--ghost tm__btn" title="Copies this session's link. To use its work, paste it in a session of yours." data-team-copylink><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg>Copy link</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2. Reference: your session mentions Alex's, picked after @ or pasted as its link; your agent reads it
+                     with otti -->
+                <div class="tm__view is-off" data-team-pane="ref">
+                  <div class="tm__head">
+                    <div class="tm__htext">
+                      <p class="tm__title">Retry failed webhook deliveries</p>
+                      <p class="tm__sub"><span class="tm__av" aria-hidden="true">S</span>You<span class="sep" aria-hidden="true">·</span><span class="tm__mono">issue/412-retry-failed-webhooks</span><span class="sep" aria-hidden="true">·</span>hetzner-vps</p>
+                    </div>
+                    <svg class="i tm__more" aria-hidden="true"><use href="/landing/assets/icons.svg#i-ellipsis-vertical"/></svg>
+                  </div>
+                  <div class="tm__scroll">
+                    <ol class="tx tm__tx" data-team-tx="ref">
+                      <li class="tx__divider" aria-hidden="true"><span></span><time>12:05</time><span></span></li>
+                      <li class="tx__user"><p class="bubble">Implement #412: retry failed webhook deliveries with backoff, and add tests.</p></li>
+                      <li><span class="line"><svg class="i i--sm" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg><span class="line__sum">Edited 3 files, ran 6 commands</span><span class="sep" aria-hidden="true">·</span><span class="line__muted">11m 40s</span></span></li>
+                      <li class="tx__agent"><p>Done. Failed deliveries retry with exponential backoff and jitter, up to 8 attempts, and the tests pass. After the 8th attempt a delivery is dropped, for now.</p></li>
+                    </ol>
+                  </div>
+                  <div class="tm__dock">
+                    <div class="tm__mention" data-team-mention>
+                      <p class="tm__mhead">Mention a session<span>matching “dead”</span></p>
+                      <button type="button" class="tm__mopt" data-team-pick aria-label="Mention Alex Kim's session, Dead-letter queue">
+                        <span class="tm__st"><span class="spin" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-loader-circle"/></svg></span></span>
+                        <span class="tm__mtext">
+                          <span class="tm__mname">Dead-letter queue</span>
+                          <span class="tm__who"><span class="tm__av" aria-hidden="true">A</span>Alex Kim<span class="sep" aria-hidden="true">·</span>working</span>
+                        </span>
+                        <svg class="i tm__enter" aria-hidden="true"><use href="/landing/assets/icons.svg#i-corner-down-right"/></svg>
+                      </button>
+                    </div>
+                    <div class="composer tm__composer">
+                      <p class="composer__field tm__field" data-team-field>Document the dead-letter queue in docs/webhooks.md, with how to replay a delivery. <span class="tm__nb">See&nbsp;<span class="tm__typed" data-team-typed>@dead</span><span class="tm__caret" aria-hidden="true"></span></span></p>
+                      <div class="composer__bar">
+                        <span class="chip chip--icon tm__at" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-at-sign"/></svg></span>
+                        <span class="chip chip--model tm__mchip" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.5</span><span class="chip__effort"><span class="sep">·</span> High</span></span>
+                        <span class="chip tm__wchip" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-monitor"/></svg>hetzner-vps</span>
+                        <span class="composer__right">
+                          <button type="button" class="sendbtn" data-team-send disabled aria-label="Send the message with the mention"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-send"/></svg></button>
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- The app's success toast (components/ui/toast.tsx) after Copy link, above the driver bar; the live region
+                     says it -->
+                <div class="tm__toast" aria-hidden="true" data-team-toast hidden>
+                  <svg class="i tm__ticon"><use href="/landing/assets/icons.svg#i-circle-check"/></svg>
+                  <span class="tm__ttext"><span class="tm__ttitle">Link copied</span><span class="tm__tdesc">Paste it in a chat to point your agent at this session.</span></span>
+                  <svg class="i tm__tclose"><use href="/landing/assets/icons.svg#i-x"/></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="tm__today">
+            <p class="body body--sm"><strong>Sharing is read-only.</strong> Share one session, every session on a branch, or a whole project with a team. Teammates follow it live and search it, with its sub-agents, status and pull request. They can't prompt or stop it, and they can't reach your workers.</p>
+            <div class="cmd tm__link" aria-label="The branch's team page">
+              <div class="cmd__head"><span>Link the branch from its pull request</span>
+                <button type="button" class="copybtn" data-copy="https://octomerge.dev/t/acme/github.com/samrivera/storefront/tree/issue/412-retry-failed-webhooks">
+                  <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg><span>Copy</span>
+                </button>
+              </div>
+              <p class="cmd__body tm__lurl">https://octomerge.dev/<wbr>t/<wbr>acme/<wbr>github.com/<wbr>samrivera/<wbr>storefront/<wbr>tree/<wbr>issue/<wbr>412-retry-failed-webhooks</p>
+            </div>
+          </div>
+        </div>
+        <p class="sr-only" aria-live="polite" data-team-live></p>
+      </div>
+    </section>
+    <!-- TEAMS SECTION · HTML (end) -->
+
+    <!-- BROWSER SECTION · HTML (start). One block, with the BROWSER SECTION blocks of styles.css and app.js. Six films
+         of what agents do with your own browser, one at a time: app.js plays their loops from media.octomerge.dev
+         (browser-gallery.ts) and imports their posters (src/landing/assets/browser-gallery), by each tab's data-film.
+         Under them, the other clients you run on your own machine (#tools). -->
+    <section class="sec sec--ink" id="browser" aria-labelledby="gallery-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="gallery-title">Your own browser for every agent. <span>Signed in to your sites, on your own connection.</span></h2>
+          <p class="body">Connect <code>otti-browser</code>, and agents on every worker open what they build, work in the sites you're signed in to and hand you the tab when they need you. Your mouse and keyboard stay yours.</p>
+        </div>
+        <div class="gal" data-gallery>
+          <div class="gal__screen" id="gal-panel" role="tabpanel" aria-labelledby="gal-tab-0" aria-describedby="gal-caption">
+            <img class="gal__poster" src="./assets/browser-gallery/takeover.webp" alt="" width="1440" height="810" loading="lazy" decoding="async" data-gal-poster>
+            <button class="gal__toggle" type="button" aria-label="Pause the films" data-gal-toggle hidden>
+              <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-pause"/></svg>
+            </button>
+          </div>
+          <p class="gal__caption" id="gal-caption" data-gal-caption><strong>Take over any tab, live.</strong> From your phone or any device. Done hands it back to the agent.</p>
+          <div class="gal__list" role="tablist" aria-label="What agents do with your browser">
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-0" aria-selected="true" aria-controls="gal-panel" data-film="takeover">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-circle-dot"/></svg></span>
+              <span class="gal__text"><b>Take over any tab, live</b><span>From your phone or any device. Done hands it back to the agent.</span></span>
+            </button>
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-1" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="port-forward">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-waypoints"/></svg></span>
+              <span class="gal__text"><b>Every worker's localhost, in one browser</b><span>Agents forward their dev servers to your own browser, then click through what they built.</span></span>
+            </button>
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-2" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="signed-in">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-key-round"/></svg></span>
+              <span class="gal__text"><b>Sign in once. Agents use your sessions</b><span>A browser profile of its own, on your computer. Agents never see your passwords.</span></span>
+            </button>
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-3" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="not-blocked">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-shield-check"/></svg></span>
+              <span class="gal__text"><b>Treated like you, not like a bot</b><span>Agents work in your own browser at home, so sites that refuse data-centre browsers just load.</span></span>
+            </button>
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-4" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="debug">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-bug"/></svg></span>
+              <span class="gal__text"><b>Debug with what DevTools sees</b><span>Agents inspect elements, read console errors with their stack traces and verify the fix.</span></span>
+            </button>
+            <button class="gal__tab" type="button" role="tab" id="gal-tab-5" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="automate">
+              <i class="gal__bar" aria-hidden="true"></i>
+              <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-mail"/></svg></span>
+              <span class="gal__text"><b>Hand off the busywork</b><span>In sites you're signed in to, agents read and sort mail, answer it and file invoices.</span></span>
+            </button>
+          </div>
+        </div>
+        <div class="kit" id="tools" aria-labelledby="tools-title">
+          <div class="kit__lead">
+            <h3 class="h3 kit__title" id="tools-title">More tools around the workspace</h3>
+            <p class="kit__body">Small clients you run on your own machine, like <code>otti-browser</code>. Install the ones a job needs; none of them is required to start.</p>
+          </div>
+          <article class="kit__item" aria-labelledby="cli-title">
+            <h4 class="h3 h3--code kit__name" id="cli-title">
+              <span class="kit__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-terminal"/></svg></span>otti
+            </h4>
+            <p class="kit__text"><strong>Every session from a terminal.</strong> List, start, follow, prompt and stop sessions, read earlier ones, or attach to a worker's shell.</p>
+<pre class="kit__term" tabindex="0" aria-label="otti commands"><span class="t-p">$</span> otti get sessions storefront
+<span class="t-p">$</span> otti -s 4f2a91c conversation -f
+<span class="t-p">$</span> otti session prompt 4f2a91c \
+  "Also check the webhook path"</pre>
+          </article>
+          <article class="kit__item" aria-labelledby="vm-title">
+            <h4 class="h3 h3--code kit__name" id="vm-title">
+              <span class="kit__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-laptop"/></svg></span>otti-macos-vm
+            </h4>
+            <p class="kit__text"><strong>A macOS worker in a VM.</strong> Create one on your Apple-silicon Mac when you want Xcode builds and simulators kept apart from your own account.</p>
+            <p class="kit__status" aria-hidden="true"><i class="dot dot--ok"></i><b>mac-vm</b><span>macOS · arm64 · Ready</span></p>
+          </article>
+        </div>
+      </div>
+    </section>
+    <!-- BROWSER SECTION · HTML (end) -->
+
+    <!-- ============================================================ PROVIDES / PRICING -->
+    <section class="sec sec--band" id="pricing" aria-labelledby="pricing-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="pricing-title">What Octomerge provides, and what you bring. <span>Octomerge coordinates; you own execution and model access.</span></h2>
+          <p class="body" data-pricing-lead>Workspace pricing is being finalized. Octomerge sells no compute and no model-token bundle.</p>
+        </div>
+        <!-- The plan cards, rendered when web starts (src/landing/pricing.ts): where billing is on Standard, Pro, Team and
+             Enterprise, which replace the lead; elsewhere Enterprise alone, under the lead as written here. -->
+        <div data-pricing-plans></div>
+        <div class="ledger">
+          <div class="ledger__col">
+            <h3 class="ledger__title"><svg class="brand__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg>Octomerge provides</h3>
+            <dl>
+              <div><dt>The workspace</dt><dd>Conversations, plans and task state, in any browser, on your phone and through <code>otti</code>.</dd></div>
+              <div><dt>Coordination</dt><dd>Sub-agents on branches, a model and an effort for each message and sub-agent, sessions started from issues, and shared read-only sessions for teams.</dd></div>
+              <div><dt>Worker connection</dt><dd>Authentication, connection status and command execution on the machines you connect.</dd></div>
+              <div><dt>Workspace sync</dt><dd>Worktrees, account instructions, skills and the agents' memory notes on every worker, and every conversation in one place. Git-backed and not a general backup: ignored files, databases and caches need your own.</dd></div>
+              <div><dt>The clients</dt><dd><code>otti-worker</code>, <code>otti-browser</code>, <code>otti-macos-vm</code> and <code>otti</code>.</dd></div>
+            </dl>
+          </div>
+          <div class="ledger__col ledger__col--you">
+            <h3 class="ledger__title"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-user-round"/></svg>You bring</h3>
+            <dl>
+              <div><dt>Model access</dt><dd>API keys, AWS Bedrock, OpenAI-compatible endpoints such as LiteLLM, or your own coding agents, signed in as you. Your provider bills your usage.</dd></div>
+              <div><dt>The machines</dt><dd>Laptops, VPSs, GPU servers, build hosts and VMs, and whatever they cost to run.</dd></div>
+              <div><dt>Deploy targets</dt><dd>When you deploy: the destination, networking, domains and application storage.</dd></div>
+            </dl>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ CLOSE -->
+    <section class="close" aria-labelledby="close-title">
+      <div class="wrap close__inner">
+        <!-- The full Otti in 3D: a rendered poster, which its live self takes over (otti3d/, loaded by app.js). The
+             build serves the worker under a content-hashed path and rewrites this one. -->
+        <div class="close__otti" aria-hidden="true" data-otti3d data-otti3d-worker="/landing/otti3d/worker.js"><img class="close__otti-poster" src="./assets/otti-close.webp" alt="" width="176" height="176" decoding="async" loading="lazy"></div>
+        <h2 class="close__title" id="close-title">Start with one machine.</h2>
+        <p class="close__body">Sign in, connect your models and a machine (the laptop you're on, a VPS or a build host) and give an agent its first task. Swap or add machines whenever a job needs one.</p>
+        <div class="close__cta">
+          <a class="cta" href="/signin" data-from="landing-close">
+            <span class="cta__marks" aria-hidden="true">
+              <svg class="b" focusable="false"><use href="/landing/assets/brands.svg#b-google"/></svg>
+              <svg class="b" focusable="false"><use href="/landing/assets/brands.svg#b-apple"/></svg>
+              <svg class="b" focusable="false"><use href="/landing/assets/brands.svg#b-github"/></svg>
+            </span>
+            <span class="cta__text"><span class="cta__label">Get started</span><span class="sr-only">: </span><span class="cta__sub">Sign in with Google, Apple or GitHub</span></span>
+            <svg class="i cta__arrow" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ COMMUNITY
+         The community on Discord, on the band between the close and the footer. /discord forwards to the invite, so
+         the invite can change without this page. -->
+    <section class="community" aria-labelledby="community-title">
+      <div class="wrap community__inner">
+        <span class="community__mark" aria-hidden="true"><svg class="b" focusable="false"><use href="/landing/assets/brands.svg#b-discord"/></svg></span>
+        <h2 class="community__title" id="community-title">Join the community on Discord: <span>get help, see what others build with their agents, and share yours.</span></h2>
+        <a class="community__join" href="/discord">Join on Discord<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot__inner">
+      <a class="brand brand--foot" href="/" aria-label="Octomerge home">
+        <svg class="brand__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg>
+        <span class="brand__word">octo<span>merge</span></span>
+      </a>
+      <nav class="foot__links" aria-label="Help">
+        <!-- The film's link: without the page's module it opens the 16:9 H.264 file itself (FILM_SOURCES in film.ts). -->
+        <a class="foot__film" href="https://media.octomerge.dev/films/octomerge-tour-16x9-1080p-avc-2f8187c71ae7.mp4" data-film-open="footer" aria-haspopup="dialog" aria-controls="film"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-play"/></svg>Watch the film <span class="foot__film-time"><span aria-hidden="true">1:10</span><span class="sr-only">, 1 minute 10 seconds</span></span></a>
+        <a href="https://docs.octomerge.dev/">Docs</a>
+        <a href="/discord">Community</a>
+        <a href="https://github.com/octomergehq/octomerge/issues/new/choose">Report a problem</a>
+        <a href="/contact" data-from="landing-footer">Contact</a>
+      </nav>
+      <nav class="foot__links" aria-label="Legal">
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/cookies">Cookies</a>
+      </nav>
+      <nav class="foot__social" aria-label="Social">
+        <a href="https://github.com/octomergehq" rel="me noopener" aria-label="Octomerge on GitHub"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-github"/></svg></a>
+        <a href="https://x.com/octomergehq" rel="me noopener" aria-label="Octomerge on X"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-x"/></svg></a>
+        <a href="https://www.linkedin.com/company/octomerge" rel="me noopener" aria-label="Octomerge on LinkedIn"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-linkedin"/></svg></a>
+        <a href="https://www.instagram.com/octomerge" rel="me noopener" aria-label="Octomerge on Instagram"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-instagram"/></svg></a>
+        <a href="https://www.youtube.com/@octomergehq" rel="me noopener" aria-label="Octomerge on YouTube"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-youtube"/></svg></a>
+        <a href="https://www.tiktok.com/@octomerge" rel="me noopener" aria-label="Octomerge on TikTok"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-tiktok"/></svg></a>
+        <!-- The community's server, through this site's own /discord. -->
+        <a href="/discord" aria-label="Octomerge on Discord"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-discord"/></svg></a>
+      </nav>
+      <p class="foot__copy">© 2026 Octomerge</p>
+    </div>
+  </footer>
+
+  <!-- ================================================================== FILM · HTML
+       The player the cover, the hero's button and the footer's link open: a modal dialog, empty until a film is
+       opened; app.js adds the video (16:9, or 9:16 on a phone held upright) with its captions on, and removes it when
+       the dialog closes. -->
+  <dialog class="film" id="film" aria-labelledby="film-title" data-film-player>
+    <div class="film__frame">
+      <div class="film__head">
+        <h2 class="film__title" id="film-title">The Octomerge tour</h2>
+        <button type="button" class="film__close" aria-label="Close the film" title="Close the film" data-film-close><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-x"/></svg></button>
+      </div>
+      <div class="film__screen" data-film-screen></div>
+      <details class="film__transcript">
+        <summary>Transcript</summary>
+        <div class="film__lines">
+          <p>Your agents work on more than one machine.</p>
+          <p>Octomerge gives them one workspace.</p>
+          <p>Same files on every machine, within seconds.</p>
+          <p>Move a session, and it carries on.</p>
+          <p>Pick a model for every message.</p>
+          <p>Claude writes. Another model reviews.</p>
+          <p>Every sub-agent works on its own branch.</p>
+          <p>One merge brings it all back. Ordinary git.</p>
+          <p>Close the laptop. The work goes on.</p>
+          <p>Steer it from your phone, or any terminal.</p>
+          <p>Your team's agents sit next to yours.</p>
+          <p>Follow one live, or point your agent at it.</p>
+          <p>Your machines. Your tools. Your choice of model.</p>
+          <p>Start with one machine, at octomerge.dev.</p>
+        </div>
+      </details>
+    </div>
+  </dialog>
+</body>
+</html>

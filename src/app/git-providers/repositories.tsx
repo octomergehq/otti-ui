@@ -1,0 +1,523 @@
+/**
+ * A git provider's list of repositories (such as GitHub's),
+ * for every provider whose descriptor has one: the new-project page's source
+ * (an existing repository, or a new one made there), project settings' picker
+ * (adding the remote, or retrying a refused import) and the setup checklist's
+ * Ready step. Named by the descriptor; the provider's own connection piece
+ * (`Connect`, registry.tsx) shows where the list can't be read.
+ */
+import { useId, useMemo, useState } from "react";
+import { Check, GitBranch, Loader2, Plus, RefreshCw } from "lucide-react";
+import { api } from "@/api/client";
+import { apiErrorMessage } from "@/api/api-error";
+import { lostAnswerReason, repeatWhileOutcomeUnknown } from "@/api/request-outcome";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { TOUCH_BUTTON } from "@/app/settings/settings-ui";
+import { useProjectCreation } from "@/app/project-creation";
+import { suggestProjectSlug } from "@/app/project-creation-workflow";
+import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
+import type { GitProviderDescriptor } from "../../../shared/git-providers";
+import { providerRepositoriesQueryKey } from "./git-providers";
+import { gitProviderPieces } from "./registry";
+import { PRODUCT_NAME } from "@/app/product-name";
+
+export type ProviderRepository = { id: string; owner: string; name: string; fullName: string; defaultBranch: string | null };
+
+/** The account's repositories of `provider`, as every picker reads them. */
+export function useProviderRepositories(provider: string, options: { enabled?: boolean; staleTime?: number; retry?: boolean } = {}) {
+  return api.listProviderRepositories.useQuery({
+    queryKey: providerRepositoriesQueryKey(provider),
+    queryData: { params: { provider } },
+    enabled: options.enabled ?? true,
+    ...(options.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
+    ...(options.retry !== undefined ? { retry: options.retry } : {}),
+  });
+}
+
+const matches = (repository: ProviderRepository, query: string) => `${repository.fullName} ${repository.owner} ${repository.name}`.toLowerCase().includes(query);
+
+/** Project settings: a repository of the provider's list as the project's remote, or the same repository
+ * again to retry a refused import. Self-contained: it owns its selection and derives the rest. */
+export function RepositoryPicker({
+  provider,
+  projectId,
+  onConnected,
+  onError,
+  disabled,
+  disabledReason,
+}: {
+  provider: GitProviderDescriptor;
+  projectId: string;
+  onConnected: () => void;
+  onError: (message: string) => void;
+  disabled: boolean;
+  disabledReason?: string;
+}) {
+  const fieldId = useId();
+  const [selectedRepoId, setSelectedRepoId] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const reposQuery = useProviderRepositories(provider.id);
+  const candidates = useMemo(() => (reposQuery.data?.status === 200 ? reposQuery.data.payload.candidates : []), [reposQuery.data]);
+  const filtered = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return query ? candidates.filter((candidate) => matches(candidate, query)) : candidates;
+  }, [candidates, searchQuery]);
+  const effectiveRepoId = filtered.some((candidate) => candidate.id === selectedRepoId) ? selectedRepoId : (filtered[0]?.id ?? "");
+  const Connect = gitProviderPieces(provider.id).Connect;
+
+  const completeMutation = api.connectProjectRepository.useMutation();
+  // The connection's request runs, also between the repeats of a lost answer (`retrying`: why it was lost).
+  const [connecting, setConnecting] = useState<{ retrying: string | null } | null>(null);
+
+  const handleConfirm = async () => {
+    if (!effectiveRepoId || disabled || connecting) return;
+    setConnecting({ retrying: null });
+    try {
+      // The repository is imported in the request: the answer is the active connection, or the refusal with its
+      // reason (shown at once, also a 503 that changed nothing). A lost answer asks again; the server continues
+      // the same import.
+      const result = await repeatWhileOutcomeUnknown(
+        () => completeMutation.mutateAsync({ params: { projectId }, body: { remote: { type: "repository", provider: provider.id, repositoryId: effectiveRepoId } } }),
+        { onRepeat: (error) => setConnecting({ retrying: lostAnswerReason(error) }) },
+      );
+      if (result.payload.status === "connecting" || result.payload.status === "active") onConnected();
+    } catch (error) {
+      onError(apiErrorMessage(error, "Failed to connect repository"));
+    } finally {
+      setConnecting(null);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-md border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={`${fieldId}-repository`} className="text-xs text-muted-foreground">
+          {provider.remoteNoun}
+        </Label>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void reposQuery.refetch()}
+          disabled={reposQuery.isFetching}
+          className={cn(TOUCH_BUTTON, "shrink-0 px-2 text-xs")}
+        >
+          {reposQuery.isFetching ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <RefreshCw className="mr-1 h-3 w-3" />}
+          Refresh
+        </Button>
+      </div>
+
+      {reposQuery.error && Connect ? <Connect /> : null}
+      {reposQuery.isLoading ? (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Loading repositories...
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Input
+            type="text"
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search repositories..."
+            aria-label="Search repositories"
+            className="h-11 text-base md:h-9 md:text-sm"
+          />
+          {filtered.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {candidates.length === 0 ? `No repositories are available from your ${provider.name} account.` : "No repositories match your search."}
+            </p>
+          ) : (
+            <select
+              id={`${fieldId}-repository`}
+              className="h-11 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-base md:h-9 md:text-sm"
+              value={effectiveRepoId}
+              onChange={(event) => setSelectedRepoId(event.target.value)}
+            >
+              {filtered.map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>
+                  {candidate.fullName}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
+
+      <Button
+        type="button"
+        onClick={handleConfirm}
+        disabled={disabled || !!connecting || reposQuery.isLoading || reposQuery.isFetching || filtered.length === 0}
+        title={disabledReason}
+        className={cn(TOUCH_BUTTON, "w-full")}
+      >
+        {connecting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
+        {connecting ? "Connecting the repository…" : "Confirm repository"}
+      </Button>
+      {connecting?.retrying ? (
+        <p role="status" className="text-xs text-muted-foreground">No answer yet ({connecting.retrying}). Asking again with the same request, which continues the same import.</p>
+      ) : null}
+    </div>
+  );
+}
+
+type SlugProblem = (slug: string) => string | null;
+
+/**
+ * The new-project page's source of a provider with repositories: an existing repository of the account's list, or
+ * a new one made there first, each imported as a project in the background (project-creation.tsx).
+ */
+export function RepositoryNewProjectSource({
+  provider,
+  takenSlugs,
+  slugProblem,
+  disabled,
+  disabledReason,
+  busy,
+  shouldOpenCreatedProject,
+}: {
+  provider: GitProviderDescriptor;
+  takenSlugs: readonly string[];
+  slugProblem: SlugProblem;
+  disabled: boolean;
+  disabledReason?: string;
+  busy: boolean;
+  shouldOpenCreatedProject: () => boolean;
+}) {
+  const fieldId = useId();
+  const { start } = useProjectCreation();
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [selectedRepositoryId, setSelectedRepositoryId] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [newRepoName, setNewRepoName] = useState("");
+  const [newRepoDescription, setNewRepoDescription] = useState("");
+  const [newRepoVisibility, setNewRepoVisibility] = useState<"private" | "public">("private");
+  // The project's name within the account. Suggested from the repository (its name, or owner-name when the
+  // name is taken); editable.
+  const [slugInput, setSlugInput] = useState<{ repositoryId: string; value: string } | null>(null);
+  const Connect = gitProviderPieces(provider.id).Connect;
+
+  const repositoriesQuery = useProviderRepositories(provider.id, { enabled: mode === "existing" });
+  const repositories = useMemo(() => (repositoriesQuery.data?.status === 200 ? repositoriesQuery.data.payload.candidates : []), [repositoriesQuery.data]);
+  const filteredRepositories = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return query ? repositories.filter((repository) => matches(repository, query)) : repositories;
+  }, [repositories, searchQuery]);
+  const effectiveRepositoryId = filteredRepositories.some((repository) => repository.id === selectedRepositoryId)
+    ? selectedRepositoryId
+    : (filteredRepositories[0]?.id ?? "");
+  const selectedRepository = repositories.find((item) => item.id === effectiveRepositoryId);
+  const suggestedSlug = selectedRepository ? suggestProjectSlug(selectedRepository, takenSlugs) : "";
+  const existingSlug = slugInput && slugInput.repositoryId === effectiveRepositoryId ? slugInput.value : suggestedSlug;
+  const newRepoSlug = newRepoName.trim();
+
+  const handleStartExistingRepository = () => {
+    if (!effectiveRepositoryId || disabled || slugProblem(existingSlug)) return;
+    start(
+      { source: "repository", provider: provider.id, repositoryId: effectiveRepositoryId, name: selectedRepository?.fullName ?? "Project", slug: existingSlug.trim() },
+      shouldOpenCreatedProject,
+    );
+  };
+  const handleCreateRepository = () => {
+    const name = newRepoName.trim();
+    if (!name || disabled || slugProblem(newRepoSlug)) return;
+    start(
+      { source: "new-repository", provider: provider.id, name, slug: newRepoSlug, description: newRepoDescription.trim() || undefined, visibility: newRepoVisibility },
+      shouldOpenCreatedProject,
+    );
+  };
+
+  const modeButton = (value: "existing" | "new", label: string) => (
+    <button
+      type="button"
+      onClick={() => setMode(value)}
+      aria-pressed={mode === value}
+      className={cn(
+        "cursor-pointer rounded px-3 py-1.5 text-sm transition-colors disabled:cursor-default",
+        mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <fieldset disabled={busy} aria-busy={busy} className="min-w-0">
+      <div className="mb-5 inline-flex rounded-md border bg-background p-1">
+        {modeButton("existing", "Existing repo")}
+        {modeButton("new", "New repo")}
+      </div>
+
+      {mode === "existing" && repositoriesQuery.error ? (
+        <div role="alert" className="mb-4 space-y-2 rounded-md border p-4">
+          <p className="text-sm text-destructive">{apiErrorMessage(repositoriesQuery.error, `Could not load ${provider.name} repositories.`)}</p>
+          {Connect ? <Connect /> : null}
+        </div>
+      ) : null}
+
+      {mode === "existing" ? (
+        <div className="space-y-4">
+          {repositoriesQuery.isLoading ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Loading {provider.name} repositories...
+            </div>
+          ) : repositories.length === 0 ? (
+            <div className="space-y-3 rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+              {!repositoriesQuery.error && <p>No repositories are available from your {provider.name} account.</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={() => void repositoriesQuery.refetch()} disabled={repositoriesQuery.isFetching}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Refresh
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="grid gap-2">
+                <label className="text-xs font-medium text-muted-foreground" htmlFor={`${fieldId}-search`}>
+                  Repository
+                </label>
+                <input
+                  id={`${fieldId}-search`}
+                  type="text"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search repositories..."
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                />
+                {filteredRepositories.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No repositories match your search.</p>
+                ) : (
+                  <select
+                    aria-label={provider.remoteNoun}
+                    className="w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm"
+                    value={effectiveRepositoryId}
+                    onChange={(event) => setSelectedRepositoryId(event.target.value)}
+                  >
+                    {filteredRepositories.map((repository) => (
+                      <option key={repository.id} value={repository.id}>
+                        {repository.fullName}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {selectedRepository ? (
+                <div className="grid gap-2">
+                  <label className="text-xs font-medium text-muted-foreground" htmlFor={`${fieldId}-slug`}>
+                    Project name
+                  </label>
+                  <input
+                    id={`${fieldId}-slug`}
+                    type="text"
+                    value={existingSlug}
+                    onChange={(event) => setSlugInput({ repositoryId: effectiveRepositoryId, value: event.target.value })}
+                    placeholder={suggestedSlug}
+                    className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
+                  />
+                  <p className={cn("text-xs", slugProblem(existingSlug) ? "text-destructive" : "text-muted-foreground")}>
+                    {slugProblem(existingSlug) ??
+                      `How you refer to this project in ${PRODUCT_NAME}: @${existingSlug.trim()}/${selectedRepository.defaultBranch ?? "<branch>"}, otti -p ${existingSlug.trim()}. It must be unique among your projects.`}
+                  </p>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  onClick={() => void handleStartExistingRepository()}
+                  disabled={!effectiveRepositoryId || repositoriesQuery.isLoading || disabled || Boolean(slugProblem(existingSlug))}
+                  title={disabledReason}
+                >
+                  <GitBranch className="mr-2 h-4 w-4" />
+                  {busy ? "Creating project…" : "Start project"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => void repositoriesQuery.refetch()} disabled={repositoriesQuery.isFetching}>
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  {repositoriesQuery.isFetching ? "Refreshing…" : "Refresh"}
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid gap-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor={`${fieldId}-new-name`}>
+              Repository name
+            </label>
+            <input
+              id={`${fieldId}-new-name`}
+              type="text"
+              value={newRepoName}
+              onChange={(event) => setNewRepoName(event.target.value)}
+              placeholder="my-new-app"
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid gap-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor={`${fieldId}-new-description`}>
+              Description
+            </label>
+            <input
+              id={`${fieldId}-new-description`}
+              type="text"
+              value={newRepoDescription}
+              onChange={(event) => setNewRepoDescription(event.target.value)}
+              placeholder="Optional"
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="grid gap-2">
+            <label className="text-xs font-medium text-muted-foreground" htmlFor={`${fieldId}-new-visibility`}>
+              Visibility
+            </label>
+            <select
+              id={`${fieldId}-new-visibility`}
+              value={newRepoVisibility}
+              onChange={(event) => setNewRepoVisibility(event.target.value as "private" | "public")}
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            >
+              <option value="private">Private</option>
+              <option value="public">Public</option>
+            </select>
+          </div>
+          {newRepoSlug ? (
+            <p className={cn("text-xs", slugProblem(newRepoSlug) ? "text-destructive" : "text-muted-foreground")}>
+              {slugProblem(newRepoSlug) ?? `The project is named ${newRepoSlug} in ${PRODUCT_NAME} (@${newRepoSlug}/<branch>, otti -p ${newRepoSlug}).`}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            onClick={() => void handleCreateRepository()}
+            disabled={!newRepoName.trim() || disabled || Boolean(slugProblem(newRepoSlug))}
+            title={disabledReason}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            {busy ? "Creating project…" : `Create ${provider.name} repository`}
+          </Button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/** The setup checklist's choice of a repository of a provider's list. */
+export type RepositoryChoice = { kind: "repository"; provider: GitProviderDescriptor["id"]; repositoryId: string | null; slug: string | null };
+
+/** The Ready step's source of a provider with repositories: a repository of the list, imported when the task starts. */
+export function RepositoryReadySource({
+  provider,
+  connected,
+  returnTo,
+  choice,
+  takenSlugs,
+  busy,
+  problem,
+  onChange,
+}: {
+  provider: GitProviderDescriptor;
+  /** Whether the account connected to the provider; without it, the provider's inline Connect flow returns to `returnTo`. */
+  connected: boolean;
+  returnTo: string;
+  choice: RepositoryChoice;
+  takenSlugs: readonly string[];
+  busy: boolean;
+  problem: string | undefined;
+  onChange: (choice: RepositoryChoice) => void;
+}) {
+  const fieldId = useId();
+  const [search, setSearch] = useState("");
+  const usable = connected || !provider.connects;
+  const Connect = gitProviderPieces(provider.id).Connect;
+  const repositories = useProviderRepositories(provider.id, { enabled: usable, staleTime: 60_000, retry: false });
+  const candidates: ProviderRepository[] = repositories.data?.status === 200 ? repositories.data.payload.candidates : [];
+  const filtered = search.trim() ? candidates.filter((repository) => repository.fullName.toLowerCase().includes(search.trim().toLowerCase())) : candidates;
+  const selected = candidates.find((repository) => repository.id === choice.repositoryId) ?? filtered[0] ?? null;
+  const slug = choice.slug ?? (selected ? suggestProjectSlug(selected, takenSlugs) : "");
+
+  if (!usable)
+    return (
+      <Callout
+        tone="info"
+        title={`Connect ${provider.name} first`}
+        actions={Connect ? <Connect returnTo={returnTo} quiet /> : undefined}
+      >
+        <p>Allow {PRODUCT_NAME} to list and import repositories from your {provider.name} account. You will return right here after connecting.</p>
+      </Callout>
+    );
+  if (repositories.isLoading)
+    return (
+      <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Loader2 aria-hidden className="size-4 animate-spin" />
+        Loading your {provider.name} repositories…
+      </p>
+    );
+  if (repositories.isError || !candidates.length)
+    return (
+      <div className="space-y-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+        <p>{repositories.isError ? apiErrorMessage(repositories.error, `Could not load your ${provider.name} repositories.`) : `No repositories are available from your ${provider.name} account.`}</p>
+        <Button type="button" variant="outline" size="sm" className={STEP_BUTTON} disabled={repositories.isFetching} onClick={() => void repositories.refetch()}>
+          <RefreshCw aria-hidden />
+          Refresh
+        </Button>
+      </div>
+    );
+  return (
+    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+      <div className="min-w-0 space-y-1.5">
+        <Label htmlFor={`${fieldId}-repository`}>Repository</Label>
+        {candidates.length > 8 ? (
+          <Input
+            aria-label="Search repositories"
+            value={search}
+            disabled={busy}
+            placeholder="Search repositories…"
+            autoComplete="off"
+            className="mb-1.5"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        ) : null}
+        {filtered.length ? (
+          <select
+            id={`${fieldId}-repository`}
+            className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-base md:h-9 md:text-sm"
+            value={selected?.id ?? ""}
+            disabled={busy}
+            onChange={(event) => onChange({ ...choice, repositoryId: event.target.value, slug: null })}
+          >
+            {filtered.map((repository) => (
+              <option key={repository.id} value={repository.id}>
+                {repository.fullName}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <p className="text-sm text-muted-foreground">No repositories match your search.</p>
+        )}
+      </div>
+      <div className="min-w-0 space-y-1.5">
+        <Label htmlFor={`${fieldId}-project`}>Project name</Label>
+        <Input
+          id={`${fieldId}-project`}
+          value={slug}
+          disabled={busy || !selected}
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={`${fieldId}-project-note`}
+          onChange={(event) => onChange({ ...choice, repositoryId: selected?.id ?? null, slug: event.target.value })}
+        />
+        <p id={`${fieldId}-project-note`} className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
+          {problem ?? `${PRODUCT_NAME} imports the repository when the task starts, and the task runs on its default branch.`}
+        </p>
+      </div>
+    </div>
+  );
+}

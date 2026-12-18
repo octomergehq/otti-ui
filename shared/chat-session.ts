@@ -1,0 +1,202 @@
+import type { AIProvider, AIProviderSource } from "./ai-provider";
+import type { ChatMode, Conversation } from "./conversation";
+import type { QueueVersion, QueuedMessages, StreamingState } from "./chat-queue";
+import type { SessionTarget } from "./session-target";
+
+export type SessionResumeState =
+  | { resumable: false }
+  | {
+      resumable: true;
+      reason: "recovery" | "model_failure" | "stopped" | "interrupted" | "unprocessed_input" | "pending_tool_results" | "pending_tool_calls" | "queued_messages";
+      requiresConfirmation: boolean;
+      pendingToolNames?: string[];
+      recovery?: { runId: string; revision: number; epoch: number };
+    };
+
+/** Why a message cannot currently continue its recipient. No continuation authority is implied. */
+export type SessionMessageBlocker =
+  | { reason: "pending_tool_replay"; pendingToolNames: string[] }
+  | { reason: "manual_stop" }
+  | { reason: "model_failure" }
+  | { reason: "worker_recovery" }
+  | { reason: "interactive_input"; questionIds: string[]; environmentRequest: boolean }
+  | { reason: "explicit_continuation_required" }
+  | { reason: "workspace_remediation" }
+  | { reason: "superseded_message" };
+
+export type SessionMessageDelivery = {
+  /** Original request ID, unchanged when an existing queued item is dispatched. */
+  messageId: string;
+  /** Current queue key, or null after the message leaves the queue. */
+  queueId: string | null;
+  status: "started" | "starting" | "blocked" | "queued" | "steered" | "forced" | "recorded" | "quiet";
+  blocker: SessionMessageBlocker | null;
+};
+
+export type ChatNotificationPreference = { enabled: boolean; revision: number };
+
+export type ChatSession = {
+  pendingWorker?: import("./session-transfer").SessionTransfer | null;
+  target: SessionTarget;
+  conversation: Conversation;
+  agentRunning: boolean;
+  /** Transient status for display only - do not derive state from this */
+  status: AgentStatus;
+  /** Server-issued monotonic version for ordering transient status snapshots and events. */
+  statusVersion: number;
+  streaming: StreamingState | null;
+  /** Completion-email opt-in. */
+  sendEmailNotification: boolean;
+  /**
+   * Increases with every persisted opt-in change and orders PUT receipts against
+   * snapshots. Additive for blue-green overlap: absent from an older server (0).
+   */
+  notificationRevision?: number;
+  queuedMessages: QueuedMessages;
+  queueVersion: QueueVersion;
+  /** Derived from conversation - true if there are pending tool calls (excluding ask_user_questions) */
+  hasPendingTools: boolean;
+  /** Server-derived durable recovery state. Transient status must not be used to infer resumability. */
+  resumeState: SessionResumeState;
+  /** Requests to the user open on the selected path: questions,
+   * environment requests and MCP servers' requests for input. They stay
+   * answerable whatever the agent does, until the user answers or dismisses
+   * them or another agent answers them with r5dctl. Oldest first.
+   * Absent from an older server. */
+  pendingRequests?: import("./user-requests").UserRequestSummary[];
+  /** Current AI provider type */
+  provider: AIProvider | null;
+  providerSource?: AIProviderSource;
+  fixedMode?: ChatMode | null;
+  workerLabel: string | null;
+  branchName: string | null;
+  /** True when this project conversation has switched branches (or copied a branch move in its history), so fork/rollback/edit may offer switching back to the branch in effect at an earlier node. */
+  hasBranchHistory?: boolean;
+  /**
+   * The plan file the session's agent shows the user: a portable
+   * `$OTTI_ROOT/…` path, or null. The chat renders its synchronized copy.
+   */
+  shownPlan?: string | null;
+  /**
+   * The model step the composer's context panel describes: the one
+   * whose response measured `conversation.tokenUsage`, else the latest
+   * request of the current context segment. Null before the first request.
+   */
+  contextStepId?: string | null;
+  /**
+   * The context reset whose fresh context's first request the panel shows,
+   * as the runner recorded it at the reset, while no request of that
+   * context exists yet (`contextStepId` null): until the next message after
+   * an idle compaction, for example. Null otherwise, and for a reset recorded
+   * before resets kept their next request.
+   */
+  contextResetId?: string | null;
+  /**
+   * Which agent of Your agents may run the next turn (shared/cli-binding.ts):
+   * any (`fresh`), only the one whose own session holds the conversation
+   * (`bound`, which also can't move its head), or none (`none`: API models
+   * only). Absent for a team member's read.
+   */
+  cliBinding?: import("./cli-binding").CliBinding;
+  /**
+   * The draft of the next message its owner saved instead of sending it,
+   * on any device. Null without one; absent for a team member.
+   */
+  draft?: import("./session-draft").SessionDraft | null;
+  /**
+   * Its conversation's archive: the conversation's main session, when and by whom. An
+   * archived conversation is read-only and out of its owner's lists until it is unarchived. Null while it is live.
+   */
+  archive?: { sessionId: string; archivedAt: string; archivedBy: string } | null;
+};
+
+export type ChatMessageAckState = {
+  acceptedResponse?: {
+    node: import("./conversation").ResponseNode;
+    optimisticResponseId: string;
+    conversationRevision: number;
+    /** Authoritative head when accepting a message switches the active branch. */
+    conversationHead?: string;
+  };
+  queuedMessages: QueuedMessages;
+  queueVersion: QueueVersion;
+  agentRunning: boolean;
+  status: AgentStatus;
+  statusVersion: number;
+};
+
+/**
+ * A transient state - like reporting rate limited or something like that - not persisted in state only reported to the clients
+ */
+export type AgentStatus =
+  | {
+      status: "waiting";
+      waitId: string;
+      wakeAt: string;
+      message: string;
+    }
+  | {
+      status: "idle";
+    }
+  | {
+      status: "synchronizing";
+      /** `worker_switch`: the agent asked to continue on another worker and its workspace handoff is in progress.
+       * `maintenance`: a maintenance pause holds the session; it continues by itself.
+       * `worker_offline`: the session's worker is offline; it continues by itself once the worker reconnects.
+       * `workspace_remediation`: the session's worker's workspace is under remediation; it continues by itself. */
+      phase: "workspace_sync" | "worker_switch" | "maintenance" | "worker_offline" | "workspace_remediation";
+      message: string;
+      /** Wall-clock time when the durable user message was accepted. */
+      acceptedAt: string;
+      /** Wall-clock time when workspace synchronization began. */
+      phaseStartedAt: string;
+    }
+  | {
+      status: "starting";
+      phase: "worker_start" | "runner_queue";
+      message: string;
+      /** Wall-clock time when the durable user message was accepted. */
+      acceptedAt: string;
+      /** Wall-clock time when worker creation began. */
+      phaseStartedAt: string;
+    }
+  | {
+      status: "thinking";
+      message?: string;
+      /** Beginning of the current model attempt, for a reload-stable elapsed timer. */
+      startedAt?: string;
+    }
+  | {
+      /** The agent paused at a settled tool boundary to compact its context: it
+       * is requesting a handover before continuing with fresh context. */
+      status: "compacting";
+      message: string;
+      /** Wall-clock time when the compaction pause began. */
+      startedAt: string;
+    }
+  | {
+      status: "processing";
+    }
+  | {
+      status: "running";
+      message: string;
+    }
+  | {
+      status: "aborted";
+    }
+  | {
+      status: "error";
+      message: string;
+    }
+  | {
+      status: "stopping";
+    }
+  | {
+      status: "stopped";
+      /** User-visible operational information, excluded from the model transcript. */
+      message?: string;
+    }
+  | {
+      status: "paused";
+      message: string;
+    };

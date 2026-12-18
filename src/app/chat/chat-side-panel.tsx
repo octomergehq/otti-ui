@@ -1,0 +1,483 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "@richie-router/react";
+import { readableQuery, replaceAddress } from "@/app/replace-address";
+import { cn } from "@/lib/utils";
+import { foldSidebarShortcut, isTypingTarget } from "./chat-sidebar/shortcuts";
+import { isClosableTab, type ChatSidebarTab, type ClosableTab } from "./chat-sidebar/types";
+
+/**
+ * The chat's side panel (the sidebar design, section 6): the branch's views that open beside a chat from its
+ * header, Git, Shell, Code and Settings, and a previewed file, opened from the chat's messages. On a large
+ * desktop the chat's sidebar takes its place: the same views and the file as tabs of one
+ * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage) and a command's.
+ */
+export type BranchPanelView = "git" | "shell" | "code" | "settings";
+export type ChatSidePanel = BranchPanelView | "file";
+
+export const BRANCH_PANEL_VIEWS: readonly BranchPanelView[] = ["git", "shell", "code", "settings"];
+
+export const CHAT_SIDE_PANEL_ID = "chat-side-panel";
+
+/** A panel is at least this wide… */
+export const MIN_PANEL_WIDTH = 360;
+/** …and leaves the chat this much, however wide it is dragged. */
+export const MIN_CHAT_WIDTH = 480;
+/** The page beside the app's sidebar has room for a panel from this width: about a 1130 px window beside a sidebar
+ * at its default 288 px, less with the sidebar collapsed. Narrower, the header's views go to their pages. */
+export const PANEL_ROOM = MIN_PANEL_WIDTH + MIN_CHAT_WIDTH;
+/** From this width of the page beside the app's sidebar a chat's page is a large desktop's: the chat's sidebar takes
+ * the side panel's place, about a 1600 px window beside the app's sidebar at its default 288 px. Narrower, everything
+ * is as it was before the sidebar. */
+export const LARGE_PAGE = 1320;
+/** The sidebar's strip of tabs at the window's edge, which is all of it while it is folded. */
+export const CHAT_SIDEBAR_STRIP_WIDTH = 44;
+
+export function isBranchPanelView(view: string): view is BranchPanelView {
+  return (BRANCH_PANEL_VIEWS as readonly string[]).includes(view);
+}
+
+/** The header button of a branch view, which gets the focus back when its panel closes from the keyboard. */
+export function getChatSidePanelTriggerId(panel: ChatSidePanel): string {
+  return `chat-${panel}-panel-trigger`;
+}
+
+/** Where a view is: Code's open file (`path`) and the lines a link marked in it (`lines`), Settings' section, the file a
+ * previewed file's page names, the run a command's tab shows. */
+export type PanelPlace = Readonly<Record<string, string>>;
+/** What the chat's address says is open beside it: `?view=` and the view's place. Mid-size screens show only the side
+ * panel's views (the branch's and a file) and leave the rest, the sidebar's own tabs, in the address. */
+export type PanelRequest = { view: ChatSidebarTab; place: PanelPlace };
+
+const VIEW_PARAM = "view";
+/** Each view's place in the address. The file's are its own page's (`workerFilePageHref`). */
+const PLACE_PARAMS: Record<ChatSidebarTab, readonly string[]> = {
+  plan: [],
+  commands: [],
+  agents: [],
+  files: [],
+  usage: [],
+  git: [],
+  shell: [],
+  code: ["path", "lines", "section"],
+  settings: ["section"],
+  file: ["path", "node", "artifact", "worker", "lines", "section"],
+  command: ["run"],
+};
+const PANEL_PARAMS = [VIEW_PARAM, ...new Set(Object.values(PLACE_PARAMS).flat())];
+
+function isChatView(value: string | null): value is ChatSidebarTab {
+  return value !== null && Object.hasOwn(PLACE_PARAMS, value);
+}
+
+/** What an address's query (`?view=code&path=src/app.ts`) asks to show beside the chat; null for nothing. */
+export function readPanelRequest(search: string): PanelRequest | null {
+  const params = new URLSearchParams(search);
+  const view = params.get(VIEW_PARAM);
+  if (!isChatView(view)) return null;
+  const place: Record<string, string> = {};
+  for (const key of PLACE_PARAMS[view]) {
+    const value = params.get(key);
+    if (value) place[key] = value;
+  }
+  return { view, place };
+}
+
+/** The address with `request` in its query in place of any panel there, the rest of the query kept. */
+export function withPanelRequest(location: { pathname: string; search: string; hash: string }, request: PanelRequest | null): string {
+  const params = new URLSearchParams(location.search);
+  for (const key of PANEL_PARAMS) params.delete(key);
+  if (request) {
+    params.set(VIEW_PARAM, request.view);
+    for (const key of PLACE_PARAMS[request.view]) {
+      const value = request.place[key];
+      if (value) params.set(key, value);
+    }
+  }
+  return `${location.pathname}${readableQuery(params)}${location.hash}`;
+}
+
+const samePlace = (left: PanelPlace, right: PanelPlace) => {
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+};
+
+type PanelOpenOptions = {
+  /** A person opened it: the panel's head takes the focus once it shows. */
+  focus?: boolean;
+};
+
+/** Which chat's page shows the sidebar on a large desktop: an owner's project chat, with its branch's tabs, an owner's
+ * workspace chat, which has no branch, or a teammate's shared session,
+ * read-only, with its branch's Git and Code: Shell and Settings are its owner's. */
+export type ChatSidebarPage = "branch" | "workspace" | "shared";
+
+/** The branch's tabs each page's sidebar has. */
+const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
+  branch: BRANCH_PANEL_VIEWS,
+  workspace: [],
+  shared: ["git", "code"],
+};
+
+/**
+ * The chat's sidebar on a large desktop, as its page and its chat read it. `Chat` renders the
+ * strip's tabs (`strip`) and the conversation's tabs and a command's (`tabPanel`) there, since they need what only the
+ * chat knows; the page renders the rest.
+ */
+export type ChatSidebarControl = {
+  /** The tab shown, or marked while the sidebar is folded: the address's (`?view=`), else the last tab used in this
+   * browser, else Plan. */
+  tab: ChatSidebarTab;
+  /** Its place (Code's file, Settings' section, the file's or the command's). */
+  place: PanelPlace;
+  /** The branch's tabs the sidebar has: all of them on a project chat (Git, Shell, Code, Settings), Git and Code on a
+   * teammate's shared session, none on a workspace chat. */
+  branchTabs: readonly BranchPanelView[];
+  /** Only the strip shows. Kept in this browser. */
+  folded: boolean;
+  toggleFolded: () => void;
+  /** A tab's button in the strip: opens its tab (unfolding the sidebar), or folds the sidebar when its tab is open. */
+  selectTab: (tab: ChatSidebarTab) => void;
+  /** The closable tabs while they are in the strip: the File tab with the place of the file it shows, the Command tab
+   * with the run it shows. */
+  file: PanelPlace | null;
+  command: string | null;
+  /** A closable tab's ×: it leaves the strip, and when it showed, the sidebar returns to the tab it showed before. */
+  closeTab: (tab: ClosableTab) => void;
+  /** The panel's body while it shows one of the conversation's tabs or a command's: `Chat` renders it there. */
+  tabPanel: HTMLElement | null;
+  setTabPanel: (element: HTMLElement | null) => void;
+  /** The strip's place for its tabs, under its fold button: `Chat` renders them there, with their badges. */
+  strip: HTMLElement | null;
+  setStrip: (element: HTMLElement | null) => void;
+};
+
+type ChatSidePanelContextValue = {
+  /** The page is a chat's, whose address keeps its panel; elsewhere nothing opens beside it. */
+  enabled: boolean;
+  /** What the chat's address asks to show beside it; null on a page that isn't a chat. */
+  request: PanelRequest | null;
+  /** The view the side panel shows: the request, where the page has room for a panel and no sidebar. */
+  activePanel: ChatSidePanel | null;
+  /** Whether the page beside the app's sidebar has room for a panel and the chat (`PANEL_ROOM`); null until measured. */
+  room: boolean | null;
+  /** Whether the page beside the app's sidebar is a large desktop's (`LARGE_PAGE`); null until measured. */
+  large: boolean | null;
+  /** The chat's sidebar, where the page has it (an owner's chat or a teammate's shared session on a large desktop); null
+   * elsewhere. */
+  sidebar: ChatSidebarControl | null;
+  /** Opens a view beside the chat in place of the one open, at `place` (else where it was last on this chat). On a large
+   * desktop it opens the sidebar's tab, unfolding the sidebar. */
+  openPanel: (view: ChatSidebarTab, place?: PanelPlace, options?: PanelOpenOptions) => void;
+  /** A view's header button: opens it, or closes it when it is open. */
+  togglePanel: (view: BranchPanelView, options?: PanelOpenOptions) => void;
+  /** Closes what the address names: the side panel's view; on a large desktop a closable tab (returning to the tab
+   * shown before it), or another tab (the sidebar shows its default). */
+  closePanel: () => void;
+  /** Moves the open view to another place (another file in Code, another section of Settings), in the address. */
+  setPanelPlace: (view: ChatSidebarTab, place: PanelPlace) => void;
+  /** A person opened the panel from its button: the panel's head takes the focus once it shows, then `focusTaken`. */
+  focusPending: boolean;
+  focusTaken: () => void;
+  /** The file panel's body while it is open: the chat's file viewer renders the file there. */
+  filePanel: HTMLElement | null;
+  setFilePanel: (element: HTMLElement | null) => void;
+  /** The page beside the app's sidebar, whose width says whether a panel has room (`ChatPanelRoom`). */
+  setMainColumn: (element: HTMLElement | null) => void;
+  /** That page, which the chat's sidebar measures for its width (a share of it). */
+  mainColumn: HTMLElement | null;
+  /** A teammate's shared session that is an account workspace chat says it has no branch: its sidebar then has no
+   * branch tabs, as an owner's workspace chat has none. */
+  setBranchless: (branchless: boolean) => void;
+};
+
+const ChatSidePanelContext = createContext<ChatSidePanelContextValue | null>(null);
+
+const FOLDED_KEY = "r5d:chat-sidebar-folded";
+const TAB_KEY = "r5d:chat-sidebar-tab";
+
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    // Storage refused (a private window): nothing stored.
+    return null;
+  }
+}
+
+function writeStored(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage refused: the choice lasts for the page.
+  }
+}
+
+/** A tab the sidebar can open by itself on another chat: any but the closable ones, whose file or command is this chat's. */
+function rememberedTab(value: string | null): ChatSidebarTab | null {
+  return isChatView(value) && !isClosableTab(value) ? value : null;
+}
+
+type ClosableTabs = { path: string; file: PanelPlace | null; command: string | null };
+const NO_CLOSABLE_TABS: ClosableTabs = { path: "", file: null, command: null };
+const NO_PLACE: PanelPlace = {};
+
+/**
+ * The chat's side panel, kept in the chat's address (`?view=git`, `?view=code&path=…`): each open, switch and close
+ * replaces the address without a history entry, so Back from a view's page and a reload bring the panel back as it
+ * was, and another chat opens without one. `enabled` on a chat's page only. Where the page beside the app's sidebar
+ * is narrower than `PANEL_ROOM`, no panel shows, and a view of the branch that is open closes; a previewed file moves
+ * to a dialog and stays open.
+ *
+ * On an owner's chat or a teammate's shared session (`sidebar`) where the page beside the app's sidebar is at least
+ * `LARGE_PAGE` wide, the chat's sidebar shows instead: the address names its tab the same way
+ * (`?view=plan`, `?view=command&run=…`); without one the last tab used in this browser shows, else Plan. Whether
+ * it is folded and the last tab used are kept in this browser (its width too, by `ChatSidebar`); the File and Command
+ * tabs stay in its strip while another tab shows, until their ×.
+ */
+export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, children }: { enabled: boolean; sidebar?: ChatSidebarPage | null; children: ReactNode }) {
+  const { searchStr, pathname } = useLocation();
+  const request = useMemo(() => (enabled ? readPanelRequest(searchStr) : null), [enabled, searchStr]);
+  const requestRef = useRef(request);
+  requestRef.current = request;
+  const [filePanel, setFilePanel] = useState<HTMLElement | null>(null);
+  const [tabPanel, setTabPanel] = useState<HTMLElement | null>(null);
+  const [strip, setStrip] = useState<HTMLElement | null>(null);
+  const [focusPending, setFocusPending] = useState(false);
+  const [mainWidth, setMainWidth] = useState<number | null>(null);
+  const room = mainWidth ? mainWidth >= PANEL_ROOM : null;
+  const large = mainWidth ? mainWidth >= LARGE_PAGE : null;
+  const sidebarShown = enabled && sidebarPage !== null && large === true;
+  const sidebarShownRef = useRef(sidebarShown);
+  sidebarShownRef.current = sidebarShown;
+  // A shared session without a branch (an account workspace chat) has none of its tabs; the page says so, and another
+  // page starts with its own.
+  const [branchlessPath, setBranchlessPath] = useState<string | null>(null);
+  const branchless = branchlessPath !== null && branchlessPath === pathname;
+  const setBranchless = useCallback((value: boolean) => setBranchlessPath(value ? window.location.pathname : null), []);
+  const branchTabs = sidebarPage && !branchless ? PAGE_BRANCH_TABS[sidebarPage] : PAGE_BRANCH_TABS.workspace;
+  // Where each view was last on a chat, by the chat's path, so that opening it again returns there.
+  const places = useRef(new Map<string, PanelPlace>());
+  const placeKey = useCallback((view: ChatSidebarTab) => `${window.location.pathname}\u0000${view}`, []);
+
+  // The sidebar's own state, kept in this browser: folded or not, and the last tab used, read when the app opens and
+  // written on each choice (another browser tab keeps its own until it opens again).
+  const [folded, setFoldedState] = useState(() => readStored(FOLDED_KEY) === "1");
+  const foldedRef = useRef(folded);
+  foldedRef.current = folded;
+  const setFolded = useCallback((next: boolean) => {
+    setFoldedState(next);
+    writeStored(FOLDED_KEY, next ? "1" : "0");
+  }, []);
+  const [lastTab, setLastTab] = useState(() => rememberedTab(readStored(TAB_KEY)));
+  const rememberTab = useCallback((tab: ChatSidebarTab) => {
+    if (isClosableTab(tab)) return;
+    setLastTab(tab);
+    writeStored(TAB_KEY, tab);
+  }, []);
+
+  // The closable tabs of the chat shown: what the address opens stays in the strip while another tab shows, until its
+  // ×, and leaves with the chat (another path) or the sidebar (a narrower window).
+  const [closableState, setClosableState] = useState(NO_CLOSABLE_TABS);
+  const closable = closableState.path === pathname ? closableState : NO_CLOSABLE_TABS;
+  const fileTab = sidebarShown ? (request?.view === "file" ? request.place : closable.file) : null;
+  const commandRun = sidebarShown ? (request?.view === "command" ? (request.place.run ?? null) : closable.command) : null;
+  const fileTabRef = useRef(fileTab);
+  fileTabRef.current = fileTab;
+  const commandRunRef = useRef(commandRun);
+  commandRunRef.current = commandRun;
+  useEffect(() => {
+    if (!sidebarShown) {
+      setClosableState(NO_CLOSABLE_TABS);
+      return;
+    }
+    if (!request || !isClosableTab(request.view)) return;
+    const { view, place } = request;
+    setClosableState((previous) => {
+      const base = previous.path === pathname ? previous : { ...NO_CLOSABLE_TABS, path: pathname };
+      if (view === "file") return base.file && samePlace(base.file, place) ? base : { ...base, file: place };
+      const run = place.run ?? null;
+      return !run || base.command === run ? base : { ...base, command: run };
+    });
+  }, [pathname, request, sidebarShown]);
+
+  // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
+  // session only Git and Code, a command needs its run), else the last tab used in this browser, else Plan.
+  const available = useCallback(
+    (tab: ChatSidebarTab, run: string | null) => (isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : true),
+    [branchTabs],
+  );
+  let shown: PanelRequest | null = null;
+  if (sidebarShown) {
+    if (request && available(request.view, commandRun)) shown = request;
+    else shown = { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
+  }
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+
+  // The tabs shown on this chat, the latest last: a closable tab's × returns to the one before it.
+  const history = useRef<{ path: string; tabs: ChatSidebarTab[] }>({ path: "", tabs: [] });
+  const shownTab = shown?.view ?? null;
+  useEffect(() => {
+    if (!shownTab) return;
+    const tabs = history.current.path === pathname ? history.current.tabs : [];
+    history.current = { path: pathname, tabs: [...tabs.filter((tab) => tab !== shownTab), shownTab].slice(-12) };
+  }, [pathname, shownTab]);
+
+  const write = useCallback(
+    (next: PanelRequest | null) => {
+      if (!enabled) return;
+      const current = requestRef.current;
+      if (current && (!next || next.view !== current.view || !samePlace(next.place, current.place))) places.current.set(placeKey(current.view), current.place);
+      if (next) places.current.set(placeKey(next.view), next.place);
+      replaceAddress(withPanelRequest(window.location, next));
+    },
+    [enabled, placeKey],
+  );
+  const openPanel = useCallback(
+    (view: ChatSidebarTab, place?: PanelPlace, options?: PanelOpenOptions) => {
+      // A closable tab still in the strip opens at what it shows.
+      const open = view === "file" ? fileTabRef.current : view === "command" && commandRunRef.current ? { run: commandRunRef.current } : null;
+      write({ view, place: place ?? open ?? places.current.get(placeKey(view)) ?? {} });
+      setFocusPending(!!options?.focus);
+      // On a large desktop the tab opens unfolded, and becomes the one a chat opens at without `?view=`.
+      if (sidebarShownRef.current) {
+        if (foldedRef.current) setFolded(false);
+        rememberTab(view);
+      }
+    },
+    [placeKey, rememberTab, setFolded, write],
+  );
+  const focusTaken = useCallback(() => setFocusPending(false), []);
+  const closeTab = useCallback(
+    (tab: ClosableTab) => {
+      setClosableState((previous) => (previous.path === window.location.pathname ? { ...previous, [tab]: null } : previous));
+      if (shownRef.current?.view !== tab) return;
+      // The tab shown before it: the latest still in the strip.
+      const other: ClosableTab = tab === "file" ? "command" : "file";
+      const otherOpen = other === "file" ? fileTabRef.current !== null : commandRunRef.current !== null;
+      const tabs = history.current.path === window.location.pathname ? history.current.tabs : [];
+      const back = tabs.findLast((candidate) => candidate !== tab && (candidate !== other || otherOpen) && available(candidate, commandRunRef.current));
+      // None before it on this page (it was reloaded on the closable tab): a command returns to Commands, where it was
+      // expanded, rather than to the last tab used in this browser; a file to the sidebar's default.
+      if (!back) return tab === "command" ? write({ view: "commands", place: {} }) : write(null);
+      const place =
+        back === "file" ? (fileTabRef.current ?? {}) : back === "command" ? { run: commandRunRef.current ?? "" } : (places.current.get(placeKey(back)) ?? {});
+      write({ view: back, place });
+    },
+    [available, placeKey, write],
+  );
+  const closePanel = useCallback(() => {
+    setFocusPending(false);
+    const view = requestRef.current?.view;
+    if (sidebarShownRef.current && view && isClosableTab(view)) closeTab(view);
+    else write(null);
+  }, [closeTab, write]);
+  const togglePanel = useCallback(
+    (view: BranchPanelView, options?: PanelOpenOptions) => {
+      if (requestRef.current?.view === view) closePanel();
+      else openPanel(view, undefined, options);
+    },
+    [closePanel, openPanel],
+  );
+  const setPanelPlace = useCallback(
+    (view: ChatSidebarTab, place: PanelPlace) => {
+      // On a large desktop the tab shown may be the sidebar's default, which the address doesn't name yet.
+      const current = sidebarShownRef.current ? shownRef.current : requestRef.current;
+      if (current?.view !== view || samePlace(current.place, place)) return;
+      write({ view, place });
+    },
+    [write],
+  );
+  const selectTab = useCallback(
+    (tab: ChatSidebarTab) => {
+      if (shownRef.current?.view === tab && !foldedRef.current) setFolded(true);
+      else openPanel(tab);
+    },
+    [openPanel, setFolded],
+  );
+  const toggleFolded = useCallback(() => setFolded(!foldedRef.current), [setFolded]);
+
+  // The room goes (the window narrows, the sidebar widens): a view of the branch that is open closes. A previewed
+  // file stays: its viewer shows it in a dialog meanwhile. The sidebar's own tabs stay in the address, unseen, for when
+  // the window is a large desktop's again. A teammate's Git and Code have no pages: without the room they cover the
+  // chat (the shared session's page), so there only the room going closes them, not opening them without it.
+  const hadRoom = useRef(room);
+  useEffect(() => {
+    const before = hadRoom.current;
+    hadRoom.current = room;
+    if (room !== false || !request || !isBranchPanelView(request.view)) return;
+    if (sidebarPage === "shared" && before !== true) return;
+    write(null);
+  }, [room, request, sidebarPage, write]);
+
+  // ⌘⌥B (Ctrl+Alt+B) folds the sidebar and opens it again, wherever the focus is but where someone types (as ⌘U).
+  useEffect(() => {
+    if (!sidebarShown) return;
+    const shortcut = foldSidebarShortcut();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || !shortcut.matches(event) || isTypingTarget(event.target)) return;
+      event.preventDefault();
+      setFolded(!foldedRef.current);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [setFolded, sidebarShown]);
+
+  const observer = useRef<ResizeObserver | null>(null);
+  const [mainColumn, setMainColumnElement] = useState<HTMLElement | null>(null);
+  const setMainColumn = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    setMainColumnElement(element);
+    if (!element) return;
+    setMainWidth(element.getBoundingClientRect().width);
+    observer.current = new ResizeObserver(() => setMainWidth(element.getBoundingClientRect().width));
+    observer.current.observe(element);
+  }, []);
+
+  const shownPlace = shown?.place ?? null;
+  const sidebar = useMemo<ChatSidebarControl | null>(
+    () =>
+      shownTab && shownPlace
+        ? { tab: shownTab, place: shownPlace, branchTabs, folded, toggleFolded, selectTab, file: fileTab, command: commandRun, closeTab, tabPanel, setTabPanel, strip, setStrip }
+        : null,
+    [shownTab, shownPlace, branchTabs, folded, toggleFolded, selectTab, fileTab, commandRun, closeTab, tabPanel, strip],
+  );
+
+  const activePanel = !sidebarShown && room && request && (isBranchPanelView(request.view) || request.view === "file") ? request.view : null;
+  const value = useMemo(
+    () => ({ enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setFilePanel, setMainColumn, mainColumn, setBranchless }),
+    [enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless],
+  );
+  return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
+}
+
+/**
+ * The page beside the app's sidebar (the root layout's main column), measured for the side panel's room. Where the
+ * chat's sidebar shows, its end keeps the sidebar's width (`--chat-sidebar-width`, published by `ChatSidebar`), so
+ * the notices under the header, and the chat, end at the sidebar's edge.
+ */
+export function ChatPanelRoom({ className, children }: { className?: string; children: ReactNode }) {
+  const setMainColumn = useContext(ChatSidePanelContext)?.setMainColumn;
+  return (
+    <div ref={setMainColumn} className={cn("pr-[var(--chat-sidebar-width)]", className)}>
+      {children}
+    </div>
+  );
+}
+
+export function useChatSidePanel(): ChatSidePanelContextValue {
+  const value = useContext(ChatSidePanelContext);
+  if (!value) throw new Error("useChatSidePanel must be used within ChatSidePanelProvider");
+  return value;
+}
+
+/** The side panel where the page has it; null elsewhere, such as a file's own page. */
+export function useOptionalChatSidePanel(): ChatSidePanelContextValue | null {
+  return useContext(ChatSidePanelContext);
+}
+
+/** The chat's sidebar where the page shows it; null elsewhere, and below a large desktop. */
+export function useChatSidebar(): ChatSidebarControl | null {
+  return useContext(ChatSidePanelContext)?.sidebar ?? null;
+}

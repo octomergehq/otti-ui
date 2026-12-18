@@ -1,0 +1,460 @@
+import { z } from "zod";
+
+/**
+ * Shared model pricing presets, user cost override schemas, and token/cost
+ * accounting math used by both the server analytics/API layer and the `/usage`
+ * + Settings → Models UI.
+ *
+ * All monetary rates are expressed in USD per 1,000,000 tokens.
+ * - Explicit `0` means free / zero-cost (priced at $0, NOT unpriced).
+ * - `null` on `cacheReadPerMillion` / `cacheWritePerMillion` inherits `inputPerMillion`.
+ * - A `null` rate overall means the model is unpriced (tracked in token totals
+ *   and surfaced in the unpriced-share badge, excluded from estimated USD cost).
+ */
+
+export const MODEL_USAGE_CONNECTION_KINDS = [
+  "open_llm_router",
+  "your_agents",
+  "anthropic_api_key",
+  "openai_api_key",
+  "bedrock",
+  "openai_compatible",
+] as const;
+
+export type ModelUsageConnectionKind = (typeof MODEL_USAGE_CONNECTION_KINDS)[number];
+export const modelUsageConnectionKindSchema = z.enum(MODEL_USAGE_CONNECTION_KINDS);
+
+export const MODEL_USAGE_CONNECTION_KIND_LABELS: Record<ModelUsageConnectionKind, string> = {
+  open_llm_router: "Open LLM Router",
+  your_agents: "Your agents",
+  anthropic_api_key: "Anthropic API",
+  openai_api_key: "OpenAI API",
+  bedrock: "AWS Bedrock",
+  openai_compatible: "OpenAI-compatible",
+};
+
+/** Whether a connection kind is subscription-backed (covered by "Set subscription models to $0"). */
+export function isSubscriptionConnectionKind(kind: ModelUsageConnectionKind): boolean {
+  return kind === "open_llm_router" || kind === "your_agents";
+}
+
+const rateNumberSchema = z.number().finite().min(0).max(10_000);
+
+export const modelCostRateSchema = z.object({
+  inputPerMillion: rateNumberSchema,
+  outputPerMillion: rateNumberSchema,
+  cacheReadPerMillion: rateNumberSchema.nullable(),
+  cacheWritePerMillion: rateNumberSchema.nullable(),
+});
+
+export type ModelCostRate = z.infer<typeof modelCostRateSchema>;
+
+/** Strict input schema for admin API / CLI pricing configs: cache rates may be omitted (defaulting to null). */
+export const modelCostRateInputSchema = z
+  .object({
+    inputPerMillion: rateNumberSchema,
+    outputPerMillion: rateNumberSchema,
+    cacheReadPerMillion: rateNumberSchema.nullable().optional(),
+    cacheWritePerMillion: rateNumberSchema.nullable().optional(),
+  })
+  .strict()
+  .transform((value): ModelCostRate => ({
+    inputPerMillion: value.inputPerMillion,
+    outputPerMillion: value.outputPerMillion,
+    cacheReadPerMillion: value.cacheReadPerMillion ?? null,
+    cacheWritePerMillion: value.cacheWritePerMillion ?? null,
+  }));
+
+export type ModelCostRateInput = z.input<typeof modelCostRateInputSchema>;
+
+function validRateNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 10_000 ? value : undefined;
+}
+
+function validOptionalRateNumber(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null;
+  return validRateNumber(value);
+}
+
+/**
+ * Parse a model cost rate (USD / 1M tokens) from an upstream manifest,
+ * OpenAI-compatible `/models` listing, or stored catalog. Accepts either
+ * camelCase (`inputPerMillion`, …) or snake_case (`input_per_million`, …),
+ * defaulting omitted cache rates to `null`. Returns `undefined` when missing
+ * or invalid so malformed upstream pricing never blocks model discovery.
+ */
+export function parseModelCostRate(value: unknown): ModelCostRate | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const rawInput = record.inputPerMillion !== undefined ? record.inputPerMillion : record.input_per_million;
+  const rawOutput = record.outputPerMillion !== undefined ? record.outputPerMillion : record.output_per_million;
+  const rawCacheRead = record.cacheReadPerMillion !== undefined ? record.cacheReadPerMillion : record.cache_read_per_million;
+  const rawCacheWrite = record.cacheWritePerMillion !== undefined ? record.cacheWritePerMillion : record.cache_write_per_million;
+  const inputPerMillion = validRateNumber(rawInput);
+  const outputPerMillion = validRateNumber(rawOutput);
+  const cacheReadPerMillion = validOptionalRateNumber(rawCacheRead);
+  const cacheWritePerMillion = validOptionalRateNumber(rawCacheWrite);
+  if (
+    inputPerMillion === undefined ||
+    outputPerMillion === undefined ||
+    cacheReadPerMillion === undefined ||
+    cacheWritePerMillion === undefined
+  ) {
+    return undefined;
+  }
+  return { inputPerMillion, outputPerMillion, cacheReadPerMillion, cacheWritePerMillion };
+}
+
+export function sameModelCostRate(left: ModelCostRate | null | undefined, right: ModelCostRate | null | undefined): boolean {
+  if (!left && !right) return true;
+  if (!left || !right) return false;
+  return (
+    left.inputPerMillion === right.inputPerMillion &&
+    left.outputPerMillion === right.outputPerMillion &&
+    left.cacheReadPerMillion === right.cacheReadPerMillion &&
+    left.cacheWritePerMillion === right.cacheWritePerMillion
+  );
+}
+
+export const userModelCostOverridesSchema = z.record(z.string().min(1).max(200), modelCostRateSchema);
+export type UserModelCostOverrides = z.infer<typeof userModelCostOverridesSchema>;
+
+export const MODEL_PRICE_SOURCES = [
+  "router_preset",
+  "otti_connect_preset",
+  "api_preset",
+  "subscription_zero",
+  "custom",
+  "unpriced",
+] as const;
+
+export type ModelPriceSource = (typeof MODEL_PRICE_SOURCES)[number];
+export const modelPriceSourceSchema = z.enum(MODEL_PRICE_SOURCES);
+
+export const MODEL_PRICE_SOURCE_LABELS: Record<ModelPriceSource, string> = {
+  router_preset: "Router preset",
+  otti_connect_preset: "Otti Connect",
+  api_preset: "API preset",
+  subscription_zero: "Subscription ($0)",
+  custom: "Custom",
+  unpriced: "Unpriced",
+};
+
+export const ZERO_COST_RATE: ModelCostRate = {
+  inputPerMillion: 0,
+  outputPerMillion: 0,
+  cacheReadPerMillion: 0,
+  cacheWritePerMillion: 0,
+};
+
+type PricingRule = {
+  match: RegExp;
+  rate: ModelCostRate;
+};
+
+/**
+ * Built-in API-equivalent pricing rules (USD / 1M tokens), evaluated in order
+ * against normalized model IDs (lowercased, with provider/region prefixes
+ * stripped).
+ */
+const PRICING_RULES: readonly PricingRule[] = [
+  // --- Anthropic Claude 5.x & 4.5+ / Claude Code aliases ---
+  { match: /^claude-code-opus(?:$|-)/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
+  { match: /^claude-code-sonnet(?:$|-)/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-code-haiku(?:$|-)/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25 } },
+  { match: /^claude-opus-5(?:$|[.-])/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
+  { match: /^claude-opus-4[-.](?:5|6|7|8|9)(?:$|[.-])/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
+  { match: /^claude-(?:4-)?opus(?:-4)?(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 75.0, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75 } },
+  { match: /^claude-fable(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-sonnet-5(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-fable-5(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-sonnet-4(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-3[-.](?:5|7)-sonnet(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-haiku-4(?:$|[.-])/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25 } },
+  { match: /^claude-3[-.]5-haiku(?:$|[.-])/, rate: { inputPerMillion: 0.8, outputPerMillion: 4.0, cacheReadPerMillion: 0.08, cacheWritePerMillion: 1.0 } },
+  { match: /^claude-3-haiku(?:$|[.-])/, rate: { inputPerMillion: 0.25, outputPerMillion: 1.25, cacheReadPerMillion: 0.03, cacheWritePerMillion: 0.3 } },
+  { match: /^claude-3-opus(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 75.0, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75 } },
+
+  // --- OpenAI GPT-6 / Codex / GPT-5 / GPT-4 / o-series ---
+  // GPT-6.3 Astra and GPT-6.2 Sol at OpenAI's Standard list price for prompts of up to 272,000 input tokens.
+  { match: /^gpt-6(?:[.-]\d+)?-astra(?:$|[.-])/, rate: { inputPerMillion: 8.0, outputPerMillion: 40.0, cacheReadPerMillion: 0.4, cacheWritePerMillion: 10.0 } },
+  { match: /^gpt-6(?:[.-]\d+)?-sol(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 2.5 } },
+  { match: /^gpt-6(?:$|[.-])/, rate: { inputPerMillion: 2.5, outputPerMillion: 15.0, cacheReadPerMillion: 0.25, cacheWritePerMillion: null } },
+  { match: /^gpt-5(?:[.-]\d+)?-nano(?:$|[.-])/, rate: { inputPerMillion: 0.05, outputPerMillion: 0.4, cacheReadPerMillion: 0.005, cacheWritePerMillion: null } },
+  { match: /^gpt-5(?:[.-]\d+)?-mini(?:$|[.-])/, rate: { inputPerMillion: 0.25, outputPerMillion: 2.0, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },
+  { match: /^gpt-5(?:[.-]\d+)?-pro(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 120.0, cacheReadPerMillion: null, cacheWritePerMillion: null } },
+  { match: /^gpt-5[-.](?:2|3|4|5)(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 12.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: null } },
+  { match: /^gpt-5(?:$|[.-])/, rate: { inputPerMillion: 1.25, outputPerMillion: 10.0, cacheReadPerMillion: 0.125, cacheWritePerMillion: null } },
+  { match: /^gpt-4\.1-nano(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.4, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },
+  { match: /^gpt-4\.1-mini(?:$|[.-])/, rate: { inputPerMillion: 0.4, outputPerMillion: 1.6, cacheReadPerMillion: 0.1, cacheWritePerMillion: null } },
+  { match: /^gpt-4\.1(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 8.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: null } },
+  { match: /^gpt-4o-mini(?:$|[.-])/, rate: { inputPerMillion: 0.15, outputPerMillion: 0.6, cacheReadPerMillion: 0.075, cacheWritePerMillion: null } },
+  { match: /^gpt-4o(?:$|[.-])/, rate: { inputPerMillion: 2.5, outputPerMillion: 10.0, cacheReadPerMillion: 1.25, cacheWritePerMillion: null } },
+  { match: /^o4-mini(?:$|[.-])/, rate: { inputPerMillion: 1.1, outputPerMillion: 4.4, cacheReadPerMillion: 0.275, cacheWritePerMillion: null } },
+  { match: /^o3-pro(?:$|[.-])/, rate: { inputPerMillion: 20.0, outputPerMillion: 80.0, cacheReadPerMillion: null, cacheWritePerMillion: null } },
+  { match: /^o3-mini(?:$|[.-])/, rate: { inputPerMillion: 1.1, outputPerMillion: 4.4, cacheReadPerMillion: 0.275, cacheWritePerMillion: null } },
+  { match: /^o3(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 8.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: null } },
+  { match: /^o1-mini(?:$|[.-])/, rate: { inputPerMillion: 1.1, outputPerMillion: 4.4, cacheReadPerMillion: 0.55, cacheWritePerMillion: null } },
+  { match: /^o1(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 60.0, cacheReadPerMillion: 7.5, cacheWritePerMillion: null } },
+
+  // --- Google Gemini / Antigravity ---
+  { match: /^gemini-4(?:\.\d+)?-carbon(?:$|[.-])/, rate: { inputPerMillion: 0.5, outputPerMillion: 3.0, cacheReadPerMillion: 0.05, cacheWritePerMillion: null } },
+  { match: /^gemini-4(?:\.\d+)?-neon(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 12.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: null } },
+  { match: /^gemini-4(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 12.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: null } },
+  { match: /^gemini-(?:2\.5|3(?:\.\d+)?)-flash-lite(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.4, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },
+  { match: /^gemini-(?:2\.5|3(?:\.\d+)?)-flash(?:$|[.-])/, rate: { inputPerMillion: 0.3, outputPerMillion: 2.5, cacheReadPerMillion: 0.03, cacheWritePerMillion: null } },
+  { match: /^gemini-(?:2\.5|3(?:\.\d+)?)-pro(?:$|[.-])/, rate: { inputPerMillion: 1.25, outputPerMillion: 10.0, cacheReadPerMillion: 0.125, cacheWritePerMillion: null } },
+  { match: /^gemini-2\.0-flash(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.4, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },
+];
+
+/** Strip Bedrock cross-region / vendor namespace prefixes and Otti Connect wrappers to match canonical model IDs. */
+function normalizeModelIdCandidates(modelId: string, requestModelId?: string | null): string[] {
+  const rawList = [modelId, requestModelId].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const out: string[] = [];
+  const push = (candidate: string) => {
+    const clean = candidate.trim().toLowerCase();
+    if (clean && !out.includes(clean)) out.push(clean);
+  };
+  for (const raw of rawList) {
+    const lower = raw.trim().toLowerCase();
+    push(lower);
+    // Strip path namespaces like `anthropic/claude-sonnet-4-5` or `openai/gpt-5`
+    const afterSlash = lower.includes("/") ? lower.slice(lower.lastIndexOf("/") + 1) : lower;
+    push(afterSlash);
+    // Strip Bedrock region + vendor prefix (`us.anthropic.claude-...-v1:0`)
+    const bedrockStripped = afterSlash
+      .replace(/^(?:us|eu|ap|global|apac)\./, "")
+      .replace(/^(?:anthropic|openai|google|amazon|meta)\./, "")
+      .replace(/-v\d+:\d+$/, "");
+    push(bedrockStripped);
+    // Strip Otti Connect agent prefixes (`codex-`, `antigravity-`) while keeping `claude-code-*` first
+    if (bedrockStripped.startsWith("codex-")) push(bedrockStripped.slice("codex-".length));
+    if (bedrockStripped.startsWith("antigravity-")) push(bedrockStripped.slice("antigravity-".length));
+  }
+  return out;
+}
+
+function presetSourceFor(
+  modelId: string,
+  connectionKind?: ModelUsageConnectionKind | null,
+): "router_preset" | "otti_connect_preset" | "api_preset" {
+  return connectionKind === "open_llm_router"
+    ? "router_preset"
+    : connectionKind === "your_agents" ||
+        modelId.startsWith("claude-code-") ||
+        modelId.startsWith("codex-") ||
+        modelId.startsWith("antigravity-")
+      ? "otti_connect_preset"
+      : "api_preset";
+}
+
+/** Look up the API-equivalent preset rate for a model (preferring a catalog-imported preset over built-in regex rules). */
+export function lookupPresetRate(input: {
+  modelId: string;
+  requestModelId?: string | null;
+  connectionKind?: ModelUsageConnectionKind | null;
+  catalogPricing?: ModelCostRate | null;
+}): { rate: ModelCostRate; source: "router_preset" | "otti_connect_preset" | "api_preset" } | null {
+  if (input.catalogPricing) {
+    return {
+      rate: { ...input.catalogPricing },
+      source: presetSourceFor(input.modelId, input.connectionKind),
+    };
+  }
+  const candidates = normalizeModelIdCandidates(input.modelId, input.requestModelId);
+  for (const candidate of candidates) {
+    for (const rule of PRICING_RULES) {
+      if (rule.match.test(candidate)) {
+        return { rate: { ...rule.rate }, source: presetSourceFor(input.modelId, input.connectionKind) };
+      }
+    }
+  }
+  return null;
+}
+
+export type ResolvedModelPrice = {
+  rate: ModelCostRate | null;
+  source: ModelPriceSource;
+  presetRate: ModelCostRate | null;
+  presetSource: "router_preset" | "otti_connect_preset" | "api_preset" | null;
+  customRate: ModelCostRate | null;
+};
+
+export type UserModelCostPreferences = {
+  zeroSubscriptionCosts: boolean;
+  overrides: UserModelCostOverrides;
+};
+
+export const DEFAULT_USER_MODEL_COST_PREFERENCES: UserModelCostPreferences = {
+  zeroSubscriptionCosts: false,
+  overrides: {},
+};
+
+/**
+ * Resolve the effective rate for a model given user overrides, subscription-$0
+ * mode, and built-in presets.
+ *
+ * Precedence:
+ * 1. Explicit per-model custom override (`overrides[modelId]`)
+ * 2. Subscription $0 mode (`zeroSubscriptionCosts` on `open_llm_router` / `your_agents`)
+ * 3. Imported catalog preset (`catalogPricing`, e.g. from Open LLM Router `/v1/app`, `/models`, or Admin API)
+ * 4. Built-in static preset (Open LLM Router, Otti Connect, or direct API list price)
+ * 5. Unpriced (`rate: null`, `source: "unpriced"`)
+ */
+export function resolveModelPrice(
+  input: {
+    modelId: string;
+    requestModelId?: string | null;
+    connectionKind?: ModelUsageConnectionKind | null;
+    catalogPricing?: ModelCostRate | null;
+  },
+  preferences: UserModelCostPreferences = DEFAULT_USER_MODEL_COST_PREFERENCES,
+): ResolvedModelPrice {
+  const preset = lookupPresetRate(input);
+  const customRate = preferences.overrides[input.modelId] ?? null;
+
+  if (customRate) {
+    return {
+      rate: customRate,
+      source: "custom",
+      presetRate: preset?.rate ?? null,
+      presetSource: preset?.source ?? null,
+      customRate,
+    };
+  }
+
+  if (preferences.zeroSubscriptionCosts && input.connectionKind && isSubscriptionConnectionKind(input.connectionKind)) {
+    return {
+      rate: ZERO_COST_RATE,
+      source: "subscription_zero",
+      presetRate: preset?.rate ?? null,
+      presetSource: preset?.source ?? null,
+      customRate: null,
+    };
+  }
+
+  if (preset) {
+    return {
+      rate: preset.rate,
+      source: preset.source,
+      presetRate: preset.rate,
+      presetSource: preset.source,
+      customRate: null,
+    };
+  }
+
+  return {
+    rate: null,
+    source: "unpriced",
+    presetRate: null,
+    presetSource: null,
+    customRate: null,
+  };
+}
+
+export type RawStepTokens = {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number | null;
+  cacheWriteTokens?: number | null;
+};
+
+export type StepTokenBreakdown = {
+  uncachedInputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  totalInputTokens: number;
+  outputTokens: number;
+  processedTokens: number;
+};
+
+/**
+ * Decompose provider-reported step token counts into non-overlapping buckets.
+ * As the server records them, `inputTokens` already includes
+ * `cacheReadTokens` and `cacheWriteTokens`. Clamps safely to 0 so anomalous
+ * upstream counts never yield negative uncached input.
+ */
+export function decomposeStepTokens(raw: RawStepTokens): StepTokenBreakdown {
+  const reportedInput = Math.max(0, Number.isFinite(raw.inputTokens) ? raw.inputTokens : 0);
+  const outputTokens = Math.max(0, Number.isFinite(raw.outputTokens) ? raw.outputTokens : 0);
+  const cacheReadTokens = Math.max(0, raw.cacheReadTokens != null && Number.isFinite(raw.cacheReadTokens) ? raw.cacheReadTokens : 0);
+  const cacheWriteTokens = Math.max(0, raw.cacheWriteTokens != null && Number.isFinite(raw.cacheWriteTokens) ? raw.cacheWriteTokens : 0);
+  const uncachedInputTokens = Math.max(0, reportedInput - cacheReadTokens - cacheWriteTokens);
+  const totalInputTokens = uncachedInputTokens + cacheReadTokens + cacheWriteTokens;
+  const processedTokens = totalInputTokens + outputTokens;
+  return {
+    uncachedInputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    totalInputTokens,
+    outputTokens,
+    processedTokens,
+  };
+}
+
+export type StepCostBreakdown = {
+  priced: boolean;
+  uncachedInputUsd: number;
+  cacheReadUsd: number;
+  cacheWriteUsd: number;
+  outputUsd: number;
+  totalUsd: number;
+  cacheSavingsUsd: number;
+};
+
+export function calculateStepCost(tokens: StepTokenBreakdown, rate: ModelCostRate | null): StepCostBreakdown {
+  if (!rate) {
+    return {
+      priced: false,
+      uncachedInputUsd: 0,
+      cacheReadUsd: 0,
+      cacheWriteUsd: 0,
+      outputUsd: 0,
+      totalUsd: 0,
+      cacheSavingsUsd: 0,
+    };
+  }
+  const cacheReadRate = rate.cacheReadPerMillion ?? rate.inputPerMillion;
+  const cacheWriteRate = rate.cacheWritePerMillion ?? rate.inputPerMillion;
+  const uncachedInputUsd = (tokens.uncachedInputTokens * rate.inputPerMillion) / 1_000_000;
+  const cacheReadUsd = (tokens.cacheReadTokens * cacheReadRate) / 1_000_000;
+  const cacheWriteUsd = (tokens.cacheWriteTokens * cacheWriteRate) / 1_000_000;
+  const outputUsd = (tokens.outputTokens * rate.outputPerMillion) / 1_000_000;
+  const totalUsd = uncachedInputUsd + cacheReadUsd + cacheWriteUsd + outputUsd;
+  const cacheSavingsUsd = (tokens.cacheReadTokens * Math.max(0, rate.inputPerMillion - cacheReadRate)) / 1_000_000;
+  return {
+    priced: true,
+    uncachedInputUsd,
+    cacheReadUsd,
+    cacheWriteUsd,
+    outputUsd,
+    totalUsd,
+    cacheSavingsUsd,
+  };
+}
+
+export function sanitizeUserModelCostOverrides(value: unknown): UserModelCostOverrides {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: UserModelCostOverrides = {};
+  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
+    const modelId = key.trim();
+    if (!modelId || modelId.length > 200) continue;
+    const parsed = modelCostRateSchema.safeParse(raw);
+    if (parsed.success) {
+      result[modelId] = parsed.data;
+    }
+  }
+  return result;
+}
+
+/** Compact "$5 / $25" summary for inline rate chips. */
+export function formatCompactRateSummary(rate: ModelCostRate): string {
+  const fmt = (value: number) => {
+    if (value === 0) return "$0";
+    if (value < 0.01) return `$${value.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
+    if (Number.isInteger(value)) return `$${value}`;
+    const fixed = value.toFixed(2).replace(/0$/, "");
+    return `$${fixed}`;
+  };
+  return `${fmt(rate.inputPerMillion)} / ${fmt(rate.outputPerMillion)}`;
+}

@@ -1,0 +1,898 @@
+/**
+ * Remove… a worker or remote, from the danger zone
+ * of its settings (machine-settings-dialog.tsx) and from its row's menu in
+ * Settings → Workers: it comes off your account, connected or not, and is
+ * cleaned up after. Its sign-in changes, it leaves every list, and a
+ * connected worker whose release takes the removal (`filesDeletable`)
+ * publishes what it can, stops for good and, when you leave **Also delete its
+ * files** checked, deletes its data directory on its machine. It replaced
+ * Forget for workers and remotes; Disconnect stays.
+ *
+ * The confirmation says what happens: a connected machine stops now (with
+ * your agents running there), it leaves your lists, its files (the checkbox;
+ * for an older release or a machine that is offline, where they stay and the
+ * command that deletes them there) and its sign-in, asked as Disconnect and
+ * Forget ask it (SignInChoices.tsx): a connected machine must lose its
+ * access, so that a service can't bring it back, while one that is offline
+ * may keep it. The server does the rest (`startUserWorkerRemoval`): the
+ * dialog then follows the removal (`getUserWorkerRemoval`, every second while
+ * it goes on) through its steps, and may be closed meanwhile. A removal that
+ * pauses because the worker has changes it couldn't publish lists them, and
+ * Remove anyway starts it again with `force`. The end says what became of
+ * its files and its sign-in. A removal that ends while the dialog is closed
+ * says so in a toast.
+ *
+ * Opening it for a machine whose removal goes on shows its progress, and for
+ * one whose removal paused (in the last 10 minutes) what it couldn't
+ * publish; otherwise the confirmation.
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Check, Circle, CircleAlert, CirclePause, HardDrive, KeyRound, ListX, Loader2, Lock, Power, RotateCcw, SquareTerminal, Trash2 } from "lucide-react";
+import { CREDENTIAL_CLIENT_LABELS, describeCredentialScopes, isCredentialScope } from "@ricsam/r5d-api/credential-scopes";
+import { LOSS_TEXT, type MachineUse } from "@ricsam/r5d-api/credential-uses";
+import type { WorkerRemoval } from "../../../contract";
+import { api, client, queryClient } from "@/api/client";
+import { apiErrorMessage } from "@/api/api-error";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
+import { refreshMachineLists, useMachineSignIn } from "@/app/components/machine-settings/machine-sign-in";
+import { Consequence, SignInChoices, signInIntro, useSignInChoice } from "@/app/components/machine-settings/SignInChoices";
+import { hostInfoString } from "@/app/settings/machines/client-info";
+import { CopyCommand, TOUCH_BUTTON } from "@/app/settings/settings-ui";
+import { runningAgentsOn } from "./worker-capacity-text";
+import { promptWorkers } from "./worker-selection";
+
+type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
+type RemovalInput = { signIn: WorkerRemoval["signIn"]; deleteFiles: boolean; force?: boolean };
+
+/** Whether a removal still goes on. */
+export const removalOngoing = (removal: WorkerRemoval | null | undefined): removal is WorkerRemoval & { status: "pending" | "running" } =>
+  removal?.status === "pending" || removal?.status === "running";
+
+/** Whether a removal ended without removing the machine because it has changes it couldn't publish: Remove anyway may follow. */
+export const removalPaused = (removal: WorkerRemoval | null | undefined): removal is WorkerRemoval & { status: "failed"; phase: "paused" } =>
+  removal?.status === "failed" && removal.phase === "paused";
+
+/** What the dialog knew of the machine when it began to follow its removal: the views read it once the machine has left the lists.
+ * `ready`: it finished starting (a worker deletes its files only then, `filesDeletable`). */
+type MachineFacts = { remote: boolean; filesDeletable: boolean; ready: boolean; dataDirectory: string | null; windows: boolean };
+
+function factsOf(worker: UserWorker): MachineFacts {
+  return {
+    remote: !!worker.remote,
+    filesDeletable: worker.filesDeletable === true,
+    ready: !worker.startup || worker.startup.state === "ready",
+    dataDirectory: worker.dataDirectory ?? null,
+    windows: (worker.identity?.platform ?? hostInfoString(worker.hostInfo, "platform")) === "win32",
+  };
+}
+
+/** Where a worker keeps its data when it started without a root of its own (`<root>/personal/<key>`). */
+const defaultRoot = (windows: boolean) => (windows ? "~\\.local\\share\\r5d\\personal\\" : "~/.local/share/r5d/personal/");
+
+/** The command that deletes `directory` on its machine: PowerShell's on Windows, a POSIX shell's elsewhere. */
+export function deleteDirectoryCommand(directory: string, windows: boolean): string {
+  return windows ? `Remove-Item -Recurse -Force -LiteralPath '${directory.replaceAll("'", "''")}'` : `rm -rf '${directory.replaceAll("'", "'\\''")}'`;
+}
+
+/** A path, as the machine reported it. */
+function Path({ children }: { children: string }) {
+  return <code className="font-mono text-[11.5px] text-foreground [overflow-wrap:anywhere]">{children}</code>;
+}
+
+/** What a service manager does with a removed machine: started again, it is refused, or with a kept sign-in back on your lists. */
+function serviceNote(keptSignIn: boolean) {
+  return `If a service starts it on that machine (systemd, launchd, a container's restart policy), remove that too: otherwise it ${
+    keptSignIn ? "connects again and is back on your lists" : "keeps trying to start and is refused"
+  }.`;
+}
+
+/** One line for a toast: what became of the files of a removal that ended while the dialog was closed. */
+function filesSummary(removal: WorkerRemoval): string {
+  const files = removal.files;
+  const where = files?.leftover ?? files?.directory ?? null;
+  if (files?.state === "deleted") return "Its files there are deleted.";
+  if (files?.state === "partial") return `Some of its files couldn't be deleted${where ? `: they are in ${where}` : ""}.`;
+  if (files?.state === "unknown") return `It didn't say whether it deleted its files${where ? `: check ${where}` : ""}.`;
+  return `Its files stay on that machine${where ? `, in ${where}` : ""}.`;
+}
+
+/**
+ * The dialog, open while `label` names a worker or remote. `onRemoved`: once
+ * a removal it followed removed the machine (`label` is the machine's), also
+ * while the dialog is closed, such as to close the machine's settings.
+ */
+export function WorkerRemoveDialog({ label, onOpenChange, onRemoved }: { label: string | null; onOpenChange: (open: boolean) => void; onRemoved?: (label: string) => void }) {
+  // Opened again by a toast's Review, for a removal that paused while the dialog was closed.
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const requested = label ?? reviewing;
+  const open = requested !== null;
+  // The last machine shown stays while the dialog closes.
+  const [shown, setShown] = useState(requested);
+  if (requested !== null && requested !== shown) setShown(requested);
+
+  // The removal the dialog follows, also once it is closed: one it started, or the machine's own that it found.
+  const [followed, setFollowed] = useState<{ label: string; first: WorkerRemoval; facts: MachineFacts | null } | null>(null);
+  // Removals already reported, and those that had ended when the dialog found them: nothing to report.
+  const reported = useRef(new Set<string>());
+  const removalQuery = api.getUserWorkerRemoval.useQuery({
+    queryKey: ["getUserWorkerRemoval", followed?.first.id ?? ""],
+    queryData: { params: { removalId: followed?.first.id ?? "" } },
+    enabled: !!followed,
+    staleTime: 0,
+    // Every second while it goes on; after a failed read, every few seconds.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      const latest = data?.status === 200 ? data.payload.removal : followed?.first;
+      return !removalOngoing(latest) ? false : query.state.status === "error" ? 5000 : 1000;
+    },
+  });
+  const read = removalQuery.data?.status === 200 && removalQuery.data.payload.removal.id === followed?.first.id ? removalQuery.data.payload.removal : null;
+  // A read older than what the dialog started from (cached from an earlier opening) doesn't replace it.
+  const removal = read && followed && Date.parse(read.updatedAt) >= Date.parse(followed.first.updatedAt) ? read : (followed?.first ?? null);
+  const readError = removalQuery.error && removalOngoing(removal) ? apiErrorMessage(removalQuery.error, "Could not read how far it got.") : null;
+  const displayed = open && !!followed && shown === followed.label;
+
+  // Once a removal it followed ends: the lists change, and a toast says how it ended when the dialog doesn't show it.
+  useEffect(() => {
+    if (!followed || !removal || removalOngoing(removal) || reported.current.has(removal.id)) return;
+    reported.current.add(removal.id);
+    const name = followed.label;
+    if (removal.status === "succeeded") {
+      refreshMachineLists();
+      onRemoved?.(name);
+      if (!displayed) toast(`Removed ${name}`, { description: filesSummary(removal) });
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ["getUserWorkers"] });
+    if (displayed) return;
+    if (removalPaused(removal))
+      toast(`${name} has changes it couldn't publish`, {
+        tone: "info",
+        description: "So its removal paused, and nothing changed.",
+        actions: [{ label: "Review", primary: true, onClick: () => setReviewing(name) }],
+      });
+    else toast.error(`Could not remove ${name}`, removal.error?.message ?? removal.message);
+  }, [followed, removal, displayed, onRemoved]);
+
+  const follow = (name: string, next: WorkerRemoval, facts: MachineFacts | null, report: boolean) => {
+    if (!report && !removalOngoing(next)) reported.current.add(next.id);
+    setFollowed((current) => (current?.first.id === next.id ? current : { label: name, first: next, facts }));
+  };
+
+  const [starting, setStarting] = useState(false);
+  /** Start a removal of `name` and follow it: null once started, else why it wasn't. */
+  const start = async (name: string, input: RemovalInput, facts: MachineFacts | null): Promise<string | null> => {
+    setStarting(true);
+    try {
+      const response = await client.startUserWorkerRemoval({ params: { label: name }, body: { requestId: crypto.randomUUID(), ...input } });
+      follow(name, response.payload.removal, facts, true);
+      return null;
+    } catch (cause) {
+      return apiErrorMessage(cause, `Could not remove ${name}.`);
+    } finally {
+      setStarting(false);
+      // Its row and its settings show the removal, or what changed since the confirmation (409).
+      void queryClient.invalidateQueries({ queryKey: ["getUserWorkers"] });
+    }
+  };
+
+  const close = () => {
+    setReviewing(null);
+    onOpenChange(false);
+  };
+  const mine = followed && followed.label === shown ? followed : null;
+  return (
+    <AlertDialog open={open} onOpenChange={(next) => !next && !starting && close()}>
+      {/* One column no wider than the panel: a long name wraps instead of widening it; a panel taller than the screen scrolls. */}
+      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-[500px]">
+        {shown ? (
+          <RemoveBody
+            key={shown}
+            label={shown}
+            removal={mine ? removal : null}
+            facts={mine?.facts ?? null}
+            readError={mine ? readError : null}
+            starting={starting}
+            onFollow={(next, facts) => follow(shown, next, facts, false)}
+            onStart={(input, facts) => start(shown, input, facts)}
+          />
+        ) : null}
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * Which view the dialog shows for `label`: the removal it follows
+ * (`removal`), else the machine's own while it goes on or paused, else the
+ * confirmation. A removal that had ended when the dialog opened (a paused one
+ * excepted) isn't shown again, nor one you moved on from.
+ */
+function RemoveBody({
+  label,
+  removal,
+  facts: followedFacts,
+  readError,
+  starting,
+  onFollow,
+  onStart,
+}: {
+  label: string;
+  removal: WorkerRemoval | null;
+  facts: MachineFacts | null;
+  readError: string | null;
+  starting: boolean;
+  onFollow: (removal: WorkerRemoval, facts: MachineFacts | null) => void;
+  onStart: (input: RemovalInput, facts: MachineFacts | null) => Promise<string | null>;
+}) {
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
+  const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
+  const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
+  const row = promptWorkers(payload ?? undefined, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).find((candidate) => candidate.label === label) ?? null;
+  const facts = worker ? factsOf(worker) : followedFacts;
+  const [passed, setPassed] = useState<ReadonlySet<string>>(() => new Set(removal && !removalOngoing(removal) && !removalPaused(removal) ? [removal.id] : []));
+  const pass = (id: string) => setPassed((current) => new Set(current).add(id));
+  // Back to the confirmation from a pause, to remove it and keep its files.
+  const [keepFiles, setKeepFiles] = useState(false);
+  const tracked = removal && !passed.has(removal.id) ? removal : null;
+  // The machine's own removal: one that goes on (started elsewhere, or before the dialog opened), or one that paused.
+  const listed = worker?.removal ?? null;
+  const adoptable =
+    listed && listed.id !== removal?.id && !passed.has(listed.id) && (removalOngoing(listed) || (removalPaused(listed) && !tracked)) ? listed : null;
+  const current = adoptable && !removalOngoing(tracked) ? adoptable : tracked;
+  useEffect(() => {
+    if (current && current.id !== removal?.id) onFollow(current, facts);
+  }, [current, removal, facts, onFollow]);
+
+  if (current) {
+    if (removalOngoing(current)) return <ProgressView label={label} removal={current} facts={facts} error={current.id === removal?.id ? readError : null} />;
+    if (current.status === "succeeded") return <RemovedView label={label} removal={current} facts={facts} />;
+    if (removalPaused(current))
+      return (
+        <PausedView
+          label={label}
+          removal={current}
+          starting={starting}
+          onRemoveAnyway={() => onStart({ signIn: current.signIn, deleteFiles: current.deleteFiles, force: true }, facts)}
+          onChooseAgain={
+            worker
+              ? () => {
+                  setKeepFiles(true);
+                  pass(current.id);
+                }
+              : null
+          }
+        />
+      );
+    return <FailedView label={label} removal={current} onTryAgain={worker ? () => pass(current.id) : null} />;
+  }
+  if (worker && row && facts)
+    return <ConfirmView label={label} live={row.live} lastSeen={row.lastSeen ?? null} facts={facts} keepFiles={keepFiles} starting={starting} onStart={onStart} />;
+  return (
+    <>
+      <AlertDialogHeader className="text-left">
+        <AlertDialogTitle className="text-[16.5px] [overflow-wrap:anywhere]">Remove {label}</AlertDialogTitle>
+        <AlertDialogDescription className="flex items-center gap-2 text-[13px] [overflow-wrap:anywhere]">
+          {payload ? (
+            `${label} isn't one of your workers or remotes any more.`
+          ) : workersQuery.error ? (
+            "Could not load your workers."
+          ) : (
+            <>
+              <Loader2 aria-hidden className="size-3.5 animate-spin" />
+              Loading…
+            </>
+          )}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        {/* Every view focuses its safe button as it appears: the button that had the focus went with the view before it. */}
+        <AlertDialogCancel autoFocus>Close</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/** The title and the line under it of every view. */
+function Header({ title, children, icon }: { title: ReactNode; children: ReactNode; icon?: ReactNode }) {
+  return (
+    <AlertDialogHeader className="text-left">
+      <AlertDialogTitle className="flex min-w-0 items-start gap-2 text-[16.5px] [overflow-wrap:anywhere]">
+        {icon}
+        <span className="min-w-0">{title}</span>
+      </AlertDialogTitle>
+      <AlertDialogDescription className="text-[13px] [overflow-wrap:anywhere]">{children}</AlertDialogDescription>
+    </AlertDialogHeader>
+  );
+}
+
+/**
+ * The confirmation: what removing it does, its files and its sign-in. A
+ * connected worker whose release takes the removal offers to delete its files
+ * (checked, unless you came back from a pause to keep them: `keepFiles`).
+ */
+function ConfirmView({
+  label,
+  live,
+  lastSeen,
+  facts,
+  keepFiles,
+  starting,
+  onStart,
+}: {
+  label: string;
+  live: boolean;
+  lastSeen: string | null;
+  facts: MachineFacts;
+  keepFiles: boolean;
+  starting: boolean;
+  onStart: (input: RemovalInput, facts: MachineFacts) => Promise<string | null>;
+}) {
+  const use: MachineUse = { kind: facts.remote ? "remote" : "worker", label };
+  // Read again every few seconds, as its settings do: a sign-in on the machine may change while this is open.
+  const signIn = useMachineSignIn(use, { refetchInterval: 5000 });
+  // A connected machine must lose its access: a service manager would start it again, and it would copy the workspace afresh.
+  const choice = useSignInChoice({ use, signIn: signIn.signIn, keep: !live, active: true });
+  // Your agents running on it, which stop with it; a remote runs none.
+  const agentsQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, enabled: live && !facts.remote, refetchInterval: 5000 });
+  const agents = live && !facts.remote && agentsQuery.data?.status === 200 ? runningAgentsOn(agentsQuery.data.payload, label) : 0;
+  const deletable = live && facts.filesDeletable;
+  const [deleteChecked, setDeleteChecked] = useState(!keepFiles);
+  const [error, setError] = useState<string | null>(null);
+  const keeping = !!signIn.signIn && choice.choosing && choice.way === "keep";
+  const ready = !signIn.loading && !signIn.error;
+
+  const confirm = async () => {
+    if (starting || !ready) return;
+    setError(null);
+    // The way chosen; without a choice "only", which revokes a sign-in that serves nothing else and never takes more
+    // than this machine needs, should the server know of more clients of it than this showed.
+    const way = signIn.signIn && choice.choosing ? choice.way : "only";
+    const failure = await onStart({ signIn: way, deleteFiles: deletable && deleteChecked }, facts);
+    if (failure) {
+      setError(failure);
+      void signIn.refetch();
+    }
+  };
+
+  return (
+    <>
+      <Header title={`Remove ${label}?`}>
+        {live
+          ? "It is connected: removing it stops it for good and takes it off your account."
+          : `It is offline${lastSeen ? ` (${lastSeen})` : ""}: removing it takes it off your account, and its files stay on that machine.`}
+      </Header>
+
+      <ul className="flex flex-col gap-1.5">
+        {live ? (
+          <Consequence icon={Power}>
+            Its commands and terminals end now
+            {agents > 0 ? (
+              <>
+                , and <b>{agents === 1 ? "your agent" : `your ${agents} agents`}</b> running there {agents === 1 ? "stops" : "stop"}
+              </>
+            ) : null}
+            .
+          </Consequence>
+        ) : null}
+        <Consequence icon={ListX}>
+          It leaves your lists: the worker menus, Settings → Workers and agents&apos; lists. Chats keep the history of what ran there
+          {facts.remote ? "." : ", and those that ran there pick another worker with their next prompt."}
+        </Consequence>
+      </ul>
+
+      <FilesPart label={label} live={live} facts={facts} checked={deleteChecked} onCheckedChange={setDeleteChecked} disabled={starting} />
+
+      <div className="flex min-w-0 flex-col gap-2">
+        {signIn.loading ? (
+          <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+            <Loader2 aria-hidden className="size-3.5 animate-spin" />
+            Loading its sign-in…
+          </p>
+        ) : signIn.error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {signIn.error}{" "}
+            <button type="button" className="font-medium underline underline-offset-2" onClick={() => void signIn.refetch()}>
+              Try again
+            </button>
+          </p>
+        ) : signIn.signIn ? (
+          <SignInChoices
+            use={use}
+            signIn={signIn.signIn}
+            choice={choice}
+            verb="Remove"
+            gerund="Removing"
+            leaving="can't reconnect."
+            // Where its chats go is said above.
+            gone={facts.remote ? "Agents can't run commands there." : "Agents can't run there."}
+            lead={signInIntro(signIn.signIn)}
+            disabled={starting}
+          />
+        ) : (
+          <p className="text-[13px] text-muted-foreground">Its sign-in isn&apos;t listed: it may have been revoked already. Settings → CLI &amp; API lists your sign-ins.</p>
+        )}
+      </div>
+
+      <ul className="flex flex-col gap-1.5">
+        <Consequence icon={RotateCcw}>{serviceNote(keeping)}</Consequence>
+      </ul>
+
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <AlertDialogFooter>
+        <AlertDialogCancel autoFocus disabled={starting}>
+          Cancel
+        </AlertDialogCancel>
+        <Button
+          type="button"
+          variant="destructive"
+          // A long name wraps inside the button rather than pushing it out of the panel.
+          className="h-auto min-h-9 min-w-0 shrink whitespace-normal text-center [overflow-wrap:anywhere]"
+          disabled={starting || !ready}
+          onClick={() => void confirm()}
+        >
+          {starting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          Remove {label}
+        </Button>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/**
+ * What becomes of its files: the checkbox, for a connected worker whose
+ * release deletes them; otherwise where they stay, and for a machine that is
+ * offline the command that deletes them there.
+ */
+function FilesPart({
+  label,
+  live,
+  facts,
+  checked,
+  onCheckedChange,
+  disabled,
+}: {
+  label: string;
+  live: boolean;
+  facts: MachineFacts;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled: boolean;
+}) {
+  const id = useId();
+  const directory = facts.dataDirectory;
+  const where = directory ? (
+    <>
+      , <Path>{directory}</Path>
+    </>
+  ) : null;
+  if (live && facts.filesDeletable)
+    return (
+      <label
+        htmlFor={id}
+        className={cn(
+          "flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs text-muted-foreground transition-colors [overflow-wrap:anywhere] hover:border-foreground/30",
+          checked && "border-destructive/40 bg-destructive/[0.03]",
+        )}
+      >
+        <Checkbox
+          id={id}
+          checked={checked}
+          onCheckedChange={(next) => onCheckedChange(next === true)}
+          disabled={disabled}
+          aria-labelledby={`${id}-title`}
+          aria-describedby={`${id}-what`}
+          className="mt-px"
+        />
+        <span className="min-w-0 flex-1">
+          <span id={`${id}-title`} className="block text-[13px] font-semibold text-foreground">
+            Also delete its files on {label}
+          </span>
+          <span id={`${id}-what`} className="mt-0.5 block leading-[1.45]">
+            {!checked ? (
+              // Unchecked, the text says what happens instead: nothing of the machine's is deleted.
+              <>
+                Its files stay on {label}
+                {where}: delete them there when you no longer need them.{facts.remote ? null : " It still publishes what it can before it stops."}
+              </>
+            ) : facts.remote ? (
+              <>Deletes its data directory{where}: its logs, chats&apos; artifacts saved there and downloaded updates. A remote holds no workspace.</>
+            ) : (
+              <>
+                Deletes its data directory{where}: its copy of your workspace, project repositories, logs and downloaded updates. It publishes what it can
+                first. What exists only on that machine is lost: files the sync ignores (such as .env and node_modules), chats&apos; artifacts saved there,
+                and anything it can&apos;t publish (it then pauses and asks you).
+              </>
+            )}
+          </span>
+        </span>
+      </label>
+    );
+  if (live)
+    return (
+      <ul className="flex flex-col gap-1.5">
+        <Consequence icon={HardDrive}>
+          Its files stay on {label}
+          {directory ? (
+            <>
+              , in <Path>{directory}</Path>
+            </>
+          ) : null}
+          {facts.ready
+            ? ": its release can't delete them. Update it first to delete them from here."
+            : ": it hasn't finished starting, so it can't delete them yet. Remove it once it is ready to delete them from here."}
+        </Consequence>
+      </ul>
+    );
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ul className="flex flex-col gap-1.5">
+        <Consequence icon={HardDrive}>
+          {directory ? (
+            <>
+              Its files are in <Path>{directory}</Path>. To delete them, run this on {label}:
+            </>
+          ) : (
+            <>
+              Its files are under the root it started with (by default <Path>{defaultRoot(facts.windows)}</Path>).
+            </>
+          )}
+        </Consequence>
+      </ul>
+      {directory ? <CopyCommand command={deleteDirectoryCommand(directory, facts.windows)} label="command that deletes its files" /> : null}
+    </div>
+  );
+}
+
+/** What the views call each part of a removal, in order; a step goes on through its phases. */
+type Step = { key: string; title: string; phases: WorkerRemoval["phase"][] };
+const PHASE_ORDER: Record<WorkerRemoval["phase"], number> = { queued: 0, publishing: 1, stopping: 2, deleting: 2, "signing-out": 3, removed: 4, paused: 1, failed: 0 };
+
+/**
+ * The steps that apply: a connected machine that takes the removal itself
+ * publishes (a worker; a remote has no workspace) and stops, deleting its
+ * files as it does when asked; then, for every machine, its sign-in changes
+ * and it leaves the lists. An offline machine, and one whose release doesn't
+ * take the removal (it stops by itself once signed out), have that step only.
+ */
+function removalSteps(removal: WorkerRemoval, facts: MachineFacts | null): Step[] {
+  // The server says how (`path`); a server before it is read from what the removal shows.
+  const itself = removal.path
+    ? removal.path === "worker"
+    : removal.connected && (removal.deleteFiles || !!facts?.filesDeletable || ["publishing", "stopping", "deleting"].includes(removal.phase));
+  const remote = removal.kind === "remote";
+  const steps: Step[] = [];
+  if (itself && !remote) steps.push({ key: "publish", title: "Publish its changes", phases: ["publishing"] });
+  if (itself)
+    steps.push({ key: "stop", title: removal.deleteFiles ? "Stop it and delete its files" : "Stop it", phases: remote ? ["publishing", "stopping", "deleting"] : ["stopping", "deleting"] });
+  steps.push({ key: "sign-out", title: removal.signIn === "keep" ? "Take it off your lists" : "Sign it out and take it off your lists", phases: ["signing-out"] });
+  return steps;
+}
+
+function stepState(step: Step, removal: WorkerRemoval): "done" | "current" | "next" {
+  if (removal.status === "succeeded") return "done";
+  if (step.phases.includes(removal.phase)) return "current";
+  return Math.max(...step.phases.map((phase) => PHASE_ORDER[phase])) < PHASE_ORDER[removal.phase] ? "done" : "next";
+}
+
+/** A removal that goes on: its message and its steps (while it waits for the server, the first). Closing the dialog leaves it going. */
+function ProgressView({ label, removal, facts, error }: { label: string; removal: WorkerRemoval; facts: MachineFacts | null; error: string | null }) {
+  const steps = removalSteps(removal, facts).map((step) => ({ ...step, state: stepState(step, removal) }));
+  if (!steps.some((step) => step.state === "current")) {
+    const first = steps.find((step) => step.state === "next");
+    if (first) first.state = "current";
+  }
+  return (
+    <>
+      <Header title={`Removing ${label}`}>
+        <span role="status">{removal.message}</span>
+      </Header>
+      <ol aria-label={`Removing ${label}`} className="flex flex-col gap-2">
+        {steps.map(({ key, title, state }) => (
+          <li key={key} className={cn("flex min-w-0 items-center gap-2.5 text-[13px]", state === "next" ? "text-muted-foreground" : "text-foreground", state === "current" && "font-medium")}>
+            {state === "done" ? (
+              <Check aria-hidden className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            ) : state === "current" ? (
+              <Loader2 aria-hidden className="size-4 shrink-0 animate-spin" />
+            ) : (
+              <Circle aria-hidden className="size-4 shrink-0 text-muted-foreground/50" />
+            )}
+            <span className="min-w-0">
+              {title}
+              <span className="sr-only">{state === "done" ? ": done" : state === "current" ? ": in progress" : ""}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <p className="text-xs text-muted-foreground">It goes on if you close this: its settings and Settings → Workers show how far it got.</p>
+      <AlertDialogFooter>
+        <AlertDialogCancel autoFocus>Close</AlertDialogCancel>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/** What it couldn't publish: each checkout's directory (or its workspace as a whole) with why, and how many more. */
+function UnpublishedList({ removal }: { removal: WorkerRemoval }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <ul aria-label="What it couldn't publish" className="max-h-56 min-w-0 divide-y overflow-y-auto rounded-lg border">
+        {removal.unpublished.map((problem, index) => (
+          <li key={`${index}:${problem.directory ?? ""}:${problem.code}`} className="min-w-0 px-3 py-2">
+            {problem.directory ? (
+              <p className="font-mono text-[12px] text-foreground [overflow-wrap:anywhere]">{problem.directory}</p>
+            ) : (
+              <p className="text-[12.5px] font-medium text-foreground">Its workspace</p>
+            )}
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{problem.message}</p>
+          </li>
+        ))}
+      </ul>
+      {removal.unpublishedMore ? <p className="text-xs text-muted-foreground">and {removal.unpublishedMore} more</p> : null}
+    </div>
+  );
+}
+
+/**
+ * A removal that paused: the worker has changes it couldn't publish, and
+ * nothing changed. Remove anyway starts it again with the same choices and
+ * `force`; Cancel keeps the worker as it is; choosing again goes back to the
+ * confirmation, to remove it and keep its files (which never pauses).
+ */
+function PausedView({
+  label,
+  removal,
+  starting,
+  onRemoveAnyway,
+  onChooseAgain,
+}: {
+  label: string;
+  removal: WorkerRemoval;
+  starting: boolean;
+  onRemoveAnyway: () => Promise<string | null>;
+  onChooseAgain: (() => void) | null;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const removeAnyway = async () => {
+    if (starting) return;
+    setError(null);
+    const failure = await onRemoveAnyway();
+    if (failure) setError(failure);
+  };
+  return (
+    <>
+      <Header title={`${label} has changes it couldn't publish`} icon={<CirclePause aria-hidden className="mt-1 size-4 shrink-0 text-amber-600 dark:text-amber-400" />}>
+        So its removal paused, and nothing changed: it keeps running. Remove anyway deletes them with its files.
+      </Header>
+      <UnpublishedList removal={removal} />
+      <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+        Cancel keeps it as it is, so that you can deal with them first.
+        {onChooseAgain ? (
+          <>
+            {" "}
+            To remove it and keep its files on {label},{" "}
+            <button type="button" className="font-medium text-foreground underline underline-offset-2" disabled={starting} onClick={onChooseAgain}>
+              choose again
+            </button>
+            .
+          </>
+        ) : null}
+      </p>
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <AlertDialogFooter>
+        <AlertDialogCancel autoFocus disabled={starting}>
+          Cancel
+        </AlertDialogCancel>
+        <Button type="button" variant="destructive" disabled={starting} onClick={() => void removeAnyway()}>
+          {starting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          Remove anyway
+        </Button>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/** What became of its files: deleted, or where what is left of them is, with the command that deletes it there. */
+function FilesOutcome({ label, files, facts }: { label: string; files: NonNullable<WorkerRemoval["files"]>; facts: MachineFacts | null }) {
+  const windows = !!facts?.windows;
+  const left = files.state === "partial" ? (files.leftover ?? files.directory) : files.directory;
+  const root = (
+    <>
+      under the root it started with (by default <Path>{defaultRoot(windows)}</Path>)
+    </>
+  );
+  const deleteIt = left ? (
+    <>
+      <Path>{left}</Path>. To delete {files.state === "unknown" ? "it" : "them"}, run this on {label}:
+    </>
+  ) : null;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ul className="flex flex-col gap-1.5">
+        {files.state === "deleted" ? (
+          <Consequence icon={Trash2}>
+            Deleted its files on {label}
+            {files.directory ? (
+              <>
+                : <Path>{files.directory}</Path>
+              </>
+            ) : null}
+            .
+          </Consequence>
+        ) : files.state === "partial" ? (
+          <Consequence icon={HardDrive}>
+            It deleted its files, except some it couldn&apos;t{deleteIt ? <>: they are in {deleteIt}</> : "."}
+          </Consequence>
+        ) : files.state === "unknown" ? (
+          <Consequence icon={HardDrive}>
+            It didn&apos;t say whether it deleted its files{deleteIt ? <>: what is left of them is in {deleteIt}</> : <>; they were {root}.</>}
+          </Consequence>
+        ) : (
+          <Consequence icon={HardDrive}>
+            Its files stay on that machine{deleteIt ? <>, in {deleteIt}</> : <>, {root}.</>}
+          </Consequence>
+        )}
+      </ul>
+      {left && files.state !== "deleted" ? <CopyCommand command={deleteDirectoryCommand(left, windows)} label="command that deletes its files" /> : null}
+    </div>
+  );
+}
+
+/** A client of the sign-in, as the server named it: "remote gpu-box". */
+const clientName = (other: { kind: string; label: string }) => `${other.kind} ${other.label}`;
+
+/** What a removal did: its files, its sign-in and the clients signed out with it, what it couldn't publish, and the service reminder. */
+function RemovedView({ label, removal, facts }: { label: string; removal: WorkerRemoval; facts: MachineFacts | null }) {
+  // A machine that was offline keeps its files where it reported them.
+  const files = removal.files ?? { state: "kept" as const, directory: facts?.dataDirectory ?? null, leftover: null };
+  const change = removal.signInChange;
+  const signInName = change?.name ? ` “${change.name}”` : "";
+  const lost = (change?.lost ?? []).filter(isCredentialScope);
+  const keeps = (change?.keeps ?? []).filter(isCredentialScope);
+  const deleted = files.state === "deleted" || files.state === "partial";
+  return (
+    <>
+      <Header title={`Removed ${label}`} icon={<Check aria-hidden className="mt-1 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}>
+        It is off your lists. Chats keep the history of what ran there.
+      </Header>
+
+      <FilesOutcome label={label} files={files} facts={facts} />
+
+      {removal.unpublished.length || removal.unpublishedMore ? (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="text-[13px] text-muted-foreground">
+            {deleted ? "What it couldn't publish was deleted with its files:" : "What it couldn't publish stays in its files there:"}
+          </p>
+          <UnpublishedList removal={removal} />
+        </div>
+      ) : null}
+
+      <ul className="flex flex-col gap-1.5">
+        {change?.change === "revoked" ? (
+          <Consequence icon={KeyRound}>Revoked its sign-in{signInName}.</Consequence>
+        ) : change?.change === "narrowed" ? (
+          <Consequence icon={KeyRound}>
+            {lost.length ? `Its sign-in${signInName} lost ${describeCredentialScopes(lost)}` : `Its sign-in${signInName} no longer serves it`}
+            {keeps.length ? ` and keeps ${describeCredentialScopes(keeps)}` : ""}.
+            {lost.length ? (
+              <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                {lost.map((scope) => (
+                  <li key={scope}>{LOSS_TEXT[scope]}</li>
+                ))}
+              </ul>
+            ) : null}
+          </Consequence>
+        ) : change?.change === "kept" ? (
+          <Consequence icon={KeyRound}>
+            Its sign-in{signInName} is unchanged: {label} comes back if it connects with it again.
+          </Consequence>
+        ) : change?.change === "not_found" ? (
+          <Consequence icon={KeyRound}>Its sign-in was gone already.</Consequence>
+        ) : null}
+        {(change?.signedOut ?? []).map((other) => (
+          <Consequence key={`out:${other.kind}:${other.label}`} icon={Power}>
+            <b>{clientName(other)}</b> was signed out with it.
+          </Consequence>
+        ))}
+        {change?.otti === "signed_out" ? (
+          <Consequence icon={SquareTerminal}>
+            <b>{CREDENTIAL_CLIENT_LABELS.r5dctl}</b> on {change.name ?? "that machine"} was signed out too.
+          </Consequence>
+        ) : null}
+        {(change?.restricted ?? []).map((other) => (
+          <Consequence key={`restricted:${other.kind}:${other.label}`} icon={Lock}>
+            <b>{clientName(other)}</b> is restricted now: none of your credentials reach it.
+          </Consequence>
+        ))}
+        {(change?.keepSecrets ?? []).map((other) => (
+          <Consequence key={`secrets:${other.kind}:${other.label}`} icon={KeyRound}>
+            <b>{clientName(other)}</b> keeps your secrets, but not Full access: {CREDENTIAL_CLIENT_LABELS.r5dctl} no longer works in its commands.
+          </Consequence>
+        ))}
+        <Consequence icon={RotateCcw}>{serviceNote(removal.signIn === "keep")}</Consequence>
+      </ul>
+      <AlertDialogFooter>
+        <AlertDialogAction autoFocus>Done</AlertDialogAction>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/** A removal that failed: why. Trying again goes back to the confirmation while the machine is still listed. */
+function FailedView({ label, removal, onTryAgain }: { label: string; removal: WorkerRemoval; onTryAgain: (() => void) | null }) {
+  return (
+    <>
+      <Header title={`Could not remove ${label}`} icon={<CircleAlert aria-hidden className="mt-1 size-4 shrink-0 text-destructive" />}>
+        {removal.error?.message ?? removal.message}
+      </Header>
+      <AlertDialogFooter>
+        {onTryAgain ? (
+          <Button type="button" variant="outline" onClick={onTryAgain}>
+            Try again…
+          </Button>
+        ) : null}
+        <AlertDialogAction autoFocus>Close</AlertDialogAction>
+      </AlertDialogFooter>
+    </>
+  );
+}
+
+/**
+ * A machine's removal under its row in Settings → Workers (`removal` of
+ * `GET /user/workers`): going on, with its message, or paused, each with a
+ * button that opens the dialog (`onOpen`), or one that failed lately. Null
+ * without one.
+ */
+export function WorkerRemovalLine({ removal, onOpen }: { removal: WorkerRemoval | null | undefined; onOpen: () => void }) {
+  if (!removal || removal.status === "succeeded") return null;
+  const ongoing = removalOngoing(removal);
+  const paused = removalPaused(removal);
+  const Icon = ongoing ? Loader2 : paused ? CirclePause : CircleAlert;
+  const text = ongoing || paused ? removal.message : (removal.error?.message ?? removal.message);
+  return (
+    <div
+      role="status"
+      aria-label="Removal status"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs",
+        ongoing ? "text-muted-foreground" : paused ? "text-amber-700 dark:text-amber-300" : "text-destructive",
+      )}
+    >
+      <Icon aria-hidden className={cn("size-3.5 shrink-0", ongoing && "animate-spin")} />
+      <p className="line-clamp-2 min-w-0 flex-1" title={text}>
+        <span className={cn("font-medium", ongoing && "text-foreground")}>{ongoing ? "Removing" : paused ? "Removal paused" : "Removal failed"}:</span> {text}
+      </p>
+      {ongoing || paused ? (
+        <Button type="button" variant="outline" size="sm" className={cn(TOUCH_BUTTON, "h-auto shrink-0 py-1 text-xs")} onClick={onOpen}>
+          {ongoing ? "Show progress" : "Review"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

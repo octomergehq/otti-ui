@@ -1,0 +1,255 @@
+/**
+ * This computer's worker, browser and Otti Connect, one card each: what each is doing, its version against the
+ * server's release, Start or Stop, whether it starts with the app, and its log. A worker that runs here without the
+ * app ("external") is this computer's worker: one worker per computer, so it has no Start or Stop here.
+ */
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Square, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
+import { cn } from "@/lib/utils";
+import { ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
+import { shortVersion } from "@/app/settings/machines/client-info";
+import type { LocalClientKind, LocalClientStatus } from "../bridge";
+import {
+  CLIENT_NAMES,
+  clientBusy,
+  clientCanStart,
+  clientOutside,
+  clientRunningLine,
+  clientRuns,
+  clientStartProblem,
+  clientStateLabel,
+  clientUnavailable,
+  readClientLog,
+  setClientAutoStart,
+  startClient,
+  stopClient,
+} from "../clients";
+import { useDesktopCapability, useDesktopClients } from "../state";
+import { Row, Rows, SwitchRow } from "./parts";
+
+const KINDS: LocalClientKind[] = ["worker", "browser", "connect"];
+
+const ICONS: Record<LocalClientKind, LucideIcon> = { worker: Monitor, browser: Chromium, connect: Plug };
+
+const ABOUT: Record<LocalClientKind, string> = {
+  worker: "Where agents run commands and keep your workspace.",
+  browser: "Google Chrome on this computer, with its own profile, for agents to use.",
+  connect: "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.",
+};
+
+function stateTone(status: LocalClientStatus): StatusTone {
+  if (clientRuns(status)) return "ok";
+  if (clientBusy(status)) return "info";
+  if (status.state === "failed" && !clientUnavailable(status)) return "error";
+  return "muted";
+}
+
+/** The installed version against the server's release. */
+function versionText(status: LocalClientStatus): string {
+  const version = status.version ? shortVersion(status.version) : null;
+  const target = status.targetVersion ? shortVersion(status.targetVersion) : null;
+  if (version) return target && target !== version ? `${version} · the server's release is ${target}` : `${version} · up to date`;
+  if (target) return `Installs ${target} when it starts`;
+  return clientOutside(status) ? "Started outside the app" : "Not installed yet";
+}
+
+export function ClientsSection() {
+  const capable = useDesktopCapability("local-clients");
+  const clients = useDesktopClients();
+  const [log, setLog] = useState<LocalClientKind | null>(null);
+  return (
+    <SettingsSection
+      id="clients"
+      title="Worker, browser and Otti Connect"
+      description="Otti Desktop installs them at the server's release, runs them on this computer and keeps them up to date."
+    >
+      {!capable ? (
+        <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">This version of Otti Desktop can't run clients on this computer.</p>
+      ) : (
+        KINDS.map((kind) => <ClientCard key={kind} kind={kind} status={clients.find((client) => client.kind === kind) ?? null} onLog={() => setLog(kind)} />)
+      )}
+      <ClientLog kind={log} onClose={() => setLog(null)} />
+    </SettingsSection>
+  );
+}
+
+function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: LocalClientStatus | null; onLog: () => void }) {
+  const Icon = ICONS[kind];
+  const name = CLIENT_NAMES[kind];
+  const [pending, setPending] = useState<"start" | "stop" | null>(null);
+  const run = async (action: "start" | "stop") => {
+    setPending(action);
+    try {
+      if (action === "start") await startClient(kind);
+      else await stopClient(kind);
+    } finally {
+      setPending(null);
+    }
+  };
+  const unavailable = clientUnavailable(status);
+  const outside = clientOutside(status);
+  const busy = clientBusy(status) || pending !== null;
+  const problem = pending ? null : clientStartProblem(status);
+  const runningLine = clientRunningLine(status);
+
+  let action: ReactNode = null;
+  if (status && !unavailable && !outside) {
+    action =
+      status.state === "running" ? (
+        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void run("stop")}>
+          {pending === "stop" ? <Loader2 aria-hidden className="animate-spin" /> : <Square aria-hidden />}
+          Stop
+        </Button>
+      ) : (
+        <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={busy || !clientCanStart(status)} onClick={() => void run("start")}>
+          {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Play aria-hidden />}
+          {clientBusy(status) ? clientStateLabel(status.state) : "Start"}
+        </Button>
+      );
+  }
+
+  return (
+    <section aria-label={name} className="min-w-0 overflow-hidden rounded-lg border bg-card">
+      <div className="flex min-w-0 flex-wrap items-start gap-3 p-4">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 basis-52 space-y-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h3 className="text-sm font-semibold">{name}</h3>
+            {status ? (
+              <StatusBadge tone={stateTone(status)}>{clientStateLabel(status.state)}</StatusBadge>
+            ) : (
+              <StatusBadge>
+                <Loader2 aria-hidden className="mr-1 size-3 animate-spin" />
+                Reading
+              </StatusBadge>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">{ABOUT[kind]}</p>
+          {status && runningLine ? (
+            <p className="break-words text-sm">{runningLine}</p>
+          ) : status?.label && kind === "worker" ? (
+            <p className="break-words text-sm text-muted-foreground">
+              Label: <span className="font-medium text-foreground">{status.label}</span>
+            </p>
+          ) : null}
+        </div>
+        {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
+      </div>
+      {status ? (
+        <>
+          {unavailable ? (
+            <Notice>{status.lastError ?? `${name} can't run on this computer.`}</Notice>
+          ) : problem ? (
+            <Notice tone="error">{problem}</Notice>
+          ) : status.lastError && (outside || clientRuns(status)) ? (
+            <Notice>{status.lastError}</Notice>
+          ) : null}
+          <Rows className="rounded-none border-x-0 border-b-0">
+            {kind === "connect" && (clientRuns(status) || status.state === "starting") ? (
+              <Row
+                label="Sign-in code"
+                note="It signs in with a code it prints in its log."
+                control={
+                  <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
+                    <ScrollText aria-hidden />
+                    Show the log
+                  </Button>
+                }
+              />
+            ) : null}
+            <Row label="Version" note={versionText(status)} />
+            <SwitchRow
+              label="Start with Otti Desktop"
+              note={`Starts ${kind === "connect" ? name : `the ${name.toLowerCase()}`} whenever Otti Desktop starts.`}
+              checked={status.autoStart}
+              disabled={unavailable}
+              onChange={(value) => void setClientAutoStart(kind, value)}
+            />
+            <Row
+              label="Log"
+              note="Its latest output."
+              control={
+                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
+                  <ScrollText aria-hidden />
+                  Show log
+                </Button>
+              }
+            />
+          </Rows>
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+/** Why a client can't run or didn't start, under its card's head. */
+function Notice({ tone = "muted", children }: { tone?: "muted" | "error"; children: ReactNode }) {
+  return (
+    <p
+      className={cn(
+        "select-text break-words border-t px-4 py-2.5 text-sm",
+        tone === "error" ? "bg-destructive/10 text-destructive" : "bg-muted/40 text-muted-foreground",
+      )}
+    >
+      {children}
+    </p>
+  );
+}
+
+/** A client's latest output, read when the dialog opens and again on Refresh. */
+function ClientLog({ kind, onClose }: { kind: LocalClientKind | null; onClose: () => void }) {
+  return (
+    <ResponsiveSheet open={kind !== null} onOpenChange={(open) => (open ? undefined : onClose())} title={kind ? `${CLIENT_NAMES[kind]} log` : "Log"} description="Its latest output on this computer." wide>
+      {kind ? <LogText key={kind} kind={kind} /> : null}
+    </ResponsiveSheet>
+  );
+}
+
+function LogText({ kind }: { kind: LocalClientKind }) {
+  const [text, setText] = useState<string | null>(null);
+  const [reading, setReading] = useState(true);
+  const [reads, setReads] = useState(0);
+  const pre = useRef<HTMLPreElement>(null);
+  // Read when the dialog opens, and again on Refresh.
+  useEffect(() => {
+    let current = true;
+    setReading(true);
+    void readClientLog(kind)
+      .then((value) => {
+        if (current) setText(value);
+      })
+      .finally(() => {
+        if (current) setReading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [kind, reads]);
+  // The latest lines are at the end.
+  useEffect(() => {
+    if (pre.current) pre.current.scrollTop = pre.current.scrollHeight;
+  }, [text]);
+  return (
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={reading} onClick={() => setReads((value) => value + 1)}>
+          <RefreshCw aria-hidden className={cn(reading && "animate-spin")} />
+          Refresh
+        </Button>
+        {text ? <CopyButton text={text} variant="outline" size="sm" className={TOUCH_BUTTON} label="Copy" copiedLabel="Copied" title="Copy the log" copiedTitle="Copied the log" /> : null}
+      </div>
+      {text === null ? (
+        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 aria-hidden className="size-4 animate-spin" />
+          Reading the log…
+        </p>
+      ) : (
+        <pre ref={pre} className="max-h-[60dvh] min-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-mono text-xs leading-5 select-text">{text}</pre>
+      )}
+    </div>
+  );
+}

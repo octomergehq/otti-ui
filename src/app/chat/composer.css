@@ -1,0 +1,548 @@
+/* Keep one containing block before, during and after keyboard use. Safari owns
+   focus scrolling; no fixed/absolute switches or top coordinates. While the
+   composer has focus, use-composer-keyboard-inset.ts raises `bottom` inline by
+   the part of the layout viewport a phone's keyboard covers. */
+.chat-composer {
+  position: sticky;
+  bottom: 0;
+  flex-shrink: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  /* Preserve the draft and its layout space while editing the transcript. */
+  .chat-page:has(.chat-transcript :is(input, textarea, [contenteditable="true"]):focus) .chat-composer {
+    visibility: hidden;
+  }
+
+  .chat-page:has(:is(input, textarea, [contenteditable="true"]):focus) .chat-scroll-to-latest {
+    visibility: hidden;
+  }
+}
+
+/* ── Prompt editor ───────────────────────────────────────────────────────
+   The Lexical text field of the composer and the message editors
+   (prompt-editor.tsx). Its content editable is the scroll container and grows
+   with its text up to a maximum height; CSS alone sizes it. The embedded
+   variant sits in a message bubble, which pads it. Chips are artifact
+   references (artifact-reference-node.tsx). */
+.prompt-editor {
+  position: relative;
+  min-width: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.prompt-editor[data-disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.prompt-editor-input,
+.prompt-editor-fallback {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(1lh + 1.25rem);
+  max-height: calc(8lh + 1.25rem);
+  margin: 0;
+  border: 0;
+  padding: 0.625rem 0.75rem;
+  overflow-y: auto;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  /* Leave room for the send controls when Safari reveals the focused field. */
+  scroll-margin-block: 3rem;
+}
+
+.prompt-editor-fallback {
+  resize: none;
+  background: transparent;
+}
+
+.prompt-editor-paragraph {
+  margin: 0;
+}
+
+.prompt-editor-placeholder {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: 0.625rem 0.75rem;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The `@` list (prompt-editor.tsx): above the field, or below it when the
+   field is near the top of what the page shows. mention-list-placement.ts
+   sets its side (`data-side`) and its height limit (`max-height`). */
+.prompt-mention-list {
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: 100%;
+  z-index: 50;
+  margin-bottom: 0.25rem;
+}
+
+.prompt-mention-list[data-side="below"] {
+  top: 100%;
+  bottom: auto;
+  margin-top: 0.25rem;
+  margin-bottom: 0;
+}
+
+@media (min-width: 640px) {
+  .prompt-editor-input,
+  .prompt-editor-fallback {
+    min-height: calc(2lh + 1.25rem);
+    max-height: calc(20lh + 1.25rem);
+  }
+}
+
+/* Top row and text grid: attach/chips sit at top-left, the context meter spans
+   rows 1–2 at top-right (aligned to the top), and the text field fills row 2.
+   Expanded, row 1 is at least as tall as the context meter so the text spans
+   the full width below it; collapsed on a phone, row 1 folds to 0px and the
+   text stays in column 1 beside the context meter without moving or remounting
+   the meter. */
+.composer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.composer-top-bar {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+}
+
+/* Inline-size container so a single chip is bounded to the visible strip
+   width (`100cqi`) and never triggers horizontal scrolling or an edge fade
+   by itself, even on a narrow phone. */
+.composer-attachments-shell {
+  container-type: inline-size;
+}
+
+.composer-attachments-track > * {
+  max-width: 100cqi;
+}
+
+/* Non-interactive edge fades on the horizontally scrollable attachment chip
+   strip: zero-to-background (white in light mode, dark surface in dark mode)
+   whenever chips extend past the visible edge. Kept narrow (20px) so showing
+   both edges mid-scroll leaves the chips between them legible. */
+.composer-attachments-fade {
+  position: absolute;
+  inset-block: 0;
+  width: 1.25rem;
+  pointer-events: none;
+}
+
+.composer-attachments-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--background), transparent);
+}
+
+.composer-attachments-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--background), transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-attachments-fade {
+    transition: opacity 150ms ease;
+  }
+}
+
+.composer-context {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  align-self: start;
+  padding: 0.375rem 0.5rem 0 0;
+  z-index: 2;
+}
+
+.composer-context:empty {
+  display: none;
+}
+
+.composer-main > .prompt-editor {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.composer-collapse-shade {
+  display: none;
+}
+
+/* On a phone, while the reader is scrolled up the transcript and the composer
+   is not in use, it collapses to give the transcript room: its bars
+   (attach and files above the text; model, worker and Send below) fold away,
+   the context meter stays visible at the right of the first line, and its text
+   shows at most two lines, shaded toward the bottom when it has more than one,
+   to show that a tap expands it. Only the chat input's box folds
+   (`.composer-box`, the composer's `collapsible`), not a composer it docks
+   with, such as a queued message's editor. It expands with focus in the text
+   field or bars, while a menu of its bars is open (a tap there takes focus
+   from the text first), and when the chat follows again; tapping the context
+   meter keeps the collapsed bar steady under its popover. `data-collapsed`
+   (use-chat-auto-scroll.ts) waits until the reader is further from the bottom
+   than the collapse takes off the page (`composerCollapse` in chat.tsx), so it
+   never pulls them to the end of the page. */
+@media (max-width: 767px) {
+  /* A bar is a one-row grid, so it folds to nothing whatever its height. */
+  .chat-composer .composer-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr;
+  }
+
+  /* The row folds with its padding, and the fold clips its controls, which
+     would otherwise spill out of the shorter row. */
+  .chat-composer .composer-bar > * {
+    min-height: 0;
+    overflow: clip;
+  }
+
+  /* While expanded (including the expand transition, when the text widens to
+     full width before row 1 finishes growing), keep the meter's backdrop
+     opaque so sliding text emerges cleanly from under it. */
+  .chat-composer .composer-box .composer-context {
+    border-top-right-radius: calc(var(--radius) + 3px);
+    background: var(--background);
+  }
+
+  /* The shade over the collapsed text's lower part spans the full width of
+     row 2 (under the context meter's z-index) so dark mode's fade to black has
+     no vertical seam beside the meter. Its height is twice as tall as what the
+     text takes beyond one line, up to one and a half lines and the bottom
+     padding: one line of text, or none, has no shade. */
+  .chat-composer .composer-box .composer-collapse-shade {
+    display: block;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    position: relative;
+    font-size: 1rem;
+    line-height: 1.5;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .chat-composer .composer-box .composer-collapse-shade::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: min(1.5lh + 0.625rem, (100% - 1lh - 1.25rem) * 2);
+    /* The composer's corners (rounded-xl) inside its border. */
+    border-radius: 0 0 calc(var(--radius) + 3px) calc(var(--radius) + 3px);
+    background: linear-gradient(to bottom, transparent, var(--background));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Dark mode fades the text to black, a shade deeper than its background. */
+  .dark .chat-composer .composer-box .composer-collapse-shade::after {
+    background: linear-gradient(to bottom, transparent, #000);
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar > * {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  /* Center the h-7 (28px) context meter vertically against a one-line (44px)
+     collapsed field, and let the full-width dark-mode shade pass cleanly
+     underneath on a two-line draft. */
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-context {
+    padding-top: 0.5rem;
+    background: transparent;
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main > .prompt-editor[data-variant="composer"] {
+    grid-column: 1;
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+    min-height: calc(1lh + 1.25rem);
+    max-height: calc(2lh + 1.25rem);
+    overflow-y: hidden;
+    /* Hide the third line, which would show through the bottom padding. */
+    clip-path: inset(0 0 0.625rem 0);
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main:has(> .composer-context:not(:empty)) > .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
+    padding-right: 0.375rem;
+  }
+
+  /* Keep the placeholder on one line with an ellipsis beside the meter instead
+     of wrapping to a clipped second line. */
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .prompt-editor[data-variant="composer"] .prompt-editor-placeholder {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-collapse-shade::after {
+    opacity: 1;
+  }
+}
+
+/* Collapsing and expanding take 200ms. The bars stay visible while they fold
+   and show at once when they unfold. */
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .chat-composer .composer-bar {
+    transition: grid-template-rows 200ms ease, opacity 200ms ease, visibility 0s;
+  }
+
+  .chat-composer .composer-bar > * {
+    transition: padding-top 200ms ease, padding-bottom 200ms ease;
+  }
+
+  .chat-composer .composer-box .composer-context {
+    transition: padding-top 200ms ease;
+  }
+
+  .chat-composer .composer-box .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+    transition: max-height 200ms ease, min-height 200ms ease;
+  }
+
+  .chat-composer .composer-box .composer-collapse-shade::after {
+    transition: opacity 200ms ease;
+  }
+
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar {
+    transition: grid-template-rows 200ms ease, opacity 200ms ease, visibility 0s 200ms;
+  }
+}
+
+@media (min-width: 768px) {
+  .prompt-editor {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+}
+
+.prompt-editor[data-variant="embedded"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
+  padding: 0;
+}
+
+.prompt-editor[data-variant="embedded"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+  min-height: 3lh;
+  max-height: 20rem;
+}
+
+/* A chip (16px) stays well within the line height (20px, 24px on phones), so
+   lines with chips keep their spacing whatever the font's metrics. Its name
+   gives it its baseline, so the name lines up with the text around it;
+   otherwise the icon's bottom edge would, and the name would sit high. */
+.prompt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  margin-inline: 0.0625rem;
+  padding-inline: 0.375rem 0.125rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 0.875rem;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* A file on this device, uploaded when the message is sent or saved. */
+.prompt-chip[data-file-state="pending"] {
+  border-style: dashed;
+  border-color: var(--muted-foreground);
+}
+
+/* A reference to a file this conversation does not have. */
+.prompt-chip[data-file-state="unknown"] {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.prompt-chip[data-file-state="unknown"] .prompt-chip-name {
+  text-decoration: line-through;
+}
+
+.prompt-chip-icon {
+  flex-shrink: 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+.prompt-chip-name {
+  align-self: baseline;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button.prompt-chip-name {
+  cursor: pointer;
+}
+
+button.prompt-chip-name:hover {
+  text-decoration: underline;
+}
+
+.prompt-chip-menu {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  padding: 0;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+/* A larger target for a finger, without a larger chip. */
+.prompt-chip-menu::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem;
+}
+
+.prompt-chip-menu:hover,
+.prompt-chip-menu[data-state="open"] {
+  background: color-mix(in oklab, var(--foreground) 10%, transparent);
+  color: var(--foreground);
+}
+
+.prompt-chip-menu:disabled {
+  cursor: not-allowed;
+}
+
+.prompt-chip-menu svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.prompt-chip button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+/* ── Session mentions ─────────────────────────────────────────────────────────
+   A mentioned session: the owner's picture or initial and the session's
+   name, in the prompt editors (session-mention-node.tsx) and in sent
+   messages (user-message-content.tsx). 16px tall like a file chip, so it
+   sits on the text's baseline without making the line taller: the name
+   gives the chip its baseline. It never breaks inside; a long name ends in
+   an ellipsis. */
+
+/* Its host: a word joiner, then the chip, on one line. After a no-break
+   space the chip wraps together with the word before it
+   (SESSION_CHIP_JOINER). */
+.session-chip-glue {
+  white-space: nowrap;
+}
+.session-chip {
+  --session-chip-tint: oklch(0.715 0.143 215.221);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: min(100%, 20rem);
+  margin-inline: 0.0625rem;
+  padding-inline: 0.125rem 0.375rem;
+  border: 1px solid color-mix(in oklab, var(--session-chip-tint) 45%, var(--border));
+  border-radius: 9999px;
+  background: color-mix(in oklab, var(--session-chip-tint) 12%, transparent);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  vertical-align: baseline;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: default;
+}
+
+.session-chip-name {
+  align-self: baseline;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* margin: 0 keeps prose (a sent message's Markdown) from giving the
+   picture an image's block margins, which made the chip tall and left the
+   name at its top. */
+.session-chip-avatar {
+  flex-shrink: 0;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: 0;
+  font-size: 0.5rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+span.session-chip-avatar {
+  background: color-mix(in oklab, var(--session-chip-tint) 35%, var(--background));
+  color: var(--foreground);
+}
+
+/* Still asking what it may show of the session, or a session the reader
+   can't read: neither its name nor its owner. */
+.session-chip:is([data-state="loading"], [data-state="unreadable"]) {
+  padding-inline: 0.375rem;
+  border-color: var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.session-chip[data-state="unreadable"] {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* A chip that opens its session: a sent message's link, and in the prompt
+   editors the button of one of the user's own sessions, which opens its
+   preview. */
+:is(a, button).session-chip {
+  cursor: pointer;
+}
+
+:is(a, button).session-chip:hover {
+  background: color-mix(in oklab, var(--session-chip-tint) 22%, transparent);
+}
+
+:is(a, button).session-chip:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

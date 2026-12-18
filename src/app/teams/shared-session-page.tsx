@@ -1,0 +1,379 @@
+import { Suspense, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { ArrowDownIcon, Loader2 } from "lucide-react";
+import { api } from "@/api/client";
+import { Onboarding } from "@/app/chat/onboarding";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { ChatUI } from "@/app/chat/chat-ui";
+import { useChat } from "@/app/chat/use-chat";
+import { composerCollapseHeight, useChatAutoScroll } from "@/app/chat/use-chat-auto-scroll";
+import { useComposerKeyboardInset } from "@/app/chat/use-composer-keyboard-inset";
+import { useTranscriptLink } from "@/app/chat/transcript-link";
+import { ChatAccessContext, type ChatAccess } from "@/app/chat/chat-access";
+import { teamChatSessionQueryKey, teamSessionsBasePath } from "@/app/chat/chat-session-registry";
+import { PlanBanner } from "@/app/chat/plan-banner";
+import { useChatSidePanel } from "@/app/chat/chat-side-panel";
+import { useSearchConversationShortcut } from "@/app/chat/chat-search-state";
+import { ChatFilePanelAside, ChatSidePanelAside } from "@/app/chat/chat-side-panel-aside";
+import { BRANCH_VIEW_NAMES } from "@/app/branch/branch-views";
+import { isTeamBranchView, TeamBranchViewPanel, TeamBranchViewSheet, useTeamSessionGitButton } from "./team-branch-view-panel";
+import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
+import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
+import { useChatProcessRuns } from "@/app/chat/chat-sidebar/commands/process-runs";
+import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
+import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
+import { QuestionsDock, QuestionsDockContext, useQuestionsDockController } from "@/app/chat/questions-dock";
+import { QueuedMessages } from "@/app/chat/queued-messages";
+import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
+import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
+import { readerFileSource } from "@/lib/worker-file-cache";
+import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { readerSessionPath } from "../../../shared/public-sessions";
+import type { ChatSession } from "../../../shared/chat-session";
+import { TeamNotFound } from "./team-page";
+import { useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
+import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
+import { SharedSessionDriverBar } from "./shared-session-driver-bar";
+import { SharedSessionComposer } from "./shared-session-composer";
+import { useReaderPromptAccess } from "./prompt-access";
+import type { ReaderPromptAccess } from "../../../contract";
+import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import { AppLink } from "./team-ui";
+import { apiErrorMessage } from "@/api/api-error";
+
+/** `/t/<team>/s/<session>`: a session shared with the team, read-only, or prompted with its owner's prompt
+ * access. */
+export function SharedSessionPage({ team, sessionId }: { team: string; sessionId: string }) {
+  const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
+  if (userQuery.isLoading) return <div role="status" className="p-8 text-sm text-muted-foreground">Loading…</div>;
+  if (userQuery.data?.status !== 200) return <div className="flex h-[100dvh] w-full flex-col pt-16"><Onboarding prompt="" onSuccess={() => void userQuery.refetch()} /></div>;
+  return <SharedSession key={`${team}:${sessionId}`} team={team} sessionId={sessionId} viewerId={String(userQuery.data.payload.id)} />;
+}
+
+const NOT_SHARED = "This session isn't shared with you, or isn't any more. Shared sessions are readable by the members of the team they are shared with.";
+
+function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId: string; viewerId: string }) {
+  const infoQuery = useReaderSessionInfo(team, sessionId);
+  // The tab names the session as its header does, and says when its agent works.
+  useReaderChatTitle(sessionId, infoQuery.info);
+  // The reader's prompt access: never the owner's, who prompts in their own chat.
+  const ownSession = !!infoQuery.info?.sourceSessionPath;
+  const promptQuery = useReaderPromptAccess(team, sessionId, !!infoQuery.info && !ownSession);
+  const promptAccess = !ownSession && promptQuery.data?.status === 200 ? promptQuery.data.payload : null;
+  const sessionQuery = api.getTeamChatSession.useQuery({
+    queryKey: [...teamChatSessionQueryKey(team, sessionId)],
+    queryData: { params: { team, sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } },
+    retry: false,
+    // The chat's own transport keeps it current once it shows.
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnWindowFocus: false,
+  });
+  if (infoQuery.isLoading || sessionQuery.isLoading)
+    return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared session…</div>;
+  if (infoQuery.error || sessionQuery.error || !infoQuery.info || sessionQuery.data?.status !== 200) {
+    const error = infoQuery.error ?? sessionQuery.error;
+    const message = apiErrorMessage(error, NOT_SHARED);
+    return <TeamNotFound message={/not found/i.test(message) ? NOT_SHARED : message} />;
+  }
+  const info = infoQuery.info;
+  return (
+    <SharedChat
+      team={team}
+      sessionId={sessionId}
+      session={sessionQuery.data.payload as ChatSession}
+      info={info}
+      onUnavailable={() => void infoQuery.refetch()}
+      ownChatHref={info.sourceSessionPath}
+      viewerId={viewerId}
+      promptAccess={promptAccess}
+      bar={(selection) => <SharedSessionDriverBar team={team} sessionId={sessionId} info={info} selection={selection} promptAccess={promptAccess} />}
+    />
+  );
+}
+
+/** The chat view without a composer: nothing on it changes the session or reaches a worker but the reads below. In the
+ * composer's place, the driver bar says who drives the session and on which model, under the agent's open
+ * questions, which wait in the questions dock as in the owner's chat, read-only (questions-dock.tsx: the reader steps
+ * through them and their options, and the dock says who answers), the session's queued and steered messages,
+ * read-only, and (below a large desktop) the commands it runs and the plan it shows, read through the team.
+ *
+ * On a large desktop the reader has the chat's sidebar, as its owner does: Plan, Commands (with their output, without Stop), Agents, Files,
+ * Usage (the context and the cost) and the branch's Git and Code, read-only, all through the team.
+ *
+ * Below a large desktop the header's menu has what the sidebar has there: the branch's Git and Code open beside the
+ * chat where the page has room for the side panel, and over it, the whole window, where it hasn't (a reader has no
+ * pages for them); the sub-agents, the commands and the usage open in dialogs.
+ *
+ * Its files open in the chat's side panel where the page has room (as in an owner's chat), in the sidebar's
+ * File tab on a large desktop, and in a dialog elsewhere, with the team as source: the files its messages link, attach
+ * and save, as they were recorded, through the team's content route.
+ *
+ * A published conversation's page (`/p/<session>`) is this chat too, read by anyone through
+ * its public routes (`team` PUBLIC_READ_TEAM: a publication shows what a team member sees), with its own bar. */
+export function SharedChat({ team, sessionId, session, info, onUnavailable, ownChatHref, bar, viewerId = null, promptAccess = null }: {
+  team: string;
+  sessionId: string;
+  session: ChatSession;
+  info: ReaderSessionInfo;
+  onUnavailable: () => void;
+  /** The reader's own chat, when they are its owner reading it here: their messages read unlabelled, and they answer
+   * its questions there. */
+  ownChatHref: string | null;
+  /** What stands where the owner's composer would: whose session it is and the model it runs on. */
+  bar: (selection: ContextSelection | null) => ReactNode;
+  /** The signed-in reader: what they wrote with prompt access reads "You". */
+  viewerId?: string | null;
+  /** The reader's prompt access (a member on the team's page, never a published
+   * chat's reader): with a grant, their composer stands in the bar's place and they answer the agent's questions. */
+  promptAccess?: ReaderPromptAccess | null;
+}) {
+  const ownerName = ownChatHref ? null : info.session.owner.name;
+  const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId }), [team, ownerName, viewerId]);
+  const promptGrant = promptAccess?.grant ?? null;
+  const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
+  const chat = useChat({ sessionId, session, team });
+  const { activePanel, request, closePanel, sidebar, room, setBranchless } = useChatSidePanel();
+  // An account workspace chat has no branch: no Git or Code, in the sidebar or beside the chat.
+  const branchless = info.session.branchName === null;
+  useEffect(() => {
+    setBranchless(branchless);
+    return () => setBranchless(false);
+  }, [branchless, setBranchless]);
+  const besideSidebar = sidebar !== null;
+  // Without room for the side panel, the branch's Git or Code covers the chat until Close.
+  const sheetView = !besideSidebar && room === false && request && isTeamBranchView(request.view) && !branchless ? request.view : null;
+  // A teammate with prompt access has the owner's chat input (shared-session-composer.tsx): a phone's keyboard doesn't
+  // cover it, and it folds while they scroll up the transcript, as the owner's does.
+  const composerRef = useRef<HTMLDivElement>(null);
+  useComposerKeyboardInset(composerRef);
+  const composerCollapse = useCallback(() => (promptGrant ? composerCollapseHeight(composerRef.current) : 0), [promptGrant]);
+  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing } = useChatAutoScroll(sessionId, { composerCollapse });
+  // ⌘⇧F opens Search conversation, as on the owner's chat.
+  useSearchConversationShortcut();
+  // A teammate reads the branch's Git and Code, never its Shell or Settings, which are its owner's: an address that
+  // names one of them opens nothing; nor Git or Code of a workspace chat, which has none.
+  useEffect(() => {
+    if (request && (request.view === "shell" || request.view === "settings" || (branchless && isTeamBranchView(request.view)))) closePanel();
+  }, [branchless, closePanel, request]);
+  // A link into the transcript (`?item=`, `?call=`: the session table's timeline on a teammate's session).
+  const link = useTranscriptLink();
+  const handleJumpToLatest = () => {
+    chat.followHead();
+    jumpToLatest();
+  };
+  // A revoked share answers 404 to the next poll: the page then says so.
+  const lastError = useRef<string | null>(null);
+  useEffect(() => {
+    if (chat.error && chat.error !== lastError.current && /not found/i.test(chat.error)) onUnavailable();
+    lastError.current = chat.error;
+  }, [chat.error, onUnavailable]);
+  const target = chat.state.target;
+  const projectId = target.type === "project" ? target.projectId : undefined;
+  const branchName = target.type === "project" ? target.branchName : undefined;
+  const shownPlan = chat.state.shownPlan ?? null;
+  // The context of its latest request, as the owner's composer meter has it: the Usage tab and its badge read it.
+  const tokenUsage = chat.state.conversation.tokenUsage;
+  const stepId = chat.state.contextStepId ?? null;
+  const resetId = chat.state.contextResetId ?? null;
+  const contextMeter = useMemo<SessionContextMeterState>(() => ({ sessionId, tokenUsage, stepId, resetId }), [sessionId, tokenUsage, stepId, resetId]);
+  // Below a large desktop the commands it runs show above the driver bar, as above the owner's composer: read-only.
+  const processes = useChatProcessRuns(sessionId, { team, enabled: !besideSidebar });
+  const processReader = useMemo(() => ({ team, sessionId }), [team, sessionId]);
+  const queueReader = useMemo(() => ({ team, sessionId, ownerName, viewerId }), [team, sessionId, ownerName, viewerId]);
+  // The branch's Git state as the team reads it, for the sidebar's Git badge and card (none for a workspace chat).
+  const git = useTeamSessionGitButton(besideSidebar && !branchless ? team : null, sessionId);
+  const sidebarReader = useMemo(
+    () => ({ team, ownerName, displayName: info.session.name?.trim() || "Untitled session", git }),
+    [team, ownerName, info.session.name, git],
+  );
+  // The model and effort it runs on, for the driver bar: its latest message's, as the owner's composer chip shows them.
+  const headContext = chat.headNode?.context;
+  const selection = useMemo(() => (headContext ? contextSelectionOf(headContext) : null), [headContext]);
+  // The open requests: the transcript's forms learn which are open (an open question's card shows it in the dock, a
+  // closed one says so), and the dock shows the open questions. The queue a reader gets (`sharedChatSession`) holds the
+  // owner's replies not yet delivered: their questions leave the dock as soon as a reply is queued, as in the owner's chat.
+  const pendingRequests = useMemo(
+    (): PendingRequests => ({
+      open: chat.state.pendingRequests ? new Map(chat.state.pendingRequests.map((request) => [request.toolCallId, request])) : null,
+      replied: queuedReplies(chat.state.queuedMessages),
+    }),
+    [chat.state.pendingRequests, chat.state.queuedMessages],
+  );
+  const questionRequests = useMemo(
+    () => (chat.state.pendingRequests ?? []).filter((request) => request.kind === "question" && !pendingRequests.replied.has(request.toolCallId)),
+    [pendingRequests.replied, chat.state.pendingRequests],
+  );
+  const questionsDock = useQuestionsDockController(questionRequests);
+  // Who answers the questions, in the dock's foot: the owner; reading their own session here, the owner in their chat.
+  const questionsNote = ownChatHref ? (
+    <>
+      Read-only here.{" "}
+      <AppLink href={ownChatHref} className="font-medium text-foreground underline underline-offset-2 hover:text-primary">
+        Answer in your chat
+      </AppLink>
+    </>
+  ) : promptAccess?.prompters.length ? (
+    <>
+      <span className="font-medium text-foreground">{info.session.owner.name}</span> answers, or someone with prompt access.
+    </>
+  ) : (
+    <>
+      Only <span className="font-medium text-foreground">{info.session.owner.name}</span> answers.
+    </>
+  );
+
+  return (
+    <section className="relative flex h-full flex-1 items-stretch">
+      <div className="flex min-h-full min-w-0 flex-1 flex-col">
+        <div className="flex min-h-full w-full flex-1 flex-col">
+          <ChatAccessContext.Provider value={access}>
+            <WorkerFileViewer key={sessionId} sessionId={sessionId} chatHref={readerSessionPath(team, sessionId)} presentation="panel" source={files}>
+              <SessionContextMeterProvider value={contextMeter}>
+              <QuestionsDockContext.Provider value={questionsDock.value}>
+              <PendingRequestsContext.Provider value={pendingRequests}>
+              <div ref={pageRef} className="chat-page flex h-full min-w-0 flex-1 flex-col">
+                <div className="chat-transcript flex-1 pb-2">
+                  <Suspense fallback={<div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
+                    <ChatUI
+                      isConnecting={chat.isConnecting}
+                      messageGroups={chat.messageGroups}
+                      streamingText={chat.streamingText}
+                      streamingToolCalls={chat.streamingToolCalls}
+                      toolProgressByCallId={chat.toolProgressByCallId}
+                      streaming={chat.state.streaming}
+                      projectId={projectId}
+                      sessionId={sessionId}
+                      branchName={branchName}
+                      target={target}
+                      handleSubmitEnvValues={async () => {}}
+                      agentRunning={chat.agentRunning}
+                      status={chat.state.status}
+                      activePath={chat.activePath}
+                      headNode={chat.headNode}
+                      historyRows={chat.historyRows}
+                      responses={chat.responses}
+                      outline={chat.outline}
+                      pathActive={chat.pathActive}
+                      pathPinned={chat.pathPinned}
+                      pathLeafId={chat.pathLeafId}
+                      onLoadHistoryRange={chat.loadHistoryRange}
+                      onLoadItemBodies={chat.loadItemBodies}
+                      onSelectBranch={chat.selectBranch}
+                      onShowSearchResult={chat.showSearchResult}
+                      onSearchStart={pauseFollowing}
+                      onFindToolCall={chat.findToolCallItem}
+                      onFindNode={chat.findNodeItem}
+                      link={link}
+                    />
+                  </Suspense>
+                </div>
+                {chat.error && !/not found/i.test(chat.error) ? (
+                  <p role="alert" className="mx-auto w-full max-w-2xl px-4 pb-4 text-xs text-destructive">{chat.error}</p>
+                ) : null}
+                {/* It covers the page's bottom: a message editor's `@` list keeps clear of it (mention-list-placement.ts). */}
+                <div ref={composerRef} className="chat-composer" data-page-cover="bottom" data-collapsed={promptGrant && composerCollapsed ? "" : undefined}>
+                  {detached && (
+                    <div className="chat-scroll-to-latest absolute inset-x-0 bottom-full flex justify-center pb-4">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="outline"
+                        className="pointer-events-auto rounded-full border-border/70 bg-background/95 shadow-lg backdrop-blur"
+                        onClick={handleJumpToLatest}
+                        aria-label="Scroll to latest messages"
+                        title="Jump to live chat"
+                      >
+                        <ArrowDownIcon className="size-4" />
+                      </Button>
+                    </div>
+                  )}
+                  {/* The driver bar is one line: it keeps less space under it than a composer does. A teammate's
+                      composer keeps the owner's (chat.tsx). */}
+                  <div className={cn("chat-column pointer-events-auto mx-auto space-y-2 px-4", promptGrant ? "pb-8 md:pb-10" : "pb-4 md:pb-6")}>
+                    {/* The agent's open questions, where the owner's chat docks them above its composer: read-only, or
+                        answered by a teammate with prompt access (as the owner, on the model and worker of their grant). */}
+                    {promptGrant ? (
+                      <QuestionsDock
+                        controller={questionsDock}
+                        items={chat.state.conversation.responses}
+                        loadToolCallItem={chat.loadToolCallItem}
+                        projectId={`team:${team}`}
+                        sessionId={sessionId}
+                        team={team}
+                        replyNote={`Sends as ${info.session.owner.name}, on the model and worker they chose`}
+                        onSubmit={(toolCallId, questions, reply) =>
+                          chat.handleSubmitAnswers({
+                            pendingQuestions: questions,
+                            responses: reply.responses,
+                            toolCallId,
+                            additionalNotes: reply.notes,
+                            // Uploaded through the team before the reply goes (the dock's `team`).
+                            attachments: reply.attachments,
+                            target: null,
+                            optimisticResponseId: reply.optimisticResponseId,
+                          })
+                        }
+                        onDismiss={(toolCallId, dismissal) =>
+                          chat.handleDismissRequest({
+                            toolCallId,
+                            quiet: dismissal.mode === "quiet",
+                            target: null,
+                            optimisticResponseId: dismissal.optimisticResponseId,
+                          })
+                        }
+                      />
+                    ) : (
+                      <QuestionsDock
+                        readOnly={{ note: questionsNote }}
+                        controller={questionsDock}
+                        items={chat.state.conversation.responses}
+                        loadToolCallItem={chat.loadToolCallItem}
+                        sessionId={sessionId}
+                      />
+                    )}
+                    {/* Below a large desktop, what the sidebar's Plan and Commands show there: the commands it runs, read-only (their
+                        output a click away, without Stop), and the plan it shows, one of its own files. */}
+                    {besideSidebar ? null : <RunningProcessesBanner processes={processes.processes} stoppingRunIds={NOTHING_STOPPING} sessionId={sessionId} reader={processReader} />}
+                    {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={chat.agentRunning} /> : null}
+                    {/* Its queued and steered messages, as its owner's composer lists them, read-only. */}
+                    <QueuedMessages state={chat.state} reader={queueReader} />
+                    {promptGrant ? (
+                      <SharedSessionComposer team={team} sessionId={sessionId} ownerName={info.session.owner.name} grant={promptGrant} chat={chat} />
+                    ) : (
+                      bar(selection)
+                    )}
+                  </div>
+                </div>
+              </div>
+              {/* On a large desktop, the sidebar's strip and its conversation's tabs, read through the team, inside the
+                  context meter's provider and the file viewer, as the owner's chat renders them. */}
+              <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={chat.agentRunning} reader={sidebarReader} />
+              </PendingRequestsContext.Provider>
+              </QuestionsDockContext.Provider>
+              </SessionContextMeterProvider>
+            </WorkerFileViewer>
+          </ChatAccessContext.Provider>
+        </div>
+      </div>
+      {/* The sidebar on a large desktop, with the branch's Git and Code read through the team; elsewhere its previewed files
+          and those two views beside the chat, where the page has room. */}
+      {sidebar ? (
+        <ChatSidebar
+          // A chat without a project has no branch: no Git or Code, also while a tab this browser remembers from another
+          // chat names one before the sidebar learns it is branchless (`setBranchless`).
+          branchView={(view) => (!branchless && (view === "git" || view === "code") ? <TeamBranchViewPanel key={view} view={view} team={team} sessionId={sessionId} placement="sidebar" /> : null)}
+        />
+      ) : activePanel === "file" ? (
+        <ChatFilePanelAside />
+      ) : (activePanel === "git" || activePanel === "code") && !branchless ? (
+        <ChatSidePanelAside panel={activePanel} label={`${BRANCH_VIEW_NAMES[activePanel]} panel`}>
+          <TeamBranchViewPanel view={activePanel} team={team} sessionId={sessionId} placement="panel" />
+        </ChatSidePanelAside>
+      ) : sheetView ? (
+        <TeamBranchViewSheet key={sheetView} view={sheetView} team={team} sessionId={sessionId} />
+      ) : null}
+    </section>
+  );
+}
+
+const NOTHING_STOPPING: ReadonlySet<string> = new Set();

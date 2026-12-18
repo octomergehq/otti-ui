@@ -1,0 +1,529 @@
+/**
+ * Requests to the user: the agent's questions,
+ * its requests for environment values and MCP servers' requests for input.
+ * They never pause the agent and stay open until the user answers or
+ * dismisses them (quietly, without telling the agent, or telling it), or
+ * another agent answers them with r5dctl, whatever the
+ * agent does meanwhile: it may go on working, hear from its subagents or end
+ * its turn. The agent that asked may also dismiss its own questions and
+ * environment requests, for example after the user answered them in
+ * a message.
+ *
+ * `PendingRequestsContext` tells the transcript's forms which requests are
+ * open (answerable) and which have a reply on its way, and `PendingRequestsBanner`
+ * keeps the environment and MCP requests in sight above the composer, where
+ * the transcript may have scrolled them away. The agent's questions wait in
+ * the questions dock there instead (questions-dock.tsx).
+ */
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { ChevronRight, KeyRound, Layers, MessageCircleQuestion } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import { markdownPlainText } from "../../../shared/markdown-text";
+import { requestQuestionTexts, type UserRequestSummary } from "../../../shared/user-requests";
+import type { ChatSession } from "../../../shared/chat-session";
+import type { PromptTarget } from "./prompt-target";
+import { RequestMarkdown } from "./request-markdown";
+
+export type PendingRequests = {
+  /** Open requests by their call, or null when the server does not report them. */
+  open: ReadonlyMap<string, UserRequestSummary> | null;
+  /** Calls whose reply is queued: one for the agent (`reply`), or a quiet
+   * dismissal (`quiet`), which waits only for a working agent's next step. */
+  replied: ReadonlyMap<string, QueuedReplyKind>;
+  /** Dismiss a request without answering it: quietly, or telling the agent on
+   * the model and worker its panel shows. */
+  dismiss?: (options: { toolCallId: string; quiet: boolean; note?: string; target: PromptTarget | null; optimisticResponseId: string }) => Promise<void>;
+};
+
+/** What a queued reply to a request is. */
+export type QueuedReplyKind = "reply" | "quiet";
+
+export const PendingRequestsContext = createContext<PendingRequests>({ open: null, replied: new Map() });
+
+export function usePendingRequests(): PendingRequests {
+  return useContext(PendingRequestsContext);
+}
+
+/** Whether a request's form takes an answer now: it is open, and no reply is
+ * on its way (`replied`), nor a quiet dismissal (`quiet`). */
+export function requestState(requests: PendingRequests, toolCallId: string): "open" | "replied" | "quiet" | "closed" {
+  const replied = requests.replied.get(toolCallId);
+  if (replied) return replied === "quiet" ? "quiet" : "replied";
+  // A server that reports no open requests leaves every unanswered form answerable.
+  if (!requests.open) return "open";
+  return requests.open.has(toolCallId) ? "open" : "closed";
+}
+
+/**
+ * A request's form starts over when a reply queued for it leaves the queue
+ * and the request is still open: the user removed it (Remove from queue),
+ * which opens the request again. The returned number changes then; it keys
+ * the form, which drops what it held for the reply it sent and reads its
+ * draft again, as on a fresh load. A reply the agent receives closes its
+ * request in the same update, and the form goes with it.
+ */
+export function useReopenedRequest(replied: boolean): number {
+  const [reopened, setReopened] = useState(0);
+  const queued = useRef(replied);
+  useEffect(() => {
+    if (replied) queued.current = true;
+    else if (queued.current) {
+      queued.current = false;
+      setReopened((count) => count + 1);
+    }
+  }, [replied]);
+  return reopened;
+}
+
+/** The calls whose reply waits in the queue, and what each reply is. */
+export function queuedReplies(queued: ChatSession["queuedMessages"]): Map<string, QueuedReplyKind> {
+  const replies = new Map<string, QueuedReplyKind>();
+  for (const entry of queued) {
+    const reply = (entry.value as { reply?: { toolCallId?: unknown; dismissed?: unknown; quiet?: unknown } }).reply;
+    if (typeof reply?.toolCallId === "string") replies.set(reply.toolCallId, reply.dismissed === true && reply.quiet === true ? "quiet" : "reply");
+  }
+  return replies;
+}
+
+function joinList(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+function envVarNames(request: UserRequestSummary): string[] {
+  return request.summary
+    .split(", ")
+    .map((name) => name.trim())
+    .filter(Boolean);
+}
+
+function questionCountOf(request: UserRequestSummary): number {
+  return Math.max(1, requestQuestionTexts(request).length);
+}
+
+/**
+ * Plain-English summary of open requests for the banner and modal heading:
+ * counts actual questions and requested environment values rather than the
+ * number of tool calls.
+ */
+export function pendingRequestsHeading(waiting: readonly UserRequestSummary[]): string {
+  let questionRequests = 0;
+  let totalQuestions = 0;
+  let credentialRequests = 0;
+  let totalEnvVars = 0;
+  let mcpRequests = 0;
+  for (const request of waiting) {
+    if (request.kind === "question") {
+      questionRequests += 1;
+      totalQuestions += questionCountOf(request);
+    } else if (request.kind === "credentials") {
+      credentialRequests += 1;
+      totalEnvVars += envVarNames(request).length;
+    } else {
+      mcpRequests += 1;
+    }
+  }
+  const kinds = Number(questionRequests > 0) + Number(credentialRequests > 0) + Number(mcpRequests > 0);
+  if (kinds === 1) {
+    if (questionRequests > 0) {
+      return totalQuestions === 1 ? "The agent asked a question" : `The agent asked ${totalQuestions} questions`;
+    }
+    if (credentialRequests > 0) {
+      if (totalEnvVars === 1) return "The agent asked for an environment value";
+      if (totalEnvVars > 1) return `The agent asked for ${totalEnvVars} environment values`;
+      return "The agent asked for environment values";
+    }
+    return mcpRequests === 1 ? "Waiting for your input" : `Waiting for your input (${mcpRequests} requests)`;
+  }
+  const parts: string[] = [];
+  if (questionRequests > 0) parts.push(totalQuestions === 1 ? "1 question" : `${totalQuestions} questions`);
+  if (credentialRequests > 0) {
+    parts.push(
+      totalEnvVars === 1
+        ? "1 environment value"
+        : totalEnvVars > 1
+          ? `${totalEnvVars} environment values`
+          : credentialRequests === 1
+            ? "environment values"
+            : `${credentialRequests} environment requests`,
+    );
+  }
+  if (mcpRequests > 0) parts.push(mcpRequests === 1 ? "1 input request" : `${mcpRequests} input requests`);
+  return `Waiting for your input: ${joinList(parts)}`;
+}
+
+/** A request's one-line preview in the banner, its extra-question count, and its full tooltip. */
+function requestPreview(request: UserRequestSummary): { label: string; extraQuestions: number; title: string } {
+  if (request.kind === "question") {
+    const questions = requestQuestions(request);
+    const first = questions[0] ?? "";
+    return {
+      label: first || "Questions",
+      extraQuestions: Math.max(0, questions.length - 1),
+      title: questions.map((question, index) => `${index + 1}. ${question}`).join("\n"),
+    };
+  }
+  if (request.kind === "credentials") {
+    const names = envVarNames(request);
+    const prefix = names.length === 1 ? "Environment value" : "Environment values";
+    return {
+      label: names.length ? `${prefix}: ${names.join(", ")}` : prefix,
+      extraQuestions: 0,
+      title: request.summary,
+    };
+  }
+  const server = request.summary.trim();
+  return {
+    label: server ? `${server} asks for your input` : "An MCP server asks for your input",
+    extraQuestions: 0,
+    title: server || "MCP input request",
+  };
+}
+
+/**
+ * A question request's questions, each as one line of plain text:
+ * one entry per question the request records, whatever Markdown each
+ * holds, or, for a request recorded without them, its numbered summary split
+ * (`requestQuestionTexts`).
+ */
+export function requestQuestions(request: Pick<UserRequestSummary, "summary" | "questions">): string[] {
+  return requestQuestionTexts(request).map(markdownPlainText);
+}
+
+/**
+ * What showing a call in the transcript did: the banner's Answer, or a
+ * transfer's link. `unavailable`: the transcript can't show it, or shows its
+ * item without the request's form; `superseded`: a newer one replaced it.
+ */
+export type RevealOutcome = "shown" | "unavailable" | "superseded";
+
+/**
+ * The open requests above the composer. Keeps the banner compact by showing
+ * only the latest open request with an Answer button, and when more than one
+ * request is open, offers a View all dialog listing every open request and its
+ * full questions. When Answer can't show a request's form, that request's card
+ * or banner line says what to do instead.
+ */
+export function PendingRequestsBanner({
+  requests,
+  replied,
+  sessionId,
+  onShow,
+}: {
+  requests: readonly UserRequestSummary[];
+  replied: ReadonlyMap<string, QueuedReplyKind>;
+  sessionId: string;
+  onShow?: (toolCallId: string) => Promise<RevealOutcome>;
+}) {
+  // The requests whose form the last Answer could not show.
+  const [unshown, setUnshown] = useState<ReadonlySet<string>>(() => new Set());
+  const [modalOpen, setModalOpen] = useState(false);
+  const pendingReveal = useRef<string | null>(null);
+  const waiting = requests.filter((request) => !replied.has(request.toolCallId));
+  const latest = waiting[waiting.length - 1];
+  const latestIdRef = useRef<string | null>(latest?.toolCallId ?? null);
+  latestIdRef.current = latest?.toolCallId ?? null;
+  const onShowRef = useRef(onShow);
+  onShowRef.current = onShow;
+
+  const answer = useCallback(async (show: (toolCallId: string) => Promise<RevealOutcome>, toolCallId: string): Promise<RevealOutcome> => {
+    const outcome = await show(toolCallId);
+    if (outcome === "superseded") return outcome;
+    setUnshown((current) => {
+      if (current.has(toolCallId) === (outcome === "unavailable")) return current;
+      const next = new Set(current);
+      if (outcome === "unavailable") next.add(toolCallId);
+      else next.delete(toolCallId);
+      return next;
+    });
+    return outcome;
+  }, []);
+
+  useEffect(() => {
+    setModalOpen(false);
+    setUnshown(new Set());
+    pendingReveal.current = null;
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (waiting.length === 0) {
+      setModalOpen(false);
+      pendingReveal.current = null;
+    }
+  }, [waiting.length]);
+
+  // Wait until Radix Dialog finishes its close animation and releases body
+  // scroll lock (`data-scroll-locked`) before scrolling the transcript.
+  useEffect(() => {
+    if (modalOpen) {
+      pendingReveal.current = null;
+      return;
+    }
+    if (!pendingReveal.current) return;
+    const toolCallId = pendingReveal.current;
+    const deadline = performance.now() + 400;
+    let frame = 0;
+    const runWhenUnlocked = () => {
+      if (document.body.hasAttribute("data-scroll-locked") && performance.now() < deadline) {
+        frame = window.requestAnimationFrame(runWhenUnlocked);
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
+        pendingReveal.current = null;
+        const show = onShowRef.current;
+        if (!show) return;
+        void answer(show, toolCallId).then((outcome) => {
+          if (outcome === "unavailable" && toolCallId !== latestIdRef.current) {
+            setModalOpen(true);
+          }
+        });
+      });
+    };
+    frame = window.requestAnimationFrame(runWhenUnlocked);
+    return () => window.cancelAnimationFrame(frame);
+  }, [modalOpen, answer]);
+
+  if (!latest) return null;
+
+  const heading = pendingRequestsHeading(waiting);
+  const { label, extraQuestions, title } = requestPreview(latest);
+  const hasMultiple = waiting.length > 1;
+  const orderedForDialog = [...waiting].reverse();
+  const hasMcp = waiting.some((request) => request.kind === "mcp_elicitation");
+
+  const handleAnswerFromDialog = (toolCallId: string) => {
+    pendingReveal.current = toolCallId;
+    setModalOpen(false);
+  };
+
+  return (
+    <>
+      <div role="region" aria-label="Open requests" className="mb-2 rounded-lg border border-sky-500/30 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+        <div className="flex min-w-0 items-start gap-2">
+          <MessageCircleQuestion aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="font-medium text-sky-950 dark:text-sky-100">{heading}</div>
+              {hasMultiple ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={modalOpen}
+                  onClick={() => setModalOpen(true)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-sky-500/30 bg-background/80 px-2 py-0.5 text-xs font-medium text-sky-800 transition-colors hover:bg-background hover:text-sky-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-sky-400/30 dark:bg-sky-900/50 dark:text-sky-200 dark:hover:bg-sky-900/80 dark:hover:text-sky-100"
+                >
+                  View all
+                  <ChevronRight aria-hidden="true" className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex min-w-0 items-center gap-2">
+                {hasMultiple ? (
+                  <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-800 dark:bg-sky-400/15 dark:text-sky-300">
+                    Latest
+                  </span>
+                ) : null}
+                <span className="min-w-0 flex-1 truncate text-foreground" title={title}>
+                  {label}
+                </span>
+                {extraQuestions > 0 ? (
+                  <span className="hidden shrink-0 text-sky-800/75 sm:inline dark:text-sky-300/80">
+                    +{extraQuestions} more
+                  </span>
+                ) : null}
+                {onShow ? (
+                  <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 cursor-pointer px-2 text-xs" onClick={() => void answer(onShow, latest.toolCallId)}>
+                    Answer
+                  </Button>
+                ) : null}
+              </div>
+              {unshown.has(latest.toolCallId) ? (
+                <UnshownRequestNote
+                  request={latest}
+                  // r5dctl answers the newest open request of its kind.
+                  newest={requests.findLast((candidate) => candidate.kind === latest.kind)?.toolCallId === latest.toolCallId}
+                  sessionId={sessionId}
+                />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {hasMultiple || modalOpen ? (
+        <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+          <DialogContent
+            className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+            onCloseAutoFocus={(event) => {
+              if (pendingReveal.current) event.preventDefault();
+            }}
+          >
+            <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12 text-left">
+              <DialogTitle className="flex items-center gap-2 text-base font-semibold sm:text-lg">
+                <MessageCircleQuestion aria-hidden="true" className="size-4.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span>{heading}</span>
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground">
+                {hasMcp ? "Select Answer on any request to jump to it in the chat." : "Select Answer on any request to jump to its form in the chat."}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" tabIndex={0} role="region" aria-label="Open requests">
+              <div className="space-y-3">
+                {orderedForDialog.map((request, index) => (
+                  <PendingRequestCard
+                    key={request.toolCallId}
+                    request={request}
+                    isLatest={index === 0}
+                    newestOfKind={requests.findLast((candidate) => candidate.kind === request.kind)?.toolCallId === request.toolCallId}
+                    unshown={unshown.has(request.toolCallId)}
+                    sessionId={sessionId}
+                    onAnswer={onShow ? () => handleAnswerFromDialog(request.toolCallId) : undefined}
+                  />
+                ))}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
+    </>
+  );
+}
+
+function PendingRequestCard({
+  request,
+  isLatest,
+  newestOfKind,
+  unshown,
+  sessionId,
+  onAnswer,
+}: {
+  request: UserRequestSummary;
+  isLatest: boolean;
+  newestOfKind: boolean;
+  unshown: boolean;
+  sessionId: string;
+  onAnswer?: () => void;
+}) {
+  const rawQuestions = request.kind === "question" ? requestQuestionTexts(request) : [];
+  const names = request.kind === "credentials" ? envVarNames(request) : [];
+  const KindIcon = request.kind === "question" ? MessageCircleQuestion : request.kind === "credentials" ? KeyRound : Layers;
+  const kindIconClass =
+    request.kind === "question"
+      ? "text-sky-600 dark:text-sky-400"
+      : request.kind === "credentials"
+        ? "text-amber-600 dark:text-amber-400"
+        : "text-violet-600 dark:text-violet-400";
+  const kindLabel =
+    request.kind === "question"
+      ? rawQuestions.length <= 1
+        ? "Question"
+        : `${rawQuestions.length} questions`
+      : request.kind === "credentials"
+        ? names.length === 1
+          ? "Environment value"
+          : names.length > 1
+            ? `${names.length} environment values`
+            : "Environment values"
+        : request.summary.trim()
+          ? `${request.summary.trim()} · Input request`
+          : "Input request";
+
+  return (
+    <div
+      className={cn(
+        "rounded-lg border p-3.5 transition-colors",
+        isLatest ? "border-sky-500/35 bg-sky-50/40 dark:border-sky-400/30 dark:bg-sky-950/25" : "border-border bg-card",
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
+          <KindIcon aria-hidden="true" className={cn("size-3.5 shrink-0", kindIconClass)} />
+          <span className="font-medium text-muted-foreground">{kindLabel}</span>
+          {isLatest ? (
+            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-800 dark:bg-sky-400/15 dark:text-sky-300">
+              Latest
+            </span>
+          ) : null}
+        </div>
+        {onAnswer ? (
+          <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 cursor-pointer px-2.5 text-xs" onClick={onAnswer}>
+            Answer
+          </Button>
+        ) : null}
+      </div>
+
+      <div className="mt-2.5">
+        {request.kind === "question" ? (
+          rawQuestions.length <= 1 ? (
+            <RequestMarkdown text={rawQuestions[0] || "Questions"} className="text-foreground" />
+          ) : (
+            <ol className="space-y-2">
+              {rawQuestions.map((question, index) => (
+                <li key={index} className="flex min-w-0 items-baseline gap-2">
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{index + 1}.</span>
+                  <div className="min-w-0 flex-1">
+                    <RequestMarkdown text={question || "Question"} className="text-foreground" />
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )
+        ) : request.kind === "credentials" ? (
+          names.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {names.map((name, index) => (
+                <code
+                  key={`${name}-${index}`}
+                  className="rounded-md border border-border bg-muted/60 px-2 py-0.5 font-mono text-xs text-foreground [overflow-wrap:anywhere]"
+                >
+                  {name}
+                </code>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Environment values requested.</p>
+          )
+        ) : (
+          <p className="text-sm text-foreground [overflow-wrap:anywhere]">
+            {request.summary.trim() ? `${request.summary.trim()} is waiting for your input.` : "An MCP server is waiting for your input."}
+          </p>
+        )}
+      </div>
+
+      {unshown ? (
+        <div className="mt-3 rounded-md border border-border/80 bg-muted/40 px-3 py-2 text-xs">
+          <UnshownRequestNote request={request} newest={newestOfKind} sessionId={sessionId} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What to do when the transcript can't show a request's form: reload
+ * the page, or answer it with r5dctl, which answers the newest open request
+ * of its kind. An MCP server's request is answered only in its card.
+ */
+function UnshownRequestNote({ request, newest, sessionId }: { request: UserRequestSummary; newest: boolean; sessionId: string }) {
+  if (request.kind === "mcp_elicitation")
+    return <p role="status" className="text-muted-foreground">Its card can't be shown here. Reload the page and select Answer again: an MCP server's request is answered only in its card.</p>;
+  const answers = Math.max(1, requestQuestionTexts(request).length);
+  const names = request.summary.split(", ").filter(Boolean);
+  const command =
+    request.kind === "question"
+      ? `otti -s ${sessionId} answer-questions ${Array.from({ length: answers }, (_, index) => `-a${index + 1} "<answer>"`).join(" ")}`
+      : `otti -s ${sessionId} answer-env-request ${names.map((name) => `-e ${name}=<value>`).join(" ")}`;
+  return (
+    <div role="status" className="space-y-1 text-muted-foreground">
+      <p>Its form can't be shown here. Reload the page and select Answer again{newest ? ", or answer it from a terminal:" : "."}</p>
+      {newest ? (
+        // On a line of its own, selected whole with one click, and wrapped between its words first.
+        <code className="block select-all rounded bg-background/70 px-1.5 py-1 font-mono text-foreground [overflow-wrap:anywhere]">{command}</code>
+      ) : null}
+    </div>
+  );
+}

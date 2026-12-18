@@ -1,0 +1,267 @@
+/**
+ * One machine as the worker menu shows it (WorkerSelector), and as the "Add
+ * a worker or remote" dialog previews the machine it connected: a status dot,
+ * the label (a remote's access level as a badge after it, such as
+ * "Restricted"), the owner's description, a word only for an
+ * exceptional state, and the machine's stats on one line: the account's
+ * agents running there (a worker's only), its slots in use, and CPU, memory
+ * and disk as meters. Hovering the stats shows their exact numbers, which
+ * also names each icon; screen readers get the same numbers as text. At its
+ * end, the row's actions: the menus put the machine's settings cog there.
+ *
+ * A green dot on a row you can pick means it is ready: there is no word for
+ * that. Words are for what is not: not responding (amber, still selectable),
+ * update required (red), starting or disconnected (grey).
+ */
+import { Fragment, type ReactNode } from "react";
+import { Bot, Check, Cpu, HardDrive, MemoryStick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
+import { workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
+import { workerStatNotes, workerStats, workerStatsText, type SlotKind, type WorkerStat } from "./worker-capacity-text";
+
+/** Where a worker stands for the menu: `ready` and `stale` (not responding)
+ * can be picked; `starting` (connected, preparing its workspace), `update`
+ * (below the server's declared minimum) and `offline` cannot. */
+export type WorkerRowState = "ready" | "stale" | "starting" | "update" | "offline";
+
+export function workerRowState(worker: PromptWorker): WorkerRowState {
+  if (worker.live) return worker.updateRequired ? "update" : worker.liveness === "stale" ? "stale" : "ready";
+  return worker.socketConnected ? "starting" : "offline";
+}
+
+const STATE_ORDER: Record<WorkerRowState, number> = { ready: 0, stale: 1, starting: 2, update: 3, offline: 4 };
+
+/** The menu's order: the rows you can pick, then not responding (still
+ * selectable), starting, update required and disconnected; alphabetical
+ * within each. */
+export function compareWorkerRows(left: PromptWorker, right: PromptWorker): number {
+  return STATE_ORDER[workerRowState(left)] - STATE_ORDER[workerRowState(right)] || left.label.localeCompare(right.label);
+}
+
+const DOT: Record<WorkerRowState, string> = {
+  ready: "bg-emerald-500",
+  stale: "bg-amber-500",
+  starting: "bg-transparent ring-[1.5px] ring-inset ring-muted-foreground/60",
+  update: "bg-destructive",
+  offline: "bg-muted-foreground/45",
+};
+
+/** The word under the label, or none for a machine that is simply ready. */
+function statusNote(worker: PromptWorker, state: WorkerRowState): { text: string; className: string } | null {
+  if (state === "ready") return null;
+  const text = state === "update" ? `${workerStatusText(worker)} · ${worker.updateRequired}` : workerStatusText(worker);
+  return {
+    text,
+    className: state === "update" ? "text-destructive" : state === "stale" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
+  };
+}
+
+/** A remote's access level as a small badge after its name, when its level has one (remote-access.ts): “Full access”,
+ * “Secrets” or “Restricted”, with its icon and its level's tone. */
+export function RemoteAccessBadge({ access, className }: { access: string | null | undefined; className?: string }) {
+  const level = remoteAccessLevelOf(access);
+  if (!level?.badge) return null;
+  const Icon = level.icon;
+  return (
+    <span
+      title={level.description}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-[3px] rounded-full px-1.5 py-px text-[10.5px] font-medium leading-[14px]",
+        level.badgeTone === "warn"
+          ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+          : level.badgeTone === "info"
+            ? "bg-sky-500/15 text-sky-700 dark:text-sky-400"
+            : "bg-muted-foreground/15 text-muted-foreground",
+        className,
+      )}
+    >
+      <Icon aria-hidden className="size-2.5" />
+      {level.badge}
+    </span>
+  );
+}
+
+const STAT_ICONS: Record<WorkerStat["key"], LucideIcon> = { agents: Bot, slots: SquareTerminal, cpu: Cpu, memory: MemoryStick, disk: HardDrive };
+
+/** A share of a total as a small bar: CPU, memory and disk. Above 100 %
+ * (CPU work waiting for a CPU) it is full. */
+function Meter({ percent, warn }: { percent: number; warn: boolean }) {
+  // A little of a small share stays visible, so 2 % doesn't look like nothing.
+  const width = percent <= 0 ? 0 : Math.min(100, Math.max(8, percent));
+  return (
+    <span className="inline-block h-1 w-[22px] overflow-hidden rounded-full bg-muted-foreground/20">
+      <span className={cn("block h-full rounded-full", warn ? "bg-amber-500" : "bg-muted-foreground/85")} style={{ width: `${width}%` }} />
+    </span>
+  );
+}
+
+/** The stats line: icons with counts and meters, the exact numbers on hover.
+ * Shared by every row that shows a machine's stats (workers and remotes):
+ * without `agents` in `stats` (a remote runs no conversation) it starts with
+ * the slots. `lead`: what the tooltip says first, such as how agents use a
+ * remote. Needs a TooltipProvider above it. */
+export function WorkerStatsLine({ worker, stats, slots, dim = false, lead }: { worker: PromptWorker; stats: WorkerStat[]; slots: SlotKind; dim?: boolean; lead?: ReactNode }) {
+  const notes = workerStatNotes(worker, slots);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="mt-px flex flex-wrap gap-x-[11px] gap-y-0.5 text-[11px] leading-[15px] text-muted-foreground tabular-nums">
+          {stats.map((stat) => {
+            const Icon = STAT_ICONS[stat.key];
+            return (
+              <span
+                key={stat.key}
+                aria-hidden
+                className={cn("inline-flex items-center gap-[3px] whitespace-nowrap", dim && "opacity-55", stat.warn && "font-medium text-amber-700 dark:text-amber-400")}
+              >
+                <Icon className={cn("size-3 shrink-0", stat.warn ? "opacity-100" : "opacity-70")} />
+                {stat.key === "agents" ? stat.count : stat.key === "slots" ? `${stat.used}/${stat.total}` : <Meter percent={stat.percent} warn={stat.warn} />}
+              </span>
+            );
+          })}
+          {/* The meters carry no value on their own: the same numbers as text. */}
+          <span className="sr-only">{workerStatsText(stats)}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="right" align="center" sideOffset={12} className="max-w-[min(26rem,calc(100vw-2rem))] px-3 pb-2.5 pt-[9px] text-left text-xs leading-4 text-pretty">
+        <p className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 font-semibold">
+          <span className="min-w-0 break-all">{worker.label}</span>
+          {worker.remote || worker.reportAge ? (
+            <span className="text-[11px] font-normal opacity-60">{[worker.remote ? "remote" : null, worker.reportAge ? `reported ${worker.reportAge}` : null].filter(Boolean).join(" · ")}</span>
+          ) : null}
+        </p>
+        {lead ? <p className="mb-2 max-w-[22rem] text-[11.5px] leading-[16px] opacity-90">{lead}</p> : null}
+        <div className="grid grid-cols-[14px_auto_minmax(0,auto)] items-center gap-x-2 gap-y-1">
+          {stats.map((stat) => {
+            const Icon = STAT_ICONS[stat.key];
+            return (
+              <Fragment key={stat.key}>
+                <Icon aria-hidden className="size-[13px] opacity-75" />
+                <span className="whitespace-nowrap opacity-65">{stat.label}</span>
+                <span className={cn("tabular-nums", stat.warn && "font-medium text-amber-400 dark:text-amber-700")}>{stat.text}</span>
+              </Fragment>
+            );
+          })}
+        </div>
+        {notes.map((note) => (
+          <p key={note} className="mt-2 max-w-[22rem] text-[11px] leading-[15px] opacity-70">
+            {note}
+          </p>
+        ))}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The cog that opens a machine's settings, for a row's `actions`: shown while
+ * the row is hovered or holds keyboard focus, and always where the pointer is
+ * coarse (a touch screen has no hover). It never selects the row.
+ */
+export function MachineSettingsButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Settings of ${label}`}
+      title={`Settings of ${label}`}
+      onClick={onClick}
+      className={cn(
+        "relative grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-[opacity,color,background-color] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+        "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100",
+        // A touch screen has no hover: always shown, with a larger target than it looks.
+        "[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2 [@media(pointer:coarse)]:before:content-['']",
+      )}
+    >
+      <Settings aria-hidden className="size-3.5" />
+    </button>
+  );
+}
+
+/**
+ * A machine's row. `agents`: the account's agents running on it, null while
+ * unknown or where it runs none (a remote, a shell). `slots`: the slots it
+ * shows, command slots where a conversation picks its worker, terminals on
+ * the Shell page. With `onSelect` the row is a button, highlighted on hover
+ * and checked when `selected`; without, it only shows the machine (the Add
+ * dialog's preview, or a remote a chat can't run on, which `note` then
+ * explains in the stats' tooltip). `actions` sit at its end, after the check
+ * mark and outside the row's button, so using them never selects the row.
+ * `labelNote`: a few muted words after the label, such as "· this computer".
+ * Needs a TooltipProvider above it.
+ */
+export function WorkerRow({
+  worker,
+  slots,
+  agents,
+  selected = false,
+  onSelect,
+  actions,
+  note,
+  labelNote,
+}: {
+  worker: PromptWorker;
+  slots: SlotKind;
+  agents: number | null;
+  selected?: boolean;
+  onSelect?: () => void;
+  actions?: ReactNode;
+  note?: ReactNode;
+  labelNote?: ReactNode;
+}) {
+  const state = workerRowState(worker);
+  const status = statusNote(worker, state);
+  // Stats only while it reports them: connected, and not below the minimum.
+  const stats = state === "ready" || state === "stale" ? workerStats(worker, slots, agents) : [];
+  const selectable = !!onSelect && workerSelectable(worker);
+  const checked = !!onSelect && selected;
+  // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
+  const trailing =
+    checked || actions ? (
+      <span className="absolute right-1.5 top-[3px] z-10 flex items-center gap-1">
+        {checked ? <Check aria-hidden className={cn("size-3.5 shrink-0 text-primary", !selectable && "opacity-50")} /> : null}
+        {actions}
+      </span>
+    ) : null;
+  const reserve = checked && actions ? "pr-11" : actions ? "pr-7" : checked ? "pr-4" : "";
+  const body = (
+    <>
+      <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", DOT[state])} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className={cn("flex min-w-0 items-center gap-1.5", reserve)}>
+          <span className="truncate text-[12.5px] font-medium leading-4">{worker.label}</span>
+          {labelNote ? <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">{labelNote}</span> : null}
+          {worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null}
+        </span>
+        {worker.description ? <span className="line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground">{worker.description}</span> : null}
+        {status ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", status.className)}>{status.text}</span> : null}
+        {stats.length ? <WorkerStatsLine worker={worker} stats={stats} slots={slots} dim={state === "stale"} lead={note} /> : null}
+      </span>
+    </>
+  );
+  const main = "flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2.5 pb-2 pt-[7px] text-left";
+  if (!onSelect)
+    return (
+      <div className="group/row relative flex w-full min-w-0 items-start rounded-md">
+        <div className={main}>{body}</div>
+        {trailing}
+      </div>
+    );
+  return (
+    <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md transition-colors", checked ? "bg-muted" : selectable && "hover:bg-muted/50")}>
+      <button
+        type="button"
+        disabled={!selectable}
+        aria-pressed={selected}
+        // A worker below the declared minimum is listed with why, but cannot be chosen.
+        title={state === "update" ? `${worker.label} needs an update: ${worker.updateRequired}` : undefined}
+        onClick={onSelect}
+        className={cn(main, "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50", !selectable && "cursor-not-allowed [&>*]:opacity-50")}
+      >
+        {body}
+      </button>
+      {trailing}
+    </div>
+  );
+}

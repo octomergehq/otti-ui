@@ -1,0 +1,336 @@
+/**
+ * The parts every row of the list is made of: one line, `arrow or icon · name
+ * ………… marks`. Columns of 16 px from the left: an arrow, an icon and a name each start on one, and a child's icon
+ * sits under the first letter of its parent's name. Marks sit at fixed places from the right, the same kind of mark
+ * in the same place down the whole list, whatever else a row has; a name takes the room up to its row's first mark.
+ * Icons are 12 px, centred in 16 px cells on the capitals beside them (`list-caps`, list.css).
+ *
+ * On a phone the row's menu button always shows, at the row's end, and every mark keeps its place one button further
+ * in (`--row-menu`, set by the list).
+ */
+import type { CSSProperties, PointerEvent, ReactNode } from "react";
+import { ArrowUp, Bot, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { WorkingBadge } from "@/app/components/SessionExecutionIndicator";
+import type { BranchReview } from "../../../shared/branch-state";
+import type { BranchGitMark } from "./branch-state";
+import { QUIET_TEXT, TONE } from "./tones";
+
+/** The list's width of a column. */
+export const COLUMN = 16;
+
+/**
+ * Whether the mouse entered a row itself, which shows the row's card after a pause (RowCard.tsx). React also enters
+ * a row when the pointer enters one of its portaled children, its menu: while the menu shows, and while it closes
+ * under a pointer that chose from it, where no leave follows once it unmounts, so the card would show afterwards and
+ * stay, over what the choice opened. Those don't count.
+ */
+export function mouseEnteredRow(event: PointerEvent<Element>): boolean {
+  return event.pointerType === "mouse" && event.target instanceof Node && event.currentTarget.contains(event.target);
+}
+
+/**
+ * The places of marks, as distances from the row's right edge to a mark's right edge, and their widths. A row's last
+ * place gives way to its buttons while they show (`Mark`'s `last`), as a project's status does; the marks before it
+ * stand clear of the buttons, so none of them steps aside.
+ */
+export const PLACE = {
+  /** The last place of a session or a branch heading: its git mark (ends here). The width is its icon's cell; a wider
+   * mark (`↑12`) grows from it towards the name (`gitMarkWidth`). */
+  git: { right: 6, width: 12 },
+  /** The last place of a project or a quiet row: what a closed project hides, a count (centred). */
+  status: { right: 4, width: 16 },
+  /** Whose it is, a teammate's initial: before the git mark's cell, also on a row without a git mark. */
+  people: { right: 26, width: 14 },
+  /** Sub-agents at work, a control (ends here): before the git mark's cell, and before a teammate's initial. */
+  subs: { right: 26, width: 22 },
+  /** The hover button. */
+  menu: { right: 2, width: 20 },
+} as const;
+/** The space between a name and its row's first mark, and between two marks. */
+export const MARK_GAP = 8;
+/** The room a name leaves while the row's menu button shows. */
+export const MENU_ROOM = 32;
+/** The widest the project column of a list without project rows gets. */
+export const LABEL_MAX = 72;
+
+/** The room a name leaves for marks: the farthest mark's left edge and 8 px, at least 6 px. */
+export function nameRoom(marks: ReadonlyArray<{ right: number; width: number } | false | null | undefined>): number {
+  return marks.reduce<number>((room, mark) => (mark ? Math.max(room, mark.right + mark.width + MARK_GAP) : room), 6);
+}
+
+/** How wide a count is drawn in a mark (10.5 px, weight 550, tabular figures), written as `toLocaleString` writes it:
+ * 7 px a figure and at most 3 px a separator, as Chromium draws Inter. */
+function countWidth(count: number): number {
+  let width = 0;
+  for (const char of count.toLocaleString()) width += /\p{Nd}/u.test(char) ? 7 : 3;
+  return Math.ceil(width);
+}
+
+/** How wide a git mark is drawn (`GitMarkView`): its icon's cell, or `↑` and its count. A mark the estimate misses
+ * still ends on its line and grows towards the name: its holder doesn't shrink (`shrink-0`). */
+export function gitMarkWidth(mark: BranchGitMark): number {
+  return mark.kind === "ahead" && mark.commits ? PLACE.git.width + 2 + countWidth(mark.commits) : PLACE.git.width;
+}
+
+/** How wide the sub-agents' mark is drawn (`SubagentsMarkButton`): its icon and count, at least its place. */
+export function subagentsMarkWidth(active: number): number {
+  return Math.max(PLACE.subs.width, 12 + 2 + countWidth(active));
+}
+
+/** A row's heights: 28 px for a session, 30 px for a project, 26 px for a sub-agent, 24 px for a heading and the
+ * quietest rows; 36 px on a phone, for the finger. */
+export const ROW_HEIGHT = {
+  project: "h-[30px] max-md:h-9",
+  session: "h-7 max-md:h-9",
+  sub: "h-[26px] max-md:h-9",
+  heading: "h-6 max-md:h-8",
+  quiet: "h-7 max-md:h-9",
+  more: "h-6 max-md:h-9",
+} as const;
+
+/** A row's frame: one line, 12 px text (a group's name sets its own 12.5 px), the list's hover, the keyboard's ring.
+ * The size is the row's own, so a row looks the same in the list, on the branch page and on the team page. */
+export const ROW_FRAME =
+  "group/row relative flex min-w-0 select-none items-center rounded-md text-xs outline-none hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
+
+/** The name's room, as CSS variables the name's padding reads: `--room`, and `--room-hover` while the menu button shows. */
+export function roomStyle(room: number, hoverRoom = Math.max(room, MENU_ROOM)): CSSProperties {
+  return { "--room": `${room}px`, "--room-hover": `${hoverRoom}px` } as CSSProperties;
+}
+
+/** Indent: whole columns from the list's edge. */
+export function Indent({ level }: { level: number }) {
+  return level > 0 ? <span aria-hidden="true" className="shrink-0" style={{ width: level * COLUMN }} /> : null;
+}
+
+/** The 16 px cell of an arrow or an icon. */
+export function Cell({ children, className }: { children?: ReactNode; className?: string }) {
+  return <span className={cn("pointer-events-none relative flex size-4 shrink-0 items-center justify-center", className)}>{children}</span>;
+}
+
+/** The name, cut at its end where it doesn't fit, never wrapped; its padding leaves the marks their room. */
+export function RowName({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
+  return (
+    <span
+      className={cn(
+        "pointer-events-none min-w-0 flex-1 pl-0.5",
+        "pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] md:group-hover/row:pr-(--room-hover) md:group-focus-visible/row:pr-(--room-hover) md:group-data-[menu=open]/row:pr-(--room-hover)",
+      )}
+      title={title}
+    >
+      <span className={cn("list-caps block overflow-clip text-ellipsis whitespace-nowrap", className)}>{children}</span>
+    </span>
+  );
+}
+
+/**
+ * A mark at its place. `last` hides it while the row's buttons take the last place (a pointer on the row, the
+ * keyboard on it, its menu open), on a desktop; on a phone the buttons always show and every mark stands one button
+ * further in (`--row-menu`). `interactive` lets it take clicks.
+ */
+export function Mark({
+  place,
+  children,
+  align = "start",
+  last = false,
+  interactive = false,
+  className,
+}: {
+  place: { right: number; width: number };
+  children: ReactNode;
+  align?: "start" | "center" | "end";
+  last?: boolean;
+  interactive?: boolean;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "absolute top-1/2 z-[1] flex h-4 -translate-y-1/2 items-center",
+        align === "center" ? "justify-center" : align === "end" ? "justify-end" : "justify-start",
+        !interactive && "pointer-events-none",
+        last && "md:group-hover/row:invisible md:group-focus-visible/row:invisible md:group-data-[menu=open]/row:invisible",
+        className,
+      )}
+      style={{ right: `calc(${place.right}px + var(--row-menu, 0px))`, width: place.width }}
+    >
+      {children}
+    </span>
+  );
+}
+
+/**
+ * A row's own click: one on the row, not one in a menu, popover or dialog a part of the row opened. Those render in
+ * portals, outside the row in the page, but their events still pass through the row in React's tree.
+ */
+export function ownClick<E extends { currentTarget: Element; target: EventTarget | null }>(handler: () => void) {
+  return (event: E) => {
+    if (event.target instanceof Node && event.currentTarget.contains(event.target)) handler();
+  };
+}
+
+/** The row's hover button: the last place on desktop while the row is pointed at or focused; always on a phone. A quiet
+ * icon on the row's own background, darkening under the pointer and while its menu is open (the boxed white
+ * buttons outweighed the row they sit on). */
+export const HOVER_BUTTON =
+  "absolute right-[2px] top-1/2 z-[2] flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[5px] text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-slate-300 dark:hover:bg-foreground/[0.12] dark:hover:text-foreground invisible md:group-hover/row:visible md:group-focus-visible/row:visible md:group-data-[menu=open]/row:visible data-[state=open]:visible max-md:visible max-md:size-7 [&_svg]:size-3.5";
+
+/** The unseen dot before a session's icon: a result the user hasn't seen, or a question they haven't opened. On
+ * a row with sub-agents the chevron holds the column before the icon, so the dot sits on the icon's top-left corner,
+ * ringed in the list's background as the git mark's dot is (`onIcon`). */
+export function UnseenMark({ onIcon = false }: { onIcon?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "absolute size-[5px] rounded-full bg-cyan-600 dark:bg-cyan-400",
+        onIcon ? "left-[1px] top-[1px] z-[1] ring-[1.5px] ring-background" : "-left-[7px] top-1/2 -translate-y-1/2",
+      )}
+    />
+  );
+}
+
+/** The owner's initial on a teammate's session: before the git mark; the user's own rows have none. */
+export function OwnerInitial({ name }: { name: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-3.5 shrink-0 items-center justify-center rounded-full bg-muted text-[8px] font-bold leading-none text-slate-600 ring-1 ring-border dark:text-slate-300"
+    >
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
+  );
+}
+
+/** A review's icon by its state: open, draft, merged, closed; a link r5d knows no state of has the open shape. */
+export const REVIEW_MARK_ICON: Record<NonNullable<BranchReview["state"]> | "linked", LucideIcon> = {
+  open: GitPullRequest,
+  draft: GitPullRequestDraft,
+  merged: GitMerge,
+  closed: GitPullRequestClosed,
+  linked: GitPullRequest,
+};
+/** A review's colour by its state: an open review emerald, a merge violet, a closed one red, a draft and a
+ * link grey; small coloured text takes the darker shade (`okText`, `badText`), grey text `t2` where its row is
+ * hovered or selected (`QUIET_TEXT`). */
+export const REVIEW_MARK_TONE: Record<NonNullable<BranchReview["state"]> | "linked", string> = {
+  open: TONE.okText,
+  draft: QUIET_TEXT,
+  merged: TONE.ask,
+  closed: TONE.badText,
+  linked: QUIET_TEXT,
+};
+
+/** A branch's git mark in its place: a failed deletion, a branch changing; the review's state icon (no
+ * number: the tooltip and accessible name carry it), with the amber dot
+ * while something isn't pushed; `↑n` for what the remote doesn't have; the amber dot of a project without a remote;
+ * or the merge. Its tooltip and accessible name say it in words. */
+export function GitMarkView({ mark }: { mark: BranchGitMark }) {
+  switch (mark.kind) {
+    case "deletion-failed":
+      return <TriangleAlert className={cn("size-3", TONE.bad)} aria-label={mark.label} />;
+    case "changing":
+      return <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-label={mark.label} />;
+    case "review": {
+      const state = mark.review.state ?? "linked";
+      const Icon = REVIEW_MARK_ICON[state];
+      return (
+        <span role="img" aria-label={mark.label} className={cn("relative flex size-3 shrink-0 items-center justify-center", REVIEW_MARK_TONE[state])}>
+          <Icon className="size-3 shrink-0" aria-hidden="true" />
+          {mark.dot ? <span aria-hidden="true" className="absolute -top-0.5 left-2 size-1.5 rounded-full bg-amber-700 ring-[1.5px] ring-background dark:bg-amber-400" /> : null}
+        </span>
+      );
+    }
+    case "ahead":
+      return (
+        <span role="img" aria-label={mark.label} className={cn("flex items-center gap-0.5 text-[10.5px] font-[550] tabular-nums leading-none", TONE.warn)}>
+          <ArrowUp className="size-3 shrink-0" aria-hidden="true" />
+          {mark.commits ? <span className="list-caps">{mark.commits.toLocaleString()}</span> : null}
+        </span>
+      );
+    case "unmerged":
+      // The 12 px cell of an icon, with the dot in it: work not in the primary branch, without a remote.
+      return (
+        <span role="img" aria-label={mark.label} className="flex size-3 items-center justify-center">
+          <span className="size-[7px] rounded-full bg-amber-700 dark:bg-amber-400" />
+        </span>
+      );
+    case "merged":
+      return <GitMerge className={cn("size-3", TONE.ask)} aria-label={mark.label} />;
+  }
+}
+
+/**
+ * Sub-agents at work: their count at any depth, and what the row hides of them, as a closed project shows it: the
+ * violet question while one of them waits for the user's answer, with the pulsing dot in the running
+ * colour while one of them runs; else the cyan spinner while one of them runs, so a session whose own agent finished
+ * doesn't look finished while its sub-agents work; else the cyan bot, while they wait or are paused. Grey on a
+ * teammate's session. On a closed row only; a click opens the way to every one of them (`groupsToWork`).
+ */
+export function SubagentsMarkButton({
+  active,
+  running,
+  asking,
+  grey,
+  onToggle,
+  label,
+}: {
+  active: number;
+  /** How many of them run (`agentRuns`): work, start, stop or recover, whatever else they do. */
+  running: number;
+  asking: boolean;
+  grey: boolean;
+  onToggle: () => void;
+  label: string;
+}) {
+  const spinning = !asking && running > 0;
+  const Icon = asking ? MessageCircleQuestion : spinning ? LoaderCircle : Bot;
+  const tone = grey ? QUIET_TEXT : asking ? TONE.ask : TONE.liveText;
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-label={label}
+      title={label}
+      onClick={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onToggle();
+      }}
+      className={cn(
+        // A target as large as the buttons beside it: 20 px, 28 px on a phone. On a desktop its padding reaches past
+        // the mark's place on both sides, so the icon and the count fill the place and end on its line, as the list's
+        // other marks do; nothing squeezes them (a 12 px icon, like every other).
+        "flex h-5 min-w-5 shrink-0 cursor-pointer items-center justify-end gap-0.5 rounded-[5px] px-0.5 text-[10.5px] font-[550] tabular-nums leading-none hover:bg-background/60 focus-visible:outline-none md:-mx-0.5 max-md:h-7 max-md:min-w-7",
+        tone,
+      )}
+    >
+      <span className="relative flex shrink-0">
+        <Icon className={cn("size-3 shrink-0", grey ? TONE.dim : undefined, spinning && "animate-spin")} aria-hidden="true" />
+        {asking && running > 0 ? <WorkingBadge palette="list" grey={grey} /> : null}
+      </span>
+      <span className="list-caps">{active}</span>
+    </button>
+  );
+}
+
+/**
+ * The sub-agents' mark in words, for its label and its row's: "4 sub-agents at work, 2 running, one asks for
+ * your answer". `answer` is whose answer one of them waits for, for a reader who isn't the owner ("Priya Shah's answer").
+ */
+export function subagentsWords({ active, running, asking }: { active: number; running: number; asking: boolean }, answer = "your answer"): string {
+  return [`${active} ${active === 1 ? "sub-agent" : "sub-agents"} at work`, running > 0 ? `${running} running` : null, asking ? `one asks for ${answer}` : null]
+    .filter((part) => part !== null)
+    .join(", ");
+}
+
+/** A caption of the list: "Today", "Needs you 2", "Pinned". */
+export function ListCaption({ children, count, className }: { children: ReactNode; count?: number; className?: string }) {
+  return (
+    <div role="presentation" className={cn("mt-1.5 flex h-[22px] items-center gap-1.5 pl-0.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground first:mt-0", className)}>
+      <span>{children}</span>
+      {count !== undefined ? <span className="font-medium tracking-normal tabular-nums">{count}</span> : null}
+    </div>
+  );
+}

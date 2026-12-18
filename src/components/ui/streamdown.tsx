@@ -1,0 +1,163 @@
+import { WorkerFileBaseContext, WorkerFileHrefContext, WorkerFileLinkContext, WorkerFileOriginContext } from "./worker-file-link-context";
+import { BrowserTabLinkContext } from "./browser-tab-link-context";
+import { namesRetiredRoot, TEXT_ONLY, workerMarkdownLink } from "../../../shared/worker-file-reference";
+import { browserTabLinkId } from "../../../shared/browser-tab-link";
+import { WorkerMarkdownImage } from "./worker-markdown-image";
+import { createContext, useContext, type ComponentProps } from "react";
+import { defaultRehypePlugins, Streamdown as StreamdownPrimitive, type LinkSafetyConfig, type StreamdownProps } from "streamdown";
+import { cn } from "@/lib/utils";
+
+/**
+ * Handled inside rendered Markdown documents (`MarkdownDocument`) so same-file
+ * `#section` or `#L42` links scroll within the preview instead of opening a new tab.
+ */
+export const MarkdownInDocumentAnchorContext = createContext<((href: string) => void) | null>(null);
+
+const LINK_CLASS = "wrap-anywhere font-medium text-primary underline";
+/** A link Streamdown is still receiving, while a reply streams. */
+const INCOMPLETE_LINK = "streamdown:incomplete-link";
+/** Destinations a link never opens: scripts and inline documents. */
+const INERT_PROTOCOLS = new Set(["javascript:", "data:", "vbscript:"]);
+
+function opensAt(href: string): boolean {
+  try {
+    return !INERT_PROTOCOLS.has(new URL(href, window.location.href).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A Markdown link to anything but a worker file or a browser tab: it opens in
+ * a new tab at once, with no confirmation. A link still streaming shows
+ * as one but goes nowhere yet, and one that can't open (a script, an inline
+ * document, an address that doesn't parse, a path under the retired portable
+ * root `$R5D_ROOT`) is its text.
+ */
+export function MarkdownLink({ href, children, node: _node, className, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  const inDocAnchor = useContext(MarkdownInDocumentAnchorContext);
+  const mdAnchor = (props as Record<string, unknown>)["data-md-anchor"];
+  const anchorAttr = typeof mdAnchor === "string" && mdAnchor ? { "data-md-anchor": mdAnchor } : undefined;
+  if (href === INCOMPLETE_LINK)
+    return (
+      <span className={cn(LINK_CLASS, className)} data-incomplete="true">
+        {children}
+      </span>
+    );
+  if (inDocAnchor && href?.startsWith("#") && href.length > 1)
+    return (
+      <a
+        {...props}
+        href={href}
+        className={cn(LINK_CLASS, className)}
+        onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          inDocAnchor(href);
+        }}
+      >
+        {children}
+      </a>
+    );
+  if (!href || !opensAt(href) || namesRetiredRoot(href))
+    return (
+      <span {...anchorAttr} className={cn("wrap-anywhere", className)}>
+        {children}
+      </span>
+    );
+  return (
+    <a {...props} href={href} target="_blank" rel="noopener noreferrer" className={cn(LINK_CLASS, className)}>
+      {children}
+    </a>
+  );
+}
+
+/** A Markdown link: a tab link brings its tab to the front, a worker
+ * file opens in the chat's viewer, anything else opens in a new tab (`MarkdownLink`).
+ * Relative links name files too, resolved with the message's recorded working directory,
+ * and so does an artifact's made-up web address on this origin (`workerFileArtifactAddress`).
+ * A file link is the address of the file's own page: a click shows the
+ * file in the chat, and Cmd/Ctrl-click, Shift-click, the middle button and the
+ * browser's link menu open that page in a tab or window of its own. A link of
+ * history that no longer opens (`TEXT_ONLY`) is its text. */
+export function WorkerAwareLink({ href, children, node: _node, ...props }: ComponentProps<"a"> & { node?: unknown }) {
+  const openFile = useContext(WorkerFileLinkContext);
+  const fileHref = useContext(WorkerFileHrefContext);
+  const origin = useContext(WorkerFileOriginContext);
+  const base = useContext(WorkerFileBaseContext);
+  const TabLink = useContext(BrowserTabLinkContext);
+  const tabId = TabLink && href ? browserTabLinkId(href, window.location.origin) : null;
+  if (TabLink && href && tabId)
+    return (
+      <TabLink tabId={tabId} href={href}>
+        {children}
+      </TabLink>
+    );
+  const local = openFile ? workerMarkdownLink(href ?? "", base, origin, window.location.origin) : null;
+  if (local === TEXT_ONLY) return <span className={cn("wrap-anywhere", props.className)}>{children}</span>;
+  if (local && openFile) {
+    const page = fileHref?.(local, origin) ?? null;
+    const className = "wrap-anywhere text-left font-medium text-primary underline cursor-pointer";
+    if (!page)
+      return (
+        <button type="button" className={className} title={local.path ?? local.reference} onClick={() => openFile(local, origin)}>
+          {children}
+        </button>
+      );
+    return (
+      <a
+        href={page}
+        className={className}
+        title={local.path ?? undefined}
+        onClick={(event) => {
+          // The browser opens the page elsewhere; a plain click shows the file here.
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+          event.preventDefault();
+          openFile(local, origin);
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <MarkdownLink {...props} href={href}>
+      {children}
+    </MarkdownLink>
+  );
+}
+
+/** Links open where they point, without asking first: `MarkdownLink` renders them. */
+const linkSafety: LinkSafetyConfig = { enabled: false };
+
+// Preserve all Markdown URLs, including repository paths and custom schemes,
+// without harden's "[blocked]" labels. Keep the remaining HTML sanitization.
+const rehypePlugins: StreamdownProps["rehypePlugins"] = Object.entries(defaultRehypePlugins)
+  .filter(([name]) => name !== "harden")
+  .map(([name, plugin]) => {
+    if (name !== "sanitize" || !Array.isArray(plugin)) return plugin;
+    const [sanitize, schema] = plugin;
+    return [sanitize, { ...schema, protocols: {} }];
+  });
+
+const preserveUrl = (url: string) => url;
+
+export function Streamdown({
+  rehypePlugins: rehypePluginsOverride = rehypePlugins,
+  urlTransform = preserveUrl,
+  components,
+  ...props
+}: StreamdownProps) {
+  const openFile = useContext(WorkerFileLinkContext);
+  // A chat's links: its tab links, and its worker files when it has a viewer.
+  const tabLinks = useContext(BrowserTabLinkContext) !== null;
+  return (
+    <StreamdownPrimitive
+      linkSafety={linkSafety}
+      rehypePlugins={rehypePluginsOverride}
+      urlTransform={urlTransform}
+      components={{ a: openFile || tabLinks ? WorkerAwareLink : MarkdownLink, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
+      {...props}
+    />
+  );
+}
