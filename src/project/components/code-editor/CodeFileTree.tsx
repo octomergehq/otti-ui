@@ -4,7 +4,7 @@ import { FileTree, useFileTree } from "@pierre/trees/react";
 import { AlertCircle, ChevronsDownUp, Files, FileSearch, GitBranch, Loader2, RefreshCw, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { treeDensity, treeHostStyle, useCodeThemeType } from "@/app/pierre/pierre-theme";
+import { TREE_ICONS, treeDensity, treeHostStyle, useCodeThemeType } from "@/app/pierre/pierre-theme";
 import { ROOT_DIRECTORY, type CodeEntry, type DirectoryLoadState } from "../branch-code-loader";
 
 /** What a failed directory load tells the user, and whether a retry is worth offering. */
@@ -242,7 +242,7 @@ export function CodeFileTree({ directoryStates, expanded, selectedPath, loadingP
     paths: [],
     sort: compareCodeEntries,
     flattenEmptyDirectories: true,
-    icons: { set: "complete", colored: true },
+    icons: TREE_ICONS,
     // The rows' heights as they were (VS Code's 22 px, 32 px under a finger), at the density's spacing.
     density,
     itemHeight: density === "relaxed" ? 32 : 22,

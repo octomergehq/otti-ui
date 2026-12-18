@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Code2, Columns2, Download, Eye, Loader2, Lock, Menu, MoreHorizontal, RefreshCw, Save, Copy } from "lucide-react";
+import { FileTypeIcon } from "@/app/pierre/file-icon";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { codeFileName, displayCodeFolder, displayCodePath } from "./code-file";
-import { FileTypeIcon } from "./file-icons";
 
 /**
  * The code view's one toolbar: the files button, the open file's name and

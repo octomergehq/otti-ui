@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { AlertCircle, CornerDownLeft, Loader2, RefreshCw, Search } from "lucide-react";
+import { FileTypeIcon } from "@/app/pierre/file-icon";
 import { cn } from "@/lib/utils";
 import { codeFileName, displayCodeFolder, displayCodePath } from "./code-file";
-import { FileTypeIcon } from "./file-icons";
 import { fuzzyItem, fuzzyMatches, fuzzyQuery } from "./fuzzy-path";
 
 /** The branch's files as Go to file has them: read when it first opens, and again on a refresh. */

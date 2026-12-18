@@ -9,14 +9,21 @@
  *   (src/lib/syntax-highlight.ts), on the app's own background, in its code font (Fira Code).
  * - Pierre highlights with Shiki's JavaScript regex engine (its default, `shiki-js`): the product's script policy
  *   refuses the WebAssembly the Oniguruma engine needs.
+ * - Files have Pierre's icons, its complete set in colour (`TREE_ICONS`): in its trees, and beside them where a file is
+ *   named (`FileTypeIcon`, ./file-icon.tsx).
  */
 import type { CSSProperties } from "react";
+import type { FileTreeIconConfig } from "@pierre/trees";
 import { useThemeState } from "@/platform-hooks/use-theme";
 
 export type CodeThemeType = "light" | "dark";
 
 /** Shiki's themes for the code in diffs. */
 export const CODE_THEMES = { light: "github-light-default", dark: "github-dark-default" } as const;
+
+/** Files' icons: Pierre's complete set, each kind in its colour. The trees take it, and so does `FileTypeIcon`, so a file
+ * has the same icon wherever it is named. */
+export const TREE_ICONS = { set: "complete", colored: true } as const satisfies FileTreeIconConfig;
 
 export const CODE_FONT = 'var(--font-mono, "Fira Code Variable", "Fira Code", ui-monospace, SFMono-Regular, Menlo, monospace)';
 export const TEXT_FONT = 'var(--font-sans, "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif)';

@@ -1,10 +1,10 @@
 import { forwardRef, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { AlertCircle, CaseSensitive, ChevronRight, Ellipsis, Regex, WholeWord } from "lucide-react";
+import { FileTypeIcon } from "@/app/pierre/file-icon";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { cn } from "@/lib/utils";
 import type { CodeSearchFile, CodeSearchLine, CodeSearchOptions } from "../../../../shared/code-search";
 import { codeFileName, displayCodeFolder } from "./code-file";
-import { FileTypeIcon } from "./file-icons";
 import type { CodeSearch } from "./use-code-search";
 
 /** A match the editor shows (the last one opened), marked in the results. */

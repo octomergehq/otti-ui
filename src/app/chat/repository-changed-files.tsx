@@ -21,7 +21,7 @@ import type { FileTree as FileTreeModel, FileTreeRowDecoration, FileTreeVisibleR
 import { FileTree, useFileTree } from "@pierre/trees/react";
 import { ResizeHandle } from "@/app/components/ResizeHandle";
 import { setStoredSize, useStoredSize } from "@/app/components/stored-size";
-import { CODE_FONT, treeDensity, treeHostStyle, useCodeThemeType } from "@/app/pierre/pierre-theme";
+import { CODE_FONT, TREE_ICONS, treeDensity, treeHostStyle, useCodeThemeType } from "@/app/pierre/pierre-theme";
 import { useElementWidth } from "@/platform-hooks/use-element-width";
 import { changedFilesByFolder, changedFilesInTreeOrder, changedFilesPerFolder, changedFileTree, compareChangedFileEntries, renamedFrom } from "./repository-file-tree";
 
@@ -245,7 +245,7 @@ function ChangedFilesTree({
     initialExpansion: "open",
     initialSelectedPaths: selectedPath ? [selectedPath] : [],
     gitStatus: gitStatusOf(files),
-    icons: { set: "complete", colored: true },
+    icons: TREE_ICONS,
     density: treeDensity(),
     labels: TREE_LABELS,
     unsafeCSS: TREE_CSS,
