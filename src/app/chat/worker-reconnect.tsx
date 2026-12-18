@@ -7,6 +7,8 @@
  * command starts the installed one, and a machine whose sign-in no longer
  * lets it connect (narrowed, as Disconnect's "only this one" does) signs in
  * again with the paired `auth` command, approved here as in the Add dialog.
+ * Whether it does is judged only on the sign-in lists read since the dialog
+ * opened: lists cached before the machine registered name no sign-in for it.
  * Once the machine connects while the dialog is open, a line follows it
  * instead of the commands, as the header does: starting, connected again,
  * or not responding, until a machine that stopped shows as disconnected and
@@ -32,7 +34,8 @@ const TEXT = "text-xs leading-normal text-muted-foreground [overflow-wrap:anywhe
 /**
  * The section, for `worker` in `state`; nothing while it is connected, unless
  * it connected since the dialog showed the section. `signIn`: the sign-in it
- * registered with, as the dialog's Access section reads it.
+ * registered with, as the dialog's Access section reads it (`fresh`: its lists
+ * were read since the dialog opened).
  */
 export function WorkerReconnect({
   worker,
@@ -43,14 +46,15 @@ export function WorkerReconnect({
   worker: UserWorker;
   state: WorkerRowState;
   use: MachineUse;
-  signIn: { signIn: MachineSignIn | null; loading: boolean; error: string | null };
+  signIn: { signIn: MachineSignIn | null; loading: boolean; error: string | null; fresh: boolean };
 }) {
   const offline = state === "offline";
   // Once shown, the section stays, to say that the machine connected.
   const [wasShown, setWasShown] = useState(offline);
-  // Its sign-in no longer lets it connect (or isn't listed): it signs in again first. Once asked for, the step
+  // Its sign-in no longer lets it connect (or isn't listed): it signs in again first. Judged on lists read since the
+  // dialog opened, never on cached ones, which may predate the machine's registration. Once asked for, the step
   // stays, done once the sign-in serves it again.
-  const lacksSignIn = !signIn.loading && !signIn.error && (!signIn.signIn || !servesUse(signIn.signIn.scopes, use));
+  const lacksSignIn = signIn.fresh && !signIn.loading && !signIn.error && (!signIn.signIn || !servesUse(signIn.signIn.scopes, use));
   const [askedBefore, setAskedBefore] = useState(false);
   useEffect(() => {
     if (offline) setWasShown(true);

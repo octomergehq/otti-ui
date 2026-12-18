@@ -12,6 +12,7 @@
  * Settings only takes access away; a sign-in gains access through a sign-in
  * on the machine itself, which RaiseAccess shows.
  */
+import { useState } from "react";
 import { normalizeCredentialScopes, type CredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { sameUse, type CredentialUse, type CredentialUseKind, type MachineUse, type SignInAccess } from "@ricsam/r5d-api/credential-uses";
 import { api, client, queryClient } from "@/api/client";
@@ -42,10 +43,13 @@ export function displayName(use: MachineUse, nameOf?: MachineNamer) {
 }
 
 /** The sign-in `use` registered with, from the device and API key lists; null while they load or when none lists it.
- * `refetchInterval`: read them again this often, to follow a sign-in that changes on the machine. */
+ * `refetchInterval`: read them again this often, to follow a sign-in that changes on the machine. The lists are read
+ * again as the hook mounts, since another page may have cached them before the machine registered; `fresh` says
+ * that both have been read since then, so that what they say about the machine (no sign-in naming it) is current. */
 export function useMachineSignIn(use: MachineUse | null, { refetchInterval }: { refetchInterval?: number } = {}) {
-  const devices = api.authDeviceList.useQuery({ queryKey: DEVICES_QUERY_KEY, queryData: {}, enabled: !!use, refetchInterval: use ? refetchInterval : undefined });
-  const keys = api.r5dctlAuthApiKeyList.useQuery({ queryKey: API_KEYS_QUERY_KEY, queryData: {}, enabled: !!use, refetchInterval: use ? refetchInterval : undefined });
+  const [since] = useState(() => Date.now());
+  const devices = api.authDeviceList.useQuery({ queryKey: DEVICES_QUERY_KEY, queryData: {}, enabled: !!use, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
+  const keys = api.r5dctlAuthApiKeyList.useQuery({ queryKey: API_KEYS_QUERY_KEY, queryData: {}, enabled: !!use, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
   const deviceList = devices.data?.status === 200 ? devices.data.payload.devices : null;
   const keyList = keys.data?.status === 200 ? keys.data.payload : null;
   let signIn: MachineSignIn | null = null;
@@ -71,6 +75,7 @@ export function useMachineSignIn(use: MachineUse | null, { refetchInterval }: { 
     signIn,
     loading: !!use && (devices.isPending || keys.isPending),
     error: failed ? apiErrorMessage(failed, "Could not load your sign-ins.") : null,
+    fresh: !!use && devices.dataUpdatedAt >= since && keys.dataUpdatedAt >= since,
     refetch: () => Promise.all([devices.refetch(), keys.refetch()]),
   };
 }
