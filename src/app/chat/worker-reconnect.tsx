@@ -7,8 +7,10 @@
  * command starts the installed one, and a machine whose sign-in no longer
  * lets it connect (narrowed, as Disconnect's "only this one" does) signs in
  * again with the paired `auth` command, approved here as in the Add dialog.
- * Once the machine connects while the dialog is open, a line says so instead
- * of the commands.
+ * Once the machine connects while the dialog is open, a line follows it
+ * instead of the commands, as the header does: starting, connected again,
+ * or not responding, until a machine that stopped shows as disconnected and
+ * its commands come back.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
@@ -63,14 +65,22 @@ export function WorkerReconnect({
   if (!shown) return null;
 
   const label = worker.label;
-  if (!offline)
+  if (!offline) {
+    // A machine that stops answering is not responding for a while before it shows as disconnected.
+    const waiting = state === "starting" || state === "stale";
     return (
       <MachineSection label="Connect it again" className="mt-4">
-        <ConnectStatus tone={state === "starting" ? "waiting" : "connected"}>
-          <b>{label}</b> {state === "starting" ? "is starting…" : "is connected again."}
+        <ConnectStatus tone={waiting ? "waiting" : "connected"}>
+          <b>{label}</b>{" "}
+          {state === "starting"
+            ? "is starting…"
+            : state === "stale"
+              ? "is not responding. If it stopped, its command shows here again once it is disconnected."
+              : "is connected again."}
         </ConnectStatus>
       </MachineSection>
     );
+  }
 
   const command = workerReconnectCommand(worker);
   const names = workerCommandNames(worker);
