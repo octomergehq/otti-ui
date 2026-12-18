@@ -80,7 +80,7 @@ function factsOf(worker: UserWorker): MachineFacts {
 }
 
 /** Where a worker keeps its data when it started without a root of its own (`<root>/personal/<key>`). */
-const defaultRoot = (windows: boolean) => (windows ? "~\\.local\\share\\r5d\\personal\\" : "~/.local/share/r5d/personal/");
+const defaultRoot = (windows: boolean) => (windows ? "~\\.local\\share\\otti\\personal\\" : "~/.local/share/otti/personal/");
 
 /** The command that deletes `directory` on its machine: PowerShell's on Windows, a POSIX shell's elsewhere. */
 export function deleteDirectoryCommand(directory: string, windows: boolean): string {

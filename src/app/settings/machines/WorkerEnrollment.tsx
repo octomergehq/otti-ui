@@ -137,7 +137,7 @@ function ShownOnce({
           <CopyCommand command={enrollAndStart} label="enroll and start command" />
           <p className="text-xs text-muted-foreground">
             No approval and no browser: the machine signs in as {created.workerLabel} only. In a boot script or container, re-running both commands changes
-            nothing once enrolled; keep <code className="font-mono">~/.config/r5d</code> on a persistent volume.
+            nothing once enrolled; keep <code className="font-mono">~/.config/otti</code> on a persistent volume.
           </p>
         </li>
       </ol>
