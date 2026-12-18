@@ -75,7 +75,8 @@ export function MarkdownLink({ href, children, node: _node, className, ...props 
 /** A Markdown link: a tab link brings its tab to the front, a worker
  * file opens in the chat's viewer, anything else opens in a new tab (`MarkdownLink`).
  * Relative links name files too, resolved with the message's recorded working directory,
- * and so does an artifact's made-up web address on this origin (`workerFileArtifactAddress`).
+ * and so do an artifact's made-up web address on this origin (`workerFileArtifactAddress`) and a `$OTTI_ROOT/…`
+ * path wrapped in an address of this origin, a stray slash or characters a reader doesn't see (`workerFileWrappedPath`).
  * A file link is the address of the file's own page: a click shows the
  * file in the chat, and Cmd/Ctrl-click, Shift-click, the middle button and the
  * browser's link menu open that page in a tab or window of its own. A link of

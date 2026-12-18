@@ -213,6 +213,82 @@ export function workerFileArtifactAddress(href: string, appOrigin: string | null
   return `${ROOT}/artifacts/${match[1]!.toLowerCase()}/${segments.join("/")}`;
 }
 
+/** The portable root where a destination holds it: as written or percent-encoded (`%24OTTI_ROOT`), then a slash, also
+ * as written or encoded. */
+const HELD_ROOT = /(?:\$|%24)OTTI_ROOT(?:\/|%2[Ff])/;
+/** What a reader doesn't see before a path: formatting characters (zero-width spaces and joiners, direction marks)
+ * and white space. */
+const UNSEEN = /[\p{Cf}\s]/gu;
+/** Where a path can start in an address: after a slash, at its query, a parameter's value or its fragment. */
+const ADDRESS_BOUNDARY = /[/?&=#]$/;
+
+/** Whether a destination is an address of the app: on its own origin (`appOrigin`), or one of its routes, root-relative. */
+function appAddress(href: string, appOrigin: string | null | undefined): boolean {
+  if (APP_ROUTE.test(href)) return true;
+  if (!appOrigin || !/^https?:\/\//i.test(href)) return false;
+  try {
+    const url = new URL(href);
+    return url.origin === new URL(appOrigin).origin && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether what comes before a path is only characters a reader doesn't see, with at most a slash among them. */
+function strayPrefix(prefix: string): boolean {
+  let text = prefix;
+  try {
+    text = decodeURIComponent(prefix);
+  } catch {
+    // As written: a prefix that doesn't decode is judged by what it spells.
+  }
+  const seen = text.replace(UNSEEN, "");
+  return seen === "" || seen === "/";
+}
+
+/** Whether a destination names a file beneath the portable root: no segment of its name is empty, `.` or `..`. */
+function portableFile(destination: string): boolean {
+  const path = workerFileReference(destination);
+  if (!path?.startsWith(`${ROOT}/`)) return false;
+  return path
+    .slice(ROOT.length + 1)
+    .split("/")
+    .every((segment) => segment !== "" && segment !== "." && segment !== "..");
+}
+
+/**
+ * The portable path a destination wraps. Agents sometimes write a file's `$OTTI_ROOT/…` path, the link they mean,
+ * inside something else, and the link opened nothing:
+ *
+ * - an address of the app (on `appOrigin`, or one of its routes, root-relative), with the path in its path, its query
+ *   or its fragment, as written or percent-encoded: `<app origin>/b/<project>/<branch>/chat/$OTTI_ROOT/…`,
+ *   `…/chat/<session>#$OTTI_ROOT/…`, `…/chat/<session>?file=%24OTTI_ROOT%2F…`;
+ * - a stray slash (`/$OTTI_ROOT/…`), or characters a reader doesn't see, such as a zero-width space or joiner.
+ *
+ * No address of the app holds `$OTTI_ROOT`, and no folder at a disk's root is named so: the path is what the link
+ * means. The answer is the destination from the path on, which `workerMarkdownLink` resolves as it resolves the
+ * path: a query, fragment or line suffix after it is not part of the name, and in a query the path ends with its
+ * parameter. `appOrigin` is the app's own origin, as for `workerFileArtifactAddress`, so the chat and the runner's
+ * recording agree. Null for anything else: a destination that is the path already, another site's address, a
+ * file page's own address (the path is its `path` parameter's), a name with an empty, `.` or `..` segment.
+ */
+export function workerFileWrappedPath(href: string, appOrigin: string | null | undefined): string | null {
+  const at = href.search(HELD_ROOT);
+  if (at <= 0) return null;
+  const before = href.slice(0, at);
+  let destination = href.slice(at);
+  if (!strayPrefix(before)) {
+    if (!ADDRESS_BOUNDARY.test(before) || !appAddress(href, appOrigin)) return null;
+    const query = href.indexOf("?");
+    const fragment = href.indexOf("#");
+    if (query !== -1 && query < at && (fragment === -1 || at < fragment)) {
+      if (before.slice(Math.max(before.lastIndexOf("?"), before.lastIndexOf("&")) + 1) === "path=") return null;
+      destination = destination.split("&")[0]!;
+    }
+  }
+  return portableFile(destination) ? destination : null;
+}
+
 /** A Markdown destination that names a worker file: the rooted path
  * it resolves to, with any line suffix (`WorkerFileLines`) or section fragment
  * (`anchor`), or the destination as written and why it cannot be resolved. */
@@ -260,7 +336,9 @@ export function namesRetiredRoot(href: string): boolean {
  *
  * An artifact's made-up web address on the app's own origin (`appOrigin`)
  * names the artifact (`workerFileArtifactAddress`), as its
- * `$OTTI_ROOT/artifacts/…` path would.
+ * `$OTTI_ROOT/artifacts/…` path would, and a `$OTTI_ROOT/…` path wrapped in an
+ * address of the app, a stray slash or characters a reader doesn't see names
+ * that path (`workerFileWrappedPath`).
  *
  * The chat and the runner share it: the files a finished message's
  * links name are recorded with the message exactly as the chat resolves them
@@ -272,16 +350,18 @@ export function workerMarkdownLink(
   origin: Pick<WorkerFileOrigin, "cwd"> | null,
   appOrigin?: string | null,
 ): WorkerFileLink | typeof TEXT_ONLY | null {
-  if (!source || APP_ROUTE.test(source)) return null;
-  if (namesRetiredRoot(source)) return TEXT_ONLY;
-  const lines = workerFileLines(source);
-  const anchor = workerFileAnchor(source);
+  if (!source) return null;
+  const href = workerFileWrappedPath(source, appOrigin) ?? source;
+  if (APP_ROUTE.test(href)) return null;
+  if (namesRetiredRoot(href)) return TEXT_ONLY;
+  const lines = workerFileLines(href);
+  const anchor = workerFileAnchor(href);
   const withLocation = (path: string): WorkerFileLink => ({ path, ...(lines ? { lines } : {}), ...(anchor ? { anchor } : {}) });
-  const address = workerFileArtifactAddress(source, appOrigin);
+  const address = workerFileArtifactAddress(href, appOrigin);
   if (address) return withLocation(address);
-  const rooted = workerFileReference(source);
+  const rooted = workerFileReference(href);
   if (rooted) return withLocation(rooted);
-  const segments = workerFileRelativeSegments(source);
+  const segments = workerFileRelativeSegments(href);
   if (!segments || (!base && !origin)) return null;
   const cwd = origin?.cwd;
   const directory = base ? workerFileDirectory(base) : isWorkerFileCwd(cwd) ? cwd : null;
