@@ -10,7 +10,7 @@
  * | Project | All sessions only: the project it works in, or Workspace |
  * | Branch | its branch, which opens the branch's page (a teammate's in their team) |
  * | Review | its branch's git mark: the review, what isn't pushed, the merge (a teammate's: the review alone) |
- * | Tags | the user's tags on it |
+ * | Tags | the user's tags on it: as many as fit whole, a long one shortened so that the next fit, then "+n"; pointing at them, or keyboard focus resting on the row, shows them all where some don't show whole (chat-tag-badges.tsx) |
  * | Created, Active | when it was created, and when it or a session under it was last active (its own in the title where that is another) |
  * | Menu | its menu, mounted while it shows: the user's own session's (`ChatActionsMenu`), a teammate's (`TeammateSessionMenu`) |
  *
@@ -23,14 +23,15 @@
 import { memo, type KeyboardEvent } from "react";
 import { DATA_TABLE_ROW_CLASS, DataTableCheckbox } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
-import { ChatTagBadges, useChatTags } from "@/app/components/chat-tags";
+import { useChatTags } from "@/app/components/chat-tags";
+import { ChatTagBadges, taggedWords } from "@/app/components/chat-tag-badges";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { GitMarkView, OwnerInitial } from "@/app/sidebar/row-parts";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { shortRelativeTime } from "@/app/teams/team-ui";
-import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
+import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, RowLink, RowMenu, RowStatusIcon, SessionLink, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
 
 const NO_WORDS: readonly string[] = [];
 import type { TableRow } from "./table-tree";
@@ -138,6 +139,7 @@ export const SessionTableRow = memo(function SessionTableRow({
     place.branchName,
     git?.label ?? null,
     familyLabel,
+    taggedWords(sessionTags),
   ]
     .filter(Boolean)
     .join(", ");
@@ -247,7 +249,10 @@ export const SessionTableRow = memo(function SessionTableRow({
         {git ? <GitMarkView mark={git} /> : null}
       </div>
       <div role="gridcell" className={cn(COLUMN.tags, quietCell)}>
-        <ChatTagBadges tags={sessionTags} max={2} />
+        {/* The session's link too, over the row's: pointing at the tags can show them all, and a click opens the session. */}
+        {sessionTags.length ? (
+          <ChatTagBadges tags={sessionTags} reveal className="relative z-[1]" box={(box) => <SessionLink session={session} tabIndex={-1} draggable={false} {...box} />} />
+        ) : null}
       </div>
       <div role="gridcell" className={cn(COLUMN.created, "text-[10.5px] tabular-nums", QUIET_TEXT)}>
         {session.createdAt ? (

@@ -109,6 +109,8 @@ export type NewChatQueueEntry = {
   /** The revision of the chat's draft, once saved. */
   draftRevision?: number;
   finishedAt?: string;
+  /** A sent entry's chat was deleted since: its slot says so instead of linking to it. */
+  chatDeleted?: true;
 };
 
 /** What New Chat's composer hands over (the page adds where the chat goes). */
@@ -136,7 +138,7 @@ export type NewChatQueueSnapshot = { entries: readonly NewChatQueueEntry[]; live
 
 const STORAGE_KEY = "r5d:new-chat-queue:v1";
 const LOCK_PREFIX = "r5d:new-chat-queue:";
-/** Sent entries kept as links, newest first. */
+/** Sent entries kept as links (or as notes that their chat was deleted), newest first. */
 const DONE_KEPT = 8;
 const DONE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const fileScope = (id: string): DraftScope => ({ kind: "chat", projectId: "new-chat-queue", sessionId: id });
@@ -225,6 +227,7 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
     ...(attachments.success ? { attachments: attachments.data } : {}),
     ...(typeof v.draftRevision === "number" ? { draftRevision: v.draftRevision } : {}),
     ...(typeof v.finishedAt === "string" ? { finishedAt: v.finishedAt } : {}),
+    ...(v.chatDeleted === true ? { chatDeleted: true as const } : {}),
   };
 }
 
@@ -713,6 +716,21 @@ export async function removeNewChatEntry(id: string) {
   write((list) => list.filter((entry) => entry.id !== id));
   memoryFiles.delete(id);
   await clearDraftFiles(fileScope(id));
+}
+
+/**
+ * Chats that were deleted: by this browser, which names them (or their project) as it deletes them, or anywhere
+ * else, as the server answers New Chat's list (`getDeletedChats`). Their sent entries stay, with their first line,
+ * until they are dismissed or pushed out like any sent entry, but say that the chat was deleted instead of linking to
+ * it; this browser's other tabs follow the change through storage events. An entry still on its way is left as it
+ * is: its message was never sent, and its next step fails with the server's reason.
+ */
+export function markNewChatsDeleted(deleted: { sessionIds?: Iterable<string>; projectId?: string }) {
+  const ids = new Set(deleted.sessionIds ?? []);
+  const marks = (entry: NewChatQueueEntry) =>
+    entry.status === "done" && !entry.chatDeleted && (ids.has(entry.id) || (!!deleted.projectId && entry.project?.id === deleted.projectId));
+  if (!current().some(marks)) return;
+  write((list) => list.map((entry) => (marks(entry) ? { ...entry, chatDeleted: true as const } : entry)));
 }
 
 /** Whether a failed entry can go back to New Chat's drafts: its project exists (or it is a workspace chat's, which has

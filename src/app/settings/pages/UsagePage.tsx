@@ -39,6 +39,7 @@ import { usePrimaryBranch, useProjectBranchList } from "@/app/archive/use-archiv
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { releaseChatSessionClient } from "@/app/chat/chat-session-registry";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { DeleteChatProcesses, refreshChatLists } from "@/app/components/ChatActionsMenu";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import type { ProjectUsageView, StorageView, UsageByProjectView, UsageConversationsView, UsageView } from "../../../../contract";
@@ -849,6 +850,7 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
     try {
       await mutation.mutateAsync({ params: { sessionId: conversation.sessionId } });
       releaseChatSessionClient(conversation.sessionId);
+      markNewChatsDeleted({ sessionIds: [conversation.sessionId] });
       if (conversation.target.type === "project" && pins?.isSessionPinned(conversation.sessionId)) pins.toggleSessionPin(conversation.sessionId, conversation.target.projectId);
       onClose();
       await Promise.all([

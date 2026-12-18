@@ -103,6 +103,7 @@ function AddRemotePanel({
       ) : (
         <RepositoryPicker
           provider={kind}
+          connected={view.connected(kind.id)}
           projectId={projectId}
           onConnected={() => onConnected("Repository connection is being prepared.")}
           onError={setError}

@@ -4,9 +4,14 @@
  * (an existing repository, or a new one made there), project settings' picker
  * (adding the remote, or retrying a refused import) and the setup checklist's
  * Ready step. Named by the descriptor; the provider's own connection piece
- * (`Connect`, registry.tsx) shows where the list can't be read.
+ * (`Connect`, registry.tsx) shows where the list can't be read. The list of a
+ * provider the account connects to first (GitHub's repository grant) is read
+ * only once the account has connected (`connectedGitProviders`); before that
+ * each picker asks for the connection instead (`ConnectFirst`), since the
+ * server would only refuse it (409 "Reconnect GitHub…").
  */
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { HTTPError, isErrorResponse } from "@richie-rpc/client";
 import { Check, GitBranch, Loader2, Plus, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
@@ -26,23 +31,45 @@ import { PRODUCT_NAME } from "@/app/product-name";
 
 export type ProviderRepository = { id: string; owner: string; name: string; fullName: string; defaultBranch: string | null };
 
-/** The account's repositories of `provider`, as every picker reads them. */
+/** Whether the server refused a read (a 4xx, such as GitHub's 409 "Reconnect GitHub…"): asking again gets the same
+ * answer. */
+const refusedByServer = (error: unknown) => (isErrorResponse(error) || error instanceof HTTPError) && error.status >= 400 && error.status < 500;
+
+/** The account's repositories of `provider`, as every picker reads them. A failed read is asked again once, unless
+ * the server refused it. */
 export function useProviderRepositories(provider: string, options: { enabled?: boolean; staleTime?: number; retry?: boolean } = {}) {
   return api.listProviderRepositories.useQuery({
     queryKey: providerRepositoriesQueryKey(provider),
     queryData: { params: { provider } },
     enabled: options.enabled ?? true,
+    retry: options.retry ?? ((failures, error) => failures < 1 && !refusedByServer(error)),
     ...(options.staleTime !== undefined ? { staleTime: options.staleTime } : {}),
-    ...(options.retry !== undefined ? { retry: options.retry } : {}),
   });
+}
+
+/** Whether the account can read `provider`'s list: it is connected to it (`connected`), or the provider needs no
+ * connection. */
+const listUsable = (provider: GitProviderDescriptor, connected: boolean) => connected || !provider.connects;
+
+/** Where the account hasn't connected to the provider yet: what connecting allows (`children`) and the provider's
+ * `Connect`, which leaves for the provider and comes back to `returnTo` (without it, this page). */
+function ConnectFirst({ provider, returnTo, children }: { provider: GitProviderDescriptor; returnTo?: string; children: ReactNode }) {
+  const Connect = gitProviderPieces(provider.id).Connect;
+  return (
+    <Callout tone="info" title={`Connect ${provider.name} first`} actions={Connect ? <Connect returnTo={returnTo} quiet /> : undefined}>
+      <p>{children}</p>
+    </Callout>
+  );
 }
 
 const matches = (repository: ProviderRepository, query: string) => `${repository.fullName} ${repository.owner} ${repository.name}`.toLowerCase().includes(query);
 
 /** Project settings: a repository of the provider's list as the project's remote, or the same repository
- * again to retry a refused import. Self-contained: it owns its selection and derives the rest. */
+ * again to retry a refused import. Self-contained: it owns its selection and derives the rest. Before the account
+ * has connected to the provider (`connected`), it asks for the connection instead. */
 export function RepositoryPicker({
   provider,
+  connected,
   projectId,
   onConnected,
   onError,
@@ -50,6 +77,8 @@ export function RepositoryPicker({
   disabledReason,
 }: {
   provider: GitProviderDescriptor;
+  /** Whether the account connected to the provider (GitHub's repository grant). */
+  connected: boolean;
   projectId: string;
   onConnected: () => void;
   onError: (message: string) => void;
@@ -59,7 +88,8 @@ export function RepositoryPicker({
   const fieldId = useId();
   const [selectedRepoId, setSelectedRepoId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
-  const reposQuery = useProviderRepositories(provider.id);
+  const usable = listUsable(provider, connected);
+  const reposQuery = useProviderRepositories(provider.id, { enabled: usable });
   const candidates = useMemo(() => (reposQuery.data?.status === 200 ? reposQuery.data.payload.candidates : []), [reposQuery.data]);
   const filtered = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -91,6 +121,12 @@ export function RepositoryPicker({
     }
   };
 
+  if (!usable)
+    return (
+      <ConnectFirst provider={provider}>
+        Allow {PRODUCT_NAME} to list and import the repositories of your {provider.name} account. You come back to this page after connecting.
+      </ConnectFirst>
+    );
   return (
     <div className="space-y-2 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2">
@@ -110,13 +146,18 @@ export function RepositoryPicker({
         </Button>
       </div>
 
-      {reposQuery.error && Connect ? <Connect /> : null}
+      {reposQuery.error ? (
+        <div role="alert" className="space-y-2">
+          <p className="text-xs text-destructive">{apiErrorMessage(reposQuery.error, `Could not load ${provider.name} repositories.`)}</p>
+          {Connect ? <Connect /> : null}
+        </div>
+      ) : null}
       {reposQuery.isLoading ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3 w-3 animate-spin" />
           Loading repositories...
         </div>
-      ) : (
+      ) : reposQuery.error && candidates.length === 0 ? null : (
         <div className="space-y-2">
           <Input
             type="text"
@@ -168,10 +209,12 @@ type SlugProblem = (slug: string) => string | null;
 
 /**
  * The new-project page's source of a provider with repositories: an existing repository of the account's list, or
- * a new one made there first, each imported as a project in the background (project-creation.tsx).
+ * a new one made there first, each imported as a project in the background (project-creation.tsx). Both need the
+ * account's connection to the provider (`connected`): before it, the source asks for the connection instead.
  */
 export function RepositoryNewProjectSource({
   provider,
+  connected,
   takenSlugs,
   slugProblem,
   disabled,
@@ -180,6 +223,8 @@ export function RepositoryNewProjectSource({
   shouldOpenCreatedProject,
 }: {
   provider: GitProviderDescriptor;
+  /** Whether the account connected to the provider (GitHub's repository grant). */
+  connected: boolean;
   takenSlugs: readonly string[];
   slugProblem: SlugProblem;
   disabled: boolean;
@@ -199,8 +244,9 @@ export function RepositoryNewProjectSource({
   // name is taken); editable.
   const [slugInput, setSlugInput] = useState<{ repositoryId: string; value: string } | null>(null);
   const Connect = gitProviderPieces(provider.id).Connect;
+  const usable = listUsable(provider, connected);
 
-  const repositoriesQuery = useProviderRepositories(provider.id, { enabled: mode === "existing" });
+  const repositoriesQuery = useProviderRepositories(provider.id, { enabled: usable && mode === "existing" });
   const repositories = useMemo(() => (repositoriesQuery.data?.status === 200 ? repositoriesQuery.data.payload.candidates : []), [repositoriesQuery.data]);
   const filteredRepositories = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -244,6 +290,15 @@ export function RepositoryNewProjectSource({
     </button>
   );
 
+  if (!usable)
+    return (
+      <fieldset disabled={busy} aria-busy={busy} className="min-w-0">
+        <ConnectFirst provider={provider}>
+          Allow {PRODUCT_NAME} to list and import the repositories of your {provider.name} account, and to create new ones there. You come back to
+          this page after connecting.
+        </ConnectFirst>
+      </fieldset>
+    );
   return (
     <fieldset disabled={busy} aria-busy={busy} className="min-w-0">
       <div className="mb-5 inline-flex rounded-md border bg-background p-1">
@@ -433,8 +488,7 @@ export function RepositoryReadySource({
 }) {
   const fieldId = useId();
   const [search, setSearch] = useState("");
-  const usable = connected || !provider.connects;
-  const Connect = gitProviderPieces(provider.id).Connect;
+  const usable = listUsable(provider, connected);
   const repositories = useProviderRepositories(provider.id, { enabled: usable, staleTime: 60_000, retry: false });
   const candidates: ProviderRepository[] = repositories.data?.status === 200 ? repositories.data.payload.candidates : [];
   const filtered = search.trim() ? candidates.filter((repository) => repository.fullName.toLowerCase().includes(search.trim().toLowerCase())) : candidates;
@@ -443,13 +497,9 @@ export function RepositoryReadySource({
 
   if (!usable)
     return (
-      <Callout
-        tone="info"
-        title={`Connect ${provider.name} first`}
-        actions={Connect ? <Connect returnTo={returnTo} quiet /> : undefined}
-      >
-        <p>Allow {PRODUCT_NAME} to list and import repositories from your {provider.name} account. You will return right here after connecting.</p>
-      </Callout>
+      <ConnectFirst provider={provider} returnTo={returnTo}>
+        Allow {PRODUCT_NAME} to list and import repositories from your {provider.name} account. You will return right here after connecting.
+      </ConnectFirst>
     );
   if (repositories.isLoading)
     return (

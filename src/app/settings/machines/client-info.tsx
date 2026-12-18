@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
-import type { ClientCompatibilityView, LifeVestView, WorkerShellView, WorkerToolsView } from "../../../../contract";
+import type { ClientCompatibilityView, LifeVestView, WorkerRuntimeView, WorkerShellView, WorkerToolsView } from "../../../../contract";
 import { CopyCommand, formatDateTime, formatRelativeTime, TOUCH_BUTTON, type StatusTone } from "../settings-ui";
 
 export function hostInfoString(hostInfo: Record<string, unknown> | null | undefined, key: string): string | null {
@@ -411,6 +411,21 @@ export function WorkerToolsList({ tools, now, platform }: { tools: WorkerToolsVi
           </p>
         )
       ) : null}
+    </div>
+  );
+}
+
+/** The Bun a worker itself runs on, for its details: its version and its
+ * executable, apart from the Bun agents' commands find (its tools), which
+ * can be another. `refused`: the worker said that Bun is too old to start
+ * on (`bun_too_old`); its startup message says what to do. Nothing for a
+ * worker that doesn't report it (an earlier release). */
+export function WorkerRuntimeDetail({ runtime, refused = false }: { runtime: WorkerRuntimeView | null | undefined; refused?: boolean }) {
+  if (!runtime) return null;
+  return (
+    <div className="min-w-0">
+      <p className={cn(refused && "text-destructive")}>Bun {runtime.bun}</p>
+      <p className="font-mono text-xs text-muted-foreground">{runtime.path}</p>
     </div>
   );
 }

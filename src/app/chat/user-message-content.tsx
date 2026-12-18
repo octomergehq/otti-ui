@@ -1,16 +1,14 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { ChevronDown, ChevronUp, File, Image, Maximize2, X } from "lucide-react";
+import { useMemo, type ComponentProps } from "react";
+import { File, Image } from "lucide-react";
 import remarkBreaks from "remark-breaks";
 import { defaultRemarkPlugins, type StreamdownProps } from "streamdown";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Streamdown, WorkerAwareLink } from "@/components/ui/streamdown";
 import { workerImageType } from "../../../shared/worker-file-types";
 import { AppLink } from "@/app/teams/team-ui";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { parseSessionMentionLink, splitTranscriptMentions } from "../../../shared/session-mentions";
 import { ARTIFACTS_REF, artifactReferencePattern, splitArtifactReferences } from "./artifact-reference";
-import { useChatExpansion } from "./chat-expansion-state";
+import { CappedPreview } from "./capped-preview";
 import { SESSION_CHIP_JOINER, useSessionMentionChip } from "./session-mention-node";
 import { sessionMentionTitle } from "./session-mention-data";
 import { remarkSessionMentions, SESSION_ID_LINK, SESSION_LINK } from "./session-mention-markdown";
@@ -256,29 +254,12 @@ function MessageMarkdown({ content, attachments, sessionId }: { content: string;
   );
 }
 
-/** How tall a sent message shows in the chat until it is expanded, in CSS pixels. */
-const PREVIEW_HEIGHT = 320;
-/** The tallest message that expands in the chat itself; a taller one opens in a dialog. */
-const INLINE_HEIGHT = 600;
-
-/** How a sent message shows in the chat: whole, its start with "Show more", or its start with "View full message". */
-type MessageFit = "whole" | "inline" | "dialog";
-
-/** A pixel of slack for rounding. */
-const messageFit = (height: number): MessageFit => (height <= PREVIEW_HEIGHT + 1 ? "whole" : height <= INLINE_HEIGHT + 1 ? "inline" : "dialog");
-
-/** Over a clipped message: its last lines fade into its action. */
-const CLIPPED_ACTION = "absolute inset-0 flex cursor-pointer items-end rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-const CLIPPED_LABEL =
-  "flex w-full items-center gap-1.5 rounded-b-2xl bg-gradient-to-t from-background via-background to-transparent px-4 pb-3 pt-10 text-xs font-medium text-muted-foreground hover:text-foreground";
-
 /**
- * A sent message, compact without truncating the stored or displayed message.
- * One taller than `PREVIEW_HEIGHT` shows its start: "Show more" expands it in
- * the chat when it is at most `INLINE_HEIGHT` tall, and a taller one opens in a
- * dialog ("View full message"). The bubble itself never scrolls. Whether it is
- * expanded outlives its row as the history virtualizes (`useChatExpansion`, by
- * `expansionKey`).
+ * A sent message, compact without truncating the stored or displayed message
+ * (`CappedPreview`): a long one shows its start, and "Show more" expands it in
+ * the chat, or a still longer one opens in a dialog ("View full message"). The
+ * bubble itself never scrolls. Whether it is expanded outlives its row as the
+ * history virtualizes (by `expansionKey`).
  */
 export function UserMessageContent({
   content,
@@ -296,96 +277,18 @@ export function UserMessageContent({
   /** Names this message among the chat's (its item's expansion scope), so that it stays expanded when it remounts. */
   expansionKey: string;
 }) {
-  const bodyRef = useRef<HTMLDivElement>(null);
-  const previewId = useId();
-  const [expanded, setExpanded] = useChatExpansion(`user-message:${expansionKey}`);
-  const [measured, setMeasured] = useState<MessageFit | null>(null);
-
-  useLayoutEffect(() => {
-    const body = bodyRef.current;
-    if (!body) return;
-    // The body keeps its natural height while the preview clips it, so it
-    // measures the message collapsed or expanded, and catches width, image,
-    // font and Markdown changes.
-    const measure = () => setMeasured(messageFit(body.scrollHeight));
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(body);
-    return () => observer.disconnect();
-  }, [content]);
-
-  // Until it is measured, an expanded message shows expanded (its row
-  // remounting as the history virtualizes) and any other shows its start,
-  // so the row is already as tall as it will be.
-  const fit = measured ?? (expanded ? "inline" : null);
-  const whole = fit === "whole" || (fit === "inline" && expanded);
-  const clipped = !whole && fit !== null;
-
   return (
-    <Dialog>
-      <div className="relative min-w-0 rounded-2xl border border-border bg-background px-4 py-3 text-left">
-        {/* Positioned as well as clipping: absolutely positioned content (a
-            chip's screen-reader text) is clipped with the rest, instead of
-            reaching past the preview and making the bubble scroll. */}
-        <div id={previewId} className="relative overflow-hidden" style={whole ? undefined : { maxHeight: PREVIEW_HEIGHT }}>
-          {/* A clipped preview has one action. Its hidden links and controls
-              must not receive focus; they are there expanded or in the dialog. */}
-          <div ref={bodyRef} className="flow-root" inert={clipped}>
-            <MessageMarkdown content={content} attachments={attachments} sessionId={sessionId} />
-          </div>
-        </div>
-        {fit === "inline" ? (
-          // One button, over the clipped message or below the expanded one, so it keeps the focus.
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={previewId}
-            onClick={() => setExpanded((value) => !value)}
-            className={
-              expanded
-                ? "mt-2 flex w-fit cursor-pointer items-center rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-                : CLIPPED_ACTION
-            }
-          >
-            <span className={expanded ? "flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground" : CLIPPED_LABEL}>
-              {expanded ? <ChevronUp className="size-3.5" aria-hidden="true" /> : <ChevronDown className="size-3.5" aria-hidden="true" />}
-              {expanded ? "Show less" : "Show more"}
-            </span>
-          </button>
-        ) : fit === "dialog" ? (
-          <DialogTrigger asChild>
-            <button type="button" className={CLIPPED_ACTION} aria-label="View full message">
-              <span className={CLIPPED_LABEL}>
-                <Maximize2 className="size-3.5" aria-hidden="true" />
-                View full message
-              </span>
-            </button>
-          </DialogTrigger>
-        ) : null}
-      </div>
-      <DialogContent
-        showCloseButton={false}
-        // Only an attribution describes the message.
-        {...(attribution ? {} : { "aria-describedby": undefined })}
-        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
-      >
-        <DialogHeader className="shrink-0 flex-row items-center gap-2 border-b py-1.5 pl-5 pr-3 text-left">
-          <DialogTitle className="shrink-0 text-sm">User message</DialogTitle>
-          {attribution ? (
-            <DialogDescription className="min-w-0 truncate text-xs" title={attribution}>
-              {attribution}
-            </DialogDescription>
-          ) : null}
-          <DialogClose asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="ml-auto text-muted-foreground" aria-label="Close">
-              <X />
-            </Button>
-          </DialogClose>
-        </DialogHeader>
-        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 py-4" tabIndex={0} role="region" aria-label="Full message content">
-          <MessageMarkdown content={content} attachments={attachments} sessionId={sessionId} />
-        </div>
-      </DialogContent>
-    </Dialog>
+    <CappedPreview
+      className="min-w-0 rounded-2xl border border-border bg-background px-4 py-3 text-left"
+      // A link to the item expands it (`openItemDisclosures`).
+      expansionKey={`user-message:${expansionKey}`}
+      label="View full message"
+      title="User message"
+      // Only an attribution describes the message.
+      description={attribution}
+      regionLabel="Full message content"
+    >
+      <MessageMarkdown content={content} attachments={attachments} sessionId={sessionId} />
+    </CappedPreview>
   );
 }

@@ -25,6 +25,7 @@ import {
   type WorkerOperation,
 } from "@/app/components/worker-operations";
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
+import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
 import {
   automaticUpdateMessage,
@@ -43,6 +44,7 @@ import {
   versionSummary,
   workerCommandNames,
   WorkerShellLine,
+  WorkerRuntimeDetail,
   WorkerToolsList,
 } from "./client-info";
 
@@ -418,6 +420,11 @@ export function WorkerDetailsSheet({
             {workerVersionSummary(worker)}
             <RenameHint hint={worker.renameHint} />
           </DetailRow>
+          {worker.identity?.runtime ? (
+            <DetailRow term="Runtime">
+              <WorkerRuntimeDetail runtime={worker.identity.runtime} refused={worker.startup?.code === BUN_TOO_OLD_STARTUP_CODE} />
+            </DetailRow>
+          ) : null}
           {worker.identity?.lifeVest ? (
             <DetailRow term="Life vest">
               <LifeVestStatus lifeVest={worker.identity.lifeVest} now={now} />

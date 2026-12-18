@@ -1,10 +1,10 @@
 /**
- * Chat tags in the sidebar and the top bar: badges on rows, the Tags…
+ * Chat tags in the sidebar and the top bar: a tag's badge, the Tags…
  * dialog of the chat menu and of a selection of chats, and Manage tags in
- * More; Latest's filter is in latest-filter.tsx. Tags are the owner's own;
- * team pages never show them.
+ * More; a row's line of badges is chat-tag-badges.tsx, Latest's filter
+ * latest-filter.tsx. Tags are the owner's own; team pages never show them.
  */
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Check, Loader2, Minus, PenLine, Plus, Tag, Trash2, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
@@ -90,11 +90,14 @@ async function setChatsTag(sessionIds: readonly string[], tagId: string, on: boo
   }
 }
 
+/** A tag badge's box and words, which chat-tag-badges.tsx measures badges in. */
+export const CHAT_TAG_BADGE_CLASS = "inline-flex h-4 min-w-0 max-w-[9rem] items-center rounded px-1 text-[10px] font-medium leading-4";
+
 /** A tag as a small coloured badge. Where space is tight, it shortens its name. The name's line is the badge's 16 px,
  * not its 10 px words: a name that shortens clips to its line, and a 10 px line would cut off its descenders. */
-export function ChatTagBadge({ tag, className }: { tag: ChatTag; className?: string }) {
+export function ChatTagBadge({ tag, className, style }: { tag: ChatTag; className?: string; style?: CSSProperties }) {
   return (
-    <span className={cn("inline-flex h-4 min-w-0 max-w-[9rem] items-center rounded px-1 text-[10px] font-medium leading-4", TAG_COLOR_CLASSES[tag.color].badge, className)}>
+    <span className={cn(CHAT_TAG_BADGE_CLASS, TAG_COLOR_CLASSES[tag.color].badge, className)} style={style}>
       <span className="truncate">{tag.name}</span>
     </span>
   );
@@ -102,26 +105,6 @@ export function ChatTagBadge({ tag, className }: { tag: ChatTag; className?: str
 
 export function ChatTagDot({ color, className }: { color: ChatTagColor; className?: string }) {
   return <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", TAG_COLOR_CLASSES[color].dot, className)} />;
-}
-
-/**
- * A chat's tags on one line, with "+2" for the rest. A row that is too narrow
- * for them beside its other details puts them on a line of their own; there
- * the badges shorten their names rather than overflow.
- */
-export function ChatTagBadges({ tags, max = 2, className }: { tags: readonly ChatTag[]; max?: number; className?: string }) {
-  if (!tags.length) return null;
-  const shown = tags.slice(0, max);
-  const rest = tags.length - shown.length;
-  const label = `Tags: ${tags.map((tag) => tag.name).join(", ")}`;
-  return (
-    <span className={cn("flex min-w-0 max-w-full items-center gap-1 overflow-hidden", className)} title={label} aria-label={label} role="img">
-      {shown.map((tag) => (
-        <ChatTagBadge key={tag.id} tag={tag} />
-      ))}
-      {rest > 0 ? <span className="shrink-0 text-[10px] font-medium leading-none text-muted-foreground tabular-nums">+{rest}</span> : null}
-    </span>
-  );
 }
 
 /** Colour choices for a tag. */

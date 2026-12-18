@@ -1,9 +1,11 @@
 /**
  * New project: where a project's code comes from, rendered
  * from the installation's git providers (`installation.gitProviders`): a
- * provider with a list of repositories offers it (GitHub's), a provider with a
- * source of its own shows that (SSH's URL and key), and a project can always
- * start without a remote. The first source is chosen until the user picks one.
+ * provider with a list of repositories offers it (GitHub's, once the account
+ * has connected to GitHub; until then it asks for the connection), a provider
+ * with a source of its own shows that (SSH's URL and key), and a project can
+ * always start without a remote. The first source is chosen until the user
+ * picks one.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "@richie-router/react";
@@ -117,7 +119,7 @@ function NoRemoteProjectStarter({
 export function NewProjectPage() {
   useDocumentTitle("New project");
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const { providers } = useGitProviders();
+  const { providers, connected } = useGitProviders();
   const sources = useMemo<Source[] | undefined>(
     () =>
       providers && [
@@ -201,6 +203,7 @@ export function NewProjectPage() {
                 ) : (
                   <RepositoryNewProjectSource
                     provider={provider}
+                    connected={connected(provider.id)}
                     takenSlugs={takenSlugs}
                     slugProblem={slugProblem}
                     disabled={projectCreationDisabled}

@@ -1,11 +1,12 @@
 /**
  * Deleting several chats (the session table's selection): one at a time, a chat already gone (404) counting as
- * deleted. The deleted chats' transports are released, pins of deleted project chats dropped, `onDeleted` told (a
- * deleted open chat is left) and the chat lists refreshed before it returns. What
- * wasn't deleted is kept for a retry, with the first reason.
+ * deleted. The deleted chats' transports are released, pins of deleted project chats dropped, New Chat's slots of
+ * their first messages marked deleted, `onDeleted` told (a deleted open chat is left) and the chat lists refreshed
+ * before it returns. What wasn't deleted is kept for a retry, with the first reason.
  */
 import { client, isErrorResponse, queryClient } from "@/api/client";
 import { releaseChatSessionClient } from "@/app/chat/chat-session-registry";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import type { SidebarPins } from "./sidebar-pins";
 
 export type ChatToDelete = { sessionId: string; projectId: string | null };
@@ -36,6 +37,7 @@ export async function deleteChatsInOrder<T extends ChatToDelete>(
   }
   onProgress?.(items.length, items.length);
   for (const sessionId of deleted) releaseChatSessionClient(sessionId);
+  markNewChatsDeleted({ sessionIds: deleted });
   const unpin = items.flatMap((item) => (item.projectId && deleted.has(item.sessionId) && pins?.isSessionPinned(item.sessionId) ? [{ sessionId: item.sessionId, projectId: item.projectId }] : []));
   if (unpin.length) pins?.setSessionPins(unpin, false);
   onDeleted?.(deleted);

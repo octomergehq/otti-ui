@@ -5,7 +5,8 @@
  * project, for the setup checklist's first task, creating the branch, creating
  * the chat, waiting for the worker, transferring files, sending), its failure
  * with Retry, and Remove. Once a message is sent (or saved as the chat's
- * draft), its slot becomes a link to the chat. The setup checklist's Ready
+ * draft), its slot becomes a link to the chat, until the chat is deleted: then
+ * it says so instead. The setup checklist's Ready
  * step shows the entries it started (`ids`).
  *
  * A long message shows all of itself on demand. A failed one says that it is
@@ -13,7 +14,7 @@
  * drafts before its chat exists (Move to drafts): × on such a message
  * offers that too, before it deletes it.
  */
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import {
   AlertCircle,
@@ -37,6 +38,7 @@ import {
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
+import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useCreationStep } from "@/app/branch/creation-progress";
 import { useImportProgressText } from "@/app/components/use-import-progress";
@@ -60,6 +62,7 @@ import { PlanLinkText, usePlanRefusalRefresh } from "../billing/ComposerPlanNoti
 import { withFileNames } from "./artifact-reference";
 import {
   canMoveNewChatEntryToDrafts,
+  markNewChatsDeleted,
   moveNewChatEntryToDrafts,
   newChatQueueSnapshot,
   removeNewChatEntry,
@@ -103,6 +106,31 @@ function percent(live: NewChatQueueLive | undefined): string | null {
   return `${Math.floor((progress.uploadedBytes / progress.totalBytes) * 100)}%`;
 }
 
+/** The chats one check names at most: the server's limit (`getDeletedChats`). The queue keeps 8 sent entries. */
+const DELETED_CHECK_MAX_IDS = 50;
+
+/**
+ * Whether the chats of the sent entries shown were deleted anywhere: on another device, by an agent, or with
+ * their branch or project. This browser's own deletions mark their entries as they delete (`markNewChatsDeleted`);
+ * the server answers for the rest (`getDeletedChats`) when the list shows them, and again whenever the change feed
+ * says the user's chats changed (its `sessions` family refreshes the query). The entries it names say from then on,
+ * in every tab of this browser, that their chat was deleted. It names only deleted chats of the signed-in user, so a
+ * failed check, or another account's entries in a browser it shares, change nothing.
+ */
+function useDeletedChatsCheck(entries: readonly NewChatQueueEntry[]) {
+  const asked = entries
+    .filter((entry) => entry.status === "done" && !entry.chatDeleted)
+    .map((entry) => entry.id)
+    .sort()
+    .slice(0, DELETED_CHECK_MAX_IDS)
+    .join(",");
+  const check = api.getDeletedChats.useQuery({ queryKey: ["getDeletedChats", asked], queryData: { query: { ids: asked } }, enabled: asked !== "", staleTime: 0 });
+  const deleted = check.data?.payload.sessionIds;
+  useEffect(() => {
+    if (deleted?.length) markNewChatsDeleted({ sessionIds: deleted });
+  }, [deleted]);
+}
+
 /** The queue's entries, newest first: every one, or only those `ids` names (the ones the setup checklist started).
  * With `onMoveToDrafts` (New Chat), a failed message that has no chat yet can go back to the drafts: the page then
  * opens the draft it became. */
@@ -116,6 +144,7 @@ export function NewChatQueueList({
   const [moving, setMoving] = useState<ReadonlySet<string>>(() => new Set());
   const [moveErrors, setMoveErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
   const entries = ids ? all.filter((entry) => ids.includes(entry.id)) : all;
+  useDeletedChatsCheck(entries);
   if (!entries.length) return null;
   const ordered = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const movable = (entry: NewChatQueueEntry) => !!onMoveToDrafts && canMoveNewChatEntryToDrafts(entry);
@@ -241,22 +270,41 @@ function ChatLink({ entry, className, title, children }: { entry: NewChatQueueEn
   );
 }
 
-/** A sent (or saved) message: its slot is a link to its chat. */
+/** A sent (or saved) message: its slot is a link to its chat, or, once the chat was deleted, its first line without a
+ * link, saying that the chat was deleted, until it is dismissed. */
 function SentEntry({ entry }: { entry: NewChatQueueEntry }) {
   const Icon = entry.kind === "draft" ? FilePen : Check;
   const preview = firstLine(entry.message, entry.id) || "Attached files";
   const where = placeText(entry);
+  const deleted = !!entry.chatDeleted;
+  // Where it went, as its line names it: "Sent in web-app / main", "Sent in Chats".
+  const done = `${entry.kind === "draft" ? "Draft saved" : "Sent"} in ${where}`;
+  const line = (
+    <>
+      <span className="text-muted-foreground">{entry.kind === "draft" ? "Draft saved:" : "Sent:"}</span> {preview}
+      <span className="text-muted-foreground"> · {where}</span>
+    </>
+  );
   return (
-    <li className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 text-sm" data-queue-entry={entry.id} data-queue-status="done">
-      <Icon className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-      <ChatLink
-        entry={entry}
-        className="min-w-0 flex-1 truncate hover:underline"
-        title={`${entry.kind === "draft" ? "Draft saved" : "Sent"} ${entry.project ? `in ${where}` : `as a ${where}`}: open the chat`}
-      >
-        <span className="text-muted-foreground">{entry.kind === "draft" ? "Draft saved:" : "Sent:"}</span> {preview}
-        <span className="text-muted-foreground"> · {where}</span>
-      </ChatLink>
+    <li
+      className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 text-sm"
+      data-queue-entry={entry.id}
+      data-queue-status="done"
+      data-queue-chat={deleted ? "deleted" : undefined}
+    >
+      <Icon className={cn("size-4 shrink-0", deleted ? "text-muted-foreground" : "text-emerald-600 dark:text-emerald-400")} aria-hidden="true" />
+      {deleted ? (
+        <>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={`${done}. Its chat has been deleted.`}>
+            {line}
+          </span>
+          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Chat deleted</span>
+        </>
+      ) : (
+        <ChatLink entry={entry} className="min-w-0 flex-1 truncate hover:underline" title={`${done}: open the chat`}>
+          {line}
+        </ChatLink>
+      )}
       <Button
         type="button"
         variant="ghost"

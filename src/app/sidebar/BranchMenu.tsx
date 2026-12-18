@@ -23,6 +23,7 @@ import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, withAcceptedBranchDeletions, type SidebarBranchDeletionState } from "@/app/components/projects-sidebar-deletion";
 import { BranchName } from "./BranchName";
 import { branchReviewOf, type BranchRowState } from "./branch-state";
@@ -227,7 +228,10 @@ export function DeleteBranchDialog({
         return;
       }
       await showAcceptedBranchDeletions(target.projectId, new Set(outcome.deleted ? [] : [branchId]), new Set(outcome.deleted ? [branchId] : []));
-      if (outcome.deleted) pins?.setSessionPins(outcome.sessionIds.map((sessionId) => ({ sessionId, projectId: target.projectId })), false);
+      if (outcome.deleted) {
+        pins?.setSessionPins(outcome.sessionIds.map((sessionId) => ({ sessionId, projectId: target.projectId })), false);
+        markNewChatsDeleted({ sessionIds: outcome.sessionIds });
+      }
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["getProjectChats", target.projectId] }),
         queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),

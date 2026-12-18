@@ -10,8 +10,9 @@
  * the panel then names that agent. A reply that moved the chat to another
  * worker first says so. With the questions as the agent asked
  * them, **View questions** shows them again, read-only, with every option.
- * A long custom answer or note shows its first 20rem, like a long
- * message, and opens whole in a dialog (`CappedPreview`).
+ * A long custom answer or note shows its start and expands in place, or
+ * opens whole in a dialog when it is longer still, as a long message does
+ * (`CappedPreview`).
  */
 
 import { useMemo } from "react";
@@ -43,9 +44,12 @@ export interface AnswersPanelProps {
   sessionId?: string;
   /** The questions as the agent asked them, when the step that asked them is loaded: View questions shows them. */
   questions?: AIQuestion[];
+  /** Names the reply among the chat's (its item's expansion scope), so that an expanded answer or note stays expanded
+   * when its row remounts. */
+  expansionKey: string;
 }
 
-export function AnswersPanel({ answers, additionalNotes, dismissed = false, quiet = false, answeredBy, workerMove, attachments, sessionId, questions }: AnswersPanelProps) {
+export function AnswersPanel({ answers, additionalNotes, dismissed = false, quiet = false, answeredBy, workerMove, attachments, sessionId, questions, expansionKey }: AnswersPanelProps) {
   // A teammate's read names no worker.
   const workers = useNamesWorkers();
   const move = describeMessageWorkerMove(workerMove, { workers });
@@ -66,7 +70,9 @@ export function AnswersPanel({ answers, additionalNotes, dismissed = false, quie
                 <RequestMarkdown text={opt} compact className="min-w-0 font-medium text-foreground" />
               </div>
             ))}
-            {a.customAnswer && <CustomAnswer question={a.question} text={a.customAnswer} attachments={attachments} sessionId={sessionId} />}
+            {a.customAnswer && (
+              <CustomAnswer question={a.question} text={a.customAnswer} attachments={attachments} sessionId={sessionId} expansionKey={`answers:${expansionKey}:${j}`} />
+            )}
           </div>
         </div>
       ))}
@@ -74,6 +80,7 @@ export function AnswersPanel({ answers, additionalNotes, dismissed = false, quie
         <CappedPreview
           className="rounded-md text-xs text-muted-foreground"
           head={<p className="font-medium">{dismissed ? "Note:" : "Additional context:"}</p>}
+          expansionKey={`answers:${expansionKey}:notes`}
           label={dismissed ? "View full note" : "View full context"}
           title={dismissed ? "Note" : "Additional context"}
           // Who answered or dismissed, when it wasn't the user's answer.
@@ -107,12 +114,25 @@ export function AnswersPanel({ answers, additionalNotes, dismissed = false, quie
 }
 
 /** A custom answer: the user's own words, capped; its dialog names the question it answers, as plain text. */
-function CustomAnswer({ question, text, attachments, sessionId }: { question: string; text: string; attachments?: readonly MessageAttachment[]; sessionId?: string }) {
+function CustomAnswer({
+  question,
+  text,
+  attachments,
+  sessionId,
+  expansionKey,
+}: {
+  question: string;
+  text: string;
+  attachments?: readonly MessageAttachment[];
+  sessionId?: string;
+  expansionKey: string;
+}) {
   const asked = useMemo(() => markdownPlainText(question), [question]);
   return (
     <CappedPreview
       className="min-w-0 basis-full rounded-md border border-primary/40 bg-muted/20 px-2.5 py-1.5 text-xs text-foreground"
       head={<p className="mb-0.5 font-medium text-muted-foreground">Custom answer</p>}
+      expansionKey={expansionKey}
       label="View full answer"
       title="Custom answer"
       description={asked || undefined}

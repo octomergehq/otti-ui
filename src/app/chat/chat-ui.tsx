@@ -1322,6 +1322,7 @@ function ItemMessage({
             attachments={message.attachments}
             sessionId={sessionId}
             questions={message.questions}
+            expansionKey={message.id}
           />
         </div>
       );

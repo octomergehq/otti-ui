@@ -1190,6 +1190,11 @@ export const clientIdentityViewSchema = z.object({
     }),
     checkedAt: z.string(),
   }).nullable().optional(),
+  // The Bun a worker process runs on: its version (`bun`) and its executable
+  // (`path`), which need not be the Bun its agents' commands find
+  // (`tools.bun`). Null for browsers and for workers that predate reporting
+  // it; expand-only, older servers omit it.
+  runtime: z.object({ bun: z.string(), path: z.string() }).nullable().optional(),
   // The life vest a worker runs under (every `r5d-worker start` is one):
   // its release, when it started (its clock), whether it can resume itself
   // when every process of its user is stopped (Linux), and its latest
@@ -1217,6 +1222,7 @@ export const clientIdentityViewSchema = z.object({
 });
 export type WorkerShellView = NonNullable<z.infer<typeof clientIdentityViewSchema>["shell"]>;
 export type WorkerToolsView = NonNullable<z.infer<typeof clientIdentityViewSchema>["tools"]>;
+export type WorkerRuntimeView = NonNullable<z.infer<typeof clientIdentityViewSchema>["runtime"]>;
 export type LifeVestView = NonNullable<z.infer<typeof clientIdentityViewSchema>["lifeVest"]>;
 
 /** The outcome of a personal client's most recent update: `updated`
@@ -2838,6 +2844,8 @@ const conversationSearchHitSchema = z.object({
   shared: conversationSearchSharedSchema,
   // Its conversation is archived: search still finds it, marked so.
   archived: z.boolean().optional(),
+  // The session its conversation is a sub-agent of, when the caller reads that one too.
+  parentSessionId: z.string().nullable(),
 });
 
 /** One page of `r5dctl search`. */
@@ -2852,9 +2860,14 @@ const conversationSearchPageSchema = z.object({
     updatedAt: z.string(),
     shared: conversationSearchSharedSchema,
     archived: z.boolean().optional(),
+    // The session it is a sub-agent of, when the caller reads that one too.
+    parentSessionId: z.string().nullable(),
   })),
   nextCursor: z.string().nullable(),
   pendingSessions: z.number().int().nonnegative(),
+  // The filters it applied: `me` only the caller's own messages (else null); false when it left sub-agents out.
+  from: z.enum(SEARCH_FROM).nullable(),
+  subagents: z.boolean(),
 });
 
 /** One page of the search page's sessions: a result per session, with
@@ -8574,6 +8587,22 @@ export const contract = defineContract({
       }),
     },
   },
+  // Which of the given chats the user deleted: of the IDs asked
+  // (comma-separated, at most 50, else a 400), those of their own chats that
+  // were deleted, on their own or with their branch, project or account, as
+  // their deletion recorded it (the record stays after the chat is erased),
+  // in the order asked. Any other is left out: a chat that exists, someone
+  // else's, or none at all. New Chat's sent slots ask, so that one whose chat
+  // was deleted says so instead of linking to it; the change feed's
+  // `sessions` family refreshes it.
+  getDeletedChats: {
+    type: "standard",
+    method: "GET",
+    path: "/chats/deleted",
+    query: z.object({ ids: z.string().min(1).max(10_000) }),
+    responses: { [Status.OK]: z.object({ sessionIds: z.array(z.string()) }) },
+    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }) },
+  },
   // Mark chats seen (opened, Mark as read) or unread (Mark as unread), one or
   // a selection of them.
   updateChatsSeen: {
@@ -10021,7 +10050,8 @@ export const contract = defineContract({
   },
   // Conversation search: messages, tool calls and errors of every
   // conversation the caller reads, newest first, with a keyset cursor.
-  // `from=me`: only the caller's own messages.
+  // `from=me`: only the caller's own messages; `subagents=false` leaves
+  // sub-agents out, as the search page's filters do.
   r5dctlConversationSearch: {
     type: "standard",
     method: "GET",
@@ -10036,6 +10066,7 @@ export const contract = defineContract({
       kind: z.string().min(1).max(64).optional(),
       mine: z.enum(["true", "false"]).optional(),
       from: z.enum(SEARCH_FROM).optional(),
+      subagents: z.enum(["true", "false"]).optional(),
       limit: z.coerce.number().int().min(1).max(CONVERSATION_SEARCH_MAX_LIMIT).optional(),
       cursor: z.string().min(1).max(2048).regex(/^[A-Za-z0-9_-]+$/).optional(),
     }),

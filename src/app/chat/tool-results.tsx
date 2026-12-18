@@ -96,6 +96,8 @@ import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context"
 import { storedImageUrl, useImageSources, useSessionMediaBase } from "./stored-images";
 import { getToolInputFilePath } from "./tool-call-display";
 import { ChatExpansionScope, useChatExpansion } from "./chat-expansion-state";
+import { CappedPreview } from "./capped-preview";
+import { TypedText } from "./user-message-content";
 import { InvalidTool, isToolRecord, toolEntries, toolItemKey, ToolRenderBoundary } from "./invalid-tool";
 import { McpToolResultView } from "./mcp-apps/tool-result";
 import { WorkspaceResultView } from "./workspace-result";
@@ -305,7 +307,7 @@ export function ToolResultView({
     case "ls":
       return <TextToolResultView icon={FileText} title={`Listed ${toolResult.result.path}`} result={toolResult.result} kind="ls" worker={worker} />;
     case "request_env_variables":
-      return <EnvRequestResultView result={toolResult.result} />;
+      return <EnvRequestResultView result={toolResult.result} toolCallId={toolResult.toolCallId} sessionId={sessionId} />;
     case "dismiss_user_requests":
       return isDismissUserRequestsResult(toolResult.result) ? <DismissUserRequestsResultView result={toolResult.result} /> : <InvalidTool kind="result" value={toolResult} />;
     case "remove_env":
@@ -1468,7 +1470,7 @@ function formatPollableShellResultSummary(result: PollableShellResult, hasOutput
 // Settings, plans, notifications
 // ============================================================================
 
-function EnvRequestResultView({ result }: { result: RequestEnvVariablesResult }) {
+function EnvRequestResultView({ result, toolCallId, sessionId }: { result: RequestEnvVariablesResult; toolCallId: string; sessionId?: string }) {
   // A teammate's read names no worker.
   const workers = useNamesWorkers();
   // Another agent may answer with r5dctl: the note names it.
@@ -1505,8 +1507,43 @@ function EnvRequestResultView({ result }: { result: RequestEnvVariablesResult })
           [agentDismissal ? "asked for" : "still missing", Array.isArray(result.missing) && result.missing.length ? result.missing.join(", ") : undefined],
         ]}
       />
-      {result.additionalContext ? <PartNote>Context: {result.additionalContext}</PartNote> : null}
+      {typeof result.additionalContext === "string" && result.additionalContext ? (
+        <EnvReplyContext
+          text={result.additionalContext}
+          // Who answered or dismissed, when it wasn't the user.
+          description={answeredBy ? `${result.dismissed === true ? "Dismissed" : "Answered"}${by}, not by you.` : undefined}
+          sessionId={sessionId}
+          expansionKey={`env-context:${toolCallId}`}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/**
+ * A reply's additional context (a dismissal's note): the user's words as typed, with their line breaks and their links
+ * to sessions as chips (`TypedText`), as the answers card shows its notes. A long one shows its start and expands in
+ * place, or opens whole in a dialog when it is longer still (`CappedPreview`).
+ */
+function EnvReplyContext({ text, description, sessionId, expansionKey }: { text: string; description?: string; sessionId?: string; expansionKey: string }) {
+  return (
+    <CappedPreview
+      className="min-w-0 text-[12.5px] leading-5 text-muted-foreground"
+      expansionKey={expansionKey}
+      label="View full context"
+      title="Additional context"
+      description={description}
+      regionLabel="Full additional context"
+      full={
+        <p className="whitespace-pre-wrap break-words text-sm text-foreground">
+          <TypedText text={text} sessionId={sessionId} />
+        </p>
+      }
+    >
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+        Context: <TypedText text={text} sessionId={sessionId} />
+      </p>
+    </CappedPreview>
   );
 }
 

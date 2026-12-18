@@ -21,6 +21,7 @@ import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { ShareDialog } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { deletionRetryText, sendDeletion } from "@/app/components/projects-sidebar-deletion";
@@ -122,8 +123,9 @@ export function useProjectMenu({
 /**
  * Delete project… of a live project: deleted in the request, or refused with its reason (a conversation still
  * running, an import or a save in progress, storage that didn't answer before anything changed). A lost answer is
- * asked again; a project gone by then was deleted. Deleted, its pins go and a page of it leaves for home. An archived
- * project's is the archive dialogs' (`delete-project`), which says that its archived branches go along.
+ * asked again; a project gone by then was deleted. Deleted, its pins go, its chats' slots in New Chat say that they
+ * were deleted and a page of it leaves for home. An archived project's is the archive dialogs' (`delete-project`),
+ * which says that its archived branches go along.
  */
 export function DeleteProjectDialog({ project, label, onClose }: { project: { id: string; slug: string }; label: string; onClose: () => void }) {
   const navigate = useNavigate();
@@ -153,6 +155,7 @@ export function DeleteProjectDialog({ project, label, onClose }: { project: { id
         const remaining = pins.pinnedItems.filter((item) => !(item.type === "project" && item.id === project.id) && !(item.type === "session" && item.projectId === project.id));
         if (remaining.length !== pins.pinnedItems.length) pins.setPinnedItems(remaining);
       }
+      markNewChatsDeleted({ projectId: project.id });
       onClose();
       if (location.pathname.includes(`/${project.id}`)) navigate({ to: APP_ROUTE_PATHS.home });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["getProjects"] }), queryClient.invalidateQueries({ queryKey: ["getRecentChats"] })]);

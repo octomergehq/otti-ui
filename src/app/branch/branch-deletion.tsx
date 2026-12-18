@@ -15,6 +15,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { client, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import {
   branchDeletionOutcome,
   branchDeletionRequests,
@@ -104,6 +105,8 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
     deletedSessionIds.push(...outcome.deleted);
     if (outcome.error !== null) fail({ ...target, sessionIds: outcome.remaining }, apiErrorMessage(outcome.error, "Could not delete the chats. Try again."));
   }
+  // New Chat's slots of the deleted chats' first messages say so.
+  markNewChatsDeleted({ sessionIds: deletedSessionIds });
   const projects = [...new Set(targets.map((target) => target.projectId))];
   const refreshes = Promise.all([
     ...projects.flatMap((projectId) => [

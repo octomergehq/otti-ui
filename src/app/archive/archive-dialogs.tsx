@@ -3,6 +3,7 @@ import { useMatches, useNavigate } from "@richie-router/react";
 import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { ArchiveBranchesDialog, ArchiveProjectDialog } from "./archive-branches-dialog";
 import { UnarchiveBranchesDialog, UnarchiveProjectDialog } from "./unarchive-dialogs";
 import { DeleteArchivedBranchesDialog, DeleteProjectDialog, type ArchivedBranchesDeleted } from "./delete-archived-dialogs";
@@ -57,15 +58,19 @@ export function ArchiveDialogsProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setDialog((current) => (current && current.id === closing && !current.open ? null : current)), 300);
   };
 
-  // A deleted branch's conversations leave the pins, and its page is left for its project's page (Branches).
+  // A deleted branch's conversations leave the pins, New Chat's slots of their first messages say they were deleted,
+  // and its page is left for its project's page (Branches).
   const branchesDeleted = ({ projectId, branchNames, sessionIds }: ArchivedBranchesDeleted) => {
     if (pins && sessionIds.length) pins.setSessionPins(sessionIds.map((sessionId) => ({ sessionId, projectId })), false);
+    markNewChatsDeleted({ sessionIds });
     const { projectId: routeProject, branchName } = route.current;
     if (routeProject === projectId && branchName && branchNames.includes(branchName)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId } });
   };
-  // A deleted project leaves the pins, and its pages are left for home.
+  // A deleted project leaves the pins, its chats' slots in New Chat say they were deleted, and its pages are left for
+  // home.
   const projectDeleted = (projectId: string) => {
     if (route.current.projectId === projectId) navigate({ to: APP_ROUTE_PATHS.home });
+    markNewChatsDeleted({ projectId });
     if (pins) {
       const remaining = pins.pinnedItems.filter((item) => (item.type === "project" ? item.id !== projectId : item.projectId !== projectId));
       if (remaining.length !== pins.pinnedItems.length) pins.setPinnedItems(remaining);
