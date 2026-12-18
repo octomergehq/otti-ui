@@ -261,13 +261,13 @@ function ProjectLineMenu({
   const branchesQuery = api.getProjectBranches.useQuery({ queryKey: ["getProjectBranches", project.id], queryData: { params: { projectId: project.id } }, enabled: open });
   const branches = branchesQuery.data?.status === 200 ? branchesQuery.data.payload.branches.filter((branch) => branch.lifecycle === "live") : undefined;
   const latest = branches ? [...branches].sort((left, right) => Date.parse(branchActivity(right)) - Date.parse(branchActivity(left))).slice(0, LATEST_BRANCHES) : [];
-  // Only on <remote>: the remote's newest branches not merged that r5d has none of, read while the menu is open (the
-  // GET says whether the project has a remote before a read is asked for). Each adds its branch and opens a chat on
-  // it, with toasts, as the menu closes when one is chosen.
+  // Only on <remote>: the remote's newest branches not merged that r5d has none of, read while the menu is open (once
+  // the project's remote is connected: useRemoteBranchRead). Each adds its branch and opens a chat on it, with toasts,
+  // as the menu closes when one is chosen.
   const flow = useRemoteBranchAdd();
   const remoteList = useRemoteBranches(project.id, { filter: "not_merged", limit: LATEST_BRANCHES, enabled: open && !archiving });
   const remote = remoteList.data?.status === 200 ? remoteList.data.payload : undefined;
-  useRemoteBranchRead(project.id, open && !archiving && !!remote?.remote);
+  useRemoteBranchRead(project.id, open && !archiving);
   const go = (to: typeof APP_ROUTE_PATHS.projectBranches | typeof APP_ROUTE_PATHS.projectSessions | typeof APP_ROUTE_PATHS.projectSettings, hash?: string) => {
     onNavigate();
     navigate({ to, params: { projectId: project.id }, ...(hash ? { hash } : {}) });

@@ -1,11 +1,11 @@
 /**
- * A project's remote branches in the web app: the list as the server last read it, asking
- * for a read when a list opens and on Refresh (what the read finds comes through the change feed's `remoteBranches`
- * family: nothing polls), what a pasted link names, and adding a remote branch to r5d under its own name (a fork's
- * pull request under the name r5d proposes), with New Chat opening on it where a new chat is asked for. The Only on
- * <remote> view (Add to <the product's name>) and the Projects tab's New session on ▸ share the add (`addRemoteBranch`),
- * so a row says "Adding to <the product's name>…" whichever of them started it. Its texts name the product by
- * `PRODUCT_NAME`.
+ * A project's remote branches in the web app: the list as the server last read it, asking for a read when a list opens
+ * while the project's remote is connected, and on Refresh (what the read finds comes through the change feed's
+ * `remoteBranches` family: nothing polls), what a pasted link names, and adding a remote branch to r5d under its own
+ * name (a fork's pull request under the name r5d proposes), with New Chat opening on it where a new chat is asked for.
+ * The Only on <remote> view (Add to <the product's name>) and the Projects tab's New session on ▸ share the add
+ * (`addRemoteBranch`), so a row says "Adding to <the product's name>…" whichever of them started it. Its texts name the
+ * product by `PRODUCT_NAME`.
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -51,16 +51,31 @@ const askedAt = new Map<string, number>();
 const ASK_AGAIN_MS = 30_000;
 
 /**
- * Asks for a read of the project's remote branches while a list is shown (`enabled`): when it opens (the server
- * skips it if one succeeded in the last three minutes) and, with `repeat` (the Only on <remote> view only: a read
- * costs the provider's API), every three minutes while it stays open. `refresh` asks anew (Refresh: the server skips
- * it if one ran in the last ten seconds, longer after failures). A refusal (no remote, a remote being set up) changes
- * nothing the list shows, which says it itself.
+ * Whether the project's remote is connected, as the project list says (`repositoryConnectionSummary`, which the
+ * change feed refreshes when the remote's state changes): not for a project without a remote, nor while its remote
+ * is still being set up or is invalid, whose reads the server refuses; nor before the list has loaded. Read while
+ * `enabled`, from the list the sidebar keeps.
+ */
+function useRemoteConnected(projectId: string | undefined, enabled: boolean): boolean {
+  const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: enabled && !!projectId });
+  const list = projects.data?.status === 200 ? projects.data.payload : undefined;
+  return !!projectId && !!list?.some((project) => project.id === projectId && project.repositoryConnectionSummary.connected);
+}
+
+/**
+ * Asks for a read of the project's remote branches while a list is shown (`enabled`) and the project's remote is
+ * connected: when it opens, or when the remote connects while it is open (the server skips it if one succeeded in the
+ * last three minutes) and, with `repeat` (the Only on <remote> view only: a read costs the provider's API), every
+ * three minutes while it stays open. Nothing is asked for a project without a remote, or while its remote is being
+ * set up or is invalid: the server would refuse it, and the list says what there is itself. `refresh` asks anew
+ * whatever the remote's state (Refresh: the server skips it if one ran in the last ten seconds, longer after
+ * failures), and rejects with the server's reason when it refuses.
  */
 export function useRemoteBranchRead(projectId: string | undefined, enabled = true, options: { repeat?: boolean } = {}) {
   const repeat = options.repeat === true;
+  const connected = useRemoteConnected(projectId, enabled);
   useEffect(() => {
-    if (!enabled || !projectId) return;
+    if (!enabled || !projectId || !connected) return;
     const ask = () => {
       const now = Date.now();
       if (now - (askedAt.get(projectId) ?? 0) < ASK_AGAIN_MS) return;
@@ -73,7 +88,7 @@ export function useRemoteBranchRead(projectId: string | undefined, enabled = tru
     if (!repeat) return;
     const timer = window.setInterval(ask, 3 * 60_000 + 1_000);
     return () => window.clearInterval(timer);
-  }, [projectId, enabled, repeat]);
+  }, [projectId, enabled, repeat, connected]);
   return useCallback(async () => {
     if (!projectId) return;
     askedAt.set(projectId, Date.now());

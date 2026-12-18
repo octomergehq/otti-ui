@@ -344,7 +344,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
 
   const navigate = useNavigate();
   const remoteSummary = useRemoteBranchSummary(remote ? projectId : undefined, !archivedProject);
-  useRemoteBranchRead(remote ? projectId : undefined, !!remote && !archivedProject);
+  useRemoteBranchRead(projectId, !archivedProject);
   const remoteView: BranchesView = remote && location.hash.replace(/^#/, "") === "remote" ? "remote" : "r5d";
   const viewSwitch = remote ? (
     <BranchesViewSwitch
