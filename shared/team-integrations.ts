@@ -6,9 +6,11 @@
 
 /** The one scope a team API key has: what a member of its team reads. */
 export const TEAM_API_KEY_SCOPE = "team:read";
-/** A team API key: `r5d_team_<20 hex>_<64 hex>`. */
-export const TEAM_API_KEY_PREFIX = "r5d_team_";
-export const TEAM_API_KEY_PATTERN = /^r5d_team_([a-f0-9]{20})_([a-f0-9]{64})$/;
+/** A team API key: `otti_team_<20 hex>_<64 hex>`. A key created as
+ * `r5d_team_…`, before the keys took Octomerge's names, keeps working. */
+export const TEAM_API_KEY_PREFIX = "otti_team_";
+export const TEAM_API_KEY_PREFIXES = [TEAM_API_KEY_PREFIX, "r5d_team_"] as const;
+export const TEAM_API_KEY_PATTERN = /^(?:otti_team_|r5d_team_)([a-f0-9]{20})_([a-f0-9]{64})$/;
 export const TEAM_API_KEY_NAME_MAX_LENGTH = 100;
 
 /**
@@ -63,8 +65,9 @@ export const TEAM_EVENT_RETENTION_DAYS = 30;
 export const TEAM_EVENT_MAX_WAIT_SECONDS = 30;
 export const TEAM_EVENT_PAGE_LIMIT = 100;
 
-/** Webhook deliveries: the signature header, `sha256=<hex HMAC of the body>`. */
-export const TEAM_WEBHOOK_SIGNATURE_HEADER = "x-r5d-signature-256";
+/** Webhook deliveries: the signature header, `sha256=<hex HMAC of the body>` (`@ricsam/r5d-api/team-webhooks`; each
+ * delivery carries it also as `x-r5d-signature-256`, its earlier name). */
+export const TEAM_WEBHOOK_SIGNATURE_HEADER = "x-octomerge-signature-256";
 /** Delays after each failed attempt; the attempt after the last delay is the last. */
 export const TEAM_WEBHOOK_RETRY_DELAYS_SECONDS = [30, 120, 600, 1800, 3600, 3 * 3600, 6 * 3600] as const;
 export const TEAM_WEBHOOK_MAX_ATTEMPTS = TEAM_WEBHOOK_RETRY_DELAYS_SECONDS.length + 1;

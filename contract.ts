@@ -4368,7 +4368,7 @@ const teamEventSchema = z.object({
 const teamApiKeySchema = z.object({
   id: z.string(),
   name: z.string(),
-  // The token's start, `r5d_team_<public id>`, to recognize the key.
+  // The token's start, `otti_team_<public id>`, to recognize the key.
   prefix: z.string(),
   scopes: z.array(z.string()),
   createdBy: z.object({ id: z.string(), name: z.string(), handle: z.string() }).nullable(),

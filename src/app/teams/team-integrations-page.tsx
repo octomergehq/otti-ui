@@ -55,7 +55,7 @@ function Integrations({ team }: { team: string }) {
             <dt className="text-muted-foreground">Event feed</dt>
             <dd className="min-w-0"><Code value={`${origin}/api/v1/teams/${view.slug}/events?after=<cursor>&wait=30`} /></dd>
             <dt className="text-muted-foreground">Authorization</dt>
-            <dd className="min-w-0"><code className="rounded bg-muted px-1.5 py-0.5 text-xs">Authorization: Bearer r5d_team_…</code></dd>
+            <dd className="min-w-0"><code className="rounded bg-muted px-1.5 py-0.5 text-xs">Authorization: Bearer otti_team_…</code></dd>
           </dl>
           <p className="text-xs text-muted-foreground">
             The TypeScript client <code className="rounded bg-muted px-1 text-[11px]">@octomerge/api</code> wraps them as <code className="rounded bg-muted px-1 text-[11px]">client.teams.*</code>.
@@ -283,7 +283,7 @@ function Webhooks({ team, onSecret }: { team: string; onSecret: (secret: Secret)
       >
         <label className="grid gap-1.5 text-xs font-medium">
           Payload URL
-          <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://tracker.example.com/r5d/webhook" inputMode="url" />
+          <Input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://tracker.example.com/octomerge/webhook" inputMode="url" />
         </label>
         <label className="grid gap-1.5 text-xs font-medium">
           Secret (optional)
