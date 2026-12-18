@@ -1,8 +1,22 @@
 /**
  * Changing the address of the page shown without a history entry: a chat's side panel (`?view=`) and the Code page's
  * open file (`?path=`) keep their place in it, so that Back and a reload come back to it, while choosing does not
- * add to the history.
+ * add to the history. A page reads a link in its address only while the address is its own (`usePageLocation`).
  */
+import { useLocation, useMatches } from "@richie-router/react";
+
+/**
+ * The router's location while it is the page's own, else null. Following a link names the next location at once and
+ * changes the page only once the router has resolved its route, so meanwhile the page being left reads the next
+ * page's address, as `useActiveRoute` (routes/-pages.tsx) says of the layout. A link that address carries is the next
+ * page's to apply and take out of the address: read there, the page being left would take it for its own and strip it
+ * before the next page opens.
+ */
+export function usePageLocation() {
+  const location = useLocation();
+  const pagePath = useMatches().at(-1)?.pathname ?? location.pathname;
+  return pagePath === location.pathname ? location : null;
+}
 
 /** A query string that keeps a path's slashes readable (`?path=src/app.ts`), as a query may. */
 export function readableQuery(params: URLSearchParams): string {

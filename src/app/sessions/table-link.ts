@@ -9,7 +9,9 @@
  * chosen on the device unless the link names one, and so do the view and the groups opened. `kind=main` (Main, before
  * the tree) reads as All. The table applies a link when its page opens with one or when one opens while it shows,
  * keeps it as it keeps any change (table-state.ts) and takes it out of the address, so that a reload or Back shows
- * what was chosen since.
+ * what was chosen since. Only the table of the page the link names applies it: followed from another table's page (a
+ * project's Sessions page to All sessions), the page being left reads the link's address until the next one opens, and
+ * leaves it alone (`usePageLocation`).
  */
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { readableQuery } from "@/app/replace-address";

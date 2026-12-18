@@ -30,7 +30,8 @@
  *   header's checks every own match shown); the bar under the table marks them seen or unread, tags them (Tags…) or
  *   deletes them. A deleted session's sub-agents become sessions of their own.
  * - Its page's address can be a link to it (table-link.ts): what it shows in `getSessionTable`'s parameters, applied
- *   and then taken out of the address. The sub-agents menus link a session with its sub-agents here.
+ *   and then taken out of the address, by its own page's table only. The sub-agents menus link a session with its
+ *   sub-agents here.
  *
  * Fifty top-level rows at a time, "Show 50 more conversations" for more. Live: the change feed refreshes the queries
  * (table-data.ts); nothing polls. The page's state is remembered on the device (table-state.ts), the search and the
@@ -38,7 +39,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "@richie-router/react";
 import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Loader2, SquareCheck, Tag, Trash2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -68,7 +68,7 @@ import { projectLabels } from "@/app/sidebar/project-names";
 import { SessionRowsProvider, type BranchFacts, type RowsContext } from "@/app/sidebar/rows-context";
 import { useRowsKeyboard } from "@/app/sidebar/tree-keyboard";
 import { useMinute } from "@/app/team-list/TeamList";
-import { addressWith, replaceAddress } from "@/app/replace-address";
+import { addressWith, replaceAddress, usePageLocation } from "@/app/replace-address";
 import {
   formatSessionTableOpen,
   SESSION_TABLE_FIRST_DIRECTION,
@@ -187,8 +187,9 @@ export function SessionTable({
   heading?: ReactNode;
   toolbarEnd?: ReactNode;
 }) {
-  // A link in the address (table-link.ts): the page opens with it, or applies it when it opens while the page shows.
-  const { searchStr } = useLocation();
+  // A link in the page's address (table-link.ts): the page opens with it, or applies it when it opens while the page
+  // shows. Only its own address: a link followed from here to another page is that page's (`usePageLocation`).
+  const searchStr = usePageLocation()?.searchStr ?? "";
   const link = useMemo(() => readTableLink(searchStr), [searchStr]);
   const [state, setState] = useTableState(page, link);
   const phone = useSidebarLayout() === "phone";
