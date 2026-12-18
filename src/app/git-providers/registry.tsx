@@ -10,6 +10,7 @@ import type { ComponentType } from "react";
 import { Github, Globe, KeyRound } from "lucide-react";
 import { GitHostsSettings } from "@/app/components/GitHostsSettings";
 import { SshHostAliasesSettings } from "@/app/components/SshHostAliasesSettings";
+import { SshHostKeysSettings } from "@/app/components/SshHostKeysSettings";
 import { SshRemoteSetup } from "@/app/components/SshRemoteSetup";
 import { HttpsRemoteSetup } from "@/app/components/HttpsRemoteSetup";
 import { HttpsHostsSettings } from "@/app/components/HttpsHostsSettings";
@@ -70,6 +71,7 @@ const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
       <>
         <GitHostsSettings />
         <SshHostAliasesSettings />
+        <SshHostKeysSettings />
       </>
     ),
     NewProjectSource: SshNewProjectSource,

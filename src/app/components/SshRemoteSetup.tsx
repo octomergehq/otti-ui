@@ -194,7 +194,8 @@ export function HostKeyPanel({ hostKey, onChanged }: { hostKey: GitSshHostKeyVie
     } catch (cause) {
       setError(apiErrorMessage(cause, "Could not confirm the host key."));
     } finally {
-      // Show what is pinned now, or the key the host presents now.
+      // Show what is pinned now, or the key the host presents now; Settings → Git lists the confirmed keys.
+      void queryClient.invalidateQueries({ queryKey: ["listGitSshHostKeys"] });
       await onChanged();
       setBusy(false);
     }
@@ -223,7 +224,7 @@ export function HostKeyPanel({ hostKey, onChanged }: { hostKey: GitSshHostKeyVie
       ) : !observed ? (
         <div className="flex items-start gap-2 text-xs text-muted-foreground">
           <CircleDashed aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{PRODUCT_NAME} could not read {label}'s host key yet. Check access reads it and asks you to confirm it.</p>
+          <p>No host key is pinned for {label}. Check access reads the key it presents and asks you to confirm it.</p>
         </div>
       ) : null}
 
@@ -871,6 +872,12 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
       <section className="space-y-2">
         <SubsectionTitle icon={ShieldCheck}>Host key</SubsectionTitle>
         <HostKeyPanel hostKey={ssh.hostKey} onChanged={() => refetch()} />
+        {ssh.hostKey.source === "confirmed" ? (
+          <p className="text-xs text-muted-foreground">
+            Your account pins this key for every remote on {host}. You can remove it in{" "}
+            <GitHostsLink anchor="ssh-host-keys">Settings → Git, under SSH host keys</GitHostsLink>.
+          </p>
+        ) : null}
       </section>
 
       <section className="space-y-3">

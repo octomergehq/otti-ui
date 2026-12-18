@@ -817,6 +817,15 @@ const gitHostCheckSchema = z.object({
   read: remoteAccessResultSchema.nullable(),
   write: remoteAccessResultSchema.nullable(),
 });
+// A host key the user confirmed (Settings → Git, SSH host keys), with what
+// connects to its host: the projects whose SSH remote URL names the host and
+// port, whatever key they use, whether the account has a key for the host
+// (Settings → Git hosts), and where r5d connects for it when it has an alias.
+const gitSshHostKeyEntrySchema = gitSshHostKeySchema.extend({
+  accountKey: z.boolean(),
+  connect: sshConnectSchema.nullable(),
+  projects: z.array(z.object({ id: z.string(), slug: z.string(), url: z.string() })),
+});
 
 const repositoryGitObjectIdSchema = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const projectBranchRepositoryRemoteStateSchema = z.object({
@@ -12267,6 +12276,52 @@ export const contract = defineContract({
       [Status.Forbidden]: z.object({ error: z.string() }),
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Conflict]: z.object({ error: z.string() }),
+    },
+  },
+  // The host keys the user confirmed (Settings → Git, SSH host keys), like
+  // ~/.ssh/known_hosts: one per host and port, each with the projects whose
+  // SSH remote names that host. Keys of hosts that publish them (github.com,
+  // gitlab.com and bitbucket.org on port 22) are pinned without asking and are
+  // not listed, nor are keys read but never confirmed.
+  listGitSshHostKeys: {
+    type: "standard",
+    method: "GET",
+    path: "/user/git-ssh-host-keys",
+    responses: {
+      [Status.OK]: z.object({ hostKeys: z.array(gitSshHostKeyEntrySchema) }),
+    },
+    errorResponses: {
+      [Status.Forbidden]: z.object({ error: z.string() }),
+    },
+  },
+  // Forgets the host key the user confirmed for a host, and a changed key
+  // waiting for confirmation. Until the user confirms the host's key again,
+  // nothing r5d runs reaches the host with r5d's keys (Check access, imports,
+  // remote reads, Pull, Push, agents' git commands), and the next Check access
+  // reads the key the host presents for the user to confirm. Refused while
+  // projects' SSH remotes name the host unless `confirm` says they wait for
+  // that confirmation (409 lists them). A published host's keys can't be
+  // removed (400). `removed`: false when no key was confirmed for the host.
+  removeGitSshHostKey: {
+    type: "standard",
+    method: "DELETE",
+    path: "/user/git-ssh-host-keys",
+    query: z.object({
+      host: z.string().trim().min(1).max(253),
+      port: z.coerce.number().int().min(1).max(65535).default(22),
+      confirm: z.enum(["true", "false"]).optional(),
+    }),
+    responses: {
+      [Status.OK]: z.object({
+        removed: z.boolean(),
+        fingerprint: z.string().nullable(),
+        projects: z.array(z.object({ id: z.string(), slug: z.string(), url: z.string() })),
+      }),
+    },
+    errorResponses: {
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Conflict]: z.object({ error: z.string(), projects: z.array(z.object({ id: z.string(), slug: z.string(), url: z.string() })) }),
     },
   },
   // Account SSH keys (Settings → Git hosts): one r5d-generated key per

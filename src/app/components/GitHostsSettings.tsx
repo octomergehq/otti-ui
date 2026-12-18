@@ -85,7 +85,7 @@ function hostKeyStatus(hostKey: GitHostView["hostKey"]): { text: string; title: 
   if (hostKey.observed) return { text: "Confirm host key", title: "The host key needs confirmation", tone: "warn" };
   if (hostKey.source === "published") return { text: "Published host key", title: "The host's published host key is pinned", tone: "ok" };
   if (hostKey.source === "confirmed") return { text: "Host key confirmed", title: "You confirmed the pinned host key", tone: "ok" };
-  return { text: "Host key not read", title: "Host key not read yet: Check access reads it", tone: "muted" };
+  return { text: "No host key", title: "No host key is pinned: Check access reads the key the host presents and asks you to confirm it", tone: "muted" };
 }
 
 function LastUsed({ value }: { value: string | null }) {
@@ -203,7 +203,8 @@ type HostBusy = "check" | "replace" | "cancel" | "remove";
 type HostUi = { busy: HostBusy | null; error: string | null; notice: string | null; check: GitHostCheck | null; repository: string };
 const EMPTY_UI: HostUi = { busy: null, error: null, notice: null, check: null, repository: "" };
 
-function ProjectList({ projects }: { projects: GitHostView["projects"] }) {
+/** Projects, each linked to its settings, with its remote's URL. */
+export function ProjectList({ projects }: { projects: GitHostView["projects"] }) {
   return (
     <ul className="space-y-0.5 text-xs">
       {projects.map((project) => (
@@ -477,11 +478,12 @@ export function GitHostsSettings() {
       }
     } catch (cause) {
       const message = apiErrorMessage(cause, "Could not check access.");
-      fail(
-        label,
-        `Could not check access to ${label}`,
-        apiErrorCode(cause) === "host_key_unconfirmed" ? withNextStep(message, "Review the host key fingerprint below and confirm it, then Check access again.") : message,
-      );
+      if (apiErrorCode(cause) === "host_key_unconfirmed") {
+        // A step to take, not a failure: the details show the fingerprint to confirm, and the reminder leaves by itself
+        // instead of staying over the page after the key is confirmed, as an error would.
+        patch(label, { error: withNextStep(message, "Review the host key fingerprint below and confirm it, then Check access again.") });
+        toast.info(`Confirm the host key of ${label}`, withNextStep(message, `Review its fingerprint in ${label}'s details and confirm it, then Check access again.`));
+      } else fail(label, `Could not check access to ${label}`, message);
     } finally {
       await refreshHosts();
       finish(label);
