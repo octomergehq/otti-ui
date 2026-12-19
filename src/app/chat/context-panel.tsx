@@ -298,6 +298,13 @@ export function SessionContextMeter({ sessionId, fallbackWindow }: { sessionId: 
   );
 }
 
+/**
+ * The room the meter's bar takes in a composer: its `w-10` and the two `gap-1.5` around it. A narrow composer gives it
+ * to its attachment chips when they need it, and says so with `data-attachments-crowded` on its box; the meter then shows
+ * "15k/1M" (composer.tsx).
+ */
+export const CONTEXT_BAR_ROOM_PX = 40 + 2 * 6;
+
 /** The meter, and for an existing or a new conversation the panel it opens. */
 export function ContextMeter({ sessionId, team = null, inputTokens, estimated = false, contextWindow, stepId, resetId, draft }: ContextMeterProps) {
   const percent = Math.min((inputTokens / contextWindow) * 100, 100);
@@ -306,11 +313,13 @@ export function ContextMeter({ sessionId, team = null, inputTokens, estimated = 
   const used = `${approximate ? "≈" : ""}${formatTokenCount(inputTokens)}`;
   const windowText = formatTokenCount(contextWindow);
   const usage = `${used}/${windowText}`;
-  // A narrow composer (a phone's) shows the numbers alone, "15k/1M", the used tokens amber where the bar would be.
+  // In a narrow composer (a phone's) whose attachment chips need the bar's room (the composer's
+  // `data-attachments-crowded`, `CONTEXT_BAR_ROOM_PX`), the meter shows the numbers alone, "15k/1M", the used tokens
+  // amber where the bar would be. Otherwise, and at every other width, it shows its bar.
   const meter = (
     <>
-      <span className={cn("font-medium", percent > 80 && "@max-[400px]/composer:text-amber-700 dark:@max-[400px]/composer:text-amber-400")}>{used}</span>
-      <span className="h-1 w-10 overflow-hidden rounded-full bg-muted @max-[400px]/composer:hidden" aria-hidden="true">
+      <span className={cn("font-medium", percent > 80 && "@max-[400px]/composer:[[data-attachments-crowded]_&]:text-amber-700 dark:@max-[400px]/composer:[[data-attachments-crowded]_&]:text-amber-400")}>{used}</span>
+      <span className="h-1 w-10 overflow-hidden rounded-full bg-muted @max-[400px]/composer:[[data-attachments-crowded]_&]:hidden" aria-hidden="true">
         <span
           className={cn("block h-full rounded-full transition-all", percent > 80 ? "bg-amber-500" : percent > 50 ? "bg-primary/60" : "bg-muted-foreground/35")}
           style={{ width: `${percent}%` }}
@@ -320,7 +329,7 @@ export function ContextMeter({ sessionId, team = null, inputTokens, estimated = 
     </>
   );
   // Context usage: readable at full muted-foreground.
-  const meterClass = "ml-auto flex h-7 shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums @max-[400px]/composer:gap-0";
+  const meterClass = "ml-auto flex h-7 shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums @max-[400px]/composer:[[data-attachments-crowded]_&]:gap-0";
   const trigger = (
     <button
       type="button"

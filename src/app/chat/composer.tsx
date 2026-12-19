@@ -13,12 +13,13 @@
  *   (a locked model or worker), then the actions. When the box is too narrow
  *   for both, the actions wrap under the chips.
  *
- * A narrow box (below 400px, as on a phone) keeps its chips short: the context
- * meter shows its numbers without the bar ("15k/1M"), the model chip the
- * effort's bars without its name, and the worker and the browser are one chip,
- * the worker's name without its icon or chevron followed by the browser's
- * icon, which opens one menu for both (worker-browser-selector.tsx). A wider
- * box shows them as two chips, each with its own menu.
+ * A narrow box (below 400px, as on a phone) keeps its chips short: the model
+ * chip shows the effort's bars without its name, and the worker and the browser
+ * are one chip, the worker's name without its icon or chevron followed by the
+ * browser's icon, which opens one menu for both (worker-browser-selector.tsx).
+ * A wider box shows them as two chips, each with its own menu. The context
+ * meter keeps its bar, unless the attachment chips beside it need its room:
+ * then it shows its numbers alone ("15k/1M", `data-attachments-crowded`).
  *
  * The model's and the worker's names share the bottom row's room at every
  * width, with no fixed cap (`NAME_CHIP_CLASS`): both show whole when they fit,
@@ -30,7 +31,7 @@
  * text and files start from, what the actions do and what shows around the
  * box (banners, the queue, notes) belong to the caller.
  */
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { File, FolderOpen, Image, Paperclip, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -53,6 +54,7 @@ import type { PromptWorker } from "./worker-selection";
 import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
 import { BrowserSelector, type BrowserMenuOptions } from "./browser-selector";
 import { WorkerBrowserSelector } from "./worker-browser-selector";
+import { CONTEXT_BAR_ROOM_PX } from "./context-panel";
 
 /** A file in the conversation's artifacts folder, which Select artifact offers. */
 export interface AvailableArtifact {
@@ -197,11 +199,22 @@ function artifactReference(artifacts: readonly AvailableArtifact[] | undefined, 
 }
 
 /** Horizontally scrollable chip row with non-interactive edge fades when chips overflow: the composer's attachments,
- * and the chat's drafts in their banner above it (drafts-banner.tsx). */
-export function ChipStrip({ children, className }: { children: ReactNode; className?: string }) {
+ * and the chat's drafts in their banner above it (drafts-banner.tsx). `onFit` hears how many chips it holds, their
+ * width and the row's whenever either changes. */
+export function ChipStrip({
+  children,
+  className,
+  onFit,
+}: {
+  children: ReactNode;
+  className?: string;
+  onFit?: (fit: { items: number; content: number; viewport: number }) => void;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
+  const onFitRef = useRef(onFit);
+  onFitRef.current = onFit;
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -217,6 +230,7 @@ export function ChipStrip({ children, className }: { children: ReactNode; classN
           }
         : { left: false, right: false };
       setOverflow((previous) => (previous.left === next.left && previous.right === next.right ? previous : next));
+      onFitRef.current?.({ items: content.childElementCount, content: content.getBoundingClientRect().width, viewport: viewport.clientWidth });
     };
     update();
     const observer = new ResizeObserver(update);
@@ -296,6 +310,16 @@ export function Composer({
   const insertReference = (filename: string) => editorRef.current?.insertTextAtCursor(artifactReference(artifacts, filename));
   const hasProviders = !model || model.providers.providers.length > 0;
   const { pendingFiles, isUploading, uploadProgress } = files;
+  const hasAttachments = (uploaded?.attachments.length ?? 0) + pendingFiles.length > 0;
+  // Whether the attachment chips need the context meter's bar's room, which a narrow box then gives them (the meter shows
+  // "15k/1M", context-panel.tsx): two or more chips that wouldn't fit beside the bar, so the row would scroll. One chip
+  // never needs it: it shortens its name to the row's width instead. Decided against the room the chips would have with
+  // the bar shown, so giving them its room never brings it straight back.
+  const [attachmentsNeedRoom, setAttachmentsNeedRoom] = useState(false);
+  const fitAttachments = useCallback(({ items, content, viewport }: { items: number; content: number; viewport: number }) => {
+    setAttachmentsNeedRoom((crowded) => items > 1 && content > viewport - (crowded ? CONTEXT_BAR_ROOM_PX : 0) + 1);
+  }, []);
+  const attachmentsCrowded = hasAttachments && attachmentsNeedRoom;
 
   // A chip in the text naming a file on this device previews it here.
   const textReferences: ArtifactReferenceActions = {
@@ -317,6 +341,7 @@ export function Composer({
       aria-label={label}
       aria-busy={busy}
       data-folded={folded ? "" : undefined}
+      data-attachments-crowded={attachmentsCrowded ? "" : undefined}
       className={cn(
         collapsible && "composer-box",
         folded !== undefined && "composer-fold",
@@ -416,8 +441,8 @@ export function Composer({
                 ) : null}
               </PopoverContent>
             </Popover>
-            {(uploaded?.attachments.length ?? 0) + pendingFiles.length > 0 ? (
-              <ChipStrip>
+            {hasAttachments ? (
+              <ChipStrip onFit={fitAttachments}>
                 {uploaded?.attachments.map((attachment) => (
                   <UploadedFileChip
                     key={`uploaded:${attachment.filename}`}
