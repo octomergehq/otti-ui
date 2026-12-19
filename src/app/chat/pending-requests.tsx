@@ -20,6 +20,7 @@ import { ChevronRight, KeyRound, Layers, MessageCircleQuestion } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { TONE } from "@/app/sidebar/tones";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { requestQuestionTexts, type UserRequestSummary } from "../../../shared/user-requests";
 import type { ChatSession } from "../../../shared/chat-session";
@@ -301,19 +302,21 @@ export function PendingRequestsBanner({
 
   return (
     <>
-      <div role="region" aria-label="Open requests" className="mb-2 rounded-lg border border-sky-500/30 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+      {/* Like the composer's other banners: the page's background and a grey border, so it follows the theme; the icon
+          has the colour of a question to the user, as the questions banner's has. */}
+      <div role="region" aria-label="Open requests" className="mb-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground">
         <div className="flex min-w-0 items-start gap-2">
-          <MessageCircleQuestion aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" />
+          <MessageCircleQuestion aria-hidden className={cn("mt-0.5 h-4 w-4 shrink-0", TONE.ask)} />
           <div className="min-w-0 flex-1 space-y-1.5">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-              <div className="font-medium text-sky-950 dark:text-sky-100">{heading}</div>
+              <div className="font-medium text-foreground">{heading}</div>
               {hasMultiple ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"
                   aria-expanded={modalOpen}
                   onClick={() => setModalOpen(true)}
-                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-sky-500/30 bg-background/80 px-2 py-0.5 text-xs font-medium text-sky-800 transition-colors hover:bg-background hover:text-sky-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-sky-400/30 dark:bg-sky-900/50 dark:text-sky-200 dark:hover:bg-sky-900/80 dark:hover:text-sky-100"
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-md border border-border bg-background px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-input dark:bg-input/30 dark:hover:bg-input/50"
                 >
                   View all
                   <ChevronRight aria-hidden="true" className="size-3.5" />
@@ -323,7 +326,7 @@ export function PendingRequestsBanner({
             <div className="min-w-0 space-y-1">
               <div className="flex min-w-0 items-center gap-2">
                 {hasMultiple ? (
-                  <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-800 dark:bg-sky-400/15 dark:text-sky-300">
+                  <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                     Latest
                   </span>
                 ) : null}
@@ -331,7 +334,7 @@ export function PendingRequestsBanner({
                   {label}
                 </span>
                 {extraQuestions > 0 ? (
-                  <span className="hidden shrink-0 text-sky-800/75 sm:inline dark:text-sky-300/80">
+                  <span className="hidden shrink-0 text-muted-foreground sm:inline">
                     +{extraQuestions} more
                   </span>
                 ) : null}
@@ -364,7 +367,7 @@ export function PendingRequestsBanner({
           >
             <DialogHeader className="shrink-0 gap-1 border-b px-5 py-4 pr-12 text-left">
               <DialogTitle className="flex items-center gap-2 text-base font-semibold sm:text-lg">
-                <MessageCircleQuestion aria-hidden="true" className="size-4.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                <MessageCircleQuestion aria-hidden="true" className={cn("size-4.5 shrink-0", TONE.ask)} />
                 <span>{heading}</span>
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground">
@@ -413,7 +416,7 @@ function PendingRequestCard({
   const KindIcon = request.kind === "question" ? MessageCircleQuestion : request.kind === "credentials" ? KeyRound : Layers;
   const kindIconClass =
     request.kind === "question"
-      ? "text-sky-600 dark:text-sky-400"
+      ? TONE.ask
       : request.kind === "credentials"
         ? "text-amber-600 dark:text-amber-400"
         : "text-violet-600 dark:text-violet-400";
@@ -436,7 +439,7 @@ function PendingRequestCard({
     <div
       className={cn(
         "rounded-lg border p-3.5 transition-colors",
-        isLatest ? "border-sky-500/35 bg-sky-50/40 dark:border-sky-400/30 dark:bg-sky-950/25" : "border-border bg-card",
+        isLatest ? "border-foreground/20 bg-card" : "border-border bg-card",
       )}
     >
       <div className="flex items-center justify-between gap-2">
@@ -444,7 +447,7 @@ function PendingRequestCard({
           <KindIcon aria-hidden="true" className={cn("size-3.5 shrink-0", kindIconClass)} />
           <span className="font-medium text-muted-foreground">{kindLabel}</span>
           {isLatest ? (
-            <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-sky-800 dark:bg-sky-400/15 dark:text-sky-300">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
               Latest
             </span>
           ) : null}

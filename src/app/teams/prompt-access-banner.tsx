@@ -14,7 +14,8 @@ import { promptGranteeName, refreshPromptAccess, useSessionPromptAccess, type Pr
  * prompt access to the chat, with Review… (the Share dialog's Prompt access, with the requester chosen) and Decline;
  * and, while someone may prompt it, who and until when, with Manage.
  * The change feed's `shares` family brings a new request at once. Both are opaque banners, as the composer's others
- * are: the transcript scrolls under them.
+ * are: the transcript scrolls under them. Like them they have the page's background and a grey border, so they follow
+ * the theme.
  */
 export function PromptAccessBanner({ sessionId, target }: { sessionId: string; target: SessionTarget }) {
   const query = useSessionPromptAccess(sessionId);
@@ -47,7 +48,7 @@ export function PromptAccessBanner({ sessionId, target }: { sessionId: string; t
           key={request.id}
           role="status"
           aria-label={`${request.requester.name} asks for prompt access`}
-          className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-50 px-3 py-2 text-xs text-sky-950 dark:bg-sky-950 dark:text-sky-100"
+          className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground"
         >
           <PersonAvatar person={request.requester} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

@@ -2,8 +2,10 @@
  * Running transfers above the composer, in the running-processes
  * banner's style: "1 transfer running in this chat", then one line per
  * transfer (at most 3, then "N more") with its file name, bytes, time left
- * and Cancel. A transfer runs while the agent continues, so its row may be
- * folded away by then; the file name reveals the row that started it.
+ * and Cancel. Like the composer's other banners it has the page's background
+ * and a grey border, so it follows the theme. A transfer runs while the agent
+ * continues, so its row may be folded away by then; the file name reveals the
+ * row that started it.
  */
 import { ArrowLeftRight } from "lucide-react";
 import type { TransferProgress } from "../../../shared/artifact-transfer-progress";
@@ -15,9 +17,9 @@ export function TransfersBanner({ onReveal }: { /** Scroll to the call that star
   const running = useTransfers().filter((transfer) => transfer.state === "running");
   if (!running.length) return null;
   return (
-    <div className="rounded-lg border border-cyan-500/30 bg-cyan-50 px-3 py-2 text-xs text-cyan-800 dark:bg-cyan-950 dark:text-cyan-300">
+    <div className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground">
       <div className="flex min-w-0 items-start gap-2">
-        <ArrowLeftRight aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-cyan-700 dark:text-cyan-300" />
+        <ArrowLeftRight aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="font-medium">
             {running.length} transfer{running.length === 1 ? "" : "s"} running in this chat
@@ -46,7 +48,7 @@ function TransferBannerLine({ transfer, onReveal }: { transfer: TransferProgress
             type="button"
             onClick={() => onReveal(toolCallId)}
             title={`Show the call that started ${transfer.filename}`}
-            className="min-w-0 cursor-pointer truncate rounded-sm font-mono text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600/50"
+            className="min-w-0 cursor-pointer truncate rounded-sm font-mono text-xs text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           >
             {transfer.filename}
           </button>
