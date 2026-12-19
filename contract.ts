@@ -1370,7 +1370,9 @@ export type StorageView = z.infer<typeof storageViewSchema>;
  * - `conversations`: what the account's
  *   live conversations hold, uncompressed, wherever their history is: their
  *   transcripts (`transcriptBytes`: messages, tool calls and their results)
- *   and the images and files stored for their models (`mediaBytes`).
+ *   and the images and files stored for their models (`mediaBytes`), and
+ *   their agents' command output the server keeps once a command ended
+ *   (`outputBytes`).
  *   `pending`: conversations not measured yet (a backfill in progress).
  * - `storage`: what counts
  *   toward the account's storage, which its workspace and its conversations
@@ -1402,7 +1404,7 @@ export const usageViewSchema = z.object({
     source: z.enum(["plan", "admin", "default", "administrator"]),
     serverLimit: z.number().int().positive(),
   }),
-  conversations: z.object({ conversations: usageCount, bytes: usageCount, transcriptBytes: usageCount, mediaBytes: usageCount, pending: usageCount }),
+  conversations: z.object({ conversations: usageCount, bytes: usageCount, transcriptBytes: usageCount, mediaBytes: usageCount, outputBytes: usageCount.optional(), pending: usageCount }),
   storage: storageViewSchema,
 });
 export type UsageView = z.infer<typeof usageViewSchema>;
@@ -1456,6 +1458,7 @@ export const usageConversationsSchema = z.object({
     bytes: usageCount,
     transcriptBytes: usageCount,
     mediaBytes: usageCount,
+    outputBytes: usageCount.optional(),
     lastActiveAt: z.string(),
   })),
 });
@@ -4914,7 +4917,7 @@ export const contract = defineContract({
   // commands its agent and its sub-agents the team reads run (`running`) or ran last (`ended`, the last first,
   // `limit`, 10 when absent), as the owner's Activity lists them, never the owner's own terminals. Membership and the
   // share are checked as for the session. `complete` is false while a worker that runs one of them is not reporting:
-  // the list holds what it last reported.
+  // the list holds what it last reported. Ended commands whose output the server keeps are listed from there.
   getTeamSessionProcessRuns: {
     type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/process-runs",
     params: teamSessionParamsSchema,
@@ -4922,14 +4925,16 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ processes: z.array(teamProcessRunSchema), complete: z.boolean() }) },
     errorResponses: teamErrorResponses,
   },
-  // One of those commands, whatever its state, for as long as its worker reports it (a teammate's Command tab).
+  // One of those commands, whatever its state, for as long as its worker reports it or the server keeps its output (a
+  // teammate's Command tab).
   getTeamSessionProcessRun: {
     type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/process-runs/:runId",
     params: teamSessionParamsSchema.extend({ runId: z.string().min(1).max(512) }),
     responses: { [Status.OK]: teamProcessRunSchema },
     errorResponses: teamErrorResponses,
   },
-  // Its output, read as the owner's getProcessRunOutput reads it: from the worker that runs it, through the server.
+  // Its output, read as the owner's getProcessRunOutput reads it: from the server's copy once the command ended and
+  // its worker uploaded it, else from the worker that runs it, through the server.
   getTeamSessionProcessRunOutput: {
     type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/process-runs/:runId/output",
     params: teamSessionParamsSchema.extend({ runId: z.string().min(1).max(512) }),
@@ -6797,8 +6802,9 @@ export const contract = defineContract({
     },
   },
   // A conversation's commands that ended, the last one first (the large desktop's Activity lists the last 10): the
-  // runs its workers still report, each worker the 200 that ended last, with how each ended. It never refuses: a
-  // worker that is not reporting contributes how its runs stood when it last reported, and `unavailableWorkers` names it.
+  // runs whose output the server keeps, and the runs its workers still report, each
+  // worker the 200 that ended last, with how each ended. It never refuses: a worker that is not reporting contributes
+  // how its runs stood when it last reported, and `unavailableWorkers` names it.
   getRecentProcessRuns: {
     type: "standard",
     method: "GET",
@@ -6822,8 +6828,8 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
-  // One run of the user's, whatever its state, for as long as its worker reports it (as its output can be read):
-  // a command shown on its own, such as a sidebar's Command tab opened again from the address.
+  // One run of the user's, whatever its state, for as long as its worker reports it or the server keeps its output (as
+  // its output can be read): a command shown on its own, such as a sidebar's Command tab opened again from the address.
   getProcessRun: {
     type: "standard",
     method: "GET",

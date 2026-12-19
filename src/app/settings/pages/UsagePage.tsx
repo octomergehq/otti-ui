@@ -705,6 +705,7 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
   const parts = [
     { label: "Messages and tool results", bytes: conversations.transcriptBytes, className: "bg-primary", dot: "bg-primary" },
     { label: "Images and files the models saw", bytes: conversations.mediaBytes, className: "bg-primary/45", dot: "bg-primary/45" },
+    { label: "Command output", bytes: conversations.outputBytes ?? 0, className: "bg-primary/20", dot: "bg-primary/20" },
   ];
   return (
     <SettingsSection
@@ -712,8 +713,8 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
       title="Conversations"
       description={
         usage.storage.shared
-          ? "What your conversations hold: their messages, tool calls and results, and the images and files stored for their models, at full size. They share your storage with your workspace: archived conversations count too, and deleting a conversation frees its space."
-          : "What your conversations hold: their messages, tool calls and results, and the images and files stored for their models, at full size. Archived conversations count too; deleting a conversation frees its space. They count toward no limit of your account."
+          ? "What your conversations hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. They share your storage with your workspace: archived conversations count too, and deleting a conversation frees its space."
+          : "What your conversations hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. Archived conversations count too; deleting a conversation frees its space. They count toward no limit of your account."
       }
       docs={{ page: "platform/usage", anchor: "conversations" }}
     >
@@ -726,7 +727,7 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
         </div>
         <CompositionBar
           parts={parts}
-          label={`${formatSize(conversations.transcriptBytes)} of messages and tool results, ${formatSize(conversations.mediaBytes)} of images and files`}
+          label={`${formatSize(conversations.transcriptBytes)} of messages and tool results, ${formatSize(conversations.mediaBytes)} of images and files, ${formatSize(conversations.outputBytes ?? 0)} of command output`}
         />
         <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
           {parts.map((part) => (
@@ -815,6 +816,11 @@ function LargestConversations({ usage }: { usage: UsageView }) {
               {conversation.mediaBytes > 0 ? (
                 <p className="hidden text-[11px] tabular-nums text-muted-foreground sm:block" title="Images and files stored for its model">
                   {formatSize(conversation.mediaBytes)} images
+                </p>
+              ) : null}
+              {(conversation.outputBytes ?? 0) > 0 ? (
+                <p className="hidden text-[11px] tabular-nums text-muted-foreground sm:block" title="The output of its agents' commands">
+                  {formatSize(conversation.outputBytes ?? 0)} output
                 </p>
               ) : null}
             </div>
