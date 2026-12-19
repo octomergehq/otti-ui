@@ -34,7 +34,7 @@ import {
   type RepositoryCompareTab,
   type RepositoryView,
 } from "./repository-toolbar";
-import { repositoryReads, repositorySourceKey, useTeamRepositoryFacts, type RepositorySource, type TeamRepositoryFacts } from "./repository-source";
+import { repositoryReads, repositorySourceKey, teamRepositoryStateRead, useTeamRepositoryFacts, type RepositorySource, type TeamRepositoryFacts } from "./repository-source";
 import {
   buildRepositoryPullRequest,
   refreshRepositoryGitQueries,
@@ -57,6 +57,7 @@ import {
 } from "./repository-git-operations";
 import { apiErrorMessage } from "@/api/api-error";
 import { primaryBranchOf, useProjectBranchList } from "@/app/archive/use-archive";
+import { useBranchRepositoryState } from "@/app/branch/use-branch-data";
 import type { PanelHeadSlots } from "./panel-head";
 
 type RepositoryCommitDiffToken = {
@@ -101,6 +102,17 @@ export function repositoryDiffPanelScopeKey(projectId: string, branchName: strin
   return JSON.stringify(sessionId ? [projectId, branchName, sessionId] : [projectId, branchName]);
 }
 
+/**
+ * Where the panel opens: on the working tree's uncommitted changes (Compare's Working tree) while it has any, on every
+ * branch; else a branch on Compare's Files changed, against the primary branch, and the primary branch on History, its
+ * Compare on the Working tree until a branch is chosen. Only the opening: changes that come or go while the panel shows
+ * never move it.
+ */
+function repositoryPanelOpening(input: { onPrimary: boolean; uncommitted: boolean }): { view: RepositoryView; tab: RepositoryCompareTab } {
+  if (input.uncommitted) return { view: "compare", tab: "worktree" };
+  return input.onPrimary ? { view: "history", tab: "worktree" } : { view: "compare", tab: "files" };
+}
+
 const NO_FILES: readonly never[] = [];
 /** A file's diff the editor shows: each side text, or absent. */
 const isTextFileDiff = (diff: { original: { kind: string }; modified: { kind: string } }) =>
@@ -123,10 +135,11 @@ function PanelLoading() {
  * Two views: Compare, where a branch opens, the branch against the
  * project's primary branch with its working tree's uncommitted changes and
  * the commit form as Compare's third tab; and History, where the primary
- * branch opens. One toolbar (repository-toolbar.tsx) chooses the view and
- * Compare's branch and tab, and holds the remote, Pull, Push and Refresh;
- * beside a chat (`panelHead`, the panel's head) the view and the branch stand
- * in the head instead.
+ * branch opens. Either opens on Compare's Working tree while the working
+ * tree has uncommitted changes (`repositoryPanelOpening`). One toolbar
+ * (repository-toolbar.tsx) chooses the view and Compare's branch and tab,
+ * and holds the remote, Pull, Push and Refresh; beside a chat (`panelHead`,
+ * the panel's head) the view and the branch stand in the head instead.
  */
 export function RepositoryDiffPanel(props: {
   projectId: string;
@@ -135,9 +148,12 @@ export function RepositoryDiffPanel(props: {
   panelHead?: PanelHeadSlots | null;
 }) {
   const sessionId = routeWorkspaceSessionId();
-  // Which branch is primary decides where the panel opens: it waits for the branch list (the sidebar's, usually read).
+  // Which branch is primary and whether the working tree has changes decide where the panel opens: it waits for the
+  // branch list (the sidebar's) and the header's read of the changes (its Git button's), both usually read already. A
+  // read of the changes that fails opens it as if there were none.
   const branches = useProjectBranchList(props.projectId);
-  if (branches.isPending) return <PanelLoading />;
+  const changes = useBranchRepositoryState(props.projectId, props.branchName);
+  if (branches.isPending || changes?.isLoading) return <PanelLoading />;
   const primaryBranch = (branches.data?.status === 200 ? primaryBranchOf(branches.data.payload) : undefined) ?? null;
   return (
     <OwnerRepositoryDiffPanel
@@ -145,6 +161,7 @@ export function RepositoryDiffPanel(props: {
       {...props}
       sessionId={sessionId}
       primaryBranch={primaryBranch}
+      uncommitted={(changes?.filesChanged ?? 0) > 0}
     />
   );
 }
@@ -157,6 +174,7 @@ function OwnerRepositoryDiffPanel({
   sessionId,
   readOnly = false,
   primaryBranch,
+  uncommitted,
   panelHead,
 }: {
   projectId: string;
@@ -164,11 +182,21 @@ function OwnerRepositoryDiffPanel({
   sessionId?: string;
   readOnly?: boolean;
   primaryBranch: string | null;
+  uncommitted: boolean;
   panelHead?: PanelHeadSlots | null;
 }) {
   const api = useMemo(() => workspaceApiForSession(sessionId), [sessionId]);
   const source = useMemo<RepositorySource>(() => ({ kind: "owner", api, projectId, branchName, sessionId }), [api, projectId, branchName, sessionId]);
-  return <RepositoryDiffPanelContent source={source} readOnly={readOnly} readOnlyNote={readOnly ? ARCHIVED_NOTE : null} primaryBranch={primaryBranch} panelHead={panelHead} />;
+  return (
+    <RepositoryDiffPanelContent
+      source={source}
+      readOnly={readOnly}
+      readOnlyNote={readOnly ? ARCHIVED_NOTE : null}
+      primaryBranch={primaryBranch}
+      uncommitted={uncommitted}
+      panelHead={panelHead}
+    />
+  );
 }
 
 /**
@@ -188,6 +216,9 @@ export function TeamRepositoryDiffPanel({
 }) {
   const factsQuery = useTeamRepositoryFacts(team, sessionId);
   const facts = factsQuery.data;
+  // Whether the working tree has changes decides where the panel opens, as the owner's: it waits for the reader's read of
+  // them (the strip's Git badge's, usually read already). A read that fails opens it as if there were none.
+  const changes = useQuery({ ...teamRepositoryStateRead(team, sessionId, facts?.branchName ?? ""), enabled: facts !== undefined });
   if (!facts) {
     if (!factsQuery.error) return <PanelLoading />;
     return (
@@ -196,19 +227,31 @@ export function TeamRepositoryDiffPanel({
       </div>
     );
   }
+  if (changes.isPending) return <PanelLoading />;
   // Another branch (the session moved), or another primary branch, opens the panel anew, as another branch does.
-  return <TeamRepositoryDiffContent key={JSON.stringify([facts.branchName, facts.primaryBranch])} team={team} sessionId={sessionId} facts={facts} panelHead={panelHead} />;
+  return (
+    <TeamRepositoryDiffContent
+      key={JSON.stringify([facts.branchName, facts.primaryBranch])}
+      team={team}
+      sessionId={sessionId}
+      facts={facts}
+      uncommitted={(changes.data?.filesChanged ?? 0) > 0}
+      panelHead={panelHead}
+    />
+  );
 }
 
 function TeamRepositoryDiffContent({
   team,
   sessionId,
   facts,
+  uncommitted,
   panelHead,
 }: {
   team: string;
   sessionId: string;
   facts: TeamRepositoryFacts;
+  uncommitted: boolean;
   panelHead?: PanelHeadSlots | null;
 }) {
   const { branchName, primaryBranch } = facts;
@@ -219,6 +262,7 @@ function TeamRepositoryDiffContent({
       readOnly
       readOnlyNote={facts.readOnlyReason}
       primaryBranch={primaryBranch}
+      uncommitted={uncommitted}
       branchState={facts.state}
       panelHead={panelHead}
     />
@@ -230,6 +274,7 @@ function RepositoryDiffPanelContent({
   readOnly,
   readOnlyNote,
   primaryBranch,
+  uncommitted,
   branchState = null,
   panelHead,
 }: {
@@ -239,6 +284,8 @@ function RepositoryDiffPanelContent({
   /** Why, in the Working tree's place for the commit form. */
   readOnlyNote: string | null;
   primaryBranch: string | null;
+  /** Whether the working tree had uncommitted changes when the panel opened: it opens on them (`repositoryPanelOpening`). */
+  uncommitted: boolean;
   /** A team's reader's stored state of the branch (the owner's comes from the project's branch list). */
   branchState?: BranchState | null;
   /** The head of the panel beside a chat, where the toolbar puts the view and the branch it compares with (null until
@@ -256,10 +303,11 @@ function RepositoryDiffPanelContent({
   // A wide panel shows a commit beside the list it was opened from.
   const [panelRef, panelWidth] = useElementWidth<HTMLDivElement>();
   const commitBeside = panelWidth >= COMMIT_BESIDE_WIDTH;
-  // The primary branch opens on its history; another branch compares with the primary branch (with nothing chosen
-  // when the project has none to compare with).
+  // The primary branch opens on its history and another branch compares with the primary branch (with nothing chosen
+  // when the project has none to compare with), unless the working tree has changes (`repositoryPanelOpening`).
   const onPrimary = branchName === primaryBranch;
-  const [activeView, setActiveView] = useState<RepositoryView>(onPrimary ? "history" : "compare");
+  const opening = repositoryPanelOpening({ onPrimary, uncommitted });
+  const [activeView, setActiveView] = useState<RepositoryView>(opening.view);
   // The commit each committed-history view shows instead of its list.
   const [openCommits, setOpenCommits] = useState<{ history?: string; compare?: string }>({});
   // Whether an open commit's header shows its whole message: kept while other commits open (the arrow keys of a list
@@ -268,7 +316,7 @@ function RepositoryDiffPanelContent({
   const [historyLimit, setHistoryLimit] = useState(100);
   const [compareBase, setCompareBase] = useState<string | null>(onPrimary ? null : primaryBranch);
   // The primary branch compares with nothing until a branch is chosen: its working tree first.
-  const [compareTab, setCompareTab] = useState<RepositoryCompareTab>(onPrimary ? "worktree" : "files");
+  const [compareTab, setCompareTab] = useState<RepositoryCompareTab>(opening.tab);
   // Where each list was scrolled to when a commit opened from it.
   const historyScroll = useRef(0);
   const compareScroll = useRef(0);
