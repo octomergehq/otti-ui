@@ -2,7 +2,10 @@
  * The worker menu: every place that chooses where a prompt or a shell runs
  * (the composer, a message's editor, the answer to an agent's request, Resume,
  * the onboarding's first task, the Shell page) shows the account's workers in
- * it, and its remotes below them.
+ * it, and its remotes below them. The menu's state, its rows and its dialogs
+ * are `useWorkerMenu`'s: `WorkerSelector` shows them in a menu of its own, and
+ * the composer's worker-and-browser chip, which in a narrow composer opens one
+ * menu for both, as a section of that menu (worker-browser-selector.tsx).
  *
  * Rows you can pick come first, then not responding, not taking work,
  * starting, update required and disconnected (worker-row.tsx says how each
@@ -23,13 +26,13 @@
  * rows give way first when the room on its side is short.
  */
 import { Fragment, useCallback, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Loader2, Monitor, Server, TriangleAlert } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Monitor, Server, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { MachineMenuEmpty, MachineMenuFooter } from "@/app/components/connect-machine/MachineMenu";
+import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
 import type { PromptWorker } from "./worker-selection";
 import { promptWorkers, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
@@ -169,25 +172,12 @@ function remoteNote(label: string): ReactNode {
   );
 }
 
-export function WorkerSelector({
-  workers,
-  selectedLabel,
-  disabled,
-  loading,
-  onSelect,
-  className,
-  side = "top",
-  slots = "commands",
-  remotes = false,
-  useLabel,
-}: {
+/** What a worker menu lists and what choosing a row does. */
+export interface WorkerMenuOptions {
   workers: PromptWorker[];
   selectedLabel: string | null;
-  disabled: boolean;
   loading: boolean;
   onSelect: (label: string) => void;
-  className?: string;
-  side?: "top" | "bottom";
   /** The slots each worker shows: agent commands where a conversation
    * picks its worker, terminals on the Shell page. Only a menu of command
    * slots says when a new agent would wait. */
@@ -199,12 +189,46 @@ export function WorkerSelector({
   /** The Add dialog's button that chooses the machine it connected, such as
    * "Use for this reply"; "Use in this chat" by default. */
   useLabel?: string;
-}) {
-  const [open, setOpen] = useState(false);
+}
+
+/**
+ * The chosen worker as its chip shows it: its name (or what stands in for one), its machine's icon (null while the
+ * workers load: a spinner), a dot after its name for what makes it not simply ready, and what the chip's accessible
+ * name and title say of it (`WORKER_LOCKED_TITLE` instead while it can't be changed). */
+export interface SelectedWorkerChip {
+  worker: PromptWorker | undefined;
+  label: string;
+  icon: LucideIcon | null;
+  dot: { className: string; label: string } | null;
+  ariaLabel: string;
+  title: string;
+}
+
+/** The worker menu: what its chip shows, its content (`layout`; `readOnly` lists the machines without choosing one,
+ * for a menu that is open for something else while the worker can't change), its dialogs (render them once, beside
+ * the menu), and `refresh`, which reads the agents per worker again as the menu opens. */
+export interface WorkerMenu {
+  chip: SelectedWorkerChip;
+  content: (layout: MachineMenuLayout, options?: { readOnly?: boolean }) => ReactNode;
+  dialogs: ReactNode;
+  refresh: () => void;
+}
+
+/** What the chip says while its worker can't be changed. */
+export const WORKER_LOCKED_TITLE = "The worker can only be changed while the agent is stopped";
+
+/**
+ * The worker menu's state and parts, for the chip that opens it: `open` is whether its menu shows (it then reads
+ * the agents per worker every 5 s), `close` hides it (a row chosen, a dialog or Settings opened).
+ */
+export function useWorkerMenu(
+  { workers, selectedLabel, loading, onSelect, slots = "commands", remotes = false, useLabel }: WorkerMenuOptions,
+  open: boolean,
+  close: () => void,
+): WorkerMenu {
   const [adding, setAdding] = useState(false);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
-  const room = usePopoverRoom(open);
   // Inside Otti Desktop: the app's own worker and the account's other workers on this computer, marked in the list,
   // and the app's worker's Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("worker");
@@ -222,10 +246,6 @@ export function WorkerSelector({
   });
   // Where the menu only shows remotes, it reads them from the list its caller polls.
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: !remotes });
-  const onOpenChange = (next: boolean) => {
-    setOpen(next);
-    if (next) void agentCapacityQuery.refetch();
-  };
   const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
   const summary = slots === "commands" && agentCapacity ? agentCapacitySummary(agentCapacity) : null;
   const notice = summary && summary.tone !== "normal" ? summary : null;
@@ -237,6 +257,30 @@ export function WorkerSelector({
   // Every slot of this kind in use: a command (or terminal) started now is refused until one ends.
   const selectedSlots = selectedWorker?.live && !selectedUpdateRequired ? (selectedWorker.capacity?.[slots] ?? null) : null;
   const selectedFullText = selectedSlots && freeSlots(selectedSlots) === 0 ? freeSlotsText(slots, selectedSlots).toLowerCase() : null;
+  const chip: SelectedWorkerChip = {
+    worker: selectedWorker,
+    label: selectedLabel ?? (loading ? "Workers" : "Choose worker"),
+    icon: loading ? null : selectedWorker?.remote ? Server : Monitor,
+    dot: selectedUpdateRequired
+      ? { className: "bg-destructive", label: "Selected worker needs an update" }
+      : selectedNotTakingWork
+        ? { className: "bg-destructive", label: "Selected worker is not taking work" }
+        : selectedStale
+          ? { className: "bg-amber-500", label: "Selected worker is not responding" }
+          : selectedFullText
+            ? { className: "bg-amber-500", label: `Selected worker: ${selectedFullText}` }
+            : null,
+    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
+    title: selectedUpdateRequired
+      ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
+      : selectedNotTakingWork || selectedStale
+        ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
+        : selectedFullText
+          ? `Select worker (${selectedLabel}: ${selectedFullText})`
+          : selectedWorker?.description
+            ? `Select worker (${selectedWorker.label}: ${selectedWorker.description})`
+            : "Select worker",
+  };
   const rows = (
     selectedLabel && !selectedWorker
       ? [
@@ -264,15 +308,15 @@ export function WorkerSelector({
   const remotesForcedOpen = remotes && !!selectedWorker?.remote;
   const remotesShown = remotesForcedOpen || remotesOpen;
   const openAdd = () => {
-    setOpen(false);
+    close();
     setAdding(true);
   };
   const openSettings = (label: string) => {
-    setOpen(false);
+    close();
     setSettingsLabel(label);
   };
-  const row = (worker: PromptWorker) => {
-    const pickable = !worker.remote || remotes;
+  const row = (readOnly: boolean) => (worker: PromptWorker) => {
+    const pickable = (!worker.remote || remotes) && !readOnly;
     return (
       <WorkerRow
         key={worker.id}
@@ -285,11 +329,11 @@ export function WorkerSelector({
           pickable
             ? () => {
                 onSelect(worker.label);
-                setOpen(false);
+                close();
               }
             : undefined
         }
-        note={pickable ? undefined : remoteNote(worker.label)}
+        note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
         labelNote={thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
         // A selected machine that isn't listed any more has no settings to open.
         actions={worker.id.startsWith("missing:") ? undefined : <MachineSettingsButton label={worker.label} onClick={() => openSettings(worker.label)} />}
@@ -297,110 +341,77 @@ export function WorkerSelector({
     );
   };
 
-  return (
+  const content = (layout: MachineMenuLayout, { readOnly = false }: { readOnly?: boolean } = {}) => {
+    const section = layout === "section";
+    const footer = (
+      <MachineMenuFooter
+        actionLabel="Add worker or remote"
+        onAction={openAdd}
+        settingsLabel="Manage workers"
+        settingsTo={APP_ROUTE_PATHS.settingsWorkers}
+        onNavigate={close}
+        inSection={section}
+      />
+    );
+    return (
+      <TooltipProvider delayDuration={150}>
+        {rows.length === 0 && remoteRows.length === 0 ? (
+          loading ? (
+            <p className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
+              <Loader2 aria-hidden className="size-3.5 animate-spin" />
+              Loading workers…
+            </p>
+          ) : (
+            <>
+              <MachineMenuEmpty
+                icon={Monitor}
+                title="No workers yet"
+                description="Agents run commands and keep your workspace on machines you connect: your laptop, a server or a VM."
+                actionLabel="Add worker or remote"
+                onAction={openAdd}
+                actionVariant={thisComputer.offersStart ? "outline" : "default"}
+                compact={section}
+              >
+                {inDesktop ? <ThisComputerEmptyStart kind="worker" /> : null}
+              </MachineMenuEmpty>
+              {/* A compact empty state leaves the action to the footer. */}
+              {section ? footer : null}
+            </>
+          )
+        ) : (
+          <>
+            {notice ? <AgentLimitNotice summary={notice} /> : null}
+            <div className={section ? undefined : "max-h-[28rem] min-h-8 overflow-y-auto"}>
+              <section aria-label={remoteRows.length ? "Workers" : undefined} className="flex min-w-0 flex-col gap-px">
+                {workerRows.length
+                  ? workerRows.map(row(readOnly))
+                  : !remotes
+                    ? <p className="px-2.5 py-2 text-xs text-muted-foreground">No workers yet: add one for chats to run on.</p>
+                    : null}
+              </section>
+              {remoteRows.length ? (
+                <section aria-label="Remotes" className="mt-1 flex min-w-0 flex-col gap-px border-t pt-1">
+                  {remotesShown ? (
+                    <>
+                      <RemotesHeading hint={remotes ? "no checkout of this branch" : "agents can run commands here"} onFold={remotesForcedOpen ? null : () => setRemotesOpen(false)} />
+                      {remoteRows.map(row(readOnly))}
+                    </>
+                  ) : (
+                    <RemotesFolded remotes={remoteRows} onOpen={() => setRemotesOpen(true)} />
+                  )}
+                </section>
+              ) : null}
+            </div>
+            {inDesktop ? <ThisComputerMenuSection kind="worker" listed={thisComputer.label !== null && rows.concat(remoteRows).some((worker) => worker.label === thisComputer.label)} /> : null}
+            {footer}
+          </>
+        )}
+      </TooltipProvider>
+    );
+  };
+
+  const dialogs = (
     <>
-      <Popover open={open} onOpenChange={onOpenChange}>
-        <PopoverTrigger asChild ref={room.anchorRef}>
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label={`Select worker: ${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`}
-            className={cn(
-              "inline-flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors",
-              "hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
-              className,
-            )}
-            title={
-              disabled
-                ? "The worker can only be changed while the agent is stopped"
-                : selectedUpdateRequired
-                  ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
-                  : selectedNotTakingWork || selectedStale
-                    ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
-                    : selectedFullText
-                      ? `Select worker (${selectedLabel}: ${selectedFullText})`
-                      : selectedWorker?.description
-                        ? `Select worker (${selectedWorker.label}: ${selectedWorker.description})`
-                        : "Select worker"
-            }
-          >
-            {/* In a narrow composer (a phone's) the chip is the worker's name alone, joined to the browser's icon
-                (composer.tsx): no machine icon or chevron. */}
-            {loading ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
-            ) : selectedWorker?.remote ? (
-              <Server className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
-            ) : (
-              <Monitor className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
-            )}
-            <span className="truncate">{selectedLabel ?? (loading ? "Workers" : "Choose worker")}</span>
-            {selectedUpdateRequired ? <span aria-label="Selected worker needs an update" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
-              : selectedNotTakingWork ? <span aria-label="Selected worker is not taking work" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
-              : selectedStale ? <span aria-label="Selected worker is not responding" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-              : selectedFullText ? <span aria-label={`Selected worker: ${selectedFullText}`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> : null}
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
-          </button>
-        </PopoverTrigger>
-        {/* Never taller than the room on its side (popover-room.ts): the rows give way, and below one row the whole menu scrolls. */}
-        <PopoverContent
-          align="start"
-          side={side}
-          collisionPadding={room.collisionPadding}
-          aria-label="Select worker"
-          className="flex max-h-[var(--radix-popover-content-available-height)] w-75 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-1"
-        >
-          <TooltipProvider delayDuration={150}>
-            {rows.length === 0 && remoteRows.length === 0 ? (
-              loading ? (
-                <p className="flex items-center gap-2 px-2.5 py-2 text-xs text-muted-foreground">
-                  <Loader2 aria-hidden className="size-3.5 animate-spin" />
-                  Loading workers…
-                </p>
-              ) : (
-                <MachineMenuEmpty
-                  icon={Monitor}
-                  title="No workers yet"
-                  description="Agents run commands and keep your workspace on machines you connect: your laptop, a server or a VM."
-                  actionLabel="Add worker or remote"
-                  onAction={openAdd}
-                  actionVariant={thisComputer.offersStart ? "outline" : "default"}
-                >
-                  {inDesktop ? <ThisComputerEmptyStart kind="worker" /> : null}
-                </MachineMenuEmpty>
-              )
-            ) : (
-              <>
-                {notice ? <AgentLimitNotice summary={notice} /> : null}
-                <div className="max-h-[28rem] min-h-8 overflow-y-auto">
-                  <section aria-label={remoteRows.length ? "Workers" : undefined} className="flex min-w-0 flex-col gap-px">
-                    {workerRows.length ? workerRows.map(row) : !remotes ? <p className="px-2.5 py-2 text-xs text-muted-foreground">No workers yet: add one for chats to run on.</p> : null}
-                  </section>
-                  {remoteRows.length ? (
-                    <section aria-label="Remotes" className="mt-1 flex min-w-0 flex-col gap-px border-t pt-1">
-                      {remotesShown ? (
-                        <>
-                          <RemotesHeading hint={remotes ? "no checkout of this branch" : "agents can run commands here"} onFold={remotesForcedOpen ? null : () => setRemotesOpen(false)} />
-                          {remoteRows.map(row)}
-                        </>
-                      ) : (
-                        <RemotesFolded remotes={remoteRows} onOpen={() => setRemotesOpen(true)} />
-                      )}
-                    </section>
-                  ) : null}
-                </div>
-                {inDesktop ? <ThisComputerMenuSection kind="worker" listed={thisComputer.label !== null && rows.concat(remoteRows).some((worker) => worker.label === thisComputer.label)} /> : null}
-                <MachineMenuFooter
-                  actionLabel="Add worker or remote"
-                  onAction={openAdd}
-                  settingsLabel="Manage workers"
-                  settingsTo={APP_ROUTE_PATHS.settingsWorkers}
-                  onNavigate={() => setOpen(false)}
-                />
-              </>
-            )}
-          </TooltipProvider>
-        </PopoverContent>
-      </Popover>
       <AddWorkerDialog open={adding} onOpenChange={setAdding} onUse={onSelect} useLabel={useLabel} remotesSelectable={remotes} slots={slots} />
       <MachineSettingsDialog
         label={settingsLabel}
@@ -408,6 +419,102 @@ export function WorkerSelector({
           if (!next) setSettingsLabel(null);
         }}
       />
+    </>
+  );
+
+  return { chip, content, dialogs, refresh: () => void agentCapacityQuery.refetch() };
+}
+
+/** The dot after the chosen worker's name, for a state its chip calls out (`SelectedWorkerChip.dot`). */
+export function WorkerChipDot({ dot }: { dot: SelectedWorkerChip["dot"] }) {
+  return dot ? <span aria-label={dot.label} className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot.className)} /> : null;
+}
+
+/**
+ * The worker's chip and its menu: `open` and `onOpenChange` are the menu's, `menu` is `useWorkerMenu`'s for it. The
+ * caller renders `menu.dialogs` once, beside it.
+ */
+export function WorkerMenuPopover({
+  menu,
+  open,
+  onOpenChange,
+  disabled,
+  className,
+  side = "top",
+}: {
+  menu: WorkerMenu;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  disabled: boolean;
+  className?: string;
+  side?: "top" | "bottom";
+}) {
+  const room = usePopoverRoom(open);
+  const { chip } = menu;
+  const Icon = chip.icon;
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
+        if (next) menu.refresh();
+      }}
+    >
+      <PopoverTrigger asChild ref={room.anchorRef}>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={`Select worker: ${chip.ariaLabel}`}
+          className={cn(
+            "inline-flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors",
+            "hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
+            className,
+          )}
+          title={disabled ? WORKER_LOCKED_TITLE : chip.title}
+        >
+          {/* In a narrow composer (a phone's) the chip is the worker's name alone: no machine icon or chevron. */}
+          {Icon ? <Icon className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" /> : <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
+          <span className="truncate">{chip.label}</span>
+          <WorkerChipDot dot={chip.dot} />
+          <ChevronDown className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
+        </button>
+      </PopoverTrigger>
+      {/* Never taller than the room on its side (popover-room.ts): the rows give way, and below one row the whole menu scrolls. */}
+      <PopoverContent
+        align="start"
+        side={side}
+        collisionPadding={room.collisionPadding}
+        aria-label="Select worker"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-75 max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-1"
+      >
+        {menu.content("menu")}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function WorkerSelector({
+  workers,
+  selectedLabel,
+  disabled,
+  loading,
+  onSelect,
+  className,
+  side = "top",
+  slots = "commands",
+  remotes = false,
+  useLabel,
+}: WorkerMenuOptions & {
+  disabled: boolean;
+  className?: string;
+  side?: "top" | "bottom";
+}) {
+  const [open, setOpen] = useState(false);
+  const menu = useWorkerMenu({ workers, selectedLabel, loading, onSelect, slots, remotes, useLabel }, open, () => setOpen(false));
+  return (
+    <>
+      <WorkerMenuPopover menu={menu} open={open} onOpenChange={setOpen} disabled={disabled} className={className} side={side} />
+      {menu.dialogs}
     </>
   );
 }

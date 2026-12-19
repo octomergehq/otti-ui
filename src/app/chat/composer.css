@@ -109,6 +109,17 @@
   }
 }
 
+/* Below that width an empty composer's field is one line tall, so its hint
+   keeps to that line and ends in an ellipsis where it doesn't fit (on the
+   smallest phones), instead of wrapping onto a second line that the field
+   cuts off. */
+@media not all and (min-width: 640px) {
+  .prompt-editor[data-variant="composer"] .prompt-editor-placeholder {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* Top row and text grid: attach/chips sit at top-left, the context meter spans
    rows 1–2 at top-right (aligned to the top), and the text field fills row 2.
    Expanded, row 1 is at least as tall as the context meter so the text spans

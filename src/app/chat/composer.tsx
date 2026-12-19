@@ -15,9 +15,10 @@
  *
  * A narrow box (below 400px, as on a phone) keeps its chips short: the context
  * meter shows its numbers without the bar ("15k/1M"), the model chip the
- * effort's bars without its name, and the worker and the browser read as one
- * chip, the worker's name without its icon or chevron followed by the
- * browser's icon. Each of the two still opens its own menu.
+ * effort's bars without its name, and the worker and the browser are one chip,
+ * the worker's name without its icon or chevron followed by the browser's
+ * icon, which opens one menu for both (worker-browser-selector.tsx). A wider
+ * box shows them as two chips, each with its own menu.
  *
  * The model's and the worker's names share the bottom row's room at every
  * width, with no fixed cap (`NAME_CHIP_CLASS`): both show whole when they fit,
@@ -50,6 +51,8 @@ import type { useArtifactUpload } from "./use-artifact-upload";
 import { WorkerSelector } from "./worker-selector";
 import type { PromptWorker } from "./worker-selection";
 import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
+import { BrowserSelector, type BrowserMenuOptions } from "./browser-selector";
+import { WorkerBrowserSelector } from "./worker-browser-selector";
 
 /** A file in the conversation's artifacts folder, which Select artifact offers. */
 export interface AvailableArtifact {
@@ -114,6 +117,9 @@ export interface ComposerWorker {
   useLabel?: string;
 }
 
+/** The browser chip: the chat's browser (`sessionId`), else New Chat's choice (`newChat`), else the account's default. */
+export type ComposerBrowser = BrowserMenuOptions & { disabled?: boolean };
+
 export interface ComposerProps {
   /** The box's accessible name: "Message composer" for the chat input, else what it edits. */
   label: string;
@@ -160,8 +166,9 @@ export interface ComposerProps {
   model: ComposerModel | null;
   /** Null: no worker chip (a remediation chat's messages can't choose one). */
   worker: ComposerWorker | null;
-  /** The chat's browser chip, joined to the worker chip: in a narrow box the two read as one. */
-  browser?: ReactNode;
+  /** The chat's browser chip, after the worker's: in a narrow box the two are one chip with one menu. Its menu offers
+   * to connect a browser when there is none. */
+  browser?: ComposerBrowser | null;
   /** More chips after the worker and the browser: a locked model or worker, which share the row as `NAME_CHIP_CLASS` says. */
   chips?: ReactNode;
   /** The context meter, at the right of the top row. */
@@ -469,23 +476,36 @@ export function Composer({
                 nameClassName="max-w-none"
               />
             ) : null}
-            {/* Where the agent works: the worker and the chat's browser. A narrow box joins them into one chip, the
-                worker's name (without its icon and chevron, worker-selector.tsx) and the browser's icon right after
-                it. Its name shares the row with the model's. */}
-            {worker || browser ? (
-              <div className={cn("flex items-center gap-1 @max-[400px]/composer:gap-0", NAME_CHIP_CLASS)}>
+            {/* Where the agent works: the worker and the chat's browser. A narrow box makes them one chip with one menu,
+                the worker's name (without its icon and chevron) and the browser's icon right after it
+                (worker-browser-selector.tsx). Its name shares the row with the model's. */}
+            {worker && browser ? (
+              <WorkerBrowserSelector
+                worker={{
+                  workers: worker.workers,
+                  selectedLabel: worker.selectedLabel,
+                  disabled: worker.disabled ?? false,
+                  loading: worker.loading ?? false,
+                  onSelect: worker.onSelect,
+                  useLabel: worker.useLabel,
+                }}
+                browser={browser}
+                className={NAME_CHIP_CLASS}
+              />
+            ) : worker || browser ? (
+              <div className={cn("flex items-center gap-1", NAME_CHIP_CLASS)}>
                 {worker ? (
                   <WorkerSelector
                     workers={worker.workers}
                     selectedLabel={worker.selectedLabel}
                     disabled={worker.disabled ?? false}
                     loading={worker.loading ?? false}
-                    className={cn("min-w-0 max-w-full", browser && "@max-[400px]/composer:pr-1")}
+                    className="min-w-0 max-w-full"
                     onSelect={worker.onSelect}
                     useLabel={worker.useLabel}
                   />
                 ) : null}
-                {browser}
+                {browser ? <BrowserSelector sessionId={browser.sessionId} newChat={browser.newChat} disabled={browser.disabled} /> : null}
               </div>
             ) : null}
             {chips}

@@ -93,7 +93,6 @@ import { DismissRequestButton, type DismissMode } from "./dismiss-request-button
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
 import { LocalFilePreviewDialog } from "./attachment-chips";
 import { Composer, type AvailableArtifact } from "./composer";
-import { BrowserSelector } from "./browser-selector";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
@@ -1071,7 +1070,7 @@ export function QuestionsPanel({
         }
         // The chat's browser, as under the chat: choosing another here chooses the chat's. A teammate's reply has the
         // owner's chips, locked, instead.
-        browser={replyChips ? null : <BrowserSelector sessionId={sessionId} disabled={panelDisabled} />}
+        browser={replyChips ? null : { sessionId, disabled: panelDisabled }}
         chips={replyChips?.chips}
         context={replyChips ? replyChips.context : <SessionContextMeter sessionId={sessionId} fallbackWindow={fallbackWindow} />}
       />

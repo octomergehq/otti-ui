@@ -69,7 +69,6 @@ import type { HeroChatAction } from "./chat-state";
 import { ModelSelector } from "./model-selector";
 import { messageModelFields, modelProvidersQueryKey, modelSelectionText, namedSelection, resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { WorkerSelector } from "./worker-selector";
-import { BrowserSelector } from "./browser-selector";
 import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, promptWorkers, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
 import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
@@ -1864,12 +1863,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
               loading: workersQuery.isPending,
             }}
             // The chat's browser and its menu, also without a browser: it offers to connect one.
-            browser={
-              <BrowserSelector
-                sessionId={newConversation ? null : (sessionId ?? null)}
-                newChat={newConversation?.onBrowserChange ? { browserId: newConversation.browserId ?? null, onChange: newConversation.onBrowserChange } : null}
-              />
-            }
+            browser={{
+              sessionId: newConversation ? null : (sessionId ?? null),
+              newChat: newConversation?.onBrowserChange ? { browserId: newConversation.browserId ?? null, onChange: newConversation.onBrowserChange } : null,
+            }}
             // Context usage, and what the context is made of. New Chat and a launch show what the conversation
             // would start with.
             context={

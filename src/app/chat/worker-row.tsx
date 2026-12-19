@@ -186,10 +186,11 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * A machine's row. `agents`: the account's agents running on it, null while
  * unknown or where it runs none (a remote, a shell). `slots`: the slots it
  * shows, command slots where a conversation picks its worker, terminals on
- * the Shell page. With `onSelect` the row is a button, highlighted on hover
- * and checked when `selected`; without, it only shows the machine (the Add
- * dialog's preview, or a remote a chat can't run on, which `note` then
- * explains in the stats' tooltip). `actions` sit at its end, after the check
+ * the Shell page. With `onSelect` the row is a button, highlighted on hover;
+ * without, it only shows the machine (the Add dialog's preview, a remote a
+ * chat can't run on, which `note` then explains in the stats' tooltip, or a
+ * menu open while its worker can't change). Either way it is checked when
+ * `selected`. `actions` sit at its end, after the check
  * mark and outside the row's button, so using them never selects the row.
  * `labelNote`: a few muted words after the label, such as "· this computer".
  * Needs a TooltipProvider above it.
@@ -218,7 +219,7 @@ export function WorkerRow({
   // Stats only while it reports them: connected, and not below the minimum.
   const stats = state === "ready" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
   const selectable = !!onSelect && workerSelectable(worker);
-  const checked = !!onSelect && selected;
+  const checked = selected;
   // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
   const trailing =
     checked || actions ? (
@@ -247,7 +248,7 @@ export function WorkerRow({
   const main = "flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2.5 pb-2 pt-[7px] text-left";
   if (!onSelect)
     return (
-      <div className="group/row relative flex w-full min-w-0 items-start rounded-md">
+      <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md", checked && "bg-muted")}>
         <div className={main}>{body}</div>
         {trailing}
       </div>
