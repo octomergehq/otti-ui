@@ -1,0 +1,15 @@
+[install]
+# Bun installs only package versions published at least 3 days ago. This repository has no lockfile, so
+# `bun install` resolves every version, as `bun add` and `bun update` do.
+# Exempt, by exact name (Bun has no scope globs): packages the maintainers publish themselves, which this repository
+# pins as soon as they are released. Generated, as package.json is.
+minimumReleaseAge = 259200 # 3 days, in seconds
+minimumReleaseAgeExcludes = [
+  "@richie-router/core",
+  "@richie-router/react",
+  "@richie-router/tooling",
+  "@richie-rpc/client",
+  "@richie-rpc/core",
+  "@richie-rpc/react-query",
+  "@ricsam/r5d-api",
+]

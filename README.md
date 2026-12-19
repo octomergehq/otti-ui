@@ -25,7 +25,9 @@ The app also uses `@ricsam/r5d-api`, the API client and protocol modules that Oc
 
 ## Build
 
-You need [Bun](https://bun.sh) 1.3 or newer.
+You need [Bun](https://bun.sh) 1.3 or newer. The repository has no lockfile: `bun install` resolves every version, and
+`bunfig.toml` has it take only versions published at least 3 days ago, except packages the maintainers publish
+themselves, such as `@ricsam/r5d-api`.
 
 ```sh
 bun install
