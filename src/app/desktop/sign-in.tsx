@@ -10,7 +10,7 @@
  *
  * A new install uses the app's default server, so the page asks for no server. Holding the logo for a moment (a
  * pointer, a finger, or Enter or Space on it) shows the app's server picker, for people who mean to use another one;
- * the app menu's Change Server… shows it too.
+ * the app's Server menu shows it too (Other Server…; Change Server… in apps from before it).
  */
 import { useState } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
