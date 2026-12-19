@@ -7,19 +7,31 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useDocumentTitle } from "@/app/document-title";
 import { HISTORY_UNAVAILABLE_MESSAGE } from "../../../shared/history-archive";
 import { chatSessionQueryKey, isChatNotFoundError, isHistoryMissingError, isHistoryUnavailableError } from "./chat-session-registry";
+import { useChatGone } from "./deleted-chats";
 
 type ChatSessionBoundaryProps = { sessionId: string; children: ReactNode };
-/** Why the chat could not be shown: gone, its archived history unreadable for
- * now or its stored copy missing or damaged (cold history), or another failure. */
-export type ChatUnavailableReason = "not_found" | "history_unavailable" | "history_missing" | "failed";
+/** Why the chat could not be shown: deleted while it was open (in this tab or elsewhere), gone, its archived history
+ * unreadable for now or its stored copy missing or damaged (cold history), or another failure. */
+export type ChatUnavailableReason = "deleted" | "not_found" | "history_unavailable" | "history_missing" | "failed";
+
+/**
+ * The chat's page, or what stands in its place. A chat this tab knows is gone (deleted-chats.ts: it deleted the chat,
+ * or the chat's transport was answered that it doesn't exist) says it was deleted, and nothing of its page stays
+ * mounted to ask for it again: its transport, its file transfers, its composer's checks, its sidebar's tabs. The route
+ * keys it by session, so opening another chat starts afresh.
+ */
+export function ChatSessionBoundary({ sessionId, children }: ChatSessionBoundaryProps) {
+  const gone = useChatGone(sessionId);
+  if (gone) return <ChatUnavailable reason="deleted" />;
+  return <ChatLoadBoundary sessionId={sessionId}>{children}</ChatLoadBoundary>;
+}
 
 /**
  * Keeps a chat that cannot be loaded inside the normal layout. Without it the
  * chat query's error unmounts the whole app, sidebar included, for any stale
  * link such as one to a deleted chat or `/b/<project>/<branch>/chat/new`.
- * The route keys it by session, so opening another chat starts afresh.
  */
-export class ChatSessionBoundary extends Component<ChatSessionBoundaryProps, { failure: { error: unknown } | null }> {
+class ChatLoadBoundary extends Component<ChatSessionBoundaryProps, { failure: { error: unknown } | null }> {
   override state: { failure: { error: unknown } | null } = { failure: null };
 
   static getDerivedStateFromError(error: unknown) {
@@ -42,6 +54,7 @@ export class ChatSessionBoundary extends Component<ChatSessionBoundaryProps, { f
 }
 
 const COPY: Record<ChatUnavailableReason, { title: string; detail: string }> = {
+  deleted: { title: "This chat was deleted", detail: "Choose a chat in the sidebar or start a new one." },
   not_found: { title: "Chat not found", detail: "It may have been deleted, or the link is out of date. Choose a chat in the sidebar or start a new one." },
   // An archived conversation whose file storage could not read just now.
   history_unavailable: {
@@ -56,7 +69,8 @@ const COPY: Record<ChatUnavailableReason, { title: string; detail: string }> = {
   failed: { title: "This chat could not be loaded", detail: "The server could not be reached or had a problem. Try again in a moment." },
 };
 
-export function ChatUnavailable({ reason, onRetry }: { reason: ChatUnavailableReason; onRetry: () => void }) {
+/** `onRetry`: Try again, for a reason that asking again can change; a deleted or missing chat has none. */
+export function ChatUnavailable({ reason, onRetry }: { reason: ChatUnavailableReason; onRetry?: () => void }) {
   const navigate = useNavigate();
   const copy = COPY[reason];
   // It replaces the chat: the tab names what it says.
@@ -70,7 +84,7 @@ export function ChatUnavailable({ reason, onRetry }: { reason: ChatUnavailableRe
         </h1>
         <p className="text-sm text-muted-foreground">{copy.detail}</p>
         <div className="flex flex-wrap justify-center gap-2">
-          {reason === "not_found" ? null : (
+          {reason === "not_found" || reason === "deleted" || !onRetry ? null : (
             <Button type="button" variant="outline" onClick={onRetry}>
               <RefreshCw className="h-4 w-4" />
               Try again

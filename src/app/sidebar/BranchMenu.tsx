@@ -24,6 +24,7 @@ import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
+import { holdChatReads, markChatGone } from "@/app/chat/deleted-chats";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, withAcceptedBranchDeletions, type SidebarBranchDeletionState } from "@/app/components/projects-sidebar-deletion";
 import { BranchName } from "./BranchName";
 import { branchReviewOf, type BranchRowState } from "./branch-state";
@@ -198,8 +199,9 @@ export function useBranchMenu({
 /**
  * Delete branch…: says what goes along (its sessions, by count, and its checkout) and deletes it in the request. A
  * refusal keeps the dialog open with its reason; a storage step that fails leaves the branch's rows with the red
- * mark, and Retry deletion… in their menu. Deleted, the sessions' pins go, and a page of the branch leaves
- * for the project's Branches page.
+ * mark, and Retry deletion… in their menu. Deleted, the sessions' pins go, they are gone for this tab (a chat of the
+ * branch open here asks nothing more, and its page says it was deleted), and a page of the branch leaves for the
+ * project's Branches page.
  */
 export function DeleteBranchDialog({
   target,
@@ -218,21 +220,27 @@ export function DeleteBranchDialog({
 }) {
   const navigate = useNavigate();
   const pins = useSidebarPins();
-  const routeParams = (useMatches().at(-1)?.params ?? {}) as { projectId?: string; branchName?: string };
+  const routeParams = (useMatches().at(-1)?.params ?? {}) as { projectId?: string; branchName?: string; sessionId?: string };
   const mutation = api.deleteProjectBranches.useMutation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const onBranchPage = routeParams.projectId === target.projectId && routeParams.branchName === target.branchName;
   const remove = async () => {
     if (pending) return;
     setPending(true);
     setError(null);
     try {
-      const { payload } = await sendDeletion(
-        () => mutation.mutateAsync({ params: { projectId: target.projectId }, body: { branches: [{ branchName: target.branchName, branchId }] } }),
-        setRetrying,
-      );
-      const outcome = branchDeletionOutcome(payload.results, branchId);
+      // A chat of the branch open here goes with it: its reads wait for the outcome, and never go out once it's gone.
+      const outcome = await holdChatReads(onBranchPage && routeParams.sessionId ? [routeParams.sessionId] : [], async () => {
+        const { payload } = await sendDeletion(
+          () => mutation.mutateAsync({ params: { projectId: target.projectId }, body: { branches: [{ branchName: target.branchName, branchId }] } }),
+          setRetrying,
+        );
+        const outcome = branchDeletionOutcome(payload.results, branchId);
+        if (outcome.deleted) for (const sessionId of outcome.sessionIds) markChatGone(sessionId);
+        return outcome;
+      });
       if (!outcome.deleted && !outcome.deleting) {
         setError(outcome.error);
         void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", target.projectId] });
@@ -249,8 +257,7 @@ export function DeleteBranchDialog({
         queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
       ]);
       onClose();
-      if (routeParams.projectId === target.projectId && routeParams.branchName === target.branchName)
-        navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: target.projectId } });
+      if (onBranchPage) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: target.projectId } });
     } catch (cause) {
       setError(isErrorResponse(cause) && cause.status === 404 ? "The branch is gone already." : apiErrorMessage(cause, "Could not delete the branch"));
     } finally {

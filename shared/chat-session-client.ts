@@ -46,6 +46,17 @@ class ChatSessionHttpError extends Error {
   ) { super(message); }
 }
 
+/** A read the transport's `readGate` held back for good: the session is gone, and the server would answer 404. */
+class ChatGoneError extends ChatSessionHttpError {
+  constructor() { super(404, "Conversation not found"); }
+}
+
+/** The server's own answer that the session doesn't exist (deleted, or not this account's), or a read held back
+ * because it is gone. An ingress's or proxy's 404 (a release's routes changing) is no such answer. */
+function isGoneError(error: unknown): boolean {
+  return error instanceof ChatGoneError || (error instanceof ChatSessionHttpError && error.fromServer && error.status === 404);
+}
+
 /** A Stop or a continuation refused for a choice it left open, or for sessions that changed under a choice:
  * what to choose, which the chat's popovers show. Null for any other error. */
 export function choiceRefusalOf(error: unknown): StopChoiceRefusal | ContinueChoiceRefusal | null {
@@ -189,9 +200,13 @@ export class ChatSessionClient {
   private errors = new Set<(message: string, unansweredMessageId?: string) => void>();
   private accepted = new Set<(optimisticResponseId: string) => void>();
   private pollingErrors = new Set<(message: string | null) => void>();
+  private goneListeners = new Set<() => void>();
   private timer?: ReturnType<typeof setTimeout>;
   private epoch = 0;
   private connected = false;
+  /** The session is gone (`onGone`): nothing more is asked, and connecting again does nothing. */
+  private gone = false;
+  private readonly readGate?: (sessionId: string) => boolean | Promise<boolean>;
   private inFlight = false;
   private pollSoon = false;
   /**
@@ -277,9 +292,17 @@ export class ChatSessionClient {
      * or clears the unacknowledged message that transport keeps.
      */
     observeOnly?: boolean;
+    /**
+     * What every read of the session (a poll, a history page, an item, a
+     * lookup) waits for before it goes out: false holds it back for good, as
+     * the session is gone. A tab deleting the chat holds its reads until the
+     * deletion's outcome.
+     */
+    readGate?: (sessionId: string) => boolean | Promise<boolean>;
   }) {
     this.sessionId = options.sessionId;
     this.basePath = options.basePath ?? "/api/sessions";
+    this.readGate = options.readGate;
     this.ownsPendingInput = this.basePath === "/api/sessions" && !options.observeOnly;
     this.windowSize = options.windowSize ?? DEFAULT_CHAT_WINDOW_SIZE;
     this.pollDelays = { ...DEFAULT_POLL_DELAYS, ...options.pollDelays };
@@ -498,6 +521,16 @@ export class ChatSessionClient {
     this.pollingErrors.add(listener);
     return () => { this.pollingErrors.delete(listener); };
   }
+  /**
+   * The session is gone: a poll was answered by the server that it doesn't
+   * exist (deleted, or not this account's), or `readGate` held it back for
+   * good. Polling stops for good, and listeners learn it once; the failure
+   * goes to `onError` too.
+   */
+  onGone(listener: () => void) {
+    this.goneListeners.add(listener);
+    return () => { this.goneListeners.delete(listener); };
+  }
   dispatch(action: HeroChatAction) {
     // Command results are complete or windowed sessions: merge them like any other server session.
     if (action.type === "SYNC_SERVER") return this.syncSession(action.payload);
@@ -509,6 +542,7 @@ export class ChatSessionClient {
   }
   /** A request to another chat of this conversation: the job's main chat, which a Stop of the whole job goes to. */
   private async requestFor(sessionId: string, path: string, method = "GET", body?: unknown, signal?: AbortSignal) {
+    if (method === "GET" && this.readGate && !(await this.readGate(sessionId))) throw new ChatGoneError();
     const response = await fetch(`${this.basePath}/${encodeURIComponent(sessionId)}${path}`, {
       method,
       credentials: "same-origin",
@@ -527,6 +561,7 @@ export class ChatSessionClient {
     return data;
   }
   connect() {
+    if (this.gone) return;
     const epoch = ++this.epoch;
     this.connected = true;
     this.quietPolls = 0;
@@ -587,6 +622,7 @@ export class ChatSessionClient {
     let delay: number | undefined;
     let received = false;
     let resending = false;
+    let gone = false;
     this.inFlight = true;
     this.lastPollAt = Date.now();
     try {
@@ -610,6 +646,8 @@ export class ChatSessionClient {
       }
     } catch (error) {
       if (epoch === this.epoch) {
+        // The poll's own read was answered that the session doesn't exist: asking again changes nothing.
+        gone = !received && isGoneError(error);
         const permanentHttpFailure = error instanceof ChatSessionHttpError && error.status < 500 && ![408, 429].includes(error.status);
         if (received || permanentHttpFailure) this.fail(error, resending);
         else for (const listener of this.pollingErrors) listener(error instanceof Error ? error.message : String(error));
@@ -619,10 +657,18 @@ export class ChatSessionClient {
       if (epoch === this.epoch) this.inFlight = false;
     }
     if (epoch !== this.epoch) return;
+    if (gone) return this.markGone();
     delay ??= this.nextDelay();
     if (this.pollSoon) delay = 0;
     this.pollSoon = false;
     this.timer = setTimeout(() => void this.poll(epoch), delay);
+  }
+  /** The session is gone (`onGone`): the transport disconnects and never connects again. */
+  private markGone() {
+    if (this.gone) return;
+    this.gone = true;
+    this.disconnect();
+    for (const listener of [...this.goneListeners]) listener();
   }
   /** What a poll can change: the view's revision and the versioned session facts. */
   private changeMark() {

@@ -31,6 +31,7 @@ import { followChatTabState } from "./chat-tab-title";
 import { buildEditedUserMessagePayload, type MessageEdit } from "./edited-message";
 import { promptTargetFields, type PromptTarget } from "./prompt-target";
 import { acquireChatSessionClient, chatSessionQueryKey, teamChatSessionQueryKey } from "./chat-session-registry";
+import { isChatGone } from "./deleted-chats";
 import { apiErrorMessage } from "@/api/api-error";
 import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth, type ChatWindowItemMeta } from "../../../shared/chat-window";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
@@ -204,7 +205,8 @@ export function useChat({
       client.disconnect();
       // Opening this chat again starts from what was last observed, not from
       // an older cached snapshot such as the one from when a message was sent.
-      queryClient.setQueryData(team ? teamChatSessionQueryKey(team, sessionId) : chatSessionQueryKey(sessionId), { status: 200, payload: client.getState() });
+      // A chat that is gone keeps nothing to open again (deleted-chats.ts).
+      if (!isChatGone(sessionId)) queryClient.setQueryData(team ? teamChatSessionQueryKey(team, sessionId) : chatSessionQueryKey(sessionId), { status: 200, payload: client.getState() });
     };
   }, [client, sessionId, setError, team]);
 

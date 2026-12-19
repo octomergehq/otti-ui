@@ -14,6 +14,8 @@ import type { ArtifactTransferFinishedSignal } from "../../../shared/conversatio
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
+import { checkChatAfterNotFound } from "./chat-session-registry";
+import { chatReadable } from "./deleted-chats";
 import { displayText, isTransferProgress, transferFraction, transferProgressText } from "./transfer-display";
 
 type TransferContextValue = {
@@ -26,7 +28,8 @@ type TransferContextValue = {
 
 const TransferContext = createContext<TransferContextValue>({ transfers: [] });
 
-/** A single durable-status poller for the entire mounted chat, including virtualized rows and the composer. */
+/** A single durable-status poller for the entire mounted chat, including virtualized rows and the composer. It waits
+ * while this tab deletes the chat and stops once the chat is gone (deleted-chats.ts). */
 export function TransferProgressProvider({ sessionId, children }: { sessionId: string; children: ReactNode }) {
   const [transfers, setTransfers] = useState<TransferProgress[]>([]);
   const pollRef = useRef<() => void>(() => {});
@@ -35,13 +38,21 @@ export function TransferProgressProvider({ sessionId, children }: { sessionId: s
     let timer: ReturnType<typeof setTimeout>;
     setTransfers([]);
     let polling = false;
+    let gone = false;
     const poll = async () => {
-      if (polling || controller.signal.aborted) return;
+      if (polling || gone || controller.signal.aborted) return;
       clearTimeout(timer);
       polling = true;
       let delay = 10000;
       try {
+        if (!(await chatReadable(sessionId))) {
+          gone = true;
+          return;
+        }
+        if (controller.signal.aborted) return;
         const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/transfers`, { signal: controller.signal });
+        // The chat may have been deleted elsewhere: its transport checks at once, and its page then says so.
+        if (response.status === 404) checkChatAfterNotFound(sessionId);
         if (!response.ok) throw new Error("Transfer status unavailable");
         const value: unknown = await response.json();
         if (controller.signal.aborted) return;
@@ -54,7 +65,7 @@ export function TransferProgressProvider({ sessionId, children }: { sessionId: s
         if (!controller.signal.aborted) delay = 5000;
       } finally {
         polling = false;
-        if (!controller.signal.aborted) timer = setTimeout(poll, delay);
+        if (!controller.signal.aborted && !gone) timer = setTimeout(poll, delay);
       }
     };
     pollRef.current = () => void poll();

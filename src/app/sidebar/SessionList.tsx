@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
+import { useChatGone } from "@/app/chat/deleted-chats";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { archivedSessionsHref, useOpenHref } from "@/app/archive/session-archive-model";
 import { useSharedSessionInfo } from "@/app/teams/shared-session-info";
@@ -251,11 +252,14 @@ export function SessionList({
   const [listedUnder, setListedUnder] = useState<{ filter: string; sessionId: string } | null>(null);
   const [chats, setChats] = useState<{ open: string | undefined; previous: string | undefined }>({ open: activeSessionId, previous: undefined });
   if (activeSessionId && activeSessionId !== chats.open) setChats({ open: activeSessionId, previous: chats.open });
+  // A chat gone for this tab is kept no more: nothing asks about it again (deleted-chats.ts).
+  const openGone = useChatGone(chats.open ?? "");
+  const previousGone = useChatGone(chats.previous ?? "");
   const keep = whoseTeam
     ? []
     : !filtered
-      ? [chats.open, chats.previous].filter((id): id is string => !!id)
-      : keepsOpenChat && activeSessionId && listedUnder?.sessionId === activeSessionId && listedUnder.filter === filterText
+      ? [openGone ? undefined : chats.open, previousGone ? undefined : chats.previous].filter((id): id is string => !!id)
+      : keepsOpenChat && activeSessionId && !openGone && listedUnder?.sessionId === activeSessionId && listedUnder.filter === filterText
         ? [activeSessionId]
         : [];
   const keepKey = keep.join(",");

@@ -36,6 +36,7 @@ import { ChatExpansionScope, TranscriptScope, isTranscriptOpen, setTranscriptOpe
 import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-search";
 import { useChatSearchControl } from "./chat-search-state";
 import { isChatNotFoundError } from "./chat-session-registry";
+import { chatReadable, markChatGone } from "./deleted-chats";
 import { AgentStatusLine, VisibleItem } from "./chat-ui";
 import {
   LiveModelStatusContext,
@@ -181,8 +182,13 @@ const noAnswer = async () => {};
 const ignore = () => {};
 
 function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessionId: string; session: ChatSession; onReady?: () => void; onOpenChat: () => void }) {
-  // Never the registry's transport, which the chat page shares and disconnects (useChat).
-  const [client] = useState(() => new ChatSessionClient({ sessionId, session, windowSize: DEFAULT_CHAT_WINDOW_SIZE, observeOnly: true }));
+  // Never the registry's transport, which the chat page shares and disconnects (useChat). Its reads wait while this tab
+  // deletes the chat and stop once it is gone, which its poll's not found tells the whole tab (deleted-chats.ts).
+  const [client] = useState(() => {
+    const client = new ChatSessionClient({ sessionId, session, windowSize: DEFAULT_CHAT_WINDOW_SIZE, observeOnly: true, readGate: chatReadable });
+    client.onGone(() => markChatGone(sessionId));
+    return client;
+  });
   const [state, setState] = useState<WindowedChatSession>(() => client.getState());
   const browsedHistory = useRef(false);
   // A command failure (a history page, an item body) or a chat that is gone;

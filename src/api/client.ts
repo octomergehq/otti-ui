@@ -9,6 +9,7 @@ import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
 import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
+import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
 
 export { isErrorResponse };
 
@@ -63,6 +64,8 @@ const rpcClient = createClient(contract, {
 
 // Bind workspace selection to this call, including explicit per-chat headers.
 // Inventory and settings requests do not inherit whichever chat is open.
+// A read that names a chat (its `sessionId`) waits while this tab deletes the chat, and never goes out once the chat
+// is gone for this tab: it fails as the server's not found would (src/app/chat/deleted-chats.ts).
 function scopedRpcClient(sessionId?: string, fixed = false): typeof rpcClient {
   return Object.fromEntries(Object.entries(rpcClient).map(([name, method]) => [name, (options: any = {}) => {
     const endpoint = contract[name as keyof typeof contract];
@@ -71,8 +74,16 @@ function scopedRpcClient(sessionId?: string, fixed = false): typeof rpcClient {
       : branchWorkspaceHeaders(endpoint.path, options.params);
     const headers = new Headers(context);
     new Headers(options.headers).forEach((value, key) => headers.set(key, value));
-    return (method as (...args: any[]) => unknown)({ ...options, headers });
+    const send = () => (method as (...args: any[]) => unknown)({ ...options, headers });
+    const chat = endpoint.type === "standard" && endpoint.method === "GET" ? namedChat(options) : null;
+    if (!chat || !chatReadsHeld(chat)) return send();
+    return chatReadable(chat).then((readable) => (readable ? send() : Promise.reject(goneChatError())));
   }])) as typeof rpcClient;
+}
+/** The chat a request names: its `sessionId`, in its path or its query. */
+function namedChat(options: { params?: { sessionId?: unknown }; query?: { sessionId?: unknown } }): string | null {
+  const sessionId = options.params?.sessionId ?? options.query?.sessionId;
+  return typeof sessionId === "string" && sessionId ? sessionId : null;
 }
 export const client = scopedRpcClient();
 export function workspaceApiForSession(sessionId: string | undefined) {

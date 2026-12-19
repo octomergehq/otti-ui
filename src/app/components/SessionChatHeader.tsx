@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { chatPreviewQueryOptions } from "@/app/chat/chat-preview";
 import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
+import { useChatGone } from "@/app/chat/deleted-chats";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { resolveChatHeaderBranchNavigation } from "@/app/chat/chat-header-branch-navigation";
@@ -32,6 +33,21 @@ import { sessionFamilyHref } from "@/app/sessions/table-link";
 
 type HeaderSummary = ChatMenuChat & SessionFamilyRow & SessionExecutionRow & { workItems?: WorkItem[] };
 
+type SessionChatHeaderProps = {
+  sessionId: string;
+  projectId?: string;
+  branchName?: string;
+  leading: ReactNode;
+  preview?: {
+    chat: HeaderSummary;
+    /** A sequence keeps the chat's family even after an unseen filter stops listing it. */
+    family: readonly HeaderSummary[];
+    isOpenChat: boolean;
+    onOpenChat: (target: SessionTarget, sessionId: string) => void;
+    onDeleted: () => void;
+  };
+};
+
 /**
  * The owner's chat header: the branch header
  * on a chat, on its page and in Latest's preview. All details resolve
@@ -45,27 +61,54 @@ type HeaderSummary = ChatMenuChat & SessionFamilyRow & SessionExecutionRow & { w
  * and the sub-agents as tabs, so the header has neither, and has New chat, the
  * menu's New session in same branch: New Chat with the chat's project and branch
  * chosen.
+ *
+ * A chat page's chat that is gone for this tab (deleted-chats.ts) has the plain `DeletedChatHeader` instead, which
+ * asks nothing about it: the page says it was deleted.
  */
-export function SessionChatHeader({
+export function SessionChatHeader(props: SessionChatHeaderProps) {
+  const gone = useChatGone(props.sessionId);
+  if (gone && !props.preview) return <DeletedChatHeader projectId={props.projectId} branchName={props.branchName} leading={props.leading} />;
+  return <OwnChatHeader {...props} />;
+}
+
+/** A deleted chat's header: the sidebar's button, and where the chat was (its project and branch, as the address names
+ * them; Chats for a chat without a project), with nothing that reads or changes the chat. */
+function DeletedChatHeader({ projectId, branchName, leading }: { projectId?: string; branchName?: string; leading: ReactNode }) {
+  const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: !!projectId });
+  const project = projectId ? projectsQuery.data?.payload.find((candidate) => candidate.id === projectId) : undefined;
+  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "Chats";
+  return (
+    <BranchHeader
+      placement="page"
+      leading={leading}
+      title="Deleted chat"
+      context={
+        projectId && branchName ? (
+          <HeaderPlaces
+            first={project ? <ProjectNameLink projectId={projectId} name={projectName} /> : <span className={`${HEADER_PLACE} truncate`}>{projectName}</span>}
+            separator="/"
+            second={
+              <AppLink href={branchPageHref(projectId, branchName)} title={`${branchName}: the branch's page`} className={`flex ${HEADER_PLACE} rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50`}>
+                <BranchName name={branchName} title={`${branchName}: the branch's page`} className="hover:underline" namespaceClassName="" hug />
+              </AppLink>
+            }
+          />
+        ) : (
+          <span className="min-w-0 truncate">{projectName}</span>
+        )
+      }
+      contextText={projectId && branchName ? `${projectName} / ${branchName}` : projectName}
+    />
+  );
+}
+
+function OwnChatHeader({
   sessionId,
   projectId: routeProjectId,
   branchName: routeBranchName,
   leading,
   preview,
-}: {
-  sessionId: string;
-  projectId?: string;
-  branchName?: string;
-  leading: ReactNode;
-  preview?: {
-    chat: HeaderSummary;
-    /** A sequence keeps the chat's family even after an unseen filter stops listing it. */
-    family: readonly HeaderSummary[];
-    isOpenChat: boolean;
-    onOpenChat: (target: SessionTarget, sessionId: string) => void;
-    onDeleted: () => void;
-  };
-}) {
+}: SessionChatHeaderProps) {
   const navigate = useNavigate();
   const panels = useChatSidePanel();
   // The chat's sidebar beside the header, on a large desktop (never in Latest's preview).

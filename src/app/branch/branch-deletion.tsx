@@ -16,6 +16,7 @@ import { client, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
+import { deleteChat, markChatGone } from "@/app/chat/deleted-chats";
 import {
   branchDeletionOutcome,
   branchDeletionRequests,
@@ -94,7 +95,7 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
       target.sessionIds,
       async (sessionId) => {
         try {
-          await client.deleteProjectSession({ params: { sessionId } });
+          await deleteChat(sessionId, () => client.deleteProjectSession({ params: { sessionId } }));
         } finally {
           completed += 1;
           onProgress({ type: "chats", completed, total });
@@ -105,7 +106,8 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
     deletedSessionIds.push(...outcome.deleted);
     if (outcome.error !== null) fail({ ...target, sessionIds: outcome.remaining }, apiErrorMessage(outcome.error, "Could not delete the chats. Try again."));
   }
-  // New Chat's slots of the deleted chats' first messages say so.
+  // Gone for this tab: nothing asks for them again (deleted-chats.ts). New Chat's slots of their first messages say so.
+  for (const sessionId of deletedSessionIds) markChatGone(sessionId);
   markNewChatsDeleted({ sessionIds: deletedSessionIds });
   const projects = [...new Set(targets.map((target) => target.projectId))];
   const refreshes = Promise.all([

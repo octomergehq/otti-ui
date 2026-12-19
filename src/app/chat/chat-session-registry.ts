@@ -4,6 +4,7 @@ import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { HISTORY_MISSING_MESSAGE, HISTORY_UNAVAILABLE_CODE } from "../../../shared/history-archive";
 import type { ChatSession } from "../../../shared/chat-session";
 import { isPublicReadTeam, PUBLIC_SESSIONS_BASE_PATH } from "../../../shared/public-sessions";
+import { chatReadable, isChatGone, markChatGone, subscribeGoneChats } from "./deleted-chats";
 
 /**
  * Chat transports outlive the chat view that shows them. Switching to
@@ -32,7 +33,11 @@ export function acquireChatSessionClient(options: {
   }
   const { team, ...rest } = options;
   const basePath = team ? teamSessionsBasePath(team) : undefined;
-  const client = new ChatSessionClient({ ...rest, windowSize: DEFAULT_CHAT_WINDOW_SIZE, ...(basePath ? { basePath } : {}) });
+  // Its reads wait while this tab deletes the chat, and stop once it is gone (deleted-chats.ts).
+  const client = new ChatSessionClient({ ...rest, windowSize: DEFAULT_CHAT_WINDOW_SIZE, readGate: chatReadable, ...(basePath ? { basePath } : {}) });
+  // The owner's poll answered that the chat doesn't exist: it was deleted elsewhere, and its page says so. A team
+  // member's read answered so only says that the team no longer reads it; its page says that itself.
+  if (!team) client.onGone(() => markChatGone(options.sessionId));
   clients.set(key, client);
   for (const [retainedKey, retained] of clients) {
     if (clients.size <= MAX_RETAINED_CLIENTS) break;
@@ -61,16 +66,23 @@ export function teamSessionsBasePath(team: string) {
   return isPublicReadTeam(team) ? PUBLIC_SESSIONS_BASE_PATH : `/api/teams/${encodeURIComponent(team)}/sessions`;
 }
 
-/** Chats this tab deleted. Their address answers 404 from then on, so nothing here asks the server about them again:
- * not their transports, and not the session queries of what still shows one until it moves on (the chat's page, the
- * tabs of its sidebar). A deleted chat never comes back, so the set only grows, by a chat ID per deletion. */
-const deletedChats = new Set<string>();
+// A chat gone for this tab (deleted-chats.ts): its retained transports, the owner's and a team member's, stop and are
+// forgotten.
+subscribeGoneChats(() => {
+  for (const [key, client] of clients) {
+    if (!isChatGone(client.sessionId)) continue;
+    client.disconnect();
+    clients.delete(key);
+  }
+});
 
-/** A chat this tab deleted: its retained transport stops and is forgotten, and its session queries ask no more. */
-export function forgetDeletedChat(sessionId: string) {
-  deletedChats.add(sessionId);
-  clients.get(sessionId)?.disconnect();
-  clients.delete(sessionId);
+/**
+ * Another read of a chat this tab shows was answered not found (its file transfers'): the chat's transport reads the
+ * chat now, and so finds out at once whether it is gone, rather than at its next poll, which a background tab makes
+ * only every 30 s while the transfers are read every 10 s.
+ */
+export function checkChatAfterNotFound(sessionId: string) {
+  connectedChatSessionClient(sessionId)?.refresh();
 }
 
 export const chatSessionQueryKey = (sessionId: string) => ["getChatSession", sessionId] as const;
@@ -103,8 +115,9 @@ function historyErrorBody(error: unknown) {
 }
 
 /** The chat session query: one window of the displayed path, never the complete transcript. `enabled` is the
- * caller's own condition; a chat this tab deleted is asked for no more either way, except by a suspense query, which
- * always asks: the chat's own page, which leaves the chat once it has deleted it. */
+ * caller's own condition; a chat gone for this tab is asked for no more either way (deleted-chats.ts). A suspense
+ * query always asks, but the chat's page, the only one, no longer shows a gone chat, and the API client holds back
+ * the reads of one. */
 export function chatSessionQueryOptions(sessionId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return {
     queryKey: [...chatSessionQueryKey(sessionId)],
@@ -113,6 +126,6 @@ export function chatSessionQueryOptions(sessionId: string, { enabled = true }: {
     retry: (failureCount: number, error: unknown) => !isChatNotFoundError(error) && failureCount < 1,
     // Read whenever the query would ask, so that a deletion holds at once, before what shows the chat renders again
     // (the Usage tab's Compact now… turns its query on when the chat's transport goes).
-    enabled: () => enabled && !deletedChats.has(sessionId),
+    enabled: () => enabled && !isChatGone(sessionId),
   };
 }

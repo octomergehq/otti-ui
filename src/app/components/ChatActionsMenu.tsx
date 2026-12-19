@@ -55,7 +55,7 @@ import {
   Unlink,
   X,
 } from "lucide-react";
-import { api, queryClient } from "@/api/client";
+import { api, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,7 +64,8 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { getChatSessionHref, getChatSessionTextHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
-import { chatSessionQueryKey, forgetDeletedChat } from "@/app/chat/chat-session-registry";
+import { chatSessionQueryKey } from "@/app/chat/chat-session-registry";
+import { deleteChat } from "@/app/chat/deleted-chats";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
 import { ConversationFilesDialog } from "@/app/chat/conversation-files";
@@ -341,14 +342,24 @@ export function ChatActionsMenu({
   const remove = async () => {
     setError(null);
     try {
-      await deleteMutation.mutateAsync({ params: { sessionId: chat.id } });
-      forgetDeletedChat(chat.id);
+      // While it's deleted, nothing in this tab asks for the chat, and once it is, nothing ever does: a page or a
+      // header that shows it says it was deleted (deleted-chats.ts). One deleted elsewhere meanwhile (404) is deleted
+      // all the same.
+      await deleteChat(chat.id, () => deleteMutation.mutateAsync({ params: { sessionId: chat.id } })).catch((cause: unknown) => {
+        if (!isErrorResponse(cause) || cause.status !== 404) throw cause;
+      });
       // New Chat's slot of the message that started it says that it was deleted.
       markNewChatsDeleted({ sessionIds: [chat.id] });
       if (pins?.isSessionPinned(chat.id) && projectTarget) pins.toggleSessionPin(chat.id, projectTarget.projectId);
       setDialog(null);
       // At once: a preview showing it moves on instead of polling a deleted chat.
       onDeleted?.();
+      // Leave the deleted chat's page before the lists are read again, which takes a moment: meanwhile the page
+      // would say it was deleted.
+      if (isOpenChat) {
+        if (projectTarget) navigate({ to: APP_ROUTE_PATHS.branchCode, params: { projectId: projectTarget.projectId, branchName: projectTarget.branchName } });
+        else navigate({ to: APP_ROUTE_PATHS.home });
+      }
       // The storage it held is free at once: a composer waiting for space reads it again.
       await Promise.all([
         refreshChatLists(chat.target),
@@ -356,10 +367,6 @@ export function ChatActionsMenu({
         queryClient.invalidateQueries({ queryKey: ["getStorage"] }),
         queryClient.invalidateQueries({ queryKey: ["getUsage"] }),
       ]);
-      if (isOpenChat) {
-        if (projectTarget) navigate({ to: APP_ROUTE_PATHS.branchCode, params: { projectId: projectTarget.projectId, branchName: projectTarget.branchName } });
-        else navigate({ to: APP_ROUTE_PATHS.home });
-      }
     } catch (cause) {
       setError(apiErrorMessage(cause, "This chat could not be deleted."));
     }

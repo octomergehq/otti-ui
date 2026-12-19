@@ -14,6 +14,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, client, queryClient } from "@/api/client";
+import { isChatGone } from "@/app/chat/deleted-chats";
 import { cn } from "@/lib/utils";
 
 const UNSEEN_QUERY_KEY = ["getUnseenChats"] as const;
@@ -95,7 +96,8 @@ export function ChatAttentionProvider({
   const inFlight = useRef(new Set<string>());
 
   const send = useCallback(async (sessionIds: readonly string[], seen: boolean) => {
-    const ids = [...new Set(sessionIds)];
+    // A chat gone for this tab is marked nothing: it was deleted, and its page, still open, says so (deleted-chats.ts).
+    const ids = [...new Set(sessionIds)].filter((id) => !isChatGone(id));
     if (!ids.length) return;
     await queryClient.cancelQueries({ queryKey: [...UNSEEN_QUERY_KEY] });
     patchUnseen((data) => {
