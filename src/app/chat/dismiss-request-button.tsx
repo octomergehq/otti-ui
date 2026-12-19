@@ -24,6 +24,7 @@ export function DismissRequestButton({
   quietDescription,
   tellDescription,
   compact = false,
+  className,
 }: {
   disabled: boolean;
   onDismiss: (mode: DismissMode) => void;
@@ -31,8 +32,11 @@ export function DismissRequestButton({
   quietDescription: string;
   /** What "Dismiss and tell the agent" sends, under its label in the menu. */
   tellDescription: string;
-  /** In a composer's action row (the reply to questions): the composer's compact buttons (composer.tsx). */
+  /** Beside the panel's other compact buttons (the foot of the agent's questions, questions-panel.tsx): the composer's
+   * compact size (composer.tsx). */
   compact?: boolean;
+  /** The button's own classes, after the size's: a larger target on a phone. */
+  className?: string;
 }) {
   return (
     <DropdownMenu>
@@ -41,7 +45,7 @@ export function DismissRequestButton({
           type="button"
           variant="ghost"
           size={compact ? "sm" : "default"}
-          className={cn("cursor-pointer", compact && "h-7 gap-1 text-xs")}
+          className={cn("cursor-pointer", compact && "h-7 gap-1 text-xs", className)}
           disabled={disabled}
         >
           Dismiss

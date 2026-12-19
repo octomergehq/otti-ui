@@ -95,20 +95,6 @@ export function SharedSessionComposer({
   // Recovering interrupted work, or waiting for Reconcile and resume: Stop ends it, as it ends a running agent.
   const blocked = !running && status === "paused";
   const stopping = status === "stopping";
-  // The model as its owner's catalog names it: a teammate has none of the owner's providers.
-  const sharedModel = api.getTeamSessionModel.useQuery({
-    queryKey: ["getTeamSessionModel", team, sessionId, grant.model],
-    queryData: { params: { team, sessionId }, query: { id: grant.model } },
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const shared = sharedModel.data?.status === 200 ? (sharedModel.data.payload.model ?? null) : null;
-  const model = useMemo(() => {
-    const effort = isModelEffort(grant.effort) ? grant.effort : undefined;
-    return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}) }, shared);
-  }, [grant.effort, grant.model, shared]);
-  // In words, as the chip reads: "Claude Opus 5.5 · Max".
-  const modelText = model ? `${model.name}${model.effort ? ` · ${MODEL_EFFORT_LABELS[model.effort]}` : ""}` : null;
   const until = promptAccessUntil(grant.expiresAt, ownerName);
   // When its time is up the page asks again, and the driver bar comes back (what is typed stays in the tab).
   useEffect(() => {
@@ -117,10 +103,6 @@ export function SharedSessionComposer({
     const timer = setTimeout(() => void refreshPromptAccess(), Math.max(0, left) + 1_000);
     return () => clearTimeout(timer);
   }, [grant.expiresAt]);
-  // The context of its latest request, as the owner's composer meter shows it, read through the team.
-  const tokenUsage = chat.state.conversation.tokenUsage;
-  const inputTokens = tokenUsage?.inputTokens ?? 0;
-  const contextWindow = tokenUsage?.contextWindow ?? DEFAULT_CONTEXT_WINDOW;
   const deliveryInfo = getMessageDeliveryInfo(delivery);
   const busy = sending || isUploading;
   const hasContent = !!text.trim() || hasPendingFiles;
@@ -245,45 +227,8 @@ export function SharedSessionComposer({
         worker={null}
         // The model and worker the owner chose for their messages, as the owner's chips draw them, locked: a click says
         // who chose them.
-        chips={
-          <>
-            {model ? (
-              <LockedChip
-                label={`Model: ${modelText}, chosen by ${ownerName}`}
-                note={
-                  <>
-                    <span className="font-medium text-foreground">{modelText}</span>: {ownerName} chose the model your messages run on. Ask them to change it.
-                  </>
-                }
-              >
-                <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="max-w-44 text-foreground/80 @max-[400px]/composer:max-w-24" />
-              </LockedChip>
-            ) : null}
-            <LockedChip
-              label={`Worker: ${grant.workerLabel}, chosen by ${ownerName}`}
-              className="max-w-40"
-              note={
-                <>
-                  <span className="font-medium text-foreground">{grant.workerLabel}</span>: {ownerName} chose the worker your messages run on. Ask them to change it.
-                </>
-              }
-            >
-              <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{grant.workerLabel}</span>
-            </LockedChip>
-          </>
-        }
-        context={
-          <ContextMeter
-            sessionId={sessionId}
-            team={team}
-            inputTokens={inputTokens}
-            estimated={tokenUsage?.estimated}
-            contextWindow={contextWindow}
-            stepId={chat.state.contextStepId ?? null}
-            resetId={chat.state.contextResetId ?? null}
-          />
-        }
+        chips={<GrantChips team={team} sessionId={sessionId} ownerName={ownerName} grant={grant} />}
+        context={<GrantContextMeter team={team} sessionId={sessionId} state={chat.state} />}
         // Delivery and Send/Stop, as the owner's composer has them.
         actions={
           stopping ? (
@@ -322,5 +267,70 @@ export function SharedSessionComposer({
         }
       />
     </div>
+  );
+}
+
+/** The model and worker the owner chose for a teammate's messages, as the owner's chips draw them, locked: a click says
+ * who chose them. The teammate's composer has them, and so does their reply to the agent's questions
+ * (questions-panel.tsx `replyChips`). */
+export function GrantChips({ team, sessionId, ownerName, grant }: { team: string; sessionId: string; ownerName: string; grant: ReaderPromptGrant }) {
+  // The model as its owner's catalog names it: a teammate has none of the owner's providers.
+  const sharedModel = api.getTeamSessionModel.useQuery({
+    queryKey: ["getTeamSessionModel", team, sessionId, grant.model],
+    queryData: { params: { team, sessionId }, query: { id: grant.model } },
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const shared = sharedModel.data?.status === 200 ? (sharedModel.data.payload.model ?? null) : null;
+  const model = useMemo(() => {
+    const effort = isModelEffort(grant.effort) ? grant.effort : undefined;
+    return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}) }, shared);
+  }, [grant.effort, grant.model, shared]);
+  // In words, as the chip reads: "Claude Opus 5.5 · Max".
+  const modelText = model ? `${model.name}${model.effort ? ` · ${MODEL_EFFORT_LABELS[model.effort]}` : ""}` : null;
+  return (
+    <>
+      {model ? (
+        <LockedChip
+          label={`Model: ${modelText}, chosen by ${ownerName}`}
+          note={
+            <>
+              <span className="font-medium text-foreground">{modelText}</span>: {ownerName} chose the model your messages run on. Ask them to change it.
+            </>
+          }
+        >
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="max-w-44 text-foreground/80 @max-[400px]/composer:max-w-24" />
+        </LockedChip>
+      ) : null}
+      <LockedChip
+        label={`Worker: ${grant.workerLabel}, chosen by ${ownerName}`}
+        className="max-w-40"
+        note={
+          <>
+            <span className="font-medium text-foreground">{grant.workerLabel}</span>: {ownerName} chose the worker your messages run on. Ask them to change it.
+          </>
+        }
+      >
+        <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{grant.workerLabel}</span>
+      </LockedChip>
+    </>
+  );
+}
+
+/** A teammate's context meter: the context of the chat's latest request, as the owner's composer meter shows it, read
+ * through the team. */
+export function GrantContextMeter({ team, sessionId, state }: { team: string; sessionId: string; state: SharedChatHandle["state"] }) {
+  const tokenUsage = state.conversation.tokenUsage;
+  return (
+    <ContextMeter
+      sessionId={sessionId}
+      team={team}
+      inputTokens={tokenUsage?.inputTokens ?? 0}
+      estimated={tokenUsage?.estimated}
+      contextWindow={tokenUsage?.contextWindow ?? DEFAULT_CONTEXT_WINDOW}
+      stepId={state.contextStepId ?? null}
+      resetId={state.contextResetId ?? null}
+    />
   );
 }

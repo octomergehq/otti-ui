@@ -21,7 +21,7 @@ import { AgentNotificationDialog, useAgentNotificationLink } from "./agent-notif
 import { useComposerKeyboardInset } from "./use-composer-keyboard-inset";
 import { chatSessionQueryOptions } from "./chat-session-registry";
 import { PendingRequestsBanner, PendingRequestsContext, queuedReplies, type PendingRequests, type RevealOutcome } from "./pending-requests";
-import { QuestionsDock, QuestionsDockContext, useQuestionsDockController } from "./questions-dock";
+import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "./open-questions";
 import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { chatIsSettled, PromptTargetContext, promptTargetFields, type ComposerChoice, type PromptTarget, type PromptTargetDefaults } from "./prompt-target";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "./context-panel";
@@ -206,9 +206,10 @@ export function Chat({
     [handleRevealToolCall],
   );
   // Requests to the user: answerable whatever the agent does, until
-  // answered or dismissed. The agent's questions wait in the dock above the
-  // composer; its other requests are answered in the transcript and listed
-  // above the composer.
+  // answered or dismissed. The agent's questions wait in the Questions tab (the
+  // sidebar's on a large desktop, a dialog below it), with a banner above the
+  // composer (open-questions.tsx); its other requests are answered in the
+  // transcript and listed above the composer.
   const dismissRequest = useCallback(
     (options: Parameters<typeof handleDismissRequest>[0]) =>
       options.quiet ? handleDismissRequest(options) : sentWithChoices((choices) => handleDismissRequest({ ...options, ...(choices ? { choices } : {}) }), { trigger: "reply", confirmLabel: "Dismiss" }),
@@ -224,7 +225,7 @@ export function Chat({
     [pendingRequests.replied, state.pendingRequests],
   );
   const otherRequests = useMemo(() => (state.pendingRequests ?? []).filter((request) => request.kind !== "question"), [state.pendingRequests]);
-  const questionsDock = useQuestionsDockController(questionRequests);
+  const openQuestions = useOpenQuestions(questionRequests);
 
   const { confirmBranchSwitch, branchSwitchDialog, branchSwitchChecking } = useBranchSwitchConfirm({
     sessionId,
@@ -461,7 +462,7 @@ export function Chat({
       {/* What prompts outside the composer start from: the request panels, MCP App messages, message editors. */}
       <PromptTargetContext.Provider value={promptTargets}>
       <SessionContextMeterProvider value={contextMeter}>
-      <QuestionsDockContext.Provider value={questionsDock.value}>
+      <OpenQuestionsContext.Provider value={openQuestions.value}>
       <main aria-label="Chat" ref={pageRef} className="chat-page flex min-w-0 flex-col h-full flex-1">
         <section aria-label="Conversation transcript" className="chat-transcript flex-1 pb-2">
           <Suspense
@@ -520,9 +521,9 @@ export function Chat({
                   sessionId={sessionId}
                   onShow={handleRevealToolCall}
                 />
-                {/* The agent's questions, one at a time, never scrolled away (questions-dock.tsx). */}
-                <QuestionsDock
-                  controller={questionsDock}
+                {/* The agent's questions: a banner here, and the Questions tab in the sidebar or a dialog (open-questions.tsx). */}
+                <OpenQuestions
+                  controller={openQuestions}
                   items={state.conversation.responses}
                   loadToolCallItem={loadToolCallItem}
                   projectId={sessionTargetScopeKey(target)}
@@ -598,7 +599,7 @@ export function Chat({
           </div>
         </div>
       </main>
-      </QuestionsDockContext.Provider>
+      </OpenQuestionsContext.Provider>
       <AgentNotificationDialog
         sessionId={sessionId}
         notificationId={notificationLink.request?.id ?? null}
@@ -610,7 +611,7 @@ export function Chat({
       {/* On a large desktop, the sidebar's strip and its conversation's tabs, which need the chat's state:
           inside the context meter's provider (Usage and its badge read it) and the file viewer, outside the composer's links
           (a file Files opens shows in the File tab). */}
-      <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentExecutionActive} />
+      <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentExecutionActive} questions={openQuestions.badge} />
       </SessionContextMeterProvider>
       </PromptTargetContext.Provider>
       </WorkerFileViewer>

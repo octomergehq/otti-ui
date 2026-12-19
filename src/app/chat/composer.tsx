@@ -3,8 +3,8 @@
  * input renders it (prompt.tsx: an existing chat, New Chat, a launch and the
  * setup checklist's first task), and so do the editors of a draft, an earlier
  * message and a queued message (message-editor.tsx) and the reply to the
- * agent's questions (questions-panel.tsx). It has the same arrangement at
- * every width:
+ * agent's questions (questions-panel.tsx), which folds while it is empty and
+ * has no focus (`folded`). It has the same arrangement at every width:
  * - top row: attach (Upload file, Select artifact) and the attachment chips
  *   (files already uploaded, then files on this device) at the left, the
  *   context meter at the right;
@@ -101,6 +101,12 @@ export interface ComposerProps {
   label: string;
   /** The chat input: on a phone it folds while the reader scrolls up the transcript (composer.css). */
   collapsible?: boolean;
+  /**
+   * A box its caller folds, at every width (the reply to the agent's questions while it is empty): `true` folds its bars
+   * away and keeps its text to one line beside the context meter, as the chat input folds on a phone, until it has focus
+   * or a menu of its bars is open; `false` unfolds it. Absent, the box never folds this way.
+   */
+  folded?: boolean;
   /** Saving, sending or uploading: the text, the paperclip and the chips' buttons wait. */
   busy: boolean;
   className?: string;
@@ -140,8 +146,9 @@ export interface ComposerProps {
   chips?: ReactNode;
   /** The context meter, at the right of the top row. */
   context?: ReactNode;
-  /** The bottom row's right: Send, Save, Cancel, Continue… as compact buttons, the same in every composer: `size="sm"`, `h-7`, `rounded-md`, `text-xs` labels. */
-  actions: ReactNode;
+  /** The bottom row's right: Send, Save, Cancel, Continue… as compact buttons, the same in every composer: `size="sm"`, `h-7`, `rounded-md`, `text-xs` labels.
+   * Absent where the box's prompt is sent from outside it (the reply to the agent's questions, by Continue under it). */
+  actions?: ReactNode;
 }
 
 /** A reference to a file of the conversation's artifacts folder, as Select artifact inserts it. */
@@ -211,6 +218,7 @@ function AttachmentStrip({ children }: { children: ReactNode }) {
 export function Composer({
   label,
   collapsible = false,
+  folded,
   busy,
   className,
   editorRef,
@@ -259,13 +267,17 @@ export function Composer({
 
   // Only files: a text dragged into the field is the field's own.
   const dragsFiles = (event: React.DragEvent) => event.dataTransfer.types.includes("Files");
+  // Its bars fold: the chat input's on a phone, a reply's at every width.
+  const foldable = collapsible || folded !== undefined;
 
   return (
     <section
       aria-label={label}
       aria-busy={busy}
+      data-folded={folded ? "" : undefined}
       className={cn(
         collapsible && "composer-box",
+        folded !== undefined && "composer-fold",
         "@container/composer rounded-xl border border-border bg-background transition-colors focus-within:border-primary/50 focus-within:bg-background focus-within:ring-1 focus-within:ring-primary/20",
         isDragOver && "border-primary ring-2 ring-primary/30",
         className,
@@ -318,10 +330,10 @@ export function Composer({
       {/* Top row and text: attach and attachment chips at the top-left, context usage at the top-right, and the text
           field below. The attach button's 7px side padding puts the paperclip's centre 23px in, over the model chip's
           maker mark in the bottom row (8px row padding, 8px chip padding, a 14px mark). While a phone's chat input is
-          collapsed (composer.css), attach and the chips fold away and the context meter stays beside the collapsed
-          text. */}
+          collapsed, or a reply folded (composer.css), attach and the chips fold away and the context meter stays beside
+          the collapsed text. */}
       <div className="composer-main">
-        <div className={collapsible ? "composer-bar composer-top-bar" : "composer-top-bar"}>
+        <div className={foldable ? "composer-bar composer-top-bar" : "composer-top-bar"}>
           <div className={cn("flex min-w-0 items-center gap-1.5 pt-1.5 pl-2", context ? "pr-1.5" : "pr-2")}>
             <Popover open={attachOpen} onOpenChange={setAttachOpen}>
               <PopoverTrigger asChild>
@@ -416,7 +428,7 @@ export function Composer({
 
       {/* Bottom row: the model, worker and further chips at the left; the actions at the right, under the chips when
           the box is too narrow for both. */}
-      <div className={collapsible ? "composer-bar" : undefined}>
+      <div className={foldable ? "composer-bar" : undefined}>
         <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
           <div className="flex min-w-0 grow basis-40 items-center gap-1">
             {model && !hasProviders ? (
@@ -449,7 +461,7 @@ export function Composer({
             ) : null}
             {chips}
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
+          {actions ? <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div> : null}
         </div>
       </div>
 

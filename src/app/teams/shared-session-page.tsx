@@ -22,7 +22,7 @@ import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
 import { useChatProcessRuns } from "@/app/chat/chat-sidebar/commands/process-runs";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
 import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
-import { QuestionsDock, QuestionsDockContext, useQuestionsDockController } from "@/app/chat/questions-dock";
+import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/chat/open-questions";
 import { QueuedMessages } from "@/app/chat/queued-messages";
 import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
 import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
@@ -34,7 +34,7 @@ import { TeamNotFound } from "./team-page";
 import { useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
 import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
 import { SharedSessionDriverBar } from "./shared-session-driver-bar";
-import { SharedSessionComposer } from "./shared-session-composer";
+import { GrantChips, GrantContextMeter, SharedSessionComposer } from "./shared-session-composer";
 import { useReaderPromptAccess } from "./prompt-access";
 import type { ReaderPromptAccess } from "../../../contract";
 import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
@@ -93,9 +93,10 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
 
 /** The chat view without a composer: nothing on it changes the session or reaches a worker but the reads below. In the
  * composer's place, the driver bar says who drives the session and on which model, under the agent's open
- * questions, which wait in the questions dock as in the owner's chat, read-only (questions-dock.tsx: the reader steps
- * through them and their options, and the dock says who answers), the session's queued and steered messages,
- * read-only, and (below a large desktop) the commands it runs and the plan it shows, read through the team.
+ * questions, which wait as in the owner's chat, read-only (open-questions.tsx: a banner, and the Questions tab in the
+ * sidebar or a dialog, where the reader steps through them and their options and the foot says who answers), the
+ * session's queued and steered messages, read-only, and (below a large desktop) the commands it runs and the plan it
+ * shows, read through the team.
  *
  * On a large desktop the reader has the chat's sidebar, as its owner does: Plan, Commands (with their output, without Stop), Agents, Files,
  * Usage (the context and the cost) and the branch's Git and Code, read-only, all through the team.
@@ -189,9 +190,10 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   // The model and effort it runs on, for the driver bar: its latest message's, as the owner's composer chip shows them.
   const headContext = chat.headNode?.context;
   const selection = useMemo(() => (headContext ? contextSelectionOf(headContext) : null), [headContext]);
-  // The open requests: the transcript's forms learn which are open (an open question's card shows it in the dock, a
-  // closed one says so), and the dock shows the open questions. The queue a reader gets (`sharedChatSession`) holds the
-  // owner's replies not yet delivered: their questions leave the dock as soon as a reply is queued, as in the owner's chat.
+  // The open requests: the transcript's forms learn which are open (an open question's card shows it in the Questions
+  // tab, a closed one says so), and the tab shows the open questions. The queue a reader gets (`sharedChatSession`) holds
+  // the owner's replies not yet delivered: their questions leave the tab as soon as a reply is queued, as in the owner's
+  // chat.
   const pendingRequests = useMemo(
     (): PendingRequests => ({
       open: chat.state.pendingRequests ? new Map(chat.state.pendingRequests.map((request) => [request.toolCallId, request])) : null,
@@ -203,8 +205,8 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     () => (chat.state.pendingRequests ?? []).filter((request) => request.kind === "question" && !pendingRequests.replied.has(request.toolCallId)),
     [pendingRequests.replied, chat.state.pendingRequests],
   );
-  const questionsDock = useQuestionsDockController(questionRequests);
-  // Who answers the questions, in the dock's foot: the owner; reading their own session here, the owner in their chat.
+  const openQuestions = useOpenQuestions(questionRequests);
+  // Who answers the questions, in the tab's foot: the owner; reading their own session here, the owner in their chat.
   const questionsNote = ownChatHref ? (
     <>
       Read-only here.{" "}
@@ -229,7 +231,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
           <ChatAccessContext.Provider value={access}>
             <WorkerFileViewer key={sessionId} sessionId={sessionId} chatHref={readerSessionPath(team, sessionId)} presentation="panel" source={files}>
               <SessionContextMeterProvider value={contextMeter}>
-              <QuestionsDockContext.Provider value={questionsDock.value}>
+              <OpenQuestionsContext.Provider value={openQuestions.value}>
               <PendingRequestsContext.Provider value={pendingRequests}>
               <div ref={pageRef} className="chat-page flex h-full min-w-0 flex-1 flex-col">
                 <div className="chat-transcript flex-1 pb-2">
@@ -290,24 +292,28 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                   {/* The driver bar is one line: it keeps less space under it than a composer does. A teammate's
                       composer keeps the owner's (chat.tsx). */}
                   <div className={cn("chat-column pointer-events-auto mx-auto space-y-2 px-4", promptGrant ? "pb-8 md:pb-10" : "pb-4 md:pb-6")}>
-                    {/* The agent's open questions, where the owner's chat docks them above its composer: read-only, or
-                        answered by a teammate with prompt access (as the owner, on the model and worker of their grant). */}
+                    {/* The agent's open questions, where the owner's chat has them: read-only, or answered by a teammate
+                        with prompt access (as the owner, on the model and worker of their grant, which the reply's chips
+                        show locked). */}
                     {promptGrant ? (
-                      <QuestionsDock
-                        controller={questionsDock}
+                      <OpenQuestions
+                        controller={openQuestions}
                         items={chat.state.conversation.responses}
                         loadToolCallItem={chat.loadToolCallItem}
                         projectId={`team:${team}`}
                         sessionId={sessionId}
                         team={team}
-                        replyNote={`Sends as ${info.session.owner.name}, on the model and worker they chose`}
+                        replyChips={{
+                          chips: <GrantChips team={team} sessionId={sessionId} ownerName={info.session.owner.name} grant={promptGrant} />,
+                          context: <GrantContextMeter team={team} sessionId={sessionId} state={chat.state} />,
+                        }}
                         onSubmit={(toolCallId, questions, reply) =>
                           chat.handleSubmitAnswers({
                             pendingQuestions: questions,
                             responses: reply.responses,
                             toolCallId,
                             additionalNotes: reply.notes,
-                            // Uploaded through the team before the reply goes (the dock's `team`).
+                            // Uploaded through the team before the reply goes (the panel's `team`).
                             attachments: reply.attachments,
                             target: null,
                             optimisticResponseId: reply.optimisticResponseId,
@@ -323,9 +329,9 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         }
                       />
                     ) : (
-                      <QuestionsDock
+                      <OpenQuestions
                         readOnly={{ note: questionsNote }}
-                        controller={questionsDock}
+                        controller={openQuestions}
                         items={chat.state.conversation.responses}
                         loadToolCallItem={chat.loadToolCallItem}
                         sessionId={sessionId}
@@ -347,9 +353,9 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               </div>
               {/* On a large desktop, the sidebar's strip and its conversation's tabs, read through the team, inside the
                   context meter's provider and the file viewer, as the owner's chat renders them. */}
-              <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={chat.agentRunning} reader={sidebarReader} />
+              <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={chat.agentRunning} questions={openQuestions.badge} reader={sidebarReader} />
               </PendingRequestsContext.Provider>
-              </QuestionsDockContext.Provider>
+              </OpenQuestionsContext.Provider>
               </SessionContextMeterProvider>
             </WorkerFileViewer>
           </ChatAccessContext.Provider>

@@ -1,9 +1,9 @@
 /**
  * A file's change drawn by Pierre's diffs (@pierre/diffs), in the app's look (pierre-theme.ts): the two versions'
  * text, either absent where the file is added or deleted. The change is computed as Pierre's `parseDiffFromFile`
- * computes it (file-change.ts: jsdiff's line diff, bounded); Pierre highlights the code (Shiki, by the file's name)
- * and marks the words that changed within a line. A large change is computed and highlighted off the page's main
- * thread (diff-workers.ts): it shows plain until its highlighting arrives.
+ * computes it (file-change.ts: jsdiff's line diff, bounded); Pierre colors the code (by the file's name) and marks the
+ * words that changed within a line. A large change is computed off the page's main thread, and every diff is colored
+ * there (diff-workers.ts, highlight-pool.ts): a diff shows plain until its colors arrive.
  *
  * - `ScrollingCodeDiff` fills its box and scrolls in it (Pierre's `CodeView`, which renders only the rows in view, so
  *   a file of any length opens at once): the Git page's diffs and the Code panel's compare.
@@ -24,8 +24,8 @@ export { previewFileChange, type FileChangeRequest } from "./file-change";
 export type CodeDiffStyle = "split" | "unified";
 
 /**
- * Shiki and its two themes load (each a chunk of its own) once the page is idle: a diff draws nothing until they
- * have, and then at once, its code plain until its language's grammar loads too.
+ * Shiki and its two themes load on the page (each a chunk of its own) once it is idle: a diff draws nothing until they
+ * have, and then at once, its code plain until the highlighting workers color it.
  */
 if (typeof window !== "undefined") {
   const preload = () => void preloadHighlighter({ themes: [CODE_THEMES.light, CODE_THEMES.dark], langs: [] }).catch(() => {});

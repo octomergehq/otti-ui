@@ -1,10 +1,11 @@
 /**
- * The strip's tabs, top to bottom: the conversation's (Plan, Commands, Agents, Files, Usage), a
- * separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a teammate's shared session Git and
- * Code), and the closable tabs while they are open (a file, a command), each with × when pointed at. Each is an icon
- * with its name as its tooltip, the open one marked; while the sidebar is folded none is. The badges say what each
+ * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (Plan, Commands, Agents, Files,
+ * Usage), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a teammate's shared session
+ * Git and Code), and the closable tabs while they are open (a file, a command), each with × when pointed at. Each is an
+ * icon with its name as its tooltip, the open one marked; while the sidebar is folded none is. The badges say what each
  * tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
  *
+ * - Questions: how many of the agent's questions have no answer yet, in violet (`QuestionsBadge`, open-questions.tsx).
  * - Plan: the plan's progress as a ring (green once done) (`usePlanBadge`).
  * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed (`useCommandsBadge`).
  * - Agents: how many sub-agents, cyan while one works, violet while one asks (`useAgentsBadge`).
@@ -18,7 +19,7 @@
  */
 import type { KeyboardEvent, ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
-import { ArrowDown, ArrowUp, Bot, FileImage, FileText, Files, Gauge, ListChecks, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, ListChecks, MessageCircleQuestion, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
@@ -31,7 +32,7 @@ import { useAgentsBadge } from "./agents-tab";
 import { CHAT_SIDEBAR_PANEL_ID, chatSidebarTabId } from "./chat-sidebar";
 import { useCommandsBadge } from "./commands-tab";
 import { usePlanBadge } from "./plan-tab";
-import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type UsageBadge } from "./types";
+import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type QuestionsBadge, type UsageBadge } from "./types";
 import { useUsageBadge } from "./usage-tab";
 
 const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge };
@@ -114,6 +115,12 @@ function agentsWords(badge: AgentsBadge): string {
 }
 
 const usageWords = (badge: UsageBadge) => (badge ? `Usage: the context is ${Math.round(badge.percent)}% full` : "Usage");
+
+function questionsWords(badge: QuestionsBadge): string {
+  if (!badge) return "Questions";
+  const requests = badge.requests > 1 ? ` in ${badge.requests} requests` : "";
+  return badge.remaining ? `Questions: ${badge.remaining} of ${badge.total} to answer${requests}` : `Questions: every one answered${requests}, to review and send`;
+}
 
 /** The Git button's state of the chat's branch, as the header computed it before the views became tabs; the same
  * queries, which the header and the sidebar's list keep, so nothing more is asked. */
@@ -316,6 +323,7 @@ export function ChatSidebarStrip({
   branchName,
   planPath,
   agentRunning,
+  questions = null,
 }: {
   sidebar: ChatSidebarControl;
   sessionId: string;
@@ -329,6 +337,8 @@ export function ChatSidebarStrip({
   planPath: string | null;
   /** The agent works now: Plan's card names the task it works on, else the next one. */
   agentRunning: boolean;
+  /** The agent's open questions, which Questions counts. */
+  questions?: QuestionsBadge;
 }) {
   const plan = usePlanBadge({ sessionId, team, planPath, agentRunning });
   const commands = useCommandsBadge({ sessionId, team });
@@ -362,6 +372,12 @@ export function ChatSidebarStrip({
   return (
     <TooltipProvider delayDuration={300} skipDelayDuration={100}>
       <div role="tablist" aria-orientation="vertical" aria-label="Sidebar tabs" onKeyDown={moveFocus} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain py-2">
+        {sidebar.questions ? (
+          <StripTab {...tabProps("questions", CHAT_SIDEBAR_TAB_NAMES.questions, questionsWords(questions))}>
+            <MessageCircleQuestion className="size-4" aria-hidden="true" />
+            {questions ? <Badge tone="ask">{questions.remaining ? questions.remaining : <Check aria-hidden="true" />}</Badge> : null}
+          </StripTab>
+        ) : null}
         <StripTab
           {...tabProps("plan", CHAT_SIDEBAR_TAB_NAMES.plan, planWords(plan))}
           card={

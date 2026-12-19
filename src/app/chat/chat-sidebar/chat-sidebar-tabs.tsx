@@ -4,8 +4,10 @@
  * a command's, with what they need from the chat: the plan it shows and whether its agent works, the composer's context
  * meter (`SessionContextMeterContext`, around this in `Chat`: the Usage tab's context and its badge read it) and its file
  * viewer (around this too, outside the composer's links: a file the Files tab opens shows in the File tab, as a link in a
- * message does). The page renders the sidebar itself and the branch's tabs (`ChatSidebar`); this renders nothing below a
- * large desktop. Agents opens a sub-agent's chat itself, in the app.
+ * message does). The Questions tab is the chat's open questions' own (open-questions.tsx), which keep its panel
+ * mounted while another tab shows; the strip shows its count (`questions`). The page renders the sidebar itself and the
+ * branch's tabs (`ChatSidebar`); this renders nothing below a large desktop. Agents opens a sub-agent's chat itself, in
+ * the app.
  *
  * A teammate's shared session (`reader`) renders the same tabs, read through the team: its page provides the meter
  * and the file viewer as the chat does.
@@ -25,6 +27,7 @@ import { CommandsTab } from "./commands-tab";
 import { FilesTab } from "./files-tab";
 import { PlanTab } from "./plan-tab";
 import { UsageTab } from "./usage-tab";
+import type { QuestionsBadge } from "./types";
 import { readerFileSource } from "@/lib/worker-file-cache";
 
 /** The chat's name as its header shows it, from the same lists (one of its own, its recent conversations). */
@@ -54,12 +57,15 @@ export function ChatSidebarTabs({
   target,
   planPath,
   agentRunning,
+  questions = null,
   reader = null,
 }: {
   sessionId: string;
   target: SessionTarget;
   planPath: string | null;
   agentRunning: boolean;
+  /** The agent's open questions, for Questions in the strip; null while it asks nothing. */
+  questions?: QuestionsBadge;
   reader?: ChatSidebarReader | null;
 }) {
   const openPanel = useOptionalChatSidePanel()?.openPanel;
@@ -124,6 +130,7 @@ export function ChatSidebarTabs({
               branchName={branchName}
               planPath={planPath}
               agentRunning={agentRunning}
+              questions={questions}
             />,
             sidebar.strip,
           )

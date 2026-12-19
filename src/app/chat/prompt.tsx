@@ -1732,7 +1732,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         </div>
         {/* 8px between the banners and the box. In a chat it is a margin, not padding, so it merges with the 8px that
             what docks above the composer leaves under itself (the prompt access banner, the open requests, the
-            questions dock; chat.tsx): every banner sits 8px above the box, never 16px. With nothing above, the margin
+            questions' banner; chat.tsx): every banner sits 8px above the box, never 16px. With nothing above, the margin
             stays inside the dock, as the padding did. New Chat, a launch
             and the setup checklist keep the padding, which nothing outside them merges with. */}
         <div className={cn("space-y-3", newConversation ? "pt-2" : "mt-2")}>

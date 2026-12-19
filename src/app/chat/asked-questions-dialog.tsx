@@ -128,9 +128,9 @@ export function AskedQuestionsDialog({ questions, answers, notes, dismissed = fa
  * One question, as its panel showed it: its options, and Other where one
  * option is chosen, each marked when the reply chose it. Its custom answer
  * shows in Other's card; where several options may be chosen, below them.
- * Without an answer nothing is marked: the read-only questions dock a team
+ * Without an answer nothing is marked: the read-only Questions tab a team
  * member reads draws an open question so (read-only-questions-panel.tsx),
- * its options laid out as the dock's panel lays them (`optionsClassName`).
+ * its options laid out as the answering panel lays them (`optionsClassName`).
  */
 export function AskedQuestion({
   question,

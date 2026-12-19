@@ -3,12 +3,26 @@
  * the app's and compile their addresses into it as `__R5D_DIFF_WORKERS__` (diff-workers.ts): Bun's bundler leaves
  * `new Worker(url)` alone, so each worker is an entry of a build of its own. The files are named by their content.
  *
+ * The workers run WebAssembly, which the app's pages may not: `@pierre/patches` computes a change, Highlights (Pierre's
+ * `highlights` backend) colors it. A server serves the workers' files with a policy of their own,
+ * `DIFF_WORKER_POLICY`, which allows WebAssembly and nothing else beyond the workers' own scripts: a dedicated worker
+ * takes its policy from its script's response, not from the page that starts it. Every file carries the policy in a
+ * comment at its top, so that a file's name, which its content gives, changes when its policy does: the files are
+ * cached as immutable, headers included. Served with the page's policy instead, the workers can't run WebAssembly:
+ * diffs are computed with jsdiff and colored by the page itself, slower.
+ *
  * `__DIFFS_WORKER__` tells Pierre's code it runs in a worker, where it never resolves a theme or a grammar (the page
- * resolves them and sends them): Pierre's theme and grammar catalogs stay out of the build, and so do its highlighting
- * backends that need WebAssembly, which the app's content security policy refuses. The workers never load them.
+ * resolves them and sends them): Pierre's theme and grammar catalogs stay out of the build, and so does Shiki's
+ * WebAssembly engine, which the workers don't use.
  */
 export type DiffWorkerFile = { name: string; type: string; bytes: Uint8Array<ArrayBuffer> };
 export type DiffWorkerAddresses = { parse: string; highlight: string };
+
+/** The policy of the diff workers' files: their own scripts, and WebAssembly. */
+export const DIFF_WORKER_POLICY = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'";
+
+/** Whether `name` (a file name, without folders) is one of the diff workers' files. */
+export const isDiffWorkerFile = (name: string) => /^(?:parse-worker|highlight-worker|diff-worker)-[0-9a-z]+\.js$/.test(name);
 
 const ENTRIES: Readonly<Record<keyof DiffWorkerAddresses, string>> = {
   parse: `${import.meta.dir}/parse-worker.ts`,
@@ -25,8 +39,17 @@ export async function buildDiffWorkers(): Promise<{ files: DiffWorkerFile[]; add
     splitting: true,
     publicPath: "/",
     naming: { entry: "[name]-[hash].[ext]", chunk: "diff-worker-[hash].[ext]", asset: "diff-worker-[hash].[ext]" },
+    banner: `// Content-Security-Policy: ${DIFF_WORKER_POLICY}`,
     define: { "process.env.NODE_ENV": JSON.stringify("production"), __DIFFS_WORKER__: "true" },
-    external: ["shiki/langs", "shiki/themes", "shiki/wasm", "shiki/engine/oniguruma", "@pierre/highlights", "@pierre/theming/themes"],
+    external: [
+      "shiki/langs",
+      "shiki/themes",
+      "shiki/wasm",
+      "shiki/engine/oniguruma",
+      "@pierre/theming/themes",
+      "@pierre/highlights/themes",
+      "@pierre/highlights/themes/*",
+    ],
   });
   if (!build.success) {
     console.error(build.logs.map((log) => log.message).join("\n"));
@@ -39,6 +62,7 @@ export async function buildDiffWorkers(): Promise<{ files: DiffWorkerFile[]; add
       bytes: new Uint8Array(await output.arrayBuffer()),
     })),
   );
+  for (const file of files) if (!isDiffWorkerFile(file.name)) throw new Error(`The diff workers' build made ${file.name}, which isDiffWorkerFile doesn't name`);
   const address = (entry: string) => {
     const stem = entry.slice(entry.lastIndexOf("/") + 1, -".ts".length);
     const file = files.find((file) => file.name.startsWith(`${stem}-`) && file.name.endsWith(".js"));

@@ -13,7 +13,7 @@
  * open (answerable) and which have a reply on its way, and `PendingRequestsBanner`
  * keeps the environment and MCP requests in sight above the composer, where
  * the transcript may have scrolled them away. The agent's questions wait in
- * the questions dock there instead (questions-dock.tsx).
+ * the Questions tab instead, with a banner of their own there (open-questions.tsx).
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ChevronRight, KeyRound, Layers, MessageCircleQuestion } from "lucide-react";

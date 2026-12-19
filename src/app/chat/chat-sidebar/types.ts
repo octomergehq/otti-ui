@@ -1,18 +1,21 @@
 /**
  * The chat's sidebar on a large desktop: one sidebar, full height beside the top bar, with a
- * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the conversation's (Plan,
- * Commands, Agents, Files, Usage), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
- * closable ones (a file opened from the chat, a command expanded from Commands).
+ * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the agent's open questions
+ * (Questions, there only while the agent asks), the conversation's (Plan, Commands, Agents, Files, Usage), its branch's
+ * (today's Git, Shell, Code and Settings views, unchanged) and two closable ones (a file opened from the chat, a command
+ * expanded from Commands).
  */
 import type { BranchPanelView } from "../chat-side-panel";
 
+/** The agent's open questions: in the strip only while the agent asks (open-questions.tsx). */
+export type QuestionsTab = "questions";
 /** The conversation's tabs. */
 export type ConversationTab = "plan" | "commands" | "agents" | "files" | "usage";
 /** The branch's tabs: today's views of the branch. */
 export type BranchTab = BranchPanelView;
 /** Opened from the chat or from Commands, and closed with their ×. */
 export type ClosableTab = "file" | "command";
-export type ChatSidebarTab = ConversationTab | BranchTab | ClosableTab;
+export type ChatSidebarTab = QuestionsTab | ConversationTab | BranchTab | ClosableTab;
 
 export const CONVERSATION_TABS: readonly ConversationTab[] = ["plan", "commands", "agents", "files", "usage"];
 export const CLOSABLE_TABS: readonly ClosableTab[] = ["file", "command"];
@@ -27,6 +30,7 @@ export function isClosableTab(tab: string): tab is ClosableTab {
 
 /** Each tab's name: its tooltip in the strip, and what assistive technology calls it. */
 export const CHAT_SIDEBAR_TAB_NAMES: Record<ChatSidebarTab, string> = {
+  questions: "Questions",
   plan: "Plan",
   commands: "Commands",
   agents: "Agents",
@@ -57,3 +61,7 @@ export type AgentsBadge = { count: number; state: "asking" | "working" | "idle" 
 
 /** What Usage's place in the strip says: the context window's fill; null before a request measured it. */
 export type UsageBadge = { percent: number } | null;
+
+/** What Questions' place in the strip says: how many of the open requests' questions have no answer yet, of how many,
+ * in how many requests; null while the agent asks nothing, and then the strip has no Questions. */
+export type QuestionsBadge = { remaining: number; total: number; requests: number } | null;

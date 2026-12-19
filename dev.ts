@@ -12,6 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { DIFF_WORKER_POLICY, isDiffWorkerFile } from "@/app/pierre/workers/build";
 
 const ROOT = import.meta.dir;
 const DIST = path.join(ROOT, "dist");
@@ -23,7 +24,8 @@ const { values } = parseArgs({
 const port = Number(values.port);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`--port ${values.port} is no port`);
 
-/** The policy the desktop gives a local UI's pages; this serves the same. */
+/** The policy the desktop gives a local UI's pages; this serves the same. The diff workers' scripts get theirs
+ * (`DIFF_WORKER_POLICY`), which lets them run WebAssembly: a worker's policy is its script's. */
 const POLICY =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://avatars.githubusercontent.com; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-src https:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 /** What the route generator writes: a change to them is the build's own. */
@@ -57,7 +59,7 @@ Bun.serve({
       headers: {
         "content-type": served.type,
         "cache-control": html ? "no-store" : "no-cache",
-        "content-security-policy": POLICY,
+        "content-security-policy": !html && isDiffWorkerFile(path.basename(file)) ? DIFF_WORKER_POLICY : POLICY,
         "x-content-type-options": "nosniff",
       },
     });

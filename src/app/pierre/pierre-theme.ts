@@ -7,8 +7,9 @@
  *   as its `themeType`, a tree as its host's `color-scheme`, so neither follows `prefers-color-scheme` by itself.
  * - Code is highlighted by GitHub's light and dark themes, as the app's other highlighted code is
  *   (src/lib/syntax-highlight.ts), on the app's own background, in its code font (Fira Code).
- * - Pierre highlights with Shiki's JavaScript regex engine (its default, `shiki-js`): the product's script policy
- *   refuses the WebAssembly the Oniguruma engine needs.
+ * - Pierre colors diffs with Highlights, its WebAssembly highlighter, in the diff workers, whose scripts' policy allows
+ *   WebAssembly (./highlight-pool.ts). The page's policy refuses it: on the page, Pierre uses Shiki's JavaScript regex
+ *   engine (`shiki-js`), for a diff's plain rows and where the workers can't run.
  * - Files have Pierre's icons, its complete set in colour (`TREE_ICONS`): in its trees, and beside them where a file is
  *   named (`FileTypeIcon`, ./file-icon.tsx).
  */

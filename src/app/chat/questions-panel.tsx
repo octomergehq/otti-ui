@@ -1,38 +1,57 @@
 /**
  * QuestionsPanel Component
  *
- * The agent's questions and the user's answers, in the dock above the
- * composer (questions-dock.tsx): one question at
- * a time under a progress bar, then a review of every answer that holds the
- * reply. A single question shows with its reply at once. Picking an option
- * of a question that takes one moves on after a beat; several-choice
- * questions and Other wait for Next, and Skip leaves a question for later.
- * Picking Other puts the caret in its field, unless the arrow keys picked it
- * on their way through the choices. Use recommended answers every open
- * question that has a recommendation and shows the review. The steps share
- * the height of the tallest question (at most the dock's), so the dock keeps
- * its height from step to step, and each step scrolls only its own content.
+ * The agent's questions and the user's answers: the Questions tab, which the
+ * chat's sidebar shows on a large desktop and a dialog shows below it
+ * (open-questions.tsx, questions-dialog.tsx). Its head names it and holds the
+ * progress bar, the switch between several open requests and Use recommended
+ * (and Close in the dialog); under it the questions, one at a time, then a
+ * review of every answer; under them the reply where it is sent (a single
+ * question, the review) and the foot: Back, Dismiss, and Next, Skip or
+ * Continue. Only the questions scroll: neither the head nor the foot can
+ * scroll away, whatever a question's length. In the sidebar the reply and the
+ * foot follow the question and stick to the sidebar's bottom once it is
+ * longer (`placement`); in the dialog they stay at its bottom, and the steps
+ * share the height of the tallest question, so the dialog keeps its height
+ * from step to step and each step scrolls only its own content.
+ *
+ * A single question shows with its reply at once. Picking an option of a
+ * question that takes one moves on after a beat; several-choice questions and
+ * Other wait for Next, and Skip leaves a question for later. Picking Other
+ * puts the caret in its field, unless the arrow keys picked it on their way
+ * through the choices. Use recommended answers every open question that has a
+ * recommendation and shows the review.
  *
  * Continue sends once every question has an answer, or once the notes say
  * something: what someone writes in the reply's box is their reply, even
  * when it was meant for Other's field. A single question left open takes the
  * notes as its custom answer; with several, the questions left open go
- * without an answer, next to the notes. Beside Continue, the panel says
- * what it still waits for.
+ * without an answer, next to the notes. What Continue still waits for is its
+ * tooltip; the step bar and the review's "Not answered yet" show it too.
  *
  * The questions stay open while the agent goes on: the panel takes an
  * answer, or a dismissal, at any time until one of them reaches the agent.
  * The agent's questions and options are Markdown, rendered as its messages
- * are. The reply runs on the composer's model and worker, which show
- * right under the dock, and says when it moves the chat.
+ * are.
  *
- * The reply is the composer (composer.tsx): its attachment bar, the
- * notes and Dismiss / Continue. Each question's own answer is the composer's
- * text field too: files pasted, dropped or attached there show as chips, and
- * `@` mentions sessions and references workspace projects. The files belong
- * to the answer, as a message's do to the message: they wait on this device
- * (and in the reply's draft, with the step it showed) until Continue uploads
- * them to the conversation, and go with the answer as its attachments.
+ * The reply is the chat's composer (composer.tsx), with every chip the chat
+ * input has: its files and the context meter above the notes, the model
+ * (with its effort) and the worker it runs on, and the chat's browser. The
+ * model and the worker are the reply's own: they start as the composer's and
+ * follow it until the user picks another here (prompt-target.tsx), so the
+ * reply says what it runs on where the composer isn't in view, and it says
+ * when it moves the chat. A teammate with prompt access has the chips their
+ * composer has (`replyChips`): the model and worker the owner chose, locked.
+ * The box folds to one line while it holds nothing and has no focus
+ * (`folded`), at every width; it stays unfolded once it holds text or files.
+ * Continue sends it: the box has no button of its own.
+ *
+ * Each question's own answer is the composer's text field too: files pasted,
+ * dropped or attached there show as chips, and `@` mentions sessions and
+ * references workspace projects. The files belong to the answer, as a
+ * message's do to the message: they wait on this device (and in the reply's
+ * draft, with the step it showed) until Continue uploads them to the
+ * conversation, and go with the answer as its attachments.
  *
  * Dismiss is a cancel that asks how (dismiss-request-button.tsx): its menu's
  * "Dismiss quietly" closes the questions without telling the agent (nothing
@@ -43,17 +62,19 @@
  * an ordinary message.
  */
 
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2, MessageCircleQuestion, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, MessageCircleQuestion, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { apiErrorMessage } from "@/api/api-error";
 import { cn } from "@/lib/utils";
 import { deleteArtifactFile } from "@/lib/worker-file";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
+import { TONE } from "@/app/sidebar/tones";
 import type { AIQuestion } from "../../../shared/conversation";
 import type { UserAnswer } from "../../../shared/conversation";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { markdownPlainText } from "../../../shared/markdown-text";
+import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import {
   loadQuestionDraft,
   questionDraftContentKey,
@@ -72,6 +93,10 @@ import { DismissRequestButton, type DismissMode } from "./dismiss-request-button
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
 import { LocalFilePreviewDialog } from "./attachment-chips";
 import { Composer, type AvailableArtifact } from "./composer";
+import { BrowserSelector } from "./browser-selector";
+import { SessionContextMeter } from "./context-panel";
+import { selectedModelContextWindow } from "./context-window";
+import { ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
 import { promptWorkers } from "./worker-selection";
 import { api } from "@/api/client";
 import { removeArtifactReferences } from "./artifact-reference";
@@ -84,7 +109,7 @@ import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
 /**
  * An answer to the questions: the answers, the notes, the files the panel
  * uploaded, the reply's identity, and the model and worker it runs on
- * (the composer's; null without a chat composer to start from).
+ * (its own, which start as the composer's; null without a chat composer to start from).
  */
 export interface QuestionsReply {
   responses: QuestionResponses;
@@ -96,11 +121,18 @@ export interface QuestionsReply {
 
 /** A dismissal: the questions close without answers, and nothing written or
  * attached in the panel goes along. A quiet one tells the agent nothing and
- * runs nowhere; one that tells the agent runs on the composer's model and worker. */
+ * runs nowhere; one that tells the agent runs on the reply's model and worker. */
 export type QuestionsDismissal = Pick<QuestionsReply, "optimisticResponseId" | "target"> & { mode: DismissMode };
 
 /** How far the answers are: whether each question has one, and the first that has none (null when all have). */
 export type QuestionsProgress = { answered: readonly boolean[]; next: number | null };
+
+/** Where the Questions tab shows: the chat sidebar's tab on a large desktop, or the questions' dialog below it. */
+export type QuestionsPlacement = "sidebar" | "dialog";
+
+/** The reply's chips where they aren't the owner's composer's: a teammate with prompt access sends on the model and
+ * worker the owner chose, which their composer shows locked (shared-session-composer.tsx), with its context meter. */
+export type QuestionsReplyChips = { chips: ReactNode; context: ReactNode };
 
 export interface QuestionsPanelProps {
   questions: AIQuestion[];
@@ -112,21 +144,21 @@ export interface QuestionsPanelProps {
   onSubmit: (reply: QuestionsReply) => Promise<void>;
   /** Close the questions without answering them: quietly, or telling the agent only that they were dismissed. */
   onDismiss?: (dismissal: QuestionsDismissal) => Promise<void>;
-  /** Fold the dock into its banner. */
-  onMinimize?: () => void;
-  /** How far the answers are, whenever that changes: the transcript's card and the folded dock show it. */
+  /** How far the answers are, whenever that changes: the transcript's card, the banner and the strip's count show it. */
   onProgress?: (progress: QuestionsProgress) => void;
-  /** Changes each time the dock is asked to show these questions (the folded dock's Answer, the transcript's card):
-   * the panel opens the first question still unanswered, or the review when every question has an answer. */
+  /** Changes each time the questions are asked to show (the banner's Answer, the transcript's card): the panel opens
+   * the first question still unanswered, or the review when every question has an answer. */
   showSignal?: number;
-  /** The dock's switch between several open requests, in the panel's head. */
+  /** The switch between several open requests, in the head. */
   switcher?: ReactNode;
+  /** Where it shows: in the sidebar the reply and the foot follow the question; in the dialog they stay at its bottom. */
+  placement: QuestionsPlacement;
   disabled?: boolean;
   /** A teammate's reply with the owner's prompt access: its files upload through this
    * team, in the owner's name. */
   team?: string | null;
-  /** What the reply's foot says it runs on; by default the composer's model and worker. */
-  replyNote?: string;
+  /** The reply's chips and context meter instead of the owner's composer's (a teammate's, `QuestionsReplyChips`). */
+  replyChips?: QuestionsReplyChips;
 }
 
 /** The reply's notes; each question's own answer is `answerField(index)`. */
@@ -138,18 +170,36 @@ const AUTO_ADVANCE_MS = 320;
 /** A question's own answer, drawn like a text field. */
 const ANSWER_FIELD_CLASS =
   "rounded-md border border-input bg-transparent px-3 py-2 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30";
-/** The panel's compact buttons, as the composer's (composer.tsx). */
-export const COMPACT_BUTTON = "h-7 cursor-pointer gap-1.5 rounded-md px-3 text-xs";
+/** The foot's buttons: the composer's compact ones (composer.tsx), and a larger target on a phone, where the dialog fills
+ * the screen; their icons with `FOOT_ICON`. */
+export const FOOT_BUTTON = "h-9 cursor-pointer gap-1.5 rounded-md px-3 text-sm sm:h-7 sm:text-xs";
+export const FOOT_ICON = "size-4 sm:size-3.5";
 
-/* The dock's panel, as this one and the read-only one a team member reads (read-only-questions-panel.tsx) draw it:
-   the frame, its head (where the answers are, the requests switch, Minimize) and a question's foot (Back, Next). */
-export const DOCK_PANEL_CLASS =
-  "@container/dock flex max-h-[min(36rem,58dvh)] min-h-0 flex-col overflow-hidden rounded-xl border border-sky-500/30 bg-background shadow-[0_-12px_32px_-16px_rgb(15_23_42/0.3)] dark:border-sky-400/30 dark:shadow-[0_-12px_32px_-12px_rgb(0_0_0/0.65)]";
-export const DOCK_HEAD_CLASS =
-  "flex min-w-0 shrink-0 items-center gap-2 border-b border-sky-500/30 bg-sky-50 py-1 pl-3 pr-1 text-xs text-sky-900 dark:border-sky-400/30 dark:bg-sky-950 dark:text-sky-200";
-export const DOCK_FOOT_CLASS = "flex shrink-0 items-center gap-1 border-t border-border px-2 py-1.5";
-/** The head's title. */
-export const DOCK_TITLE_CLASS = "shrink-0 font-medium text-sky-950 dark:text-sky-100";
+/* The Questions tab's frame, as this panel and the read-only one a team member reads (read-only-questions-panel.tsx)
+   draw it: a column the sidebar's tab or the dialog fills, named as the container whose width lays the options out
+   in two columns (`optionColumns`). */
+export const QUESTIONS_TAB_CLASS = "@container/questions flex min-h-0 min-w-0 flex-1 flex-col bg-background";
+/** The options' columns: two from the sidebar's default width on a large desktop, one in the dialog, which is never
+ * that wide (the tab's width, `@container/questions`). */
+export function optionColumns(placement: QuestionsPlacement): string {
+  return placement === "sidebar" ? "@lg/questions:grid-cols-2" : "@xl/questions:grid-cols-2";
+}
+/** The foot, and in the sidebar the reply above it: under the questions, sticking to the sidebar's bottom there. */
+export function questionsEndClass(placement: QuestionsPlacement): string {
+  return cn("shrink-0 border-t border-border/60 bg-background", placement === "sidebar" && "sticky bottom-0 z-10");
+}
+/** The foot's row of buttons. */
+export const QUESTIONS_FOOT_CLASS = "flex min-w-0 items-center gap-1 px-3 pt-2 pb-2.5";
+
+/** The head's title: the question tone's mark (the sidebar marks a session that asks in violet) and the tab's name. */
+export function QuestionsTitle({ several }: { several: boolean }) {
+  return (
+    <>
+      <MessageCircleQuestion aria-hidden="true" className={cn("size-4 shrink-0", TONE.ask)} />
+      {several ? "Questions" : "Question"}
+    </>
+  );
+}
 
 function emptyQuestionResponse(): QuestionResponse {
   return { selectedOptionIds: [], customAnswer: "", customAnswerActive: false };
@@ -305,6 +355,7 @@ export function StepBar({
   disabled,
   onGo,
   review = true,
+  className,
 }: {
   questions: AIQuestion[];
   responses: QuestionResponses;
@@ -312,11 +363,12 @@ export function StepBar({
   disabled: boolean;
   onGo: (step: number) => void;
   review?: boolean;
+  className?: string;
 }) {
   const total = questions.length;
   const ready = allQuestionsAnswered(questions, responses);
   return (
-    <div role="group" aria-label="Questions" className="flex min-w-14 max-w-44 flex-1 items-center gap-1">
+    <div role="group" aria-label="Questions" className={cn("flex min-w-14 max-w-44 flex-1 items-center gap-1", className)}>
       {questions.map((question, index) => {
         const done = questionAnswered(question, responses);
         const current = index === step;
@@ -335,7 +387,7 @@ export function StepBar({
               className={cn(
                 "w-full rounded-full transition-[background-color,height]",
                 current ? "h-1.5" : "h-1",
-                done ? "bg-primary" : current ? "bg-primary/40" : "bg-sky-500/25 dark:bg-sky-400/25",
+                done ? "bg-primary" : current ? "bg-primary/40" : "bg-muted-foreground/25",
               )}
             />
           </button>
@@ -354,7 +406,7 @@ export function StepBar({
           <span
             className={cn(
               "flex size-3.5 items-center justify-center rounded-full border",
-              step === total ? "border-primary bg-primary text-primary-foreground" : ready ? "border-primary text-primary" : "border-sky-500/40 text-transparent dark:border-sky-400/40",
+              step === total ? "border-primary bg-primary text-primary-foreground" : ready ? "border-primary text-primary" : "border-muted-foreground/40 text-transparent",
             )}
           >
             <Check aria-hidden="true" className="size-2.5" strokeWidth={3.5} />
@@ -366,56 +418,40 @@ export function StepBar({
 }
 
 /**
- * The head's own clicks: a click anywhere on the head that isn't on one of its controls (Back, the step bar, the
- * requests switch, Use recommended, Minimize) minimizes the dock, as its chevron does. Spread on the head's element.
+ * The questions' steps, the tab's body: the step at `step` shows (and takes focus, `data-active-step`), sliding in
+ * from the side it came from. `shared` (the dialog): every step in the same grid cell, so they share the tallest one's
+ * height (at most what the dialog leaves them) and the dialog keeps its height from step to step; each step scrolls its
+ * own content, so a short one never scrolls on into the room a taller one holds. Otherwise (the sidebar) only the
+ * step shown is there, as tall as it is, and what holds it scrolls.
  */
-export function dockHeadMinimizeProps(onMinimize: (() => void) | undefined) {
-  if (!onMinimize) return {};
-  return {
-    title: "Fold the questions into a banner",
-    onClick: (event: MouseEvent<HTMLElement>) => {
-      if (event.target instanceof Element && event.target.closest("button, a, input, select, textarea, [role='button'], [role='tab'], [role='menuitem']")) return;
-      onMinimize();
-    },
-  };
-}
-
-/** The head's Minimize: folds the dock into its banner. */
-export function DockMinimizeButton({ onMinimize }: { onMinimize: () => void }) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="size-6 shrink-0 cursor-pointer text-sky-800 hover:bg-sky-500/10 dark:text-sky-200"
-      onClick={onMinimize}
-      aria-label="Minimize the questions"
-      title="Fold the questions into a banner"
-    >
-      <ChevronDown className="size-4" />
-    </Button>
-  );
-}
-
-/**
- * The questions' steps, the dock's body: every one in the same grid cell, so they share the tallest one's height (at
- * most what the dock leaves them) and the dock keeps its height from step to step. Each step scrolls its own content,
- * so a short one never scrolls on into the room a taller one holds. Only the step at `step` shows (and takes focus,
- * `data-active-step`); it slides in from the side it came from.
- */
-export function DockSteps({
+export function QuestionSteps({
   ref,
   count,
   step,
   direction,
   render,
+  shared,
 }: {
   ref?: Ref<HTMLDivElement>;
   count: number;
   step: number;
   direction: "forward" | "back" | null;
   render: (index: number) => ReactNode;
+  shared: boolean;
 }) {
+  const slide = cn(
+    direction === "forward" && "animate-in fade-in-0 slide-in-from-right-4 duration-200",
+    direction === "back" && "animate-in fade-in-0 slide-in-from-left-4 duration-200",
+  );
+  if (!shared) {
+    return (
+      <div ref={ref} className="min-w-0">
+        <div key={step} data-active-step="" tabIndex={-1} className={cn("min-w-0 outline-none", slide)}>
+          {render(step)}
+        </div>
+      </div>
+    );
+  }
   return (
     <div ref={ref} className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1">
       {Array.from({ length: count }, (_, index) => {
@@ -427,12 +463,7 @@ export function DockSteps({
             tabIndex={active ? -1 : undefined}
             inert={!active}
             aria-hidden={active ? undefined : true}
-            className={cn(
-              "col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain p-3 outline-none",
-              !active && "invisible",
-              active && direction === "forward" && "animate-in fade-in-0 slide-in-from-right-4 duration-200",
-              active && direction === "back" && "animate-in fade-in-0 slide-in-from-left-4 duration-200",
-            )}
+            className={cn("col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain px-3.5 py-3 outline-none", !active && "invisible", active && slide)}
           >
             {render(index)}
           </div>
@@ -450,13 +481,13 @@ export function QuestionsPanel({
   artifacts = NO_ARTIFACTS,
   onSubmit,
   onDismiss,
-  onMinimize,
   onProgress,
   showSignal = 0,
   switcher,
+  placement,
   disabled = false,
   team = null,
-  replyNote = "Sends with the composer's model and worker",
+  replyChips,
 }: QuestionsPanelProps) {
   // Agent-chosen question ids may hold anything: the panel's own ids name its
   // elements and group each question's choices.
@@ -470,7 +501,8 @@ export function QuestionsPanel({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  // The reply runs on the composer's model and worker: no choice of its own here.
+  // The reply's own model and worker: the composer's until the user picks another for it (prompt-target.tsx). A
+  // teammate's runs on what the owner chose (`replyChips`), with no choice of its own.
   const targetChoice = usePromptTargetChoice();
   const { defaults: replyDefaults, target: replyTarget } = targetChoice;
 
@@ -486,7 +518,10 @@ export function QuestionsPanel({
   stepRef.current = step;
   const fromReviewRef = useRef(fromReview);
   fromReviewRef.current = fromReview;
+  // The questions (the steps, the single question, the review), and in the sidebar what scrolls them with the reply
+  // and the foot.
   const bodyRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const focusStep = useRef(false);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
@@ -561,7 +596,7 @@ export function QuestionsPanel({
     return () => window.removeEventListener("storage", onStorage);
   }, [projectId, sessionId, syncStoredFiles, toolCallId]);
 
-  // How far the answers are, for the transcript's card and the folded dock.
+  // How far the answers are, for the transcript's card, the banner and the sidebar strip's count.
   const answered = useMemo(() => questions.map((question) => questionAnswered(question, responses)), [questions, responses]);
   const firstOpen = answered.indexOf(false);
   const answeredKey = answered.join();
@@ -571,11 +606,13 @@ export function QuestionsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [answeredKey, firstOpen, onProgress]);
 
-  // A new step starts at its top, and takes the focus when the last one had it. The body scrolls the review and a
-  // single question; each question's step scrolls itself (DockSteps).
+  // A new step starts at its top, and takes the focus when the last one had it. In the sidebar what holds the questions
+  // scrolls them; in the dialog the body scrolls the review and a single question, and each question's step scrolls
+  // itself (QuestionSteps).
   useEffect(() => {
     const body = bodyRef.current;
     const shown = body?.querySelector<HTMLElement>("[data-active-step]");
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
     if (body) body.scrollTop = 0;
     if (shown) shown.scrollTop = 0;
     if (focusStep.current) {
@@ -612,7 +649,7 @@ export function QuestionsPanel({
     goTo(next);
   };
 
-  // The dock was asked to show these questions: the first one still open, or the review.
+  // The questions were asked to show (the banner's Answer, a card's): the first one still open, or the review.
   const lastShowSignal = useRef(showSignal);
   useEffect(() => {
     if (showSignal === lastShowSignal.current) return;
@@ -776,7 +813,7 @@ export function QuestionsPanel({
     focusAnswer.current = null;
     const field = answerField(questionIndex);
     editors.current.get(field)?.focus();
-    // The editor takes the focus without scrolling: a question taller than the dock may hold its field out of view.
+    // The editor takes the focus without scrolling: a question taller than the tab may hold its field out of view.
     bodyRef.current?.querySelector(`[data-question-field="${field}"]`)?.scrollIntoView({ block: "nearest" });
   }, [responses]);
 
@@ -844,7 +881,7 @@ export function QuestionsPanel({
         <div
           role={q.allowMultiple ? "group" : "radiogroup"}
           aria-labelledby={`${questionKey}-question`}
-          className="grid gap-2 @xl/dock:grid-cols-2"
+          className={cn("grid gap-2", optionColumns(placement))}
           onKeyDown={(event) => {
             pickedWithArrow.current = event.key.startsWith("Arrow");
           }}
@@ -917,6 +954,7 @@ export function QuestionsPanel({
   const dismissButton = onDismiss ? (
     <DismissRequestButton
       compact
+      className={FOOT_BUTTON}
       disabled={panelDisabled}
       onDismiss={(mode) => void dismiss(mode)}
       quietDescription="The questions close without telling the agent: nothing wakes or starts it. What you wrote and attached here is discarded."
@@ -924,8 +962,9 @@ export function QuestionsPanel({
     />
   ) : null;
 
-  // Beside Continue: what it waits for, or with several questions, how many it sends without an answer. Notes stand in
-  // for the answers left open: a single question takes them as its answer.
+  // What Continue waits for, or with several questions, how many it sends without an answer: its tooltip, and its
+  // description for assistive technology. Notes stand in for the answers left open: a single question takes them as its
+  // answer.
   const openCount = answered.filter((done) => !done).length;
   const hasNotes = questionsContext.trim().length > 0;
   const replyHint =
@@ -933,23 +972,24 @@ export function QuestionsPanel({
       ? null
       : stepped
         ? hasNotes
-          ? { text: `${openCount} unanswered`, title: "They go to the agent without an answer, next to your note" }
-          : { text: `${openCount} to go`, title: "Answer them, or write a note to send without their answers" }
+          ? `${openCount} unanswered: they go to the agent without an answer, next to your note`
+          : `${openCount} to go: answer them, or write a note to send without their answers`
         : hasNotes
           ? null
-          : { text: "Pick or write an answer", title: undefined };
+          : "Pick or write an answer";
   const replyHintId = `${panelId}-reply-hint`;
   const continueButton = (
     <Button
       type="button"
       size="sm"
       onClick={() => void submit()}
-      className={COMPACT_BUTTON}
+      className={FOOT_BUTTON}
       disabled={panelDisabled || isSyncingFiles || !ready}
+      title={replyHint ?? undefined}
       aria-describedby={replyHint ? replyHintId : undefined}
     >
       {isSubmitting ? "Submitting..." : "Continue"}
-      {isSubmitting ? <Loader2 className="size-3.5 animate-spin" /> : <ArrowRight className="size-3.5" />}
+      {isSubmitting ? <Loader2 className={cn(FOOT_ICON, "animate-spin")} /> : <ArrowRight className={FOOT_ICON} />}
     </Button>
   );
 
@@ -957,19 +997,20 @@ export function QuestionsPanel({
     accepted === "quiet" ? "Dismissed without telling the agent." : accepted ? "Your reply is on its way to the agent." : null;
   const statusNote =
     status || submitError ? (
-      <>
+      <div className="px-3 pt-2 text-xs">
         {status ? (
           <p role="status" className="text-muted-foreground">
             {status}
           </p>
         ) : null}
         {submitError ? <p className="text-destructive">{submitError}</p> : null}
-      </>
+      </div>
     ) : null;
 
-  // The reply is the composer: its files, its notes, then Dismiss / Continue. Files chosen with its paperclip go
-  // to the field that last had focus; files dropped on it or pasted into it, to the notes. Its model and worker are the
-  // composer's, right below the dock.
+  // The reply is the chat's composer, folded to a line until used: its files and the context meter, its notes, then
+  // the model and the worker it runs on and the chat's browser. Files chosen with its paperclip go to the field that
+  // last had focus; files dropped on it or pasted into it, to the notes. Continue, in the foot, sends it.
+  const fallbackWindow = replyDefaults ? selectedModelContextWindow(replyDefaults.providers, replyTarget?.selection) : DEFAULT_CONTEXT_WINDOW;
   const reply = (
     <div
       data-question-field={NOTES_FIELD}
@@ -979,6 +1020,7 @@ export function QuestionsPanel({
     >
       <Composer
         label="Your reply"
+        folded={!questionsContext.trim() && pendingFiles.length === 0}
         busy={panelDisabled}
         editorRef={notesEditor}
         text={questionsContext}
@@ -1001,20 +1043,35 @@ export function QuestionsPanel({
           removeReferences(file.filename);
         }}
         artifacts={artifacts}
-        model={null}
-        worker={null}
-        chips={<span className="min-w-0 truncate px-1 text-[11px] text-muted-foreground">{replyNote}</span>}
-        actions={
-          <>
-            {replyHint ? (
-              <span id={replyHintId} title={replyHint.title} className="px-1 text-xs text-muted-foreground tabular-nums">
-                {replyHint.text}
-              </span>
-            ) : null}
-            {dismissButton}
-            {continueButton}
-          </>
+        model={
+          replyChips || !replyDefaults || !replyTarget
+            ? null
+            : {
+                providers: replyDefaults.providers,
+                selection: replyTarget.selection,
+                onSelect: targetChoice.chooseModel,
+                disabled: panelDisabled,
+                label: "Model for this reply",
+                popoverLabel: "Model and effort for this reply",
+                footerNote: "applies to this reply",
+                note: replyDefaults.modelNote,
+              }
         }
+        worker={
+          replyChips || !replyDefaults || !replyTarget || replyDefaults.workerFixed
+            ? null
+            : {
+                workers,
+                selectedLabel: replyTarget.workerLabel,
+                onSelect: targetChoice.chooseWorker,
+                disabled: panelDisabled,
+                loading: workersQuery.isPending,
+                useLabel: "Use for this reply",
+              }
+        }
+        // The chat's browser, as under the chat: choosing another here chooses the chat's.
+        chips={replyChips ? replyChips.chips : <BrowserSelector sessionId={sessionId} disabled={panelDisabled} />}
+        context={replyChips ? replyChips.context : <SessionContextMeter sessionId={sessionId} fallbackWindow={fallbackWindow} />}
       />
       {replyMoveNote ? (
         <p role="status" className="px-1 pt-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]">
@@ -1026,11 +1083,149 @@ export function QuestionsPanel({
 
   const current = reviewing ? undefined : questions[step];
   const nextLabel = fromReview ? "Back to review" : step >= total - 1 ? "Review" : "Next";
+  // The reply shows where the panel sends: a single question, and the review.
+  const sends = !stepped || reviewing;
+
+  const head = (
+    <ChatSidebarHead
+      title={<QuestionsTitle several={stepped} />}
+      // The progress bar takes the room between the title and the actions, down to a short bar on a narrow tab.
+      metaClassName="flex-1"
+      meta={
+        stepped ? (
+          <>
+            <StepBar questions={questions} responses={responses} step={step} disabled={panelDisabled} onGo={goToStep} className="min-w-10 max-w-36 flex-1" />
+            <span className="shrink-0">{reviewing ? "Review" : `${step + 1} of ${total}`}</span>
+          </>
+        ) : undefined
+      }
+      actions={
+        <>
+          {switcher}
+          {stepped && recommendable.length > 0 && !panelDisabled ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={applyRecommended}
+              className="h-7 shrink-0 cursor-pointer gap-1 px-1.5 text-xs text-muted-foreground"
+              // A narrow tab shows only the mark and the count: the name says what it does.
+              aria-label={`Use recommended (${recommendable.length})`}
+              title="Answer every open question that has a recommendation with it, then review"
+            >
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              <span className="hidden @xl/questions:inline">Use recommended</span>
+              <span className="tabular-nums opacity-70">({recommendable.length})</span>
+            </Button>
+          ) : null}
+        </>
+      }
+    />
+  );
+
+  const review = (
+    <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border animate-in fade-in-0 duration-200">
+      {questions.map((question, index) => (
+        <li key={index} className="flex min-w-0 items-start gap-2.5 px-3 py-2">
+          <span
+            className={cn(
+              "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
+              answered[index] ? "bg-primary text-primary-foreground" : "border border-dashed border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
+            )}
+          >
+            {index + 1}
+          </span>
+          <div className="min-w-0 flex-1">
+            <RequestMarkdown text={question.question} compact className="text-muted-foreground" />
+            {answered[index] ? (
+              <p className="mt-0.5 line-clamp-3 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{answerSummary(question, responses)}</p>
+            ) : (
+              <p className="mt-0.5 text-sm font-medium text-amber-700 dark:text-amber-300">Not answered yet</p>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant={answered[index] ? "ghost" : "outline"}
+            size="sm"
+            className="h-6 shrink-0 cursor-pointer px-2 text-xs"
+            disabled={panelDisabled}
+            onClick={() => {
+              setFromReview(true);
+              goTo(index, "back");
+            }}
+          >
+            {answered[index] ? "Edit" : "Answer"}
+          </Button>
+        </li>
+      ))}
+    </ol>
+  );
+
+  // The questions: one step at a time, the single question, or the review.
+  const steps = stepped && !reviewing;
+  const body = steps ? (
+    <QuestionSteps
+      ref={bodyRef}
+      count={total}
+      step={step}
+      direction={direction}
+      shared={placement === "dialog"}
+      render={(index) => renderQuestion(questions[index]!, index)}
+    />
+  ) : placement === "dialog" ? (
+    <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-3">
+      {stepped ? review : renderQuestion(questions[0]!, 0)}
+    </div>
+  ) : (
+    <div ref={bodyRef} className="min-w-0">
+      {stepped ? review : renderQuestion(questions[0]!, 0)}
+    </div>
+  );
+
+  // Under the questions: the reply where the panel sends, then Back, Dismiss, and Next (Skip while the question has no
+  // answer) or Continue.
+  const end = (
+    <div className={questionsEndClass(placement)}>
+      {statusNote}
+      {sends ? <div className="px-3 pt-2.5">{reply}</div> : null}
+      <div className={QUESTIONS_FOOT_CLASS}>
+        {stepped ? (
+          <Button type="button" variant="ghost" size="sm" className={cn(FOOT_BUTTON, "px-2")} onClick={goBack} disabled={panelDisabled || step === 0}>
+            <ArrowLeft className={FOOT_ICON} />
+            Back
+          </Button>
+        ) : null}
+        <span className="flex-1" />
+        {dismissButton}
+        {current && stepped ? (
+          answered[step] ? (
+            <Button type="button" size="sm" className={FOOT_BUTTON} onClick={goNext} disabled={panelDisabled}>
+              {nextLabel}
+              <ArrowRight className={FOOT_ICON} />
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" size="sm" className={FOOT_BUTTON} onClick={goNext} disabled={panelDisabled}>
+              {fromReview ? "Back to review" : "Skip"}
+            </Button>
+          )
+        ) : (
+          continueButton
+        )}
+        {replyHint ? (
+          <span id={replyHintId} className="sr-only">
+            {replyHint}
+          </span>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <section
       aria-label={stepped ? "The agent's questions" : "The agent's question"}
-      className={DOCK_PANEL_CLASS}
+      tabIndex={-1}
+      data-questions-panel=""
+      className={cn(QUESTIONS_TAB_CLASS, "outline-none")}
       // Files dropped on a field go to it; anywhere else in the panel, to the notes.
       onDragOver={(event) => {
         if (!panelDisabled && event.dataTransfer.types.includes("Files")) event.preventDefault();
@@ -1042,136 +1237,20 @@ export function QuestionsPanel({
         void attach(Array.from(event.dataTransfer.files), field ?? NOTES_FIELD);
       }}
     >
-      {/* The head: where the answers are, the requests switch, Use recommended and Minimize. */}
-      <div {...dockHeadMinimizeProps(onMinimize)} className={cn(DOCK_HEAD_CLASS, onMinimize && "cursor-pointer")}>
-        {reviewing ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="-ml-1.5 size-6 cursor-pointer text-sky-800 hover:bg-sky-500/10 dark:text-sky-200"
-            onClick={goBack}
-            disabled={panelDisabled}
-            aria-label="Back to the last question"
-            title="Back to the last question"
-          >
-            <ArrowLeft className="size-3.5" />
-          </Button>
-        ) : (
-          <MessageCircleQuestion aria-hidden="true" className="size-4 shrink-0 text-sky-700 dark:text-sky-300" />
-        )}
-        <span className={DOCK_TITLE_CLASS}>
-          {!stepped ? (
-            "The agent's question"
-          ) : reviewing ? (
-            "Review your answers"
-          ) : (
-            <>
-              Question <span className="tabular-nums">{step + 1}</span> of {total}
-            </>
-          )}
-        </span>
-        {stepped ? <StepBar questions={questions} responses={responses} step={step} disabled={panelDisabled} onGo={goToStep} /> : null}
-        {switcher}
-        <span className="flex-1" />
-        {stepped && recommendable.length > 0 && !panelDisabled ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={applyRecommended}
-            className="h-6 shrink-0 cursor-pointer gap-1 px-1.5 text-xs text-sky-800 hover:bg-sky-500/10 dark:text-sky-200"
-            // A narrow dock shows only the mark and the count: the name says what it does.
-            aria-label={`Use recommended (${recommendable.length})`}
-            title="Answer every open question that has a recommendation with it, then review"
-          >
-            <Sparkles aria-hidden="true" className="size-3.5" />
-            <span className="hidden @md/dock:inline">Use recommended</span>
-            <span className="tabular-nums opacity-70">({recommendable.length})</span>
-          </Button>
-        ) : null}
-        {onMinimize ? <DockMinimizeButton onMinimize={onMinimize} /> : null}
-      </div>
-
-      {stepped && !reviewing ? (
-        <>
-          {/* Every question in the same cell: the steps share the tallest one's height, and each scrolls its own. */}
-          <DockSteps ref={bodyRef} count={total} step={step} direction={direction} render={(index) => renderQuestion(questions[index]!, index)} />
-          {/* Under the step, by Dismiss and Next: the step's own scroll never hides it. */}
-          {statusNote ? <div className="shrink-0 px-3 pb-2 text-xs">{statusNote}</div> : null}
-        </>
+      {head}
+      {placement === "sidebar" ? (
+        // The questions, the reply and the foot scroll together: the end follows the question, and sticks to the
+        // sidebar's bottom once the question is longer than the sidebar.
+        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          <div className={cn("px-3.5 py-3", !steps && "min-w-0")}>{body}</div>
+          {end}
+        </div>
       ) : (
-        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
-          {!stepped ? (
-            <div className="space-y-3">
-              {renderQuestion(questions[0]!, 0)}
-              {reply}
-            </div>
-          ) : (
-            <div className="space-y-3 animate-in fade-in-0 duration-200">
-              <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-                {questions.map((question, index) => (
-                  <li key={index} className="flex min-w-0 items-start gap-2.5 px-3 py-2">
-                    <span
-                      className={cn(
-                        "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums",
-                        answered[index] ? "bg-primary text-primary-foreground" : "border border-dashed border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
-                      )}
-                    >
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <RequestMarkdown text={question.question} compact className="text-muted-foreground" />
-                      {answered[index] ? (
-                        <p className="mt-0.5 line-clamp-3 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{answerSummary(question, responses)}</p>
-                      ) : (
-                        <p className="mt-0.5 text-sm font-medium text-amber-700 dark:text-amber-300">Not answered yet</p>
-                      )}
-                    </div>
-                    <Button
-                      type="button"
-                      variant={answered[index] ? "ghost" : "outline"}
-                      size="sm"
-                      className="h-6 shrink-0 cursor-pointer px-2 text-xs"
-                      disabled={panelDisabled}
-                      onClick={() => {
-                        setFromReview(true);
-                        goTo(index, "back");
-                      }}
-                    >
-                      {answered[index] ? "Edit" : "Answer"}
-                    </Button>
-                  </li>
-                ))}
-              </ol>
-              {reply}
-            </div>
-          )}
-          {statusNote ? <div className="pt-2 text-xs">{statusNote}</div> : null}
-        </div>
+        <>
+          {body}
+          {end}
+        </>
       )}
-
-      {/* A question's step: Back, Dismiss, and Next (Skip while it has no answer). */}
-      {stepped && current ? (
-        <div className={DOCK_FOOT_CLASS}>
-          <Button type="button" variant="ghost" size="sm" className={cn(COMPACT_BUTTON, "px-2")} onClick={goBack} disabled={panelDisabled || step === 0}>
-            <ArrowLeft className="size-3.5" />
-            Back
-          </Button>
-          <span className="flex-1" />
-          {dismissButton}
-          {answered[step] ? (
-            <Button type="button" size="sm" className={COMPACT_BUTTON} onClick={goNext} disabled={panelDisabled}>
-              {nextLabel}
-              <ArrowRight className="size-3.5" />
-            </Button>
-          ) : (
-            <Button type="button" variant="outline" size="sm" className={COMPACT_BUTTON} onClick={goNext} disabled={panelDisabled}>
-              {fromReview ? "Back to review" : "Skip"}
-            </Button>
-          )}
-        </div>
-      ) : null}
       <LocalFilePreviewDialog file={previewPending} onClose={() => setPreviewPending(null)} />
     </section>
   );

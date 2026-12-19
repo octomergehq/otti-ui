@@ -35,7 +35,11 @@ bun run build       # builds the app into dist/
 
 `dist/` is a static site: `index.html`, the app's scripts and styles, and Monaco's editor files under `monaco/`.
 Whatever serves it must answer `index.html` for every path without a file extension (the app's pages), and pass
-`/api/` and `/preview-api/` to the server the app talks to.
+`/api/` and `/preview-api/` to the server the app talks to. The diffs' workers (`parse-worker-*.js`,
+`highlight-worker-*.js` and `diff-worker-*.js`) compute and color diffs with WebAssembly, which the app's pages
+refuse: serve them with their own policy, `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'` (as `bun run
+dev` does), or with none. Served with the pages' policy, diffs are computed with JavaScript and colored by the page
+itself, slower.
 
 `bun run build` names the product Octomerge and links Octomerge's manual, issues and community. Your own build names
 its own (see [License and trademarks](#license-and-trademarks)):

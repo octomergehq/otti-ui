@@ -1,19 +1,20 @@
 /**
  * The work behind the app's diffs, off the page's main thread (src/app/pierre/code-diff.tsx): the change between two
- * versions of a file (file-change.ts) is computed in the diff worker, and the diff is highlighted by Pierre's worker
- * pool (Shiki in its workers). Small changes stay on the page, computed and highlighted at once as before, since a
- * worker's round trip would cost them more than it saves. The page draws the diff plain as soon as its change is
- * known, and highlighted when the pool has highlighted it.
+ * versions of a file (file-change.ts) is computed in the diff worker (workers/parse-worker.ts), and the diff is colored
+ * by Pierre's worker pool (highlight-pool.ts). Small changes are computed on the page, at once, since a worker's round
+ * trip would cost them more than it saves. The page draws the diff plain as soon as its change is known, and colored
+ * when the pool has colored it.
  *
  * The workers are the app's own scripts, built beside it, which the app's content security policy allows
- * (`worker-src 'self'`). Where they can't run (a build without them, or a worker that fails to start), the page does
+ * (`worker-src 'self'`); they run WebAssembly, which their scripts' own policy allows and the page's refuses
+ * (workers/build.ts). Where they can't run (a build without them, or a worker that fails to start), the page does
  * their work itself.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FileDiffMetadata } from "@pierre/diffs";
-import { WorkerPoolManager } from "@pierre/diffs/worker";
+import type { WorkerPoolManager } from "@pierre/diffs/worker";
 import { computeFileChange, type FileChangeRequest } from "./file-change";
-import { CODE_THEMES } from "./pierre-theme";
+import { createHighlightPool } from "./highlight-pool";
 import type { ParseWorkerRequest, ParseWorkerResponse } from "./workers/parse-worker";
 
 /** The workers' addresses, compiled in by the app's build (none in a build without the workers). */
@@ -23,9 +24,6 @@ const WORKERS = typeof __R5D_DIFF_WORKERS__ === "object" && typeof Worker !== "u
 /** A change this small is computed on the page, at once: jsdiff's worst case for it is a few milliseconds. */
 const PAGE_CHANGE_LINES = 400;
 const PAGE_CHANGE_CHARACTERS = 40_000;
-/** A diff this small (both sides' characters, as Pierre counts) is highlighted on the page, at once: Shiki's JavaScript
- * engine takes about 5 µs a character of TypeScript there, more on longer files. */
-const PAGE_HIGHLIGHT_CHARACTERS = 2_500;
 /** How long the highlighting pool stays after the last diff closes. */
 const POOL_IDLE_MS = 60_000;
 
@@ -205,15 +203,7 @@ let poolIdle: ReturnType<typeof setTimeout> | undefined;
 
 function highlightPool(): WorkerPoolManager | undefined {
   if (!WORKERS) return undefined;
-  pool ??= new WorkerPoolManager(
-    {
-      workerFactory: () => new Worker(WORKERS.highlight, { type: "module", name: "Diff highlighting" }),
-      // One worker highlights one diff at a time; a second keeps a large diff from holding up the others.
-      poolSize: Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) - 1)),
-      mainThreadMaxCharacters: PAGE_HIGHLIGHT_CHARACTERS,
-    },
-    { theme: CODE_THEMES, langs: [] },
-  );
+  pool ??= createHighlightPool(WORKERS.highlight);
   return pool;
 }
 

@@ -1,9 +1,9 @@
 /**
- * Plan: the plan the agent shows, as the plan banner shows it below a large desktop: its name, its progress and its
- * tasks (plan-tasks.tsx: done, the current one, live work in cyan while the agent works, else next, and the rest; a
- * long plan's runs of done tasks folded, and its filter), then its file's path. Its head opens the plan's file. Its
- * not-ready states keep the plan banner's words; without a plan it is one quiet line. A teammate (`team`) reads the
- * plan through the team.
+ * Plan: the plan the agent shows, its name, its progress and its tasks (plan-tasks.tsx: done, the current one, live
+ * work in cyan while the agent works, else next, and the rest; a long plan's runs of done tasks folded, and its filter),
+ * then its file's path. Its head opens the plan's file. Its not-ready states keep the plan banner's words; without a
+ * plan it is one quiet line. A teammate (`team`) reads the plan through the team. Below a large desktop the plan banner
+ * opens it in a dialog (plan-banner.tsx).
  */
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { AlertTriangle, CircleCheck, Clock, ExternalLink, EyeOff, LoaderCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Plan } from "../../../../shared/plan-parser";
-import { ShownPlanViewer, useShownPlan, type ShownPlan } from "../plan-banner";
+import { ShownPlanViewer, useShownPlan, type ShownPlan } from "../shown-plan";
 import { planTaskPlainText } from "../plan-task-text";
 import { PlanTaskFilter, PlanTaskList, usePlanTasks } from "../plan-tasks";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar-head";

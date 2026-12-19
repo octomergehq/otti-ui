@@ -1,12 +1,16 @@
 /**
  * A file's change as Pierre's diffs draw it (`FileDiffMetadata`), from the two versions' text: what Pierre's
- * `parseDiffFromFile` computes (jsdiff's line diff as a unified patch, which Pierre parses), with jsdiff bounded.
- * jsdiff's line diff (Myers) costs about the square of the lines it finds changed: a second for 1,500 changed lines,
- * minutes for 20,000. Up to `EXACT_EDIT_LENGTH` changed lines (a line replaced counts twice: removed and added) the
- * change is exactly jsdiff's; past it the lines are matched by `matchLines` (line-match.ts), fast at any size.
+ * `parseDiffFromFile` computes (jsdiff's line diff as a unified patch, which Pierre parses), bounded. A line diff (Myers)
+ * costs about the square of the lines it finds changed. Up to its engine's `maxEditLength` changed lines (a line
+ * replaced counts twice: removed and added) the change is exactly jsdiff's; past it the lines are matched by
+ * `matchLines` (line-match.ts), fast at any size.
  *
- * Plain functions: the page runs them for small changes (diff-workers.ts) and the diff worker for the rest
- * (workers/parse-worker.ts), so both give the same result.
+ * The exact engine is jsdiff's JavaScript (`JSDIFF`, a second for 3,000 changed lines) on the page, and in the diff
+ * worker `@pierre/patches`, a WebAssembly line diff whose patches are jsdiff's to the byte, 13 to 50 times faster
+ * (workers/parse-worker.ts).
+ *
+ * Plain functions: the page runs them for small changes (diff-workers.ts) and the diff worker for the rest, so both
+ * give the same result.
  */
 import { processFile, type FileContents, type FileDiffMetadata } from "@pierre/diffs";
 import { createTwoFilesPatch, formatPatch, type StructuredPatchHunk } from "diff";
@@ -17,36 +21,68 @@ import { lineTokens, matchLines, uncommonLineCount } from "./line-match";
  * the file was added or deleted. */
 export type FileChangeRequest = { path: string; original: string | null; modified: string | null; context?: number };
 
-/** The most changed lines jsdiff looks for (about a second of its work); a change past it is matched by `matchLines`. */
-export const EXACT_EDIT_LENGTH = 3_000;
+/**
+ * What computes a change exactly: `patch` writes jsdiff's `createTwoFilesPatch` of the two texts, or undefined when it
+ * gives up past `maxEditLength` changed lines. An engine that can't give up (`bounded` false) is run only on a change
+ * known to be within `maxEditLength`, where its cost is bounded too.
+ */
+export type ExactDiff = {
+  maxEditLength: number;
+  bounded: boolean;
+  patch(oldName: string, newName: string, oldText: string, newText: string, context: number | undefined): string | undefined;
+};
+
+/** jsdiff, which gives up past 3,000 changed lines: about a second of its work. */
+export const JSDIFF: ExactDiff = {
+  maxEditLength: 3_000,
+  bounded: true,
+  patch: (oldName, newName, oldText, newText, context) =>
+    createTwoFilesPatch(oldName, newName, oldText, newText, undefined, undefined, { ...(context === undefined ? {} : { context }), maxEditLength: 3_000 }),
+};
 
 /** The name of a side that is absent, as parseDiffFromFile names it. */
 const MISSING_FILE_NAME = "/dev/null";
 
-export function computeFileChange({ path, original, modified, context }: FileChangeRequest): FileDiffMetadata {
+export function computeFileChange({ path, original, modified, context }: FileChangeRequest, exact: ExactDiff = JSDIFF): FileDiffMetadata {
   const side = (contents: string | null): FileContents | null => (contents === null ? null : { name: path, contents });
   // Pierre needs one side: neither is an empty file's.
   const oldFile = original === null && modified === null ? side("") : side(original);
   const newFile = side(modified);
   const before = oldFile ?? { name: MISSING_FILE_NAME, contents: "" };
   const after = newFile ?? { name: MISSING_FILE_NAME, contents: "" };
-  const options = context === undefined ? {} : { context };
-  // As parseDiffFromFile: jsdiff's patch of the two texts, which Pierre parses with the texts themselves. A change
-  // that is longer than jsdiff's bound for certain skips jsdiff; a change jsdiff gives up on gets `matchLines`'.
+  // As parseDiffFromFile: the exact patch of the two texts, which Pierre parses with the texts themselves, while the
+  // change is within the engine's bound; else the patch of `matchLines`' alignment.
   const oldLines = lineTokens(before.contents);
   const newLines = lineTokens(after.contents);
-  const fewestChanges = uncommonLineCount(oldLines, newLines);
-  const patch =
-    (fewestChanges <= EXACT_EDIT_LENGTH
-      ? createTwoFilesPatch(before.name, after.name, before.contents, after.contents, undefined, undefined, { ...options, maxEditLength: EXACT_EDIT_LENGTH })
-      : undefined) ??
-    formatPatch({
-      oldFileName: before.name,
-      newFileName: after.name,
-      oldHeader: undefined,
-      newHeader: undefined,
-      hunks: patchHunks(oldLines, newLines, matchLines(oldLines, newLines, fewestChanges > EXACT_EDIT_LENGTH), context ?? 4),
-    });
+  const bound = exact.maxEditLength;
+  const exactPatch = () => exact.patch(before.name, after.name, before.contents, after.contents, context);
+  let patch: string | undefined;
+  let matched: Int32Array | undefined;
+  // At most every line changes: the bound holds whatever the change.
+  if (oldLines.length + newLines.length <= bound) patch = exactPatch();
+  else {
+    // At least the lines only one version has change: past the bound, no exact diff.
+    const fewestChanges = uncommonLineCount(oldLines, newLines);
+    if (fewestChanges <= bound) {
+      if (exact.bounded) patch = exactPatch();
+      else {
+        // An engine that can't give up runs on a change that `matchLines` aligns within the bound: the exact diff has
+        // no more changes than any alignment. Otherwise that alignment is the change.
+        matched = matchLines(oldLines, newLines, false);
+        if (oldLines.length + newLines.length - matched.length <= bound) patch = exactPatch();
+      }
+    }
+    // A change jsdiff gave up on, with few lines only one version has: jsdiff's diff of the lines both have would give
+    // up too.
+    if (patch === undefined) matched ??= matchLines(oldLines, newLines, fewestChanges > bound);
+  }
+  patch ??= formatPatch({
+    oldFileName: before.name,
+    newFileName: after.name,
+    oldHeader: undefined,
+    newHeader: undefined,
+    hunks: patchHunks(oldLines, newLines, matched ?? matchLines(oldLines, newLines), context ?? 4),
+  });
   const fileDiff = processFile(patch, { oldFile: before, newFile: after });
   if (!fileDiff) throw new Error(`Could not compare the two versions of ${path}`);
   if (oldFile === null) {

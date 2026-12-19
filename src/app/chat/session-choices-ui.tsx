@@ -548,7 +548,7 @@ export function useContinueChoiceDialog() {
 }
 
 /**
- * An input that continues the chat from a control without room for a popover (the questions dock's Continue, an
+ * An input that continues the chat from a control without room for a popover (the Questions tab's Continue, an
  * environment request's Save, a queued message's Send now, a draft's Send, an MCP App's message): it is sent as it is,
  * and when the server refuses it for a choice it left open (nothing happened), the choice is asked in a dialog and the
  * input is sent again with the answer. Resolves false when the user cancelled the dialog.

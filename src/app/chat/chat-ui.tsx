@@ -11,7 +11,7 @@
  * lays the rows out and `chat-transcript.tsx` draws them.
  */
 import { AnswersPanel } from "@/bin-components/answers-panel";
-import { AskedQuestionsCard, QuestionsDockContext } from "@/app/chat/questions-dock";
+import { AskedQuestionsCard, OpenQuestionsContext } from "@/app/chat/open-questions";
 import { RequestMarkdown } from "@/app/chat/request-markdown";
 import { EnvInputPanel } from "@/app/chat/env-input-panel";
 import { cn } from "@/lib/utils";
@@ -1686,10 +1686,10 @@ function ToolResultsPanels({
   const requests = usePendingRequests();
   const state = msg.type === "questions" || msg.type === "env_input" ? requestState(requests, msg.toolCallId) : "closed";
   const answerable = !readOnly && !preview && !archived && state !== "closed";
-  // A team member's page docks the open questions too, read-only (shared-session-page.tsx): here, the card that shows
-  // them there, as in the owner's chat.
-  const dock = useContext(QuestionsDockContext);
-  const docked = readOnly && msg.type === "questions" && !!msg.toolCallId && state === "open" && !!dock?.ids.has(msg.toolCallId);
+  // A team member's page has the open questions too, read-only (shared-session-page.tsx): here, the card that shows
+  // them, as in the owner's chat.
+  const openQuestions = useContext(OpenQuestionsContext);
+  const shownToReader = readOnly && msg.type === "questions" && !!msg.toolCallId && state === "open" && !!openQuestions?.ids.has(msg.toolCallId);
   const replied = state === "replied" ? "reply" : state === "quiet" ? "quiet" : false;
   // A reply removed from the queue opens its request again: its form starts over.
   const reopened = useReopenedRequest(!!replied);
@@ -1711,7 +1711,7 @@ function ToolResultsPanels({
       : undefined;
   return (
     <>
-      {!answerable && !docked && msg.type === "questions" && msg.questions.length > 0 && (
+      {!answerable && !shownToReader && msg.type === "questions" && msg.questions.length > 0 && (
         <div role="note" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           <p className="font-medium text-foreground">The agent asked {msg.questions.length === 1 ? "a question" : `${msg.questions.length} questions`}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
@@ -1732,10 +1732,10 @@ function ToolResultsPanels({
         </div>
       )}
 
-      {/* The questions themselves wait in the dock above the composer (questions-dock.tsx): here, where the agent
-          asked, a card says how far the answers are and shows them in the dock. A team member's card shows them there,
-          read-only. */}
-      {(answerable || docked) && msg.type === "questions" && msg.questions.length > 0 && msg.toolCallId && (
+      {/* The questions themselves wait in the Questions tab, the sidebar's or a dialog (open-questions.tsx): here, where
+          the agent asked, a card says how far the answers are and shows them there. A team member's card shows them
+          there, read-only. */}
+      {(answerable || shownToReader) && msg.type === "questions" && msg.questions.length > 0 && msg.toolCallId && (
         <AskedQuestionsCard toolCallId={msg.toolCallId} questions={msg.questions} replied={replied} />
       )}
 

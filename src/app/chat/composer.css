@@ -338,6 +338,85 @@
   }
 }
 
+/* A box its caller folds (the composer's `folded`: the reply to the agent's
+   questions while it holds nothing), at every width: the phone's fold of the
+   chat input above. Its bars (attach and files above the text; the model, the
+   worker and the browser below) fold away and its text keeps one line, its
+   placeholder ending in an ellipsis beside the context meter, until focus is in
+   its text or bars or a menu of its bars is open. The caller unfolds it for
+   good once it holds text or files, so it has no shade: nothing it holds
+   hides. */
+.composer-fold .composer-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
+
+.composer-fold .composer-bar > * {
+  min-height: 0;
+  overflow: clip;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar > * {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main > .prompt-editor[data-variant="composer"] {
+  grid-column: 1;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+  min-height: calc(1lh + 1.25rem);
+  max-height: calc(1lh + 1.25rem);
+  overflow-y: hidden;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main:has(> .composer-context:not(:empty)) > .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
+  padding-right: 0.375rem;
+}
+
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .prompt-editor[data-variant="composer"] .prompt-editor-placeholder {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The context meter (h-7) centred on the folded line: 2.75rem on a phone,
+   whose text is larger, 2.5rem from 768px, where its own padding centres it. */
+@media (max-width: 767px) {
+  .composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-context {
+    padding-top: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer-fold .composer-bar {
+    transition: grid-template-rows 200ms ease, opacity 200ms ease, visibility 0s;
+  }
+
+  .composer-fold .composer-bar > * {
+    transition: padding-top 200ms ease, padding-bottom 200ms ease;
+  }
+
+  .composer-fold .composer-context {
+    transition: padding-top 200ms ease;
+  }
+
+  .composer-fold .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+    transition: max-height 200ms ease, min-height 200ms ease;
+  }
+
+  .composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-bar {
+    transition: grid-template-rows 200ms ease, opacity 200ms ease, visibility 0s 200ms;
+  }
+}
+
 .prompt-editor[data-variant="embedded"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
   padding: 0;
 }

@@ -3,13 +3,14 @@ import { useLocation } from "@richie-router/react";
 import { readableQuery, replaceAddress } from "@/app/replace-address";
 import { cn } from "@/lib/utils";
 import { foldSidebarShortcut, isTypingTarget } from "./chat-sidebar/shortcuts";
-import { isClosableTab, type ChatSidebarTab, type ClosableTab } from "./chat-sidebar/types";
+import { isClosableTab, isConversationTab, type ChatSidebarTab, type ClosableTab } from "./chat-sidebar/types";
 
 /**
  * The chat's side panel (the sidebar design, section 6): the branch's views that open beside a chat from its
  * header, Git, Shell, Code and Settings, and a previewed file, opened from the chat's messages. On a large
  * desktop the chat's sidebar takes its place: the same views and the file as tabs of one
- * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage) and a command's.
+ * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage), a command's, and
+ * the agent's open questions while it asks (Questions).
  */
 export type BranchPanelView = "git" | "shell" | "code" | "settings";
 export type ChatSidePanel = BranchPanelView | "file";
@@ -51,6 +52,7 @@ export type PanelRequest = { view: ChatSidebarTab; place: PanelPlace };
 const VIEW_PARAM = "view";
 /** Each view's place in the address. The file's are its own page's (`workerFilePageHref`). */
 const PLACE_PARAMS: Record<ChatSidebarTab, readonly string[]> = {
+  questions: [],
   plan: [],
   commands: [],
   agents: [],
@@ -141,6 +143,8 @@ export type ChatSidebarControl = {
    * with the run it shows. */
   file: PanelPlace | null;
   command: string | null;
+  /** The agent asks: Questions is in the strip, at its top (`reportQuestions`). */
+  questions: boolean;
   /** A closable tab's ×: it leaves the strip, and when it showed, the sidebar returns to the tab it showed before. */
   closeTab: (tab: ClosableTab) => void;
   /** The panel's body while it shows one of the conversation's tabs or a command's: `Chat` renders it there. */
@@ -188,6 +192,10 @@ type ChatSidePanelContextValue = {
   /** A teammate's shared session that is an account workspace chat says it has no branch: its sidebar then has no
    * branch tabs, as an owner's workspace chat has none. */
   setBranchless: (branchless: boolean) => void;
+  /** The chat shown says which question requests are open (its open questions, open-questions.tsx), or null while it
+   * doesn't know or has gone: Questions is in the sidebar's strip while one is, a new one opens it over the
+   * conversation's tabs, and when the last one closes the sidebar returns to the tab it showed before. */
+  reportQuestions: (ids: readonly string[] | null) => void;
 };
 
 const ChatSidePanelContext = createContext<ChatSidePanelContextValue | null>(null);
@@ -212,10 +220,16 @@ function writeStored(key: string, value: string) {
   }
 }
 
-/** A tab the sidebar can open by itself on another chat: any but the closable ones, whose file or command is this chat's. */
+/** A tab the sidebar can open by itself on another chat: any but the closable ones, whose file or command is this
+ * chat's, and Questions, which is there only while this chat's agent asks. */
 function rememberedTab(value: string | null): ChatSidebarTab | null {
-  return isChatView(value) && !isClosableTab(value) ? value : null;
+  return isChatView(value) && !isClosableTab(value) && value !== "questions" ? value : null;
 }
+
+/** The question requests the chat at `path` reports open (`reportQuestions`). */
+type ReportedQuestions = { path: string; ids: readonly string[] };
+
+const sameIds = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((id, index) => id === right[index]);
 
 type ClosableTabs = { path: string; file: PanelPlace | null; command: string | null };
 const NO_CLOSABLE_TABS: ClosableTabs = { path: "", file: null, command: null };
@@ -233,6 +247,11 @@ const NO_PLACE: PanelPlace = {};
  * (`?view=plan`, `?view=command&run=…`); without one the last tab used in this browser shows, else Plan. Whether
  * it is folded and the last tab used are kept in this browser (its width too, by `ChatSidebar`); the File and Command
  * tabs stay in its strip while another tab shows, until their ×.
+ *
+ * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A request the sidebar
+ * hasn't seen opens it by itself while the sidebar shows one of the conversation's tabs, unfolded: never over a
+ * branch's tab, a file or a command, and never unfolding the sidebar. When the last open request closes, the address
+ * returns to the tab shown before it.
  */
 export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, children }: { enabled: boolean; sidebar?: ChatSidebarPage | null; children: ReactNode }) {
   const { searchStr, pathname } = useLocation();
@@ -270,7 +289,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
   const [lastTab, setLastTab] = useState(() => rememberedTab(readStored(TAB_KEY)));
   const rememberTab = useCallback((tab: ChatSidebarTab) => {
-    if (isClosableTab(tab)) return;
+    if (isClosableTab(tab) || tab === "questions") return;
     setLastTab(tab);
     writeStored(TAB_KEY, tab);
   }, []);
@@ -300,22 +319,50 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     });
   }, [pathname, request, sidebarShown]);
 
+  // The question requests the chat shown has open, as it reports them; null while it doesn't know (another chat's report
+  // is not this one's).
+  const [reported, setReported] = useState<ReportedQuestions | null>(null);
+  const questionIds = reported && reported.path === pathname ? reported.ids : null;
+  const questionsOpen = (questionIds?.length ?? 0) > 0;
+  const reportQuestions = useCallback((ids: readonly string[] | null) => {
+    const path = window.location.pathname;
+    setReported((previous) => {
+      if (ids === null) return previous?.path === path ? null : previous;
+      return previous && previous.path === path && sameIds(previous.ids, ids) ? previous : { path, ids };
+    });
+  }, []);
+
   // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
-  // session only Git and Code, a command needs its run), else the last tab used in this browser, else Plan.
+  // session only Git and Code, a command needs its run, Questions an open request), else the last tab used in this
+  // browser, else Plan. Questions the agent no longer asks gives way to the tab shown before it.
   const available = useCallback(
-    (tab: ChatSidebarTab, run: string | null) => (isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : true),
-    [branchTabs],
+    (tab: ChatSidebarTab, run: string | null) =>
+      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen : true,
+    [branchTabs, questionsOpen],
+  );
+  // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
+  // return to the one before it.
+  const history = useRef<{ path: string; tabs: ChatSidebarTab[] }>({ path: "", tabs: [] });
+  /** The latest tab shown on this chat but `tab` that it still has, where it was: where closing `tab` returns. */
+  const tabBefore = useCallback(
+    (tab: ChatSidebarTab, isAvailable: (candidate: ChatSidebarTab) => boolean): PanelRequest | null => {
+      const tabs = history.current.path === window.location.pathname ? history.current.tabs : [];
+      const back = tabs.findLast((candidate) => candidate !== tab && isAvailable(candidate));
+      if (!back) return null;
+      const place = back === "file" ? (fileTabRef.current ?? {}) : back === "command" ? { run: commandRunRef.current ?? "" } : (places.current.get(placeKey(back)) ?? {});
+      return { view: back, place };
+    },
+    [placeKey],
   );
   let shown: PanelRequest | null = null;
   if (sidebarShown) {
     if (request && available(request.view, commandRun)) shown = request;
-    else shown = { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
+    else if (request?.view === "questions" && questionIds) shown = tabBefore("questions", (tab) => available(tab, commandRun));
+    shown ??= { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
   }
   const shownRef = useRef(shown);
   shownRef.current = shown;
 
-  // The tabs shown on this chat, the latest last: a closable tab's × returns to the one before it.
-  const history = useRef<{ path: string; tabs: ChatSidebarTab[] }>({ path: "", tabs: [] });
   const shownTab = shown?.view ?? null;
   useEffect(() => {
     if (!shownTab) return;
@@ -355,16 +402,13 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       // The tab shown before it: the latest still in the strip.
       const other: ClosableTab = tab === "file" ? "command" : "file";
       const otherOpen = other === "file" ? fileTabRef.current !== null : commandRunRef.current !== null;
-      const tabs = history.current.path === window.location.pathname ? history.current.tabs : [];
-      const back = tabs.findLast((candidate) => candidate !== tab && (candidate !== other || otherOpen) && available(candidate, commandRunRef.current));
+      const back = tabBefore(tab, (candidate) => (candidate !== other || otherOpen) && available(candidate, commandRunRef.current));
       // None before it on this page (it was reloaded on the closable tab): a command returns to Commands, where it was
       // expanded, rather than to the last tab used in this browser; a file to the sidebar's default.
       if (!back) return tab === "command" ? write({ view: "commands", place: {} }) : write(null);
-      const place =
-        back === "file" ? (fileTabRef.current ?? {}) : back === "command" ? { run: commandRunRef.current ?? "" } : (places.current.get(placeKey(back)) ?? {});
-      write({ view: back, place });
+      write(back);
     },
-    [available, placeKey, write],
+    [available, tabBefore, write],
   );
   const closePanel = useCallback(() => {
     setFocusPending(false);
@@ -396,6 +440,27 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     [openPanel, setFolded],
   );
   const toggleFolded = useCallback(() => setFolded(!foldedRef.current), [setFolded]);
+
+  // A question request the sidebar hasn't seen on this chat opens Questions while one of the conversation's tabs shows
+  // and the sidebar is unfolded; over a branch's tab, a file or a command, or folded, the banner above the composer and
+  // the strip's count say it instead. A request counts as seen once the sidebar shows, folded or not: unfolding it later
+  // returns to the tab it had.
+  const seenQuestions = useRef<{ path: string; ids: ReadonlySet<string> }>({ path: "", ids: new Set() });
+  useEffect(() => {
+    if (!sidebarShown || !questionIds) return;
+    const seen = seenQuestions.current.path === pathname ? seenQuestions.current.ids : new Set<string>();
+    const fresh = questionIds.some((id) => !seen.has(id));
+    seenQuestions.current = { path: pathname, ids: new Set([...seen, ...questionIds]) };
+    const tab = shownRef.current?.view;
+    if (fresh && !foldedRef.current && tab && isConversationTab(tab)) write({ view: "questions", place: NO_PLACE });
+  }, [pathname, questionIds, sidebarShown, write]);
+
+  // The last open request closed while the address names Questions: it names the tab shown before it again (the one the
+  // sidebar shows meanwhile), so that a later request opens Questions only by the rule above.
+  useEffect(() => {
+    if (!questionIds || questionIds.length || request?.view !== "questions") return;
+    write(sidebarShownRef.current ? tabBefore("questions", (tab) => available(tab, commandRunRef.current)) : null);
+  }, [available, questionIds, request, tabBefore, write]);
 
   // The room goes (the window narrows, the sidebar widens): a view of the branch that is open closes. A previewed
   // file stays: its viewer shows it in a dialog meanwhile. The sidebar's own tabs stay in the address, unseen, for when
@@ -439,15 +504,49 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   const sidebar = useMemo<ChatSidebarControl | null>(
     () =>
       shownTab && shownPlace
-        ? { tab: shownTab, place: shownPlace, branchTabs, folded, toggleFolded, selectTab, file: fileTab, command: commandRun, closeTab, tabPanel, setTabPanel, strip, setStrip }
+        ? {
+            tab: shownTab,
+            place: shownPlace,
+            branchTabs,
+            folded,
+            toggleFolded,
+            selectTab,
+            file: fileTab,
+            command: commandRun,
+            questions: questionsOpen,
+            closeTab,
+            tabPanel,
+            setTabPanel,
+            strip,
+            setStrip,
+          }
         : null,
-    [shownTab, shownPlace, branchTabs, folded, toggleFolded, selectTab, fileTab, commandRun, closeTab, tabPanel, strip],
+    [shownTab, shownPlace, branchTabs, folded, toggleFolded, selectTab, fileTab, commandRun, questionsOpen, closeTab, tabPanel, strip],
   );
 
   const activePanel = !sidebarShown && room && request && (isBranchPanelView(request.view) || request.view === "file") ? request.view : null;
   const value = useMemo(
-    () => ({ enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setFilePanel, setMainColumn, mainColumn, setBranchless }),
-    [enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless],
+    () => ({
+      enabled,
+      request,
+      activePanel,
+      room,
+      large,
+      sidebar,
+      openPanel,
+      togglePanel,
+      closePanel,
+      setPanelPlace,
+      focusPending,
+      focusTaken,
+      filePanel,
+      setFilePanel,
+      setMainColumn,
+      mainColumn,
+      setBranchless,
+      reportQuestions,
+    }),
+    [enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }

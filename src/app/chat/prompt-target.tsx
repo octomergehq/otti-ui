@@ -7,8 +7,8 @@
  * message and Resume. Each prompt outside the composer starts from what the
  * composer shows and follows it until the user picks another model or worker
  * there; that choice belongs to the prompt and never changes the composer.
- * The answer to the agent's questions has no chips of its own: it sends with
- * the composer's, which show right below its dock (questions-dock.tsx).
+ * The answer to the agent's questions has them in its box, which is the
+ * chat's composer with every chip (questions-panel.tsx).
  *
  * A prompt that names another worker moves the chat: first when the
  * chat isn't running (idle or stopped), when the agent reads it while it

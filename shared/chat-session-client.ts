@@ -768,7 +768,7 @@ export class ChatSessionClient {
   }
   /**
    * The full item holding tool call `toolCallId`, loaded on its own, whether
-   * the view holds it or not: the questions dock reads an open request's
+   * the view holds it or not: the Questions tab reads an open request's
    * questions from it when the transcript has not loaded the step that asked
    * them. Null when the conversation has no such call.
    */

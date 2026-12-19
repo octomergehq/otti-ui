@@ -6,22 +6,47 @@ import { cn } from "@/lib/utils";
 import { PANEL_HEAD_BUTTON } from "../panel-head";
 
 /** A tab shown in a dialog where the chat's sidebar isn't (`SidebarTabDialog`): its head is the dialog's head, its title
- * the dialog's title, with Close at its end. */
-export const ChatSidebarDialogContext = createContext<{ close: () => void } | null>(null);
+ * the dialog's title, with Close at its end. A dialog of its own making rather than Radix's (the questions' dialog,
+ * questions-dialog.tsx) names its title by `titleId`. */
+export const ChatSidebarDialogContext = createContext<{ close: () => void; titleId?: string } | null>(null);
 
 /**
  * A tab's head in the chat's sidebar: 48 px, in line with the app's header beside it, with the tab's title, what it
  * says at a glance (`meta`) and its actions at the end. Every tab renders its own head with it, then its body
  * (`ChatSidebarBody`); the branch's views keep the head they have today (`BranchViewPanel`). In a dialog
- * (`ChatSidebarDialogContext`) the head names the dialog and ends with Close.
+ * (`ChatSidebarDialogContext`) the head names the dialog and ends with Close. `metaClassName` lets what it says at a
+ * glance take the room between the title and the actions (the Questions tab's progress bar).
  */
-export function ChatSidebarHead({ title, meta, actions, className }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; className?: string }) {
+export function ChatSidebarHead({
+  title,
+  meta,
+  actions,
+  className,
+  metaClassName,
+}: {
+  title: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+  metaClassName?: string;
+}) {
   const dialog = useContext(ChatSidebarDialogContext);
-  const heading = <h2 className="flex min-w-0 shrink items-center gap-2 truncate text-[13.5px] font-semibold tracking-tight">{title}</h2>;
+  const headingClass = "flex min-w-0 shrink items-center gap-2 truncate text-[13.5px] font-semibold tracking-tight";
+  const heading = dialog?.titleId ? (
+    <h2 id={dialog.titleId} className={headingClass}>
+      {title}
+    </h2>
+  ) : dialog ? (
+    <DialogPrimitive.Title asChild>
+      <h2 className={headingClass}>{title}</h2>
+    </DialogPrimitive.Title>
+  ) : (
+    <h2 className={headingClass}>{title}</h2>
+  );
   return (
     <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-border/60 pl-3.5 pr-2", className)}>
-      {dialog ? <DialogPrimitive.Title asChild>{heading}</DialogPrimitive.Title> : heading}
-      {meta ? <div className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">{meta}</div> : null}
+      {heading}
+      {meta ? <div className={cn("flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums", metaClassName)}>{meta}</div> : null}
       {actions || dialog ? (
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {actions}

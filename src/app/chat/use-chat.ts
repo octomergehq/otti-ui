@@ -318,8 +318,8 @@ export function useChat({
 
   // Answer the agent's questions: a reply that names the call it
   // answers, delivered as a steer whatever the agent is doing. It runs on the
-  // composer's model and worker, which the questions dock above the composer
-  // sends it with; another worker moves the chat as a message does.
+  // model and worker its box shows (the composer's until the user picks
+  // another there); another worker moves the chat as a message does.
   // The files its panel uploaded go with it as the message's
   // attachments.
   const handleSubmitAnswers = useCallback(
