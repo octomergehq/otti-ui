@@ -31,7 +31,20 @@ import { isActiveProcessStatus, useProcessRunOutput, type ProcessReader } from "
  * words.
  */
 
-export function ProcessStopButton({ stopping, onClick, compact = false, className }: { stopping: boolean; onClick: () => void; compact?: boolean; className?: string }) {
+export function ProcessStopButton({
+  stopping,
+  onClick,
+  compact = false,
+  className,
+  tabIndex,
+}: {
+  stopping: boolean;
+  onClick: () => void;
+  compact?: boolean;
+  className?: string;
+  /** For a list that keeps one row's actions in the Tab order. */
+  tabIndex?: number;
+}) {
   return (
     <Button
       type="button"
@@ -39,6 +52,7 @@ export function ProcessStopButton({ stopping, onClick, compact = false, classNam
       size={compact ? "icon-xs" : "sm"}
       disabled={stopping}
       onClick={onClick}
+      tabIndex={tabIndex}
       aria-label={stopping ? "Stopping process" : "Stop process"}
       title={stopping ? "Stopping: the process has 10 seconds to shut down before it is killed" : "Stop process"}
       className={cn("shrink-0 enabled:cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive", className)}

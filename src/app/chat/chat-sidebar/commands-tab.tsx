@@ -1,21 +1,25 @@
 /**
- * Commands: the running commands of the chat and its sub-agents, each with Stop, and Stop all in the head from two of
- * them; the selected one shows its live output under it as a terminal (its prompt, its command and what it wrote),
- * with Copy, and Expand opens it in the Command tab. The last finished ones follow, with their exit codes, durations
- * and ages, and their output a selection away. One selection runs through both lists; the arrow keys move it. The head
- * says what runs. A teammate (`team`) reads the same, through the team, without Stop, which is the owner's.
+ * Commands: the commands of the chat and its sub-agents in one list, the running ones first (the newest first), each
+ * with Stop (and Stop all in the head from two of them), then the last ones that finished (the last to end first), with
+ * their exit codes, durations and ages: a command that ends takes its place below the ones still running. Each command
+ * opens and folds on its own, so several show their output at once: an open command is its terminal (its prompt, its
+ * command and what it wrote) the full width of the tab, under a title bar with its name, its time, Copy, Expand (which
+ * opens it in the Command tab) and Stop; a folded one is that bar alone, one line. Running commands show open and
+ * finished ones folded until the reader opens or folds them, and that choice is kept in this browser. The arrow keys
+ * move between the commands. The head says what runs. A teammate (`team`) reads the same, through the team, without
+ * Stop, which is the owner's.
  */
 import { TONE } from "@/app/sidebar/tones";
-import { setStoredSize, useStoredSize } from "@/app/components/stored-size";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Bot, ChevronDown, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, Terminal, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Bot, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { processAgentName } from "../process-scope";
 import { ProcessTerminal, TerminalCopyMenu } from "../process-terminal";
 import { ProcessElapsed, ProcessStopButton, ProcessStopConfirmation, formatProcessDuration, useProcessStopRequest } from "../running-processes-dialog";
-import { useProcessRunOutput, type ProcessOutputState } from "../use-process-run-output";
+import { useProcessRunOutput, type ProcessReader } from "../use-process-run-output";
 import { ChatSidebarBody, ChatSidebarHead, Dotted } from "./chat-sidebar-head";
+import { chooseCommandOpen, useCommandOpenChoices } from "./commands/open-commands";
 import { effectiveRun, isRunActive, runEndedAt, runEnding, runTitle, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./commands/process-runs";
 import { formatAge, useNow } from "./commands/time";
 import type { CommandsBadge } from "./types";
@@ -30,12 +34,7 @@ export type CommandsTabProps = {
   onOpenCommand: (runId: string) => void;
 };
 
-/** Whether the reader folded the finished commands, kept in this browser (every tab follows at once). */
-const FINISHED_FOLDED_KEY = "r5d:chat-sidebar-finished-folded";
-
 export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsTabProps) {
-  const id = useId();
-  const finishedId = `${id}-finished`;
   const runs = useChatProcessRuns(sessionId, { team });
   const running = runs.processes;
   const runningListed = runs.listed;
@@ -43,50 +42,20 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
   const finished = useRecentProcessRuns(sessionId, { team, running: listedRuns }).processes;
   const stops = useProcessStops(listedRuns);
   const reader = useMemo(() => (team === null ? null : { team, sessionId }), [team, sessionId]);
-  const finishedFolded = useStoredSize(FINISHED_FOLDED_KEY) === 1;
+  const choices = useCommandOpenChoices();
   const { request, confirmation } = useProcessStopRequest();
   const now = useNow(30_000);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Until the reader picks a command, the newest running one shows its output.
-  const chosen = useRef(false);
+  // The command the keyboard was last on.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
-  const items = useRef(new Map<string, HTMLLIElement>());
 
   const runningIds = useMemo(() => new Set(running.map((run) => run.runId)), [running]);
-  const selectedRunning = selectedId ? (running.find((run) => run.runId === selectedId) ?? null) : null;
-  // The selected command as it last ran: when it ends it stays where it ran, with its output, until the selection moves on.
-  const [kept, setKept] = useState<ProcessRun | null>(null);
-  useEffect(() => {
-    if (selectedRunning) setKept(selectedRunning);
-  }, [selectedRunning]);
-  // Once the selection moved on, it lists with the finished ones, also when it is selected again.
-  useEffect(() => {
-    setKept((current) => (current && current.runId !== selectedId ? null : current));
-  }, [selectedId]);
-  const keptRun = kept && kept.runId === selectedId && !selectedRunning ? (finished.find((run) => run.runId === kept.runId) ?? kept) : null;
-  const rows = useMemo(() => (keptRun ? [...running, keptRun].sort(startedFirst) : running), [running, keptRun]);
-  const finishedRows = useMemo(() => finished.filter((run) => !runningIds.has(run.runId) && run.runId !== keptRun?.runId), [finished, runningIds, keptRun]);
-  const order = useMemo(() => [...rows, ...(finishedFolded ? [] : finishedRows)].map((run) => run.runId), [rows, finishedRows, finishedFolded]);
-  const selectedRun = rows.find((run) => run.runId === selectedId) ?? finishedRows.find((run) => run.runId === selectedId) ?? null;
+  // One list: what runs, then what finished. A command that ends keeps its row (and whether it is open) as it moves.
+  const rows = useMemo(() => [...running, ...finished.filter((run) => !runningIds.has(run.runId))], [running, finished, runningIds]);
+  const order = useMemo(() => rows.map((run) => run.runId), [rows]);
+  // A running command shows open and a finished one folded, until the reader opens or folds it.
+  const isOpen = (run: ProcessRun) => choices.get(run.runId) ?? runningIds.has(run.runId);
 
-  useEffect(() => {
-    if (!chosen.current && selectedId === null && running[0]) setSelectedId(running[0].runId);
-  }, [running, selectedId]);
-  // A selection that left both lists (an older finished command dropped out of the last 10) is gone.
-  useEffect(() => {
-    if (selectedId !== null && !selectedRun && runningListed) setSelectedId(null);
-  }, [selectedId, selectedRun, runningListed]);
-  // The selected command's output, read from its end while the tab shows it: every 2 s, since the sidebar may show it
-  // for as long as the chat is open (the Command tab, opened to read, keeps the dialog's 750 ms).
-  const output = useProcessRunOutput(selectedRun?.runId ?? "", selectedRun?.status ?? "running", { start: "end", enabled: selectedRun !== null, pollMs: 2_000, reader });
-  useEffect(() => {
-    if (selectedId) items.current.get(selectedId)?.scrollIntoView({ block: "nearest" });
-  }, [selectedId]);
-
-  const select = (runId: string | null) => {
-    chosen.current = true;
-    setSelectedId(runId);
-  };
   const onRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, runId: string) => {
     const index = order.indexOf(runId);
     let next: string | undefined;
@@ -98,42 +67,40 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
       default: return;
     }
     event.preventDefault();
-    if (!next) return;
-    select(next);
-    buttons.current.get(next)?.focus();
+    if (next) buttons.current.get(next)?.focus();
   };
-  // One row of the lists takes the Tab key: the selected one, else the first.
-  const tabbable = selectedId !== null && order.includes(selectedId) ? selectedId : (order[0] ?? null);
+  // One command of the list takes the Tab key: the one the keyboard was last on, else the first.
+  const tabbable = focusedId !== null && order.includes(focusedId) ? focusedId : (order[0] ?? null);
   const stoppable = running.filter((run) => !stops.isStopping(run));
   const unresolved = running.filter((run) => run.status === "unresolved").length;
 
-  const row = (run: ProcessRun, compact: boolean) => (
-    <CommandRow
-      key={run.runId}
-      run={run}
-      agentName={processAgentName(run, sessionId)}
-      selected={run.runId === selectedId}
-      tabbable={run.runId === tabbable}
-      compact={compact}
-      output={run.runId === selectedId ? output : null}
-      stopping={stops.isStopping(run)}
-      now={now}
-      itemRef={(element) => {
-        if (element) items.current.set(run.runId, element);
-        else items.current.delete(run.runId);
-      }}
-      buttonRef={(element) => {
-        if (element) buttons.current.set(run.runId, element);
-        else buttons.current.delete(run.runId);
-      }}
-      onSelect={() => select(run.runId === selectedId ? null : run.runId)}
-      onKeyDown={(event) => onRowKeyDown(event, run.runId)}
-      onStop={!reader && runningIds.has(run.runId) ? () => request([run], buttons.current.get(run.runId)) : null}
-      onExpand={() => onOpenCommand(run.runId)}
-    />
-  );
+  const items = rows.map((run, index) => {
+    const open = isOpen(run);
+    return (
+      <CommandRow
+        key={run.runId}
+        run={run}
+        agentName={processAgentName(run, sessionId)}
+        open={open}
+        ruled={index > 0 && !isOpen(rows[index - 1]!)}
+        tabbable={run.runId === tabbable}
+        stopping={stops.isStopping(run)}
+        now={now}
+        reader={reader}
+        buttonRef={(element) => {
+          if (element) buttons.current.set(run.runId, element);
+          else buttons.current.delete(run.runId);
+        }}
+        onToggle={() => chooseCommandOpen(run.runId, !open)}
+        onFocus={() => setFocusedId(run.runId)}
+        onKeyDown={(event) => onRowKeyDown(event, run.runId)}
+        onStop={!reader && runningIds.has(run.runId) ? () => request([run], buttons.current.get(run.runId)) : null}
+        onExpand={() => onOpenCommand(run.runId)}
+      />
+    );
+  });
 
-  // What runs, at a glance; with nothing running the body says so.
+  // What runs, at a glance; with nothing running the head says nothing more, and the list holds what finished.
   const meta = !runningListed ? (
     <span className="flex items-center gap-[5px]">
       <LoaderCircle aria-hidden="true" className="size-3 animate-spin" />
@@ -172,39 +139,12 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
           ) : null
         }
       />
-      <ChatSidebarBody className="pt-1.5 pb-2">
+      <ChatSidebarBody className="pb-2">
+        {/* With nothing running the list holds only what finished: no empty state. */}
         {rows.length ? (
-          <ul aria-label="Running commands" className="flex flex-col gap-0.5 px-1.5">
-            {rows.map((run) => row(run, false))}
+          <ul aria-label="Commands" className="flex flex-col">
+            {items}
           </ul>
-        ) : runningListed ? (
-          <div className="flex flex-col items-center gap-1.5 px-6 pt-4 pb-3 text-center text-xs leading-[17px] text-muted-foreground">
-            <span aria-hidden="true" className="mb-1 grid size-9 place-items-center rounded-full bg-muted">
-              <Terminal className="size-4" />
-            </span>
-            <span className="text-[13px] font-medium text-foreground">No commands running</span>
-            <span>Commands the agent and its sub-agents start show here while they run, with their output.</span>
-          </div>
-        ) : null}
-        {finishedRows.length ? (
-          <>
-            <button
-              type="button"
-              aria-expanded={!finishedFolded}
-              aria-controls={finishedId}
-              onClick={() => setStoredSize(FINISHED_FOLDED_KEY, finishedFolded ? 0 : 1)}
-              className="mt-1 flex h-[30px] w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            >
-              <ChevronDown aria-hidden="true" className={cn("size-3 text-muted-foreground/70 transition-transform", finishedFolded && "-rotate-90")} />
-              <span className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Finished</span>
-              <span className="text-[11.5px] text-muted-foreground tabular-nums">{finishedRows.length}</span>
-            </button>
-            {!finishedFolded ? (
-              <ul id={finishedId} aria-label="Finished commands" className="flex flex-col gap-0.5 px-1.5">
-                {finishedRows.map((run) => row(run, true))}
-              </ul>
-            ) : null}
-          </>
         ) : null}
       </ChatSidebarBody>
       <ProcessStopConfirmation confirmation={confirmation} processes={running} stopping={stops.isStopping} onStop={stops.stop} />
@@ -235,25 +175,50 @@ function statusWords(run: ProcessRun, stopping: boolean): string {
 }
 
 function StatusIcon({ run, stopping }: { run: ProcessRun; stopping: boolean }) {
-  const className = "mt-px size-4 shrink-0";
+  const className = "size-4 shrink-0";
   if (run.status === "unresolved" && !stopping) return <TriangleAlert aria-hidden="true" className={cn(className, "text-amber-500")} />;
   if (isRunActive(run)) return <LoaderCircle aria-hidden="true" className={cn(className, "animate-spin", stopping ? TONE.bad : TONE.live)} />;
   if (run.status === "cancelled") return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
   return runEnding(run).failed ? <CircleX aria-hidden="true" className={cn(className, TONE.bad)} /> : <CircleCheck aria-hidden="true" className={cn(className, "text-green-500")} />;
 }
 
+/** A folded command's tooltip: its command line, cut where a tooltip would grow past reading. */
+function commandHint(command: string): string | undefined {
+  if (!command) return undefined;
+  return command.length > 600 ? `${command.slice(0, 600)}…` : command;
+}
+
+/** Whether an element shows, also in its scrolling tab, while `watching` it: true until an observer says otherwise. */
+function useOnScreen(element: RefObject<Element | null>, watching: boolean): boolean {
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const target = element.current;
+    if (!watching || !target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) setOnScreen(entry.isIntersecting);
+    });
+    observer.observe(target);
+    return () => {
+      observer.disconnect();
+      setOnScreen(true);
+    };
+  }, [element, watching]);
+  return onScreen;
+}
+
 function CommandRow({
   run: listed,
   agentName,
-  selected,
+  open,
+  ruled,
   tabbable,
-  compact,
-  output,
   stopping,
   now,
-  itemRef,
+  reader,
   buttonRef,
-  onSelect,
+  onToggle,
+  onFocus,
   onKeyDown,
   onStop,
   onExpand,
@@ -261,117 +226,134 @@ function CommandRow({
   run: ProcessRun;
   /** The sub-agent that started it, when it is not this chat. */
   agentName: string | null;
-  selected: boolean;
+  /** Its terminal shows under its title bar. */
+  open: boolean;
+  /** Open after a folded command: a rule above its title bar (an open one before it ends in its terminal's edge). */
+  ruled: boolean;
   tabbable: boolean;
-  /** A finished command in its list: one line, until it is selected. */
-  compact: boolean;
-  /** The selected command's output. */
-  output: ProcessOutputState | null;
   stopping: boolean;
   now: number;
-  itemRef: Ref<HTMLLIElement>;
+  reader: ProcessReader | null;
   buttonRef: Ref<HTMLButtonElement>;
-  onSelect: () => void;
+  onToggle: () => void;
+  /** Focus came into the row (its title or an action): it becomes the row the keyboard is on. */
+  onFocus: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  /** Asks to stop it; null for a command that no longer runs. */
+  /** Asks to stop it; null for a command that no longer runs, and for a teammate. */
   onStop: (() => void) | null;
   onExpand: () => void;
 }) {
-  const run = effectiveRun(listed, output);
+  const item = useRef<HTMLLIElement>(null);
+  const onScreen = useOnScreen(item, open);
+  // An open command reads its output's end while it shows: every 2 s while it writes, up to every 10 s while it
+  // writes nothing, and nothing while it is scrolled out of view.
+  const output = useProcessRunOutput(listed.runId, listed.status, { start: "end", enabled: open, paused: !onScreen, pollMs: 2_000, quietPollMs: 10_000, reader });
+  const shown = open ? output : null;
+  const run = effectiveRun(listed, shown);
   const active = isRunActive(run);
   const title = runTitle(run);
   const ending = active ? null : runEnding(run);
-  const oneLine = compact && !selected;
   const stop = onStop && active ? onStop : null;
   const outputId = `command-output-${run.runId}`;
   const label = `${title.text}: ${statusWords(run, stopping)}${agentName ? `, sub-agent ${agentName}` : ""}`;
-  const status = run.status === "unresolved" && !stopping ? (
-    <span key="status" className="text-amber-700 dark:text-amber-400" title={run.error}>Stop unconfirmed</span>
-  ) : active && stopping ? (
-    <span key="status" className={TONE.badText}>Stopping…</span>
-  ) : ending ? (
-    <span key="status" className={cn(ending.failed && "font-medium text-red-700 dark:text-red-400")}>{ending.text}</span>
-  ) : null;
-  const endedAt = runEndedAt(run);
+  // When it ended: as the lists say, or for one whose output ended before the running list said so, when the read saw it.
+  const endedAt = active ? undefined : isRunActive(listed) ? (shown?.endedAt ?? runEndedAt(run)) : runEndedAt(run);
+  const took = endedAt ? (Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000 : Number.NaN;
+  const facts: ReactNode[] = [
+    run.status === "unresolved" && !stopping ? (
+      <span key="status" className="text-amber-700 dark:text-amber-400" title={run.error}>
+        Stop unconfirmed
+      </span>
+    ) : active && stopping ? (
+      <span key="status" className={TONE.badText}>
+        Stopping…
+      </span>
+    ) : ending ? (
+      // A stopped command's signal is its tooltip: the row keeps its room for the name.
+      <span key="status" className={cn(ending.failed && "font-medium text-red-700 dark:text-red-400")} title={run.status === "cancelled" ? run.signal : undefined}>
+        {run.status === "cancelled" ? "stopped" : ending.text}
+      </span>
+    ) : null,
+    active ? <ProcessElapsed key="elapsed" startedAt={run.startedAt} active /> : Number.isFinite(took) ? <span key="took">{formatProcessDuration(took)}</span> : null,
+    endedAt ? <span key="age">{formatAge(endedAt, now)}</span> : null,
+  ];
+  // Only the row the keyboard is on keeps its actions and its output in the Tab order, as it keeps its title: the arrow
+  // keys reach the others.
+  const actionTabIndex = tabbable ? 0 : -1;
+  const actions =
+    open || stop ? (
+      <span className="flex shrink-0 items-center gap-0.5 pr-1.5">
+        {open ? <TerminalCopyMenu run={run} output={output} tabIndex={actionTabIndex} /> : null}
+        {open ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            tabIndex={actionTabIndex}
+            onClick={onExpand}
+            aria-label={`Open ${title.text} in its own tab`}
+            title="Open in its own tab"
+            className="cursor-pointer text-muted-foreground"
+          >
+            <Maximize2 />
+          </Button>
+        ) : null}
+        {stop ? (
+          <ProcessStopButton
+            compact
+            stopping={stopping}
+            onClick={stop}
+            tabIndex={actionTabIndex}
+            className={cn("[&_svg:not(.animate-spin)]:fill-current", run.status === "unresolved" && !stopping && "ring-1 ring-destructive/35 ring-inset")}
+          />
+        ) : null}
+      </span>
+    ) : null;
   return (
-    <li ref={itemRef} className={cn("rounded-lg", selected ? "bg-muted/75 ring-1 ring-border ring-inset" : "hover:bg-muted/50")}>
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start">
+    <li ref={item} onFocus={onFocus} className={cn(open && "border-b border-border/60")}>
+      {/* The title bar: open, the terminal's; folded, the whole command, one line. */}
+      <div className={cn("flex h-[30px] items-center", open ? "bg-muted" : "hover:bg-muted/50", open && ruled && "border-t border-border/60")}>
         <button
           ref={buttonRef}
           type="button"
           tabIndex={tabbable ? 0 : -1}
-          aria-expanded={selected}
-          aria-controls={selected ? outputId : undefined}
+          aria-expanded={open}
+          aria-controls={open ? outputId : undefined}
           aria-label={label}
-          onClick={onSelect}
+          title={open ? undefined : commandHint(run.command)}
+          onClick={onToggle}
           onKeyDown={onKeyDown}
           className={cn(
-            "grid min-w-0 cursor-pointer grid-cols-[16px_minmax(0,1fr)] gap-x-2 gap-y-px rounded-lg pr-1.5 pl-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-            oneLine ? "items-center py-1.5" : "py-2",
-            !selected && !stop && "col-span-2",
+            "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+            actions ? "pr-2" : "pr-3",
           )}
         >
-          <span className={cn(!oneLine && (selected && output && !title.isCommand ? "row-span-2" : "row-span-3"))}>
-            <StatusIcon run={run} stopping={stopping} />
+          <StatusIcon run={run} stopping={stopping} />
+          <span
+            className={cn(
+              "min-w-0 truncate",
+              active || open ? "font-medium text-foreground" : TONE.t2,
+              title.isCommand ? "font-mono text-[11.5px]" : active ? "text-[12.5px]" : "text-xs",
+            )}
+          >
+            {title.text}
           </span>
-          {oneLine ? (
-            <span className="flex min-w-0 items-baseline gap-2 text-xs">
-              <span className={cn("min-w-0 truncate", TONE.t2, title.isCommand && "font-mono text-[11px]")}>{title.text}</span>
-              <span className="ml-auto flex shrink-0 items-baseline gap-[5px] text-[11px] text-muted-foreground tabular-nums">
-                <Dotted>
-                  {[
-                    status,
-                    endedAt ? <span key="took">{formatProcessDuration((Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000)}</span> : null,
-                    endedAt ? <span key="age">{formatAge(endedAt, now)}</span> : null,
-                  ]}
-                </Dotted>
-              </span>
+          {/* The sub-agent that runs it, beside its name: in a narrow tab it gives way before the name does. */}
+          {agentName ? (
+            <span className={cn("flex max-w-40 min-w-6 shrink-[4] items-center gap-[3px] text-[11px]", TONE.ask)} title={agentName}>
+              <Bot aria-hidden="true" className="size-3 shrink-0" />
+              <span className="truncate">{agentName}</span>
             </span>
-          ) : (
-            <>
-              <span className={cn("min-w-0 truncate text-[12.5px] leading-[17px] font-medium text-foreground", title.isCommand && "font-mono text-[12px]")}>{title.text}</span>
-              {/* The terminal under a selected command shows its command line whole. */}
-              {!title.isCommand && !(selected && output) ? <span className="min-w-0 truncate font-mono text-[11px] leading-4 text-muted-foreground">{run.command}</span> : null}
-              <span className="flex min-w-0 items-center gap-[5px] overflow-hidden text-[11px] leading-4 whitespace-nowrap text-muted-foreground">
-                <Dotted>
-                  {[
-                    agentName ? (
-                      <span key="agent" className={cn("flex min-w-0 items-center gap-[3px]", TONE.ask)}>
-                        <Bot aria-hidden="true" className="size-3 shrink-0" />
-                        <span className="truncate">{agentName}</span>
-                      </span>
-                    ) : null,
-                    <span key="worker" className="min-w-0 truncate">{run.workerLabel}</span>,
-                    status,
-                    <ProcessElapsed key="elapsed" startedAt={run.startedAt} active={active} endedAt={endedAt} />,
-                  ]}
-                </Dotted>
-              </span>
-            </>
-          )}
-        </button>
-        {selected || stop ? (
-          <span className="flex items-start gap-0.5 pt-1.5 pr-1.5">
-            {selected && output ? <TerminalCopyMenu run={run} output={output} /> : null}
-            {selected ? (
-              <Button type="button" variant="ghost" size="icon-xs" onClick={onExpand} aria-label={`Open ${title.text} in its own tab`} title="Open in its own tab" className="cursor-pointer text-muted-foreground">
-                <Maximize2 />
-              </Button>
-            ) : null}
-            {stop ? (
-              <ProcessStopButton
-                compact
-                stopping={stopping}
-                onClick={stop}
-                className={cn("[&_svg:not(.animate-spin)]:fill-current", run.status === "unresolved" && !stopping && "ring-1 ring-destructive/35 ring-inset")}
-              />
-            ) : null}
+          ) : null}
+          <span className="ml-auto flex shrink-0 items-center gap-[5px] pl-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+            <Dotted>{facts}</Dotted>
           </span>
-        ) : null}
+        </button>
+        {actions}
       </div>
-      {selected && output ? (
-        <div id={outputId} className="pr-2 pb-2 pl-8">
-          <ProcessTerminal run={run} output={output} variant="tail" label={title.text} />
+      {open ? (
+        <div id={outputId}>
+          <ProcessTerminal run={run} output={output} variant="tail" label={title.text} tabIndex={actionTabIndex} />
         </div>
       ) : null}
     </li>

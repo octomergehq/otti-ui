@@ -206,26 +206,64 @@
   --shadow-2xl: 0px 10px 15px -3px hsl(0 0% 0% / 0.75);
 }
 
-/* A command's terminal (process-terminal.tsx) is dark in both themes: the colours a program prints read for its
-   surface, as the dark theme's do. */
+/* A command's terminal (process-terminal.tsx) follows the theme: its surface is the chat's code boxes' tint (the muted
+   colour at 45% over the page), with text and a palette that read on it, so that terminals sit in the page as the
+   rest of the UI does. `--terminal-bg` is opaque, for what sticks over scrolled lines. process-terminal.tsx keeps the
+   same colours (`PALETTES`) to make a program's own colours, and text over a background it chose, readable: change
+   both together. */
 .terminal-surface {
-  --ansi-black: #3f3f46;
+  --terminal-bg: color-mix(in oklab, var(--muted) 45%, var(--background));
+  --terminal-fg: #1e293b;
+  --terminal-dim: #64748b;
+  /* Light terminals print a program's "white" in grey, as light terminal themes do; each colour reaches 4.5:1. */
+  --ansi-black: #1e293b;
+  --ansi-red: #b91c1c;
+  --ansi-green: #15803d;
+  --ansi-yellow: #a16207;
+  --ansi-blue: #1d4ed8;
+  --ansi-magenta: #a21caf;
+  --ansi-cyan: #0e7490;
+  --ansi-white: #475569;
+  --ansi-bright-black: #64748b;
+  --ansi-bright-red: #dc2626;
+  --ansi-bright-green: #047857;
+  --ansi-bright-yellow: #b45309;
+  --ansi-bright-blue: #2563eb;
+  --ansi-bright-magenta: #9333ea;
+  --ansi-bright-cyan: #0f766e;
+  --ansi-bright-white: #0f172a;
+}
+
+.dark .terminal-surface {
+  --terminal-fg: #e2e8f0;
+  --terminal-dim: #94a3b8;
+  --ansi-black: #475569;
   --ansi-red: #f87171;
   --ansi-green: #4ade80;
   --ansi-yellow: #facc15;
   --ansi-blue: #60a5fa;
   --ansi-magenta: #e879f9;
   --ansi-cyan: #22d3ee;
-  --ansi-white: #e4e4e7;
-  --ansi-bright-black: #71717a;
+  --ansi-white: #e2e8f0;
+  --ansi-bright-black: #94a3b8;
   --ansi-bright-red: #fca5a5;
   --ansi-bright-green: #86efac;
   --ansi-bright-yellow: #fde047;
   --ansi-bright-blue: #93c5fd;
   --ansi-bright-magenta: #f0abfc;
   --ansi-bright-cyan: #67e8f9;
-  --ansi-bright-white: #fafafa;
+  --ansi-bright-white: #f8fafc;
 }
+
+/* A colour a program chose itself (256 colours, true colour), and text over a background it chose, in each theme's
+   readable form: process-terminal.tsx sets both on the text, as `--own-light` and `--own-dark`. */
+.terminal-surface .terminal-own-color {
+  color: var(--own-light);
+}
+.dark .terminal-surface .terminal-own-color {
+  color: var(--own-dark);
+}
+
 
 @layer base {
   * {
