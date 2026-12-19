@@ -1497,13 +1497,16 @@ const workerEnrollmentSchema = z.object({
 });
 
 /**
- * A worker's or remote's removal: its sign-in
- * changed, off every list, and on a connected worker that takes it, its
- * changes published and its files deleted. `status` is pending or running
- * while it goes on, succeeded once it is removed, failed when it ended
- * without removing it: `phase` `paused` (`error.code` `unpublished_changes`)
- * when the worker could not publish everything and nothing changed, so that
- * Remove anyway (`force`) can follow. `connected`: whether it was connected
+ * A worker's or remote's removal or shutdown (`action`). A removal: its
+ * sign-in changed as asked, off every list, and on a connected worker that
+ * takes it, its changes published and its files deleted when asked. A
+ * shutdown: a connected one publishes what it can and stops for good, its
+ * sign-in changed as asked, and it stays listed. `status` is pending or
+ * running while it goes on, succeeded once it is removed (`phase` `removed`)
+ * or shut down (`shut-down`), failed when it ended without that: `phase`
+ * `paused` (`error.code` `unpublished_changes`) when the worker could not
+ * publish everything and nothing changed, so that Remove anyway (`force`) can
+ * follow. `connected`: whether it was connected
  * when the removal began. `unpublished`: what it could not publish (each
  * `directory` a checkout's, `projects/<slug>/<branch>`, or null for the
  * workspace as a whole), at most 100 of them, `unpublishedMore` the rest.
@@ -1518,8 +1521,9 @@ export const workerRemovalSchema = z.object({
   id: z.string(),
   workerLabel: z.string(),
   kind: z.enum(["worker", "remote"]),
+  action: z.enum(["remove", "shutdown"]),
   status: z.enum(["pending", "running", "succeeded", "failed"]),
-  phase: z.enum(["queued", "publishing", "stopping", "deleting", "signing-out", "removed", "paused", "failed"]),
+  phase: z.enum(["queued", "publishing", "stopping", "deleting", "signing-out", "removed", "shut-down", "paused", "failed"]),
   message: z.string(),
   connected: z.boolean(),
   // How it is removed: `worker` asks the worker (it publishes, stops for good
@@ -1662,10 +1666,11 @@ const userWorkerSchema = z.object({
   // that doesn't report it (expand-only).
   dataDirectory: z.string().nullable().optional(),
   // Whether its release takes the removal: it publishes, stops for good and
-  // deletes its files when asked (expand-only).
+  // deletes its files when asked, so it can also be shut down, or removed,
+  // keeping its sign-in (expand-only).
   filesDeletable: z.boolean().optional(),
-  // Its removal in progress, or one that ended without removing it in the
-  // last 10 minutes (paused or failed); null otherwise (expand-only).
+  // Its removal or shutdown in progress, or one that ended without doing it
+  // in the last 10 minutes (paused or failed); null otherwise (expand-only).
   removal: workerRemovalSchema.nullable().optional(),
   aheadOfOriginBranches: z.array(
     z.object({
@@ -1711,6 +1716,11 @@ const userBrowserSummarySchema = z.object({
   lastUpdate: clientLastUpdateSchema.nullable().optional(),
   // Against the declared client contract (expand-only, older servers omit it).
   compatibility: clientCompatibilitySchema.optional(),
+  // Whether its release stops when its settings shut it down (expand-only).
+  shutdownSupported: z.boolean().optional(),
+  // A shutdown asked of the connected browser that it hasn't taken yet; null
+  // otherwise (expand-only).
+  shutdown: z.object({ id: z.string(), requestedAt: z.string() }).nullable().optional(),
 });
 
 /** A browser as the composer's browser menu and Settings show it: the
@@ -6719,12 +6729,13 @@ export const contract = defineContract({
   },
   // Remove a worker or remote: a durable operation
   // that changes its sign-in (`signIn`: only this machine's access, the whole
-  // machine's, or, for one that is offline, none) and takes it off every list;
+  // machine's, or none) and takes it off every list;
   // a connected one that takes it first publishes, stops for good and, with
   // `deleteFiles`, deletes its data directory. `force` goes on although it
   // could not publish everything (Remove anyway). The same `requestId`
   // replays; a removal of the label in progress with the same input is
-  // joined (`deduplicated`). Refused (409, `code`): `keep_needs_offline`,
+  // joined (`deduplicated`). Refused (409, `code`): `keep_needs_update` (it is
+  // connected and its release can't be asked to stop),
   // `files_need_connection`, `files_need_update`, `removal_active`; 403
   // `credential_scope_required` for a credential that may not change sign-ins.
   startUserWorkerRemoval: {
@@ -6748,7 +6759,58 @@ export const contract = defineContract({
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
     },
   },
-  // One removal by its id, also once its worker is off every list.
+  // Shut a connected worker or remote down: the same durable operation as a
+  // removal (`action` `shutdown`), which leaves it listed. One whose release
+  // takes it publishes what it can and stops for good (exit code 78); its
+  // sign-in then changes as `signIn` says (`keep`, the default of the form,
+  // changes nothing). One whose release doesn't stops once its sign-in changes,
+  // so it can't keep it. Followed with getUserWorkerRemoval. Refused (409,
+  // `code`): `shutdown_needs_connection` (it is offline), `keep_needs_update`,
+  // `removal_active`; 404 `worker_not_found`; 403 `credential_scope_required`
+  // for a credential that may not change sign-ins, unless it keeps it.
+  startUserWorkerShutdown: {
+    type: "standard",
+    method: "POST",
+    path: "/user/workers/:label/shutdown",
+    params: z.object({ label: z.string().min(1) }),
+    body: z.object({
+      requestId: z.string().uuid(),
+      signIn: z.enum(["only", "whole", "keep"]),
+    }),
+    responses: {
+      [Status.Accepted]: z.object({ removal: workerRemovalSchema, deduplicated: z.boolean() }),
+    },
+    errorResponses: {
+      [Status.BadRequest]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
+  // Ask a connected browser to shut down: it stops as Ctrl+C stops it
+  // (Chrome stays open unless it started with --close-browser-on-exit) and
+  // exits with code 78; it stays listed, disconnected. Its sign-in doesn't
+  // change: the settings change it after it stopped. Asking again while it
+  // hasn't taken the request answers the same request. Refused (409, `code`):
+  // `client_offline`, `shutdown_needs_update` (its release doesn't take it);
+  // 404 `browser_not_found`.
+  shutdownUserBrowser: {
+    type: "standard",
+    method: "POST",
+    path: "/user/browsers/:browserId/shutdown",
+    params: z.object({ browserId: z.string().min(1).max(200) }),
+    body: z.object({}),
+    responses: {
+      [Status.Accepted]: z.object({ browserId: z.string(), label: z.string(), shutdown: z.object({ id: z.string(), requestedAt: z.string() }) }),
+    },
+    errorResponses: {
+      [Status.BadRequest]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
+  // One removal or shutdown by its id, also once its worker is off every list.
   getUserWorkerRemoval: {
     type: "standard",
     method: "GET",

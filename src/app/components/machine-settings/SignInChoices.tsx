@@ -1,25 +1,25 @@
 /**
- * What happens to a machine's sign-in when one of its clients leaves it:
- * Disconnect and Forget (MachineSignOutDialog) and Remove
- * (worker-remove-dialog.tsx) ask it the same way.
+ * What happens to a machine's sign-in when one of its clients is shut down or
+ * removed: the Shut down or remove forms of workers and remotes
+ * (worker-remove-dialog.tsx) and of browsers (browser-shutdown-dialog.tsx)
+ * ask it the same way.
  *
- * When the sign-in serves more than this client (other clients registered
- * with it, or otti on that machine), there is a choice between two ways, each
- * with what it changes: take away only the access this client needs, so the
- * rest of the machine stays signed in, or sign the whole machine out. A
- * client that is offline may also keep the sign-in as it is (otti's
- * `--keep-sign-in`), where the caller allows it (`keep`): it only leaves your
- * lists, so it could connect again with that sign-in. Clients that need the
- * same access can't lose it one at a time, such as a machine's remote under
- * its old and its new label: when the other ways would sign anything else
- * out, keeping the sign-in is chosen first. A sign-in that serves only this
- * client is simply revoked, and the list says what that signs out. An
- * enrollment's sign-in connects only its label, so it is revoked too.
- * What each way does is `machineSignOutPlan`
+ * The ways, from what changes least: keep the sign-in as it is (otti's
+ * `--keep-sign-in`), so the client connects again when it starts with it;
+ * take away only the access this client needs, so the rest of the machine
+ * stays signed in (offered when the sign-in serves more than this client:
+ * other clients registered with it, or otti on that machine); or revoke it,
+ * which signs the whole machine out. Keeping it is offered where the caller
+ * allows it (`keep`: a client that can't be asked to stop only stops once its
+ * sign-in changes), and chosen first for a shutdown (`preferKeep`) and when
+ * anything else uses the sign-in. Clients that need the same access can't
+ * lose it one at a time, such as a machine's remote under its old and its new
+ * label. An enrollment's sign-in connects only its label, so taking away its
+ * access revokes it. What each way does is `machineSignOutPlan`
  * (`@ricsam/r5d-api/credential-uses`), which otti and the server follow too.
  * Generic over the client, a `MachineUse`.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Info, Power, SquareTerminal } from "lucide-react";
 import { CREDENTIAL_CLIENT_LABELS, CREDENTIAL_SCOPE_LABELS, describeCredentialScopes } from "@ricsam/r5d-api/credential-scopes";
 import {
@@ -33,21 +33,16 @@ import {
   type MachineUse,
   type SignInAccess,
 } from "@ricsam/r5d-api/credential-uses";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { cn } from "@/lib/utils";
 import { useGrantableScopes } from "@/app/components/CredentialAccessChoices";
+import { ChoiceCards, type ChoiceCard } from "./ChoiceCards";
 import { displayName, type MachineNamer, type MachineSignIn } from "./machine-sign-in";
 import { remoteAccessLevel } from "./remote-access";
 
 /** What happens to the sign-in: `only` the access this client needs goes (`machineSignOutPlan`'s "only"),
- * `keep` nothing changes (for a client that is offline: otti's `--keep-sign-in`), `whole` it is revoked. */
+ * `keep` nothing changes (otti's `--keep-sign-in`), `whole` it is revoked. */
 export type SignOutWay = "only" | "keep" | "whole";
 
-/** Whether a plan signs out anything besides the client itself: another client of the sign-in, or otti on the machine. */
-const signsOutOthers = (plan: MachineSignOutPlan) => plan.signedOut.length > 0 || plan.otti === "signed_out";
-
-/** Whether the sign-in may stay as it is: it serves something besides `use`, another client registered with it or
- * otti on that machine. Forget and Remove offer it then, for a client that is offline; their texts say so too. */
+/** Whether the sign-in serves something besides `use`: another client registered with it, or otti on that machine. */
 export const canKeepSignIn = (signIn: SignInAccess | null, use: Pick<MachineUse, "kind" | "label">) =>
   !!signIn && (otherUses(signIn, use).length > 0 || ottiUses(signIn));
 
@@ -73,27 +68,43 @@ export function Consequence({ icon: Icon, children }: { icon: typeof Info; child
 
 /** The ways a confirmation offers for `use`'s sign-in, and the one chosen. */
 export type SignInChoice = {
-  /** The way you picked; until then the one that fits the sign-in. */
+  /** The way you picked; until then the one that fits. */
   way: SignOutWay;
   choose: (way: SignOutWay) => void;
-  /** Whether the sign-in serves more than this client, so that there is a choice; otherwise it is revoked. */
+  /** Whether there is a choice; otherwise the sign-in is revoked. */
   choosing: boolean;
   /** What the chosen way does to the sign-in; null when it stays as it is (`keep`) or none is listed. */
   plan: MachineSignOutPlan | null;
-  /** Each way, as otti's forget does them: `only` narrows when the rest of the machine still needs the sign-in. */
+  /** Each way, as otti's does them: `only` narrows when the rest of the machine still needs the sign-in. */
   only: MachineSignOutPlan | null;
   whole: MachineSignOutPlan | null;
   /** Whether keeping the sign-in is offered. */
   keepable: boolean;
+  /** Whether anything besides this client uses the sign-in (`canKeepSignIn`). */
+  shared: boolean;
 };
 
 /**
- * How `use`'s sign-in changes: the ways there are and the one chosen.
- * `keep`: whether this confirmation may leave the sign-in as it is (for a
- * client that is offline). `active`: false while the confirmation is closed,
- * which forgets a choice, so that each opening starts from the way that fits.
+ * How `use`'s sign-in changes: the ways there are and the one chosen. `keep`:
+ * whether this confirmation may leave the sign-in as it is. `preferKeep`:
+ * keeping it comes first (a shutdown); otherwise it does when anything else
+ * uses the sign-in, and else taking away this client's access does. `active`:
+ * false while the confirmation is closed, which forgets a choice, so that
+ * each opening starts from the way that fits.
  */
-export function useSignInChoice({ use, signIn, keep, active }: { use: MachineUse; signIn: MachineSignIn | null; keep: boolean; active: boolean }): SignInChoice {
+export function useSignInChoice({
+  use,
+  signIn,
+  keep,
+  active,
+  preferKeep = false,
+}: {
+  use: MachineUse;
+  signIn: MachineSignIn | null;
+  keep: boolean;
+  active: boolean;
+  preferKeep?: boolean;
+}): SignInChoice {
   const [chosen, setChosen] = useState<SignOutWay | null>(null);
   useEffect(() => {
     if (!active) setChosen(null);
@@ -102,37 +113,35 @@ export function useSignInChoice({ use, signIn, keep, active }: { use: MachineUse
   const grantable = useGrantableScopes();
   const only = signIn ? machineSignOutPlan(signIn, use, "only", grantable) : null;
   const whole = signIn ? machineSignOutPlan(signIn, use, "whole") : null;
-  const shared = only?.action === "narrow";
-  // The sign-in can stay as it is when something else uses it. It comes first when the least the other ways
-  // change signs anything else out: clients that need the same access lose it together.
-  const keepable = keep && canKeepSignIn(signIn, use);
-  const keepFirst = keepable && !!whole && signsOutOthers(shared && only ? only : whole);
-  const offered = (candidate: SignOutWay) => (candidate === "only" ? shared : candidate === "keep" ? keepable : true);
-  const way: SignOutWay = chosen && offered(chosen) ? chosen : keepFirst ? "keep" : shared ? "only" : "whole";
-  return { way, choose: setChosen, choosing: shared || keepable, plan: way === "keep" ? null : way === "only" ? only : whole, only, whole, keepable };
+  const narrows = only?.action === "narrow";
+  const shared = canKeepSignIn(signIn, use);
+  const keepable = keep && !!signIn;
+  const offered = (candidate: SignOutWay) => (candidate === "only" ? narrows : candidate === "keep" ? keepable : true);
+  const fitting: SignOutWay = keepable && (preferKeep || shared) ? "keep" : narrows ? "only" : "whole";
+  const way: SignOutWay = chosen && offered(chosen) ? chosen : fitting;
+  return { way, choose: setChosen, choosing: narrows || keepable, plan: way === "keep" ? null : way === "only" ? only : whole, only, whole, keepable, shared };
 }
 
 /**
  * The sign-in part of a confirmation, for `signIn` (listed): with a choice,
  * an intro and the ways as radio cards; without one, what revoking it signs
- * out. `verb` starts the "only" way's title ("Disconnect", "Forget",
- * "Remove") and `gerund` the revoke's intro ("Disconnecting revokes that
- * sign-in:"); `leaving` is what the client does once its sign-in is revoked
+ * out. `gerund` starts the revoke's intro ("Removing revokes that sign-in:");
+ * `leaving` is what the client does once its sign-in is revoked
  * ("disconnects now." or "can't reconnect."), and `gone` what can no longer
  * happen there (by default what agents can't do and where its chats go).
- * `lead` comes first in the intro, such as which sign-in it is
- * (`signInIntro`). Texts call `use` by its `name`, and other clients as
- * `nameOf` says. Its parts are siblings (a fragment), so that they follow the
- * caller's spacing.
+ * `keepNote` says when the client comes back with a kept sign-in. `lead`
+ * comes first in the intro, such as which sign-in it is (`signInIntro`).
+ * Texts call `use` by its `name`, and other clients as `nameOf` says. Its
+ * parts are siblings (a fragment), so that they follow the caller's spacing.
  */
 export function SignInChoices({
   use,
   signIn,
   choice,
-  verb,
   gerund,
   leaving,
   gone,
+  keepNote,
   lead,
   nameOf,
   disabled = false,
@@ -140,20 +149,19 @@ export function SignInChoices({
   use: MachineUse;
   signIn: MachineSignIn;
   choice: SignInChoice;
-  verb: string;
   gerund: string;
   leaving: string;
   gone?: string;
+  keepNote: ReactNode;
   lead?: ReactNode;
   nameOf?: MachineNamer;
   disabled?: boolean;
 }) {
-  const id = useId();
   const name = displayName(use, nameOf);
   const label = name(use);
   const kindAndName = (client: Pick<MachineUse, "kind" | "label">) => `${client.kind} ${name(client)}`;
-  const { way, only, whole, keepable, choosing } = choice;
-  const shared = only?.action === "narrow";
+  const { way, only, whole, keepable, choosing, shared } = choice;
+  const narrows = only?.action === "narrow";
   // What it takes away: what it needs, and for a remote its level (Full access, Remote with secrets or Remote).
   const taken = (use.kind === "remote" ? remoteAccessLevel(signIn.scopes)?.scope : null) ?? MACHINE_NEEDS[use.kind];
   // What else the sign-in serves: other clients registered with it, and otti on the machine.
@@ -190,16 +198,16 @@ export function SignInChoices({
       </div>
     );
 
-  const choices: Array<{ value: SignOutWay; title: string; body: ReactNode }> = [];
+  const choices: Array<ChoiceCard<SignOutWay>> = [];
   if (keepable)
     choices.push({
       value: "keep",
       title: "Keep the sign-in",
       body: (
         <>
-          <p>
+          <span className="block">
             Takes nothing away; {signIn.name} keeps {describeCredentialScopes(signIn.scopes)}.
-          </p>
+          </span>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {others.map((other) => (
               <li key={`${other.kind}:${other.label}`}>
@@ -211,22 +219,20 @@ export function SignInChoices({
                 <b>{CREDENTIAL_CLIENT_LABELS.r5dctl}</b> on {signIn.name} stays signed in.
               </li>
             ) : null}
-            <li>
-              <b>{label}</b> comes back if it connects with that sign-in again.
-            </li>
+            <li>{keepNote}</li>
           </ul>
         </>
       ),
     });
-  if (shared && only)
+  if (narrows && only)
     choices.push({
       value: "only",
-      title: `${verb} only ${label}`,
+      title: `Take away only ${label}'s access`,
       body: (
         <>
-          <p>
+          <span className="block">
             Takes away what it needs ({CREDENTIAL_SCOPE_LABELS[taken]}); {signIn.name} keeps {describeCredentialScopes(only.keeps)}.
-          </p>
+          </span>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {only.losses.map((scope) => (
               <li key={scope}>{LOSS_TEXT[scope]}</li>
@@ -250,31 +256,14 @@ export function SignInChoices({
         </>
       ),
     });
-  choices.push({ value: "whole", title: "Sign the whole machine out", body: <div className="mt-0.5">{wholeList}</div> });
+  choices.push({ value: "whole", title: shared ? "Sign the whole machine out" : "Revoke the sign-in", body: <span className="mt-0.5 block">{wholeList}</span> });
   return (
     <>
       <p className="text-[13px] text-muted-foreground">
         {leadText}
-        That sign-in serves more than this machine&apos;s {use.kind}:
+        {shared ? <>That sign-in serves more than this machine&apos;s {use.kind}:</> : "What happens to that sign-in:"}
       </p>
-      <RadioGroup value={way} onValueChange={(value) => choice.choose(value as SignOutWay)} aria-label={`How to ${verb.toLowerCase()} ${label}`} className="gap-2" disabled={disabled}>
-        {choices.map((option) => (
-          <label
-            key={option.value}
-            htmlFor={`${id}-${option.value}`}
-            className={cn(
-              "flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs text-muted-foreground transition-colors [overflow-wrap:anywhere] hover:border-foreground/30 [&_b]:font-semibold [&_b]:text-foreground",
-              way === option.value && "border-primary bg-primary/[0.04] ring-1 ring-primary/45",
-            )}
-          >
-            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} className="mt-px" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-semibold text-foreground">{option.title}</span>
-              {option.body}
-            </span>
-          </label>
-        ))}
-      </RadioGroup>
+      <ChoiceCards value={way} onChange={choice.choose} label={`What happens to ${label}'s sign-in`} options={choices} disabled={disabled} />
     </>
   );
 }

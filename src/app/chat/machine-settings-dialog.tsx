@@ -2,24 +2,23 @@
  * A worker's or remote's settings, from the cog on its row in every worker
  * menu and in Settings → Workers: while it is disconnected, the command that
  * connects it again (worker-reconnect.tsx); what it is for, its command
- * slots, its access, and its danger zone: Disconnect while it is connected,
- * and Remove, connected or not. Its label stays as it is. Edits save as you
- * make them; anything that disconnects or removes something asks first.
+ * slots, its access, and its danger zone: one action, Shut down or remove
+ * while it is connected, Remove once it is offline. Its label stays as it is.
+ * Edits save as you make them; anything that stops or removes something asks
+ * first.
  *
  * Access: the sign-in the machine uses and what else uses it. Lowering it
  * happens here, with what it changes shown first (a remote's levels come
  * from remote-access.ts); raising it takes a sign-in on the machine, whose
- * paired command is approved here. Disconnect signs the machine out, or only
- * takes away what this machine needs when its sign-in serves more; it can
- * come back with a new sign-in. Remove (worker-remove-dialog.tsx) takes it
- * off your account for good and cleans up: a connected worker stops and can
- * delete its files there, and its sign-in changes as Disconnect's does (one
- * that is offline may keep it). It replaced Forget, which this dialog no
- * longer offers. While a removal goes on, the danger zone shows how far it
- * got instead, and one that paused (the worker has changes it couldn't
- * publish) says so, each with a button that opens the removal's dialog. That
- * dialog sits beside this one, so that it stays open with what the removal
- * did once this one closes.
+ * paired command is approved here. The danger zone's form
+ * (worker-remove-dialog.tsx) asks what happens to the machine (shut it down,
+ * so it stays listed, or remove it from your account), to its files and to
+ * its sign-in (keep it, take away only this machine's access, or sign the
+ * whole machine out). It replaced Disconnect and Forget. While a removal or
+ * shutdown goes on, the danger zone shows how far it got instead, and a
+ * removal that paused (the worker has changes it couldn't publish) says so,
+ * each with a button that opens its dialog. That dialog sits beside this
+ * one, so that it stays open with what it did once this one closes.
  *
  * The worker-only sections (reconnecting, description, command slots) are
  * here; the parts about the sign-in are the generic machine-settings ones
@@ -35,8 +34,6 @@ import { WorkerDescriptionField } from "@/app/components/WorkerDescriptionField"
 import { WorkerCommandSlotsField } from "@/app/components/WorkerCommandSlotsField";
 import { DangerAction, DangerZoneActions, MachineSection, MachineSettingsHeader, type MachineTone } from "@/app/components/machine-settings/MachineSettingsFrame";
 import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/components/machine-settings/MachineAccess";
-import { MachineSignOutDialog } from "@/app/components/machine-settings/MachineSignOutDialog";
-import { canKeepSignIn } from "@/app/components/machine-settings/SignInChoices";
 import { useMachineSignIn } from "@/app/components/machine-settings/machine-sign-in";
 import type { MachineUse } from "@ricsam/r5d-api/credential-uses";
 import { levelsAbove, remoteAccessLevel, remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
@@ -45,7 +42,7 @@ import { hostInfoString, installCommandNames, shortVersion, signInCommand, syste
 import { formatBytes } from "./worker-capacity-text";
 import { notTakingWorkStatusText, promptWorkers } from "./worker-selection";
 import { workerRowState, type WorkerRowState } from "./worker-row";
-import { removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
+import { isShutdown, removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
 import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
@@ -70,7 +67,7 @@ function hostLine(worker: UserWorker): string {
   );
 }
 
-function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string; from: "menu" | "settings"; onClose: () => void; onRemove: () => void }) {
+function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "menu" | "settings"; onRemove: () => void }) {
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
   const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
@@ -79,7 +76,6 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
   // Read again every few seconds: a sign-in on the machine may raise its access while this is open.
   const signIn = useMachineSignIn(worker ? use : null, { refetchInterval: 5000 });
   const [lowering, setLowering] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
   // The commands this environment's install gives the machine.
   const names = installCommandNames(payload);
   // The levels this server grants: a raise to one it doesn't (Remote with secrets before its migration) isn't offered.
@@ -144,7 +140,7 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
       ))
     : null;
   const live = shown.live;
-  // Its removal: one that goes on, or one that ended in the last 10 minutes without removing it.
+  // Its removal or shutdown: one that goes on, or one that ended in the last 10 minutes without doing it.
   const removal = worker.removal ?? null;
   const removing = removalOngoing(removal);
   const paused = removalPaused(removal);
@@ -195,14 +191,8 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
         </MachineSection>
         <div className="mt-5">
           <DangerZoneActions>
-            {live && !removing ? (
-              <DangerAction title={`Disconnect ${label}`} actionLabel="Disconnect…" disabled={signIn.loading} onAction={() => setDisconnecting(true)}>
-                Signs it out: it disconnects at once, and can't reconnect until someone signs in on it again.
-                {remote ? null : " Its chats wait for it or move to another worker."}
-              </DangerAction>
-            ) : null}
             {removing ? (
-              <DangerAction title={`Removing ${label}`} actionLabel="Show progress" neutral onAction={onRemove}>
+              <DangerAction title={`${isShutdown(removal) ? "Shutting down" : "Removing"} ${label}`} actionLabel="Show progress" neutral onAction={onRemove}>
                 <span role="status" className="flex min-w-0 items-start gap-1.5">
                   <Loader2 aria-hidden className="mt-0.5 size-3 shrink-0 animate-spin" />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{removal.message}</span>
@@ -213,16 +203,15 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
                 {label} has changes it couldn&apos;t publish, so nothing changed. Review them to remove it anyway, or keep it as it is.
               </DangerAction>
             ) : (
-              <DangerAction title={`Remove ${label}`} actionLabel="Remove…" onAction={onRemove}>
+              <DangerAction title={live ? `Shut down or remove ${label}` : `Remove ${label}`} actionLabel={live ? "Shut down or remove…" : "Remove…"} onAction={onRemove}>
                 {live
-                  ? worker.filesDeletable
-                    ? "Stops it for good, takes it off your lists and signs it out; it can delete its files there too."
-                    : "Stops it for good, takes it off your lists and signs it out; its files stay on the machine."
-                  : `Takes it off your lists and signs it out${canKeepSignIn(signIn.signIn, use) ? ", unless you keep its sign-in" : ""}; its files stay on the machine.`}{" "}
-                Chats keep the history of what ran there.
+                  ? `Stop it now and keep it on your lists, or remove it from your account. You choose what happens to its sign-in${
+                      worker.filesDeletable ? ", and to its files when you remove it" : ""
+                    }.`
+                  : "Takes it off your lists, and you choose what happens to its sign-in; its files stay on the machine. Chats keep the history of what ran there."}
                 {failed ? (
                   <span role="status" className="mt-1 block text-destructive [overflow-wrap:anywhere]">
-                    Its last removal failed: {failed.error?.message ?? failed.message}
+                    Its last {isShutdown(failed) ? "shutdown" : "removal"} failed: {failed.error?.message ?? failed.message}
                   </span>
                 ) : null}
               </DangerAction>
@@ -244,20 +233,6 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
           <Button type="button">Done</Button>
         </DialogClose>
       </ConnectDialogFooter>
-      <MachineSignOutDialog
-        use={use}
-        action={disconnecting ? "disconnect" : null}
-        signIn={signIn.signIn}
-        onOpenChange={(open) => {
-          if (!open) setDisconnecting(false);
-        }}
-        againHint={
-          <>
-            To use {label} again, sign in on it again: <b>Add worker or remote</b> in the worker menu shows how.
-          </>
-        }
-        onDone={onClose}
-      />
     </>
   );
 }
@@ -286,7 +261,7 @@ export function MachineSettingsDialog({ label, onOpenChange, from = "menu" }: { 
             (event.currentTarget as HTMLElement | null)?.focus();
           }}
         >
-          {shown ? <MachineSettingsBody key={shown} label={shown} from={from} onClose={() => onOpenChange(false)} onRemove={() => setRemoving(shown)} /> : null}
+          {shown ? <MachineSettingsBody key={shown} label={shown} from={from} onRemove={() => setRemoving(shown)} /> : null}
         </ConnectDialogContent>
       </Dialog>
       <WorkerRemoveDialog

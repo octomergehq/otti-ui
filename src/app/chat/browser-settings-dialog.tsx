@@ -2,25 +2,27 @@
  * A browser's settings (as the worker menu's machine settings), from the cog
  * on its row in the composer's browser menu and in Settings → Browser: which
  * browser it is, whether it is the account's default, the sign-in it uses and
- * what else uses it, and Disconnect, or Forget once it is offline.
+ * what else uses it, and its danger zone: one action, Shut down or remove
+ * while it is connected, Remove once it is offline.
  *
  * Access: lowering the sign-in's access happens here, with what it changes
  * shown first; raising it takes a sign-in on that computer, whose
  * paired `otti-browser auth` command is approved here (offered when the
- * sign-in no longer allows a browser, or none is listed). Disconnect signs the
- * browser out, or takes away only Browser access when otti or a worker on
- * that machine shares the sign-in. Forget also takes an offline browser off
- * your lists (`forgetUserClient`, kind browser): chats that chose it follow
- * the default browser again, and forgetting the default asks which browser
- * becomes the default.
+ * sign-in no longer allows a browser, or none is listed). The danger zone's
+ * form (browser-shutdown-dialog.tsx) asks what happens to the browser (shut
+ * it down, so it stays listed, or remove it from your lists: chats that chose
+ * it follow the default browser again, and removing the default asks which
+ * browser becomes the default) and to its sign-in (keep it, take away only
+ * Browser access, or sign the whole machine out). It replaced Disconnect and
+ * Forget.
  *
  * The parts about the sign-in are the generic machine-settings ones
  * (components/machine-settings/), shared with the worker menu.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Chromium, Info, Loader2 } from "lucide-react";
 import { credentialAllows } from "@ricsam/r5d-api/credential-scopes";
-import { api, client, queryClient } from "@/api/client";
+import { api, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -28,12 +30,11 @@ import { toast } from "@/components/ui/toast";
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter } from "@/app/components/connect-machine/ConnectDialog";
 import { DangerZone, MachineSection, MachineSettingsHeader, type MachineTone } from "@/app/components/machine-settings/MachineSettingsFrame";
 import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/components/machine-settings/MachineAccess";
-import { MachineSignOutDialog, type SignOutAction } from "@/app/components/machine-settings/MachineSignOutDialog";
-import { canKeepSignIn } from "@/app/components/machine-settings/SignInChoices";
 import { useMachineSignIn, type MachineNamer } from "@/app/components/machine-settings/machine-sign-in";
 import type { MachineUse } from "@ricsam/r5d-api/credential-uses";
 import { installCommandNames, shortVersion, signInCommand } from "@/app/settings/machines/client-info";
 import { lastSeenText } from "../../../shared/external-freshness";
+import { BrowserShutdownDialog } from "./browser-shutdown-dialog";
 import {
   browserDisplayNames,
   browserName,
@@ -48,27 +49,6 @@ import {
 } from "./browser-row";
 
 const TONE: Record<BrowserRowState, MachineTone> = { ready: "ok", starting: "muted", stale: "warn", reconnecting: "warn", update: "error", offline: "muted" };
-
-/** Which browser becomes the default when the default is forgotten: the others, connected ones first. */
-function SuccessorChoice({ browsers, value, onChange, nameOf }: { browsers: BrowserSummary[]; value: string; onChange: (id: string) => void; nameOf: (browser: BrowserSummary) => string }) {
-  const id = useId();
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <label htmlFor={id} className="text-[12.5px] font-semibold text-foreground">
-        Default browser from now on
-      </label>
-      <select id={id} className="h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm md:h-9" value={value} onChange={(event) => onChange(event.target.value)}>
-        {browsers.map((browser) => (
-          <option key={browser.id} value={browser.id}>
-            {nameOf(browser)}
-            {browser.liveness === "disconnected" ? " (disconnected)" : ""}
-          </option>
-        ))}
-      </select>
-      <p className="text-xs text-muted-foreground">New chats, and chats that haven&apos;t chosen a browser, use it.</p>
-    </div>
-  );
-}
 
 function BrowserSettingsBody({
   browserId,
@@ -105,12 +85,10 @@ function BrowserSettingsBody({
   // Read again every few seconds: a sign-in on the computer may change its access while this is open.
   const signIn = useMachineSignIn(use, { refetchInterval: 5000 });
   const [lowering, setLowering] = useState(false);
-  const [signOut, setSignOut] = useState<SignOutAction | null>(null);
+  const [ending, setEnding] = useState(false);
   const setDefault = api.setDefaultUserBrowser.useMutation();
-  // Forgetting the default asks which browser becomes the default.
+  // Removing the default asks which browser becomes the default: the others, connected ones first.
   const others = (payload?.browsers ?? []).filter((candidate) => candidate.id !== browserId).sort(compareBrowserRows(now));
-  const [successorId, setSuccessorId] = useState<string | null>(null);
-  const successor = others.find((candidate) => candidate.id === successorId)?.id ?? others[0]?.id ?? null;
 
   if (!browser || !use || !name) {
     return (
@@ -179,7 +157,6 @@ function BrowserSettingsBody({
       Settings never add access: a sign-in on the computer itself does.
     </RaiseAccess>
   ) : null;
-  const forgettingDefault = browser.default && others.length > 0;
 
   const makeDefault = async () => {
     try {
@@ -233,14 +210,18 @@ function BrowserSettingsBody({
         </MachineSection>
         <div className="mt-5">
           {live ? (
-            <DangerZone title={`Disconnect ${name}`} actionLabel="Disconnect…" disabled={signIn.loading} onAction={() => setSignOut("disconnect")}>
-              Signs it out: it disconnects at once, and can&apos;t reconnect until someone signs in on that computer again. Chats that use it fail their browser
-              actions until they switch to another browser.
+            <DangerZone title={`Shut down or remove ${name}`} actionLabel="Shut down or remove…" disabled={signIn.loading} onAction={() => setEnding(true)}>
+              Stop it now and keep it on your lists, or remove it from your lists. You choose what happens to its sign-in.
+              {browser.shutdown ? (
+                <span role="status" className="mt-1 block [overflow-wrap:anywhere]">
+                  It was asked to shut down and hasn&apos;t stopped yet.
+                </span>
+              ) : null}
             </DangerZone>
           ) : (
-            <DangerZone title={`Forget ${name}`} actionLabel="Forget…" disabled={signIn.loading} onAction={() => setSignOut("forget")}>
-              Removes it from your lists and signs it out{canKeepSignIn(signIn.signIn, use) ? ", unless you keep its sign-in" : ""}. Chats that chose it use the
-              default browser again{browser.default ? ", and you choose the new default" : ""}. Chats keep the history of what ran there.
+            <DangerZone title={`Remove ${name}`} actionLabel="Remove…" disabled={signIn.loading} onAction={() => setEnding(true)}>
+              Takes it off your lists, and you choose what happens to its sign-in. Chats that chose it use the default browser again
+              {browser.default && others.length ? ", and you choose the new default" : ""}. Chats keep the history of what ran there.
             </DangerZone>
           )}
         </div>
@@ -259,35 +240,22 @@ function BrowserSettingsBody({
           <Button type="button">Done</Button>
         </DialogClose>
       </ConnectDialogFooter>
-      <MachineSignOutDialog
+      <BrowserShutdownDialog
+        open={ending}
+        onOpenChange={setEnding}
+        browser={browser}
+        live={live}
         use={use}
-        action={signOut}
+        name={name}
         signIn={signIn.signIn}
         nameOf={nameOf}
-        onOpenChange={(open) => {
-          if (!open) setSignOut(null);
+        others={others}
+        browserName={displayName}
+        // A removed browser has no settings left; one that was shut down stays, disconnected.
+        onDone={(action) => {
+          if (action === "remove") onClose();
         }}
-        forget={() =>
-          client.forgetUserClient({
-            params: { kind: "browser", id: browser.id },
-            body: browser.default && successor ? { defaultBrowserId: successor } : {},
-          })
-        }
-        againHint={
-          <>
-            To use {name} again, sign in on that computer again: <b>Connect a browser</b> in the browser menu shows how.
-          </>
-        }
-        onDone={() => {
-          // Chats that used it now follow the default.
-          void queryClient.invalidateQueries({ queryKey: ["getChatSessionBrowser"] });
-          onClose();
-        }}
-      >
-        {signOut === "forget" && forgettingDefault && successor ? (
-          <SuccessorChoice browsers={others} value={successor} onChange={setSuccessorId} nameOf={displayName} />
-        ) : null}
-      </MachineSignOutDialog>
+      />
     </>
   );
 }

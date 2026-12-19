@@ -101,7 +101,7 @@ export function DangerAction({ title, actionLabel, onAction, disabled = false, n
   );
 }
 
-/** What disconnects or removes the machine: a red-edged box with its button, which asks first. */
+/** What shuts the machine down or removes it: a red-edged box with its button, which asks first. */
 export function DangerZone(props: DangerActionProps) {
   return (
     <section className="min-w-0 rounded-lg border border-destructive/35">

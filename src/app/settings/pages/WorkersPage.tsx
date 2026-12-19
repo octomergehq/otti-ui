@@ -10,15 +10,16 @@
  * one worker label, shown once; the dialog's "Use an enrollment token" leads
  * down to them.
  *
- * The menu's last action, **Remove…**, opens the removal's dialog
- * (worker-remove-dialog.tsx), as the danger zone of
- * its settings does: it takes the worker or remote off your account, connected
- * or not, and cleans up after it. A removal that goes on shows under its row
- * with its message, and one that paused (the worker has changes it couldn't
- * publish) or failed lately says so; each opens the dialog again.
+ * The menu's last action, **Shut down or remove…** (**Remove…** once it is
+ * offline), opens the form the danger zone of its settings opens
+ * (worker-remove-dialog.tsx): shut the worker or remote down, so it stays
+ * listed, or remove it from your account, with what happens to its files and
+ * its sign-in. A removal or shutdown that goes on shows under its row with its
+ * message, and a removal that paused (the worker has changes it couldn't
+ * publish) or one that failed lately says so; each opens the dialog again.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Copy, Download, Info, Loader2, Monitor, Plus, RefreshCw, Settings, Trash2 } from "lucide-react";
+import { Copy, Download, Info, Loader2, Monitor, Plus, Power, RefreshCw, Settings, Trash2 } from "lucide-react";
 import { api, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -104,9 +105,9 @@ function WorkerRow({
   onOpen: () => void;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Opens its settings: what it is for, command slots, access, disconnect and remove. */
+  /** Opens its settings: what it is for, command slots, access, and shutting it down or removing it. */
   onSettings: () => void;
-  /** Opens its removal's dialog: the confirmation, or the removal that goes on or paused. */
+  /** Opens its Shut down or remove form, or the removal or shutdown that goes on or paused. */
   onRemove: () => void;
 }) {
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
@@ -164,7 +165,7 @@ function WorkerRow({
       : []),
     { label: "Copy reconnect command", icon: Copy, onSelect: () => void copyWithToast(reconnectCommand, "reconnect command") },
     { label: "Details", icon: Info, onSelect: onOpen, separated: true },
-    { label: "Remove…", icon: Trash2, destructive: true, separated: true, onSelect: onRemove },
+    { label: worker.live ? "Shut down or remove…" : "Remove…", icon: worker.live ? Power : Trash2, destructive: true, separated: true, onSelect: onRemove },
   ];
 
   // Errors and progress stay in view under the row the action started from.
