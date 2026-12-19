@@ -9,9 +9,20 @@
  *   (files already uploaded, then files on this device) at the left, the
  *   context meter at the right;
  * - the text, where file references and session links are chips;
- * - bottom row: the model, the worker and further chips (the chat's browser),
- *   then the actions. When the box is too narrow for both, the actions wrap
- *   under the chips.
+ * - bottom row: the model, the worker and the chat's browser, further chips
+ *   (a locked model or worker), then the actions. When the box is too narrow
+ *   for both, the actions wrap under the chips.
+ *
+ * A narrow box (below 400px, as on a phone) keeps its chips short: the context
+ * meter shows its numbers without the bar ("15k/1M"), the model chip the
+ * effort's bars without its name, and the worker and the browser read as one
+ * chip, the worker's name without its icon or chevron followed by the
+ * browser's icon. Each of the two still opens its own menu.
+ *
+ * The model's and the worker's names share the bottom row's room at every
+ * width, with no fixed cap (`NAME_CHIP_CLASS`): both show whole when they fit,
+ * else each gets at least half of the room, so a short name stays whole and a
+ * long one takes what the other leaves.
  *
  * Files chosen with the paperclip, dropped on the box or pasted into the text
  * go to the caller, which adds them and inserts their references. What the
@@ -56,6 +67,13 @@ export type ComposerFiles = Pick<
 
 /** How a file reached the composer: the caller may insert its reference elsewhere for the paperclip. */
 export type ComposerFileSource = "picker" | "drop" | "paste";
+
+/**
+ * The bottom row's chips that name something (the model, the worker with the browser, a locked model or worker): each
+ * takes at most its own width and at least an even share of the row's room, so their names fill the row together, a
+ * short one whole and a long one in what the other leaves.
+ */
+export const NAME_CHIP_CLASS = "min-w-0 max-w-max flex-1";
 
 /** An edited message's files, uploaded already. */
 export interface ComposerUploadedFiles {
@@ -142,7 +160,9 @@ export interface ComposerProps {
   model: ComposerModel | null;
   /** Null: no worker chip (a remediation chat's messages can't choose one). */
   worker: ComposerWorker | null;
-  /** More chips after the worker: the chat's browser. */
+  /** The chat's browser chip, joined to the worker chip: in a narrow box the two read as one. */
+  browser?: ReactNode;
+  /** More chips after the worker and the browser: a locked model or worker, which share the row as `NAME_CHIP_CLASS` says. */
   chips?: ReactNode;
   /** The context meter, at the right of the top row. */
   context?: ReactNode;
@@ -240,6 +260,7 @@ export function Composer({
   artifacts,
   model,
   worker,
+  browser,
   chips,
   context,
   actions,
@@ -427,8 +448,8 @@ export function Composer({
         {collapsible ? <div className="composer-collapse-shade" aria-hidden="true" /> : null}
       </div>
 
-      {/* Bottom row: the model, worker and further chips at the left; the actions at the right, under the chips when
-          the box is too narrow for both. */}
+      {/* Bottom row: the model, the worker and the browser, and further chips at the left; the actions at the right,
+          under the chips when the box is too narrow for both. */}
       <div className={foldable ? "composer-bar" : undefined}>
         <div className="flex flex-wrap items-center gap-1 px-2 py-1.5">
           <div className="flex min-w-0 grow basis-40 items-center gap-1">
@@ -444,20 +465,27 @@ export function Composer({
                 popoverLabel={model.popoverLabel}
                 footerNote={model.footerNote}
                 note={model.note}
+                className={NAME_CHIP_CLASS}
+                nameClassName="max-w-none"
               />
             ) : null}
-            {/* The worker label shows in full; only a row too narrow for it truncates it. */}
-            {worker ? (
-              <div className="flex min-w-0 items-center">
-                <WorkerSelector
-                  workers={worker.workers}
-                  selectedLabel={worker.selectedLabel}
-                  disabled={worker.disabled ?? false}
-                  loading={worker.loading ?? false}
-                  className="min-w-0 max-w-full"
-                  onSelect={worker.onSelect}
-                  useLabel={worker.useLabel}
-                />
+            {/* Where the agent works: the worker and the chat's browser. A narrow box joins them into one chip, the
+                worker's name (without its icon and chevron, worker-selector.tsx) and the browser's icon right after
+                it. Its name shares the row with the model's. */}
+            {worker || browser ? (
+              <div className={cn("flex items-center gap-1 @max-[400px]/composer:gap-0", NAME_CHIP_CLASS)}>
+                {worker ? (
+                  <WorkerSelector
+                    workers={worker.workers}
+                    selectedLabel={worker.selectedLabel}
+                    disabled={worker.disabled ?? false}
+                    loading={worker.loading ?? false}
+                    className={cn("min-w-0 max-w-full", browser && "@max-[400px]/composer:pr-1")}
+                    onSelect={worker.onSelect}
+                    useLabel={worker.useLabel}
+                  />
+                ) : null}
+                {browser}
               </div>
             ) : null}
             {chips}

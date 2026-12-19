@@ -38,7 +38,7 @@ import { deleteArtifactFile } from "@/lib/worker-file";
 import { useArtifactUpload } from "./use-artifact-upload";
 import { attachmentReferenceText } from "./composer-handle";
 import { removeArtifactReferences } from "./artifact-reference";
-import { Composer, type AvailableArtifact } from "./composer";
+import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
@@ -383,8 +383,8 @@ export function MessageEditor({
         }
         chips={
           workerFixed && fixedWorker ? (
-            <LockedChip label={`Worker: ${fixedWorker.label}, which this message keeps`} className="max-w-40" note={fixedWorker.note}>
-              <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
+            <LockedChip label={`Worker: ${fixedWorker.label}, which this message keeps`} className={NAME_CHIP_CLASS} note={fixedWorker.note}>
+              <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
               <span className="truncate">{fixedWorker.label}</span>
             </LockedChip>
           ) : null

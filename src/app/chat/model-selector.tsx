@@ -23,8 +23,9 @@
  * Keyboard: the model list is a listbox whose selection follows focus (Up,
  * Down, Home, End); the efforts are a radio group (arrow keys, Home, End).
  * Tab moves between them; in the popover, Enter closes it, Escape too, and
- * focus returns to the chip. The chip truncates the model's name in a narrow
- * composer. The popover stays in view wherever the chip is
+ * focus returns to the chip. The chip's name is at most 11rem wide, except in
+ * the composer, whose row gives it the room it has (composer.tsx). The
+ * popover stays in view wherever the chip is
  * (popover-room.ts): it opens below when its full height doesn't fit above,
  * and it is never taller than the room on its side, clear of the app's
  * header; its model list gives way first. The selection applies to the next
@@ -140,7 +141,9 @@ function EffortMark({ efforts, effort, className }: { efforts: readonly ModelEff
  * the mark of the model's maker, the model's name and "· ▂▄▆ High",
  * like the landing page's chip. Without a maker and without an effort, a
  * plain model mark leads, so the chip keeps an icon. Baseline-aligned, so the
- * effort's bars stand on the text's baseline; the marks are centred.
+ * effort's bars stand on the text's baseline; the marks are centred. In a
+ * narrow composer (a phone's) the effort is its bars alone; the chip's
+ * accessible name still says it.
  */
 export function ModelChipLabel({
   maker,
@@ -163,11 +166,11 @@ export function ModelChipLabel({
       <span className={cn("min-w-0 truncate", nameClassName)}>{name}</span>
       {effort ? (
         <span className="flex shrink-0 items-baseline gap-1">
-          <span aria-hidden className="mx-px">
+          <span aria-hidden className="mx-px @max-[400px]/composer:hidden">
             ·
           </span>
           <EffortMark efforts={efforts} effort={effort} />
-          {MODEL_EFFORT_LABELS[effort]}
+          <span className="@max-[400px]/composer:hidden">{MODEL_EFFORT_LABELS[effort]}</span>
         </span>
       ) : null}
     </span>
@@ -419,6 +422,8 @@ interface ModelSelectorProps {
   /** Why models the account has aren't offered here, under the picker's list (`cliModelNote`); null for none. */
   note?: string | null;
   className?: string;
+  /** The model name's class: at most 11rem wide unless it says otherwise (the composer's row sizes it, `max-w-none`). */
+  nameClassName?: string;
 }
 
 /** The composer's model chip and its picker popover. */
@@ -433,6 +438,7 @@ export function ModelSelector({
   footerNote = "applies to the next message",
   note,
   className,
+  nameClassName,
 }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
   // What's on offer changes where this page doesn't see it: a computer connected as an agent host or forgotten (Your
@@ -468,7 +474,7 @@ export function ModelSelector({
             className,
           )}
         >
-          <ModelChipLabel maker={maker} name={name} efforts={model.efforts} effort={effort} nameClassName="max-w-44 text-foreground/80 @max-[400px]/composer:max-w-24" />
+          <ModelChipLabel maker={maker} name={name} efforts={model.efforts} effort={effort} nameClassName={cn("max-w-44 text-foreground/80", nameClassName)} />
           <ChevronDown aria-hidden className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
         </button>
       </PopoverTrigger>

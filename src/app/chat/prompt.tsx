@@ -1864,7 +1864,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
               loading: workersQuery.isPending,
             }}
             // The chat's browser and its menu, also without a browser: it offers to connect one.
-            chips={
+            browser={
               <BrowserSelector
                 sessionId={newConversation ? null : (sessionId ?? null)}
                 newChat={newConversation?.onBrowserChange ? { browserId: newConversation.browserId ?? null, onChange: newConversation.onBrowserChange } : null}

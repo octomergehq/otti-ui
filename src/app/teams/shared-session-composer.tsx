@@ -15,7 +15,7 @@ import { Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
-import { Composer } from "@/app/chat/composer";
+import { Composer, NAME_CHIP_CLASS } from "@/app/chat/composer";
 import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter } from "@/app/chat/context-panel";
@@ -293,25 +293,26 @@ export function GrantChips({ team, sessionId, ownerName, grant }: { team: string
       {model ? (
         <LockedChip
           label={`Model: ${modelText}, chosen by ${ownerName}`}
+          className={NAME_CHIP_CLASS}
           note={
             <>
               <span className="font-medium text-foreground">{modelText}</span>: {ownerName} chose the model your messages run on. Ask them to change it.
             </>
           }
         >
-          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="max-w-44 text-foreground/80 @max-[400px]/composer:max-w-24" />
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="text-foreground/80" />
         </LockedChip>
       ) : null}
       <LockedChip
         label={`Worker: ${grant.workerLabel}, chosen by ${ownerName}`}
-        className="max-w-40"
+        className={NAME_CHIP_CLASS}
         note={
           <>
             <span className="font-medium text-foreground">{grant.workerLabel}</span>: {ownerName} chose the worker your messages run on. Ask them to change it.
           </>
         }
       >
-        <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0" />
+        <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
         <span className="truncate">{grant.workerLabel}</span>
       </LockedChip>
     </>

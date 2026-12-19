@@ -1069,8 +1069,10 @@ export function QuestionsPanel({
                 useLabel: "Use for this reply",
               }
         }
-        // The chat's browser, as under the chat: choosing another here chooses the chat's.
-        chips={replyChips ? replyChips.chips : <BrowserSelector sessionId={sessionId} disabled={panelDisabled} />}
+        // The chat's browser, as under the chat: choosing another here chooses the chat's. A teammate's reply has the
+        // owner's chips, locked, instead.
+        browser={replyChips ? null : <BrowserSelector sessionId={sessionId} disabled={panelDisabled} />}
+        chips={replyChips?.chips}
         context={replyChips ? replyChips.context : <SessionContextMeter sessionId={sessionId} fallbackWindow={fallbackWindow} />}
       />
       {replyMoveNote ? (

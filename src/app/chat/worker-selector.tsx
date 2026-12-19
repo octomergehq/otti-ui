@@ -324,13 +324,21 @@ export function WorkerSelector({
                         : "Select worker"
             }
           >
-            {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : selectedWorker?.remote ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Monitor className="h-3.5 w-3.5 shrink-0" />}
+            {/* In a narrow composer (a phone's) the chip is the worker's name alone, joined to the browser's icon
+                (composer.tsx): no machine icon or chevron. */}
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+            ) : selectedWorker?.remote ? (
+              <Server className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
+            ) : (
+              <Monitor className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
+            )}
             <span className="truncate">{selectedLabel ?? (loading ? "Workers" : "Choose worker")}</span>
             {selectedUpdateRequired ? <span aria-label="Selected worker needs an update" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
               : selectedNotTakingWork ? <span aria-label="Selected worker is not taking work" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
               : selectedStale ? <span aria-label="Selected worker is not responding" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
               : selectedFullText ? <span aria-label={`Selected worker: ${selectedFullText}`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> : null}
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
           </button>
         </PopoverTrigger>
         {/* Never taller than the room on its side (popover-room.ts): the rows give way, and below one row the whole menu scrolls. */}

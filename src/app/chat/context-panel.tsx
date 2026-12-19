@@ -5,7 +5,8 @@
  * latest measured request used, or until a response measures a request of the
  * current context, the runner's estimate (≈): of the request under way, or
  * after a context reset of the fresh context's first request as the reset
- * recorded it. Clicking it opens the panel:
+ * recorded it. A narrow composer (a phone's) shows the numbers without the bar
+ * ("15k/1M"). Clicking it opens the panel:
  * the request's size over the window, and what it was made of, by group
  * (system prompt, instructions, MCP, tools, conversation), largest first, with
  * an estimate of each part's tokens. A group of several parts folds open; every
@@ -305,10 +306,11 @@ export function ContextMeter({ sessionId, team = null, inputTokens, estimated = 
   const used = `${approximate ? "≈" : ""}${formatTokenCount(inputTokens)}`;
   const windowText = formatTokenCount(contextWindow);
   const usage = `${used}/${windowText}`;
+  // A narrow composer (a phone's) shows the numbers alone, "15k/1M", the used tokens amber where the bar would be.
   const meter = (
     <>
-      <span className="font-medium">{used}</span>
-      <span className="h-1 w-10 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      <span className={cn("font-medium", percent > 80 && "@max-[400px]/composer:text-amber-700 dark:@max-[400px]/composer:text-amber-400")}>{used}</span>
+      <span className="h-1 w-10 overflow-hidden rounded-full bg-muted @max-[400px]/composer:hidden" aria-hidden="true">
         <span
           className={cn("block h-full rounded-full transition-all", percent > 80 ? "bg-amber-500" : percent > 50 ? "bg-primary/60" : "bg-muted-foreground/35")}
           style={{ width: `${percent}%` }}
@@ -318,7 +320,7 @@ export function ContextMeter({ sessionId, team = null, inputTokens, estimated = 
     </>
   );
   // Context usage: readable at full muted-foreground.
-  const meterClass = "ml-auto flex h-7 shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums";
+  const meterClass = "ml-auto flex h-7 shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums @max-[400px]/composer:gap-0";
   const trigger = (
     <button
       type="button"
