@@ -88,7 +88,7 @@ import {
 } from "./interactive-draft-storage";
 import { RequestMarkdown } from "./request-markdown";
 import { ChoiceMark, OptionText, choiceCardClass } from "./question-options";
-import { chatWorkerUsable, usePromptTargetChoice, workerMoveNote, type PromptTarget } from "./prompt-target";
+import { chatWorkerAway, usePromptTargetChoice, workerMoveNote, type PromptTarget } from "./prompt-target";
 import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
 import { LocalFilePreviewDialog } from "./attachment-chips";
@@ -860,7 +860,7 @@ export function QuestionsPanel({
           target: replyTarget.workerLabel,
           chatWorker: replyDefaults.chatWorkerLabel,
           chatSettled: replyDefaults.chatSettled,
-          chatWorkerUsable: chatWorkerUsable(workers, workersQuery.data?.status === 200, replyDefaults.chatWorkerLabel),
+          chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, replyDefaults.chatWorkerLabel),
         })
       : null;
 

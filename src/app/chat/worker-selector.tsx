@@ -4,8 +4,9 @@
  * the onboarding's first task, the Shell page) shows the account's workers in
  * it, and its remotes below them.
  *
- * Rows you can pick come first, then not responding, starting, update
- * required and disconnected (worker-row.tsx says how each shows). Above them,
+ * Rows you can pick come first, then not responding, not taking work,
+ * starting, update required and disconnected (worker-row.tsx says how each
+ * shows). Above them,
  * only near a limit, an amber notice says that a new agent would wait (there
  * is no header otherwise). Remotes get a section of their own
  * under the workers: where a chat picks its worker they are only shown, since
@@ -99,6 +100,7 @@ function useRemotesOpen(shell: boolean): [boolean, (open: boolean) => void] {
 const SUMMARY_DOT: Record<WorkerRowState, string> = {
   ready: "bg-emerald-500",
   stale: "bg-amber-500",
+  stalled: "bg-destructive",
   update: "bg-destructive",
   starting: "bg-muted-foreground/45",
   offline: "bg-muted-foreground/45",
@@ -230,6 +232,8 @@ export function WorkerSelector({
   const selectedWorker = workers.find((worker) => worker.label === selectedLabel);
   const selectedStale = selectedWorker?.live === true && selectedWorker.liveness === "stale";
   const selectedUpdateRequired = selectedWorker?.live === true && !!selectedWorker.updateRequired;
+  // Connected but taking no work: its conversation waits for it.
+  const selectedNotTakingWork = selectedWorker?.live === true && !selectedUpdateRequired && !!selectedWorker.notTakingWork;
   // Every slot of this kind in use: a command (or terminal) started now is refused until one ends.
   const selectedSlots = selectedWorker?.live && !selectedUpdateRequired ? (selectedWorker.capacity?.[slots] ?? null) : null;
   const selectedFullText = selectedSlots && freeSlots(selectedSlots) === 0 ? freeSlotsText(slots, selectedSlots).toLowerCase() : null;
@@ -300,7 +304,7 @@ export function WorkerSelector({
           <button
             type="button"
             disabled={disabled}
-            aria-label={`Select worker: ${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`}
+            aria-label={`Select worker: ${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`}
             className={cn(
               "inline-flex max-w-40 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors",
               "hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
@@ -311,7 +315,7 @@ export function WorkerSelector({
                 ? "The worker can only be changed while the agent is stopped"
                 : selectedUpdateRequired
                   ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
-                  : selectedStale
+                  : selectedNotTakingWork || selectedStale
                     ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
                     : selectedFullText
                       ? `Select worker (${selectedLabel}: ${selectedFullText})`
@@ -323,6 +327,7 @@ export function WorkerSelector({
             {loading ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : selectedWorker?.remote ? <Server className="h-3.5 w-3.5 shrink-0" /> : <Monitor className="h-3.5 w-3.5 shrink-0" />}
             <span className="truncate">{selectedLabel ?? (loading ? "Workers" : "Choose worker")}</span>
             {selectedUpdateRequired ? <span aria-label="Selected worker needs an update" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
+              : selectedNotTakingWork ? <span aria-label="Selected worker is not taking work" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
               : selectedStale ? <span aria-label="Selected worker is not responding" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
               : selectedFullText ? <span aria-label={`Selected worker: ${selectedFullText}`} className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> : null}
             <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />

@@ -113,21 +113,28 @@ export function workerMoveNote(input: {
   target: string | null;
   chatWorker: string | null;
   chatSettled: boolean;
-  /** The chat's worker is connected (or not known yet). */
-  chatWorkerUsable: boolean;
+  /** Why the chat's worker can't take its work now (`chatWorkerAway`); null while it can, or is not known yet. */
+  chatWorkerAway: ChatWorkerAway | null;
 }): string | null {
   const { subject, target, chatWorker } = input;
   if (!target || !chatWorker || target === chatWorker) return null;
   if (input.chatSettled)
-    return `${subject} moves this chat to ${target} first: the workspace syncs there before the agent continues${input.chatWorkerUsable ? "" : `, from what ${chatWorker} last published`}.`;
-  if (input.chatWorkerUsable) return `${subject} moves this chat to ${target} when the agent reads it; until then it works on ${chatWorker}.`;
-  return `This chat waits for ${chatWorker}, which is disconnected, and moves to another worker only once it has stopped: stop it, then ${subject.charAt(0).toLowerCase()}${subject.slice(1)} moves it to ${target} first.`;
+    return `${subject} moves this chat to ${target} first: the workspace syncs there before the agent continues${input.chatWorkerAway ? `, from what ${chatWorker} last published` : ""}.`;
+  if (!input.chatWorkerAway) return `${subject} moves this chat to ${target} when the agent reads it; until then it works on ${chatWorker}.`;
+  return `This chat waits for ${chatWorker}, which ${input.chatWorkerAway === "not_taking_work" ? "is connected but takes no work" : "is disconnected"}, and moves to another worker only once it has stopped: stop it, then ${subject.charAt(0).toLowerCase()}${subject.slice(1)} moves it to ${target} first.`;
 }
 
-/** Whether the chat's worker is connected; true while the list is not known yet. */
-export function chatWorkerUsable(workers: readonly PromptWorker[], loaded: boolean, chatWorker: string | null): boolean {
-  if (!chatWorker || !loaded) return true;
-  return workers.find((worker) => worker.label === chatWorker)?.live === true;
+/** Why a chat's worker can't take its work now: disconnected, or connected but taking no work (its keeper doesn't
+ * answer). A move then starts from what it last published. */
+export type ChatWorkerAway = "disconnected" | "not_taking_work";
+
+/** Why the chat's worker can't take its work now; null while it is connected and takes work, and while the list is not
+ * known yet. */
+export function chatWorkerAway(workers: readonly PromptWorker[], loaded: boolean, chatWorker: string | null): ChatWorkerAway | null {
+  if (!chatWorker || !loaded) return null;
+  const worker = workers.find((candidate) => candidate.label === chatWorker);
+  if (worker?.live !== true) return "disconnected";
+  return worker.notTakingWork ? "not_taking_work" : null;
 }
 
 /**
@@ -162,7 +169,7 @@ export function PromptTargetSelectors({
     target: target.workerLabel,
     chatWorker: defaults.chatWorkerLabel,
     chatSettled: defaults.chatSettled,
-    chatWorkerUsable: chatWorkerUsable(workers, workersQuery.data?.status === 200, defaults.chatWorkerLabel),
+    chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, defaults.chatWorkerLabel),
   });
   return (
     <span className={cn("flex min-w-0 flex-col gap-0.5", className)}>

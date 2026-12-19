@@ -43,14 +43,14 @@ import { levelsAbove, remoteAccessLevel, remoteAccessLevelOf } from "@/app/compo
 import { useGrantableScopes } from "@/app/components/CredentialAccessChoices";
 import { hostInfoString, installCommandNames, shortVersion, signInCommand, systemText } from "@/app/settings/machines/client-info";
 import { formatBytes } from "./worker-capacity-text";
-import { promptWorkers } from "./worker-selection";
+import { notTakingWorkStatusText, promptWorkers } from "./worker-selection";
 import { workerRowState, type WorkerRowState } from "./worker-row";
 import { removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
 import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
 
-const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", stale: "warn", update: "error", starting: "muted", offline: "muted" };
+const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", stale: "warn", stalled: "error", update: "error", starting: "muted", offline: "muted" };
 
 /** "gpu-box.lan · Linux x64 · 16 CPUs · 64Gi memory · v0.0.196", as far as the machine reported it. */
 function hostLine(worker: UserWorker): string {
@@ -121,6 +121,8 @@ function MachineSettingsBody({ label, from, onClose, onRemove }: { label: string
       ? [state === "starting" ? "Starting" : "Disconnected", shown.lastSeen].filter(Boolean).join(" · ")
       : state === "stale"
         ? ["Not responding", shown.lastSeen].filter(Boolean).join(" · ")
+        : state === "stalled" && shown.notTakingWork
+          ? notTakingWorkStatusText(shown.notTakingWork)
         : state === "update"
           ? `Update required · ${hostLine(worker)}`
           : hostLine(worker);

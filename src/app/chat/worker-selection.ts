@@ -42,15 +42,45 @@ export type PromptWorker = {
   load?: WorkerLoadView | null;
   /** How old that report is at the estimated server clock, such as "20 s ago". */
   reportAge?: string | null;
+  /** Connected but taking no work: its keeper, which runs its commands, has
+   * not renewed its authority since `since` (the worker's clock), so its
+   * requests are refused and the conversations on it wait until it takes work
+   * again. `reasonText` says why in words. Null or absent while it takes work. */
+  notTakingWork?: WorkerNotTakingWork | null;
 };
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge"> & {
+/** Why and since when a worker takes no work, as `GET /user/workers` reports it. */
+export type WorkerNotTakingWork = { since: string; reasonText: string };
+
+/** A stall's start in the reader's time: "05:00" today, "Dec 18, 23:10" before. */
+function stallStart(since: string, now: number): string {
+  const date = new Date(since);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toDateString() === new Date(now).toDateString()
+    ? date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** "Not taking work since 05:00 · its keeper doesn't answer": the state in a few words, in the reader's time. */
+export function notTakingWorkStatusText(stall: WorkerNotTakingWork, now = Date.now()): string {
+  const start = stallStart(stall.since, now);
+  return `Not taking work${start ? ` since ${start}` : ""} · ${stall.reasonText}`;
+}
+
+/** The state and what it means, for a worker's details and notices. */
+export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWork, now = Date.now()): string {
+  const start = stallStart(stall.since, now);
+  return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the conversations on it wait and continue by themselves once it takes work again.`;
+}
+
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
   heartbeatAt?: string | null;
   expiresAt?: string | null;
   lastSeenAt?: string | null;
   compatibility?: { state: "current" | "behind" | "update_required"; reasons: Array<{ message: string }> } | null;
+  notTakingWork?: WorkerNotTakingWork | null;
 };
 
 /**
@@ -88,18 +118,22 @@ export function promptWorkers(
       capacity: worker.capacity ?? null,
       load: worker.load ?? null,
       reportAge: reportAge(worker.capacity, worker.load, now),
+      // Only a connected worker can be one that takes no work: a disconnected one is offline.
+      notTakingWork: liveness !== "disconnected" && worker.notTakingWork ? { since: worker.notTakingWork.since, reasonText: worker.notTakingWork.reasonText } : null,
     };
   });
 }
 
-/** A worker new work can be sent to: connected (a stale one still is) and
- * not below the server's declared minimum. */
+/** A worker new work can be sent to: connected (a stale one still is), not
+ * below the server's declared minimum, and taking work: one whose keeper
+ * doesn't answer refuses it, a conversation's move there included. */
 export function workerSelectable(worker: PromptWorker): boolean {
-  return worker.live && !worker.updateRequired;
+  return worker.live && !worker.updateRequired && !worker.notTakingWork;
 }
 
 export function workerStatusText(worker: PromptWorker): string {
   if (worker.live && worker.updateRequired) return "Update required";
+  if (worker.live && worker.notTakingWork) return notTakingWorkStatusText(worker.notTakingWork);
   if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : "Ready";
   if (worker.socketConnected) return worker.activity?.detail ?? worker.activity?.phase ?? "Starting";
   return worker.lastSeen ? `Disconnected · ${worker.lastSeen}` : "Disconnected";
@@ -109,6 +143,13 @@ export function workerStatusText(worker: PromptWorker): string {
 export function staleWorkerNotice(worker: PromptWorker | null | undefined): string | null {
   if (!worker?.live || worker.liveness !== "stale") return null;
   return `Worker '${worker.label}' is not responding${worker.lastSeen ? ` (${worker.lastSeen})` : ""}. You can still use it; work waits until it responds or its connection expires.`;
+}
+
+/** A worker that is connected but takes no work: the chat's worker keeps its
+ * conversation, which waits for it; nothing new is sent to it meanwhile. */
+export function notTakingWorkWorkerNotice(worker: PromptWorker | null | undefined): string | null {
+  if (!worker?.live || !worker.notTakingWork) return null;
+  return notTakingWorkExplanation(worker.label, worker.notTakingWork);
 }
 
 /** A worker below the declared minimum stays bound to its conversations, but

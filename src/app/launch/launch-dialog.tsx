@@ -485,7 +485,10 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   if (payload.worker && workersLoaded && !entry) {
     const asked = workers.find((worker) => worker.label === payload.worker);
     if (!asked) notices.push(`The link asks for the worker ${payload.worker}, which is not one of your workers.`);
-    else if (!workerSelectable(asked)) notices.push(`The link asks for the worker ${payload.worker}, which ${asked.updateRequired ? "needs an update" : "isn't connected"}. A launch needs a connected worker, so choose another one or connect it.`);
+    else if (!workerSelectable(asked))
+      notices.push(asked.live && !asked.updateRequired && asked.notTakingWork
+        ? `The link asks for the worker ${payload.worker}, which is connected but takes no work (${asked.notTakingWork.reasonText}). A launch needs a worker that takes work, so choose another one or wait until it takes work again.`
+        : `The link asks for the worker ${payload.worker}, which ${asked.updateRequired ? "needs an update" : "isn't connected"}. A launch needs a connected worker, so choose another one or connect it.`);
   }
   // The browser the session uses, as in New Chat; null: the account's default.
   const [browserId, setBrowserId] = useState<string | null>(null);

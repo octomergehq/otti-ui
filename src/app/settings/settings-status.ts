@@ -135,11 +135,14 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
 
   if (workers.data?.status === 200) {
     const list = workers.data.payload.workers;
-    const ready = list.filter((worker) => worker.live && worker.liveness !== "stale" && !worker.remote).length;
+    // A worker that is connected but takes no work (its keeper doesn't answer) is not ready, and says so.
+    const ready = list.filter((worker) => worker.live && worker.liveness !== "stale" && !worker.notTakingWork && !worker.remote).length;
     const required = list.some((worker) => worker.live && worker.compatibility?.state === "update_required");
+    const stalled = list.some((worker) => worker.live && !!worker.notTakingWork);
     const update = list.some((worker) => worker.cliUpdateAvailable && !worker.autoUpdate?.enabled);
     if (!list.length) status.workers = { text: "Not set up", tone: "error" };
     else if (required) status.workers = { text: `${ready} ready · Update required`, tone: "error" };
+    else if (stalled) status.workers = { text: `${ready} ready · Not taking work`, tone: "error" };
     else if (!ready) status.workers = { text: "None connected", tone: "warn" };
     else status.workers = { text: `${ready} ready${update ? " · Update available" : ""}`, tone: update ? "warn" : "ok" };
   }

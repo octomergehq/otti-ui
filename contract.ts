@@ -1553,6 +1553,19 @@ export const workerRemovalSchema = z.object({
 });
 export type WorkerRemoval = z.infer<typeof workerRemovalSchema>;
 
+/** A worker that is connected but takes no work (its keeper, the process that runs its commands, doesn't renew its
+ * authority), as the workers list, `workspace status` and `account status` show it. */
+const workerNotTakingWorkSchema = z.object({
+  since: z.string(),
+  reason: z.string(),
+  attempts: z.number().int().nonnegative(),
+  keeperPid: z.number().int().nullable(),
+  // The reason in words, such as "its keeper doesn't answer".
+  reasonText: z.string(),
+  message: z.string(),
+});
+export type WorkerNotTakingWorkView = z.infer<typeof workerNotTakingWorkSchema>;
+
 const userWorkerSchema = z.object({
   startup: z.object({ state: z.enum(["initializing", "ready", "failed"]), code: z.string().optional() }).nullable().optional(),
   startupMessage: z.string().nullable().optional(),
@@ -1580,6 +1593,15 @@ const userWorkerSchema = z.object({
   live: z.boolean(),
   // Evaluated at read time from the relay heartbeat and lease (expand-only; older servers omit these).
   liveness: z.enum(["connected", "stale", "disconnected"]).optional(),
+  // Connected but taking no work: its keeper (the process that runs its
+  // commands) has not renewed the worker's authority since `since` (ISO, the
+  // worker's clock), so its requests are refused and its conversations wait
+  // until it takes work again. `reason`: the worker's short code; `attempts`:
+  // the renewals that failed; `keeperPid`: the keeper's process when known;
+  // `reasonText`: the reason in words; `message`: the state in words. Null
+  // while it takes work and for a worker that doesn't report it (expand-only,
+  // older servers omit it).
+  notTakingWork: workerNotTakingWorkSchema.nullable().optional(),
   heartbeatAt: z.string().nullable().optional(),
   expiresAt: z.string().nullable().optional(),
   socketConnected: z.boolean(),
@@ -2416,6 +2438,7 @@ const agentStatusSchema = z.union([
   z.object({ status: z.literal("idle") }),
   z.object({
     status: z.literal("synchronizing"),
+    // `worker_offline`: held for the session's worker, offline or connected but taking no work; `message` says which.
     phase: z.enum(["workspace_sync", "worker_switch", "maintenance", "worker_offline", "workspace_remediation"]),
     message: z.string(),
     acceptedAt: z.string(),
@@ -2726,8 +2749,9 @@ const r5dctlBranchOperationSchema = z.object({
   sessionPath: z.string(),
 });
 
-/** Durable execution state shared with session status, including waits and recovery barriers. */
-const r5dctlSessionRunStateSchema = z.enum(["running", "stopping", "paused", "stopped", "provisioning", "queued", "idle", "waiting", "failed", "completed"]);
+/** Durable execution state shared with session status, including waits and recovery barriers. `recovering`: a run
+ * interrupted by a platform failure is checked and continued automatically (`paused` once that recovery stopped). */
+const r5dctlSessionRunStateSchema = z.enum(["running", "recovering", "stopping", "paused", "stopped", "provisioning", "queued", "idle", "waiting", "failed", "completed"]);
 
 const sessionClaimTopicSchema = z.string().trim().min(1).max(120);
 /** Lifetime of a claim in seconds, 30 minutes when omitted; the server clamps to one minute and one day. */
@@ -2760,7 +2784,7 @@ const sessionClaimSchema = z.object({
   expired: z.boolean(),
   /** A synthetic record for a busy native session (running, queued or waiting); nothing is stored for it. */
   implicit: z.boolean().optional(),
-  /** What an implicit holder is doing: `running`, `queued`, `waiting` or `paused` (for recovery). Only implicit records carry it. */
+  /** What an implicit holder is doing: `running`, `queued`, `waiting`, `recovering` (an interrupted run recovering automatically) or `paused` (its recovery stopped). Only implicit records carry it. */
   holderRunState: r5dctlSessionRunStateSchema.optional(),
   /** Whether the acting session of the request holds it. */
   heldByActor: z.boolean(),
@@ -3067,7 +3091,7 @@ const r5dctlConversationForkResponseSchema = z.object({
   copiedNodeCount: z.number().int().nonnegative(),
 });
 
-const r5dctlSessionRunStatusSchema = z.enum(["stopping", "idle", "provisioning", "queued", "running", "waiting", "paused", "completed", "failed", "stopped"]);
+const r5dctlSessionRunStatusSchema = z.enum(["stopping", "idle", "provisioning", "queued", "running", "recovering", "waiting", "paused", "completed", "failed", "stopped"]);
 
 const r5dctlConversationLastMessageResponseSchema = z.object({
   session: r5dctlSessionDescriptionSchema,
@@ -3143,6 +3167,9 @@ const sessionObservationFields = {
           "maintenance",
           // The session's worker is offline; it continues once the worker reconnects.
           "worker_offline",
+          // The session's worker is connected but takes no work (its keeper doesn't renew its authority); it
+          // continues once the worker takes work again.
+          "worker_not_taking_work",
           // The session stopped without a usable worker; selecting one continues it.
           "worker_required",
           "receipt_reconciliation",
@@ -3154,9 +3181,10 @@ const sessionObservationFields = {
         remediationSessionId: z.string().optional(),
         incidentKind: z.string().optional(),
         pauseId: z.string().optional(),
+        /** `maintenance`: since when; `worker_not_taking_work`: since when the worker has taken no work (its clock). */
         since: z.string().optional(),
         until: z.string().nullable().optional(),
-        /** `worker_offline` and `worker_required`: the worker the session is bound to, null when none is selected. */
+        /** `worker_offline`, `worker_not_taking_work` and `worker_required`: the worker the session is bound to, null when none is selected. */
         workerLabel: z.string().nullable().optional(),
       }),
     )
@@ -9422,6 +9450,9 @@ export const contract = defineContract({
           z.object({
             workerLabel: z.string(),
             connection: z.enum(["connected", "stale", "disconnected"]),
+            // Connected but taking no work: since when and why (the workers
+            // list's `notTakingWork`); null while it takes work (expand-only).
+            notTakingWork: workerNotTakingWorkSchema.nullable().optional(),
             // A remote holds no workspace.
             remote: z.boolean(),
             observedAt: z.string().nullable(),
@@ -10705,6 +10736,8 @@ export const contract = defineContract({
               label: z.string(),
               live: z.boolean(),
               liveness: z.enum(["connected", "stale", "disconnected"]),
+              // Connected but taking no work, as the workers list says it (expand-only).
+              notTakingWork: workerNotTakingWorkSchema.nullable().optional(),
               platform: z.string().nullable(),
               description: z.string().nullable(),
             }),
@@ -10714,6 +10747,7 @@ export const contract = defineContract({
               label: z.string(),
               live: z.boolean(),
               liveness: z.enum(["connected", "stale", "disconnected"]),
+              notTakingWork: workerNotTakingWorkSchema.nullable().optional(),
               access: remoteAccessSchema,
             }),
           ),
@@ -10976,11 +11010,11 @@ export const contract = defineContract({
         actorSessionId: z.string(),
         claim: sessionClaimSchema,
         ...sessionClaimFenceSchema,
-        /** Present when `notify` registered the acting session as a waiter; older servers omit it. `worker` says the acting session has no usable worker: its wake waits for one. */
+        /** Present when `notify` registered the acting session as a waiter; older servers omit it. `worker` says the acting session has no usable worker: its wake waits for one (`offline`, `not_taking_work`: connected but taking no work) or for the user to select one (`missing`). */
         waiter: z.object({
           registered: z.literal(true),
           expiresAt: z.string(),
-          worker: z.object({ label: z.string().nullable(), state: z.enum(["offline", "missing"]) }).optional(),
+          worker: z.object({ label: z.string().nullable(), state: z.enum(["offline", "not_taking_work", "missing"]) }).optional(),
         }).optional(),
       }),
     },

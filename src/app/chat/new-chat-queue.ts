@@ -491,12 +491,14 @@ async function waitForWorker(entry: NewChatQueueEntry, signal: AbortSignal): Pro
     if (response) {
       const worker = promptWorkers(response.payload, Date.now()).find((candidate) => candidate.label === entry.workerLabel);
       if (!worker) throw new StepError(`Worker '${entry.workerLabel}' is not enrolled in your account any more. Remove this message and send it again on another worker.`);
-      if (worker.live && worker.liveness !== "stale" && !worker.updateRequired) break;
+      if (worker.live && worker.liveness !== "stale" && !worker.updateRequired && !worker.notTakingWork) break;
       setLive(entry.id, {
         running: true,
         waiting: worker.updateRequired
           ? `Worker '${worker.label}' needs an update (${worker.updateRequired}). This continues once it is updated.`
-          : `Worker '${worker.label}': ${workerStatusText(worker)}. This continues when it is connected.`,
+          : worker.live && worker.notTakingWork
+            ? `Worker '${worker.label}' is connected but takes no work (${worker.notTakingWork.reasonText}). This continues once it takes work again.`
+            : `Worker '${worker.label}': ${workerStatusText(worker)}. This continues when it is connected.`,
       });
     } else {
       setLive(entry.id, { running: true, waiting: `Can't reach ${PRODUCT_NAME} to check the worker. Trying again…` });

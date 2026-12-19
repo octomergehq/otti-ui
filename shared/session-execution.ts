@@ -45,8 +45,9 @@ export type ExecutionWaitKind = (typeof EXECUTION_WAIT_KINDS)[number];
  * remediation: a workspace incident holds the session's worker;
  * worker_update: the session's worker is switching to a new release;
  * maintenance: a maintenance pause covers the session;
- * worker_offline: the session's worker is offline, and its next run waits for
- * it to reconnect.
+ * worker_offline: the session's worker is offline, or connected but takes no
+ * work (its keeper doesn't renew its authority), and its next run waits for it
+ * to be back. Its status message names which.
  * With status `running`, `worker_update` and `maintenance` mean the agent is
  * pausing: it stops at its next step boundary and continues automatically. */
 export const EXECUTION_PAUSE_REASONS = ["recovery", "remediation", "worker_update", "maintenance", "worker_offline"] as const;
@@ -163,7 +164,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   paused: { kind: "paused", icon: "pause", tone: "attention", animated: false, label: "Paused — action needed", description: "Automatic recovery stopped. Open the chat to reconcile and resume." },
   held: { kind: "held", icon: "pause", tone: "muted", animated: false, label: "Paused for workspace remediation", description: "The worker is temporarily unavailable. Tasks resume automatically when it is ready." },
   updating: { kind: "updating", icon: "pause", tone: "muted", animated: false, label: "Paused for worker update", description: "The worker is switching to a new release. The task continues automatically once it is back; running processes keep running." },
-  offline: { kind: "offline", icon: "pause", tone: "muted", animated: false, label: "Waiting for its worker", description: "The chat's worker is offline. The task continues automatically once the worker reconnects." },
+  offline: { kind: "offline", icon: "pause", tone: "muted", animated: false, label: "Waiting for its worker", description: "The chat's worker is offline, or connected but taking no work. The task continues automatically once the worker is back." },
   maintenance: { kind: "maintenance", icon: "pause", tone: "muted", animated: false, label: "Paused for maintenance", description: "Maintenance is in progress. The task continues automatically when it ends; running processes keep running." },
   maintenancePausing: { kind: "maintenancePausing", icon: "spinner", tone: "muted", animated: true, label: "Pausing for maintenance", description: "Maintenance is starting. The agent pauses after its current step and continues automatically when it ends; running processes keep running." },
   stopping: { kind: "stopping", icon: "spinner", tone: "muted", animated: true, label: "Stopping", description: "Stop accepted; waiting for the agent to settle." },
@@ -426,7 +427,7 @@ export function sessionDeletionBlockedReason(executions: Iterable<SessionExecuti
   if (kind === "paused") return `Resolve the paused agent in its chat before deleting ${subject}`;
   if (kind === "held") return `Wait for the workspace remediation to release the agent, or stop it, before deleting ${subject}`;
   if (kind === "updating" || kind === "pausing") return `Wait for the worker update to finish, or stop the agent, before deleting ${subject}`;
-  if (kind === "offline") return `Wait for the agent's worker to reconnect, or stop the agent, before deleting ${subject}`;
+  if (kind === "offline") return `Wait for the agent's worker to be back, or stop the agent, before deleting ${subject}`;
   if (kind === "maintenance" || kind === "maintenancePausing") return `Wait for the maintenance to end, or stop the agent, before deleting ${subject}`;
   if (kind === "waiting" || kind === "provider") return `Stop the waiting agent before deleting ${subject}`;
   return `Stop the running agent before deleting ${subject}`;

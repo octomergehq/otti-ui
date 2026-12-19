@@ -70,8 +70,8 @@ import { ModelSelector } from "./model-selector";
 import { messageModelFields, modelProvidersQueryKey, modelSelectionText, namedSelection, resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { WorkerSelector } from "./worker-selector";
 import { BrowserSelector } from "./browser-selector";
-import { getWorkerBranchAheadCount, promptWorkers, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, type PromptWorker } from "./worker-selection";
-import { chatIsSettled, chatWorkerUsable, workerMoveNote, type ComposerChoice } from "./prompt-target";
+import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, promptWorkers, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, type PromptWorker } from "./worker-selection";
+import { chatIsSettled, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
 import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
 import { QueuedMessages } from "./queued-messages";
 import { api, queryClient } from "@/api/client";
@@ -1279,7 +1279,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // reads it; a chat that waits for its disconnected worker moves once it has
   // stopped.
   const chatSettled = !!sessionId && !newConversation && chatIsSettled(state);
-  const boundWorkerUsable = chatWorkerUsable(workers, workersQuery.data?.status === 200, state.workerLabel);
+  // Why the chat's worker can't take its work now: disconnected, or connected but taking no work.
+  const boundWorkerAway = chatWorkerAway(workers, workersQuery.data?.status === 200, state.workerLabel);
+  const boundWorkerUsable = boundWorkerAway === null;
   // The composer's choice, which prompts sent outside it start from:
   // answers to the agent's requests and MCP App messages, with the models it
   // offers and why it leaves others out.
@@ -1319,7 +1321,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     : state.pendingWorker ? "Resume continues on this chat's model and worker once its move finishes."
     : state.queuedMessages.length ? "Resume continues with the queued messages, each on the model and worker it was sent with: edit them to change that."
     : null;
-  const resumeMoveNote = workerMoveNote({ subject: "Resume", target: resumeWorker ?? null, chatWorker: state.workerLabel, chatSettled: true, chatWorkerUsable: boundWorkerUsable });
+  const resumeMoveNote = workerMoveNote({ subject: "Resume", target: resumeWorker ?? null, chatWorker: state.workerLabel, chatSettled: true, chatWorkerAway: boundWorkerAway });
   // While the chat offers Resume and the banner follows the composer's worker, a worker chosen here is where Resume continues too.
   const resumeFollowsComposerWorker = showSingleResume && !!resumeBannerMessage && resumeChoosesTarget && !remediationChat && resumeChosen.workerLabel === undefined;
   // Resume's own model and worker chips, in its banner and in "Retry interrupted actions?".
@@ -1470,10 +1472,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             ? workerSelection.label
               ? unusableWorkerAdvice(workerSelection.label, workerSelection.worker)
               : NO_WORKER_NOTICE
-            : updateRequiredWorkerNotice(workerSelection.worker) ?? staleWorkerNotice(workerSelection.worker);
+            : updateRequiredWorkerNotice(workerSelection.worker) ?? notTakingWorkWorkerNotice(workerSelection.worker) ?? staleWorkerNotice(workerSelection.worker);
   // What the next message does to the chat's worker when it names another one.
   const nextMessageMoveNote = !newConversation && wantedWorkerLabel
-    ? workerMoveNote({ subject: "Your next message", target: wantedWorkerLabel, chatWorker: state.workerLabel, chatSettled, chatWorkerUsable: boundWorkerUsable })
+    ? workerMoveNote({ subject: "Your next message", target: wantedWorkerLabel, chatWorker: state.workerLabel, chatSettled, chatWorkerAway: boundWorkerAway })
     : null;
   // Every process a stop was requested for, until it leaves the list. A stop
   // waits for its process to end, which can take the process's whole shutdown

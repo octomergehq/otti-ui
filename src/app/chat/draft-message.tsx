@@ -40,7 +40,7 @@ import { useArtifactPreview } from "./worker-file-viewer";
 import { UploadedFileChip } from "./attachment-chips";
 import { getMessageDeliveryInfo } from "./delivery-selector";
 import { useRememberedDelivery } from "./delivery-preference";
-import { chatWorkerUsable, PromptTargetContext, workerMoveNote } from "./prompt-target";
+import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import { contextAgent } from "./cli-availability";
 import { promptWorkers } from "./worker-selection";
 
@@ -110,7 +110,7 @@ export function DraftMessage({
     target: draft.workerLabel,
     chatWorker: sessionWorkerLabel,
     chatSettled: chat?.chatSettled === true,
-    chatWorkerUsable: chatWorkerUsable(userWorkers, workersQuery.data?.status === 200, sessionWorkerLabel),
+    chatWorkerAway: chatWorkerAway(userWorkers, workersQuery.data?.status === 200, sessionWorkerLabel),
   });
   // Sent to a busy agent, it goes with the Queue or Steer the account chose last in a composer.
   const rememberedDelivery = useRememberedDelivery();

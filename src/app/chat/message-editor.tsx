@@ -44,7 +44,7 @@ import { selectedModelContextWindow } from "./context-window";
 import { cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
 import { resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { promptWorkers, resolvePromptWorkerSelection } from "./worker-selection";
-import { chatWorkerUsable, PromptTargetContext, workerMoveNote } from "./prompt-target";
+import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
 import type { PendingFile } from "./pending-files";
 import { useArtifactPreview } from "./worker-file-viewer";
@@ -191,7 +191,7 @@ export function MessageEditor({
     target: workerLabel,
     chatWorker: sessionWorkerLabel,
     chatSettled: mode !== "queued" && chat?.chatSettled === true,
-    chatWorkerUsable: chatWorkerUsable(workers, workersQuery.data?.status === 200, sessionWorkerLabel),
+    chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, sessionWorkerLabel),
   });
 
   const disabled = busy !== null;

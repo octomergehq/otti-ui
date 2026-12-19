@@ -1,6 +1,6 @@
 import { api } from "@/api/client";
 import { WorkerSelector } from "@/app/chat/worker-selector";
-import { promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
+import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
 import { initialShellWorker, linkedShellWorker, withoutLinkedShellWorker } from "@/project/components/shell-worker-choice";
 import { cn } from "@/lib/utils";
 import { Loader2, Monitor } from "lucide-react";
@@ -103,7 +103,9 @@ export function BranchWorkerGate({
   // below the server's declared minimum keeps its running shells, but opens
   // no new one until it updates.
   const updateNotice = ready ? updateRequiredWorkerNotice(selectedWorker) : null;
-  const staleNotice = ready ? updateNotice ?? staleWorkerNotice(selectedWorker) : null;
+  // One that is connected but takes no work (its keeper doesn't answer) refuses new shells meanwhile.
+  const stalledNotice = ready && !updateNotice ? notTakingWorkWorkerNotice(selectedWorker) : null;
+  const staleNotice = ready ? updateNotice ?? stalledNotice ?? staleWorkerNotice(selectedWorker) : null;
   // A restricted remote's shells get none of your credentials: said first, so a narrow line keeps it.
   const remoteNotice = ready && selectedWorker.remote
     ? selectedWorker.restricted
@@ -116,10 +118,12 @@ export function BranchWorkerGate({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-2">
         <div className="min-w-0">
           <p className="text-sm font-medium">{feature}</p>
-          <p className={updateNotice ? "truncate text-xs text-destructive" : staleNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? remoteNotice ?? undefined}>
+          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? remoteNotice ?? undefined}>
             {ready
               ? updateNotice
                 ? `Using ${selectedWorker.label} · update required: new shells are refused until it updates`
+                : stalledNotice && selectedWorker.notTakingWork
+                ? `Using ${selectedWorker.label} · not taking work (${selectedWorker.notTakingWork.reasonText}): new shells are refused until it takes work again`
                 : staleNotice
                 ? `Using ${selectedWorker.label} · not responding, ${selectedWorker.lastSeen ?? "last seen unknown"}`
                 : remoteNotice ?? `Using ${selectedWorker.label}`

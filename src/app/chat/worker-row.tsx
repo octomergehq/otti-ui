@@ -11,31 +11,33 @@
  *
  * A green dot on a row you can pick means it is ready: there is no word for
  * that. Words are for what is not: not responding (amber, still selectable),
- * update required (red), starting or disconnected (grey).
+ * not taking work (red: its keeper doesn't answer, so nothing sent to it
+ * starts), update required (red), starting or disconnected (grey).
  */
 import { Fragment, type ReactNode } from "react";
 import { Bot, Check, Cpu, HardDrive, MemoryStick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
-import { workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
+import { notTakingWorkExplanation, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
 import { workerStatNotes, workerStats, workerStatsText, type SlotKind, type WorkerStat } from "./worker-capacity-text";
 
 /** Where a worker stands for the menu: `ready` and `stale` (not responding)
- * can be picked; `starting` (connected, preparing its workspace), `update`
- * (below the server's declared minimum) and `offline` cannot. */
-export type WorkerRowState = "ready" | "stale" | "starting" | "update" | "offline";
+ * can be picked; `stalled` (connected but taking no work), `starting`
+ * (connected, preparing its workspace), `update` (below the server's declared
+ * minimum) and `offline` cannot. */
+export type WorkerRowState = "ready" | "stale" | "stalled" | "starting" | "update" | "offline";
 
 export function workerRowState(worker: PromptWorker): WorkerRowState {
-  if (worker.live) return worker.updateRequired ? "update" : worker.liveness === "stale" ? "stale" : "ready";
+  if (worker.live) return worker.updateRequired ? "update" : worker.notTakingWork ? "stalled" : worker.liveness === "stale" ? "stale" : "ready";
   return worker.socketConnected ? "starting" : "offline";
 }
 
-const STATE_ORDER: Record<WorkerRowState, number> = { ready: 0, stale: 1, starting: 2, update: 3, offline: 4 };
+const STATE_ORDER: Record<WorkerRowState, number> = { ready: 0, stale: 1, stalled: 2, starting: 3, update: 4, offline: 5 };
 
 /** The menu's order: the rows you can pick, then not responding (still
- * selectable), starting, update required and disconnected; alphabetical
- * within each. */
+ * selectable), not taking work, starting, update required and disconnected;
+ * alphabetical within each. */
 export function compareWorkerRows(left: PromptWorker, right: PromptWorker): number {
   return STATE_ORDER[workerRowState(left)] - STATE_ORDER[workerRowState(right)] || left.label.localeCompare(right.label);
 }
@@ -43,6 +45,7 @@ export function compareWorkerRows(left: PromptWorker, right: PromptWorker): numb
 const DOT: Record<WorkerRowState, string> = {
   ready: "bg-emerald-500",
   stale: "bg-amber-500",
+  stalled: "bg-destructive",
   starting: "bg-transparent ring-[1.5px] ring-inset ring-muted-foreground/60",
   update: "bg-destructive",
   offline: "bg-muted-foreground/45",
@@ -54,7 +57,7 @@ function statusNote(worker: PromptWorker, state: WorkerRowState): { text: string
   const text = state === "update" ? `${workerStatusText(worker)} · ${worker.updateRequired}` : workerStatusText(worker);
   return {
     text,
-    className: state === "update" ? "text-destructive" : state === "stale" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
+    className: state === "update" || state === "stalled" ? "text-destructive" : state === "stale" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
   };
 }
 
@@ -213,7 +216,7 @@ export function WorkerRow({
   const state = workerRowState(worker);
   const status = statusNote(worker, state);
   // Stats only while it reports them: connected, and not below the minimum.
-  const stats = state === "ready" || state === "stale" ? workerStats(worker, slots, agents) : [];
+  const stats = state === "ready" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
   const selectable = !!onSelect && workerSelectable(worker);
   const checked = !!onSelect && selected;
   // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
@@ -237,7 +240,7 @@ export function WorkerRow({
         </span>
         {worker.description ? <span className="line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground">{worker.description}</span> : null}
         {status ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", status.className)}>{status.text}</span> : null}
-        {stats.length ? <WorkerStatsLine worker={worker} stats={stats} slots={slots} dim={state === "stale"} lead={note} /> : null}
+        {stats.length ? <WorkerStatsLine worker={worker} stats={stats} slots={slots} dim={state === "stale" || state === "stalled"} lead={note} /> : null}
       </span>
     </>
   );
@@ -255,8 +258,9 @@ export function WorkerRow({
         type="button"
         disabled={!selectable}
         aria-pressed={selected}
-        // A worker below the declared minimum is listed with why, but cannot be chosen.
-        title={state === "update" ? `${worker.label} needs an update: ${worker.updateRequired}` : undefined}
+        // A worker below the declared minimum, or one that takes no work, is listed with why, but cannot be chosen.
+        title={state === "update" ? `${worker.label} needs an update: ${worker.updateRequired}`
+          : state === "stalled" && worker.notTakingWork ? notTakingWorkExplanation(worker.label, worker.notTakingWork) : undefined}
         onClick={onSelect}
         className={cn(main, "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50", !selectable && "cursor-not-allowed [&>*]:opacity-50")}
       >

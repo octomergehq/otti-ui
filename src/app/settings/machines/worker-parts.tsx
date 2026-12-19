@@ -27,6 +27,7 @@ import {
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
 import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
+import { notTakingWorkExplanation } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
   ClientUpdateRequired,
@@ -55,9 +56,11 @@ const RECENT_OPERATION_MS = 10 * 60_000;
 
 const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
-/** Ready, Not responding, Starting…, Attention needed or Disconnected. */
+/** Ready, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
 export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { label: string; tone: StatusTone } {
   const activity = worker.activity;
+  // Connected but its keeper doesn't answer: nothing sent to it starts.
+  if (liveness !== "disconnected" && worker.notTakingWork) return { label: "Not taking work", tone: "error" };
   if (liveness === "connected") return { label: "Ready", tone: "ok" };
   if (liveness === "stale") return { label: "Not responding", tone: "warn" };
   if (worker.socketConnected && activity) {
@@ -191,6 +194,11 @@ export function workerLiveStatus({
   now: number;
 }): ReactNode {
   const lines: ReactNode[] = [];
+  // Connected but taking no work: since when and why, and what it means for its work.
+  if (worker.live && worker.notTakingWork) {
+    const explanation = notTakingWorkExplanation(worker.label, worker.notTakingWork, now);
+    lines.push(<p key="not-taking-work" role="status" title={explanation} className="line-clamp-2 text-xs text-destructive">{explanation}</p>);
+  }
   if (syncStartError) lines.push(<p key="sync-error" role="alert" className="text-xs text-destructive">{syncStartError}</p>);
   if (cliUpdateStartError) lines.push(<p key="cli-error" role="alert" className="text-xs text-destructive">{cliUpdateStartError}</p>);
   if (workspaceOperation && (isActiveWorkerOperation(workspaceOperation) || isRecent(workspaceOperation, now))) {
@@ -220,9 +228,17 @@ export function workerLiveStatus({
   return lines.length ? <div className="-mt-1 min-w-0 space-y-2 pl-0.5">{lines}</div> : null;
 }
 
-/** The messages a worker's state calls for: startup, a release switch, maintenance, a remote. */
-function WorkerMessages({ worker }: { worker: UserWorker }) {
+/** The messages a worker's state calls for: startup, a keeper that doesn't answer, a release switch, maintenance, a remote. */
+function WorkerMessages({ worker, now }: { worker: UserWorker; now: number }) {
   const messages: ReactNode[] = [];
+  if (worker.live && worker.notTakingWork) {
+    messages.push(
+      <p key="not-taking-work" role="status" className="text-destructive">
+        {notTakingWorkExplanation(worker.label, worker.notTakingWork, now)}
+        {worker.notTakingWork.keeperPid ? ` Its keeper runs as process ${worker.notTakingWork.keeperPid}.` : ""}
+      </p>,
+    );
+  }
   if (worker.startupMessage) {
     messages.push(
       <p key="startup" role="status" className={worker.startup?.state === "failed" ? "text-destructive" : undefined}>
@@ -432,7 +448,7 @@ export function WorkerDetailsSheet({
           ) : null}
           {worker.lastSeenAt && liveness !== "connected" ? <DetailRow term="Last seen">{formatDateTime(worker.lastSeenAt)}</DetailRow> : null}
         </dl>
-        <WorkerMessages worker={worker} />
+        <WorkerMessages worker={worker} now={now} />
         <WorkerActivity worker={worker} statusLabel={status.label} />
         {updateRequired ? (
           <ClientUpdateRequired
