@@ -99,10 +99,10 @@ export type ChatSession = {
    */
   cliBinding?: import("./cli-binding").CliBinding;
   /**
-   * The draft of the next message its owner saved instead of sending it,
-   * on any device. Null without one; absent for a team member.
+   * The drafts saved in the conversation instead of sent, by its owner on any
+   * device or by an agent with otti, newest first. Absent for a team member.
    */
-  draft?: import("./session-draft").SessionDraft | null;
+  drafts?: import("./session-draft").SessionDraft[];
   /**
    * Its conversation's archive: the conversation's main session, when and by whom. An
    * archived conversation is read-only and out of its owner's lists until it is unarchived. Null while it is live.

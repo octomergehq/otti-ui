@@ -225,7 +225,7 @@ export class ChatSessionClient {
   private queueMove?: { id: string; before: string | null };
   private queueMoveListeners = new Set<(moving: boolean) => void>();
   /** Counts this client's draft saves, discards and sends: a poll
-   * that was in flight across one keeps the draft the command left. */
+   * that was in flight across one keeps the drafts the command left. */
   private draftChanges = 0;
   private notification: OptimisticPreference<boolean>;
   private notificationListeners = new Set<(view: PreferenceView<boolean>) => void>();
@@ -634,8 +634,8 @@ export class ChatSessionClient {
       received = true;
       if (data.conversation?.id !== this.sessionId) throw new Error("Conversation identity changed");
       const next = this.applyServerSession(data, basis).next;
-      // A draft command answered meanwhile is newer than this poll's draft.
-      this.publish(draftChanges === this.draftChanges ? next : { ...next, draft: this.state.draft }, data);
+      // A draft command answered meanwhile is newer than this poll's drafts.
+      this.publish(draftChanges === this.draftChanges ? next : { ...next, drafts: this.state.drafts }, data);
       this.quietPolls = this.changeMark() === before ? this.quietPolls + 1 : 0;
       for (const listener of this.pollingErrors) listener(null);
       // A message without r5d's answer goes again, unless a send of it still
@@ -673,7 +673,7 @@ export class ChatSessionClient {
   /** What a poll can change: the view's revision and the versioned session facts. */
   private changeMark() {
     const state = this.state;
-    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.notificationRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${state.draft?.id ?? ""}:${state.draft?.revision ?? ""}`;
+    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.notificationRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${(state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",")}`;
   }
   /**
    * Show the branch through `itemId` (a branch alternative), keeping the shared
@@ -1049,7 +1049,7 @@ export class ChatSessionClient {
     this.queueMoveListeners.add(listener);
     return () => { this.queueMoveListeners.delete(listener); };
   }
-  /** A draft command: its response is the session with the draft it left. */
+  /** A draft command: its response is the session with the drafts it left. */
   private async draftCommand(path: string, method: string, body: unknown) {
     this.draftChanges += 1;
     const basis = this.basis();
@@ -1057,7 +1057,7 @@ export class ChatSessionClient {
       const data = await this.request(`${path}${this.windowQuery(basis)}`, method, body);
       if (data.conversation?.id !== this.sessionId) return;
       const result = this.applyServerSession(data, basis);
-      this.publish({ ...result.next, draft: data.draft ?? null }, data);
+      this.publish({ ...result.next, drafts: data.drafts ?? [] }, data);
       if (!result.applied) this.repoll();
     } catch (error) {
       // Refused for another device's change: the next poll shows the draft as it is now.
@@ -1067,10 +1067,10 @@ export class ChatSessionClient {
       this.draftChanges += 1;
     }
   }
-  /** Save the conversation's draft of its next message; resolves with the draft as saved. */
+  /** Save one of the conversation's drafts (a new one with `expectedRevision` null); resolves with the draft as saved. */
   async saveDraft(draft: SaveSessionDraft): Promise<SessionDraft | null> {
     await this.draftCommand("/draft", "PUT", draft);
-    return this.state.draft ?? null;
+    return this.state.drafts?.find((saved) => saved.id === draft.id) ?? null;
   }
   /** Discard exactly the draft revision shown. */
   async discardDraft(draft: { id: string; revision: number }): Promise<void> {
@@ -1081,7 +1081,7 @@ export class ChatSessionClient {
     this.draftChanges += 1;
     try {
       const ack = (await this.request("/draft/send", "POST", request)) as SendChatSessionMessageAck;
-      if (this.state.draft?.id === request.id) this.set({ ...this.state, draft: null });
+      if (this.state.drafts?.some((draft) => draft.id === request.id)) this.set({ ...this.state, drafts: this.state.drafts.filter((draft) => draft.id !== request.id) });
       this.applyMessageAcknowledgement(ack);
       return ack;
     } catch (error) {

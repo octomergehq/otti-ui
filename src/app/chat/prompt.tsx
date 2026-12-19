@@ -143,6 +143,7 @@ import { ComposerPlanNotice, ComposerStorageNotice, PlanLinkText, usePlanRefusal
 import { PRODUCT_NAME } from "@/app/product-name";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
 
 /** The composer's notice while the account has no worker that can take a message: Settings → Workers is a link,
  * as the plan's and the project's notices have theirs. The text is what page tools read (`notices`). */
@@ -221,7 +222,7 @@ export interface NewConversationComposer {
 
 type PromptState = Pick<
   ChatSession,
-  "status" | "resumeState" | "workerLabel" | "fixedMode" | "queuedMessages" | "agentRunning" | "pendingWorker" | "shownPlan" | "contextStepId" | "contextResetId" | "draft" | "cliBinding"
+  "status" | "resumeState" | "workerLabel" | "fixedMode" | "queuedMessages" | "agentRunning" | "pendingWorker" | "shownPlan" | "contextStepId" | "contextResetId" | "drafts" | "cliBinding"
 > & {
   conversation?: ChatSession["conversation"];
   /** Changes whenever the chat's status does: what continuing it asks is read again then. */
@@ -252,10 +253,10 @@ interface PromptProps {
   readStopChoices?: () => Promise<StopChoicePlan>;
   /** Delivers a message composed here to the open conversation (see composer-send.ts). */
   handleSendMessage: (payload: UserMessagePayload) => Promise<SendChatSessionMessageAck>;
-  /** Saves the open conversation's draft instead of sending. Absent: no Save draft. */
+  /** Saves the composer's message as one of the open conversation's drafts instead of sending it. Absent: no Save draft. */
   saveDraft?: (draft: SaveSessionDraft) => Promise<SessionDraft | null>;
-  /** Shows the draft at the end of the transcript. */
-  onShowDraft?: () => void;
+  /** Saves, sends and discards the conversation's drafts, which wait as chips above the box. Absent: no drafts banner. */
+  draftActions?: DraftActions;
   /** A file of the conversation's artifacts folder was deleted here. */
   onArtifactsChanged?: () => void;
   /** Stops; rejects when the Stop was refused (for a choice it left open, Stop asks it). */
@@ -303,7 +304,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     headNode,
     handleSendMessage,
     saveDraft,
-    onShowDraft,
+    draftActions,
     onArtifactsChanged,
     handleStop,
     handleResume,
@@ -1059,11 +1060,14 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // Save the prompt as the open conversation's draft instead of sending it:
   // its files upload to the conversation's worker, and the agent does
   // not start. New Chat saves drafts through its queue.
-  const handleSaveDraft = async () => {
-    if (newConversation) return handOffToQueue("draft");
-    if (!canSaveDraft || !saveDraft || !draftScopeKey || !draftSessionId) return;
+  const handleSaveDraft = async (): Promise<boolean> => {
+    if (newConversation) {
+      await handOffToQueue("draft");
+      return true;
+    }
+    if (!canSaveDraft || !saveDraft || !draftScopeKey || !draftSessionId) return false;
     const composerDelivery = currentComposerDelivery();
-    if (!composerDelivery) return;
+    if (!composerDelivery) return false;
     const draftText = messageInput;
     setPromptRecall(null);
     startSending();
@@ -1095,7 +1099,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       });
       if (!result.ok) {
         setComposerError(apiErrorMessage(result.error, "The draft was not saved. Save it again to retry."));
-        return;
+        return false;
       }
       draftAttemptRef.current = null;
       if (settleSentDraft(attempt.files ?? [])) {
@@ -1103,8 +1107,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         await clearFiles();
         persistDraftRef.current = () => undefined;
       } else adoptStoredDraft();
+      return true;
     } catch (error) {
       setComposerError(apiErrorMessage(error, "Something went wrong while saving the draft. Save it again to retry."));
+      return false;
     } finally {
       stopSending();
     }
@@ -1425,16 +1431,13 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     !state.pendingWorker &&
     (Boolean(state.workerLabel) || !workerSelectorDisabled) &&
     Boolean(messageInput.trim() || hasPendingFiles);
-  // A draft: the open conversation's, or the one New Chat's queue
+  // A draft: one of the open conversation's, or the one New Chat's queue
   // creates. Its files upload now, and a conversation without a worker
-  // binds the shown one first, so both need a usable worker; one draft at a
-  // time, and never in place of an unconfirmed send or for a launch, whose
-  // message starts its session.
-  const hasDraft = !newConversation && !!state.draft;
+  // binds the shown one first, so both need a usable worker; never in place
+  // of an unconfirmed send or for a launch, whose message starts its session.
   const draftSupported = !!(newConversation ? !newConversation.launch : saveDraft && sessionId);
   const canSaveDraft =
     draftSupported &&
-    !hasDraft &&
     !composerBusy &&
     !isSyncingFiles &&
     !providersLoading &&
@@ -1444,6 +1447,23 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     !state.pendingWorker &&
     (hasPendingFiles || !state.workerLabel || !!newConversation ? hasUsableWorker && (Boolean(state.workerLabel) || !workerSelectorDisabled) : true) &&
     Boolean(messageInput.trim() || hasPendingFiles);
+  // The conversation's drafts wait as chips in the banner above the box (drafts-banner.tsx). One opened takes the
+  // box's place, until it is sent, saved or cancelled; what the box held is saved as a draft of its own first.
+  const drafts = newConversation || !draftActions ? [] : (state.drafts ?? []);
+  const [draftInBox, setDraftInBox] = useState<SessionDraft | null>(null);
+  const draftInBoxNow = draftInBox ? (drafts.find((draft) => draft.id === draftInBox.id) ?? null) : null;
+  const handleOpenDraft = async (draft: SessionDraft) => {
+    if (draftInBox) return;
+    if (messageInput.trim() || hasPendingFiles) {
+      if (!canSaveDraft) {
+        setComposerError("Your message can't be saved as a draft right now, so the draft didn't open: send your message, or open the draft once it can be saved.");
+        return;
+      }
+      if (!(await handleSaveDraft())) return;
+    }
+    setComposerError(null);
+    setDraftInBox(draft);
+  };
   // The server queues a message whenever a generation runs or the turn is unfinished; offer the delivery
   // choice exactly then. An idle turn with only queued messages starts a new send directly instead.
   const deliverySelectable =
@@ -1769,28 +1789,50 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 : undefined
             }
           />
+          {/* The chat's drafts, saved by you or by an agent with otti: chips that open in the box's place. */}
+          {sessionId && draftActions ? (
+            <DraftsBanner
+              drafts={drafts}
+              openId={draftInBox?.id ?? null}
+              disabled={composerBusy}
+              onOpen={(draft) => void handleOpenDraft(draft)}
+              sessionId={sessionId}
+              sessionWorkerLabel={state.workerLabel}
+              actions={draftActions}
+            />
+          ) : null}
 
-          {/* While the conversation has a draft, it is the next message:
-              send or discard it to write another. Stop stays at hand, also
+          {/* A draft opened from its chip is the box until it is sent, saved or cancelled. Stop stays at hand, also
               while the agent recovers interrupted work. */}
-          {hasDraft ? (
-            <section aria-label="Message composer" className="flex items-center gap-2 rounded-xl border border-dashed border-border bg-background px-3 py-2 text-xs text-muted-foreground">
-              <FilePen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">Your draft is the next message. Send or discard it to write another one.</span>
-              {onShowDraft ? (
-                <Button type="button" variant="ghost" size="sm" className="h-7 cursor-pointer px-2 text-xs" onClick={onShowDraft}>
-                  Show draft
-                </Button>
+          {draftInBox && sessionId && draftActions ? (
+            <div className="space-y-1.5">
+              <OpenDraft
+                key={draftInBox.id}
+                draft={draftInBox}
+                current={draftInBoxNow}
+                sessionId={sessionId}
+                target={target ?? undefined}
+                sessionWorkerLabel={state.workerLabel}
+                workerFixed={isWorkspaceRemediationMode(state.fixedMode)}
+                agentBusy={deliverySelectable}
+                artifacts={availableArtifacts}
+                cliBinding={state.cliBinding}
+                actions={draftActions}
+                onClose={() => setDraftInBox(null)}
+              />
+              {state.status?.status === "stopping" || agentRunning || agentBlocked ? (
+                <div className="flex items-center justify-end gap-2 px-1 text-xs text-muted-foreground">
+                  {state.status?.status === "stopping" ? (
+                    <Button disabled variant="destructive" size="sm" className="h-7 rounded-md px-3" aria-label="Stopping agent" title="Stopping agent...">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    </Button>
+                  ) : (
+                    // A subagent's Stop asks whether to stop the whole job or only this agent.
+                    <StopAgentControl sessionId={sessionId} onStop={handleStop} readStopChoices={readStopChoices} />
+                  )}
+                </div>
               ) : null}
-              {state.status?.status === "stopping" ? (
-                <Button disabled variant="destructive" size="sm" className="h-7 rounded-md px-3" aria-label="Stopping agent" title="Stopping agent...">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                </Button>
-              ) : agentRunning || agentBlocked ? (
-                // A subagent's Stop asks whether to stop the whole job or only this agent.
-                <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} />
-              ) : null}
-            </section>
+            </div>
           ) : (
           <Composer
             label="Message composer"
@@ -1863,7 +1905,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                     title={
                       newConversation
                         ? "Save as draft: create the conversation with this message as its draft, on every device, without starting the agent"
-                        : "Save as draft: keep this message with the conversation, on every device, without starting the agent"
+                        : "Save as draft: keep this message as one of this chat's drafts, a chip above the box, on every device, without starting the agent"
                     }
                   >
                     <FilePen className="h-3.5 w-3.5" />

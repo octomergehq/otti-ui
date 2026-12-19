@@ -562,11 +562,11 @@ async function draftRequest(sessionId: string, path: "/draft" | "/draft/send", m
   const result = await response.json().catch(() => null);
   if (!response.ok)
     throw Object.assign(new StepError(typeof result?.error === "string" ? result.error : `${STEP_FAILURE.send} (${response.status})`), { status: response.status });
-  return result as { draft?: { revision?: number } | null } | null;
+  return result as { drafts?: Array<{ id?: string; revision?: number }> | null } | null;
 }
 
 /**
- * Save the message as the chat's draft, then send exactly that draft. Once
+ * Save the message as one of the chat's drafts, then send exactly that draft. Once
  * saved, the message also waits in the chat on every device; sending removes
  * the draft in the transaction that accepts the message. Sending again under
  * the same identity returns the receipt of a send whose response was lost.
@@ -583,7 +583,7 @@ async function sendMessage(entry: NewChatQueueEntry): Promise<Partial<NewChatQue
         context: messageModelFields(entry),
         workerLabel: null,
       });
-      revision = saved?.draft?.revision ?? 1;
+      revision = saved?.drafts?.find((draft) => draft.id === entry.id)?.revision ?? 1;
       updateEntry(entry.id, { draftRevision: revision });
     } catch (error) {
       // A draft that is already gone may have been sent, by this entry (its

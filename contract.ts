@@ -29,7 +29,7 @@ import {
 import { TransferProgress } from "./shared/artifact-transfer-progress";
 import { messageAttachmentsSchema } from "./shared/message-attachments";
 import { PROMPT_ACCESS_DURATIONS, PROMPT_REQUEST_NOTE_MAX } from "./shared/prompt-access";
-import { messageWorkerLabelSchema, sessionDraftSchema } from "./shared/session-draft";
+import { messageWorkerLabelSchema, SESSION_DRAFT_MAX_CHARS, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
 import { cliBindingSchema } from "./shared/cli-binding";
 import { sessionTransferSchema } from "./shared/session-transfer";
@@ -2243,9 +2243,9 @@ const workspaceMutationConflictSchema = z.union([
 // servers omit the field and clients fall back to agentRunning/agentWaiting.
 // `requests` counts the requests to the user open in the session, whatever its
 // status: the sidebar shows the question icon for them. `draft` marks a
-// session whose owner saved a draft of its next message, whatever its
-// status: the sidebar shows the draft icon. Only the owner's catalog lists
-// (chats, projects) set it, never team views.
+// session that holds one of its owner's drafts (saved by the owner or by an
+// agent), whatever its status: the sidebar shows the draft icon. Only the
+// owner's catalog lists (chats, projects) set it, never team views.
 const sessionExecutionSchema = z.object({
   status: z.string(),
   waitKind: z.string().optional(),
@@ -2710,8 +2710,8 @@ const chatSessionSchema = z.object({
   contextResetId: z.string().nullable().optional(),
   // Which agent of Your agents may run the next turn (shared/cli-binding.ts); never a team member's.
   cliBinding: cliBindingSchema.optional(),
-  // The draft of the next message its owner saved instead of sending it; never a team member's.
-  draft: sessionDraftSchema.nullable().optional(),
+  // The drafts saved in it instead of sent, by its owner or by an agent with otti, newest first; never a team member's.
+  drafts: z.array(sessionDraftSchema).optional(),
   // Its conversation's archive: read-only, out of its owner's lists, quiet.
   archive: sessionArchiveViewSchema.nullish(),
 });
@@ -3339,6 +3339,28 @@ const r5dctlUserRequestStatusSchema = z.object({
   reason: z.string().optional(),
   closedAt: z.string().optional(),
 });
+
+/**
+ * `otti session draft`: save one of a conversation's drafts. `id` is the draft's identity, which becomes its
+ * message's input ID once the owner sends it: with `expectedRevision` null it creates the draft (a retry finds the
+ * draft it created), else it replaces exactly that revision of draft `id`. The model is resolved like an input's
+ * (`model`, `effort`, `provider`); `worker` is the worker the message is sent to (null: the conversation's). A
+ * replacement keeps what it doesn't name: the draft's files, model and worker. A draft from otti carries text only.
+ */
+const r5dctlSessionDraftSaveBodySchema = z
+  .object({
+    id: z.string().uuid(),
+    expectedRevision: z.number().int().min(1).nullable(),
+    message: z.string().max(SESSION_DRAFT_MAX_CHARS).refine((message) => !!message.trim(), { message: "A draft needs text" }),
+    model: modelIdSchema.optional(),
+    effort: modelEffortSchema.optional(),
+    provider: z.string().trim().min(1).max(200).optional(),
+    worker: messageWorkerLabelSchema.nullable().optional(),
+  })
+  .strict();
+
+/** What `otti session start --draft` created besides the session: the draft its prompt became, nothing run. */
+const r5dctlStartDraftSchema = z.object({ id: z.string(), revision: z.number().int().min(1) });
 
 // Teams and read-only shares.
 const teamRoleSchema = z.enum(["admin", "member"]);
@@ -10717,6 +10739,55 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
+  // A conversation's drafts: otti lists them, saves one and withdraws one. A draft an agent saves
+  // is the agent's until the owner changes it, and only the owner sends a draft, in the chat: it is then the owner's
+  // message. A person's own credential does here what the chat does, but send.
+  r5dctlSessionDrafts: {
+    type: "standard",
+    method: "GET",
+    path: "/r5dctl/sessions/:sessionId/drafts",
+    params: z.object({ sessionId: z.string() }),
+    responses: {
+      [Status.OK]: z.object({ session: r5dctlSessionDescriptionSchema, drafts: z.array(sessionDraftSchema) }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
+  r5dctlSessionDraftSave: {
+    type: "standard",
+    method: "PUT",
+    path: "/r5dctl/sessions/:sessionId/drafts",
+    params: z.object({ sessionId: z.string() }),
+    body: r5dctlSessionDraftSaveBodySchema,
+    responses: {
+      [Status.OK]: z.object({ session: r5dctlSessionDescriptionSchema, draft: sessionDraftSchema, created: z.boolean() }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.Conflict]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
+  r5dctlSessionDraftDiscard: {
+    type: "standard",
+    method: "DELETE",
+    path: "/r5dctl/sessions/:sessionId/drafts/:draftId",
+    params: z.object({ sessionId: z.string(), draftId: z.string() }),
+    responses: {
+      // `discarded` false: the draft was gone already (sent or discarded).
+      [Status.OK]: z.object({ session: r5dctlSessionDescriptionSchema, draftId: z.string(), discarded: z.boolean() }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.Conflict]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
   r5dctlScheduleCreate: {
     type: "standard",
     method: "POST",
@@ -10873,6 +10944,8 @@ export const contract = defineContract({
       provider: z.string().trim().min(1).max(200).optional(),
       requestId: z.string().uuid().optional(),
       parentSessionId: z.string().uuid().optional(),
+      // `--draft`: the prompt becomes the new conversation's draft and nothing runs until its owner sends it.
+      draft: z.boolean().optional(),
     }),
     responses: {
       [Status.Accepted]: r5dctlAcceptedResponseSchema({
@@ -10885,11 +10958,13 @@ export const contract = defineContract({
           createdAt: z.string(),
           updatedAt: z.string(),
         }),
+        // Absent for a draft start, which sent nothing.
         input: z.object({
           id: z.string(),
           delivery: z.enum(["immediate", "queued"]),
           execution: z.enum(["started", "starting", "blocked", "queued", "steered", "forced", "quiet"]),
-        }),
+        }).optional(),
+        draft: r5dctlStartDraftSchema.optional(),
         url: z.string(),
       }),
     },
@@ -10924,6 +10999,8 @@ export const contract = defineContract({
         parentSessionId: z.string().uuid().optional(),
         // For newWorktree: whether its branch creation waits.
         wait: operationWaitSchema,
+        // `--draft`: the prompt becomes the new conversation's draft and nothing runs until its owner sends it.
+        draft: z.boolean().optional(),
       })
       .superRefine((body, context) => {
         const existing = body.worktree !== undefined;
@@ -10936,7 +11013,8 @@ export const contract = defineContract({
         }
       }),
     responses: {
-      [Status.Accepted]: z.union([r5dctlAcceptedResponseSchema({}), operationQueuedSchema]),
+      // `draft`: the draft a draft start saved its prompt as.
+      [Status.Accepted]: z.union([r5dctlAcceptedResponseSchema({ draft: r5dctlStartDraftSchema.optional() }), operationQueuedSchema]),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),

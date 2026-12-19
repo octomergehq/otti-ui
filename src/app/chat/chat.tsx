@@ -26,7 +26,7 @@ import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { chatIsSettled, PromptTargetContext, promptTargetFields, type ComposerChoice, type PromptTarget, type PromptTargetDefaults } from "./prompt-target";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
-import type { DraftActions } from "./draft-message";
+import type { DraftActions } from "./drafts-banner";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
 import { ARCHIVED_OWNER, ARCHIVED_SESSION_OWNER, ChatAccessContext } from "./chat-access";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
@@ -109,7 +109,7 @@ export function Chat({
     forkConversation,
     editUserMessage,
     branchActionPending,
-    // The draft of the next message
+    // The conversation's drafts
     saveDraft,
     discardDraft,
     sendDraft,
@@ -160,8 +160,6 @@ export function Chat({
   }, [followHead, jumpToLatest]);
   const [availableArtifacts, setAvailableArtifacts] = useState<AvailableArtifact[]>([]);
   const agentExecutionActive = agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
-  // A message sent now waits for the agent: a draft is sent with the composer's delivery choice.
-  const agentBusy = agentExecutionActive || (state.resumeState.resumable && state.resumeState.reason !== "queued_messages");
   // Inputs that continue the chat from a control without room for a popover ask, in a dialog, what the server refused
   // them for leaving open; a rollback asks before it moves.
   const { run: continueWithChoices, ask: askContinueChoices, dialog: continueChoiceDialog } = useContinueWithChoices(sessionId);
@@ -185,9 +183,6 @@ export function Chat({
     }),
     [discardDraft, saveDraft, sendDraft, sentWithChoices],
   );
-  const showDraft = useCallback(() => {
-    document.querySelector("[data-draft-id]")?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, []);
   // The transfer banner above the composer scrolls to the call that started a
   // transfer, and the requests banner's Answer to a request's form,
   // learning whether the transcript could show it.
@@ -400,12 +395,12 @@ export function Chat({
     }
   }, [sessionId, archived, chatWorkerLabel]);
 
-  // Refresh artifacts on mount, when agent state changes and when the draft
-  // (which uploads its files) changes.
-  const draftRevision = state.draft?.revision ?? null;
+  // Refresh artifacts on mount, when agent state changes and when a draft
+  // (which uploads its files) is saved, sent or discarded.
+  const draftRevisions = (state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",");
   useEffect(() => {
     refreshArtifacts();
-  }, [refreshArtifacts, agentRunning, draftRevision]);
+  }, [refreshArtifacts, agentRunning, draftRevisions]);
 
   const transcript = (
     <ChatUI
@@ -445,11 +440,8 @@ export function Chat({
       onLoadEditChoices={readOnly ? undefined : loadEditChoices}
       cliBinding={state.cliBinding}
       branchActionPending={branchActionPending || branchSwitchChecking}
-      draft={readOnly ? null : (state.draft ?? null)}
-      draftActions={draftActions}
       sessionWorkerLabel={state.workerLabel}
       workerFixed={isWorkspaceRemediationMode(state.fixedMode)}
-      agentBusy={agentBusy}
       artifacts={availableArtifacts}
       onAppMessage={handleAppMessage}
     />
@@ -575,7 +567,7 @@ export function Chat({
                   readStopChoices={readStopChoices}
                   handleSendMessage={handleSendMessage}
                   saveDraft={saveDraft}
-                  onShowDraft={showDraft}
+                  draftActions={readOnly ? undefined : draftActions}
                   onArtifactsChanged={() => void refreshArtifacts()}
                   handleStop={handleStop}
                   handleResume={handleResume}

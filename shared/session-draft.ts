@@ -6,19 +6,20 @@ import { modelEffortSchema } from "@ricsam/r5d-api/model-efforts";
 import { continueChoicesSchema } from "./session-choices";
 
 /**
- * A conversation's draft: the next message its owner saved instead of
- * sending it. It is stored with the conversation, so any of the owner's
- * devices shows it; its files are already uploaded to the worker. The agent
- * does not start. The chat shows the draft at the end of the transcript as a
- * user message marked Draft, with Send, Edit and Discard, and hides the
- * composer's input while it exists. Sending accepts it as an ordinary message
- * (its `id` is the message's input ID) and removes the draft in the same
- * transaction.
+ * One of a conversation's drafts: a message saved instead of sent, by its
+ * owner or by an agent with otti. A conversation holds several. They are
+ * stored with the conversation, so any of the owner's devices shows them;
+ * their files are already uploaded to the worker. Nothing runs until the owner
+ * sends one. The chat shows them as chips in a banner above the composer:
+ * opening one puts it in the composer, and sending it accepts it as an
+ * ordinary message (its `id` is the message's input ID), removing the draft in
+ * the same transaction. Only the owner sends a draft, also one an agent wrote:
+ * it is then the owner's message.
  *
  * Every save names the revision it replaces (`expectedRevision`): an edit made
  * on another device meanwhile is never overwritten, and a retried save of the
  * same content is recognised. A team member reading a shared conversation
- * never sees its draft.
+ * never sees its drafts.
  */
 export type SessionDraft = {
   /** The message identity the draft is sent with; it stays across saves. */
@@ -32,12 +33,29 @@ export type SessionDraft = {
   context: ContextSelection;
   /** The worker the message is sent to; null: the conversation's worker. */
   workerLabel: string | null;
+  /** The agent that wrote it with otti; null: the owner wrote it. */
+  author: SessionDraftAuthor | null;
+  /** The owner changed it since an agent wrote it: that agent may no longer replace or withdraw it. */
+  editedByOwner: boolean;
   createdAt: string;
   updatedAt: string;
 };
 
+/** The agent session that wrote a draft with otti, as its credential names it (never what the caller says). */
+export type SessionDraftAuthor = { kind: "agent"; sessionId: string; sessionName?: string; workerLabel?: string };
+
 /** As long as a message may be. */
 export const SESSION_DRAFT_MAX_CHARS = 256_000;
+
+/** The drafts one conversation holds at most: a save beyond them is refused until one is sent or discarded. */
+export const SESSION_DRAFTS_MAX = 50;
+
+export const sessionDraftAuthorSchema = z.object({
+  kind: z.literal("agent"),
+  sessionId: z.string(),
+  sessionName: z.string().optional(),
+  workerLabel: z.string().optional(),
+});
 
 /** A worker label, as a message's `workerLabel` names it. */
 export const messageWorkerLabelSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$/);
@@ -56,9 +74,17 @@ export const sessionDraftSchema = z.object({
   attachments: messageAttachmentsSchema,
   context: z.object({ connection: modelConnectionSchema.optional(), model: z.string().optional(), effort: modelEffortSchema.optional() }),
   workerLabel: z.string().nullable(),
+  author: sessionDraftAuthorSchema.nullable(),
+  editedByOwner: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+
+/** A draft's first line, for a chip or a list: at most `max` characters. */
+export function sessionDraftTitle(draft: Pick<SessionDraft, "message">, max = 80): string {
+  const line = draft.message.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
 
 const draftContentFields = {
   message: z.string().max(SESSION_DRAFT_MAX_CHARS),
@@ -67,7 +93,7 @@ const draftContentFields = {
   workerLabel: messageWorkerLabelSchema.nullable(),
 };
 
-/** `PUT /api/sessions/:id/draft`: create the draft (`expectedRevision` null) or replace the revision named. */
+/** `PUT /api/sessions/:id/draft`: create a draft (`expectedRevision` null) or replace the revision named of the draft `id`. */
 export const saveSessionDraftSchema = z
   .object({ id: RuntimeId, expectedRevision: z.number().int().min(1).nullable(), ...draftContentFields })
   .strict()

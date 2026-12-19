@@ -114,10 +114,8 @@ import type { PromptTarget } from "./prompt-target";
 import { cliHeadMoveRefusal, type CliBinding } from "../../../shared/cli-binding";
 import { agentWorkBefore, editCliBinding } from "./cli-availability";
 import type { DismissMode } from "./dismiss-request-button";
-import type { SessionDraft } from "../../../shared/session-draft";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { MessageEdit } from "./edited-message";
-import { DraftMessage, type DraftActions } from "./draft-message";
 import { MessageEditor } from "./message-editor";
 import type { AvailableArtifact } from "./composer";
 
@@ -161,15 +159,10 @@ interface ChatUIProps {
    */
   cliBinding?: CliBinding;
   branchActionPending?: boolean;
-  /** The conversation's draft of its next message, shown after the transcript. */
-  draft?: SessionDraft | null;
-  draftActions?: DraftActions;
   /** The conversation's worker: what an edited message names when it names none. */
   sessionWorkerLabel?: string | null;
   /** A workspace remediation chat: its messages can't choose a worker. */
   workerFixed?: boolean;
-  /** The agent runs or its turn is unfinished: a sent draft or edit is delivered with the composer's choice. */
-  agentBusy?: boolean;
   /** The conversation's artifacts folder: new uploads never replace its files, and the composers' Select artifact offers them. */
   artifacts?: readonly AvailableArtifact[];
   /**
@@ -275,11 +268,8 @@ function WindowedChat({
   onLoadEditChoices,
   cliBinding,
   branchActionPending = false,
-  draft,
-  draftActions,
   sessionWorkerLabel = null,
   workerFixed = false,
-  agentBusy = false,
   artifacts,
   historyRows,
   responses = {},
@@ -938,23 +928,6 @@ function WindowedChat({
                   agentRunning={agentRunning}
                   quiet={streamed || layout.live}
                 />
-                {/* The draft of the next message: after everything that happened, at the head. */}
-                {draft && draftActions && sessionId && !readOnly && !pathPinned ? (
-                  <div className="pt-3">
-                    <DraftMessage
-                      key={draft.id}
-                      draft={draft}
-                      sessionId={sessionId}
-                      target={target}
-                      sessionWorkerLabel={sessionWorkerLabel}
-                      workerFixed={workerFixed}
-                      agentBusy={agentBusy}
-                      artifacts={artifacts}
-                      actions={draftActions}
-                      cliBinding={cliBinding}
-                    />
-                  </div>
-                ) : null}
                 {/* Live MCP App views, drawn over their transcript slots (after the rows, so on top of them). */}
                 {hasMcpToolCalls && <McpAppsLayer />}
               </div>

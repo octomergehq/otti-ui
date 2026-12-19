@@ -156,8 +156,9 @@ function artifactReference(artifacts: readonly AvailableArtifact[] | undefined, 
   return `[${artifacts?.find((artifact) => artifact.filename === filename)?.agentPath ?? `${SESSION_ARTIFACTS_REF}/${filename}`}]`;
 }
 
-/** Horizontally scrollable attachment chip row with non-interactive edge fades when chips overflow. */
-function AttachmentStrip({ children }: { children: ReactNode }) {
+/** Horizontally scrollable chip row with non-interactive edge fades when chips overflow: the composer's attachments,
+ * and the chat's drafts in their banner above it (drafts-banner.tsx). */
+export function ChipStrip({ children, className }: { children: ReactNode; className?: string }) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState({ left: false, right: false });
@@ -189,7 +190,7 @@ function AttachmentStrip({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="composer-attachments-shell relative min-w-0 flex-1">
+    <div className={cn("composer-attachments-shell relative min-w-0 flex-1", className)}>
       <div
         ref={viewportRef}
         className="flex scroll-px-5 items-center gap-1.5 overflow-x-auto overflow-y-hidden scrollbar-none"
@@ -375,7 +376,7 @@ export function Composer({
               </PopoverContent>
             </Popover>
             {(uploaded?.attachments.length ?? 0) + pendingFiles.length > 0 ? (
-              <AttachmentStrip>
+              <ChipStrip>
                 {uploaded?.attachments.map((attachment) => (
                   <UploadedFileChip
                     key={`uploaded:${attachment.filename}`}
@@ -398,7 +399,7 @@ export function Composer({
                     onRemove={() => onRemovePending(file)}
                   />
                 ))}
-              </AttachmentStrip>
+              </ChipStrip>
             ) : null}
           </div>
         </div>

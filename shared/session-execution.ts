@@ -18,8 +18,8 @@ import type { UserRequestSummary } from "./user-requests";
  * waits, ended its turn or was stopped. A session with open requests shows
  * the question icon, with a badge while its agent also works.
  *
- * `draft` marks a session whose owner saved a draft of its next message,
- * whatever its status. Only the owner's catalog
+ * `draft` marks a session that holds one of its owner's drafts (saved by the
+ * owner or by an agent with otti), whatever its status. Only the owner's catalog
  * lists carry it, never team views. Like open requests, it is a state of the
  * chat the sidebar shows: the draft icon, with the same badge while the agent
  * works, unless the agent asked something. Group rows show a draft last,
@@ -63,8 +63,8 @@ export type SessionExecution = {
   /** Requests to the user open in the session (questions, environment values,
    * an MCP server's request), whatever its status. Absent when none. */
   requests?: number;
-  /** The owner saved a draft of the session's next message, whatever
-   * its status. Only the owner's catalog lists set it; absent otherwise. */
+  /** The session holds one of its owner's drafts (saved by the owner or by an
+   * agent), whatever its status. Only the owner's catalog lists set it; absent otherwise. */
   draft?: boolean;
 };
 
@@ -180,7 +180,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     label: "Waiting for your answer, agent working",
     description: "The agent asked for your input and goes on with work that doesn't need it. Open the chat to answer.",
   },
-  draft: { kind: "draft", icon: "draft", tone: "draft", animated: false, label: "Draft saved", description: "You saved a draft of your next message here. Open the chat to send it." },
+  draft: { kind: "draft", icon: "draft", tone: "draft", animated: false, label: "Draft saved", description: "A draft waits here, saved by you or by an agent. Open the chat to read and send it." },
   draftRunning: {
     kind: "draftRunning",
     icon: "draft",
@@ -188,7 +188,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     animated: false,
     badge: "working",
     label: "Draft saved, agent working",
-    description: "You saved a draft of your next message here, and the agent is working. Open the chat to send it.",
+    description: "A draft waits here, saved by you or by an agent, and the agent is working. Open the chat to read and send it.",
   },
   stopped: { kind: "stopped", icon: "stop", tone: "muted", animated: false, label: "Stopped", description: "The agent stopped before finishing. Open the chat to resume." },
   done: { kind: "done", icon: "done", tone: "done", animated: false, label: "Done", description: "The agent finished its task." },
@@ -290,7 +290,7 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
   // badge shows; an asking session's also that its owner saved a draft.
   const underlying = executionIndicatorKind(execution, options);
   const status = underlying === "question" || underlying === "idle" || underlying === "done" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
-  const draft = asking && execution.draft && !options.ownerName ? " You also saved a draft here." : "";
+  const draft = asking && execution.draft && !options.ownerName ? " A draft waits here too." : "";
   // An asking session that is stopped (a Stop or a model failure holds it) says so in its label too, as its words do
   // (`sessionStatusWords`): "Stopped, waiting for your answer". A list row's link covers its icon, so the row reads
   // the label and the words, never the tooltip.
