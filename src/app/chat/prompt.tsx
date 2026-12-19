@@ -41,7 +41,7 @@ import { cn } from "@/lib/utils";
 import type { ChatRecoveryRequest } from "../../../shared/chat-recovery";
 import { SessionTransferBanner } from "./session-transfer-banner";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
-import { Composer, type AvailableArtifact } from "./composer";
+import { Composer, COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS, type AvailableArtifact } from "./composer";
 import { NO_MODEL_TEXT, NoModelSelector } from "./no-model-selector";
 import { FilePen, Loader2, Send } from "lucide-react";
 import {
@@ -54,12 +54,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { forwardRef, Suspense, useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, Suspense, useCallback, useDeferredValue, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { ResponseNode } from "../../../shared/conversation";
 import type { SendChatSessionMessageAck } from "../../../shared/chat-send";
 import type { MessageDelivery, UserMessagePayload } from "../../../shared/user-message";
-import { DeliverySelector, getMessageDeliveryInfo } from "./delivery-selector";
+import { getMessageDeliveryInfo, SEND_WITH_DELIVERY_START_CLASS, SendWithDelivery } from "./delivery-selector";
 import { useRememberDelivery, useRememberedDelivery } from "./delivery-preference";
 import { useArtifactUpload } from "./use-artifact-upload";
 import type { ChatSession } from "../../../shared/chat-session";
@@ -1477,6 +1477,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const deliverySelectable =
     agentRunning || state.status.status === "waiting" || (state.resumeState.resumable && state.resumeState.reason !== "queued_messages");
   const deliveryInfo = getMessageDeliveryInfo(delivery);
+  // Send, with the delivery choice as its second half while the choice is offered.
+  const withDelivery = (send: ReactNode) =>
+    deliverySelectable ? <SendWithDelivery send={send} delivery={delivery} setDelivery={selectDelivery} disabled={composerBusy} /> : send;
   // The worker shown here can't take the next message: why, and what works.
   const unusableWorkerAdvice = (label: string, worker: PromptWorker | null): string => {
     if (worker?.socketConnected) return `Worker '${label}' is ${worker.activity?.phase ?? "starting"}. ${worker.activity?.detail ?? "Wait for workspace preparation to finish."}`;
@@ -1901,13 +1904,11 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             actions={
               <>
                 {draftSupported && (messageInput.trim() || hasPendingFiles) ? (
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="sm"
                     onClick={() => void handleSaveDraft()}
                     disabled={!canSaveDraft}
-                    className="h-7 cursor-pointer rounded-md px-2 text-xs text-muted-foreground"
+                    className={cn(COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS)}
                     aria-label="Save as draft"
                     title={
                       newConversation
@@ -1915,9 +1916,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                         : "Save as draft: keep this message as one of this chat's drafts, a chip above the box, on every device, without starting the agent"
                     }
                   >
-                    <FilePen className="h-3.5 w-3.5" />
+                    <FilePen aria-hidden className="size-3.5 shrink-0" />
                     <span className="@max-[480px]/composer:sr-only">Save draft</span>
-                  </Button>
+                  </button>
                 ) : null}
                 {state.status?.status === "stopping" ? (
                   <Button disabled variant="destructive" size="sm" className="h-7 px-3 rounded-md" aria-label="Stopping agent" title="Stopping agent...">
@@ -1930,17 +1931,18 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                           has stopped: Stop stays beside Send, so the message in the
                           input can go once the chat has stopped. */}
                       {!boundWorkerUsable && !isSending ? <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} /> : null}
-                      <DeliverySelector delivery={delivery} setDelivery={selectDelivery} disabled={composerBusy} />
-                      <Button
-                        onClick={() => void handleSend()}
-                        disabled={composerBusy || !hasConfiguredProvider}
-                        size="sm"
-                        className="h-7 px-3 rounded-md cursor-pointer"
-                        aria-label={`${deliveryInfo.label} message`}
-                        title={`${deliveryInfo.label} message: ${deliveryInfo.description}`}
-                      >
-                        {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                      </Button>
+                      {withDelivery(
+                        <Button
+                          onClick={() => void handleSend()}
+                          disabled={composerBusy || !hasConfiguredProvider}
+                          size="sm"
+                          className={cn("h-7 px-3 rounded-md cursor-pointer", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
+                          aria-label={`${deliveryInfo.label} message`}
+                          title={`${deliveryInfo.label} message: ${deliveryInfo.description}`}
+                        >
+                          {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                        </Button>,
+                      )}
                     </>
                   ) : (
                     // A subagent's Stop asks whether to stop the whole job or only this agent.
@@ -1955,33 +1957,34 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                     {/* A blocked chat takes a message only once it has stopped or
                         recovered: Stop stays beside Send. */}
                     {agentBlocked && !isSending ? <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} /> : null}
-                    {deliverySelectable ? <DeliverySelector delivery={delivery} setDelivery={selectDelivery} disabled={composerBusy} /> : null}
                     {/* Continuing a stopped chat can be a choice: Send asks it here. */}
-                    <ContinueChoicePopover
-                      open={!!sendChoices}
-                      onOpenChange={(open) => { if (!open) setSendChoices(null); }}
-                      plan={sendChoices?.plan ?? null}
-                      sessionId={sessionId ?? ""}
-                      trigger="send"
-                      confirmLabel="Send"
-                      busy={isSending}
-                      error={sendChoices?.error ?? null}
-                      onConfirm={(choices) => void handleSend(choices)}
-                    >
-                      <Button
-                        onClick={() => void handleSend()}
-                        aria-label={newConversation?.launch?.sendLabel ?? "Send"}
-                        aria-haspopup={continuePlan && continuePlanAsks(continuePlan) ? "dialog" : undefined}
-                        disabled={!canSend}
-                        size="sm"
-                        className="h-7 px-3 rounded-md cursor-pointer"
-                        title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
+                    {withDelivery(
+                      <ContinueChoicePopover
+                        open={!!sendChoices}
+                        onOpenChange={(open) => { if (!open) setSendChoices(null); }}
+                        plan={sendChoices?.plan ?? null}
+                        sessionId={sessionId ?? ""}
+                        trigger="send"
+                        confirmLabel="Send"
+                        busy={isSending}
+                        error={sendChoices?.error ?? null}
+                        onConfirm={(choices) => void handleSend(choices)}
                       >
-                        {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                        {/* A launch's label folds away in a narrow composer, such as a phone's: the button is then Send's icon, still named by its aria-label. */}
-                        {newConversation?.launch ? <span className="@max-[480px]/composer:sr-only">{newConversation.launch.sendLabel}</span> : null}
-                      </Button>
-                    </ContinueChoicePopover>
+                        <Button
+                          onClick={() => void handleSend()}
+                          aria-label={newConversation?.launch?.sendLabel ?? "Send"}
+                          aria-haspopup={continuePlan && continuePlanAsks(continuePlan) ? "dialog" : undefined}
+                          disabled={!canSend}
+                          size="sm"
+                          className={cn("h-7 px-3 rounded-md cursor-pointer", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
+                          title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
+                        >
+                          {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                          {/* A launch's label folds away in a narrow composer, such as a phone's: the button is then Send's icon, still named by its aria-label. */}
+                          {newConversation?.launch ? <span className="@max-[480px]/composer:sr-only">{newConversation.launch.sendLabel}</span> : null}
+                        </Button>
+                      </ContinueChoicePopover>,
+                    )}
                   </>
                 )}
               </>

@@ -15,13 +15,14 @@ import { Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { Composer, NAME_CHIP_CLASS } from "@/app/chat/composer";
 import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { recordedModelChip } from "@/app/chat/model-selection";
-import { DeliverySelector, getMessageDeliveryInfo } from "@/app/chat/delivery-selector";
+import { getMessageDeliveryInfo, SEND_WITH_DELIVERY_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
 import { StopAgentControl } from "@/app/chat/stop-agent-control";
 import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
@@ -240,28 +241,37 @@ export function SharedSessionComposer({
           ) : (
             <>
               {blocked && !busy ? <StopAgentControl sessionId={sessionId} onStop={(options) => chat.handleStop(options)} readStopChoices={chat.readStopChoices} offerWholeJob={false} /> : null}
-              {deliverySelectable ? <DeliverySelector delivery={delivery} setDelivery={setDelivery} options={TEAMMATE_DELIVERIES} disabled={busy} /> : null}
-              <ContinueChoicePopover
-                open={!!sendChoices}
-                onOpenChange={(open) => { if (!open) setSendChoices(null); }}
-                plan={sendChoices}
-                sessionId={sessionId}
-                trigger="send"
-                confirmLabel="Send"
-                busy={busy}
-                onConfirm={(choices) => void send(choices)}
-              >
-                <Button
-                  onClick={() => void send()}
-                  disabled={!canSend}
-                  size="sm"
-                  className="h-7 cursor-pointer rounded-md px-3"
-                  aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
-                  title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : `Send as ${ownerName}`}
-                >
-                  {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                </Button>
-              </ContinueChoicePopover>
+              {(() => {
+                const sendButton = (
+                  <ContinueChoicePopover
+                    open={!!sendChoices}
+                    onOpenChange={(open) => { if (!open) setSendChoices(null); }}
+                    plan={sendChoices}
+                    sessionId={sessionId}
+                    trigger="send"
+                    confirmLabel="Send"
+                    busy={busy}
+                    onConfirm={(choices) => void send(choices)}
+                  >
+                    <Button
+                      onClick={() => void send()}
+                      disabled={!canSend}
+                      size="sm"
+                      className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
+                      aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
+                      title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : `Send as ${ownerName}`}
+                    >
+                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                    </Button>
+                  </ContinueChoicePopover>
+                );
+                // While the agent is busy, Send's second half chooses how the message reaches it (never Force).
+                return deliverySelectable ? (
+                  <SendWithDelivery send={sendButton} delivery={delivery} setDelivery={setDelivery} options={TEAMMATE_DELIVERIES} disabled={busy} />
+                ) : (
+                  sendButton
+                );
+              })()}
             </>
           )
         }

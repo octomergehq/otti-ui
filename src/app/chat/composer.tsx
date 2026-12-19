@@ -78,6 +78,17 @@ export type ComposerFileSource = "picker" | "drop" | "paste";
  */
 export const NAME_CHIP_CLASS = "min-w-0 max-w-max flex-1";
 
+/**
+ * The grey icon actions before Send (Save draft): one height, grey and hover, and 14px icons (`size-3.5`, as the chips'
+ * icons), so they read as one set with the chips' icons beside the primary Send. A narrow box (below 480px, a phone's)
+ * shows their icons alone, and then each is a square (`COMPOSER_ICON_ACTION_SQUARE_CLASS`). How a message reaches a busy
+ * agent is part of Send's own button (delivery-selector.tsx).
+ */
+export const COMPOSER_ICON_ACTION_CLASS =
+  "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-muted-foreground outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50";
+/** A grey action that shows only its icon in a narrow box: a 28px square there. */
+export const COMPOSER_ICON_ACTION_SQUARE_CLASS = "@max-[480px]/composer:w-7 @max-[480px]/composer:px-0";
+
 /** An edited message's files, uploaded already. */
 export interface ComposerUploadedFiles {
   attachments: readonly MessageAttachment[];
@@ -174,6 +185,8 @@ export interface ComposerProps {
   /** The context meter, at the right of the top row. */
   context?: ReactNode;
   /** The bottom row's right: Send, Save, Cancel, Continue… as compact buttons, the same in every composer: `size="sm"`, `h-7`, `rounded-md`, `text-xs` labels.
+   * The grey icon actions before Send (Save draft) share `COMPOSER_ICON_ACTION_CLASS`; while the agent is busy, Send is a split
+   * button with the delivery choice (`SendWithDelivery`).
    * Absent where the box's prompt is sent from outside it (the reply to the agent's questions, by Continue under it). */
   actions?: ReactNode;
 }

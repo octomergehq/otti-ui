@@ -100,14 +100,14 @@ export function WorkerBrowserSelector({
             aria-label={`Worker and browser: ${workerChip.ariaLabel}; browser ${browserChip.name ? `${browserChip.name}, ` : ""}${browserChip.statusText}`}
             title={workerDisabled && browserDisabled ? WORKER_LOCKED_TITLE : `${workerChip.title} · Browser: ${browserChip.title}`}
             className={cn(
-              "group hidden h-6 min-w-0 max-w-full items-center gap-1 rounded-md pl-2 text-xs font-medium text-muted-foreground transition-colors @max-[400px]/composer:inline-flex",
+              "hidden h-6 min-w-0 max-w-full items-center gap-1 rounded-md pl-2 text-xs font-medium text-muted-foreground transition-colors @max-[400px]/composer:inline-flex",
               "hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/60 data-[state=open]:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
             )}
           >
             {workerChip.icon ? null : <Loader2 aria-hidden className="h-3.5 w-3.5 shrink-0 animate-spin" />}
             <span className="truncate">{workerChip.label}</span>
             <WorkerChipDot dot={workerChip.dot} />
-            <BrowserChipIcon state={browserChip.state} className="text-muted-foreground/70 group-hover:text-foreground group-data-[state=open]:text-foreground" />
+            <BrowserChipIcon state={browserChip.state} />
           </button>
         </PopoverTrigger>
         {/* Never taller than the room on its side (popover-room.ts); it scrolls as a whole. */}

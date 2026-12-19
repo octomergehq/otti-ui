@@ -535,7 +535,7 @@ export function BrowserMenuPopover({
           aria-label={menu.chip.ariaLabel}
           title={menu.chip.title}
           className={cn(
-            "relative inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground/70 transition-colors hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-muted/80 data-[state=open]:text-foreground",
+            "relative inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50 data-[state=open]:bg-muted/60 data-[state=open]:text-foreground",
             className,
           )}
         >
