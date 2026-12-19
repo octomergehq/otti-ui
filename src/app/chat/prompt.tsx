@@ -445,7 +445,14 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const [isResumePending, setIsResumePending] = useState(false);
   // The tools "Retry interrupted actions?" names, while it is open.
   const [toolReplayConfirmation, setToolReplayConfirmation] = useState<string[] | null>(null);
+  // What it names, kept while it closes, so its closing animation doesn't drop the tools' names.
+  const [shownToolReplay, setShownToolReplay] = useState<string[]>([]);
+  const toolReplayNames = toolReplayConfirmation ?? shownToolReplay;
   const [pendingWorkerLabel, setPendingWorkerLabel] = useState<string | null>(null);
+  // The worker the move confirmation names, kept while it closes, so its closing animation never reads "Move this chat
+  // to null?".
+  const [shownPendingWorkerLabel, setShownPendingWorkerLabel] = useState<string | null>(null);
+  const workerConfirmationLabel = pendingWorkerLabel ?? shownPendingWorkerLabel;
   const [wantedWorkerLabel, setWantedWorkerLabel] = useState<string | null>(openingSend?.workerLabel ?? openingDraft?.workerLabel ?? null);
   // New Chat and a launch: the parts of the agent's context the conversation
   // starts without, kept in the draft until the conversation is created.
@@ -1388,7 +1395,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     if (resumeBlocked) return;
     resumeChoicesRef.current = choices;
     if (resumeRequiresConfirmation) {
-      setToolReplayConfirmation([...pendingResumeToolNames]);
+      const toolNames = [...pendingResumeToolNames];
+      setShownToolReplay(toolNames);
+      setToolReplayConfirmation(toolNames);
       return;
     }
     requestResume(recoveryTarget ? { ...recoveryTarget } : undefined);
@@ -1404,7 +1413,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   }, [agentRunning, errorEventCount, state.resumeState.resumable, recoveryTarget?.epoch]);
   const activeProcesses =
     activeProcessesQuery.data?.status === 200 ? (activeProcessesQuery.data.payload.processes as ActiveProcessRun[]) : [];
-  const pendingWorkerAheadCount = getWorkerBranchAheadCount(workers, pendingWorkerLabel, projectId, projectBranchName);
+  const pendingWorkerAheadCount = getWorkerBranchAheadCount(workers, workerConfirmationLabel, projectId, projectBranchName);
   const hasUsableWorker = workerSelection.worker?.live === true;
   // Choosing a message target is safe during execution/startup. A reserved
   // transfer or remediation still owns the binding and must finish first.
@@ -1541,6 +1550,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     else if (label === state.workerLabel) setWantedWorkerLabel(label);
     else if (label !== workerSelection.label) {
       setComposerError(null);
+      setShownPendingWorkerLabel(label);
       setPendingWorkerLabel(label);
     }
   };
@@ -1688,7 +1698,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 <AlertDialogTitle>Retry interrupted actions?</AlertDialogTitle>
                 <AlertDialogDescription>
                   The interrupted action may have partially completed before the agent stopped. Resuming can run it again
-                  {toolReplayConfirmation?.length ? ` (${toolReplayConfirmation.join(", ")})` : ""}.
+                  {toolReplayNames.length ? ` (${toolReplayNames.join(", ")})` : ""}.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               {/* The same model and worker as the resume banner's. */}
@@ -1718,7 +1728,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           >
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>{chatSettled && !remediationChat ? `Move this chat to ${pendingWorkerLabel}?` : `Use ${pendingWorkerLabel} for the next message?`}</AlertDialogTitle>
+                <AlertDialogTitle>{chatSettled && !remediationChat ? `Move this chat to ${workerConfirmationLabel}?` : `Use ${workerConfirmationLabel} for the next message?`}</AlertDialogTitle>
                 <AlertDialogDescription>
                   {pendingWorkerAheadCount > 0 ? (
                     <span className="mb-2 block font-medium text-amber-700 dark:text-amber-300">
