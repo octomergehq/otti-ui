@@ -21,6 +21,7 @@ import {
   clientRuns,
   clientStartProblem,
   clientStateLabel,
+  clientStoppedNote,
   clientUnavailable,
   readClientLog,
   setClientAutoStart,
@@ -93,6 +94,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   const outside = clientOutside(status);
   const busy = clientBusy(status) || pending !== null;
   const problem = pending ? null : clientStartProblem(status);
+  const stoppedNote = pending ? null : clientStoppedNote(status);
   const runningLine = clientRunningLine(status);
 
   let action: ReactNode = null;
@@ -146,6 +148,8 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
             <Notice>{status.lastError ?? `${name} can't run on this computer.`}</Notice>
           ) : problem ? (
             <Notice tone="error">{problem}</Notice>
+          ) : stoppedNote ? (
+            <Notice>{stoppedNote}</Notice>
           ) : status.lastError && (outside || clientRuns(status)) ? (
             <Notice>{status.lastError}</Notice>
           ) : null}
@@ -187,7 +191,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   );
 }
 
-/** Why a client can't run or didn't start, under its card's head. */
+/** Why a client can't run, didn't start or is stopped, under its card's head. */
 function Notice({ tone = "muted", children }: { tone?: "muted" | "error"; children: ReactNode }) {
   return (
     <p

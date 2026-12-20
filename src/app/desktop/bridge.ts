@@ -153,6 +153,10 @@ export type LocalClientState =
   | "failed"
   | "external"; /** another process, started outside the app, holds the app's own worker's state */
 
+/** Why a client stopped by itself on purpose: its settings on the server (or otti) shut it down, or removed it from
+ * the account. It said so in its output, and exited with code 78, which a refused sign-in also uses. */
+export type StoppedFromAccount = "shutdown" | "removal";
+
 /** A client the app runs on this computer for the connected server. */
 export interface LocalClientStatus {
   kind: LocalClientKind;
@@ -166,6 +170,10 @@ export interface LocalClientStatus {
   startedAt: string | null;
   /** Why it failed or can't run, in words. */
   lastError: string | null;
+  /** While it is "stopped" because its settings on the server shut it down or removed it from the account; null
+   * otherwise (`lastError` is then null too: it didn't fail). The app keeps it stopped, also across its own restarts,
+   * until it is started here again. Absent from apps that predate it (bridge 6). */
+  stoppedFromAccount?: StoppedFromAccount | null;
   /** Start it whenever the app starts (per server). */
   autoStart: boolean;
   /** The worker's status only: the account's other workers on the connected server that run on this computer,

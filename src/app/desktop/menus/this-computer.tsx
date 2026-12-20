@@ -6,7 +6,7 @@
  * process holds the app's worker's state (its state "external"), the menu offers no Start and says what runs. A
  * worker needs a sign-in with Full access, which the app refuses to start one without: the menu then leads to
  * Settings → This computer, which asks for it. Starting selects nothing: once the client connects, the menu lists
- * it, marked "this computer".
+ * it, marked "this computer". One that its settings shut down (or removed) says so under its Start.
  *
  * Outside the desktop app the hook returns nothing and the parts aren't rendered (their callers check `inDesktop`).
  */
@@ -26,6 +26,7 @@ import {
   clientRunningLine,
   clientStartProblem,
   clientStateLabel,
+  clientStoppedNote,
   clientUnavailable,
   refreshClients,
   startClient,
@@ -133,6 +134,7 @@ export function ThisComputerMenuSection({ kind, listed }: { kind: MenuClientKind
   const name = CLIENT_NAMES[kind].toLowerCase();
   const busy = part.kind === "busy" || starting;
   const problem = part.kind === "start" && !busy ? clientStartProblem(status) : null;
+  const stoppedNote = part.kind === "start" && !busy ? clientStoppedNote(status) : null;
   return (
     <section aria-label="This computer" className="-mx-1 mt-1 border-t px-1 pt-1">
       {part.kind === "running" ? (
@@ -170,6 +172,8 @@ export function ThisComputerMenuSection({ kind, listed }: { kind: MenuClientKind
               <span role="status" className="text-[11px] leading-[14px] text-muted-foreground">
                 {clientStateLabel(status.state)}
               </span>
+            ) : stoppedNote ? (
+              <span className="line-clamp-3 break-words text-[11px] leading-[14px] text-muted-foreground">{stoppedNote}</span>
             ) : kind === "browser" && !problem ? (
               <span className="text-[11px] leading-[14px] text-muted-foreground">{BROWSER_HINT}</span>
             ) : null}
@@ -212,13 +216,15 @@ export function ThisComputerEmptyStart({ kind }: { kind: MenuClientKind }) {
     );
   const busy = part.kind === "busy" || starting;
   const problem = part.kind === "start" && !busy ? clientStartProblem(status) : null;
+  const stoppedNote = part.kind === "start" && !busy ? clientStoppedNote(status) : null;
   return (
     <div className="mt-2 w-full space-y-1.5">
       <Button type="button" size="sm" className="h-[30px] w-full text-[12.5px]" disabled={busy} onClick={() => void start()}>
         {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Play aria-hidden />}
         {part.kind === "busy" ? clientStateLabel(status.state) : `Start ${CLIENT_NAMES[kind].toLowerCase()} on this computer`}
       </Button>
-      {kind === "browser" && part.kind === "start" && !problem ? <p className="text-[11px] leading-[14px] text-muted-foreground">{BROWSER_HINT}</p> : null}
+      {stoppedNote ? <p className="break-words text-[11px] leading-[14px] text-muted-foreground">{stoppedNote}</p> : null}
+      {kind === "browser" && part.kind === "start" && !problem && !stoppedNote ? <p className="text-[11px] leading-[14px] text-muted-foreground">{BROWSER_HINT}</p> : null}
       {problem ? <p className="break-words text-[11px] leading-[14px] text-destructive">{problem}</p> : null}
     </div>
   );

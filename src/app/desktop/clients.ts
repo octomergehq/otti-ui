@@ -71,6 +71,16 @@ export function clientStartProblem(status: LocalClientStatus | null | undefined)
   return status.lastError;
 }
 
+/** Why it is stopped when its account's settings shut it down or removed it (no failure: the person asked for it), in
+ * words; null otherwise, and from apps that don't say (bridge 5 and older). The app then leaves it stopped, also when
+ * the app starts, until it is started here again. */
+export function clientStoppedNote(status: LocalClientStatus | null | undefined): string | null {
+  if (status?.state !== "stopped") return null;
+  if (status.stoppedFromAccount === "shutdown") return "Shut down from its settings. It stays stopped, also when Otti Desktop starts, until you start it here.";
+  if (status.stoppedFromAccount === "removal") return "Removed from your account in its settings. It stays stopped, also when Otti Desktop starts, until you start it here: that adds it again.";
+  return null;
+}
+
 /** What runs here, in words: "Worker studio-mac runs on this computer (started outside the app)"; null while it doesn't.
  * A browser's label is the server's ID for it, not a name: "Browser runs on this computer". */
 export function clientRunningLine(status: LocalClientStatus | null | undefined): string | null {
