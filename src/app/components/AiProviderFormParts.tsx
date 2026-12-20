@@ -110,14 +110,18 @@ export function HeadersEditor({ entries, onChange }: { entries: HeaderEntry[]; o
   );
 }
 
-const CLAUDE_OPUS = "Anthropic's most capable model: complex coding, long agentic tasks and careful review.";
+const CLAUDE_OPUS = "Complex coding, long agentic tasks and careful review.";
 const CLAUDE_SONNET = "Fast and capable: everyday coding and most agent work.";
 const CLAUDE_HAIKU = "The fastest and cheapest: quick, simple tasks and short lookups.";
 
 /**
  * The models a new connection starts with, each by its own ID with
  * the efforts it accepts and its default effort. The user edits, removes or
- * adds models before creating the connection. An OpenAI-compatible endpoint
+ * adds models before creating the connection. An Anthropic connection starts
+ * with Anthropic's current Opus, Sonnet and Haiku, each with the context
+ * window, output limit, efforts and default effort Anthropic gives it: these
+ * models think adaptively at every effort, so a large output limit leaves
+ * room for thinking at the higher ones. An OpenAI-compatible endpoint
  * starts empty: its models come from Load models or are added by hand.
  * Bedrock uses the US geo inference profiles; another region's profiles start
  * with its own prefix (`eu.`, `apac.`) or `global.`.
@@ -127,9 +131,9 @@ export function defaultCatalog(kind: AiProviderType): ModelCatalog {
     case "anthropic_api_key":
       return {
         models: [
-          { modelId: "claude-opus-4-6", displayName: "Claude Opus 4.6", description: CLAUDE_OPUS, efforts: ["low", "medium", "high", "max"], defaultEffort: "high", contextWindow: 200_000 },
-          { modelId: "claude-sonnet-4-6", displayName: "Claude Sonnet 4.6", description: CLAUDE_SONNET, efforts: ["low", "medium", "high", "max"], defaultEffort: "high", contextWindow: 200_000 },
-          { modelId: "claude-haiku-4-5", displayName: "Claude Haiku 4.5", description: CLAUDE_HAIKU, efforts: [], contextWindow: 200_000 },
+          { modelId: "claude-opus-5-5", displayName: "Claude Opus 5.5", description: CLAUDE_OPUS, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
+          { modelId: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5", description: CLAUDE_SONNET, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
+          { modelId: "claude-haiku-5-5", displayName: "Claude Haiku 5.5", description: CLAUDE_HAIKU, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
         ],
       };
     case "openai_api_key":

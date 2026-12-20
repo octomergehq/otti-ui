@@ -43,7 +43,7 @@ type FormSpec = {
 };
 
 const FORMS: Record<ApiFormProvider, FormSpec> = {
-  anthropic_api_key: { modelIdPlaceholder: "claude-sonnet-4-6", keyPlaceholder: "sk-ant-..." },
+  anthropic_api_key: { modelIdPlaceholder: "claude-sonnet-5-5", keyPlaceholder: "sk-ant-..." },
   openai_api_key: { modelIdPlaceholder: "gpt-5", keyPlaceholder: "sk-proj-..." },
   openai_compatible: { modelIdPlaceholder: "moonshotai.kimi-k2.5", keyPlaceholder: null },
 };
