@@ -1227,12 +1227,26 @@ export const clientIdentityViewSchema = z.object({
       killed: z.boolean().nullable(),
     })),
   }).optional(),
+  // Which of the earlier names (r5d's) the client still uses, so that its
+  // owner sees what is left to move with `otti-worker move`: where its state
+  // is (`stateDirectory`), the paths it uses that carry them, each with what it
+  // is (`kind`: root, installation, signIn, browserBase; a later client may
+  // name others), and its launcher: the launcher's release (null when its
+  // launch record names none) and the names its launch variables came under
+  // (`earlier`: only the earlier ones, a launcher from an earlier release).
+  // Null for clients that predate reporting it; expand-only.
+  names: z.object({
+    stateDirectory: z.string(),
+    earlier: z.array(z.object({ kind: z.string(), path: z.string() })),
+    launcher: z.object({ version: z.string().nullable(), variables: z.enum(["otti", "earlier", "none"]) }),
+  }).nullable().optional(),
   capabilities: z.array(z.string()),
 });
 export type WorkerShellView = NonNullable<z.infer<typeof clientIdentityViewSchema>["shell"]>;
 export type WorkerToolsView = NonNullable<z.infer<typeof clientIdentityViewSchema>["tools"]>;
 export type WorkerRuntimeView = NonNullable<z.infer<typeof clientIdentityViewSchema>["runtime"]>;
 export type LifeVestView = NonNullable<z.infer<typeof clientIdentityViewSchema>["lifeVest"]>;
+export type ClientNamesView = NonNullable<z.infer<typeof clientIdentityViewSchema>["names"]>;
 
 /** The outcome of a personal client's most recent update: `updated`
  * when a new process registered with another version (`automatic` when its

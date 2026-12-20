@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
-import type { ClientCompatibilityView, LifeVestView, WorkerRuntimeView, WorkerShellView, WorkerToolsView } from "../../../../contract";
+import type { ClientCompatibilityView, ClientNamesView, LifeVestView, WorkerRuntimeView, WorkerShellView, WorkerToolsView } from "../../../../contract";
 import { CopyCommand, formatDateTime, formatRelativeTime, TOUCH_BUTTON, type StatusTone } from "../settings-ui";
 
 export function hostInfoString(hostInfo: Record<string, unknown> | null | undefined, key: string): string | null {
@@ -80,8 +80,10 @@ export function workerRoot(dataDirectory: string | null | undefined): string | n
   return dataDirectory?.match(/^(.+)[\\/]personal[\\/][0-9a-f]{32}[\\/]?$/)?.[1] ?? null;
 }
 
-/** Whether `root` is the worker's default root, `~/.local/share/r5d` under the home of whoever ran it. */
-const isDefaultWorkerRoot = (root: string) => /[\\/]\.local[\\/]share[\\/]r5d$/.test(root);
+/** Whether `root` is a default root of the worker, which a start without
+ * --root finds: `~/.local/share/otti`, or `~/.local/share/r5d` for a worker
+ * set up there earlier, under the home of whoever ran it. */
+const isDefaultWorkerRoot = (root: string) => /[\\/]\.local[\\/]share[\\/](?:otti|r5d)$/.test(root);
 
 /** `value` as one word of a command pasted in a terminal: as it is when
  * it is plain, else quoted: in double quotes on Windows (PowerShell, cmd and
@@ -355,6 +357,64 @@ export function LifeVestStatus({ lifeVest, now }: { lifeVest: LifeVestView | und
       <p className="text-xs text-muted-foreground">
         It resumes the worker after a signal stops it, and starts it again after it exits or hangs.
         {lifeVest.selfResume ? null : " On this machine it can't resume itself (Linux only): a stop of every process of the worker's user stops it too."}
+      </p>
+    </div>
+  );
+}
+
+/** What each kind of path in a names report is, for a person. */
+const NAMES_PATH_TEXT: Record<string, string> = { root: "Root", installation: "Workspace", signIn: "Sign-in", browserBase: "State" };
+
+/**
+ * Which earlier names a worker or browser still uses (its identity's
+ * `names`), for its details: the paths and the launcher left to move, and
+ * how to move them, or that its names are current. Nothing for a client that
+ * doesn't report it (an earlier release). `platform` is its host's: a
+ * native Windows remote keeps its state where it is.
+ */
+export function ClientNamesDetail({ names, kind, platform }: { names: ClientNamesView | null | undefined; kind: "worker" | "browser"; platform: string | null }) {
+  if (!names) return null;
+  const code = (text: string) => <code className="font-mono">{text}</code>;
+  const launcher = names.launcher.version ? ` (launcher ${names.launcher.version})` : "";
+  const oldLauncher = names.launcher.variables === "earlier";
+  if (!names.earlier.length && !oldLauncher)
+    return (
+      <div className="min-w-0">
+        <p>Current names</p>
+        <p className="text-xs text-muted-foreground">
+          Its state, its sign-in and its launcher use the current names{launcher}.
+        </p>
+      </div>
+    );
+  return (
+    <div className="min-w-0">
+      <p>Earlier names to move</p>
+      <ul className="min-w-0 space-y-0.5">
+        {names.earlier.map((entry) => (
+          <li key={`${entry.kind}:${entry.path}`} className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="text-muted-foreground">{NAMES_PATH_TEXT[entry.kind] ?? entry.kind} </span>
+            <span className="font-mono text-xs">{entry.path}</span>
+          </li>
+        ))}
+        {oldLauncher ? (
+          <li className="min-w-0">
+            <span className="text-muted-foreground">Launcher </span>
+            from an earlier release
+          </li>
+        ) : null}
+      </ul>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {platform === "win32" ? (
+          <>A remote on Windows keeps its state where it is.{oldLauncher ? " Install the CLIs on its computer again, then start it again." : ""}</>
+        ) : names.earlier.length ? (
+          <>
+            On its computer, install the CLIs again, stop its clients (workers, remotes, browsers and Otti Desktop), run {code("otti-worker move --to ~/.local/share/otti")}, which moves
+            the {kind === "browser" ? "browser's state, the workers' state" : "workers' state, the browser's state"} and the sign-in together, and start the clients again.
+            {kind === "worker" ? <> A worker started with {code("--root")} moves with {code("--root <its root> --to <its new root>")}.</> : null}
+          </>
+        ) : (
+          <>Its launcher passes its settings under earlier names: install the CLIs on its computer again, then start it again.</>
+        )}
       </p>
     </div>
   );

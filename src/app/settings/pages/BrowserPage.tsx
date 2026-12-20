@@ -48,6 +48,7 @@ import {
 import {
   automaticUpdateMessage,
   BunPathNote,
+  ClientNamesDetail,
   ClientUpdateRequired,
   CliVersion,
   ConnectionText,
@@ -181,6 +182,11 @@ function BrowserDetailsSheet({
             </span>
           </DetailRow>
           <DetailRow term="Host">{formatHostInfo(browser.hostInfo)}</DetailRow>
+          {browser.identity?.names ? (
+            <DetailRow term="State">
+              <span className="font-mono text-xs [overflow-wrap:anywhere]">{browser.identity.names.stateDirectory}</span>
+            </DetailRow>
+          ) : null}
           {chrome ? <DetailRow term="Google Chrome">{chrome}</DetailRow> : null}
           <DetailRow term="Version">
             <span className="flex min-w-0 text-sm">
@@ -188,6 +194,11 @@ function BrowserDetailsSheet({
             </span>
             <RenameHint hint={own?.renameHint ?? null} />
           </DetailRow>
+          {browser.identity?.names ? (
+            <DetailRow term="Paths">
+              <ClientNamesDetail names={browser.identity.names} kind="browser" platform={hostInfoString(browser.hostInfo, "platform") ?? browser.identity.platform} />
+            </DetailRow>
+          ) : null}
           {browser.heartbeatAt && view.liveness !== "connected" ? <DetailRow term="Last seen">{formatDateTime(browser.heartbeatAt)}</DetailRow> : null}
         </dl>
         {view.updateRequired ? (

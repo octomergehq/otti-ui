@@ -30,6 +30,7 @@ import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge,
 import { notTakingWorkExplanation } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
+  ClientNamesDetail,
   ClientUpdateRequired,
   CliVersion,
   ConnectionText,
@@ -43,6 +44,7 @@ import {
   runsFromNpx,
   shortVersion,
   versionSummary,
+  workerRoot,
   workerCommandNames,
   WorkerShellLine,
   WorkerRuntimeDetail,
@@ -391,7 +393,8 @@ export function WorkerDetailsSheet({
   actions: ReactNode;
 }) {
   const status = workerStatus(worker, liveness);
-  const root = hostInfoString(worker.hostInfo, "root");
+  // Its root: as an earlier client reported it, else from where it keeps its data (`<root>/personal/<key>`).
+  const root = hostInfoString(worker.hostInfo, "root") ?? workerRoot(worker.dataDirectory);
   const updateRequired = worker.compatibility?.state === "update_required" ? worker.compatibility : null;
   // A worker npx started gets no Update CLIs: unless it is connected
   // and updates itself, it updates by the install and a start of the
@@ -444,6 +447,11 @@ export function WorkerDetailsSheet({
           {worker.identity?.lifeVest ? (
             <DetailRow term="Life vest">
               <LifeVestStatus lifeVest={worker.identity.lifeVest} now={now} />
+            </DetailRow>
+          ) : null}
+          {worker.identity?.names ? (
+            <DetailRow term="Paths">
+              <ClientNamesDetail names={worker.identity.names} kind="worker" platform={hostInfoString(worker.hostInfo, "platform")} />
             </DetailRow>
           ) : null}
           {worker.lastSeenAt && liveness !== "connected" ? <DetailRow term="Last seen">{formatDateTime(worker.lastSeenAt)}</DetailRow> : null}
