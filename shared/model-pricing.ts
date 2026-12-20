@@ -159,17 +159,25 @@ type PricingRule = {
  */
 const PRICING_RULES: readonly PricingRule[] = [
   // --- Anthropic Claude 5.x & 4.5+ / Claude Code aliases ---
-  { match: /^claude-code-opus(?:$|-)/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
-  { match: /^claude-code-sonnet(?:$|-)/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  // Anthropic's list prices. From Claude 5 on, and for Claude Code, a cache write is priced at Anthropic's
+  // one-hour rate (twice the input price): Anthropic API key connections and Claude Code write their prompt
+  // cache with a one-hour TTL. Claude Code's `opus` and `sonnet` aliases run Claude Opus 5.5 and Sonnet 5.5.
+  { match: /^claude-code-opus(?:$|-)/, rate: { inputPerMillion: 4.0, outputPerMillion: 20.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8.0 } },
+  { match: /^claude-code-sonnet(?:$|-)/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4.0 } },
   { match: /^claude-code-haiku(?:$|-)/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25 } },
-  { match: /^claude-opus-5(?:$|[.-])/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
+  { match: /^claude-fable-5[-.]2(?:$|[.-])/, rate: { inputPerMillion: 8.0, outputPerMillion: 40.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 16.0 } },
+  { match: /^claude-fable-5[-.]1(?:$|[.-])/, rate: { inputPerMillion: 10.0, outputPerMillion: 50.0, cacheReadPerMillion: 0.25, cacheWritePerMillion: 20.0 } },
+  { match: /^claude-fable(?:-5)?(?:$|[.-])/, rate: { inputPerMillion: 10.0, outputPerMillion: 50.0, cacheReadPerMillion: 1.0, cacheWritePerMillion: 20.0 } },
+  { match: /^claude-opus-5[-.]5(?:$|[.-])/, rate: { inputPerMillion: 4.0, outputPerMillion: 20.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8.0 } },
+  { match: /^claude-opus-5(?:$|[.-])/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 10.0 } },
   { match: /^claude-opus-4[-.](?:5|6|7|8|9)(?:$|[.-])/, rate: { inputPerMillion: 5.0, outputPerMillion: 25.0, cacheReadPerMillion: 0.5, cacheWritePerMillion: 6.25 } },
   { match: /^claude-(?:4-)?opus(?:-4)?(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 75.0, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75 } },
-  { match: /^claude-fable(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
-  { match: /^claude-sonnet-5(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
-  { match: /^claude-fable-5(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  { match: /^claude-sonnet-5[-.]5(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4.0 } },
+  { match: /^claude-sonnet-5(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 4.0 } },
   { match: /^claude-sonnet-4(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
   { match: /^claude-3[-.](?:5|7)-sonnet(?:$|[.-])/, rate: { inputPerMillion: 3.0, outputPerMillion: 15.0, cacheReadPerMillion: 0.3, cacheWritePerMillion: 3.75 } },
+  // Claude Haiku 5.5 at its price for prompts of up to 100,000 tokens; a longer prompt costs five times as much.
+  { match: /^claude-haiku-5[-.]5(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.5, cacheReadPerMillion: 0.01, cacheWritePerMillion: 0.2 } },
   { match: /^claude-haiku-4(?:$|[.-])/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25 } },
   { match: /^claude-3[-.]5-haiku(?:$|[.-])/, rate: { inputPerMillion: 0.8, outputPerMillion: 4.0, cacheReadPerMillion: 0.08, cacheWritePerMillion: 1.0 } },
   { match: /^claude-3-haiku(?:$|[.-])/, rate: { inputPerMillion: 0.25, outputPerMillion: 1.25, cacheReadPerMillion: 0.03, cacheWritePerMillion: 0.3 } },
