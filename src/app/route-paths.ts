@@ -45,6 +45,8 @@ export const APP_ROUTE_PATHS = {
   settingsDeleteAccount: "/settings/delete-account" as const,
   skills: "/skills" as const,
   schedules: "/schedules" as const,
+  // Queued jobs: the account's work queues, beside Scheduled jobs.
+  queues: "/queues" as const,
   // Archived projects and branches.
   archived: "/archived" as const,
   // All sessions: the session table across every project and the workspace chats.

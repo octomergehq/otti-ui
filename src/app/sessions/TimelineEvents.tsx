@@ -25,6 +25,7 @@ import {
   FileDown,
   Globe,
   ListChecks,
+  ListOrdered,
   LockOpen,
   MessageCircleQuestion,
   MessageSquare,
@@ -136,6 +137,8 @@ const NOTICE_VIEWS: Record<NonNullable<SessionTableRunEvent["notice"]>, { icon: 
   claim_released: { icon: LockOpen, title: "Claim released" },
   remediation_completed: { icon: Wrench, title: "Workspace remediation" },
   operation_completed: { icon: CircleCheck, title: "Operation completed" },
+  queue_turn: { icon: ListOrdered, title: "Its turn in a queue" },
+  queue_job: { icon: ListOrdered, title: "Queued job" },
 };
 
 /** An event as the card says it. `owner` is whose the session is: "You", or the teammate. */

@@ -248,6 +248,70 @@ const r5dctlScheduleSchema = z.object({
   lastSessionId: z.string().nullable(), createdAt: z.string(),
 });
 
+// Work queues (`otti queue`): an account's named queues of jobs. A job is a turn that wakes a session with an
+// optional message (`wake`) or starts a session from a prompt (`start`); one job of a queue is in progress at a time,
+// and it ends only when someone marks it done, which hands the queue to the next job.
+const workQueueActorSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("user") }),
+  z.object({ kind: z.literal("agent"), sessionId: z.string(), sessionName: z.string().optional() }),
+  z.object({ kind: z.literal("platform") }),
+]);
+// A job's lease: whole seconds, 1 minute to 24 hours (a shorter one counts as a minute).
+const workQueueTtlSchema = z.number().int().min(1).max(86_400);
+const workQueueNameSchema = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "A queue's name is 1 to 40 lowercase letters, digits and hyphens, starting and ending with a letter or digit");
+// Where a waiting job goes in line: a job number names another waiting job of the same queue.
+const workQueuePlacementSchema = z.discriminatedUnion("at", [
+  z.object({ at: z.literal("front") }).strict(),
+  z.object({ at: z.literal("back") }).strict(),
+  z.object({ at: z.literal("ahead"), job: z.number().int().positive() }).strict(),
+  z.object({ at: z.literal("behind"), job: z.number().int().positive() }).strict(),
+]);
+const workQueueJobSchema = z.object({
+  id: z.string(), ref: z.string(), queue: z.string(), number: z.number().int(),
+  state: z.enum(["waiting", "in_progress", "done", "removed"]),
+  note: z.string(),
+  // 1 for the next waiting job; null once it is no longer waiting.
+  position: z.number().int().nullable(),
+  kind: z.enum(["wake", "start"]),
+  // The session a wake job wakes, or the session a start job starts (reserved when it was added).
+  sessionId: z.string(), sessionName: z.string().nullable(),
+  message: z.string().nullable(), messageKind: z.enum(AGENT_MESSAGE_KINDS).nullable(),
+  start: z.object({
+    projectId: z.string(), projectPath: z.string(), worker: z.string(), worktree: z.string(),
+    model: z.string().optional(), effort: modelEffortSchema.optional(), provider: z.string().optional(), parentSessionId: z.string().optional(),
+    prompt: z.string(),
+  }).nullable(),
+  ttlSeconds: z.number().int(),
+  addedAt: z.string(), addedBy: workQueueActorSchema,
+  startedAt: z.string().nullable(), renewedAt: z.string().nullable(), expiresAt: z.string().nullable(),
+  // In progress past its lease: it still holds its queue.
+  overdue: z.boolean(),
+  turn: z.object({ deliveredAt: z.string().nullable(), result: z.string().nullable() }).nullable(),
+  lastError: z.string().nullable(), retryAt: z.string().nullable(),
+  // Why a waiting job can't come in progress now: it keeps its place, and the next job that can goes first.
+  blocker: z.object({
+    reason: z.enum(["session_deleted", "session_archived", "session_stopped", "session_paused", "worker_offline", "worker_removed", "worktree_archived", "worktree_unavailable", "project_unavailable", "retrying"]),
+    detail: z.string(),
+  }).nullable(),
+  doneAt: z.string().nullable(), doneBy: workQueueActorSchema.nullable(), doneNote: z.string().nullable(),
+  removedAt: z.string().nullable(), removedBy: workQueueActorSchema.nullable(), removedReason: z.string().nullable(),
+  history: z.array(z.object({ at: z.string(), action: z.string(), by: workQueueActorSchema.optional(), note: z.string().optional() })),
+});
+const workQueueSchema = z.object({
+  id: z.string(), name: z.string(), note: z.string().nullable(), ttlSeconds: z.number().int(),
+  createdAt: z.string(), createdBy: workQueueActorSchema,
+  inProgress: workQueueJobSchema.nullable(),
+  waiting: z.array(workQueueJobSchema),
+  // The latest jobs marked done or removed, newest first.
+  finished: z.array(workQueueJobSchema),
+  finishedCount: z.number().int(),
+});
+const workQueueErrors = {
+  [Status.BadRequest]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string() }),
+  [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }),
+};
+const workQueueJobParams = z.object({ queue: z.string(), number: z.string().regex(/^[1-9][0-9]{0,9}$/) });
+
 const sessionTargetSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("project"),
@@ -10861,6 +10925,93 @@ export const contract = defineContract({
     params: z.object({ scheduleId: z.string() }),
     responses: { [Status.OK]: z.object({ id: z.string(), status: z.literal("removed") }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string() }) },
+  },
+  r5dctlQueuesList: {
+    type: "standard", method: "GET", path: "/otti/queues",
+    // `finished`: how many of each queue's latest finished jobs to show, 0 to 100 (5 by default).
+    query: z.object({ queue: z.string().optional(), finished: z.string().regex(/^[0-9]{1,3}$/).optional() }),
+    // `sessions`: every session the queues name (a job's, and whoever acted), with where its chat is.
+    responses: { [Status.OK]: z.object({
+      queues: z.array(workQueueSchema),
+      sessions: z.array(z.object({ id: z.string(), name: z.string().nullable(), projectId: z.string().nullable(), branchName: z.string().nullable(), deleted: z.boolean() })),
+    }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueCreate: {
+    type: "standard", method: "POST", path: "/otti/queues",
+    body: z.object({ name: workQueueNameSchema, note: z.string().trim().min(1).max(300).optional(), ttlSeconds: workQueueTtlSchema.optional() }).strict(),
+    responses: { [Status.Created]: workQueueSchema },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueUpdate: {
+    type: "standard", method: "PATCH", path: "/otti/queues/:queue",
+    params: z.object({ queue: z.string() }),
+    // A null or empty note clears it.
+    body: z.object({ note: z.string().max(300).nullable().optional(), ttlSeconds: workQueueTtlSchema.optional() }).strict(),
+    responses: { [Status.OK]: workQueueSchema },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueDelete: {
+    type: "standard", method: "DELETE", path: "/otti/queues/:queue",
+    params: z.object({ queue: z.string() }),
+    responses: { [Status.OK]: z.object({ name: z.string(), deleted: z.literal(true), jobsDeleted: z.number().int() }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobAdd: {
+    type: "standard", method: "POST", path: "/otti/queues/:queue/jobs",
+    params: z.object({ queue: z.string() }),
+    body: z.object({
+      requestId: z.string().uuid(),
+      note: z.string().trim().min(1).max(300),
+      ttlSeconds: workQueueTtlSchema.optional(),
+      placement: workQueuePlacementSchema.optional(),
+      target: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("wake"), sessionId: z.string().trim().min(1), message: z.string().trim().min(1).optional(), messageKind: z.enum(AGENT_MESSAGE_KINDS).optional() }).strict(),
+        z.object({
+          kind: z.literal("start"), project: z.string().trim().min(1), worker: z.string().trim().min(1), worktree: z.string().trim().min(1),
+          model: modelIdSchema.optional(), effort: modelEffortSchema.optional(), provider: z.string().trim().min(1).max(200).optional(),
+          parentSessionId: z.string().uuid().optional(), prompt: z.string().trim().min(1),
+        }).strict(),
+      ]),
+    }).strict(),
+    responses: { [Status.Created]: z.object({ job: workQueueJobSchema, queue: workQueueSchema }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobGet: {
+    type: "standard", method: "GET", path: "/otti/queues/:queue/jobs/:number",
+    params: workQueueJobParams,
+    responses: { [Status.OK]: z.object({ job: workQueueJobSchema }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobDone: {
+    type: "standard", method: "POST", path: "/otti/queues/:queue/jobs/:number/done",
+    params: workQueueJobParams,
+    body: z.object({ note: z.string().max(2000).optional() }).strict(),
+    // `next`: the job the queue was handed to, if one could go. `alreadyDone`: the job was done already; nothing changed.
+    // `waiting`: how many jobs still wait, so that no next job says whether nothing waits or none can start now.
+    responses: { [Status.OK]: z.object({ job: workQueueJobSchema, next: workQueueJobSchema.nullable(), waiting: z.number().int(), alreadyDone: z.boolean() }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobRenew: {
+    type: "standard", method: "POST", path: "/otti/queues/:queue/jobs/:number/renew",
+    params: workQueueJobParams,
+    body: z.object({ ttlSeconds: workQueueTtlSchema.optional() }).strict(),
+    responses: { [Status.OK]: z.object({ job: workQueueJobSchema }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobMove: {
+    type: "standard", method: "POST", path: "/otti/queues/:queue/jobs/:number/move",
+    params: workQueueJobParams,
+    body: z.object({ placement: workQueuePlacementSchema }).strict(),
+    responses: { [Status.OK]: z.object({ job: workQueueJobSchema, queue: workQueueSchema }) },
+    errorResponses: workQueueErrors,
+  },
+  r5dctlQueueJobRemove: {
+    type: "standard", method: "POST", path: "/otti/queues/:queue/jobs/:number/remove",
+    params: workQueueJobParams,
+    body: z.object({ reason: z.string().max(2000).optional() }).strict(),
+    responses: { [Status.OK]: z.object({ job: workQueueJobSchema }) },
+    errorResponses: workQueueErrors,
   },
   r5dctlAccountStatus: {
     type: "standard",

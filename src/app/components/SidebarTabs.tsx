@@ -7,7 +7,7 @@
  *   anchoring it to the panel below.
  * - Main-page destinations (dynamically promoted right of the divider as width allows, with overflow moving cleanly
  *   into the More menu so no destination is duplicated): Search, Branches, All sessions, Usage, Skills, Scheduled jobs,
- *   and Archived. An open main page takes Octomerge's cyan active pill, keeping sidebar state and main-page state
+ *   Queued jobs and Archived. An open main page takes Octomerge's cyan active pill, keeping sidebar state and main-page state
  *   visually distinct at a glance.
  * - New chat (`Plus`) is pinned at the far right. The collapsed desktop rail mirrors the same vertical split.
  */
@@ -25,6 +25,7 @@ import {
   GitBranch,
   LifeBuoy,
   ListChecks,
+  ListOrdered,
   ListTree,
   Loader2,
   LogOut,
@@ -95,7 +96,7 @@ const TABS: Array<{ id: SidebarTab; label: string; icon: LucideIcon }> = [
   { id: "more", label: "More", icon: MoreHorizontal },
 ];
 
-export type SidebarPageId = "search" | "branches" | "sessions" | "usage" | "skills" | "schedules" | "archived";
+export type SidebarPageId = "search" | "branches" | "sessions" | "usage" | "skills" | "schedules" | "queues" | "archived";
 
 type PageDestination =
   | typeof APP_ROUTE_PATHS.search
@@ -104,6 +105,7 @@ type PageDestination =
   | typeof APP_ROUTE_PATHS.usage
   | typeof APP_ROUTE_PATHS.skills
   | typeof APP_ROUTE_PATHS.schedules
+  | typeof APP_ROUTE_PATHS.queues
   | typeof APP_ROUTE_PATHS.archived;
 
 type MoreDestination = PageDestination | typeof APP_ROUTE_PATHS.onboarding | typeof APP_ROUTE_PATHS.wrapped;
@@ -168,6 +170,13 @@ export const SIDEBAR_PAGE_LINKS: readonly SidebarPageLink[] = [
     isActive: (pathname) => pathname === APP_ROUTE_PATHS.schedules,
   },
   {
+    id: "queues",
+    to: APP_ROUTE_PATHS.queues,
+    label: "Queued jobs",
+    icon: ListOrdered,
+    isActive: (pathname) => pathname === APP_ROUTE_PATHS.queues,
+  },
+  {
     id: "archived",
     to: APP_ROUTE_PATHS.archived,
     label: "Archived",
@@ -181,7 +190,7 @@ const RAIL_PAGE_IDS: readonly SidebarPageId[] = ["search", "branches", "sessions
 /**
  * How many page icons fit in the top bar at `barWidth` beside the 7 always-pinned buttons (Collapse/Close,
  * Sessions, Projects, Teams, Settings, More, New chat). Desktop uses 30 px icon slots so all 5 sidebar tabs fit at
- * 240 px (0 promoted page icons), 1 page icon (Search) fits at 288 px (default), and all 7 fit at 480 px (max).
+ * 240 px (0 promoted page icons), 1 page icon (Search) fits at 288 px (default), and 7 of the 8 fit at 480 px (max): Archived stays in More.
  */
 export function computeVisiblePageCount(barWidth: number, phone: boolean): number {
   const buttonWidth = phone ? 32 : 30;

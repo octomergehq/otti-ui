@@ -16,6 +16,9 @@ export const SESSION_WAKE_EVENT_REASONS = [
   "remediation_completed",
   // A workspace operation the agent waited for ran once its condition cleared.
   "operation_completed",
+  // A work queue's job: its turn came, or its lease passed, or someone else marked it done or removed it.
+  "queue_turn",
+  "queue_job",
 ] as const;
 export type SessionWakeEventReason = (typeof SESSION_WAKE_EVENT_REASONS)[number];
 /** `user_reply`: the user answered or dismissed one of the agent's requests. */

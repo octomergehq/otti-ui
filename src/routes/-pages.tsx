@@ -327,7 +327,7 @@ export function RootLayout() {
               <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <Outlet />
               </main>
-            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
+            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
               /* Most branch routes use a fixed viewport; chat keeps body scrolling for mobile. */
               <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
                 <Outlet />

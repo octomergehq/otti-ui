@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@/lib/utils";
 import type { R5dctlSchedule } from "@ricsam/r5d-api";
 import { useDocumentTitle } from "@/app/document-title";
+import { AutomationsNav } from "@/app/components/AutomationsNav";
 
 const PAGE_SIZE = 25;
 
@@ -175,15 +176,17 @@ function ScheduledJobs({ userId }: { userId: string }) {
 
   return <main className="h-full min-h-0 overflow-y-auto" aria-labelledby="scheduled-jobs-heading">
     <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-muted-foreground"><CalendarClock className="h-4 w-4" />Automations</div>
-          <h1 id="scheduled-jobs-heading" className="text-2xl font-semibold tracking-tight">Scheduled jobs</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Saved launches across your projects. Inspect here; create and remove with <code>otti</code>.</p>
+      <header className="space-y-4">
+        <AutomationsNav current="schedules" />
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 id="scheduled-jobs-heading" className="text-2xl font-semibold tracking-tight">Scheduled jobs</h1>
+            <p className="mt-2 text-sm text-muted-foreground">Saved launches across your projects. Inspect here; create and remove with <code>otti</code>.</p>
+          </div>
+          <Button variant="outline" size="sm" disabled={schedulesQuery.isFetching} onClick={() => { void schedulesQuery.refetch(); }}>
+            <RefreshCw className={cn("h-4 w-4", schedulesQuery.isFetching && "animate-spin")} />Refresh
+          </Button>
         </div>
-        <Button variant="outline" size="sm" disabled={schedulesQuery.isFetching} onClick={() => { void schedulesQuery.refetch(); }}>
-          <RefreshCw className={cn("h-4 w-4", schedulesQuery.isFetching && "animate-spin")} />Refresh
-        </Button>
       </header>
 
       <div className="flex flex-wrap items-end gap-3">
