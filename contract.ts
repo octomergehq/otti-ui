@@ -6826,8 +6826,8 @@ export const contract = defineContract({
   // Ask a connected browser to shut down: it stops as Ctrl+C stops it
   // (Chrome stays open unless it started with --close-browser-on-exit) and
   // exits with code 78; it stays listed, disconnected. Its sign-in doesn't
-  // change: the settings change it after it stopped. Asking again while it
-  // hasn't taken the request answers the same request. Refused (409, `code`):
+  // change: the settings and otti change it after it stopped. Asking again
+  // before it stopped answers the same request. Refused (409, `code`):
   // `client_offline`, `shutdown_needs_update` (its release doesn't take it);
   // 404 `browser_not_found`.
   shutdownUserBrowser: {

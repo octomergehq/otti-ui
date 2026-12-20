@@ -6,8 +6,8 @@
  * concerns, a `MachineUse` (`{ kind, label, name? }`): the worker menu's
  * settings use it for workers and remotes, the browser menu's for browsers.
  * What taking access away does (`machineSignOutPlan`, `scopesWithout`, …) is
- * `@ricsam/r5d-api/credential-uses`, which `otti account browsers forget` and
- * the server's removal of a worker or remote share.
+ * `@ricsam/r5d-api/credential-uses`, which `otti account browsers shutdown`
+ * and `remove` and the server's removal of a worker or remote share.
  *
  * Settings only takes access away; a sign-in gains access through a sign-in
  * on the machine itself, which RaiseAccess shows.
