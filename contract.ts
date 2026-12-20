@@ -350,7 +350,7 @@ const operationConditionSchema = z.object({ kind: z.enum(["sessions_idle", "work
 // An agent's wait outlasted its budget (the HTTP edge's response limit, its
 // tool budget): the operation runs as soon as its condition clears, and its
 // outcome reaches the agent's session as a wake (wake_reason
-// operation_completed). `GET /r5dctl/operations/:operationId` waits for it
+// operation_completed). `GET /otti/operations/:operationId` waits for it
 // too; repeating the request continues the same operation.
 const operationQueuedSchema = z.object({
   status: z.literal("queued"),
@@ -9348,6 +9348,8 @@ export const contract = defineContract({
             workerLabel: z.string().nullable(),
             // The clients whose sign-ins issued or added to it (Otti Desktop's: "Otti Desktop on <device>").
             clients: z.array(credentialClientSchema),
+            // Its token still has its earlier format while the server issues the current one: its clients swap it.
+            earlierFormat: z.boolean(),
             ...credentialAccessShape,
           }),
         ),
@@ -9373,7 +9375,7 @@ export const contract = defineContract({
   r5dctlAuthStatus: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/auth/status",
+    path: "/otti/auth/status",
     responses: {
       [Status.OK]: z.object({
         authenticated: z.boolean(),
@@ -9398,7 +9400,7 @@ export const contract = defineContract({
   r5dctlAuthLogout: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/auth/logout",
+    path: "/otti/auth/logout",
     body: z.object({}),
     responses: {
       [Status.OK]: z.object({
@@ -9410,10 +9412,31 @@ export const contract = defineContract({
       [Status.Unauthorized]: z.object({ error: z.string() }),
     },
   },
+  // A client swaps its saved sign-in of the earlier format (`r5d_…`) for a secret of the same credential in the
+  // current one (`otti_…`), once the server issues it (`swapEarlierFormatCredential` in packages/r5d-api).
+  r5dctlAuthRekey: {
+    type: "standard",
+    method: "POST",
+    path: "/otti/auth/rekey",
+    body: z.object({}),
+    responses: {
+      [Status.OK]: z.object({
+        token: z.string(),
+        credentialId: z.string(),
+        tokenFormat: z.literal("otti"),
+      }),
+    },
+    errorResponses: {
+      [Status.Unauthorized]: z.object({ error: z.string() }),
+      // credential_rekey_unavailable (the server still issues the earlier format), credential_current, or
+      // credential_swapped_elsewhere (another client swapped it and uses the new secret).
+      [Status.Conflict]: z.object({ error: z.string(), code: z.string() }),
+    },
+  },
   r5dctlAuthApiKeyCreate: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/auth/api-keys",
+    path: "/otti/auth/api-keys",
     body: z.object({
       name: z.string().min(1).max(100),
       // What the key may do; r5dctl (read and write) when omitted.
@@ -9439,14 +9462,18 @@ export const contract = defineContract({
   r5dctlAuthApiKeyList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/auth/api-keys",
+    path: "/otti/auth/api-keys",
     responses: {
       [Status.OK]: z.array(
         z.object({
           id: z.string(),
           name: z.string(),
-          // The key's public part, `r5d_<publicId>_…`: tells same-named keys apart.
+          // The key's public part, `<prefix><publicId>_…`: tells same-named keys apart.
           publicId: z.string(),
+          // Its token's format: `otti` (`otti_…`), or `r5d` (`r5d_…`) for a key made before the current format.
+          tokenFormat: z.enum(["otti", "r5d"]),
+          // It still has its earlier format while the server issues the current one: make a new key for its script.
+          earlierFormat: z.boolean(),
           createdAt: z.string(),
           lastUsedAt: z.string().nullable(),
           ...credentialAccessShape,
@@ -9462,7 +9489,7 @@ export const contract = defineContract({
   r5dctlAuthCredentialUpdate: {
     type: "standard",
     method: "PATCH",
-    path: "/r5dctl/auth/credentials/:id",
+    path: "/otti/auth/credentials/:id",
     params: z.object({ id: z.string() }),
     body: z.object({ scopes: credentialScopesSchema }),
     responses: {
@@ -9481,7 +9508,7 @@ export const contract = defineContract({
   r5dctlAuthApiKeyRevoke: {
     type: "standard",
     method: "DELETE",
-    path: "/r5dctl/auth/api-keys/:id",
+    path: "/otti/auth/api-keys/:id",
     params: z.object({ id: z.string() }),
     responses: {
       [Status.OK]: z.object({ success: z.boolean() }),
@@ -9494,7 +9521,7 @@ export const contract = defineContract({
   r5dctlWorkspaceStatus: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/workspace",
+    path: "/otti/workspace",
     responses: {
       [Status.OK]: z.object({
         // The account workspace's current snapshot (0 before its first
@@ -9596,7 +9623,7 @@ export const contract = defineContract({
   r5dctlWorkspaceSync: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/workspace/sync",
+    path: "/otti/workspace/sync",
     body: z.object({ worker: z.string().optional() }),
     responses: {
       [Status.OK]: workspaceSyncResultSchema,
@@ -9610,7 +9637,7 @@ export const contract = defineContract({
   r5dctlWorkspaceRecoverHydration: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/workspace/recover-hydration",
+    path: "/otti/workspace/recover-hydration",
     body: z.object({ worker: z.string().min(1), transactionId: z.string().uuid(), confirmed: z.literal(true) }),
     responses: { [Status.OK]: workspaceSyncResultSchema },
     errorResponses: {
@@ -9622,7 +9649,7 @@ export const contract = defineContract({
   r5dctlWorkspaceReset: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/workspace/reset",
+    path: "/otti/workspace/reset",
     body: z.object({ worker: z.string().optional(), confirmed: z.literal(true) }),
     responses: {
       [Status.OK]: workspaceSyncResultSchema,
@@ -9638,7 +9665,7 @@ export const contract = defineContract({
   r5dctlWorkspaceOperationStart: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/workspace/operations",
+    path: "/otti/workspace/operations",
     body: z.discriminatedUnion("action", [
       z.object({ action: z.literal("sync"), requestId: z.string().uuid(), worker: z.string().optional() }),
       z.object({ action: z.literal("reset"), requestId: z.string().uuid(), worker: z.string().optional(), confirmed: z.literal(true) }),
@@ -9662,7 +9689,7 @@ export const contract = defineContract({
   r5dctlWorkspaceOperation: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/workspace/operations/:operationId",
+    path: "/otti/workspace/operations/:operationId",
     params: z.object({ operationId: z.string() }),
     responses: {
       [Status.OK]: z.object({ operation: workerOperationSchema }),
@@ -9675,7 +9702,7 @@ export const contract = defineContract({
   r5dctlProcessesList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/processes",
+    path: "/otti/processes",
     query: z.object({
       project: z.string().optional(),
       branch: z.string().optional(),
@@ -9698,7 +9725,7 @@ export const contract = defineContract({
   r5dctlProcessesHistory: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/processes/history",
+    path: "/otti/processes/history",
     query: z.object({
       project: z.string().optional(),
       branch: z.string().optional(),
@@ -9720,7 +9747,7 @@ export const contract = defineContract({
   r5dctlProcessInspect: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/processes/:runId",
+    path: "/otti/processes/:runId",
     params: z.object({ runId: z.string() }),
     responses: {
       [Status.OK]: r5dctlProcessInspectionSchema,
@@ -9735,7 +9762,7 @@ export const contract = defineContract({
   r5dctlProcessLog: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/processes/:runId/log",
+    path: "/otti/processes/:runId/log",
     params: z.object({ runId: z.string() }),
     query: z.object({
       tail: z.coerce.number().int().min(1).max(10_000).optional(),
@@ -9754,7 +9781,7 @@ export const contract = defineContract({
   r5dctlProcessStop: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/processes/:runId/stop",
+    path: "/otti/processes/:runId/stop",
     params: z.object({ runId: z.string() }),
     body: z.object({}),
     responses: {
@@ -9774,7 +9801,7 @@ export const contract = defineContract({
   r5dctlProcessRelease: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/processes/:runId/release",
+    path: "/otti/processes/:runId/release",
     params: z.object({ runId: z.string() }),
     body: z.object({ confirm: z.literal(true) }),
     responses: {
@@ -9794,7 +9821,7 @@ export const contract = defineContract({
   r5dctlSessionProcessesStop: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/processes/stop",
+    path: "/otti/sessions/:sessionId/processes/stop",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ subagents: z.boolean().optional() }),
     responses: {
@@ -9815,7 +9842,7 @@ export const contract = defineContract({
   r5dctlProjectsList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects",
+    path: "/otti/projects",
     responses: {
       [Status.OK]: z.array(r5dctlProjectSchema),
     },
@@ -9826,7 +9853,7 @@ export const contract = defineContract({
   r5dctlProjectDescribe: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef",
+    path: "/otti/projects/:projectRef",
     params: z.object({ projectRef: z.string() }),
     responses: {
       [Status.OK]: r5dctlProjectDescriptionSchema,
@@ -9840,7 +9867,7 @@ export const contract = defineContract({
   r5dctlProjectUpdate: {
     type: "standard",
     method: "PUT",
-    path: "/r5dctl/projects/:projectRef",
+    path: "/otti/projects/:projectRef",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
       mode: z.enum(["greenfield", "prod"]).optional(),
@@ -9862,7 +9889,7 @@ export const contract = defineContract({
   r5dctlProjectRename: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/rename",
+    path: "/otti/projects/:projectRef/rename",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
       slug: z.string().trim().min(1).max(100),
@@ -9883,7 +9910,7 @@ export const contract = defineContract({
   r5dctlProjectDelete: {
     type: "standard",
     method: "DELETE",
-    path: "/r5dctl/projects/:projectRef",
+    path: "/otti/projects/:projectRef",
     params: z.object({ projectRef: z.string() }),
     query: operationWaitQuerySchema,
     responses: {
@@ -9903,7 +9930,7 @@ export const contract = defineContract({
   r5dctlProjectBranchesList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/branches",
+    path: "/otti/projects/:projectRef/branches",
     params: z.object({ projectRef: z.string() }),
     // Archived branches are left out unless asked for.
     query: z.object({ archived: z.enum(["exclude", "include", "only"]).optional() }),
@@ -9919,7 +9946,7 @@ export const contract = defineContract({
   r5dctlProjectBranchDescribe: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/branches/:branchName",
+    path: "/otti/projects/:projectRef/branches/:branchName",
     params: z.object({ projectRef: z.string(), branchName: z.string() }),
     responses: {
       [Status.OK]: z.object({
@@ -9946,7 +9973,7 @@ export const contract = defineContract({
   r5dctlProjectBranchCreate: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/branches",
+    path: "/otti/projects/:projectRef/branches",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
       requestId: z.string().uuid(),
@@ -9970,7 +9997,7 @@ export const contract = defineContract({
   r5dctlProjectBranchesDelete: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/branches/deletions",
+    path: "/otti/projects/:projectRef/branches/deletions",
     params: z.object({ projectRef: z.string() }),
     body: projectBranchDeletionsRequestSchema,
     responses: {
@@ -9987,7 +10014,7 @@ export const contract = defineContract({
   r5dctlProjectBranchDeletionDescribe: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/branches/deletions/:branchId",
+    path: "/otti/projects/:projectRef/branches/deletions/:branchId",
     params: z.object({ projectRef: z.string(), branchId: z.string() }),
     responses: {
       [Status.OK]: projectBranchDeletionStatusSchema,
@@ -10002,7 +10029,7 @@ export const contract = defineContract({
   r5dctlProjectBranchesArchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/branches/archives",
+    path: "/otti/projects/:projectRef/branches/archives",
     params: z.object({ projectRef: z.string() }),
     body: projectBranchArchivesRequestSchema,
     responses: {
@@ -10019,7 +10046,7 @@ export const contract = defineContract({
   r5dctlProjectBranchesArchivePreview: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/branches/archives/preview",
+    path: "/otti/projects/:projectRef/branches/archives/preview",
     params: z.object({ projectRef: z.string() }),
     body: projectBranchArchivesRequestSchema,
     responses: {
@@ -10034,7 +10061,7 @@ export const contract = defineContract({
   r5dctlProjectBranchesUnarchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/branches/archives/restore",
+    path: "/otti/projects/:projectRef/branches/archives/restore",
     params: z.object({ projectRef: z.string() }),
     body: projectBranchRestoresRequestSchema,
     responses: {
@@ -10051,7 +10078,7 @@ export const contract = defineContract({
   r5dctlProjectArchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/archive",
+    path: "/otti/projects/:projectRef/archive",
     params: z.object({ projectRef: z.string() }),
     body: z.object({ wait: operationWaitSchema }),
     responses: {
@@ -10068,7 +10095,7 @@ export const contract = defineContract({
   r5dctlProjectUnarchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/unarchive",
+    path: "/otti/projects/:projectRef/unarchive",
     params: z.object({ projectRef: z.string() }),
     body: projectUnarchiveRequestSchema,
     responses: {
@@ -10085,7 +10112,7 @@ export const contract = defineContract({
   r5dctlProjectBranchFiles: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/branches/:branchName/files",
+    path: "/otti/projects/:projectRef/branches/:branchName/files",
     params: z.object({ projectRef: z.string(), branchName: z.string() }),
     query: z.object({ path: z.string().max(4096).optional(), after: z.string().max(8192).optional() }),
     responses: {
@@ -10101,7 +10128,7 @@ export const contract = defineContract({
   r5dctlProjectBranchFileContent: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/branches/:branchName/files/content",
+    path: "/otti/projects/:projectRef/branches/:branchName/files/content",
     params: z.object({ projectRef: z.string(), branchName: z.string() }),
     query: z.object({ path: z.string().min(1).max(4096) }),
     responses: {
@@ -10120,7 +10147,7 @@ export const contract = defineContract({
   r5dctlOperationWait: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/operations/:operationId",
+    path: "/otti/operations/:operationId",
     params: z.object({ operationId: z.string().min(1).max(200) }),
     query: z.object({ waitMs: z.coerce.number().int().min(0).max(60_000).optional() }),
     responses: {
@@ -10136,7 +10163,7 @@ export const contract = defineContract({
   r5dctlOperationCancel: {
     type: "standard",
     method: "DELETE",
-    path: "/r5dctl/operations/:operationId",
+    path: "/otti/operations/:operationId",
     params: z.object({ operationId: z.string().min(1).max(200) }),
     responses: {
       [Status.OK]: z.object({ cancelled: z.boolean() }),
@@ -10150,7 +10177,7 @@ export const contract = defineContract({
   r5dctlProjectSessionsList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/projects/:projectRef/sessions",
+    path: "/otti/projects/:projectRef/sessions",
     params: z.object({ projectRef: z.string() }),
     // Teammates' top-level sessions on the project's repository come with
     // the caller's own, unless `mine`.
@@ -10167,7 +10194,7 @@ export const contract = defineContract({
   r5dctlSessionsRecent: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/recent",
+    path: "/otti/sessions/recent",
     query: z.object({
       limit: z.coerce.number().int().min(1).max(200).optional(),
       worker: z.string().trim().min(1).max(128).optional(),
@@ -10187,7 +10214,7 @@ export const contract = defineContract({
   r5dctlConversationSearch: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/search",
+    path: "/otti/search",
     query: z.object({
       q: z.string().min(1).max(CONVERSATION_SEARCH_MAX_QUERY_LENGTH),
       project: z.string().min(1).max(200).optional(),
@@ -10251,7 +10278,7 @@ export const contract = defineContract({
   r5dctlModelsList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/models",
+    path: "/otti/models",
     query: z.object({ project: z.string().min(1).optional(), branch: z.string().min(1).optional() }),
     responses: {
       [Status.OK]: z.object({
@@ -10291,7 +10318,7 @@ export const contract = defineContract({
   r5dctlSkillsList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/skills",
+    path: "/otti/skills",
     query: z.object({ session: z.string().min(1).optional(), project: z.string().min(1).optional(), branch: z.string().min(1).max(BRANCH_NAME_MAX_BYTES).optional() }),
     responses: {
       [Status.OK]: z.object({
@@ -10327,7 +10354,7 @@ export const contract = defineContract({
   r5dctlMcpServersList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/mcp-servers",
+    path: "/otti/mcp-servers",
     query: z.object({ session: z.string().min(1).optional(), project: z.string().min(1).optional() }),
     responses: {
       [Status.OK]: z.object({
@@ -10360,7 +10387,7 @@ export const contract = defineContract({
   r5dctlProjectSessionCreate: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/sessions",
+    path: "/otti/projects/:projectRef/sessions",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
       name: z.string().optional(),
@@ -10379,7 +10406,7 @@ export const contract = defineContract({
   r5dctlSessionChildrenList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/children",
+    path: "/otti/sessions/:sessionId/children",
     params: z.object({ sessionId: z.string() }),
     responses: { [Status.OK]: z.array(r5dctlSessionListEntrySchema) },
     errorResponses: {
@@ -10391,7 +10418,7 @@ export const contract = defineContract({
   r5dctlSessionDescribe: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId",
+    path: "/otti/sessions/:sessionId",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: r5dctlSessionDescriptionSchema,
@@ -10405,7 +10432,7 @@ export const contract = defineContract({
   r5dctlSessionUpdate: {
     type: "standard",
     method: "PUT",
-    path: "/r5dctl/sessions/:sessionId",
+    path: "/otti/sessions/:sessionId",
     params: z.object({ sessionId: z.string() }),
     body: z.object({
       name: z.string().nullable(),
@@ -10422,7 +10449,7 @@ export const contract = defineContract({
   r5dctlSessionDelete: {
     type: "standard",
     method: "DELETE",
-    path: "/r5dctl/sessions/:sessionId",
+    path: "/otti/sessions/:sessionId",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: z.object({ success: z.boolean() }),
@@ -10442,7 +10469,7 @@ export const contract = defineContract({
   r5dctlSessionArchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/archive",
+    path: "/otti/sessions/:sessionId/archive",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ confirm: z.boolean().optional(), team: z.string().min(1).max(100).optional() }),
     responses: {
@@ -10463,7 +10490,7 @@ export const contract = defineContract({
   r5dctlSessionUnarchive: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/unarchive",
+    path: "/otti/sessions/:sessionId/unarchive",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ team: z.string().min(1).max(100).optional() }),
     responses: {
@@ -10483,7 +10510,7 @@ export const contract = defineContract({
   r5dctlSessionsArchived: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/archived",
+    path: "/otti/sessions/archived",
     query: z.object({ project: z.string().min(1).max(100).optional() }),
     responses: {
       [Status.OK]: z.object({ sessions: z.array(archivedSessionSchema), total: z.number().int().nonnegative(), teammates: z.array(archivedTeammateSessionSchema) }),
@@ -10493,7 +10520,7 @@ export const contract = defineContract({
   r5dctlSessionConversation: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/conversation",
+    path: "/otti/sessions/:sessionId/conversation",
     params: z.object({ sessionId: z.string() }),
     query: z.object({
       format: z.enum(["human", "raw"]).optional(),
@@ -10512,7 +10539,7 @@ export const contract = defineContract({
   r5dctlSessionConversationOverview: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/conversation/overview",
+    path: "/otti/sessions/:sessionId/conversation/overview",
     params: z.object({ sessionId: z.string() }),
     query: z.object({
       view: r5dctlConversationOverviewViewSchema.optional(),
@@ -10530,7 +10557,7 @@ export const contract = defineContract({
   r5dctlSessionConversationLastMessage: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/conversation/last",
+    path: "/otti/sessions/:sessionId/conversation/last",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: r5dctlConversationLastMessageResponseSchema,
@@ -10544,7 +10571,7 @@ export const contract = defineContract({
   r5dctlSessionConversationNode: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/conversation/nodes/:nodeId",
+    path: "/otti/sessions/:sessionId/conversation/nodes/:nodeId",
     params: z.object({ sessionId: z.string(), nodeId: z.string() }),
     responses: {
       [Status.OK]: r5dctlConversationNodeResponseSchema,
@@ -10558,7 +10585,7 @@ export const contract = defineContract({
   r5dctlSessionConversationWork: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/conversation/work/:workId",
+    path: "/otti/sessions/:sessionId/conversation/work/:workId",
     params: z.object({ sessionId: z.string(), workId: z.string() }),
     query: z.object({
       detail: r5dctlConversationWorkDetailSchema.optional(),
@@ -10577,7 +10604,7 @@ export const contract = defineContract({
   r5dctlSessionConversationHead: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/conversation/head",
+    path: "/otti/sessions/:sessionId/conversation/head",
     params: z.object({ sessionId: z.string() }),
     // What becomes of the subagents started after the node (--subagents) and whether the conversation switches back to
     // the branch it was on there (--switch-branch, --stay-on-branch), where those are choices.
@@ -10595,7 +10622,7 @@ export const contract = defineContract({
   r5dctlSessionConversationFork: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/conversation/fork",
+    path: "/otti/sessions/:sessionId/conversation/fork",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ nodeId: z.string().min(1), name: z.string().trim().min(1).optional() }),
     responses: {
@@ -10611,7 +10638,7 @@ export const contract = defineContract({
   r5dctlSessionPrompt: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/prompt",
+    path: "/otti/sessions/:sessionId/prompt",
     params: z.object({ sessionId: z.string() }),
     body: z.object({
       prompt: z.string().trim().min(1),
@@ -10650,7 +10677,7 @@ export const contract = defineContract({
   r5dctlSessionAnswerQuestions: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/answer-questions",
+    path: "/otti/sessions/:sessionId/answer-questions",
     params: z.object({ sessionId: z.string() }),
     body: z.object({
       answers: z.array(z.string()).min(1),
@@ -10674,7 +10701,7 @@ export const contract = defineContract({
   r5dctlSessionAnswerEnvRequest: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/answer-env-request",
+    path: "/otti/sessions/:sessionId/answer-env-request",
     params: z.object({ sessionId: z.string() }),
     body: z
       .object({
@@ -10716,7 +10743,7 @@ export const contract = defineContract({
   r5dctlSessionDismissRequest: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/dismiss-request",
+    path: "/otti/sessions/:sessionId/dismiss-request",
     params: z.object({ sessionId: z.string() }),
     body: z.object({
       toolCallId: z.string().trim().min(1).max(200).optional(),
@@ -10745,7 +10772,7 @@ export const contract = defineContract({
   r5dctlSessionDrafts: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/drafts",
+    path: "/otti/sessions/:sessionId/drafts",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: z.object({ session: r5dctlSessionDescriptionSchema, drafts: z.array(sessionDraftSchema) }),
@@ -10759,7 +10786,7 @@ export const contract = defineContract({
   r5dctlSessionDraftSave: {
     type: "standard",
     method: "PUT",
-    path: "/r5dctl/sessions/:sessionId/drafts",
+    path: "/otti/sessions/:sessionId/drafts",
     params: z.object({ sessionId: z.string() }),
     body: r5dctlSessionDraftSaveBodySchema,
     responses: {
@@ -10775,7 +10802,7 @@ export const contract = defineContract({
   r5dctlSessionDraftDiscard: {
     type: "standard",
     method: "DELETE",
-    path: "/r5dctl/sessions/:sessionId/drafts/:draftId",
+    path: "/otti/sessions/:sessionId/drafts/:draftId",
     params: z.object({ sessionId: z.string(), draftId: z.string() }),
     responses: {
       // `discarded` false: the draft was gone already (sent or discarded).
@@ -10791,7 +10818,7 @@ export const contract = defineContract({
   r5dctlScheduleCreate: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/schedules",
+    path: "/otti/projects/:projectRef/schedules",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
       requestId: z.string().uuid(), worker: z.string().trim().min(1), worktree: z.string().trim().min(1),
@@ -10807,7 +10834,7 @@ export const contract = defineContract({
     },
   },
   r5dctlSchedulesList: {
-    type: "standard", method: "GET", path: "/r5dctl/schedules",
+    type: "standard", method: "GET", path: "/otti/schedules",
     query: z.object({ project: z.string().optional(), worker: z.string().optional() }),
     responses: { [Status.OK]: z.object({ schedules: z.array(r5dctlScheduleSchema) }) },
     errorResponses: {
@@ -10816,7 +10843,7 @@ export const contract = defineContract({
     },
   },
   r5dctlScheduleRemove: {
-    type: "standard", method: "DELETE", path: "/r5dctl/schedules/:scheduleId",
+    type: "standard", method: "DELETE", path: "/otti/schedules/:scheduleId",
     params: z.object({ scheduleId: z.string() }),
     responses: { [Status.OK]: z.object({ id: z.string(), status: z.literal("removed") }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string() }) },
@@ -10824,7 +10851,7 @@ export const contract = defineContract({
   r5dctlAccountStatus: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/account/status",
+    path: "/otti/account/status",
     responses: {
       [Status.OK]: z.object({
         account: z.object({
@@ -10935,7 +10962,7 @@ export const contract = defineContract({
   r5dctlWorkspaceSessionStart: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/workspace/sessions/start",
+    path: "/otti/workspace/sessions/start",
     body: z.object({
       prompt: z.string().trim().min(1),
       worker: z.string().trim().min(1).optional(),
@@ -10979,7 +11006,7 @@ export const contract = defineContract({
   r5dctlSessionStart: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/projects/:projectRef/sessions/start",
+    path: "/otti/projects/:projectRef/sessions/start",
     params: z.object({ projectRef: z.string() }),
     body: z
       .object({
@@ -11029,7 +11056,7 @@ export const contract = defineContract({
   r5dctlSessionStatus: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/status",
+    path: "/otti/sessions/:sessionId/status",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: r5dctlSessionRunResponseSchema,
@@ -11046,7 +11073,7 @@ export const contract = defineContract({
   r5dctlSessionRequests: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/sessions/:sessionId/requests",
+    path: "/otti/sessions/:sessionId/requests",
     params: z.object({ sessionId: z.string() }),
     responses: {
       [Status.OK]: z.object({ session: r5dctlSessionDescriptionSchema, requests: z.array(r5dctlUserRequestStatusSchema) }),
@@ -11060,7 +11087,7 @@ export const contract = defineContract({
   r5dctlSessionResume: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/resume",
+    path: "/otti/sessions/:sessionId/resume",
     params: z.object({ sessionId: z.string() }),
     // --group: whether the sessions stopped together with it continue too; `all`
     // answers what each of them does in `group`.
@@ -11084,7 +11111,7 @@ export const contract = defineContract({
   r5dctlSessionCompact: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/compact",
+    path: "/otti/sessions/:sessionId/compact",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ requestId: z.string().min(1).max(200), instructions: compactionInstructionsSchema }).strict(),
     responses: {
@@ -11100,7 +11127,7 @@ export const contract = defineContract({
   r5dctlSessionStop: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/stop",
+    path: "/otti/sessions/:sessionId/stop",
     params: z.object({ sessionId: z.string() }),
     // --subagents and --parent where those are choices; --reason, the user's words
     // for the agent that started it, only from a person's credential and with --parent tell.
@@ -11120,7 +11147,7 @@ export const contract = defineContract({
   r5dctlSessionSetWorker: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/sessions/:sessionId/worker",
+    path: "/otti/sessions/:sessionId/worker",
     params: z.object({ sessionId: z.string() }),
     body: z.object({ worker: z.string().min(1), wait: operationWaitSchema }),
     responses: {
@@ -11140,7 +11167,7 @@ export const contract = defineContract({
   r5dctlSessionClaimAcquire: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/claims",
+    path: "/otti/claims",
     body: z.object({
       topic: sessionClaimTopicSchema,
       sessionId: z.string().min(1).optional(),
@@ -11169,7 +11196,7 @@ export const contract = defineContract({
   r5dctlSessionClaimRenew: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/claims/renew",
+    path: "/otti/claims/renew",
     body: z.object({
       topic: sessionClaimTopicSchema,
       sessionId: z.string().min(1).optional(),
@@ -11190,7 +11217,7 @@ export const contract = defineContract({
   r5dctlSessionClaimRelease: {
     type: "standard",
     method: "POST",
-    path: "/r5dctl/claims/release",
+    path: "/otti/claims/release",
     body: z.object({
       topic: sessionClaimTopicSchema,
       sessionId: z.string().min(1).optional(),
@@ -11209,7 +11236,7 @@ export const contract = defineContract({
   r5dctlSessionClaimsList: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/claims",
+    path: "/otti/claims",
     query: z.object({
       sessionId: z.string().min(1).optional(),
       topic: sessionClaimTopicSchema.optional(),
@@ -11233,7 +11260,7 @@ export const contract = defineContract({
   r5dctlCheckoutPath: {
     type: "standard",
     method: "GET",
-    path: "/r5dctl/checkout-path",
+    path: "/otti/checkout-path",
     query: z.object({
       sessionId: z.string().min(1).optional(),
       projectId: z.string().trim().min(1),

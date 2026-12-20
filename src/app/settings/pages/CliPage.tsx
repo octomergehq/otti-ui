@@ -71,7 +71,23 @@ function loginCommands(names: CommandNames, offered: readonly CredentialScope[])
 const API_KEY_DEFAULT_SCOPES = clientRequestedScopes("r5dctl");
 
 /** The key's public part, which tells same-named keys apart; the secret never leaves the server. */
-const publicPart = (key: ApiKey) => `r5d_${key.publicId}_…`;
+const publicPart = (key: ApiKey) => `${key.tokenFormat === "otti" ? "otti_" : "r5d_"}${key.publicId}_…`;
+
+/** A sign-in or key whose token still has its earlier format while the server issues the current one. */
+function EarlierFormatBadge({ apiKey }: { apiKey: boolean }) {
+  return (
+    <StatusBadge
+      tone="warn"
+      title={
+        apiKey
+          ? "This key still has its earlier format, which stops working at a later release. Create a new key for the script that uses it, then revoke this one."
+          : "This sign-in still has its earlier format, which stops working at a later release. Its clients swap it for the current one by themselves when they next start."
+      }
+    >
+      Earlier format
+    </StatusBadge>
+  );
+}
 
 function PublicId({ apiKey }: { apiKey: ApiKey }) {
   return (
@@ -354,10 +370,15 @@ export function CliPage() {
         searchText={(device) => `${deviceTitle(device)}${device.workerLabel ? ` ${device.workerLabel}` : ""}`}
         // An enrollment token's sign-in connects only its worker label.
         badgesOf={(device) =>
-          device.workerLabel ? (
-            <StatusBadge tone="info" title={`Enrolled with a one-time token: this sign-in connects only ${device.workerLabel}, and ${names.cli} can't use it.`}>
-              Only {device.workerLabel}
-            </StatusBadge>
+          device.workerLabel || device.earlierFormat ? (
+            <>
+              {device.workerLabel ? (
+                <StatusBadge tone="info" title={`Enrolled with a one-time token: this sign-in connects only ${device.workerLabel}, and ${names.cli} can't use it.`}>
+                  Only {device.workerLabel}
+                </StatusBadge>
+              ) : null}
+              {device.earlierFormat ? <EarlierFormatBadge apiKey={false} /> : null}
+            </>
           ) : null
         }
         empty="No authorized devices yet."
@@ -408,6 +429,7 @@ export function CliPage() {
         consequence="Scripts that use them stop working immediately."
         nameOf={(key) => key.name}
         detailOf={(key) => <PublicId apiKey={key} />}
+        badgesOf={(key) => (key.earlierFormat ? <EarlierFormatBadge apiKey /> : null)}
         searchText={(key) => `${key.name} ${key.publicId}`}
         empty={`No ${names.cli} API keys yet.`}
         confirmRevoke={(key) => ({
