@@ -22,7 +22,7 @@ import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { recordedModelChip } from "@/app/chat/model-selection";
-import { getMessageDeliveryInfo, SEND_WITH_DELIVERY_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
+import { getMessageDeliveryInfo, SEND_SPLIT_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
 import { StopAgentControl } from "@/app/chat/stop-agent-control";
 import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
@@ -257,7 +257,7 @@ export function SharedSessionComposer({
                       onClick={() => void send()}
                       disabled={!canSend}
                       size="sm"
-                      className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
+                      className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable && SEND_SPLIT_START_CLASS)}
                       aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
                       title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : `Send as ${ownerName}`}
                     >

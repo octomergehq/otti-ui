@@ -4,9 +4,11 @@
  * It renders the composer (composer.tsx), the one box every prompt is written
  * in, with the same arrangement at every width: the attachment bar with
  * the context meter at its right, the text, then the model, worker and
- * browser chips with Save draft, delivery and Send/Stop. The message editors
- * (a draft, an earlier message, a queued message) and the reply to the
- * agent's questions render the same composer with lifecycles of their own.
+ * browser chips with Save draft, delivery and Send/Stop. Save draft is part of
+ * Send: the last item of Send's delivery menu while Send has one, else the
+ * first half of Send's split button. The message editors (a draft, an earlier
+ * message, a queued message) and the reply to the agent's questions render
+ * the same composer with lifecycles of their own.
  *
  * New Chat ("What would you like to work on?") and an existing chat render this
  * same component, draft storage and attachment handling, and so does the
@@ -59,7 +61,7 @@ import { forwardRef, Suspense, useCallback, useDeferredValue, useEffect, useImpe
 import type { ResponseNode } from "../../../shared/conversation";
 import type { SendChatSessionMessageAck } from "../../../shared/chat-send";
 import type { MessageDelivery, UserMessagePayload } from "../../../shared/user-message";
-import { getMessageDeliveryInfo, SEND_WITH_DELIVERY_START_CLASS, SendWithDelivery } from "./delivery-selector";
+import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type SendAction } from "./delivery-selector";
 import { useRememberDelivery, useRememberedDelivery } from "./delivery-preference";
 import { useArtifactUpload } from "./use-artifact-upload";
 import type { ChatSession } from "../../../shared/chat-session";
@@ -440,6 +442,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     isSendingRef.current = false;
     setIsSending(false);
   };
+  // A draft being saved rather than a message sent: the half of Send that offers Save as draft (or Send's menu) shows the
+  // spinner, not Send's own.
+  const [savingDraft, setSavingDraft] = useState(false);
   // An automatic reload waits until the send in flight is answered.
   useReloadHold(isSending && "sending");
   const [isResumePending, setIsResumePending] = useState(false);
@@ -1077,6 +1082,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     const draftText = messageInput;
     setPromptRecall(null);
     startSending();
+    setSavingDraft(true);
     setComposerError(null);
     try {
       const revision = storeDraftForSend({
@@ -1119,6 +1125,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       return false;
     } finally {
       stopSending();
+      setSavingDraft(false);
     }
   };
 
@@ -1135,6 +1142,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     const sentFiles = pendingFiles.map((file) => file.draftId);
     setPromptRecall(null);
     startSending();
+    if (kind === "draft") setSavingDraft(true);
     composer.onSendingChange(true);
     setComposerError(null);
     let entryId: string;
@@ -1154,6 +1162,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       return;
     } finally {
       stopSending();
+      setSavingDraft(false);
       composer.onSendingChange(false);
     }
     if (kind === "send" && promptHistoryKey) recordSentPrompt(promptHistoryKey, { id: entryId, message: text });
@@ -1477,9 +1486,52 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const deliverySelectable =
     agentRunning || state.status.status === "waiting" || (state.resumeState.resumable && state.resumeState.reason !== "queued_messages");
   const deliveryInfo = getMessageDeliveryInfo(delivery);
-  // Send, with the delivery choice as its second half while the choice is offered.
-  const withDelivery = (send: ReactNode) =>
-    deliverySelectable ? <SendWithDelivery send={send} delivery={delivery} setDelivery={selectDelivery} disabled={composerBusy} /> : send;
+  // Send shows, alone or beside Stop, unless the chat is stopping, or it runs or is blocked and the box holds nothing
+  // it can send: Stop is alone then.
+  const sendShown = state.status.status !== "stopping" && (canSend || isSending || (!agentRunning && !agentBlocked));
+  // Save as draft is part of Send wherever Send shows and the composer saves drafts: the last item of Send's delivery
+  // menu while Send has one, there while the box holds something, else the first half of Send's split button, disabled
+  // like Send while there is nothing to save. Only beside Stop alone, or while the chat stops, is it a grey button of
+  // its own, while the box holds something.
+  const draftOffered = draftSupported && Boolean(messageInput.trim() || hasPendingFiles);
+  // Send's own button in its split: first, before the delivery choice; last, after Save as draft.
+  const sendSplitClass = deliverySelectable ? SEND_SPLIT_START_CLASS : draftSupported ? SEND_SPLIT_END_CLASS : undefined;
+  // Chosen with the keyboard, Save as draft puts the focus in the box for the next message once the composer is free
+  // again, unless something else took it meanwhile: the control that ran it is disabled while the draft saves, and
+  // Send's menu, which would give the focus back to its half, has closed.
+  const [focusBoxWhenFree, setFocusBoxWhenFree] = useState(false);
+  useEffect(() => {
+    if (!focusBoxWhenFree || composerBusy) return;
+    setFocusBoxWhenFree(false);
+    if (document.activeElement === null || document.activeElement === document.body) editorRef.current?.focus();
+  }, [composerBusy, focusBoxWhenFree]);
+  const saveDraftAction: SendAction = {
+    label: "Save as draft",
+    description: newConversation
+      ? "Create the conversation with this message as its draft, on every device, without starting the agent"
+      : "Keep this message as one of this chat's drafts, a chip above the box, on every device, without sending it",
+    icon: FilePen,
+    disabled: !canSaveDraft,
+    pending: savingDraft,
+    onSelect: () => void handleSaveDraft(),
+    returnFocus: () => setFocusBoxWhenFree(true),
+  };
+  // Send as a split button: with the delivery choice as its second half while the choice is offered, its menu ending in
+  // Save as draft; else after Save as draft, where the composer saves drafts.
+  const withSendSplit = (send: ReactNode) =>
+    deliverySelectable ? (
+      <SendWithDelivery
+        send={send}
+        delivery={delivery}
+        setDelivery={selectDelivery}
+        disabled={composerBusy}
+        action={draftOffered ? saveDraftAction : undefined}
+      />
+    ) : draftSupported ? (
+      <SendWithAction send={send} action={saveDraftAction} />
+    ) : (
+      send
+    );
   // The worker shown here can't take the next message: why, and what works.
   const unusableWorkerAdvice = (label: string, worker: PromptWorker | null): string => {
     if (worker?.socketConnected) return `Worker '${label}' is ${worker.activity?.phase ?? "starting"}. ${worker.activity?.detail ?? "Wait for workspace preparation to finish."}`;
@@ -1900,21 +1952,18 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 }
               />
             }
-            // Save draft, delivery and Send/Stop.
+            // Send/Stop, with Save as draft and the delivery choice as parts of Send's split button; a grey Save draft
+            // beside Stop alone.
             actions={
               <>
-                {draftSupported && (messageInput.trim() || hasPendingFiles) ? (
+                {draftOffered && !sendShown ? (
                   <button
                     type="button"
                     onClick={() => void handleSaveDraft()}
                     disabled={!canSaveDraft}
                     className={cn(COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS)}
                     aria-label="Save as draft"
-                    title={
-                      newConversation
-                        ? "Save as draft: create the conversation with this message as its draft, on every device, without starting the agent"
-                        : "Save as draft: keep this message as one of this chat's drafts, a chip above the box, on every device, without starting the agent"
-                    }
+                    title={`Save as draft: ${saveDraftAction.description}`}
                   >
                     <FilePen aria-hidden className="size-3.5 shrink-0" />
                     <span className="@max-[480px]/composer:sr-only">Save draft</span>
@@ -1924,41 +1973,36 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                   <Button disabled variant="destructive" size="sm" className="h-7 px-3 rounded-md" aria-label="Stopping agent" title="Stopping agent...">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   </Button>
-                ) : agentRunning ? (
-                  canSend || isSending ? (
-                    <>
-                      {/* A chat that waits for its disconnected worker moves only once it
-                          has stopped: Stop stays beside Send, so the message in the
-                          input can go once the chat has stopped. */}
-                      {!boundWorkerUsable && !isSending ? <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} /> : null}
-                      {withDelivery(
-                        <Button
-                          onClick={() => void handleSend()}
-                          disabled={composerBusy || !hasConfiguredProvider}
-                          size="sm"
-                          className={cn("h-7 px-3 rounded-md cursor-pointer", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
-                          aria-label={`${deliveryInfo.label} message`}
-                          title={`${deliveryInfo.label} message: ${deliveryInfo.description}`}
-                        >
-                          {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-                        </Button>,
-                      )}
-                    </>
-                  ) : (
-                    // A subagent's Stop asks whether to stop the whole job or only this agent.
-                    <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} />
-                  )
-                ) : agentBlocked && !canSend && !isSending ? (
-                  // Recovering interrupted work, or waiting for Reconcile and
-                  // resume: Stop ends it, as it ends a running agent.
+                ) : !sendShown ? (
+                  // Running, recovering interrupted work or waiting for Reconcile and resume, with nothing to send:
+                  // Stop alone, which ends it. A subagent's Stop asks whether to stop the whole job or only this agent.
                   <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} />
+                ) : agentRunning ? (
+                  <>
+                    {/* A chat that waits for its disconnected worker moves only once it
+                        has stopped: Stop stays beside Send, so the message in the
+                        input can go once the chat has stopped. */}
+                    {!boundWorkerUsable && !isSending ? <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} /> : null}
+                    {withSendSplit(
+                      <Button
+                        onClick={() => void handleSend()}
+                        disabled={composerBusy || !hasConfiguredProvider}
+                        size="sm"
+                        className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
+                        aria-label={`${deliveryInfo.label} message`}
+                        title={`${deliveryInfo.label} message: ${deliveryInfo.description}`}
+                      >
+                        {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                      </Button>,
+                    )}
+                  </>
                 ) : (
                   <>
                     {/* A blocked chat takes a message only once it has stopped or
                         recovered: Stop stays beside Send. */}
                     {agentBlocked && !isSending ? <StopAgentControl sessionId={newConversation ? undefined : sessionId} onStop={handleStop} readStopChoices={newConversation ? undefined : readStopChoices} /> : null}
                     {/* Continuing a stopped chat can be a choice: Send asks it here. */}
-                    {withDelivery(
+                    {withSendSplit(
                       <ContinueChoicePopover
                         open={!!sendChoices}
                         onOpenChange={(open) => { if (!open) setSendChoices(null); }}
@@ -1976,10 +2020,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                           aria-haspopup={continuePlan && continuePlanAsks(continuePlan) ? "dialog" : undefined}
                           disabled={!canSend}
                           size="sm"
-                          className={cn("h-7 px-3 rounded-md cursor-pointer", deliverySelectable && SEND_WITH_DELIVERY_START_CLASS)}
+                          className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
                           title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
                         >
-                          {isUploading || isSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                          {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                           {/* A launch's label folds away in a narrow composer, such as a phone's: the button is then Send's icon, still named by its aria-label. */}
                           {newConversation?.launch ? <span className="@max-[480px]/composer:sr-only">{newConversation.launch.sendLabel}</span> : null}
                         </Button>
