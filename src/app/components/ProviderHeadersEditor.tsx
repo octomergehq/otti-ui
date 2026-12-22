@@ -4,6 +4,8 @@ import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { client } from "@/api/client";
+import { apiErrorCode } from "@/api/api-error";
+import { isRecentSignInRefusal, useRecentSignInGuard } from "@/app/recent-sign-in";
 import { headerChangesSchema, type HeaderChanges } from "../../../shared/ai-provider-headers";
 
 /** Reveal state is separate from the draft: viewing a value never replaces it. */
@@ -43,6 +45,8 @@ function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; i
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const pending = useRef<AbortController | null>(null);
+  // A saved value is shown only to a browser session that signed in within the last 2 hours: "Confirm it's you" first.
+  const guard = useRecentSignInGuard();
   const hide = () => {
     pending.current?.abort();
     pending.current = null;
@@ -67,6 +71,7 @@ function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; i
   }, [revealed]);
   const reveal = async () => {
     if (!connectionId || pending.current) return;
+    if (!guard({ what: "show this header's value" })) return;
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
@@ -75,8 +80,9 @@ function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; i
       // Direct RPC, not a React Query mutation: do not retain secrets in a cache.
       const result = await client.revealOpenAiCompatibleHeader({ params: { connectionId }, body: { headerName: row.name }, abortSignal: controller.signal });
       if (pending.current === controller && !controller.signal.aborted && !document.hidden) setRevealed(result.payload.value);
-    } catch {
-      if (pending.current === controller && !controller.signal.aborted) setError(true);
+    } catch (cause) {
+      // Refused for want of a recent sign-in: "Confirm it's you" asks, and this says nothing more.
+      if (pending.current === controller && !controller.signal.aborted && !isRecentSignInRefusal(apiErrorCode(cause))) setError(true);
     } finally {
       if (pending.current === controller) {
         pending.current = null;

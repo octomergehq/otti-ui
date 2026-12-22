@@ -68,9 +68,10 @@ import {
 import { formatShortDate } from "@/app/settings/developer/credential-usage";
 import { formatDateTime, formatRelativeTime } from "@/app/settings/settings-ui";
 import { Button } from "@/components/ui/button";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { cn } from "@/lib/utils";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { askForRecentSignIn, isRecentSignInRefusal, RecentSignInNotice, useRecentSignIn } from "@/app/recent-sign-in";
 
 export type DeviceSignInUpgrade = NonNullable<Awaited<ReturnType<typeof client.authDeviceVerify>>["payload"]["upgrade"]>;
 
@@ -266,7 +267,8 @@ export function DeviceSignInDecisionMessage({
  * what is missing. `approve` and `deny` send the decision and throw what the
  * server answered; `approve` may come back refused. Give the panel a new
  * `key` for another sign-in. `layout`: `compact` in a connect dialog, with
- * `note` beside its buttons.
+ * `note` beside its buttons. `resume`: what the page finishes once the person
+ * is back from confirming it's them (src/app/recent-sign-in.tsx).
  */
 export function DeviceApprovalPanel({
   request,
@@ -278,6 +280,7 @@ export function DeviceApprovalPanel({
   onDecided,
   layout = "full",
   note,
+  resume,
 }: {
   request: DeviceSignInRequest;
   code: ReactNode;
@@ -288,6 +291,7 @@ export function DeviceApprovalPanel({
   onDecided?: (decision: DeviceSignInDecision) => void;
   layout?: "full" | "compact";
   note?: ReactNode;
+  resume?: string;
 }) {
   // What the client asked for; a client too old to say gets Full access, as before.
   const [selection, setSelection] = useState<AccessSelection>(() => accessSelection(request.requestedScopes ?? ["full"]));
@@ -311,6 +315,9 @@ export function DeviceApprovalPanel({
   const unavailable = known ? normalizeCredentialScopes(request.requestedScopes ?? []).filter((scope) => !known.includes(scope)) : [];
 
   const floor = request.upgrade?.scopes ?? null;
+  // Approving gives the client access to the account: a browser session that signed in more than 2 hours ago confirms
+  // it's the person first ("Confirm it's you"); Deny never needs it.
+  const { recent } = useRecentSignIn();
   // What approving grants, with what the machine's sign-in allows already. An agent host's sign-in is Agent host
   // alone, whatever the choices hold: the server grants nothing else to Otti Connect.
   const granted = agentHost ? clientRequestedScopes(AGENT_HOST_CLIENT) : resolveAccess(selection, { floor, offered, requested: request.requestedScopes }).scopes;
@@ -332,7 +339,8 @@ export function DeviceApprovalPanel({
       setDecision(made);
       onDecided?.(made);
     } catch (error) {
-      setErrorMessage(apiErrorMessage(error, "This authorization request is no longer available."));
+      if (next === "approve" && isRecentSignInRefusal(apiErrorCode(error))) askForRecentSignIn({ what: "approve this sign-in", ...(resume ? { resume } : {}) });
+      else setErrorMessage(apiErrorMessage(error, "This authorization request is no longer available."));
     } finally {
       setDeciding(null);
     }
@@ -376,7 +384,7 @@ export function DeviceApprovalPanel({
         <Button
           size={layout === "compact" ? "sm" : "default"}
           onClick={() => void decide("approve")}
-          disabled={deciding !== null || !granted.length || !ready}
+          disabled={deciding !== null || !granted.length || !ready || !recent}
           title={!ready && typeof readyHint === "string" ? readyHint : undefined}
           className={cn(grantsFull && "bg-amber-600 text-white hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-700")}
         >
@@ -396,6 +404,8 @@ export function DeviceApprovalPanel({
     </p>
   ) : null;
   const unavailableNotice = unavailable.length ? <UnavailableNotice scopes={unavailable} client={request.client} /> : null;
+  // While the session's sign-in isn't recent, the panel asks for a new one before Approve.
+  const signInNotice = unavailableNotice ? null : <RecentSignInNotice what="approve this sign-in" {...(resume ? { resume } : {})} />;
 
   if (layout === "compact") {
     const asked = normalizeCredentialScopes(request.requestedScopes ?? ["full"]);
@@ -448,6 +458,7 @@ export function DeviceApprovalPanel({
         ) : grantsFull ? (
           <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Full access: {FULL_WARNING.charAt(0).toLowerCase()}{FULL_WARNING.slice(1)}</p>
         ) : null}
+        {signInNotice}
         <div className="flex flex-wrap items-center gap-2">
           {buttons}
           {note ? <span className="ml-1 text-[11.5px] text-muted-foreground">{note}</span> : null}
@@ -542,6 +553,7 @@ export function DeviceApprovalPanel({
       )}
 
       <div className="space-y-2">
+        {signInNotice}
         <div className="flex flex-wrap gap-2">{buttons}</div>
         {!ready && readyHint && !unavailableNotice ? <p className="text-xs text-muted-foreground">{readyHint}</p> : null}
       </div>

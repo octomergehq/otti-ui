@@ -17,6 +17,7 @@ import { ACCOUNT_DELETED_STORAGE_KEY } from "../../../shared/account-deletion";
 import { SignUpFrame, SignUpLoading } from "./signup-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
+import { inPhoneApp } from "@/app/phone/bridge";
 
 type Deleted = {
   handle: string;
@@ -57,7 +58,7 @@ export function AccountDeletedPage() {
     <SignUpFrame
       eyebrow="Account deleted"
       title={deleted ? `@${deleted.handle} is deleted` : "Your account is deleted"}
-      lead="Its projects, conversations, workspace and settings are gone, and this browser is signed out."
+      lead={`Its projects, conversations, workspace and settings are gone, and this ${inPhoneApp ? "app" : "browser"} is signed out.`}
     >
       {deleted?.signIn ? (
         deleted.signIn.released ? (
@@ -82,7 +83,7 @@ export function AccountDeletedPage() {
       ) : null}
       <div className="border-t border-border pt-6">
         <Button type="button" className="min-h-11 md:min-h-9" onClick={() => window.location.assign(APP_ROUTE_PATHS.home)}>
-          Go to the home page
+          {inPhoneApp ? "Back to sign-in" : "Go to the home page"}
         </Button>
       </div>
     </SignUpFrame>

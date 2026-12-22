@@ -25,7 +25,7 @@ import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
 import { SignInPage } from "@/app/signup/SignInPage";
-import { isAccountDeletedReturn } from "../../shared/account-deletion";
+import { ACCOUNT_DELETED_PATH, isAccountDeletedReturn } from "../../shared/account-deletion";
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { WorkspaceRemediationBanner, WorkspaceRemediationProvider } from "@/app/workspace-remediation";
 import { MaintenanceBanner } from "@/app/maintenance-banner";
@@ -55,7 +55,9 @@ import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
 import { inPhoneApp } from "@/app/phone/bridge";
 import { PhoneIntegration } from "@/app/phone/integration";
+import { RecentSignInDialog } from "@/app/recent-sign-in";
 import { PhoneSignIn } from "@/app/phone/sign-in";
+import { AccountDeletedPage } from "@/app/signup/AccountDeletedPage";
 import { useSearchShortcut } from "@/app/search/search-shortcut";
 
 /** Whether the server's edition has legal pages, which the server's build compiles in. A
@@ -242,12 +244,19 @@ export function RootLayout() {
     );
 
   // Inside the iPhone app, signed out: the app's own sign-in (approved in the system's sign-in sheet), on every page;
-  // never the web sign-in, which sign-in providers refuse inside an app's web view, or the landing page.
+  // never the web sign-in, which sign-in providers refuse inside an app's web view, or the landing page. Only the page
+  // that an account's deletion leads to says what happened first; its button goes back to the sign-in.
   if (inPhoneApp && !session.data)
     return (
       <>
         <PhoneIntegration />
-        <PhoneSignIn />
+        {pathname === ACCOUNT_DELETED_PATH ? (
+          <main className="min-h-[100dvh] bg-background px-4 py-6 text-foreground">
+            <AccountDeletedPage />
+          </main>
+        ) : (
+          <PhoneSignIn />
+        )}
         <Toaster />
       </>
     );
@@ -404,6 +413,8 @@ export function RootLayout() {
         {isLoggedIn && <TeamProjectDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
         {inPhoneApp ? <PhoneIntegration /> : null}
+        {/* "Confirm it's you": the riskiest actions ask for a recent sign-in. */}
+        {isLoggedIn && !inDesktop ? <RecentSignInDialog /> : null}
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>

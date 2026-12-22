@@ -19,6 +19,8 @@ export type DesktopSession = {
   subject: string;
   signIn: null;
   signInMethods: null;
+  /** A credential is never asked for a recent sign-in: what only a browser session may do opens in the browser. */
+  recentSignIn: null;
 };
 
 /** Whether the app's sign-in can show the chats: the web app's API answers a sign-in that allows otti
@@ -32,7 +34,7 @@ export function desktopSignInShowsChats(account: ServerAccount | null): boolean 
 export function desktopSession(account: ServerAccount | null): DesktopSession | null {
   if (!account?.signedIn || !account.user || !desktopSignInShowsChats(account)) return null;
   const { id, name, email, image, handle } = account.user;
-  return { user: { id, name: name || email, email, image: image ?? null, handle }, subject: id, signIn: null, signInMethods: null };
+  return { user: { id, name: name || email, email, image: image ?? null, handle }, subject: id, signIn: null, signInMethods: null, recentSignIn: null };
 }
 
 /** The server refused the app's sign-in for the chats: its words, and whether the sign-in connects only the

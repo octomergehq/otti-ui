@@ -40,8 +40,13 @@ export type PhoneEvent =
 
 /** How the app signs in: at a sign-in provider in the system's sign-in sheet, which closes by itself signed in (the
  * provider and method the sign-in pages offer; neither: the installation's own choice), or with a code that the person
- * approves on another device (`code`). */
-export type PhoneSignInOptions = { provider?: string; method?: string | null; code?: boolean };
+ * approves on another device (`code`). `confirm` (bridge version 2): the person signs in again at the provider to
+ * confirm it's them before one of the riskiest actions, which the server records on this web view's session (a
+ * recent sign-in); the sign-in must be the app's own account's. */
+export type PhoneSignInOptions = { provider?: string; method?: string | null; code?: boolean; confirm?: boolean };
+
+/** The bridge version whose `signIn` takes `confirm`. */
+export const PHONE_CONFIRM_BRIDGE_VERSION = 2;
 
 export interface OttiPhoneBridge {
   info(): Promise<PhoneInfo>;

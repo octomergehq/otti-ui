@@ -26,6 +26,7 @@ import {
   stripDeviceAuthorizationCodeFromUrl,
 } from "@/app/device-authorization-code";
 import { DeviceApprovalPanel } from "@/app/components/DeviceApprovalPanel";
+import { useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot, InputOTPSeparator } from "@/components/ui/input-otp";
 import { authClient } from "@/platform-lib/auth-client";
@@ -79,6 +80,9 @@ export function DeviceAuthorizationPage() {
       setErrorMessage(apiErrorMessage(error, "This code is invalid or expired."));
     }
   };
+  // Back from confirming it's you (approving takes a recent sign-in, src/app/recent-sign-in.tsx): the same code's
+  // sign-in shows again by itself, ready to approve.
+  useResumeAfterRecentSignIn(isLoggedIn && userCode.length === DEVICE_AUTHORIZATION_CODE_LENGTH ? "device-approval" : null, () => void handleVerify());
 
   // The environment's sign-in, back to this page with the code: the provider
   // is the environment's to choose.
@@ -105,6 +109,7 @@ export function DeviceAuthorizationPage() {
           <DeviceApprovalPanel
             key={request.requestId}
             request={request}
+            resume="device-approval"
             code={
               <>
                 <p className="font-mono text-xl tracking-widest">{request.userCode}</p>

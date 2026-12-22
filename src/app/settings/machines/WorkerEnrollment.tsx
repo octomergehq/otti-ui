@@ -21,7 +21,8 @@ import { KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { OTTI_COMMANDS, type CommandNames } from "@ricsam/r5d-api/command-names";
 import { enrollsRemote } from "@ricsam/r5d-api/credential-scopes";
 import { api, client, queryClient } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -219,6 +220,7 @@ export function WorkerEnrollment({
   const [now, setNow] = useState(() => Date.now());
   const { confirm, dialog } = useConfirm();
   const create = api.authDeviceEnrollmentCreate.useMutation();
+  const guard = useRecentSignInGuard();
 
   const query = api.authDeviceEnrollmentList.useQuery({
     queryKey: ENROLLMENTS_QUERY_KEY,
@@ -247,6 +249,9 @@ export function WorkerEnrollment({
   const submit = async () => {
     setShowProblem(true);
     if (problem || blocked || busy) return;
+    // A token signs a worker in: it takes a recent sign-in. Back from "Confirm it's you", the form makes it (`resume`).
+    const resume = `enroll:${access}|${trimmed}`;
+    if (!guard({ what: "create an enrollment token", resume })) return;
     setBusy(true);
     setError(null);
     try {
@@ -255,11 +260,27 @@ export function WorkerEnrollment({
       setNow(Date.now());
       await queryClient.invalidateQueries({ queryKey: ENROLLMENTS_QUERY_KEY });
     } catch (cause) {
-      setError(apiErrorMessage(cause, "Could not create the enrollment token."));
+      if (isRecentSignInRefusal(apiErrorCode(cause))) askForRecentSignIn({ what: "create an enrollment token", resume });
+      else setError(apiErrorMessage(cause, "Could not create the enrollment token."));
     } finally {
       setBusy(false);
     }
   };
+  // Back from "Confirm it's you": the label and access the person chose, then the token.
+  const [resumed, setResumed] = useState(false);
+  useResumeAfterRecentSignIn(inDesktop ? null : "enroll", (rest) => {
+    const [chosen, chosenLabel] = rest.split("|");
+    if (!chosenLabel || (chosen !== "full" && chosen !== "remote" && chosen !== "remote:secrets")) return;
+    setLabel(chosenLabel);
+    setKind(chosen === "full" ? "full" : "remote");
+    setSecrets(chosen === "remote:secrets");
+    setResumed(true);
+  });
+  useEffect(() => {
+    if (!resumed) return;
+    setResumed(false);
+    void submit();
+  }, [resumed]);
 
   const revoke = async (enrollment: Enrollment) => {
     const confirmed = await confirm({

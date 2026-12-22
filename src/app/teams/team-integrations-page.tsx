@@ -13,8 +13,9 @@ import { useTeamTabCounts } from "@/app/team-list/team-list-data";
 import { TEAM_API_KEY_NAME_MAX_LENGTH, TEAM_WEBHOOK_SECRET_MIN_LENGTH, TEAM_WEBHOOK_SIGNATURE_HEADER } from "../../../shared/team-integrations";
 import { TeamNotFound } from "./team-page";
 import { relativeTime } from "./team-ui";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 
 /**
  * `/t/<team>/integrations`: the team page's Integrations tab: the team's API
@@ -115,7 +116,8 @@ function useRun() {
     try {
       await action();
     } catch (cause) {
-      setError(apiErrorMessage(cause, "That didn't work."));
+      // Refused for want of a recent sign-in: "Confirm it's you" asks, and the section says nothing more.
+      if (!isRecentSignInRefusal(apiErrorCode(cause))) setError(apiErrorMessage(cause, "That didn't work."));
     } finally {
       setPending(null);
     }
@@ -143,6 +145,28 @@ function ApiKeys({ team, onSecret }: { team: string; onSecret: (secret: Secret) 
   const [revoking, setRevoking] = useState<{ id: string; name: string } | null>(null);
   const keys = keysQuery.data?.status === 200 ? keysQuery.data.payload.keys : [];
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["listTeamApiKeys", team] });
+  // Making a key takes a recent sign-in: "Confirm it's you" first, and back here the key is made (`resume`).
+  const guard = useRecentSignInGuard();
+  const create = (keyName: string) => {
+    const resume = `team-api-key:${keyName}`;
+    if (!guard({ what: "create a team API key", resume })) return;
+    void run("create", async () => {
+      try {
+        const { payload } = await client.createTeamApiKey({ params: { team }, body: { name: keyName } });
+        setName("");
+        await refresh();
+        onSecret({ title: `API key ${payload.key.name}`, description: "Use it as a bearer token: Authorization: Bearer <key>.", value: payload.token });
+      } catch (cause) {
+        if (!isRecentSignInRefusal(apiErrorCode(cause))) throw cause;
+        askForRecentSignIn({ what: "create a team API key", resume });
+      }
+    });
+  };
+  useResumeAfterRecentSignIn("team-api-key", (keyName) => {
+    if (!keyName) return;
+    setName(keyName);
+    create(keyName);
+  });
   return (
     <Section
       id="api-keys-heading"
@@ -156,12 +180,7 @@ function ApiKeys({ team, onSecret }: { team: string; onSecret: (secret: Secret) 
         onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
-          void run("create", async () => {
-            const { payload } = await client.createTeamApiKey({ params: { team }, body: { name: name.trim() } });
-            setName("");
-            await refresh();
-            onSecret({ title: `API key ${payload.key.name}`, description: "Use it as a bearer token: Authorization: Bearer <key>.", value: payload.token });
-          });
+          create(name.trim());
         }}
       >
         <label className="grid min-w-56 flex-1 gap-1.5 text-xs font-medium">
@@ -254,6 +273,24 @@ function Webhooks({ team, onSecret }: { team: string; onSecret: (secret: Secret)
   // Internal hosts an administrator allows may receive webhooks too.
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const internalHosts = settings.data?.status === 200 && settings.data.payload.installation.internalHosts;
+  // Adding a webhook, or giving one another secret, takes a recent sign-in: "Confirm it's you" first. Back here a new
+  // webhook without a secret of the person's own is added (`resume`); a secret they typed is never kept for that.
+  const guard = useRecentSignInGuard();
+  const add = (address: string, secret: string) => {
+    if (!guard({ what: "add a webhook", ...(secret ? {} : { resume: `team-webhook:${address}` }) })) return;
+    void run("create", async () => {
+      const { payload } = await client.createTeamWebhook({ params: { team }, body: { url: address, ...(secret ? { secret } : {}) } });
+      setUrl("");
+      setOwnSecret("");
+      await refresh();
+      if (payload.secret) onSecret({ title: "Webhook secret", description: `${PRODUCT_NAME} signs deliveries to ${payload.webhook.url} with this secret.`, value: payload.secret });
+    });
+  };
+  useResumeAfterRecentSignIn("team-webhook", (address) => {
+    if (!address) return;
+    setUrl(address);
+    add(address, "");
+  });
   return (
     <Section
       id="webhooks-heading"
@@ -272,13 +309,7 @@ function Webhooks({ team, onSecret }: { team: string; onSecret: (secret: Secret)
         onSubmit={(event) => {
           event.preventDefault();
           if (!url.trim()) return;
-          void run("create", async () => {
-            const { payload } = await client.createTeamWebhook({ params: { team }, body: { url: url.trim(), ...(ownSecret ? { secret: ownSecret } : {}) } });
-            setUrl("");
-            setOwnSecret("");
-            await refresh();
-            if (payload.secret) onSecret({ title: "Webhook secret", description: `${PRODUCT_NAME} signs deliveries to ${payload.webhook.url} with this secret.`, value: payload.secret });
-          });
+          add(url.trim(), ownSecret);
         }}
       >
         <label className="grid gap-1.5 text-xs font-medium">
@@ -347,10 +378,13 @@ function Webhooks({ team, onSecret }: { team: string; onSecret: (secret: Secret)
                     variant="ghost"
                     size="sm"
                     disabled={pending !== null}
-                    onClick={() => void run(`rotate:${hook.id}`, async () => {
-                      const { payload } = await client.updateTeamWebhook({ params: { team, webhookId: hook.id }, body: { secret: "generate" } });
-                      if (payload.secret) onSecret({ title: "New webhook secret", description: `Deliveries to ${hook.url} are signed with this secret from now on.`, value: payload.secret });
-                    })}
+                    onClick={() => {
+                      if (!guard({ what: "change this webhook" })) return;
+                      void run(`rotate:${hook.id}`, async () => {
+                        const { payload } = await client.updateTeamWebhook({ params: { team, webhookId: hook.id }, body: { secret: "generate" } });
+                        if (payload.secret) onSecret({ title: "New webhook secret", description: `Deliveries to ${hook.url} are signed with this secret from now on.`, value: payload.secret });
+                      });
+                    }}
                   >
                     New secret
                   </Button>

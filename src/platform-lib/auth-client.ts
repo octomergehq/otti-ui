@@ -8,8 +8,9 @@ import { readDesktopSession } from "@/app/desktop/session";
 import { phone } from "@/app/phone/bridge";
 
 type Account = { id: string; name: string; email: string; image: string | null; handle: string };
-/** This browser's session: its account, how it signed in, and the account's
- * sign-in methods (Settings' account card and Sign-in methods). */
+/** This browser's session: its account, how it signed in, the account's
+ * sign-in methods (Settings' account card and Sign-in methods), and its recent
+ * sign-in, which the riskiest actions ask for (src/app/recent-sign-in.tsx). */
 type Session = { user: Account; subject: string } & SessionSignInView;
 /** A sign-out: r5d's session ended. `endSession` is where the browser
  * goes next to end the sign-in provider's own session too, returning to `/`;
@@ -43,7 +44,13 @@ export const authClient = {
         if (response.status === 401) return null;
         const body = await readJsonResponse<{ error?: string; user: Account; subject: string } & Partial<SessionSignInView>>(response, "Could not read your session");
         if (!response.ok) throw new Error(body.error ?? "Could not read your session");
-        return { user: body.user, subject: body.subject, signIn: body.signIn ?? null, signInMethods: body.signInMethods ?? null };
+        return {
+          user: body.user,
+          subject: body.subject,
+          signIn: body.signIn ?? null,
+          signInMethods: body.signInMethods ?? null,
+          recentSignIn: body.recentSignIn ?? null,
+        };
       },
       retry: false,
       staleTime: 30_000,

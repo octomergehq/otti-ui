@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, KeyRound, Loader2, Plus, Save, Trash2, Variable, X } from "lucide-react";
 import { client } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { SecretValueField } from "@/app/components/SecretValueField";
 import { LifetimeChip, LifetimeField, lifetimeChoiceFields, lifetimeChoiceOf, lifetimeChoiceProblem, lifetimeEnded, NO_LIFETIME, useLifetimeDeadline, type LifetimeChoice } from "@/app/components/EnvLifetime";
 import { LoadingState } from "@/app/settings/settings-ui";
@@ -15,11 +16,14 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { EnvLifetimeState } from "@ricsam/r5d-api/env-lifetime";
 
-/** A variable as the server answers it: its value, secret flag, and lifetime. */
+/** A variable as the server answers it: its value, secret flag, and lifetime. A secret's saved value is `hidden` (its
+ * `value` null) until Show loads it: the page never receives secrets' values in the list, and showing one takes a
+ * recent sign-in ("Confirm it's you", src/app/recent-sign-in.tsx). */
 export interface EnvVar extends Partial<EnvLifetimeState> {
   description: string;
   secret?: boolean;
   value: string | null;
+  hidden?: boolean;
 }
 
 export type EnvData = Record<string, EnvVar>;
@@ -151,10 +155,39 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
     }));
   };
 
+  // Showing a secret's saved value loads it, after "Confirm it's you" when the session's sign-in isn't recent: back
+  // here, that variable opens with its value shown (`resume`).
+  const guard = useRecentSignInGuard();
+  const [revealing, setRevealing] = useState<string | null>(null);
+  const reveal = async (varName: string) => {
+    const request = { what: "show this secret's value", resume: `project-env:${varName}`, unsaved: hasChanges };
+    if (revealing || !guard(request)) return;
+    setRevealing(varName);
+    try {
+      const { payload } = await client.revealProjectEnvValue({ params: { projectId }, body: { name: varName } });
+      setEnvData((prev) => {
+        const current = prev[varName];
+        return current?.hidden ? { ...prev, [varName]: { ...current, value: payload.value, hidden: false } } : prev;
+      });
+      setVisibleFields((prev) => ({ ...prev, [varName]: true }));
+    } catch (cause) {
+      if (isRecentSignInRefusal(apiErrorCode(cause))) askForRecentSignIn(request);
+      else toast.error(`Could not show ${varName}`, apiErrorMessage(cause, "Try again."));
+    } finally {
+      setRevealing(null);
+    }
+  };
+  useResumeAfterRecentSignIn(isLoading ? null : "project-env", (varName) => {
+    if (!envData[varName]?.hidden) return;
+    setExpandedVariables((prev) => ({ ...prev, [varName]: true }));
+    void reveal(varName);
+  });
+
   const updateValue = (varName: string, value: string) => {
     setEnvData((prev) => {
       const current = prev[varName];
-      return current ? { ...prev, [varName]: { ...current, value: value || null } } : prev;
+      // A new value replaces the hidden one: it is the page's own now.
+      return current ? { ...prev, [varName]: { ...current, value: value || null, hidden: false } } : prev;
     });
     setEdited((prev) => new Set(prev).add(varName));
     setSuccess(false);
@@ -288,7 +321,8 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
             {
               description: env.description,
               secret: env.secret !== false,
-              value: env.value,
+              // A hidden value is the saved one, which the server keeps when the change names no value.
+              ...(env.hidden ? {} : { value: env.value }),
               ...(changedLifetimes.has(name) ? lifetimeChoiceFields(lifetimes[name] ?? NO_LIFETIME) : {}),
             },
           ]),
@@ -546,12 +580,12 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
                             <Badge
                               variant="secondary"
                               className={
-                                config.value === null
+                                config.value === null && !config.hidden
                                   ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
                                   : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                               }
                             >
-                              {config.value === null ? "Unset" : "Set"}
+                              {config.value === null && !config.hidden ? "Unset" : "Set"}
                             </Badge>
                             <LifetimeChip state={chip} />
                           </div>
@@ -643,15 +677,23 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
                             )}
                           </span>
                         </div>
-                        {isSecret ? (
+                        {/* A secret's field, and one whose saved value is still hidden (a secret made a plain variable). */}
+                        {isSecret || config.hidden ? (
                           <SecretValueField
                             id={`${varName}-value`}
                             value={config.value || ""}
-                            visible={isVisible}
+                            visible={isVisible && !config.hidden}
                             onChange={(value) => updateValue(varName, value)}
-                            onToggleVisibility={() => toggleVisibility(varName)}
-                            placeholder="Enter a value"
-                            copyable
+                            onToggleVisibility={() => (config.hidden ? void reveal(varName) : toggleVisibility(varName))}
+                            placeholder={
+                              revealing === varName
+                                ? "Loading the saved value…"
+                                : config.hidden
+                                  ? "Saved value hidden"
+                                  : "Enter a value"
+                            }
+                            copyable={!config.hidden}
+                            disabled={revealing === varName}
                           />
                         ) : (
                           <div className="flex min-w-0 items-center gap-2">

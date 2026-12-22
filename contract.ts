@@ -3081,6 +3081,9 @@ const projectEnvValueSchema = z.object({
   description: z.string().min(1),
   secret: z.boolean(),
   value: z.string().nullable(),
+  // A secret with a saved value that this answer leaves out (`value` null): a browser session gets no secret's value in
+  // the list, and shows one with `revealProjectEnvValue`.
+  hidden: z.boolean().optional(),
   ...envLifetimeStateFields,
 });
 
@@ -9206,7 +9209,8 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
@@ -9303,7 +9307,8 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
     },
   },
@@ -9387,7 +9392,8 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
@@ -9532,7 +9538,8 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
     },
@@ -11709,7 +11716,8 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.NotFound]: z.object({ error: z.string() }),
     },
   },
@@ -12195,6 +12203,23 @@ export const contract = defineContract({
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
+  // One variable's value, as a project's Environment page shows it. A secret's takes a recent sign-in in a browser
+  // session (403 `recent_sign_in_required`).
+  revealProjectEnvValue: {
+    type: "standard",
+    method: "POST",
+    path: "/projects/:projectId/env/reveal",
+    params: z.object({ projectId: z.string() }),
+    body: z.object({ name: z.string().min(1).max(128) }),
+    responses: {
+      [Status.OK]: z.object({ value: z.string() }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },

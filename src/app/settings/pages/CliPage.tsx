@@ -25,7 +25,8 @@ import {
   type CredentialScope,
 } from "@ricsam/r5d-api/credential-scopes";
 import { api, client } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
@@ -143,7 +144,9 @@ function CreateApiKeySheet({
       setName("");
       await onCreated().catch(() => undefined);
     } catch (cause) {
-      setError(apiErrorMessage(cause, "Failed to create the API key."));
+      // Refused for want of a recent sign-in (its 2 hours ran out while the sheet was open): "Confirm it's you" asks.
+      if (isRecentSignInRefusal(apiErrorCode(cause))) askForRecentSignIn({ what: "create an API key", resume: "cli:create-api-key" });
+      else setError(apiErrorMessage(cause, "Failed to create the API key."));
     } finally {
       setBusy(false);
     }
@@ -252,6 +255,12 @@ export function CliPage() {
   const devices = devicesQuery.data?.status === 200 ? devicesQuery.data.payload.devices : undefined;
   const apiKeys = apiKeysQuery.data?.status === 200 ? apiKeysQuery.data.payload : undefined;
   const [creating, setCreating] = useState(false);
+  // Making a key takes a recent sign-in: "Confirm it's you" first, and back here the sheet opens.
+  const guard = useRecentSignInGuard();
+  const startCreating = () => {
+    if (guard({ what: "create an API key", resume: "cli:create-api-key" })) setCreating(true);
+  };
+  useResumeAfterRecentSignIn("cli:create-api-key", () => setCreating(true));
   const [changing, setChanging] = useState<AccessTarget | null>(null);
   const { confirm, dialog } = useConfirm();
   const approvalHost = typeof window === "undefined" ? "" : window.location.host;
@@ -415,7 +424,7 @@ export function CliPage() {
         description="Long-lived credentials for scripts, each with the access chosen when it was created. The raw key is shown only once."
         docs={{ page: "cli/otti", anchor: "automation-and-api-keys" }}
         actions={
-          <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={!apiKeys} onClick={() => setCreating(true)}>
+          <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={!apiKeys} onClick={startCreating}>
             <Plus className="size-4" />
             Create API key
           </Button>

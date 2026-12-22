@@ -4,12 +4,14 @@
  * the request. Signed in, they see which app asks (its name as its Client ID Metadata Document gives it, and the host
  * that serves that document), where the browser goes back to, and choose what it may do: read only, or read and
  * write (otti's two levels, never more). Approving sends the browser back to the app with a code; denying sends it
- * back with the refusal. Only a signed-in browser decides: no credential can.
+ * back with the refusal. Only a signed-in browser decides: no credential can, and approving takes a recent sign-in (a
+ * session that signed in more than 2 hours ago confirms it's the person first, src/app/recent-sign-in.tsx).
  */
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, LogIn, Plug } from "lucide-react";
 import { api, client } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
+import { askForRecentSignIn, isRecentSignInRefusal, RecentSignInNotice, useRecentSignIn } from "@/app/recent-sign-in";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
@@ -49,6 +51,7 @@ export function McpAuthorizationPage({ authorizationId }: { authorizationId: str
   const [leaving, setLeaving] = useState<{ host: string; approved: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const chosen = access ?? view?.requestedScopes[0] ?? "r5dctl:write";
+  const { recent } = useRecentSignIn();
 
   const decide = async (decision: "approve" | "deny") => {
     setError(null);
@@ -62,7 +65,8 @@ export function McpAuthorizationPage({ authorizationId }: { authorizationId: str
       window.location.assign(payload.redirectTo);
     } catch (failure) {
       setDeciding(null);
-      setError(apiErrorMessage(failure, "The decision couldn't be saved. Try again."));
+      if (isRecentSignInRefusal(apiErrorCode(failure))) askForRecentSignIn({ what: "approve this app's access" });
+      else setError(apiErrorMessage(failure, "The decision couldn't be saved. Try again."));
     }
   };
 
@@ -168,8 +172,10 @@ export function McpAuthorizationPage({ authorizationId }: { authorizationId: str
               ; a connection unused for 90 days ends by itself.
             </p>
 
+            <RecentSignInNotice what="approve this app's access" />
+
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void decide("approve")} disabled={deciding !== null}>
+              <Button onClick={() => void decide("approve")} disabled={deciding !== null || !recent}>
                 {deciding === "approve" ? <Loader2 className="size-4 animate-spin" /> : null} Approve
               </Button>
               <Button variant="outline" onClick={() => void decide("deny")} disabled={deciding !== null}>

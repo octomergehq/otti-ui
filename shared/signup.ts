@@ -159,8 +159,42 @@ export type WaitlistEntryView = {
 
 /** What `GET /api/auth/session` adds about the signed-in browser:
  * how this browser's session signed in, and the account's sign-in methods for
- * Settings → Sign-in methods, or null. */
-export type SessionSignInView = { signIn: SignInView | null; signInMethods: SignInMethodsView | null };
+ * Settings → Sign-in methods, or null; and its recent sign-in, which the
+ * riskiest actions ask for (null where the page has no browser session). */
+export type SessionSignInView = { signIn: SignInView | null; signInMethods: SignInMethodsView | null; recentSignIn: RecentSignInView | null };
+
+/**
+ * A recent sign-in. Sessions stay while they are used, so before the riskiest
+ * actions (showing a secret's value, making a credential or an API key,
+ * approving an app's access, deleting the account) a browser session must
+ * have signed in at its sign-in provider within the last 2 hours: otherwise
+ * the server refuses with `RECENT_SIGN_IN_REQUIRED`, and the page asks the
+ * person to sign in again ("Confirm it's you", `CONFIRM_PATH`). Sign-ins made
+ * with a credential (the CLIs, API keys, agents) are never asked.
+ *
+ * `until`: when this session's last sign-in stops counting as recent (an ISO
+ * time), null when it doesn't count now. `choices`: how the person signs in
+ * again here, their own methods that the provider offers now; none when this
+ * session can't sign in again in this browser.
+ */
+export type RecentSignInView = { until: string | null; choices: SignInChoice[] };
+
+/** How long a sign-in counts as recent. */
+export const RECENT_SIGN_IN_SECONDS = 2 * 60 * 60;
+/** The code of the server's refusal of one of the riskiest actions for want of a recent sign-in. */
+export const RECENT_SIGN_IN_REQUIRED = "recent_sign_in_required";
+/** Where signing in again to confirm it's you starts: a form this origin's page posts, with `method` (a
+ * `SignInChoice`'s, none for a provider's own) and `returnTo`, the path of this origin it comes back to. */
+export const CONFIRM_PATH = "/api/auth/confirm";
+/** The query parameter that a confirmation which didn't confirm adds to the page it comes back to. */
+export const CONFIRM_ERROR_PARAM = "confirm_error";
+/** Why signing in again didn't confirm it's you: `cancelled` at the provider, the provider `unavailable` (or too
+ * many sign-ins started), `account_changed` (this browser signed out or in as someone else meanwhile),
+ * `other_person` (the provider signed in someone else), `not_fresh` (the provider reused an older sign-in instead of
+ * signing in again), or anything else (`failed`). */
+export const CONFIRM_ERRORS = ["cancelled", "unavailable", "failed", "account_changed", "other_person", "not_fresh"] as const;
+export type ConfirmError = (typeof CONFIRM_ERRORS)[number];
+export const isConfirmError = (value: unknown): value is ConfirmError => typeof value === "string" && (CONFIRM_ERRORS as readonly string[]).includes(value);
 
 /** Settings → Sign-in methods: r5d's broker's methods and which of them
  * the account signs in with. Only for an account that signs in through r5d's

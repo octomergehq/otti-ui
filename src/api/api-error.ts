@@ -18,9 +18,9 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/** The machine-readable `code` of an API error response, if any. */
+/** The machine-readable `code` of an API error response, if any: also of a status the contract does not declare. */
 export function apiErrorCode(error: unknown): string | null {
-  if (!isErrorResponse(error)) return null;
-  const code = (error.payload as { code?: unknown } | null)?.code;
+  const body = isErrorResponse(error) ? error.payload : error instanceof HTTPError ? error.body : null;
+  const code = (body as { code?: unknown } | null | undefined)?.code;
   return typeof code === "string" ? code : null;
 }

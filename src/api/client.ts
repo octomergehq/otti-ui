@@ -9,6 +9,7 @@ import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
 import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
+import { noticeRecentSignInRefusal } from "@/app/recent-sign-in-requests";
 import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
 
@@ -66,6 +67,8 @@ const rpcClient = createClient(contract, {
     }
     // Inside Otti Desktop, what only a browser session may do is offered in the system browser.
     if (desktop && response.status === 403) void noticeBrowserOnly(response.clone());
+    // The riskiest actions ask a browser session for a recent sign-in: "Confirm it's you" (src/app/recent-sign-in.tsx).
+    else if (response.status === 403) void noticeRecentSignInRefusal(response.clone());
     await rejectMalformedJsonErrorResponse(response);
   },
 });

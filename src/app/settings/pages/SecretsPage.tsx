@@ -5,10 +5,11 @@
  * reach commands is in the manual
  * (https://docs.octomerge.dev/platform/shell-environment#secrets).
  *
- * Editing an entry added by hand loads its saved value, so the sheet
- * shows and copies it as a project's Environment variables page does: a
- * variable's value is masked until Show, a file's contents are hidden until
- * Show, and changing either replaces it when the entry is saved.
+ * Editing an entry added by hand shows and copies its saved value as a
+ * project's Environment variables page does: a secret's value is hidden until
+ * Show, which loads it (showing a secret's value asks for a recent sign-in:
+ * "Confirm it's you", src/app/recent-sign-in.tsx), a variable's comes with
+ * the list, and changing either replaces it when the entry is saved.
  *
  * An entry an administrator set through the admin API is read-only too,
  * marked "Set by an
@@ -19,11 +20,12 @@
  * it as one chip, and the sheet edits it with the Lifetime field under the
  * value.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Eye, EyeOff, FileKey, FileText, KeyRound, Pencil, Plus, ShieldCheck, ShieldOff, Terminal, Trash2, Variable } from "lucide-react";
 import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
 import { api, client, queryClient } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { formatSize } from "@/app/archive/archive-model";
 import { SecretValueField } from "@/app/components/SecretValueField";
 import { LifetimeChip, LifetimeField, lifetimeChoiceFields, lifetimeChoiceOf, lifetimeChoiceProblem, lifetimeEnded, NO_LIFETIME, useLifetimeDeadline, type LifetimeChoice } from "@/app/components/EnvLifetime";
@@ -66,18 +68,23 @@ export function entryBody(draft: Draft): AccountEnvironmentUpdate {
 const QUERY_KEY = ["getAccountWorkspaceSettings"];
 const FIELD = "h-11 md:h-9";
 
-/** An edited entry's saved value, loaded as its sheet opens so the sheet can show and copy it. */
-export type SavedValue = { status: "loading" } | { status: "loaded"; value: string } | { status: "failed"; message: string };
+/** An edited entry's saved value: a secret's stays `hidden` until Show, which loads it (a recent sign-in first, as for
+ * every secret's value); a plain entry's comes with the list. */
+export type SavedValue = { status: "hidden" } | { status: "loading" } | { status: "loaded"; value: string } | { status: "failed"; message: string };
 
 /**
- * The saved value of entry `id` while its sheet is open; null without one. A direct request, never a query: the
- * value lives in this state alone, never in React Query's cache, and goes when the sheet closes (`id` undefined).
+ * The saved value of entry `id` while its sheet is open; null without one. Loaded once `revealed` (Show), never as the
+ * sheet opens: showing a secret's value asks a browser session for a recent sign-in, and a refusal for want of one
+ * keeps it hidden while "Confirm it's you" asks (`onSignInRequired`). A direct request, never a query: the value lives
+ * in this state alone, never in React Query's cache, and goes when the sheet closes (`id` undefined).
  */
-function useSavedValue(id: string | undefined): { saved: SavedValue | null; retry: () => void } {
+function useSavedValue(id: string | undefined, revealed: boolean, onSignInRequired: () => void): { saved: SavedValue | null; retry: () => void } {
   const [state, setState] = useState<{ id: string; saved: SavedValue } | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const signInRequired = useRef(onSignInRequired);
+  signInRequired.current = onSignInRequired;
   useEffect(() => {
-    if (!id) {
+    if (!id || !revealed) {
       setState(null);
       return;
     }
@@ -89,12 +96,18 @@ function useSavedValue(id: string | undefined): { saved: SavedValue | null; retr
         if (!controller.signal.aborted) setState({ id, saved: { status: "loaded", value: result.payload.value } });
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setState({ id, saved: { status: "failed", message: apiErrorMessage(cause, "Could not load the saved value.") } });
+        if (controller.signal.aborted) return;
+        if (isRecentSignInRefusal(apiErrorCode(cause))) {
+          setState({ id, saved: { status: "hidden" } });
+          signInRequired.current();
+          return;
+        }
+        setState({ id, saved: { status: "failed", message: apiErrorMessage(cause, "Could not load the saved value.") } });
       });
     return () => controller.abort();
-  }, [id, attempt]);
+  }, [id, revealed, attempt]);
   // Another entry's state is never shown for this one, not even for the render before the effect runs.
-  const saved: SavedValue | null = !id ? null : state?.id === id ? state.saved : { status: "loading" };
+  const saved: SavedValue | null = !id ? null : !revealed ? { status: "hidden" } : state?.id === id ? state.saved : { status: "loading" };
   return { saved, retry: () => setAttempt((count) => count + 1) };
 }
 
@@ -106,8 +119,8 @@ function contentsSummary(value: string): string {
 
 /**
  * The entry's fields: name, description, delivery, value and lifetime. An edited entry's `saved` value fills its
- * value field until the field changes: masked or hidden until Show, and copied with Copy, as a project's Environment
- * variables page does.
+ * value field until the field changes: a secret's stays hidden until Show (`onRevealSaved` loads it), then masked or
+ * shown, and copied with Copy, as a project's Environment variables page does.
  */
 export function EntryForm({
   draft,
@@ -116,6 +129,8 @@ export function EntryForm({
   onFileError,
   saved = null,
   onRetrySaved,
+  onRevealSaved,
+  showSaved = false,
   withLifetime = true,
 }: {
   draft: Draft;
@@ -125,15 +140,20 @@ export function EntryForm({
   /** The edited entry's saved value; null for a new entry, or one without a value. */
   saved?: SavedValue | null;
   onRetrySaved?: () => void;
+  /** Loads a hidden saved value, as Show asks. */
+  onRevealSaved?: () => void;
+  /** Whether the saved value shows as the sheet opens: the person chose Show before confirming it's them. */
+  showSaved?: boolean;
   withLifetime?: boolean;
 }) {
   const isSecret = draft.secret !== false;
-  const [valueVisible, setValueVisible] = useState(false);
+  const [valueVisible, setValueVisible] = useState(showSaved);
   // New contents (and plain non-secret files) are shown directly; saved secret contents stay hidden until Show.
-  const [contentsVisible, setContentsVisible] = useState(saved === null || !isSecret);
+  const [contentsVisible, setContentsVisible] = useState(showSaved || saved === null || !isSecret);
   // Keeping the saved value clears a file chosen to replace it from the file field too.
   const [fileField, setFileField] = useState(0);
   const keeping = !draft.replaceValue;
+  const hidden = keeping && saved?.status === "hidden";
   const loading = keeping && saved?.status === "loading";
   const failed = keeping && saved?.status === "failed" ? saved : null;
   const value = keeping ? (saved?.status === "loaded" ? saved.value : "") : (draft.value ?? "");
@@ -143,7 +163,28 @@ export function EntryForm({
     update({ replaceValue: false, value: "" });
     setFileField((count) => count + 1);
   };
-  const placeholder = loading ? "Loading the saved value…" : failed ? "Enter a new value to replace it" : draft.id && keeping && !saved ? "No value saved" : undefined;
+  // Show on a hidden saved value loads it, and shows it once it is here.
+  const showValue = () => {
+    if (hidden) {
+      setValueVisible(true);
+      onRevealSaved?.();
+    } else setValueVisible((visible) => !visible);
+  };
+  const showContents = () => {
+    if (hidden) {
+      setContentsVisible(true);
+      onRevealSaved?.();
+    } else setContentsVisible((visible) => !visible);
+  };
+  const placeholder = loading
+    ? "Loading the saved value…"
+    : hidden
+      ? "Saved value hidden"
+      : failed
+        ? "Enter a new value to replace it"
+        : draft.id && keeping && !saved
+          ? "No value saved"
+          : undefined;
   const hint = failed ? (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-destructive">
       <span>{failed.message}</span>
@@ -271,10 +312,10 @@ export function EntryForm({
                   size="sm"
                   className={TOUCH_BUTTON}
                   disabled={loading}
-                  onClick={() => setContentsVisible((visible) => !visible)}
+                  onClick={showContents}
                 >
-                  {contentsVisible ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-                  {contentsVisible ? "Hide" : "Show"}
+                  {contentsVisible && !hidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                  {contentsVisible && !hidden ? "Hide" : "Show"}
                   <span className="sr-only"> file contents</span>
                 </Button>
               ) : null}
@@ -288,11 +329,11 @@ export function EntryForm({
                 copiedLabel="Copied"
                 title="Copy the file contents"
                 copiedTitle="File contents copied"
-                disabled={loading}
+                disabled={loading || hidden}
               />
             </div>
           </div>
-          {showFileContents ? (
+          {showFileContents && !hidden ? (
             <Textarea
               id="secret-value"
               className="min-h-32 font-mono"
@@ -310,7 +351,7 @@ export function EntryForm({
               aria-labelledby="secret-value-label"
               className="flex min-h-32 items-center justify-center rounded-md border border-dashed px-3 py-4 text-center text-sm text-muted-foreground"
             >
-              {loading ? "Loading the saved contents…" : value ? `Hidden: ${contentsSummary(value)}` : placeholder ?? "Empty"}
+              {loading ? "Loading the saved contents…" : hidden ? "Saved contents hidden" : value ? `Hidden: ${contentsSummary(value)}` : placeholder ?? "Empty"}
             </div>
           )}
           {hint}
@@ -322,11 +363,11 @@ export function EntryForm({
             <SecretValueField
               id="secret-value"
               value={value}
-              visible={valueVisible}
+              visible={valueVisible && !hidden}
               onChange={change}
-              onToggleVisibility={() => setValueVisible((visible) => !visible)}
+              onToggleVisibility={showValue}
               placeholder={placeholder}
-              copyable
+              copyable={!hidden}
               compact
               disabled={busy || loading}
               autoComplete="new-password"
@@ -381,11 +422,24 @@ export function SecretsPage() {
   });
   const entries = loaded ? loaded.filter((entry) => !lifetimeEnded(entry)) : null;
   const [draft, setDraft] = useState<Draft | null>(null);
-  // The entry whose saved value the open sheet loads: secret entries load on open via reveal; plain entries already carry their value.
+  // The entry whose saved value the open sheet shows: a secret's loads on Show (`revealed`); plain entries already carry their value.
   const [savedId, setSavedId] = useState<string>();
+  const [revealed, setRevealed] = useState(false);
+  // Back from "Confirm it's you" for Show: the value shows as the sheet opens, not only loads.
+  const [showOnOpen, setShowOnOpen] = useState(false);
   const [inlineSaved, setInlineSaved] = useState<SavedValue | null>(null);
-  const { saved: revealedSaved, retry } = useSavedValue(draft ? savedId : undefined);
+  // Showing a secret's value asks for a recent sign-in: back from "Confirm it's you", the entry's sheet opens shown.
+  const signInFirst = (id: string) => askForRecentSignIn({ what: "show this secret's value", resume: `secrets:reveal:${id}` });
+  const guard = useRecentSignInGuard();
+  const { saved: revealedSaved, retry } = useSavedValue(draft ? savedId : undefined, revealed, () => {
+    setRevealed(false);
+    if (savedId) signInFirst(savedId);
+  });
   const saved = inlineSaved ?? revealedSaved;
+  const reveal = () => {
+    if (!savedId || !guard({ what: "show this secret's value", resume: `secrets:reveal:${savedId}` })) return;
+    setRevealed(true);
+  };
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const { confirm, dialog } = useConfirm();
@@ -394,15 +448,18 @@ export function SecretsPage() {
   const openDraft = (next: Draft, savedValueOf?: string, knownValue?: string | null) => {
     setFormError(null);
     setSavedId(savedValueOf);
+    setRevealed(false);
+    setShowOnOpen(false);
     setInlineSaved(typeof knownValue === "string" ? { status: "loaded", value: knownValue } : null);
     setDraft(next);
   };
   const closeDraft = () => {
     setDraft(null);
     setSavedId(undefined);
+    setRevealed(false);
     setInlineSaved(null);
   };
-  const edit = (entry: AccountEnvironmentMetadata) =>
+  const edit = (entry: AccountEnvironmentMetadata) => {
     openDraft(
       {
         id: entry.id,
@@ -418,6 +475,17 @@ export function SecretsPage() {
       entry.configured && (entry.secret || typeof entry.value !== "string") ? entry.id : undefined,
       !entry.secret && typeof entry.value === "string" ? entry.value : null,
     );
+    // A plain entry's value is no secret: it loads as the sheet opens.
+    if (!entry.secret) setRevealed(true);
+  };
+  // Back from "Confirm it's you" for a secret's Show: its sheet opens with the value loading.
+  useResumeAfterRecentSignIn(entries ? "secrets:reveal" : null, (id) => {
+    const entry = entries?.find((candidate) => candidate.id === id && !candidate.setByAdministrator);
+    if (!entry) return;
+    edit(entry);
+    setRevealed(true);
+    setShowOnOpen(true);
+  });
 
   const save = async () => {
     if (!draft) return;
@@ -649,6 +717,8 @@ export function SecretsPage() {
               onFileError={setFormError}
               saved={saved}
               onRetrySaved={retry}
+              onRevealSaved={reveal}
+              showSaved={showOnOpen}
             />
             {formError ? (
               <p role="alert" className="text-sm text-destructive">

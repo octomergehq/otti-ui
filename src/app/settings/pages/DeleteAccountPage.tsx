@@ -25,6 +25,7 @@ import { formatBillingDate, planName } from "@/app/billing/billing-format";
 import { AppLink } from "@/app/teams/team-ui";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { AccountDeletionError, authClient } from "@/platform-lib/auth-client";
+import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { cn } from "@/lib/utils";
 import { ACCOUNT_DELETED_PATH, ACCOUNT_DELETED_STORAGE_KEY, type AccountDeletionResult, type AccountDeletionView } from "../../../../shared/account-deletion";
@@ -242,6 +243,15 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
       }
       throw new AccountDeletionError(0, "Deleting your account didn't finish. Delete it again to continue where it stopped.");
     } catch (error) {
+      // Refused for want of a recent sign-in (its 2 hours ran out meanwhile): "Confirm it's you", and back here the
+      // confirmation opens again. Nothing was deleted by the refused step.
+      if (error instanceof AccountDeletionError && isRecentSignInRefusal(error.code)) {
+        expectSignOut(false);
+        setProgress({ state: "idle" });
+        onOpenChange(false);
+        askForRecentSignIn({ what: "delete your account", resume: "delete-account" });
+        return;
+      }
       // An answer that got lost (a timeout, a dropped connection, the session already gone) may have come after the
       // account was deleted: a browser without a session is a deleted account's.
       const definite = error instanceof AccountDeletionError && error.status >= 400 && error.status < 500 && error.status !== 401;
@@ -338,6 +348,12 @@ export function DeleteAccountPage() {
   const [open, setOpen] = useState(false);
   const view = query.data?.status === 200 ? query.data.payload : null;
   const blocked = !view || view.blockers.length > 0;
+  // Deleting the account takes a recent sign-in: "Confirm it's you" first, and back here the confirmation opens.
+  const guard = useRecentSignInGuard();
+  const start = () => {
+    if (guard({ what: "delete your account", resume: "delete-account" })) setOpen(true);
+  };
+  useResumeAfterRecentSignIn(view && !blocked ? "delete-account" : null, () => setOpen(true));
 
   return (
     <SettingsPage
@@ -357,10 +373,10 @@ export function DeleteAccountPage() {
           </SettingsSection>
           <SettingsSection
             title="Delete your account"
-            description={`You'll confirm by typing your handle, ${view.handle}. Then you're signed out.`}
+            description={`You'll confirm by typing your handle, ${view.handle}, after signing in again if you last signed in more than 2 hours ago. Then you're signed out.`}
           >
             <div>
-              <Button type="button" variant="destructive" className={cn(TOUCH_BUTTON)} disabled={blocked} onClick={() => setOpen(true)}>
+              <Button type="button" variant="destructive" className={cn(TOUCH_BUTTON)} disabled={blocked} onClick={start}>
                 Delete account…
               </Button>
             </div>
