@@ -1,18 +1,50 @@
-import { ChevronDown, ChevronRight, CloudOff } from "lucide-react";
+import { ChevronDown, ChevronRight, CloudOff, ShieldAlert } from "lucide-react";
 import type { ModelProviderFailureNotice, ModelProviderUnavailableNotice } from "../../../shared/model-provider-unavailable";
-import { modelProviderFailureDetail, modelProviderFailureTitle, modelProviderUnavailableDetail, modelProviderUnavailableTitle } from "../../../shared/model-provider-unavailable";
+import {
+  isSafetyRefusalNotice,
+  modelProviderFailureDetail,
+  modelProviderFailureTitle,
+  modelProviderUnavailableDetail,
+  modelProviderUnavailableTitle,
+  safetyRefusalAction,
+  safetyRefusalSummary,
+} from "../../../shared/model-provider-unavailable";
 import { useChatExpansion } from "./chat-expansion-state";
 
-/** Immutable failure history; the session's Resume button is the only continuation action. */
+/** A provider's plain text with its web addresses as links: an explanation of a refusal often names a page about it. */
+function TextWithLinks({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(https?:\/\/[^\s<>"“”]*[^\s<>"“”.,;:!?)\]}'’])/).map((part, index) =>
+        // The capture group puts every address at an odd index.
+        index % 2 ? (
+          <a key={index} href={part} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2 hover:text-foreground">
+            {part}
+          </a>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
+/** Immutable failure history; the session's Resume button continues it, and after a safety refusal a message does too. */
 export function ModelFailureCard({ notice }: { notice: ModelProviderFailureNotice }) {
   const title = modelProviderFailureTitle(notice);
+  // The provider answered: what it said of its refusal, then what the user can do.
+  const refusal = isSafetyRefusalNotice(notice) ? (notice.safetyRefusal ?? {}) : null;
+  const paragraphs = refusal ? [safetyRefusalSummary(refusal), safetyRefusalAction(refusal)] : [modelProviderFailureDetail(notice)];
+  const Icon = refusal ? ShieldAlert : CloudOff;
   return <div className="flex justify-start">
     <div className="w-full chat-max-width rounded-lg border border-destructive/30 bg-background px-3 py-3 text-sm" role="status" aria-label={title}>
       <div className="flex items-start gap-3">
-        <div className="rounded-md bg-destructive/10 p-2 text-destructive"><CloudOff className="h-4 w-4" /></div>
+        <div className="rounded-md bg-destructive/10 p-2 text-destructive"><Icon className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="font-medium text-foreground">{title}</p>
-          <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">{modelProviderFailureDetail(notice)}</p>
+          {paragraphs.map((paragraph) => (
+            <p key={paragraph} className="whitespace-pre-wrap break-words text-xs text-muted-foreground"><TextWithLinks text={paragraph} /></p>
+          ))}
           {notice.modelId && <p className="break-words font-mono text-xs text-muted-foreground">Model: {notice.modelId}</p>}
         </div>
       </div>

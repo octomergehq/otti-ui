@@ -11,6 +11,10 @@ export type SessionResumeState =
       requiresConfirmation: boolean;
       pendingToolNames?: string[];
       recovery?: { runId: string; revision: number; epoch: number };
+      /** `model_failure`: the model provider's safety check stopped the last
+       * response, so a message continues the chat by itself; after any other
+       * failure messages wait for a Resume. */
+      safetyRefusal?: true;
     };
 
 /** Why a message cannot currently continue its recipient. No continuation authority is implied. */

@@ -736,7 +736,11 @@ export function QueuedMessages(props: QueuedMessagesProps) {
             {gate && (
               <>
                 <span aria-hidden="true"> · </span>
-                {gate === "replay" ? "Waiting for Review and resume, which runs the interrupted action first." : "Session stopped. Resume delivers Steer and Force."}
+                {gate === "replay"
+                  ? "Waiting for Review and resume, which runs the interrupted action first."
+                  : state.resumeState.resumable && state.resumeState.safetyRefusal
+                    ? "Session stopped. A message or Resume continues it."
+                    : "Session stopped. Resume delivers Steer and Force."}
               </>
             )}
             {holding && (

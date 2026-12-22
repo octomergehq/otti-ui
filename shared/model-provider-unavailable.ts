@@ -4,8 +4,11 @@
  *
  * Nothing of the step was committed, so the platform parks the session and
  * retries it later instead of marking the outcome unknown. The server, the CLI
- * and the web UI all read this shape; it stays dependency-free.
+ * and the web UI all read this shape; it stays dependency-free, and so does
+ * its one import.
  */
+
+import { isSafetyRefusal, refusesReasoningRequest, safetyRefusalArea, type SafetyRefusal } from "./safety-refusal";
 
 /** Why the provider did not answer. Never carries a response body or header. */
 export type ModelProviderRefusalReason =
@@ -25,11 +28,15 @@ export type ModelProviderRefusalReason =
   | "rejected"
   /** The SDK refused to build the request, so nothing was sent: for
    * example a tool call without a result. Retrying sends the same thing. */
-  | "invalid_request";
+  | "invalid_request"
+  /** The provider's safety check stopped the response (`SafetyRefusal`): it
+   * answered, and the request, not the connection, is why. The same request
+   * is usually refused again. */
+  | "safety_refusal";
 
 /** Every refusal reason, for validating recorded notices. */
 export const MODEL_PROVIDER_REFUSAL_REASONS: readonly ModelProviderRefusalReason[] = [
-  "transport", "timeout", "usage_limit", "rate_limited", "auth", "provider_error", "rejected", "invalid_request",
+  "transport", "timeout", "usage_limit", "rate_limited", "auth", "provider_error", "rejected", "invalid_request", "safety_refusal",
 ];
 
 export type ModelProviderUnavailableNotice = {
@@ -66,14 +73,14 @@ export type ContextSummaryFailureCause =
   /** The conversation's model connection cannot make the request. */
   | "unsupported";
 /** How the last unusable answer failed: it called a tool, was empty, was cut
- * off at the output limit, was longer than a summary may be, or was not
- * enclosed in its tags. */
-export type ContextSummaryAnswer = "tool_calls" | "empty" | "truncated" | "oversized" | "unparsable";
+ * off at the output limit, was longer than a summary may be, was not enclosed
+ * in its tags, or was stopped by the provider's safety check. */
+export type ContextSummaryAnswer = "tool_calls" | "empty" | "truncated" | "oversized" | "unparsable" | "refused";
 /** `requested` when someone asked for the compaction (`r5dctl session
  * compact`) and the context window had not filled up. */
 export type ContextSummaryFailure = { cause: ContextSummaryFailureCause; answer?: ContextSummaryAnswer; requested?: true };
 const CONTEXT_SUMMARY_CAUSES: readonly ContextSummaryFailureCause[] = ["provider", "timeout", "answer", "context_limit", "unavailable", "unsupported"];
-const CONTEXT_SUMMARY_ANSWERS: readonly ContextSummaryAnswer[] = ["tool_calls", "empty", "truncated", "oversized", "unparsable"];
+const CONTEXT_SUMMARY_ANSWERS: readonly ContextSummaryAnswer[] = ["tool_calls", "empty", "truncated", "oversized", "unparsable", "refused"];
 
 /** Terminal failure: no automatic wake or retry is scheduled. */
 export type ModelProviderFailureNotice = {
@@ -90,6 +97,9 @@ export type ModelProviderFailureNotice = {
    * `reason` is the provider's refusal for `provider` and `context_limit`,
    * `timeout` for timeouts, else `rejected`. */
   compaction?: ContextSummaryFailure;
+  /** What the provider said of the refusal, when `reason` is `safety_refusal`.
+   * `discarded`: the response had begun, and what it held was thrown away. */
+  safetyRefusal?: SafetyRefusal & { discarded?: true };
 };
 
 /** The title of a stop that left the context full without its summary. */
@@ -105,6 +115,7 @@ const SUMMARY_ANSWERS: Record<ContextSummaryAnswer, string> = {
   truncated: "was cut off at the output limit",
   oversized: "was longer than a summary may be",
   unparsable: "was not enclosed in its <handover> tags",
+  refused: "was stopped by the model provider's safety check",
 };
 
 /** Why the summary could not be written, as one clause. */
@@ -133,6 +144,7 @@ function contextSummaryDetail(notice: ModelProviderFailureNotice, failure: Conte
   const fix = failure.cause === "unavailable" ? " Choose a model in the chat, or fix its connection in Settings → Models."
     : failure.cause === "provider" && notice.reason === "auth" ? " Check the provider connection in Settings."
     : failure.cause === "provider" && notice.reason === "usage_limit" ? " Check the provider quota, or select another provider."
+    : failure.answer === "refused" ? " Each model has its own safety checks: choose another model to write it."
     : "";
   const opening = failure.requested
     ? "A compaction of this conversation's context was asked for, and the summary its fresh context starts from could not be written"
@@ -171,6 +183,29 @@ function openLlmRouterAction(code: string | undefined): string | undefined {
   }
 }
 
+/** A chat a safety refusal stopped, as its status line and its Resume say it. */
+export const SAFETY_REFUSAL_STATUS = "A safety check stopped the last response. Send a message to continue, or resume to try again.";
+
+/** What a person can do about a safety refusal. A message continues the chat
+ * by itself; resuming tries the same request again, which helps on another
+ * model. */
+export function safetyRefusalAction(refusal: SafetyRefusal): string {
+  return refusesReasoningRequest(refusal)
+    ? "Reword the request, or the instructions that ask the model to write out its reasoning, and send it again."
+    : "Send a message that puts the request another way, or resume on another model: each model has its own safety checks.";
+}
+
+/** What happened, in the provider's words where it gave any: the policy area, its explanation, and what became of a
+ * response that had begun. */
+export function safetyRefusalSummary(refusal: SafetyRefusal & { discarded?: true }): string {
+  const area = safetyRefusalArea(refusal);
+  const explanation = refusal.explanation;
+  return [
+    `The model provider's safety check stopped this response${area ? ` (${area})` : ""}${explanation ? `: “${explanation}”` : "."}`,
+    ...(refusal.discarded ? ["What it had written so far was discarded, and none of its tool calls ran."] : []),
+  ].join(" ");
+}
+
 function failureOutcome(notice: ModelProviderFailureNotice): string {
   const stopped = `Stopped after ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"}; no automatic retry is scheduled.`;
   // Nothing reached the provider: resuming sends the same conversation again.
@@ -190,6 +225,7 @@ function failureOutcome(notice: ModelProviderFailureNotice): string {
  * HTTP status or provider token, then what happens next. */
 export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): string {
   if (notice.compaction) return contextSummaryDetail(notice, notice.compaction);
+  if (notice.reason === "safety_refusal") return `${safetyRefusalSummary(notice.safetyRefusal ?? {})} ${safetyRefusalAction(notice.safetyRefusal ?? {})}`;
   const status = modelProviderStatus(notice);
   const cause = !failureErrorIsTitle(notice) ? modelProviderUnavailableDetail(notice) : status ? `The provider answered ${status}` : null;
   return cause ? `${cause}. ${failureOutcome(notice)}` : failureOutcome(notice);
@@ -198,6 +234,7 @@ export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): 
 /** The transcript text: the title once, then the detail. */
 export function modelProviderFailureText(notice: ModelProviderFailureNotice): string {
   if (notice.compaction) return `${CONTEXT_SUMMARY_FAILURE_TITLE}: ${contextSummaryDetail(notice, notice.compaction)}`;
+  if (notice.reason === "safety_refusal") return modelProviderFailureDetail(notice);
   const cause = modelProviderUnavailableDetail(notice);
   return `${failureErrorIsTitle(notice) ? cause : `${modelProviderFailureTitle(notice)}: ${cause}`}. ${failureOutcome(notice)}`;
 }
@@ -214,6 +251,11 @@ export function modelProviderFailureNotice(value: ModelProviderFailureNotice): M
     ...(value.compaction !== undefined
       ? { compaction: { cause: value.compaction.cause, ...(value.compaction.answer !== undefined ? { answer: value.compaction.answer } : {}),
           ...(value.compaction.requested === true ? { requested: true as const } : {}) } }
+      : {}),
+    ...(value.safetyRefusal !== undefined
+      ? { safetyRefusal: { ...(value.safetyRefusal.category !== undefined ? { category: value.safetyRefusal.category } : {}),
+          ...(value.safetyRefusal.explanation !== undefined ? { explanation: value.safetyRefusal.explanation } : {}),
+          ...(value.safetyRefusal.discarded === true ? { discarded: true as const } : {}) } }
       : {}),
   };
 }
@@ -236,7 +278,15 @@ export function isModelProviderFailureNotice(value: unknown): value is ModelProv
     (notice.code === undefined || typeof notice.code === "string") &&
     (notice.modelId === undefined || typeof notice.modelId === "string") &&
     (notice.exhaustedBy === undefined || ["attempts", "budget", "non_retryable"].includes(String(notice.exhaustedBy))) &&
-    (notice.compaction === undefined || isContextSummaryFailure(notice.compaction));
+    (notice.compaction === undefined || isContextSummaryFailure(notice.compaction)) &&
+    (notice.safetyRefusal === undefined || isSafetyRefusal(notice.safetyRefusal));
+}
+
+/** Whether a failure is a safety refusal of the conversation itself, not of a
+ * context summary: a message then continues the chat by itself, as after an
+ * answer, while any other failure holds messages until someone resumes. */
+export function isSafetyRefusalNotice(value: unknown): value is ModelProviderFailureNotice & { reason: "safety_refusal" } {
+  return isModelProviderFailureNotice(value) && value.reason === "safety_refusal" && value.compaction === undefined;
 }
 
 /** Consecutive parked steps after which a plain rejection stops being described
@@ -259,6 +309,8 @@ export function modelProviderUnavailableTitle(notice: Pick<ModelProviderUnavaila
       return "Model provider rejected the request";
     case "invalid_request":
       return "Conversation could not be sent to the model";
+    case "safety_refusal":
+      return "Response stopped by a safety check";
     default:
       return "Model provider unreachable";
   }

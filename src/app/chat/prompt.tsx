@@ -1277,7 +1277,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const showResumeBanner = showSingleResume || showCascadeResume;
   const resumeBannerMessage =
     showCascadeResume && cascadePlan
-      ? getCascadeResumeBannerMessage(cascadePlan, showSingleResume)
+      ? getCascadeResumeBannerMessage(cascadePlan, showSingleResume, state.resumeState)
       : getResumeBannerMessage(state.resumeState, state.status);
   const recoveryTarget = state.resumeState.resumable ? state.resumeState.recovery : undefined;
   // Resuming runs tool calls without a result again: review them first,
@@ -1482,9 +1482,12 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     setDraftInBox(draft);
   };
   // The server queues a message whenever a generation runs or the turn is unfinished; offer the delivery
-  // choice exactly then. An idle turn with only queued messages starts a new send directly instead.
+  // choice exactly then. An idle turn with only queued messages starts a new send directly instead, and so does one
+  // the model provider's safety check stopped: the message continues it.
   const deliverySelectable =
-    agentRunning || state.status.status === "waiting" || (state.resumeState.resumable && state.resumeState.reason !== "queued_messages");
+    agentRunning ||
+    state.status.status === "waiting" ||
+    (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !state.resumeState.safetyRefusal);
   const deliveryInfo = getMessageDeliveryInfo(delivery);
   // Send shows, alone or beside Stop, unless the chat is stopping, or it runs or is blocked and the box holds nothing
   // it can send: Stop is alone then.

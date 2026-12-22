@@ -1,13 +1,17 @@
 import type { AgentStatus, SessionResumeState } from "../../../shared/chat-session";
 import type { CascadeResumePlan } from "../../../shared/cascade-resume";
+import { SAFETY_REFUSAL_STATUS } from "../../../shared/model-provider-unavailable";
 
-export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResumeSingle: boolean): string | null {
+export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResumeSingle: boolean, resumeState: SessionResumeState): string | null {
   if (!plan.available || !plan.kind) return null;
   const count = plan.sessions.length;
   const notices = plan.removedStopNoticesCount > 0 ? " without stop notices" : "";
   const singleTail = canResumeSingle ? ", or resume only this chat." : ".";
   switch (plan.kind) {
     case "model_failure":
+      // A safety check failed no request, and a message continues the chat whose response it stopped.
+      if (resumeState.resumable && resumeState.safetyRefusal)
+        return `A safety check stopped the last response, and ${count} sessions in this job are stopped. Send a message to continue, or resume all together${notices}${singleTail}`;
       return `Model request failed across ${count} sessions in this job. Resume all together${notices}${singleTail}`;
     case "family_stop":
       return `${count} sessions in this job were stopped together. Resume all together${notices}${singleTail}`;
@@ -19,7 +23,8 @@ export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResume
 export function getResumeBannerMessage(resumeState: SessionResumeState, status: AgentStatus): string | null {
   if (!resumeState.resumable) return null;
   if (resumeState.reason === "recovery") return status.status === "paused" && status.message ? status.message : "Automatic recovery has stopped. Check the saved records again, or stop the task.";
-  if (resumeState.reason === "model_failure") return "Model request failed. No automatic retry is scheduled. Resume explicitly to continue.";
+  if (resumeState.reason === "model_failure")
+    return resumeState.safetyRefusal ? SAFETY_REFUSAL_STATUS : "Model request failed. No automatic retry is scheduled. Resume explicitly to continue.";
   // A stop that names its cause, such as a run that found no usable worker,
   // says it: selecting a worker continues that chat, which a resume
   // alone cannot. Tool calls waiting for a replay keep their own warning.
