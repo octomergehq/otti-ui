@@ -131,8 +131,8 @@ export function defaultCatalog(kind: AiProviderType): ModelCatalog {
     case "anthropic_api_key":
       return {
         models: [
-          { modelId: "claude-opus-5-5", displayName: "Claude Opus 5.5", description: CLAUDE_OPUS, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
-          { modelId: "claude-sonnet-5-5", displayName: "Claude Sonnet 5.5", description: CLAUDE_SONNET, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
+          { modelId: "claude-opus-5-6", displayName: "Claude Opus 5.6", description: CLAUDE_OPUS, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
+          { modelId: "claude-sonnet-5-6", displayName: "Claude Sonnet 5.6", description: CLAUDE_SONNET, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
           { modelId: "claude-haiku-5-5", displayName: "Claude Haiku 5.5", description: CLAUDE_HAIKU, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 1_000_000, maxOutputTokens: 128_000 },
         ],
       };

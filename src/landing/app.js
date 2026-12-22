@@ -264,10 +264,10 @@ const composerNote = {
 
 /* ------------------------------------------------------------------ model and effort picker */
 // The models this illustrative account's connections offer, as `otti get models` lists them: names, IDs and
-// efforts come from MODELS in ./models.js; `claude-opus-5.5-max` is a fixed-effort ID. Each group names the connection
+// efforts come from MODELS in ./models.js; `claude-opus-5.6-max` is a fixed-effort ID. Each group names the connection
 // its models come through: Claude and GPT through API keys (Anthropic, OpenAI), the open-weight models through LiteLLM,
 // the OpenAI-compatible endpoint the Setup step draws.
-const EXPOSED = ["claude-opus-5.5", "claude-sonnet-5.5", "claude-opus-5.5-max", "gpt-sol-6.1", "gpt-astra-6", "qwen3-coder-480b", "gpt-oss-120b"];
+const EXPOSED = ["claude-opus-5.6", "claude-sonnet-5.6", "claude-opus-5.6-max", "gpt-sol-6.1", "gpt-astra-6", "qwen3-coder-480b", "gpt-oss-120b"];
 const SERVED_BY = { claude: "Anthropic", gpt: "OpenAI", open: "LiteLLM", custom: "LiteLLM" };
 // A model's maker's mark (`mark` in MODELS), as the web app draws it next to a model's name (ModelMakerMark.tsx).
 const MAKER_MARK = {
@@ -283,7 +283,7 @@ const FAMILY_MARK = {
   open: icon("box"),
   custom: icon("server"),
 };
-const DEFAULT_MODEL = { id: "claude-opus-5.5", effort: "high" };
+const DEFAULT_MODEL = { id: "claude-opus-5.6", effort: "high" };
 
 /** Display name in menus: a fixed-effort ID reads as its model plus the pinned effort. */
 function displayName(model) {

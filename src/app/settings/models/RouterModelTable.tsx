@@ -1,7 +1,7 @@
 /**
  * An Open LLM Router connection's models as its preview, its Refresh and its
  * sheet show them: those r5d imports, each by the router's name for it
- * ("Claude Opus 5.5", its display name in menus) with its ID, which requests
+ * ("Claude Opus 5.6", its display name in menus) with its ID, which requests
  * send, its efforts and default effort, the efforts it can't run
  * now and its limits; then those it doesn't import, with the reason. One row
  * per model, wrapping on narrow screens; an imported model's ID has its

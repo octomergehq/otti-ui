@@ -10,8 +10,8 @@ export const EFFORT_LABELS = { minimal: "Minimal", low: "Low", medium: "Medium",
  * brands.svg (`b-<mark>`), as the web app draws it next to a model's name.
  */
 export const MODELS = {
-  "claude-opus-5.5": { name: "Claude Opus 5.5", family: "claude", maker: "Anthropic", mark: "claude", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
-  "claude-sonnet-5.5": { name: "Claude Sonnet 5.5", family: "claude", maker: "Anthropic", mark: "claude", efforts: ["low", "medium", "high", "max"], defaultEffort: "medium" },
+  "claude-opus-5.6": { name: "Claude Opus 5.6", family: "claude", maker: "Anthropic", mark: "claude", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "high" },
+  "claude-sonnet-5.6": { name: "Claude Sonnet 5.6", family: "claude", maker: "Anthropic", mark: "claude", efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium" },
   "gpt-sol-6.1": { name: "GPT Sol 6.1", family: "gpt", maker: "OpenAI", mark: "openai", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" },
   "gpt-astra-6": { name: "GPT Astra 6", family: "gpt", maker: "OpenAI", mark: "openai", efforts: ["minimal", "low", "medium", "high", "xhigh"], defaultEffort: "medium" },
   "qwen3-coder-480b": { name: "Qwen3 Coder 480B", family: "open", maker: "Alibaba", mark: "qwen", efforts: [], defaultEffort: null },
@@ -27,7 +27,7 @@ export const MODEL_FAMILIES = [
 ];
 
 /**
- * Display facts for any model ID: a known model from MODELS, a fixed-effort ID such as `claude-opus-5.5-max`
+ * Display facts for any model ID: a known model from MODELS, a fixed-effort ID such as `claude-opus-5.6-max`
  * (`base` and `fixedEffort` set, no efforts of its own), or an ID only an endpoint knows (family "custom", no efforts).
  */
 export function modelInfo(id) {
@@ -40,7 +40,7 @@ export function modelInfo(id) {
   return { id, name: id, family: "custom", maker: "Your endpoint", efforts: [], defaultEffort: null, base: null, fixedEffort: null };
 }
 
-/** The ID a connection publishes for `model` pinned to one effort: `claude-opus-5.5` + `max` → `claude-opus-5.5-max`. */
+/** The ID a connection publishes for `model` pinned to one effort: `claude-opus-5.6` + `max` → `claude-opus-5.6-max`. */
 function fixedEffortId(model, effort) {
   return `${model}-${effort}`;
 }

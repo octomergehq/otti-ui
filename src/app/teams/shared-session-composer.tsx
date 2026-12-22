@@ -296,7 +296,7 @@ export function GrantChips({ team, sessionId, ownerName, grant }: { team: string
     const effort = isModelEffort(grant.effort) ? grant.effort : undefined;
     return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}) }, shared);
   }, [grant.effort, grant.model, shared]);
-  // In words, as the chip reads: "Claude Opus 5.5 · Max".
+  // In words, as the chip reads: "Claude Opus 5.6 · Max".
   const modelText = model ? `${model.name}${model.effort ? ` · ${MODEL_EFFORT_LABELS[model.effort]}` : ""}` : null;
   return (
     <>

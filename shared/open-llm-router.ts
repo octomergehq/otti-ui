@@ -143,7 +143,7 @@ export const routerManifestModelSchema = z
       .max(MODEL_ID_MAX_LENGTH + 6)
       .regex(/^model:\S+$/),
     id: z.string().min(1).max(MODEL_ID_MAX_LENGTH),
-    /** What people call the model ("Claude Opus 5.5"), for menus: its display name in the catalog. Requests name
+    /** What people call the model ("Claude Opus 5.6"), for menus: its display name in the catalog. Requests name
      * the `id`. Shown only, so a name that can't be read is dropped, not the manifest. */
     name: z.string().trim().min(1).max(MODEL_DISPLAY_NAME_MAX_LENGTH).optional().catch(undefined),
     available: z.boolean(),
@@ -316,7 +316,7 @@ export function routerClashRefusal(clashes: readonly OpenLlmRouterClash[]): stri
 export const openLlmRouterModelRowSchema = z.object({
   key: z.string(),
   modelId: z.string(),
-  /** The router's name for it ("Claude Opus 5.5"), shown with the ID. */
+  /** The router's name for it ("Claude Opus 5.6"), shown with the ID. */
   name: z.string().optional(),
   efforts: z.array(modelEffortSchema),
   defaultEffort: modelEffortSchema.optional(),

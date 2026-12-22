@@ -401,7 +401,7 @@ export function formatMessageAttribution(input: MessageAttributionInput, naming:
 /**
  * What the recipient reads when a message changed the model its
  * conversation runs on, one safe line: `[Model: from this message on, this
- * conversation runs on claude-opus-5-5 at effort max instead of
+ * conversation runs on claude-opus-5-6 at effort max instead of
  * claude-fable-5-2 at effort max. …]`. The providers are named when they
  * differ. An agent that looked its model up earlier (`describe session`)
  * would otherwise go on acting on the old one, for example name it for the

@@ -8,7 +8,7 @@ import type { AiProviderType } from "./model-selection";
  * reasoning efforts it accepts and the one it runs at by default. There are no
  * tiers: r5d sends the effort chosen per message (or a model's default) in the
  * connection kind's own parameter. A model without efforts takes none, such as
- * an ID that pins an effort (`claude-opus-5-5-max`). Stored in
+ * an ID that pins an effort (`claude-opus-5-6-max`). Stored in
  * `user_ai_provider_connections."modelCatalog"`.
  */
 
@@ -169,7 +169,7 @@ export function effortSummary(efforts: readonly ModelEffort[]): string {
   return efforts.length === 1 ? efforts[0]! : `${efforts[0]}–${efforts.at(-1)}`;
 }
 
-/** "Claude Opus 5.5 · High", or the model alone when it takes no effort. */
+/** "Claude Opus 5.6 · High", or the model alone when it takes no effort. */
 export function selectionLabel(model: Pick<CatalogModel, "modelId" | "displayName"> | undefined, effort: ModelEffort | undefined, fallbackModelId = "") {
   const name = model ? modelLabel(model) : fallbackModelId;
   return effort ? `${name} · ${MODEL_EFFORT_LABELS[effort]}` : name;

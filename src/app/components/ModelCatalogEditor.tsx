@@ -831,7 +831,7 @@ function ModelRow({
               </div>
             ) : (
               <p className="text-xs text-muted-foreground">
-                None ticked: the model takes no effort setting, as an ID that pins one (such as <code>claude-opus-5-5-max</code>) or a model without reasoning.
+                None ticked: the model takes no effort setting, as an ID that pins one (such as <code>claude-opus-5-6-max</code>) or a model without reasoning.
               </p>
             )}
           </fieldset>

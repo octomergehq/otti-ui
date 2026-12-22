@@ -340,7 +340,7 @@
                             <div class="pop-anchor">
                               <button type="button" class="chip chip--model" aria-expanded="false" aria-controls="pop-model" data-pop="model">
                                 <span class="chip__mark" aria-hidden="true" data-model-mark><svg class="b b--claude" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg></span>
-                                <span class="chip__prov" data-model-name>Claude Opus 5.5</span>
+                                <span class="chip__prov" data-model-name>Claude Opus 5.6</span>
                                 <span class="chip__effort" data-model-effort><span class="sep" aria-hidden="true">·</span> <span data-model-effort-label>High</span></span>
                                 <svg class="i i--sm i--muted" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg>
                                 <span class="sr-only">: choose the model and effort for the next message</span>
@@ -454,7 +454,7 @@
                     <div class="composer composer--phone">
                       <p class="composer__field composer__field--draft" data-phone-draft>Also exempt /healthz from the limiter.</p>
                       <div class="composer__bar">
-                        <span class="chip chip--static chip--model" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.5</span><span class="sep">·</span>High</span>
+                        <span class="chip chip--static chip--model" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.6</span><span class="sep">·</span>High</span>
                         <span class="composer__right">
                           <button type="button" class="sendbtn" data-send aria-label="Send “Also exempt /healthz from the limiter” from the phone, as a steer message">
                             <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-send"/></svg>
@@ -736,7 +736,7 @@ running · hetzner-vps · 2 sub-agents
 <span class="t-v">Otti Connect on <span class="nobr">darwin arm64,</span> for <span class="nobr">https://octomerge.dev</span></span>
 <span class="t-d">Approve this computer in your browser:</span> <span class="t-v nobr">KQ7M-42XD</span> <span class="t-ok">approved</span>
 <span class="t-d">Agents on <span class="nobr">macbook-pro,</span> at the versions Octomerge tests</span>
-  <span class="t-ok">✓</span> Claude Code   <span class="t-d">2.1.331</span>   <span class="t-ok">signed in</span>
+  <span class="t-ok">✓</span> Claude Code   <span class="t-d">2.1.354</span>   <span class="t-ok">signed in</span>
   <span class="t-ok">✓</span> Codex         <span class="t-d">0.177.3</span>   <span class="t-ok">signed in</span>
   <span class="t-ok">✓</span> Antigravity   <span class="t-d">1.5.16</span>    <span class="t-ok">signed in</span>
 <span class="t-ok">connected</span> <span class="t-d">· your agents are in Octomerge</span></pre>
@@ -835,9 +835,9 @@ running · hetzner-vps · 2 sub-agents
                   <span class="sep" aria-hidden="true">·</span><span class="line__muted">7 models from 3 providers</span>
                 </button>
                 <div class="part" hidden>
-                  <pre class="codebox" data-models-brief>claude-opus-5.5      low–max
-claude-sonnet-5.5    low–max
-claude-opus-5.5-max  max only
+                  <pre class="codebox" data-models-brief>claude-opus-5.6      low–max
+claude-sonnet-5.6    low–max
+claude-opus-5.6-max  max only
 gpt-sol-6.1          low–xhigh
 gpt-astra-6          minimal–xhigh
 qwen3-coder-480b     no effort setting
@@ -848,7 +848,7 @@ gpt-oss-120b         low–high</pre>
                 <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
                 <svg class="i i--violet" aria-hidden="true"><use href="/landing/assets/icons.svg#i-git-branch"/></svg>
                 <span class="line__verb">Started subagent</span>
-                <span class="mtag"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><code>claude-opus-5.5</code><span class="sep" aria-hidden="true">·</span>high</span>
+                <span class="mtag"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><code>claude-opus-5.6</code><span class="sep" aria-hidden="true">·</span>high</span>
               </span></li>
               <li><span class="line">
                 <svg class="i i--sm i--chev i--ghost" aria-hidden="true"><use href="/landing/assets/icons.svg#i-chevron-right"/></svg>
@@ -859,7 +859,7 @@ gpt-oss-120b         low–high</pre>
               <li class="talk-wrap">
                 <ol class="talk" aria-label="The discussion, as the sub-agents reported it">
                   <li class="turn">
-                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.5</b><span class="sep" aria-hidden="true">·</span>High</p>
+                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.6</b><span class="sep" aria-hidden="true">·</span>High</p>
                     <p class="turn__msg">Yes, for one server. Sessions are small, SQLite in WAL mode keeps up with our writes, and every request skips a Redis round trip.</p>
                   </li>
                   <li class="turn">
@@ -867,7 +867,7 @@ gpt-oss-120b         low–high</pre>
                     <p class="turn__msg">Only while there is one server. Checkout v2 adds a second replica, and two machines can't share one SQLite file.</p>
                   </li>
                   <li class="turn">
-                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.5</b><span class="sep" aria-hidden="true">·</span>High</p>
+                    <p class="turn__who"><svg class="b b--claude" aria-hidden="true"><use href="/landing/assets/brands.svg#b-claude"/></svg><b>Claude Opus 5.6</b><span class="sep" aria-hidden="true">·</span>High</p>
                     <p class="turn__msg">Then put sessions behind a store interface: SQLite now, Postgres when the second replica ships.</p>
                   </li>
                   <li class="turn">
@@ -888,7 +888,7 @@ gpt-oss-120b         low–high</pre>
           </div>
 
           <div class="mix__side">
-            <p class="body body--sm">Each model takes the efforts its provider offers, and Octomerge sends one with every request. A fixed-effort ID such as <code>claude-opus-5.5-max</code> takes none.</p>
+            <p class="body body--sm">Each model takes the efforts its provider offers, and Octomerge sends one with every request. A fixed-effort ID such as <code>claude-opus-5.6-max</code> takes none.</p>
             <p class="body body--sm">Agents list the same models and pick one for each sub-agent. In the composer, you pick a model and an effort for the next message.</p>
             <div class="term term--card">
               <div class="term__bar" aria-hidden="true">
@@ -897,9 +897,9 @@ gpt-oss-120b         low–high</pre>
               </div>
 <pre class="term__body term__body--wide" data-models-list tabindex="0" aria-label="Output of otti get models"><span class="t-p">$</span> otti get models
 <span class="t-d">MODEL                PROVIDER   EFFORTS (* default)</span>
-claude-opus-5.5      Anthropic  low medium <span class="t-v">high*</span> xhigh max
-claude-sonnet-5.5    Anthropic  low <span class="t-v">medium*</span> high max
-claude-opus-5.5-max  Anthropic  max <span class="t-d">(fixed)</span>
+claude-opus-5.6      Anthropic  low medium <span class="t-v">high*</span> xhigh max
+claude-sonnet-5.6    Anthropic  low <span class="t-v">medium*</span> high xhigh max
+claude-opus-5.6-max  Anthropic  max <span class="t-d">(fixed)</span>
 gpt-sol-6.1          OpenAI     low medium <span class="t-v">high*</span> xhigh
 gpt-astra-6          OpenAI     minimal low <span class="t-v">medium*</span> high xhigh
 qwen3-coder-480b     LiteLLM    <span class="t-d">-</span>
@@ -1079,7 +1079,7 @@ gpt-oss-120b         LiteLLM    low <span class="t-v">medium*</span> high</pre>
                   <div><dt>Branch</dt><dd><code>issue/412-retry-failed-webhooks</code> <span class="tag tag--new">new</span></dd></div>
                   <div><dt>Work item</dt><dd>#412 Retry failed webhook deliveries</dd></div>
                   <div><dt>First message</dt><dd>Implement #412: retry failed webhook deliveries with backoff, and add tests.</dd></div>
-                  <div><dt>Runs on</dt><dd>hetzner-vps · Claude Opus 5.5 · High</dd></div>
+                  <div><dt>Runs on</dt><dd>hetzner-vps · Claude Opus 5.6 · High</dd></div>
                 </dl>
                 <div class="ldialog__actions">
                   <button type="button" class="abtn abtn--ghost" data-launch-cancel>Cancel</button>
@@ -1369,7 +1369,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
                       <p class="composer__field tm__field" data-team-field>Document the dead-letter queue in docs/webhooks.md, with how to replay a delivery. <span class="tm__nb">See&nbsp;<span class="tm__typed" data-team-typed>@dead</span><span class="tm__caret" aria-hidden="true"></span></span></p>
                       <div class="composer__bar">
                         <span class="chip chip--icon tm__at" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-at-sign"/></svg></span>
-                        <span class="chip chip--model tm__mchip" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.5</span><span class="chip__effort"><span class="sep">·</span> High</span></span>
+                        <span class="chip chip--model tm__mchip" aria-hidden="true"><span class="chip__mark"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg></span><span class="chip__prov">Claude Opus 5.6</span><span class="chip__effort"><span class="sep">·</span> High</span></span>
                         <span class="chip tm__wchip" aria-hidden="true"><svg class="i"><use href="/landing/assets/icons.svg#i-monitor"/></svg>hetzner-vps</span>
                         <span class="composer__right">
                           <button type="button" class="sendbtn" data-team-send disabled aria-label="Send the message with the mention"><svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-send"/></svg></button>

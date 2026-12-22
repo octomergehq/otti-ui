@@ -92,7 +92,7 @@ export function effortText(effort: string): string {
   return isModelEffort(effort) ? MODEL_EFFORT_LABELS[effort] : effort;
 }
 
-/** A model's name with its effort, "Claude Opus 5.5 · High", or the name alone without one. */
+/** A model's name with its effort, "Claude Opus 5.6 · High", or the name alone without one. */
 export function modelWithEffort(name: string, effort: string | undefined): string {
   return effort ? `${name} · ${effortText(effort)}` : name;
 }
