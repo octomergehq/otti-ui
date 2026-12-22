@@ -21,6 +21,7 @@ import { restoreReloadScroll, saveReloadScroll } from "@/platform-lib/reload-scr
 import { trackScrollbarWidth } from "@/platform-lib/scrollbar-width";
 import { startThemeSync } from "@/platform-lib/theme";
 import { startDesktopIntegration } from "@/app/desktop/integration";
+import { startPhoneIntegration } from "@/app/phone/integration";
 
 if (typeof import.meta.env !== "undefined" && import.meta.env.DEV) {
   const { init } = await import("react-grab/core");
@@ -39,6 +40,8 @@ trackScrollbarWidth();
 startThemeSync();
 // Inside Otti Desktop only: the window's title bar and what the app knows (src/app/desktop).
 startDesktopIntegration();
+// Inside the iPhone app only (src/app/phone).
+startPhoneIntegration();
 // Reload stale tabs at a safe point, keeping their scroll position.
 restoreReloadScroll();
 startFrontendRelease({ beforeReload: () => saveReloadScroll() });

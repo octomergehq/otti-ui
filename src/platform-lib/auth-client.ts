@@ -5,6 +5,7 @@ import { accountDeletionResultSchema, type AccountDeletionResult } from "../../s
 import { PRODUCT_NAME } from "@/app/product-name";
 import { desktop } from "@/app/desktop/bridge";
 import { readDesktopSession } from "@/app/desktop/session";
+import { phone } from "@/app/phone/bridge";
 
 type Account = { id: string; name: string; email: string; image: string | null; handle: string };
 /** This browser's session: its account, how it signed in, and the account's
@@ -57,18 +58,25 @@ export const authClient = {
       options: { callbackURL?: string },
       _callbacks?: { onError?: (context: { error: { message: string } }) => void },
     ) {
-      // The desktop app signs in with a device code in the system browser, never with a web sign-in in its window.
+      // The desktop app signs in with a device code in the system browser, never with a web sign-in in its window; the
+      // iPhone app with one approved in the system's sign-in sheet, which gives its web view this browser's session.
       if (desktop) {
         await desktop.signIn();
+        return;
+      }
+      if (phone) {
+        await phone.signIn();
         return;
       }
       window.location.assign(signInUrl({ returnTo: options.callbackURL ?? "/" }));
     },
   },
   /** Ends this browser's session. The caller decides whether to follow `endSession`. Inside Otti Desktop the app
-   * asks in a native dialog and signs this computer out; `signedOut` is false when the person cancelled. */
+   * asks in a native dialog and signs this computer out; `signedOut` is false when the person cancelled. Inside the
+   * iPhone app the app signs the phone out, which ends this session with it, and shows its sign-in again. */
   async signOut(): Promise<SignOutResult> {
     if (desktop) return { signedOut: !(await desktop.signOut()).signedIn };
+    if (phone) return { signedOut: (await phone.signOut()).signedOut };
     return await authRequest<SignOutResult>("logout", "POST");
   },
   /** Ends every browser session of the account, this one included. */

@@ -141,6 +141,28 @@ function DesktopAsk({ deviceName }: { deviceName: string }) {
   );
 }
 
+/** What a phone app's sign-in is for: it shows the web app signed in as you, as this browser is, and gets your
+ * notifications. */
+function PhoneAppAsk({ client, deviceName }: { client: CredentialClient; deviceName: string }) {
+  return (
+    <>
+      <ClientName client={client} className="font-medium text-foreground" /> on <span className="break-words font-medium text-foreground">{deviceName}</span> asks
+      to sign in as you, as this browser is: it shows your chats and everything else you can do here, and gets your notifications.
+    </>
+  );
+}
+
+/** How long a phone app's sign-in lasts and how it ends. */
+function PhoneAppTerms({ upgrade }: { upgrade: boolean }) {
+  return (
+    <p className="text-sm text-muted-foreground">
+      {upgrade ? "The phone has your sign-in already: approving signs its app in again. " : null}
+      The app stays signed in while you use it, as this browser does; after 30 days without use it asks you to approve again. Signing out in the app, or
+      removing the phone in Settings → Notifications, ends it sooner. The app&apos;s own sign-in only reads, for its notifications.
+    </p>
+  );
+}
+
 /** What the client asked for that this server doesn't grant yet: its approval is refused, so nothing else is offered
  * in its place. Otti Connect's Agent host before its contract step. */
 function UnavailableNotice({ scopes, client }: { scopes: readonly CredentialScope[]; client: CredentialClient | null }) {
@@ -208,6 +230,14 @@ export function DeviceSignInDecisionMessage({
       </p>
     );
   }
+  // A phone app signs its web view in as the person: what its own sign-in allows says nothing to them.
+  if (isAppClient(request.client))
+    return (
+      <div className="space-y-1 text-sm">
+        <p className="text-green-600">Approved. {request.deviceName} is signed in.</p>
+        <p className="text-muted-foreground">Return to the app: it finishes signing in by itself.</p>
+      </div>
+    );
   return (
     <div className="space-y-1 text-sm">
       <p className="text-green-600">
@@ -215,9 +245,7 @@ export function DeviceSignInDecisionMessage({
         {describeCredentialScopes(decision.scopes)}.
       </p>
       <p className="text-muted-foreground">
-        {isAppClient(request.client) ? (
-          "Return to the app: it finishes signing in by itself."
-        ) : isDesktopClient(request.client) ? (
+        {isDesktopClient(request.client) ? (
           `Return to ${CREDENTIAL_CLIENT_LABELS[DESKTOP_CLIENT]}: it finishes signing in by itself.`
         ) : isAgentHostClient(request.client) ? (
           <>
@@ -274,6 +302,8 @@ export function DeviceApprovalPanel({
   const known = useKnownGrantableScopes();
   const offered = [...grantable, ...(request.requestedScopes ?? [])];
   const agentHost = isAgentHostClient(request.client);
+  // A phone app's sign-in signs its web view in as the person: the panel says so, and offers no access to choose.
+  const phoneApp = isAppClient(request.client);
   // Otti Desktop asking for Full access, as it does: the panel says what it does with it.
   const desktopFull = isDesktopClient(request.client) && (request.requestedScopes ?? []).includes("full");
   // What the client asked for that this server doesn't grant yet (Otti Connect's Agent host before its contract step):
@@ -449,6 +479,8 @@ export function DeviceApprovalPanel({
             <AgentHostAsk deviceName={request.deviceName} />
           ) : desktopFull ? (
             <DesktopAsk deviceName={request.deviceName} />
+          ) : phoneApp && request.client ? (
+            <PhoneAppAsk client={request.client} deviceName={request.deviceName} />
           ) : request.client ? (
             <>
               <ClientName client={request.client} className="text-foreground" /> asks to sign in to your account.
@@ -460,13 +492,11 @@ export function DeviceApprovalPanel({
         {code}
       </div>
 
-      {request.upgrade ? (
+      {phoneApp && !unavailableNotice ? (
+        <PhoneAppTerms upgrade={!!request.upgrade} />
+      ) : request.upgrade ? (
         <UpgradeNotice upgrade={request.upgrade} />
-      ) : unavailableNotice ? null : isAppClient(request.client) ? (
-        <p className="text-sm text-muted-foreground">
-          The sign-in lasts until you sign out in the app or revoke it in Settings → CLI &amp; API, and it can do only what you choose here.
-        </p>
-      ) : agentHost ? (
+      ) : unavailableNotice ? null : agentHost ? (
         <p className="text-sm text-muted-foreground">
           The sign-in lasts until you forget the computer in Settings → Your agents or revoke it in Settings → CLI &amp; API, and it can connect the computer as an
           agent host and nothing else. The agents keep their own sign-ins on that computer: {PRODUCT_NAME} never sees them.
@@ -486,8 +516,9 @@ export function DeviceApprovalPanel({
 
       {unavailableNotice ?? (
         <>
-          {/* An agent host's sign-in has no access to choose: the summary says what it allows. */}
-          {agentHost ? null : (
+          {/* An agent host's sign-in and a phone app's have no access to choose: the summary or the terms say what they
+              allow. */}
+          {agentHost || phoneApp ? null : (
             <div className="space-y-2">
               <h2 className="text-sm font-semibold">{request.upgrade ? "Access to add" : "What this sign-in may do"}</h2>
               {request.requestedScopes ? (
@@ -502,9 +533,11 @@ export function DeviceApprovalPanel({
             </div>
           )}
 
-          <p className="text-sm" role="status">
-            {grantSummary}
-          </p>
+          {phoneApp ? null : (
+            <p className="text-sm" role="status">
+              {grantSummary}
+            </p>
+          )}
         </>
       )}
 

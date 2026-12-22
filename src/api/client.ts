@@ -9,6 +9,7 @@ import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
 import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
+import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
 
 export { isErrorResponse };
@@ -29,6 +30,13 @@ function logOutUnauthorizedUser() {
   // ended, without a web sign-out or a page load.
   if (desktop) {
     desktopUnauthorized();
+    return Promise.resolve();
+  }
+  // Inside the iPhone app the session that ended was its web view's: the app keeps its own sign-in, which approving
+  // again gives a new session. The page shows the app's sign-in where it is, so the new session comes back to this
+  // page, and signs the phone out of nothing.
+  if (phone) {
+    queryClient.setQueryData(["auth", "session"], null);
     return Promise.resolve();
   }
   if (!unauthorizedSignOutPromise) {

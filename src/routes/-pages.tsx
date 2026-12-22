@@ -53,6 +53,9 @@ import { inDesktop } from "@/app/desktop/bridge";
 import { DesktopIntegration } from "@/app/desktop/integration";
 import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
+import { inPhoneApp } from "@/app/phone/bridge";
+import { PhoneIntegration } from "@/app/phone/integration";
+import { PhoneSignIn } from "@/app/phone/sign-in";
 import { useSearchShortcut } from "@/app/search/search-shortcut";
 
 /** Whether the server's edition has legal pages, which the server's build compiles in. A
@@ -238,6 +241,17 @@ export function RootLayout() {
       </>
     );
 
+  // Inside the iPhone app, signed out: the app's own sign-in (approved in the system's sign-in sheet), on every page;
+  // never the web sign-in, which sign-in providers refuse inside an app's web view, or the landing page.
+  if (inPhoneApp && !session.data)
+    return (
+      <>
+        <PhoneIntegration />
+        <PhoneSignIn />
+        <Toaster />
+      </>
+    );
+
   // A remote takeover fills its window, a phone's included: no navigation,
   // sidebar or app-wide keyboard shortcuts around the tab's picture. So does a
   // chat's file in a tab of its own, and Wrapped's story, the owner's and
@@ -246,6 +260,7 @@ export function RootLayout() {
     return (
       <>
         {inDesktop ? <DesktopIntegration /> : null}
+        {inPhoneApp ? <PhoneIntegration /> : null}
         <Outlet />
         <Toaster />
       </>
@@ -388,6 +403,7 @@ export function RootLayout() {
         {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
         {isLoggedIn && <TeamProjectDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
+        {inPhoneApp ? <PhoneIntegration /> : null}
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>

@@ -3,6 +3,7 @@ import { authClient } from "@/platform-lib/auth-client";
 import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { toast } from "@/components/ui/toast";
 import { desktop, desktopErrorText } from "@/app/desktop/bridge";
+import { phone, phoneErrorText } from "@/app/phone/bridge";
 
 /** Log out of this browser: Settings → Sign-in sessions and the sidebar's More
  * tab. It also ends the sign-in provider's session (auth.octomerge.dev's single
@@ -18,6 +19,18 @@ export function useLogOut() {
         await authClient.signOut();
       } catch (error) {
         toast.error("Could not sign out", desktopErrorText(error));
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
+    // Inside the iPhone app the app signs the phone out, which ends this session, and shows its sign-in itself.
+    if (phone) {
+      try {
+        const { signedOut } = await authClient.signOut();
+        if (signedOut) clearStoredThemePreference();
+      } catch (error) {
+        toast.error("Could not sign out", phoneErrorText(error));
       } finally {
         setPending(false);
       }
