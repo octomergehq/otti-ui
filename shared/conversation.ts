@@ -495,6 +495,9 @@ export type AssistantResponseNodeData = {
         signature: string;
       }
     | undefined;
+  /** The turn ended here without text or a tool call, and no question to the
+   * user says why: the transcript says so in the answer's place (`NO_REPLY_NOTE`). */
+  noReply?: true;
 };
 
 export interface InjectedContextFilesMetadata {

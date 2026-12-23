@@ -224,6 +224,9 @@ export function outlineResultFailed(entry: unknown): boolean {
   return result.status === "failed" || (typeof result.exitCode === "number" && result.exitCode !== 0);
 }
 
+/** What stands in the place of an answer when the agent ended its turn without one. */
+export const NO_REPLY_NOTE = "The agent ended its turn without a reply.";
+
 /**
  * The builder's facts about an item. `text` overrides the item's own text,
  * for a compact index item whose text is not loaded; undefined reads it from
@@ -244,7 +247,8 @@ export function outlineFacts(node: ResponseNode, siblings: number, text?: boolea
       return {
         ...base,
         type: "step",
-        text: text !== undefined ? text : typeof node.content === "string" ? node.content.trim() !== "" : null,
+        // A turn that ended without a reply shows a note, as an answer shows its text.
+        text: node.noReply === true ? true : text !== undefined ? text : typeof node.content === "string" ? node.content.trim() !== "" : null,
         calls: toolEntries(node.toolCalls).map((call) => ({
           id: isToolRecord(call) && typeof call.id === "string" ? call.id : null,
           name: isToolRecord(call) && typeof call.name === "string" ? call.name : "",

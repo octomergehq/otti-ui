@@ -77,6 +77,8 @@ interface NormalMessage extends SharedNodeProps {
   /** What an r5dctl message asks of its recipient, as its sender says. */
   messageKind?: AgentMessageKind;
   toolCalls?: ToolCall[];
+  /** The agent ended its turn without a reply: the message is empty and shows a note. */
+  noReply?: true;
   /** On a platform notice that a file transfer ended. */
   artifactTransferFinished?: import("./conversation").ArtifactTransferFinishedSignal;
 }
@@ -442,6 +444,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
         role: "assistant",
         content: node.content,
         toolCalls: visibleToolCalls && visibleToolCalls.length > 0 ? visibleToolCalls : undefined,
+        ...(node.noReply === true ? { noReply: true as const } : {}),
         timestamp: node.timestamp,
         id: node.id,
         meta: node.context,

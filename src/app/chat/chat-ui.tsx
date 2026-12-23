@@ -47,7 +47,7 @@ import { ModelFailureCard, ProviderUnavailableCard } from "./provider-unavailabl
 import type { ChatHistoryRow, StreamingToolCall } from "./use-chat";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import type { ChatOutline, ChatOutlineItem, ChatOutlineWork } from "../../../shared/chat-outline";
-import { outlineStepCallRoles } from "../../../shared/chat-outline";
+import { NO_REPLY_NOTE, outlineStepCallRoles } from "../../../shared/chat-outline";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Message } from "../../../shared/chat-messages";
 import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin } from "../../../shared/message-origin";
@@ -1248,6 +1248,8 @@ function ItemMessage({
               </div>
               <MessageActions itemId={message.id} depth={depth} time={time} text={message.content} className="right-0 top-3" />
             </div>
+          ) : message.noReply ? (
+            <p className="py-2.5 text-sm italic text-muted-foreground">{NO_REPLY_NOTE}</p>
           ) : null}
           {/* Environment requests and MCP calls that involve the user show with their item; other calls fold into tool work. */}
           <VisibleCalls node={node} results={results} detached={detached} />

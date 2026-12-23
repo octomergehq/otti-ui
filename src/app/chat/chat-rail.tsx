@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { ResponseNode } from "../../../shared/conversation";
 import { describeMessageOrigin, isHumanMessageOrigin, messageSentBy, type MessageOrigin } from "../../../shared/message-origin";
 import { readJsonResponse } from "../../../shared/http-response";
+import { NO_REPLY_NOTE } from "../../../shared/chat-outline";
 import type { ChatItemBody } from "../../../shared/chat-window";
 import { isToolRecord, toolEntries } from "../../../shared/tool-display-data";
 import { markdownPlainLines } from "../../../shared/markdown-text";
@@ -72,8 +73,8 @@ function preview(node: ResponseNode | undefined, kind: RailMark["kind"], access:
     const questions = isToolRecord(question) && isToolRecord(question.input) && Array.isArray(question.input.questions) ? question.input.questions : [];
     const asked = questions.flatMap((entry) => (isToolRecord(entry) && typeof entry.question === "string" ? [entry.question] : []));
     const content = typeof node.content === "string" ? node.content.trim() : "";
-    // A question's mark previews what it asks, each question from a line of its own; an answer's its text.
-    const markdown = kind === "question" && asked.length ? asked : content ? [content] : asked;
+    // A question's mark previews what it asks, each question from a line of its own; an answer's its text, or that there is none.
+    const markdown = kind === "question" && asked.length ? asked : content ? [content] : node.noReply ? [NO_REPLY_NOTE] : asked;
     return { sender: "Agent", text: markdown.map((text) => markdownPlainLines(previewSource(text))).filter(Boolean).join("\n") };
   }
   return { sender: kind === "user" ? (ownerName ?? "You") : "Agent", text: "" };

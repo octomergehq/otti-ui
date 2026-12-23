@@ -580,8 +580,8 @@ export function useChat({
     };
 
     for (const msg of messages) {
-      // Skip empty messages (but keep messages with tool calls)
-      if (msg.type === "message" && !msg.content.trim() && (!msg.toolCalls || msg.toolCalls.length === 0)) continue;
+      // Skip empty messages (but keep messages with tool calls, and a turn's end without a reply, which shows a note)
+      if (msg.type === "message" && !msg.content.trim() && (!msg.toolCalls || msg.toolCalls.length === 0) && !msg.noReply) continue;
 
       const nodeId = getNodeId(msg);
       if (!nodeId) continue;

@@ -147,7 +147,7 @@ function messageGroupsOf(conversation: WindowedConversation): MessageGroup[] {
   for (const message of messages) if (message.type !== "thinking") byId[message.id] = message;
   const groups: MessageGroup[] = [];
   for (const message of messages) {
-    if (message.type === "message" && !message.content.trim() && !message.toolCalls?.length) continue;
+    if (message.type === "message" && !message.content.trim() && !message.toolCalls?.length && !message.noReply) continue;
     const nodeId = message.type === "thinking" ? message.messageId : message.id;
     const node = byId[nodeId];
     if (!node) continue;

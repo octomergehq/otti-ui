@@ -26,6 +26,9 @@ export type ModelProviderRefusalReason =
   | "provider_error"
   /** Any other HTTP rejection (4xx) of a well-formed request. */
   | "rejected"
+  /** The provider ran the request, but what it returned is no answer
+   * (`ModelProviderFailureNotice.unanswered` says why). Nothing was refused. */
+  | "no_answer"
   /** The SDK refused to build the request, so nothing was sent: for
    * example a tool call without a result. Retrying sends the same thing. */
   | "invalid_request"
@@ -36,8 +39,13 @@ export type ModelProviderRefusalReason =
 
 /** Every refusal reason, for validating recorded notices. */
 export const MODEL_PROVIDER_REFUSAL_REASONS: readonly ModelProviderRefusalReason[] = [
-  "transport", "timeout", "usage_limit", "rate_limited", "auth", "provider_error", "rejected", "invalid_request", "safety_refusal",
+  "transport", "timeout", "usage_limit", "rate_limited", "auth", "provider_error", "rejected", "no_answer", "invalid_request", "safety_refusal",
 ];
+
+/** Why a response is no answer: it held nothing at all, reached its output
+ * limit before it was complete, or ended without saying that it was. */
+export type UnansweredCause = "empty" | "output_limit" | "unfinished";
+const UNANSWERED_CAUSES: readonly UnansweredCause[] = ["empty", "output_limit", "unfinished"];
 
 export type ModelProviderUnavailableNotice = {
   /** Classified from the HTTP status; `transport` when there was no response. */
@@ -100,13 +108,41 @@ export type ModelProviderFailureNotice = {
   /** What the provider said of the refusal, when `reason` is `safety_refusal`.
    * `discarded`: the response had begun, and what it held was thrown away. */
   safetyRefusal?: SafetyRefusal & { discarded?: true };
+  /** Why the response was no answer, when `reason` is `no_answer`. */
+  unanswered?: UnansweredCause;
 };
 
 /** The title of a stop that left the context full without its summary. */
 export const CONTEXT_SUMMARY_FAILURE_TITLE = "Context summary could not be written";
 
-export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason"> & { compaction?: unknown }): string {
-  return notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE : modelProviderUnavailableTitle(notice);
+/** A response that is no answer: its title, what happened to it, and what helps. */
+const UNANSWERED: Record<UnansweredCause, { title: string; summary: string; action: string }> = {
+  empty: {
+    title: "The model returned no answer",
+    summary: "Its response ended normally, but held no text and no tool call.",
+    action: "Resume to ask it again, or choose another model.",
+  },
+  output_limit: {
+    title: "The model's answer was cut off",
+    summary: "Its response reached the output limit before it was complete, so none of it was used.",
+    action: "Try a lower thinking effort, or a higher output limit for the model in Settings → Models, then resume.",
+  },
+  unfinished: {
+    title: "The model's answer broke off",
+    summary: "Its response ended before it was complete, so none of it was used.",
+    action: "Resume to ask it again, or choose another model.",
+  },
+};
+
+/** What a failure with the reason `no_answer` says. */
+export function unansweredText(notice: Pick<ModelProviderFailureNotice, "unanswered">): { title: string; summary: string; action: string } {
+  return UNANSWERED[notice.unanswered ?? "empty"];
+}
+
+export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason" | "unanswered"> & { compaction?: unknown }): string {
+  return notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE
+    : notice.reason === "no_answer" ? unansweredText(notice).title
+    : modelProviderUnavailableTitle(notice);
 }
 
 const SUMMARY_ANSWERS: Record<ContextSummaryAnswer, string> = {
@@ -211,6 +247,7 @@ function failureOutcome(notice: ModelProviderFailureNotice): string {
   // Nothing reached the provider: resuming sends the same conversation again.
   if (notice.reason === "invalid_request")
     return `${stopped} Nothing was sent to the provider. Continue from an earlier message, or resume once the conversation has changed.`;
+  if (notice.reason === "no_answer") return `${unansweredText(notice).summary} ${stopped} ${unansweredText(notice).action}`;
   const action = openLlmRouterAction(notice.code)
     ?? (notice.reason === "auth" ? "Check the provider connection in Settings."
     : notice.reason === "timeout" ? "Try a lower thinking effort or inspect the model request diagnostics."
@@ -257,6 +294,7 @@ export function modelProviderFailureNotice(value: ModelProviderFailureNotice): M
           ...(value.safetyRefusal.explanation !== undefined ? { explanation: value.safetyRefusal.explanation } : {}),
           ...(value.safetyRefusal.discarded === true ? { discarded: true as const } : {}) } }
       : {}),
+    ...(value.unanswered !== undefined ? { unanswered: value.unanswered } : {}),
   };
 }
 
@@ -279,7 +317,8 @@ export function isModelProviderFailureNotice(value: unknown): value is ModelProv
     (notice.modelId === undefined || typeof notice.modelId === "string") &&
     (notice.exhaustedBy === undefined || ["attempts", "budget", "non_retryable"].includes(String(notice.exhaustedBy))) &&
     (notice.compaction === undefined || isContextSummaryFailure(notice.compaction)) &&
-    (notice.safetyRefusal === undefined || isSafetyRefusal(notice.safetyRefusal));
+    (notice.safetyRefusal === undefined || isSafetyRefusal(notice.safetyRefusal)) &&
+    (notice.unanswered === undefined || (UNANSWERED_CAUSES as readonly string[]).includes(String(notice.unanswered)));
 }
 
 /** Whether a failure is a safety refusal of the conversation itself, not of a
@@ -307,6 +346,8 @@ export function modelProviderUnavailableTitle(notice: Pick<ModelProviderUnavaila
       return "Model provider error";
     case "rejected":
       return "Model provider rejected the request";
+    case "no_answer":
+      return UNANSWERED.empty.title;
     case "invalid_request":
       return "Conversation could not be sent to the model";
     case "safety_refusal":
