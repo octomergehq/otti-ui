@@ -27,6 +27,7 @@ import { isAgentStartupStatus } from "./agent-start-status";
 import { ModelSelector } from "./model-selector";
 import { messageModelFields, resolveModelSelection, type ModelProviders } from "./model-selection";
 import { NoModelSelector } from "./no-model-selector";
+import type { ShellBranch } from "./worker-row";
 import { WorkerSelector } from "./worker-selector";
 import { promptWorkers, type PromptWorker } from "./worker-selection";
 
@@ -54,6 +55,8 @@ export type PromptTargetDefaults = {
   chatSettled: boolean;
   /** A workspace remediation chat's prompts can't choose a worker. */
   workerFixed: boolean;
+  /** The chat's branch, whose Shell page the worker menus open; null in a workspace chat. */
+  shellBranch: ShellBranch | null;
 };
 
 /** Provided by the chat for its transcript (the request panels, MCP App views); null where nothing is answered. */
@@ -199,6 +202,7 @@ export function PromptTargetSelectors({
             onSelect={choice.chooseWorker}
             side={side}
             useLabel={`Use for ${what}`}
+            shellBranch={defaults.shellBranch}
             className="min-w-0 max-w-full"
           />
         )}

@@ -43,16 +43,16 @@ export function branchPageHref(projectId: string, branchName: string): string {
 
 /**
  * A view's page, at the place the address can say: the file open in Code, the section of Settings. A chat's Shell
- * shows the chat's shell (`sessionId`), as its panel does.
+ * shows the chat's shell (`sessionId`), as its panel does; one that names a `worker` opens the branch's shell there.
  */
-export function branchViewHref(view: BranchPanelView, target: { projectId: string; branchName: string; sessionId?: string; place?: PanelPlace }): string {
+export function branchViewHref(view: BranchPanelView, target: { projectId: string; branchName: string; sessionId?: string; worker?: string; place?: PanelPlace }): string {
   const params = { projectId: target.projectId, branchName: target.branchName };
   const path = (template: string) => resolveRoutePath(template, params) ?? "/";
   switch (view) {
     case "git":
       return path(APP_ROUTE_PATHS.branchGit);
     case "shell":
-      return shellPageHref(path(APP_ROUTE_PATHS.branchShell), { session: target.sessionId });
+      return shellPageHref(path(APP_ROUTE_PATHS.branchShell), { session: target.sessionId, worker: target.worker });
     case "code": {
       const file = target.place?.path;
       const lines = target.place?.lines;

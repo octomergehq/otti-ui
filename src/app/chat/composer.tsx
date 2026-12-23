@@ -49,6 +49,7 @@ import { NoModelSelector } from "./no-model-selector";
 import type { PendingFile } from "./pending-files";
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
 import type { useArtifactUpload } from "./use-artifact-upload";
+import type { ShellBranch } from "./worker-row";
 import { WorkerSelector } from "./worker-selector";
 import type { PromptWorker } from "./worker-selection";
 import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
@@ -128,6 +129,8 @@ export interface ComposerWorker {
   loading?: boolean;
   /** The Add dialog's button that chooses the machine it connected ("Use for this message"). */
   useLabel?: string;
+  /** The branch whose Shell page the menu's rows open on their machine, if any. */
+  shellBranch?: ShellBranch | null;
 }
 
 /** The browser chip: the chat's browser (`sessionId`), else New Chat's choice (`newChat`), else the account's default. */
@@ -526,6 +529,7 @@ export function Composer({
                   loading: worker.loading ?? false,
                   onSelect: worker.onSelect,
                   useLabel: worker.useLabel,
+                  shellBranch: worker.shellBranch,
                 }}
                 browser={browser}
                 className={NAME_CHIP_CLASS}
@@ -541,6 +545,7 @@ export function Composer({
                     className="min-w-0 max-w-full"
                     onSelect={worker.onSelect}
                     useLabel={worker.useLabel}
+                    shellBranch={worker.shellBranch}
                   />
                 ) : null}
                 {browser ? <BrowserSelector sessionId={browser.sessionId} newChat={browser.newChat} disabled={browser.disabled} /> : null}

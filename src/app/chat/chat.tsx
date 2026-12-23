@@ -368,9 +368,10 @@ export function Chat({
             chatWorkerLabel: state.workerLabel,
             chatSettled,
             workerFixed,
+            shellBranch: projectId && branchName ? { projectId, branchName } : null,
           }
         : null,
-    [chatSettled, composerChoice, state.workerLabel, workerFixed],
+    [branchName, chatSettled, composerChoice, projectId, state.workerLabel, workerFixed],
   );
   // The composer's context meter, for the editors of the draft and of queued messages and the large desktop's
   // Usage tab, with the composer's fallback window: its selected model's, until a request measured one.

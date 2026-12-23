@@ -17,7 +17,9 @@
  * section starts folded into one line, which the menu remembers per device;
  * on the Shell page (`remotes`), which opens shells on them, they are picked
  * like workers and the section starts open. Every row has a cog that opens
- * the machine's settings (machine-settings-dialog.tsx). Below them, "Add
+ * the machine's settings (machine-settings-dialog.tsx), and in a branch's chat
+ * (`shellBranch`) a row that can run a shell links to the branch's Shell page
+ * on it, remotes included. Below them, "Add
  * worker or remote" opens the dialog with the commands to run on a machine
  * (AddWorker.tsx, which Settings → Workers opens too), and the cog opens
  * Settings → Workers; with no machine at all, the menu says so and offers
@@ -34,9 +36,9 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
 import type { PromptWorker } from "./worker-selection";
-import { promptWorkers, workerStatusText } from "./worker-selection";
+import { promptWorkers, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
-import { compareWorkerRows, MachineSettingsButton, WorkerRow, workerRowState, type WorkerRowState } from "./worker-row";
+import { compareWorkerRows, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type ShellBranch, type WorkerRowState } from "./worker-row";
 import { AddWorkerDialog } from "@/app/components/AddWorker";
 import { MachineSettingsDialog } from "./machine-settings-dialog";
 import { usePopoverRoom } from "./popover-room";
@@ -189,6 +191,9 @@ export interface WorkerMenuOptions {
   /** The Add dialog's button that chooses the machine it connected, such as
    * "Use for this reply"; "Use in this chat" by default. */
   useLabel?: string;
+  /** The branch whose Shell page the rows open on their machine. None in a
+   * workspace chat, which has no branch, and on the Shell page itself. */
+  shellBranch?: ShellBranch | null;
 }
 
 /**
@@ -222,7 +227,7 @@ export const WORKER_LOCKED_TITLE = "The worker can only be changed while the age
  * the agents per worker every 5 s), `close` hides it (a row chosen, a dialog or Settings opened).
  */
 export function useWorkerMenu(
-  { workers, selectedLabel, loading, onSelect, slots = "commands", remotes = false, useLabel }: WorkerMenuOptions,
+  { workers, selectedLabel, loading, onSelect, slots = "commands", remotes = false, useLabel, shellBranch = null }: WorkerMenuOptions,
   open: boolean,
   close: () => void,
 ): WorkerMenu {
@@ -336,7 +341,15 @@ export function useWorkerMenu(
         note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
         labelNote={thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
         // A selected machine that isn't listed any more has no settings to open.
-        actions={worker.id.startsWith("missing:") ? undefined : <MachineSettingsButton label={worker.label} onClick={() => openSettings(worker.label)} />}
+        actions={
+          worker.id.startsWith("missing:")
+            ? undefined
+            : [
+                // Only where a shell would open: not while it is disconnected, takes no work or needs an update.
+                ...(shellBranch && workerSelectable(worker) ? [<MachineShellLink key="shell" label={worker.label} branch={shellBranch} onNavigate={close} />] : []),
+                <MachineSettingsButton key="settings" label={worker.label} onClick={() => openSettings(worker.label)} />,
+              ]
+        }
       />
     );
   };
@@ -504,13 +517,14 @@ export function WorkerSelector({
   slots = "commands",
   remotes = false,
   useLabel,
+  shellBranch,
 }: WorkerMenuOptions & {
   disabled: boolean;
   className?: string;
   side?: "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
-  const menu = useWorkerMenu({ workers, selectedLabel, loading, onSelect, slots, remotes, useLabel }, open, () => setOpen(false));
+  const menu = useWorkerMenu({ workers, selectedLabel, loading, onSelect, slots, remotes, useLabel, shellBranch }, open, () => setOpen(false));
   return (
     <>
       <WorkerMenuPopover menu={menu} open={open} onOpenChange={setOpen} disabled={disabled} className={className} side={side} />

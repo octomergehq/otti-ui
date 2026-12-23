@@ -342,6 +342,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const supportsFreshContext = target?.type === "project" || (target?.type === "workspace" && target.rootProfile === "visible_projects");
   const projectId = target?.type === "project" ? target.projectId : undefined;
   const projectBranchName = target?.type === "project" ? target.branchName : undefined;
+  // The branch whose shell the worker menu opens: a chat's and New Chat's, whose draft waits for the return. Not in a
+  // launch dialog or the setup checklist, which the link would leave midway.
+  const shellBranch = projectId && projectBranchName && (!newConversation || newConversation.onDraftTargetChange) ? { projectId, branchName: projectBranchName } : null;
   // Every entry point keeps a durable draft and pending send. New Chat's
   // belongs to the draft the page opened (one of several, new-chat-drafts.ts),
   // so it survives changing the target; a launch dialog's to its launch link.
@@ -1373,6 +1376,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             loading={workersQuery.isPending}
             onSelect={(label) => setResumeChosen((current) => ({ ...current, workerLabel: label }))}
             useLabel="Use for Resume"
+            shellBranch={shellBranch}
             className="min-w-0 max-w-full"
           />
         </>
@@ -1929,6 +1933,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
               onSelect: handleWorkerSelect,
               disabled: composerBusy || workerSelectorDisabled,
               loading: workersQuery.isPending,
+              shellBranch,
             }}
             // The chat's browser and its menu, also without a browser: it offers to connect one.
             browser={{

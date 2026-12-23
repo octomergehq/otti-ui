@@ -7,17 +7,20 @@
  * agents running there (a worker's only), its slots in use, and CPU, memory
  * and disk as meters. Hovering the stats shows their exact numbers, which
  * also names each icon; screen readers get the same numbers as text. At its
- * end, the row's actions: the menus put the machine's settings cog there.
+ * end, the row's actions: the menus put the link to a shell there and the
+ * machine's settings cog.
  *
  * A green dot on a row you can pick means it is ready: there is no word for
  * that. Words are for what is not: not responding (amber, still selectable),
  * not taking work (red: its keeper doesn't answer, so nothing sent to it
  * starts), update required (red), starting or disconnected (grey).
  */
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactElement, type ReactNode } from "react";
 import { Bot, Check, Cpu, HardDrive, MemoryStick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { branchViewHref } from "@/app/branch/branch-views";
+import { AppLink } from "@/app/teams/team-ui";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
 import { notTakingWorkExplanation, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
 import { workerStatNotes, workerStats, workerStatsText, type SlotKind, type WorkerStat } from "./worker-capacity-text";
@@ -158,11 +161,42 @@ export function WorkerStatsLine({ worker, stats, slots, dim = false, lead }: { w
   );
 }
 
+/** A row action's look: shown while the row is hovered or holds keyboard
+ * focus, and always where the pointer is coarse (a touch screen has no hover),
+ * with a larger target than it looks. */
+const ROW_ACTION = cn(
+  "relative grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-[opacity,color,background-color] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+  "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100",
+  "[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2 [@media(pointer:coarse)]:before:content-['']",
+);
+
+/** The branch whose Shell page a menu's rows open. */
+export interface ShellBranch {
+  projectId: string;
+  branchName: string;
+}
+
 /**
- * The cog that opens a machine's settings, for a row's `actions`: shown while
- * the row is hovered or holds keyboard focus, and always where the pointer is
- * coarse (a touch screen has no hover). It never selects the row.
+ * The link to a branch's Shell page with its shell on this machine, for a
+ * row's `actions`, before the cog. It never selects the row.
  */
+export function MachineShellLink({ label, branch, onNavigate }: { label: string; branch: ShellBranch; onNavigate: () => void }) {
+  const name = `Open a shell on ${label}`;
+  return (
+    <AppLink
+      href={branchViewHref("shell", { ...branch, worker: label })}
+      aria-label={name}
+      title={`${name} (branch ${branch.branchName})`}
+      onClick={onNavigate}
+      // Its larger touch target ends where the cog's box starts, and lies over the cog's.
+      className={cn(ROW_ACTION, "z-10 [@media(pointer:coarse)]:before:right-0")}
+    >
+      <SquareTerminal aria-hidden className="size-3.5" />
+    </AppLink>
+  );
+}
+
+/** The cog that opens a machine's settings, for a row's `actions`. It never selects the row. */
 export function MachineSettingsButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
@@ -170,12 +204,7 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
       aria-label={`Settings of ${label}`}
       title={`Settings of ${label}`}
       onClick={onClick}
-      className={cn(
-        "relative grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-[opacity,color,background-color] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-        "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100",
-        // A touch screen has no hover: always shown, with a larger target than it looks.
-        "[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2 [@media(pointer:coarse)]:before:content-['']",
-      )}
+      className={ROW_ACTION}
     >
       <Settings aria-hidden className="size-3.5" />
     </button>
@@ -190,7 +219,7 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * without, it only shows the machine (the Add dialog's preview, a remote a
  * chat can't run on, which `note` then explains in the stats' tooltip, or a
  * menu open while its worker can't change). Either way it is checked when
- * `selected`. `actions` sit at its end, after the check
+ * `selected`. `actions` (at most two) sit at its end, after the check
  * mark and outside the row's button, so using them never selects the row.
  * `labelNote`: a few muted words after the label, such as "· this computer".
  * Needs a TooltipProvider above it.
@@ -201,7 +230,7 @@ export function WorkerRow({
   agents,
   selected = false,
   onSelect,
-  actions,
+  actions = [],
   note,
   labelNote,
 }: {
@@ -210,7 +239,7 @@ export function WorkerRow({
   agents: number | null;
   selected?: boolean;
   onSelect?: () => void;
-  actions?: ReactNode;
+  actions?: ReactElement[];
   note?: ReactNode;
   labelNote?: ReactNode;
 }) {
@@ -222,13 +251,13 @@ export function WorkerRow({
   const checked = selected;
   // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
   const trailing =
-    checked || actions ? (
+    checked || actions.length ? (
       <span className="absolute right-1.5 top-[3px] z-10 flex items-center gap-1">
         {checked ? <Check aria-hidden className={cn("size-3.5 shrink-0 text-primary", !selectable && "opacity-50")} /> : null}
-        {actions}
+        {actions.length ? <span className="flex items-center">{actions}</span> : null}
       </span>
     ) : null;
-  const reserve = checked && actions ? "pr-11" : actions ? "pr-7" : checked ? "pr-4" : "";
+  const reserve = [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12"][Math.min(actions.length, 2)];
   const body = (
     <>
       <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", DOT[state])} />
