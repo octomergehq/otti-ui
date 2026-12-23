@@ -12442,7 +12442,8 @@ export const contract = defineContract({
     },
   },
 
-  // List the files in a chat session's artifacts folder on its selected worker, as they are now
+  // The files in a chat session's artifacts folder on its selected worker, as they are now. A chat is often open while
+  // no connected worker holds that folder, which is no error: the list is then empty and `unavailable` says why.
   listArtifacts: {
     type: "standard",
     method: "GET",
@@ -12459,6 +12460,10 @@ export const contract = defineContract({
             agentPath: z.string(),
           }),
         ),
+        // `no_worker`: the session has none until its first prompt picks one. `worker_offline`: its worker is
+        // disconnected. `worker_removed`: its worker is no longer one of the user's. `branch_archived`: its branch is
+        // archived, so no worker holds its checkout.
+        unavailable: z.enum(["no_worker", "worker_offline", "worker_removed", "branch_archived"]).optional(),
       }),
     },
     errorResponses: {
@@ -12466,10 +12471,9 @@ export const contract = defineContract({
       [Status.Forbidden]: z.object({ error: z.string() }),
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
-      // `worker_selection_required` before the conversation has a worker,
-      // `selected_worker_unavailable` when its worker is no longer the user's.
+      // Its worker is connected but refused the listing, such as `worker_not_taking_work`.
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
-      // `artifact_worker_offline`: its worker is disconnected.
+      // Its worker is connected but didn't answer, such as `personal_observation_timeout`.
       [Status.ServiceUnavailable]: z.object({ error: z.string(), code: z.string().optional() }),
     },
   },

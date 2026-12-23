@@ -374,11 +374,11 @@ export function Chat({
   );
 
   // Fetch available artifacts: on the conversation's worker, so none for an
-  // archived branch's, which no worker holds a checkout of (the server refuses
-  // them `branch_archived`), and none before the conversation has a worker
-  // (a new chat, until its first prompt picks one; the server refuses it
-  // `worker_selection_required`). They are listed again once it has one,
-  // and when it moves to another worker.
+  // archived branch's, which no worker holds a checkout of, and none before
+  // the conversation has a worker (a new chat, until its first prompt picks
+  // one). They are listed again once it has one, and when it moves to another
+  // worker. While its worker is away (offline, or removed) there is nothing to
+  // list, and the answer says so (`unavailable`): what was listed last stays.
   const chatWorkerLabel = state.workerLabel;
   const refreshArtifacts = useCallback(async () => {
     if (archived || !chatWorkerLabel) {
@@ -387,7 +387,7 @@ export function Chat({
     }
     try {
       const response = await client.listArtifacts({ params: { sessionId } });
-      if (response.status === 200) {
+      if (response.status === 200 && !response.payload.unavailable) {
         setAvailableArtifacts(response.payload.artifacts ?? []);
       }
     } catch {
