@@ -85,13 +85,15 @@ export async function unarchiveTeamSessionNow(target: TeamSessionTarget) {
   }
 }
 
+/** Copy link on a teammate's session: its team link (`/t/<team>/s/<session>`), the shared session page's address. */
+export const copyTeamSessionLink = (teamSlug: string, sessionId: string) => copySessionLink(teamSessionPath(teamSlug, sessionId));
+
 /**
- * Copy link: the session's team link (`/t/<team>/s/<session>`) on this origin, the shared session page's address, with
- * its words: pasted in a chat, the link points the reader's agent at the session. Where the browser refuses the
- * clipboard, the toast gives the link to copy by hand.
+ * Copy link: a session's address (`path`) on this origin, with its words: pasted in a chat, the link points the
+ * reader's agent at the session. Where the browser refuses the clipboard, the toast gives the link to copy by hand.
  */
-export async function copyTeamSessionLink(teamSlug: string, sessionId: string) {
-  const link = `${window.location.origin}${teamSessionPath(teamSlug, sessionId)}`;
+export async function copySessionLink(path: string) {
+  const link = `${window.location.origin}${path}`;
   try {
     await navigator.clipboard.writeText(link);
   } catch {

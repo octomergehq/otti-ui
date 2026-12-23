@@ -3,7 +3,8 @@
  * header and in Latest's preview. Rename, Pin, Tags…, Mark as unread/read, Archive session (E; a main session's,
  * with its sub-agents), Preview, Sub-agents (n) (a wide
  * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork conversation, New session in same
- * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Commands… (the chat's commands, running and the last finished,
+ * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
+ * own address), Commands… (the chat's commands, running and the last finished,
  * in the header and the preview), Usage & cost…, View
  * text, Files… (the conversation's files and the images its model saw) and completion notifications; on a row of the list also its branch's group (`useBranchMenu`:
  * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete session…. A row's menu is a sheet on a phone
@@ -23,7 +24,7 @@
  * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
  * cost… to Usage, Files… to Files, Commands… to Commands) and New session in same branch is the header's New chat.
  * Compact context… is a verb and stays, though Usage has it too, as Compact now… beside the context it shrinks. Its
- * groups: the conversation (Rename to Archive session, Detach from parent…, Share…), Notify me on completion, the
+ * groups: the conversation (Rename to Archive session, Detach from parent…, Copy link, Share…), Notify me on completion, the
  * transcript (Compact context…, Fork conversation, Search conversation, Expand all tool work, View text), the branch,
  * Delete session….
  */
@@ -38,6 +39,7 @@ import {
   FileText,
   Files,
   GitBranch,
+  Link as LinkIcon,
   ListChevronsUpDown,
   Loader2,
   Mail,
@@ -68,6 +70,7 @@ import { chatSessionQueryKey } from "@/app/chat/chat-session-registry";
 import { deleteChat } from "@/app/chat/deleted-chats";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
+import { copySessionLink } from "@/app/teams/team-session-actions";
 import { ConversationFilesDialog } from "@/app/chat/conversation-files";
 import { SessionUsageDialog, SessionUsageMenuItem } from "@/app/usage/SessionUsageDialog";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
@@ -391,6 +394,12 @@ export function ChatActionsMenu({
         Detach from parent…
       </MenuItem>
     ) : null;
+  // The chat's own address, which opens it for its owner; a team's link is the share dialog's.
+  const copyLinkItem = (
+    <MenuItem icon={<LinkIcon />} onSelect={() => void copySessionLink(getChatSessionHref(chat.target, chat.id))}>
+      Copy link
+    </MenuItem>
+  );
   // Without the branch's group, Share… is the session's own (the header, Latest's preview), a workspace chat's too.
   const shareItem =
     !withBranchGroup && !archived ? (
@@ -523,6 +532,7 @@ export function ChatActionsMenu({
       {besideSidebar ? (
         <>
           {detachItem}
+          {copyLinkItem}
           {shareItem}
           {/* Notify me on completion, on a large desktop too: a group of its own (it brings its separator; nothing where
               the installation sends no email, and an archived session sends none). */}
@@ -543,6 +553,7 @@ export function ChatActionsMenu({
             </MenuItem>
           ) : null}
           {detachItem}
+          {copyLinkItem}
           {shareItem}
           <MenuSeparator />
           {/* The commands the sidebar's Commands lists on a large desktop: the chat's own menu has them, not a row's. */}
