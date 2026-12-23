@@ -53,6 +53,15 @@ export function referencedArtifacts(value: string, sessionId?: string | null): s
   return [...new Set(splitArtifactReferences(value, sessionId).flatMap((segment) => (segment.kind === "reference" ? [segment.filename] : [])))];
 }
 
+/** The prompt with its references to attached files that got another name (`names`, from the old one to the new) under the new one. */
+export function renameArtifactReferences(value: string, names: ReadonlyMap<string, string>): string {
+  if (!names.size) return value;
+  return value.replace(artifactReferencePattern(), (reference, filename: string) => {
+    const name = names.get(filename);
+    return name ? artifactReference(name) : reference;
+  });
+}
+
 /**
  * The prompt without its references to `filename`. A reference on a line of
  * its own takes its line with it; one between words leaves one space.

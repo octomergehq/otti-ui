@@ -293,16 +293,20 @@ export function MessageEditor({
       }
     }
     try {
+      let message = text;
       let attachments = kept;
+      const messageWorker = workerFixed ? null : workerLabel;
       if (pendingFiles.length) {
-        // New files upload to the conversation first; from then on they are
+        // New files upload to the conversation first, on the worker the message is for; from then on they are
         // uploaded files of this message, also when saving fails.
-        const uploaded = await uploadFiles(sessionId);
-        attachments = [...kept, ...uploaded.filter((file) => !kept.some((candidate) => candidate.filename === file.filename))];
+        const uploaded = await uploadFiles(sessionId, messageWorker, kept.map((attachment) => attachment.filename));
+        attachments = [...kept, ...uploaded.attachments.filter((file) => !kept.some((candidate) => candidate.filename === file.filename))];
+        message = uploaded.inText(text);
+        setText(message);
         setKept(attachments);
         await clearFiles();
       }
-      await handler({ message: text, attachments, selection: namesModel ? selection : null, workerLabel: workerFixed ? null : workerLabel, ...(choices ? { choices } : {}) });
+      await handler({ message, attachments, selection: namesModel ? selection : null, workerLabel: messageWorker, ...(choices ? { choices } : {}) });
       setChoicePlan(null);
     } catch (submitError) {
       // A choice that appeared meanwhile: Send asks it.

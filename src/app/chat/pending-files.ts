@@ -1,3 +1,5 @@
+import { suffixedFilename } from "../../../shared/message-attachments";
+
 export type PendingFileType = "image" | "text" | "binary";
 
 export interface PendingFile {
@@ -42,17 +44,9 @@ export function sanitizePendingFilename(name: string): string {
  * if the name already exists in the given set.
  */
 export function deduplicateFilename(name: string, existingNames: Set<string>): string {
-  if (!existingNames.has(name)) return name;
-
-  const dotIndex = name.lastIndexOf(".");
-  const base = dotIndex > 0 ? name.slice(0, dotIndex) : name;
-  const ext = dotIndex > 0 ? name.slice(dotIndex) : "";
-
-  let counter = 2;
-  while (existingNames.has(`${base}-${counter}${ext}`)) {
-    counter++;
-  }
-  return `${base}-${counter}${ext}`;
+  let free = name;
+  for (let counter = 2; existingNames.has(free); counter++) free = suffixedFilename(name, counter);
+  return free;
 }
 
 export function revokePendingFilePreview(file: PendingFile): void {

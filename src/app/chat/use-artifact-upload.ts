@@ -1,22 +1,27 @@
-import { useCallback, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import type { MessageAttachment } from "../../../shared/message-attachments";
+import { renameArtifactReferences } from "./artifact-reference";
 
 const CHUNK_BYTES = 512 * 1024;
 
 type UploadReceipt = { nextOffset: number; state: string; uploaded?: MessageAttachment[] };
+/** Whose route an upload takes (`uploadPath`), and the worker its message goes to: null is the conversation's own. A
+ * teammate's goes where the owner lets them prompt, whatever this names. */
+type UploadRoute = { team: string | null; workerLabel: string | null };
 /** Where a conversation's uploads go: its owner's route, or with the owner's prompt access a teammate's route through
  * the team that reads it, which writes them in the owner's name. */
 function uploadPath(sessionId: string, team: string | null): string {
   const session = encodeURIComponent(sessionId);
   return team ? `/api/teams/${encodeURIComponent(team)}/sessions/${session}/artifacts` : `/api/sessions/${session}/artifacts`;
 }
-async function chunkRequest(sessionId: string, body: Record<string, unknown>, signal: AbortSignal | undefined, team: string | null): Promise<UploadReceipt> {
+async function chunkRequest(sessionId: string, operation: Record<string, unknown>, signal: AbortSignal | undefined, { team, workerLabel }: UploadRoute): Promise<UploadReceipt> {
+  const body = JSON.stringify({ ...operation, ...(workerLabel ? { workerLabel } : {}) });
   // Every operation is retry-safe: preserve transfer ID, offset and bytes after a lost reply.
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(uploadPath(sessionId, team), {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal,
+        method: "POST", headers: { "content-type": "application/json" }, body, signal,
       });
       const value = await response.json();
       if (!response.ok) throw Object.assign(new Error(value.error ?? "Upload failed"), { status: response.status });
@@ -69,34 +74,70 @@ export type ArtifactUploadProgress = {
   etaSeconds: number | null;
 };
 
+/** A message's uploaded files. A file gets another name when its worker's folder already has one of that name, which
+ * the page doesn't always know: `inText` gives the message's text with the names they have. */
+export type UploadedFiles = { attachments: MessageAttachment[]; inText: (text: string) => string };
+
+/** The chat's artifacts folder on a worker, as the page has listed it and it still is. A file whose name it doesn't hold
+ * uploads there without the server looking the name up on the worker first, which takes a moment for each file. */
+export type ListedArtifactsFolder = { workerLabel: string; filenames: readonly string[] };
+/** The open chat's (chat.tsx): null while the page doesn't know the folder, as when its worker is away, or while the
+ * agent works and may add files to it. */
+export const ListedArtifactsFolderContext = createContext<ListedArtifactsFolder | null>(null);
+
 /**
  * Upload files to a conversation's artifacts folder, in order, and return them
- * as the message's attachments. Repeating it with the same files is safe: each
+ * as the message's attachments. They go to the worker the message goes to
+ * (`workerLabel`; null: the conversation's own), so that a message can move
+ * the chat off a worker that is offline or was removed, and its files are
+ * where the agent continues. Repeating it with the same files is safe: each
  * file keeps its transfer identity (in `transfers` and this tab's
  * sessionStorage), so a retry resumes from the bytes the worker acknowledged
- * instead of uploading a second copy. Used by the composers and by New Chat's
- * first-message queue; `team`: a teammate's, with the owner's prompt access.
+ * instead of uploading a second copy; on another worker it starts again. Used
+ * by the composers and by New Chat's first-message queue; `team`: a
+ * teammate's, with the owner's prompt access. `kept`: the names of files the
+ * message has already. `folder`: the folder as the page knows it.
  */
 export async function uploadArtifactFiles(
   sessionId: string,
   files: readonly PendingFile[],
-  options: { signal?: AbortSignal; transfers?: Map<string, string>; onProgress?: (progress: ArtifactUploadProgress | null) => void; team?: string | null } = {},
-): Promise<MessageAttachment[]> {
-  if (files.length === 0) return [];
+  options: {
+    signal?: AbortSignal;
+    transfers?: Map<string, string>;
+    onProgress?: (progress: ArtifactUploadProgress | null) => void;
+    team?: string | null;
+    workerLabel?: string | null;
+    kept?: readonly string[];
+    folder?: ListedArtifactsFolder | null;
+  } = {},
+): Promise<UploadedFiles> {
+  if (files.length === 0) return { attachments: [], inText: (text) => text };
   if (files.length > 32) throw new Error("Provide between 1 and 32 files");
-  const { signal, transfers = new Map<string, string>(), onProgress, team = null } = options;
+  const { signal, transfers = new Map<string, string>(), onProgress, team = null, workerLabel = null, kept = [], folder = null } = options;
+  const route: UploadRoute = { team, workerLabel };
+  const listed = folder && (workerLabel === null || workerLabel === folder.workerLabel) ? folder.filenames : null;
   const totalBytes = files.reduce((total, file) => total + file.file.size, 0);
   let completedBytes = 0;
   let current: { key: string; transferId: string } | undefined;
   try {
     const uploaded: MessageAttachment[] = [];
+    const renamed = new Map<string, string>();
     for (const pending of files) {
       const key = await transferKey(sessionId, pending);
       const transferId = transfers.get(key) ?? storedTransfer(key) ?? crypto.randomUUID();
       transfers.set(key, transferId);
       storeTransfer(key, transferId);
       current = { key, transferId };
-      const receipt = await chunkRequest(sessionId, { op: "begin", transferId, filename: pending.filename, size: pending.file.size, fileCount: files.length }, signal, team);
+      const otherFiles = [...files.filter((file) => file !== pending).map((file) => file.filename), ...kept];
+      const receipt = await chunkRequest(
+        sessionId,
+        {
+          op: "begin", transferId, filename: pending.filename, size: pending.file.size, fileCount: files.length,
+          ...(otherFiles.length ? { otherFiles } : {}), ...(listed && !listed.includes(pending.filename) ? { nameFree: true } : {}),
+        },
+        signal,
+        route,
+      );
       let offset = receipt.nextOffset;
       if (!Number.isSafeInteger(offset) || offset < 0 || offset > pending.file.size) throw new Error("Invalid upload receipt");
       const initialOffset = offset;
@@ -105,27 +146,28 @@ export async function uploadArtifactFiles(
       while (offset < pending.file.size) {
         const bytes = new Uint8Array(await pending.file.slice(offset, offset + CHUNK_BYTES).arrayBuffer());
         const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), byte => byte.toString(16).padStart(2, "0")).join("");
-        const next = await chunkRequest(sessionId, { op: "write", transferId, offset, base64: encodeChunk(bytes), sha256 }, signal, team);
+        const next = await chunkRequest(sessionId, { op: "write", transferId, offset, base64: encodeChunk(bytes), sha256 }, signal, route);
         if (next.nextOffset !== offset + bytes.length) throw new Error("Invalid upload offset receipt");
         offset = next.nextOffset;
         const elapsed = (performance.now() - startedAt) / 1000;
         const bytesPerSecond = elapsed > 0 ? (offset - initialOffset) / elapsed : null;
         onProgress?.({ uploadedBytes: completedBytes + offset, totalBytes, filename: pending.filename, draftId: pending.draftId, fileBytes: offset, fileTotal: pending.file.size, bytesPerSecond, etaSeconds: bytesPerSecond ? (pending.file.size - offset) / bytesPerSecond : null });
       }
-      const result = await chunkRequest(sessionId, { op: "finish", transferId }, signal, team);
-      if (!result.uploaded?.length) throw new Error("Missing upload completion receipt");
-      // Uploads belong to their accepting worker, even when this message
-      // chooses another worker at delivery or a retry follows a handoff.
-      uploaded.push(...result.uploaded.map(({ filename, worker }) => ({ filename, ...(worker ? { worker } : {}) })));
+      const result = await chunkRequest(sessionId, { op: "finish", transferId }, signal, route);
+      const saved = result.uploaded?.[0];
+      if (!saved) throw new Error("Missing upload completion receipt");
+      // Uploads belong to their accepting worker, wherever the chat runs later.
+      uploaded.push({ filename: saved.filename, ...(saved.worker ? { worker: saved.worker } : {}) });
+      if (saved.filename !== pending.filename) renamed.set(pending.filename, saved.filename);
       completedBytes += pending.file.size;
       current = undefined;
     }
-    return uploaded;
+    return { attachments: uploaded, inText: (text) => renameArtifactReferences(text, renamed) };
   } finally {
     if (signal?.aborted && current) {
       // Do not abort the cancellation itself. An unavailable owner may retain a partial file.
       try {
-        await chunkRequest(sessionId, { op: "cancel", transferId: current.transferId }, undefined, team);
+        await chunkRequest(sessionId, { op: "cancel", transferId: current.transferId }, undefined, route);
         // Cancellation pauses the transfer; retain the identity and acknowledged partial bytes.
       } catch { /* Keep the stable ID so a retry can reconcile the owner receipt. */ }
     }
@@ -160,26 +202,28 @@ export function useArtifactUpload(options?: { draftScope?: DraftScope; initialSt
   const [uploadProgress, setUploadProgress] = useState<ArtifactUploadProgress | null>(null);
   const activeUpload = useRef<AbortController | null>(null);
   const transfers = useRef(new Map<string, string>());
+  const folder = useContext(ListedArtifactsFolderContext);
   const cancelUpload = useCallback(() => activeUpload.current?.abort(), []);
   const team = options?.team ?? null;
 
-  /** Upload the pending files to a conversation; repeating it with the same files is safe. */
+  /** Upload the pending files to a conversation, on the worker their message goes to (null: its own); repeating it with
+   * the same files is safe. `kept`: the names of the files the message has already. */
   const uploadFiles = useCallback(
-    async (sessionId: string): Promise<MessageAttachment[]> => {
-      if (pendingFiles.length === 0) return [];
+    async (sessionId: string, workerLabel: string | null = null, kept: readonly string[] = []): Promise<UploadedFiles> => {
+      if (pendingFiles.length === 0) return uploadArtifactFiles(sessionId, []);
       if (activeUpload.current) throw new Error("An upload is already in progress");
       const controller = new AbortController();
       activeUpload.current = controller;
       setIsUploading(true);
       try {
-        return await uploadArtifactFiles(sessionId, pendingFiles, { signal: controller.signal, transfers: transfers.current, onProgress: setUploadProgress, team });
+        return await uploadArtifactFiles(sessionId, pendingFiles, { signal: controller.signal, transfers: transfers.current, onProgress: setUploadProgress, team, workerLabel, kept, folder });
       } finally {
         activeUpload.current = null;
         setIsUploading(false);
         setUploadProgress(null);
       }
     },
-    [pendingFiles, team],
+    [folder, pendingFiles, team],
   );
 
   const getTextFiles = useCallback((): Array<{ filename: string; content: string }> => {

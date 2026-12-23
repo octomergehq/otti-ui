@@ -541,12 +541,14 @@ async function uploadFiles(entry: NewChatQueueEntry, signal: AbortSignal): Promi
     files = restored;
   }
   try {
-    const attachments = await uploadArtifactFiles(entry.id, files, {
+    const { attachments, inText } = await uploadArtifactFiles(entry.id, files, {
       signal,
       transfers: new EntryTransfers(entry.id, entry.transfers),
       onProgress: (progress) => setLive(entry.id, { running: true, progress }),
+      // Nothing has written to a chat's folder before its first message.
+      folder: { workerLabel: entry.workerLabel, filenames: [] },
     });
-    return { step: "send", attachments };
+    return { step: "send", attachments, message: inText(entry.message) };
   } finally {
     revokePendingFilePreviews(restored);
   }

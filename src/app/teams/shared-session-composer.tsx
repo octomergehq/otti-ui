@@ -28,7 +28,7 @@ import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
 import { choiceRefusalOf } from "../../../shared/chat-session-client";
 import { useQuery } from "@tanstack/react-query";
-import { useArtifactUpload } from "@/app/chat/use-artifact-upload";
+import { useArtifactUpload, type UploadedFiles } from "@/app/chat/use-artifact-upload";
 import { useArtifactPreview } from "@/app/chat/worker-file-viewer";
 import { attachmentReferenceText, enterSends } from "@/app/chat/composer-handle";
 import { removeArtifactReferences } from "@/app/chat/artifact-reference";
@@ -38,7 +38,6 @@ import type { ArtifactReferenceActions, PromptEditorHandle } from "@/app/chat/pr
 import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
 import type { MessageDelivery } from "../../../shared/user-message";
-import type { MessageAttachment } from "../../../shared/message-attachments";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { isModelEffort, MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import { promptAccessUntil } from "../../../shared/prompt-access";
@@ -159,10 +158,10 @@ export function SharedSessionComposer({
     }
     setSending(true);
     setUploadError(null);
-    let attachments: MessageAttachment[];
+    let uploaded: UploadedFiles;
     try {
       // Sent again after a failure, a file resumes from what its worker acknowledged instead of uploading twice.
-      attachments = await uploadFiles(sessionId);
+      uploaded = await uploadFiles(sessionId);
     } catch (error) {
       setUploadError(apiErrorMessage(error, "The files couldn't be uploaded."));
       setSending(false);
@@ -171,8 +170,8 @@ export function SharedSessionComposer({
     try {
       // The model and worker are the grant's: the server sends the message with them, whatever this names.
       await chat.handleSendMessage({
-        message,
-        ...(attachments.length ? { attachments } : {}),
+        message: uploaded.inText(message),
+        ...(uploaded.attachments.length ? { attachments: uploaded.attachments } : {}),
         context: { mode: "agent" },
         optimisticResponseId: crypto.randomUUID(),
         ...(deliverySelectable ? { delivery } : {}),

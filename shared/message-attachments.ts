@@ -7,3 +7,11 @@ export const messageAttachmentsSchema = z.array(z.object({
   worker: z.object({ label: z.string().min(1).max(63), resourceId: z.string().min(1).max(256) }).optional(),
 })).max(32);
 export type MessageAttachment = z.infer<typeof messageAttachmentsSchema>[number];
+
+/** The name a file gets when its folder already has one of that name: `notes-2.md`, `notes-3.md`, within the 200 characters a filename has. */
+export function suffixedFilename(name: string, suffix: number | string): string {
+  const dot = name.lastIndexOf(".");
+  const extension = dot > 0 ? name.slice(dot) : "";
+  const end = `-${suffix}${extension}`;
+  return `${(dot > 0 ? name.slice(0, dot) : name).slice(0, Math.max(1, 200 - end.length))}${end}`;
+}

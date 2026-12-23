@@ -1042,7 +1042,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       }
       setSendChoices(null);
 
-      if (promptHistoryKey) recordSentPrompt(promptHistoryKey, { id: pending.optimisticResponseId, message: draftToSend });
+      if (promptHistoryKey) recordSentPrompt(promptHistoryKey, { id: pending.optimisticResponseId, message: result.message });
       // A new chat starts with the model and effort sent last.
       if (pending.connection && pending.model)
         rememberModelSelection({ connection: pending.connection, model: pending.model, ...(pending.effort ? { effort: pending.effort } : {}) });
@@ -1069,8 +1069,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   };
 
   // Save the prompt as the open conversation's draft instead of sending it:
-  // its files upload to the conversation's worker, and the agent does
-  // not start. New Chat saves drafts through its queue.
+  // its files upload to the worker it is for, and the agent does not start.
+  // New Chat saves drafts through its queue.
   const handleSaveDraft = async (): Promise<boolean> => {
     if (newConversation) {
       await handOffToQueue("draft");

@@ -763,9 +763,9 @@ export function QuestionsPanel({
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      // The files upload to the conversation first; a retry resumes the same uploads.
-      const attachments = await uploadFiles(sessionId);
-      const content = replyContent(questions, responses, questionsContext);
+      // The files upload to the conversation first, on the worker the reply is for; a retry resumes the same uploads.
+      const { attachments, inText } = await uploadFiles(sessionId, targetChoice.target?.workerLabel ?? null);
+      const content = replyContent(questions, updateCustomAnswers(responses, inText), inText(questionsContext));
       await onSubmit({ ...content, attachments, optimisticResponseId, target: targetChoice.target });
       finishReply();
     } catch (error) {

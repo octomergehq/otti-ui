@@ -1,6 +1,6 @@
 import type { UserMessagePayload } from "../../../shared/user-message";
-import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { SaveSessionDraft } from "../../../shared/session-draft";
+import type { UploadedFiles } from "./use-artifact-upload";
 import type { StoredPendingSend } from "./draft-storage";
 import { messageModelFields } from "./model-selection";
 import { bindPromptWorker } from "./worker-selection";
@@ -36,9 +36,9 @@ export function isSameSendContent(pending: StoredPendingSend, content: ComposerS
 }
 
 /** The one message shape both entry points deliver. */
-export function composerMessagePayload(pending: StoredPendingSend, attachments: MessageAttachment[]): UserMessagePayload {
+export function composerMessagePayload(pending: StoredPendingSend, { attachments, inText }: UploadedFiles): UserMessagePayload {
   return {
-    message: pending.message,
+    message: inText(pending.message),
     ...(attachments.length ? { attachments } : {}),
     // Agent is the one mode a user sends; a remediation session's fixed
     // mode wins on the server. The provider, model and effort are the
@@ -68,26 +68,27 @@ export interface ComposerDelivery {
 }
 
 export type ComposerSendStage = "prepare" | "upload" | "deliver";
-export type ComposerSendResult = { ok: true; sessionId: string } | { ok: false; stage: ComposerSendStage; error: unknown };
+/** `message`: the text as it went, which names its files as they were saved. */
+export type ComposerSendResult = { ok: true; sessionId: string; message: string } | { ok: false; stage: ComposerSendStage; error: unknown };
+/** Uploads the composer's files to a conversation, on the worker their message goes to (`useArtifactUpload`). */
+type ComposerUpload = (sessionId: string, workerLabel: string | null) => Promise<UploadedFiles>;
 
 /**
  * Prepare the conversation, upload the draft's files to it, then deliver the
- * message with those files as its attachments. Every stage is idempotent for
- * one pending send, so a failed send is retried by sending the same draft again.
+ * message with those files as its attachments. The files go to the worker the
+ * message names: delivering it is what moves the chat there, also off a worker
+ * that is offline or was removed. Every stage is idempotent for one pending
+ * send, so a failed send is retried by sending the same draft again.
  */
-export async function sendComposerMessage(
-  pending: StoredPendingSend,
-  delivery: ComposerDelivery,
-  upload: (sessionId: string) => Promise<MessageAttachment[]>,
-): Promise<ComposerSendResult> {
+export async function sendComposerMessage(pending: StoredPendingSend, delivery: ComposerDelivery, upload: ComposerUpload): Promise<ComposerSendResult> {
   let stage: ComposerSendStage = "prepare";
   try {
     const sessionId = await delivery.prepare(pending);
     stage = "upload";
-    const attachments = await upload(sessionId);
+    const payload = composerMessagePayload(pending, await upload(sessionId, pending.workerLabel ?? null));
     stage = "deliver";
-    await delivery.deliver(sessionId, composerMessagePayload(pending, attachments));
-    return { ok: true, sessionId };
+    await delivery.deliver(sessionId, payload);
+    return { ok: true, sessionId, message: payload.message };
   } catch (error) {
     return { ok: false, stage, error };
   }
@@ -104,7 +105,7 @@ export async function sendComposerMessage(
 export async function saveComposerDraft(
   pending: StoredPendingSend,
   delivery: ComposerDelivery,
-  upload: (sessionId: string) => Promise<MessageAttachment[]>,
+  upload: ComposerUpload,
   save: (sessionId: string, draft: SaveSessionDraft) => Promise<unknown>,
   options: { workerLabel: string | null },
 ): Promise<ComposerSendResult> {
@@ -112,17 +113,18 @@ export async function saveComposerDraft(
   try {
     const sessionId = await delivery.prepare(pending);
     stage = "upload";
-    const attachments = await upload(sessionId);
+    const { attachments, inText } = await upload(sessionId, options.workerLabel);
+    const message = inText(pending.message);
     stage = "deliver";
     await save(sessionId, {
       id: pending.optimisticResponseId,
       expectedRevision: null,
-      message: pending.message,
+      message,
       attachments,
       context: messageModelFields(pending),
       workerLabel: options.workerLabel,
     });
-    return { ok: true, sessionId };
+    return { ok: true, sessionId, message };
   } catch (error) {
     return { ok: false, stage, error };
   }

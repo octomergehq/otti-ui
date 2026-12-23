@@ -10,6 +10,7 @@ import { ChatUI } from "./chat-ui";
 import { TransferProgressProvider } from "./transfer-progress";
 import { Prompt } from "./prompt";
 import type { AvailableArtifact } from "./composer";
+import { ListedArtifactsFolderContext, type ListedArtifactsFolder } from "./use-artifact-upload";
 import { useChat } from "./use-chat";
 import type { SessionTarget } from "../../../shared/session-target";
 import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
@@ -159,6 +160,13 @@ export function Chat({
     jumpToLatest();
   }, [followHead, jumpToLatest]);
   const [availableArtifacts, setAvailableArtifacts] = useState<AvailableArtifact[]>([]);
+  // The worker whose folder that list is, from the latest answer; null until it came, and when it lists nothing.
+  const [listedWorker, setListedWorker] = useState<string | null>(null);
+  const listedFolder = useMemo<ListedArtifactsFolder | null>(
+    // The agent may add files while it works: the list is asked again once it stops.
+    () => (listedWorker && !agentRunning ? { workerLabel: listedWorker, filenames: availableArtifacts.map((artifact) => artifact.filename) } : null),
+    [agentRunning, availableArtifacts, listedWorker],
+  );
   const agentExecutionActive = agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
   // Inputs that continue the chat from a control without room for a popover ask, in a dialog, what the server refused
   // them for leaving open; a rollback asks before it moves.
@@ -380,15 +388,20 @@ export function Chat({
   // worker. While its worker is away (offline, or removed) there is nothing to
   // list, and the answer says so (`unavailable`): what was listed last stays.
   const chatWorkerLabel = state.workerLabel;
+  const latestListing = useRef(0);
   const refreshArtifacts = useCallback(async () => {
+    const listing = ++latestListing.current;
+    setListedWorker(null);
     if (archived || !chatWorkerLabel) {
       setAvailableArtifacts([]);
       return;
     }
     try {
       const response = await client.listArtifacts({ params: { sessionId } });
-      if (response.status === 200 && !response.payload.unavailable) {
+      // An older listing's answer never takes a newer one's place.
+      if (listing === latestListing.current && response.status === 200 && !response.payload.unavailable) {
         setAvailableArtifacts(response.payload.artifacts ?? []);
+        setListedWorker(chatWorkerLabel);
       }
     } catch {
       // Ignore errors - artifacts are optional
@@ -453,6 +466,8 @@ export function Chat({
       <WorkerFileViewer key={sessionId} sessionId={sessionId} chatHref={getChatSessionHref(target, sessionId)} presentation="panel" codeLinks={codeLinks}>
       {/* What prompts outside the composer start from: the request panels, MCP App messages, message editors. */}
       <PromptTargetContext.Provider value={promptTargets}>
+      {/* What the page knows of the chat's folder, for the uploads of all of them. */}
+      <ListedArtifactsFolderContext.Provider value={listedFolder}>
       <SessionContextMeterProvider value={contextMeter}>
       <OpenQuestionsContext.Provider value={openQuestions.value}>
       <main aria-label="Chat" ref={pageRef} className="chat-page flex min-w-0 flex-col h-full flex-1">
@@ -605,6 +620,7 @@ export function Chat({
           (a file Files opens shows in the File tab). */}
       <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentExecutionActive} questions={openQuestions.badge} />
       </SessionContextMeterProvider>
+      </ListedArtifactsFolderContext.Provider>
       </PromptTargetContext.Provider>
       </WorkerFileViewer>
     </TransferProgressProvider>

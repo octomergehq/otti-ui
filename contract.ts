@@ -12478,17 +12478,20 @@ export const contract = defineContract({
     },
   },
 
-  // Bounded chunks to the conversation's owning worker; no total file byte cap.
+  // A file for a message, in bounded chunks to the worker the message goes to (`workerLabel`, in every operation; the
+  // conversation's own without it); no total file byte cap. An upload never replaces a file: the answers' `filename` is
+  // the name it is saved under, another one when the folder has a file of its name, and never one of the message's
+  // `otherFiles`. `nameFree`: the caller has listed the folder and no file there has the name, so it isn't looked up.
   uploadArtifacts: {
     type: "standard",
     method: "POST",
     path: "/sessions/:sessionId/artifacts",
     params: z.object({ sessionId: z.string() }),
     body: z.discriminatedUnion("op", [
-      z.object({ op: z.literal("begin"), transferId: z.string(), filename: z.string(), size: z.number().int().nonnegative(), sha256: z.string().optional(), fileCount: z.number().int().min(1).max(32).optional() }),
-      z.object({ op: z.literal("write"), transferId: z.string(), offset: z.number().int().nonnegative(), base64: z.string().max(699052), sha256: z.string() }),
-      z.object({ op: z.literal("finish"), transferId: z.string(), sha256: z.string().optional() }),
-      z.object({ op: z.enum(["cancel", "status"]), transferId: z.string() }),
+      z.object({ op: z.literal("begin"), transferId: z.string(), filename: z.string(), size: z.number().int().nonnegative(), sha256: z.string().optional(), fileCount: z.number().int().min(1).max(32).optional(), otherFiles: z.array(z.string().max(200)).max(64).optional(), nameFree: z.boolean().optional(), workerLabel: z.string().optional() }),
+      z.object({ op: z.literal("write"), transferId: z.string(), offset: z.number().int().nonnegative(), base64: z.string().max(699052), sha256: z.string(), workerLabel: z.string().optional() }),
+      z.object({ op: z.literal("finish"), transferId: z.string(), sha256: z.string().optional(), workerLabel: z.string().optional() }),
+      z.object({ op: z.enum(["cancel", "status"]), transferId: z.string(), workerLabel: z.string().optional() }),
     ]),
     responses: {
       [Status.OK]: z.object({ transferId: z.string(), nextOffset: z.number(), state: z.string(), worker: z.object({ resourceId: z.string(), label: z.string() }), filename: z.string(), size: z.number() }),
@@ -12511,6 +12514,10 @@ export const contract = defineContract({
       [Status.Forbidden]: z.object({ error: z.string() }),
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
+      // Its worker can't take it now, such as `artifact_worker_offline` or `selected_worker_unavailable` (no longer one
+      // of the user's): `error` says so.
+      [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.ServiceUnavailable]: z.object({ error: z.string(), code: z.string().optional() }),
     },
   },
 
