@@ -5,7 +5,7 @@
  * chat's sidebar shows on a large desktop and a dialog shows below it
  * (open-questions.tsx, questions-dialog.tsx). Its head names it and holds the
  * progress bar, the switch between several open requests and Use recommended
- * (and Close in the dialog); under it the questions, one at a time, then a
+ * (and Minimize in the dialog); under it the questions, one at a time, then a
  * review of every answer; under them the reply where it is sent (a single
  * question, the review) and the foot: Back, Dismiss, and Next, Skip or
  * Continue. Only the questions scroll: neither the head nor the foot can
@@ -179,10 +179,14 @@ export const FOOT_ICON = "size-4 sm:size-3.5";
    in two columns (`optionColumns`). */
 export const QUESTIONS_TAB_CLASS = "@container/questions flex min-h-0 min-w-0 flex-1 flex-col bg-background";
 /** The options' columns: two from the sidebar's default width on a large desktop, one in the dialog, which is never
- * that wide (the tab's width, `@container/questions`). */
+ * that wide (the tab's width, `@container/questions`). Each is as wide as its share of the tab and no wider
+ * (`minmax(0, 1fr)`): an option that can't wrap (a long chip, a code span) gives up its own width rather than widen the
+ * column, which would push every card past the tab's edge. */
 export function optionColumns(placement: QuestionsPlacement): string {
-  return placement === "sidebar" ? "@lg/questions:grid-cols-2" : "@xl/questions:grid-cols-2";
+  return cn("grid-cols-1", placement === "sidebar" ? "@lg/questions:grid-cols-2" : "@xl/questions:grid-cols-2");
 }
+/** What scrolls the questions scrolls them only up and down: the questions wrap to the tab's width. */
+export const QUESTIONS_SCROLL_CLASS = "overflow-x-hidden overflow-y-auto overscroll-contain";
 /** The foot, and in the sidebar the reply above it: under the questions, sticking to the sidebar's bottom there. */
 export function questionsEndClass(placement: QuestionsPlacement): string {
   return cn("shrink-0 border-t border-border/60 bg-background", placement === "sidebar" && "sticky bottom-0 z-10");
@@ -462,7 +466,7 @@ export function QuestionSteps({
             tabIndex={active ? -1 : undefined}
             inert={!active}
             aria-hidden={active ? undefined : true}
-            className={cn("col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain px-3.5 py-3 outline-none", !active && "invisible", active && slide)}
+            className={cn("col-start-1 row-start-1 min-h-0 min-w-0 px-3.5 py-3 outline-none", QUESTIONS_SCROLL_CLASS, !active && "invisible", active && slide)}
           >
             {render(index)}
           </div>
@@ -811,9 +815,14 @@ export function QuestionsPanel({
     if (questionIndex === null) return;
     focusAnswer.current = null;
     const field = answerField(questionIndex);
+    const fieldElement = bodyRef.current?.querySelector<HTMLElement>(`[data-question-field="${field}"]`);
+    // The field's text takes the focus without scrolling before the editor puts its caret there, which would focus it
+    // too: a phone's browser scrolls to a field it focuses so (Safari centres it above its keyboard, sliding the
+    // dialog away), and the dialog shows the field above the keyboard itself (`useDialogKeyboardFit`).
+    fieldElement?.querySelector<HTMLElement>("[contenteditable='true']")?.focus({ preventScroll: true });
     editors.current.get(field)?.focus();
     // The editor takes the focus without scrolling: a question taller than the tab may hold its field out of view.
-    bodyRef.current?.querySelector(`[data-question-field="${field}"]`)?.scrollIntoView({ block: "nearest" });
+    fieldElement?.scrollIntoView({ block: "nearest" });
   }, [responses]);
 
   const onSelectCustomAnswer = (questionIndex: number, questionId: string) => {
@@ -1174,7 +1183,7 @@ export function QuestionsPanel({
       render={(index) => renderQuestion(questions[index]!, index)}
     />
   ) : placement === "dialog" ? (
-    <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-3">
+    <div ref={bodyRef} className={cn("min-h-0 flex-1 px-3.5 py-3", QUESTIONS_SCROLL_CLASS)}>
       {stepped ? review : renderQuestion(questions[0]!, 0)}
     </div>
   ) : (
@@ -1242,7 +1251,7 @@ export function QuestionsPanel({
       {placement === "sidebar" ? (
         // The questions, the reply and the foot scroll together: the end follows the question, and sticks to the
         // sidebar's bottom once the question is longer than the sidebar.
-        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div ref={scrollRef} className={cn("flex min-h-0 flex-1 flex-col", QUESTIONS_SCROLL_CLASS)}>
           <div className={cn("px-3.5 py-3", !steps && "min-w-0")}>{body}</div>
           {end}
         </div>

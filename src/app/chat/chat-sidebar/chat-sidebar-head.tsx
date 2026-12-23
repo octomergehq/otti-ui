@@ -1,20 +1,22 @@
 import { Fragment, createContext, useContext, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { PANEL_HEAD_BUTTON } from "../panel-head";
 
 /** A tab shown in a dialog where the chat's sidebar isn't (`SidebarTabDialog`): its head is the dialog's head, its title
  * the dialog's title, with Close at its end. A dialog of its own making rather than Radix's (the questions' dialog,
- * questions-dialog.tsx) names its title by `titleId`. */
-export const ChatSidebarDialogContext = createContext<{ close: () => void; titleId?: string } | null>(null);
+ * questions-dialog.tsx) names its title by `titleId`. A dialog that only hides what it holds, which stays as it was until
+ * it shows again (`minimizes`, the questions' dialog), ends with Minimize, a down chevron, instead of Close. */
+export const ChatSidebarDialogContext = createContext<{ close: () => void; titleId?: string; minimizes?: boolean } | null>(null);
 
 /**
  * A tab's head in the chat's sidebar: 48 px, in line with the app's header beside it, with the tab's title, what it
  * says at a glance (`meta`) and its actions at the end. Every tab renders its own head with it, then its body
  * (`ChatSidebarBody`); the branch's views keep the head they have today (`BranchViewPanel`). In a dialog
- * (`ChatSidebarDialogContext`) the head names the dialog and ends with Close. `metaClassName` lets what it says at a
+ * (`ChatSidebarDialogContext`) the head names the dialog and ends with Close, or Minimize where the dialog only hides
+ * what it holds. `metaClassName` lets what it says at a
  * glance take the room between the title and the actions (the Questions tab's progress bar).
  */
 export function ChatSidebarHead({
@@ -51,9 +53,23 @@ export function ChatSidebarHead({
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {actions}
           {dialog ? (
-            <Button type="button" variant="ghost" size="icon" className={PANEL_HEAD_BUTTON} aria-label="Close" title="Close" onClick={dialog.close}>
-              <X aria-hidden="true" />
-            </Button>
+            dialog.minimizes ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={PANEL_HEAD_BUTTON}
+                aria-label="Minimize"
+                title="Minimize: nothing here is lost"
+                onClick={dialog.close}
+              >
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button type="button" variant="ghost" size="icon" className={PANEL_HEAD_BUTTON} aria-label="Close" title="Close" onClick={dialog.close}>
+                <X aria-hidden="true" />
+              </Button>
+            )
           ) : null}
         </div>
       ) : null}

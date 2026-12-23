@@ -19,6 +19,7 @@ import {
   FOOT_BUTTON,
   FOOT_ICON,
   QUESTIONS_FOOT_CLASS,
+  QUESTIONS_SCROLL_CLASS,
   QUESTIONS_TAB_CLASS,
   QuestionSteps,
   QuestionsTitle,
@@ -80,7 +81,7 @@ export function ReadOnlyQuestionsPanel({
   const body = stepped ? (
     <QuestionSteps ref={bodyRef} count={total} step={current} direction={direction} shared={placement === "dialog"} render={render} />
   ) : placement === "dialog" ? (
-    <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-3">
+    <div ref={bodyRef} className={cn("min-h-0 flex-1 px-3.5 py-3", QUESTIONS_SCROLL_CLASS)}>
       {render(0)}
     </div>
   ) : (
@@ -117,7 +118,7 @@ export function ReadOnlyQuestionsPanel({
       data-questions-panel=""
       className={cn(QUESTIONS_TAB_CLASS, "outline-none")}
     >
-      {/* The head: which question, the bar, the requests switch and Read-only (and Close in the dialog). */}
+      {/* The head: which question, the bar, the requests switch and Read-only (and Minimize in the dialog). */}
       <ChatSidebarHead
         title={<QuestionsTitle several={stepped} />}
         metaClassName="flex-1"
@@ -141,7 +142,7 @@ export function ReadOnlyQuestionsPanel({
         }
       />
       {placement === "sidebar" ? (
-        <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+        <div ref={scrollRef} className={cn("flex min-h-0 flex-1 flex-col", QUESTIONS_SCROLL_CLASS)}>
           <div className="px-3.5 py-3">{body}</div>
           {end}
         </div>

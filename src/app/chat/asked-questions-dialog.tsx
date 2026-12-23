@@ -155,7 +155,7 @@ export function AskedQuestion({
       <div id={headingId}>
         <RequestMarkdown text={question.question} className="font-medium text-foreground" />
       </div>
-      <ul className={optionsClassName ?? "grid gap-2"}>
+      <ul className={optionsClassName ?? "grid grid-cols-1 gap-2"}>
         {question.options.map((option, index) => {
           const selected = chosen.has(option.id);
           return (

@@ -5,7 +5,7 @@
  * - The Questions tab (questions-panel.tsx) shows one request at a time, the newest or the one the user chose: on a
  *   large desktop in the chat's sidebar, where Questions heads the strip while the agent asks and a new request opens it
  *   over the conversation's tabs (chat-side-panel.tsx), and below a large desktop in a dialog (questions-dialog.tsx),
- *   the whole screen on a phone, which Answer opens and Close hides. The panel stays mounted while it is hidden, in the
+ *   the whole screen on a phone, which Answer opens and Minimize hides. The panel stays mounted while it is hidden, in the
  *   sidebar as in the dialog, so nothing written or attached in it is lost: on a large desktop it renders into an
  *   element of its own that moves into the sidebar's tab while the tab shows.
  * - While the tab doesn't show, a banner above the composer says the next question to answer (`QuestionsBanner`): one

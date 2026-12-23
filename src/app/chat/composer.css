@@ -437,6 +437,21 @@
   max-height: 20rem;
 }
 
+/* A question's own answer on a phone starts one line tall and grows with its
+   text, so the question and its options keep the room the keyboard leaves;
+   its hint keeps to that line and ends in an ellipsis where it doesn't fit.
+   From 640px it is three lines tall. */
+@media not all and (min-width: 640px) {
+  .prompt-editor[data-variant="embedded"] :is(.prompt-editor-input, .prompt-editor-fallback) {
+    min-height: 1lh;
+  }
+
+  .prompt-editor[data-variant="embedded"] .prompt-editor-placeholder {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* A chip (16px) stays well within the line height (20px, 24px on phones), so
    lines with chips keep their spacing whatever the font's metrics. Its name
    gives it its baseline, so the name lines up with the text around it;

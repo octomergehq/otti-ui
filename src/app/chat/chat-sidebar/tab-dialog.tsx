@@ -11,11 +11,14 @@ import { ChatSidebarDialogContext } from "./chat-sidebar-head";
 /**
  * Over the whole screen on a phone, inside its safe area; a centred dialog from `sm`, `width` wide at most, as tall as
  * the sidebar's tabs want (`min(85dvh, 48rem)`), or with `contentSized` as tall as its content up to that.
+ *
+ * On a phone it fills the layout viewport, where fixed boxes are placed (`inset-0`), rather than a viewport unit: the
+ * browser keeps it exactly there as its toolbars come and go, with no `dvh` to catch up with them.
  */
 export function fullScreenOnPhone(width: string, { contentSized = false }: { contentSized?: boolean } = {}): string {
   return cn(
-    "top-0 left-0 flex h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
-    "sm:top-1/2 sm:left-1/2 sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border",
+    "inset-0 flex max-h-none max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]",
+    "sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-full sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border",
     contentSized ? "sm:h-auto sm:max-h-[min(85dvh,48rem)]" : "sm:h-[min(85dvh,48rem)]",
     width,
   );
