@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { Composer, NAME_CHIP_CLASS } from "@/app/chat/composer";
 import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
-import { ContextMeter } from "@/app/chat/context-panel";
+import { ContextMeter, useSessionMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { recordedModelChip } from "@/app/chat/model-selection";
 import { getMessageDeliveryInfo, SEND_SPLIT_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
@@ -38,7 +38,6 @@ import type { ArtifactReferenceActions, PromptEditorHandle } from "@/app/chat/pr
 import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
 import type { MessageDelivery } from "../../../shared/user-message";
-import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { isModelEffort, MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import { promptAccessUntil } from "../../../shared/prompt-access";
 import { refreshPromptAccess } from "./prompt-access";
@@ -228,7 +227,7 @@ export function SharedSessionComposer({
         // The model and worker the owner chose for their messages, as the owner's chips draw them, locked: a click says
         // who chose them.
         chips={<GrantChips team={team} sessionId={sessionId} ownerName={ownerName} grant={grant} />}
-        context={<GrantContextMeter team={team} sessionId={sessionId} state={chat.state} />}
+        context={<GrantContextMeter team={team} sessionId={sessionId} />}
         // Delivery and Send/Stop, as the owner's composer has them.
         actions={
           stopping ? (
@@ -279,18 +278,26 @@ export function SharedSessionComposer({
   );
 }
 
+/** The model a teammate's messages run on (their grant's), as its owner's catalog has it, since a teammate has none of the
+ * owner's providers: undefined without a grant and until the server answers, null for one the catalog doesn't list any
+ * more or an answer that failed. */
+export function useGrantModel(team: string, sessionId: string, modelId: string | undefined) {
+  const query = api.getTeamSessionModel.useQuery({
+    queryKey: ["getTeamSessionModel", team, sessionId, modelId ?? null],
+    queryData: { params: { team, sessionId }, query: { id: modelId ?? "" } },
+    enabled: !!modelId,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  if (query.data?.status === 200) return query.data.payload.model;
+  return query.isError ? null : undefined;
+}
+
 /** The model and worker the owner chose for a teammate's messages, as the owner's chips draw them, locked: a click says
  * who chose them. The teammate's composer has them, and so does their reply to the agent's questions
  * (questions-panel.tsx `replyChips`). */
 export function GrantChips({ team, sessionId, ownerName, grant }: { team: string; sessionId: string; ownerName: string; grant: ReaderPromptGrant }) {
-  // The model as its owner's catalog names it: a teammate has none of the owner's providers.
-  const sharedModel = api.getTeamSessionModel.useQuery({
-    queryKey: ["getTeamSessionModel", team, sessionId, grant.model],
-    queryData: { params: { team, sessionId }, query: { id: grant.model } },
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-  const shared = sharedModel.data?.status === 200 ? (sharedModel.data.payload.model ?? null) : null;
+  const shared = useGrantModel(team, sessionId, grant.model);
   const model = useMemo(() => {
     const effort = isModelEffort(grant.effort) ? grant.effort : undefined;
     return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}) }, shared);
@@ -329,18 +336,21 @@ export function GrantChips({ team, sessionId, ownerName, grant }: { team: string
 }
 
 /** A teammate's context meter: the context of the chat's latest request, as the owner's composer meter shows it, read
- * through the team. */
-export function GrantContextMeter({ team, sessionId, state }: { team: string; sessionId: string; state: SharedChatHandle["state"] }) {
-  const tokenUsage = state.conversation.tokenUsage;
+ * through the team. It shows what the page provides its views (`SessionContextMeterProvider`), as their sidebar's Usage
+ * does; before a request measured the context, once the page knows how large it is (`fallbackWindow`). */
+export function GrantContextMeter({ team, sessionId }: { team: string; sessionId: string }) {
+  const meter = useSessionMeter(sessionId);
+  const contextWindow = meter?.tokenUsage?.contextWindow ?? meter?.fallbackWindow;
+  if (!meter || !contextWindow) return null;
   return (
     <ContextMeter
       sessionId={sessionId}
       team={team}
-      inputTokens={tokenUsage?.inputTokens ?? 0}
-      estimated={tokenUsage?.estimated}
-      contextWindow={tokenUsage?.contextWindow ?? DEFAULT_CONTEXT_WINDOW}
-      stepId={state.contextStepId ?? null}
-      resetId={state.contextResetId ?? null}
+      inputTokens={meter.tokenUsage?.inputTokens ?? 0}
+      estimated={meter.tokenUsage?.estimated}
+      contextWindow={contextWindow}
+      stepId={meter.stepId ?? null}
+      resetId={meter.resetId ?? null}
     />
   );
 }

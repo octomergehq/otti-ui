@@ -25,9 +25,11 @@ export const modelProvidersQueryKey = (projectId: string | null | undefined, bra
 /**
  * A model a shared session names, as its owner's catalog names it: what
  * a transcript names a model by when its reader has none of the owner's
- * providers (`getTeamSessionModel`).
+ * providers. Everyone who reads the session gets this much
+ * (`getPublicSessionModel`); a teammate also its context window
+ * (`getTeamSessionModel`).
  */
-export type SharedSessionModel = NonNullable<z.infer<(typeof contract)["getTeamSessionModel"]["responses"][200]>["model"]>;
+export type SharedSessionModel = NonNullable<z.infer<(typeof contract)["getPublicSessionModel"]["responses"][200]>["model"]>;
 
 /** The kinds of connection, as pickers name them next to a connection's own name. */
 export const PROVIDER_KIND_LABELS: Record<ModelConnectionRef["provider"], string> = {

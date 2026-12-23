@@ -514,6 +514,8 @@ export function SessionUsageDialog({
 }: {
   sessionId: string;
   team?: string;
+  /** The session's name as the page that opens the dialog shows it, also before its first message named it: the
+   * dialog's title and the session's own row. */
   displayName: string;
   ownerName?: string | null;
   context?: boolean;
@@ -570,7 +572,7 @@ export function SessionUsageDialog({
               <div className="min-w-0 space-y-1">
                 <DialogPrimitive.Title className="flex items-center gap-2 text-base font-semibold tracking-tight md:text-[17px]">
                   <BarChart3 className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="truncate">{data?.name || displayName}</span>
+                  <span className="truncate">{displayName}</span>
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Description className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
                   <span>Session usage &amp; cost</span>
@@ -714,7 +716,7 @@ export function SessionUsageDialog({
                                     ) : null}
                                     <StatusGlyph status={node.status} steps={node.steps} />
                                     <span className={cn("min-w-0 truncate", isSelf ? "font-semibold text-foreground" : "text-foreground")}>
-                                      {node.name}
+                                      {isSelf ? displayName : node.name}
                                     </span>
                                     {isSelf ? (
                                       <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">

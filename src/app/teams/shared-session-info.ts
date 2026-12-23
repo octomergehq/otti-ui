@@ -55,9 +55,12 @@ export type ReaderSessionInfo = SharedSessionInfo & { publication: PublicSession
 const THE_WEB = { slug: "", name: "the web" };
 
 /** A session's name as its reader's header shows it (shared-session-header.tsx) and its tab too (chat-tab-title.ts),
- * with a placeholder until its head comes. */
+ * with a placeholder until its head comes. One without a name yet, before its first message, is "New Chat" to a team's
+ * reader, as in their sidebar and in its owner's header; a published one is "Untitled session", as the server names its
+ * page. */
 export function readerSessionName(info: ReaderSessionInfo | null): string {
-  return info?.session.name?.trim() || (info ? "Untitled session" : "Shared session");
+  if (!info) return "Shared session";
+  return info.session.name?.trim() || (info.publication ? "Untitled session" : "New Chat");
 }
 
 /**

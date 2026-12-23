@@ -231,8 +231,9 @@ export type SessionContextMeterState = {
   /** The latest measured request's tokens and context window, or an estimate (`estimated`); absent before the first
    * request, and after a reset recorded before resets kept their next request. */
   tokenUsage?: TokenUsage;
-  /** The context window of the composer's selected model, which the meter shows until a request measured one (also
-   * after a compaction): the composer's own fallback, so that the Usage tab and its badge say what the meter says. */
+  /** The context window of the composer's selected model (a teammate's: the one their owner chose), which the meter shows
+   * until a request measured one (also after a compaction): the composer's own fallback, so that the Usage tab and its
+   * badge say what the meter says. */
   fallbackWindow?: number;
   stepId?: string | null;
   /** The reset whose fresh context's first request the panel shows while that context made no request yet. */
@@ -373,7 +374,9 @@ type ContextSummaryProps = {
   approximate: boolean;
   /** What the estimate is, in the total's tooltip; else "Estimated from the parts". */
   approximateTitle?: string;
-  windowTokens: number;
+  /** The model's context window; null while no model is known (a chat without a request, to a reader who doesn't prompt
+   * in it): the summary then names no window. */
+  windowTokens: number | null;
   /** Under the size's share of the window: which request it is. */
   caption: string;
   /** Shown instead of the groups while they load. */
@@ -425,8 +428,12 @@ function ContextSummary({
           {total === null ? "—" : `${approximate ? "≈" : ""}${formatTokenCount(total)}`}
         </p>
         <p className="min-w-0 pb-0.5 text-[11.5px] leading-[15px] text-muted-foreground tabular-nums">
-          {total === null ? `of ${formatTokenCount(windowTokens)}` : `${Math.min(100, Math.round((total / windowTokens) * 100))}% of ${formatTokenCount(windowTokens)}`}
-          <br />
+          {windowTokens === null ? null : (
+            <>
+              {total === null ? `of ${formatTokenCount(windowTokens)}` : `${Math.min(100, Math.round((total / windowTokens) * 100))}% of ${formatTokenCount(windowTokens)}`}
+              <br />
+            </>
+          )}
           {caption}
         </p>
       </div>
@@ -523,13 +530,13 @@ function ContextGroupRow({ group, total, open, onToggle, onView }: { group: Grou
 
 /** The window's bar: the used part exactly as wide as its share of the window, split between the groups by size,
  * largest first, with hairline gaps; then the free part. A group too small to show keeps its place in the list only:
- * the bar never makes a nearly empty window look fuller than it is. */
-function ContextBar({ groups, windowTokens }: { groups: Group[]; windowTokens: number }) {
+ * the bar never makes a nearly empty window look fuller than it is. It is empty while no window is known. */
+function ContextBar({ groups, windowTokens }: { groups: Group[]; windowTokens: number | null }) {
   const segments = groups.filter((group) => (group.tokens ?? 0) > 0);
   const used = segments.reduce((sum, group) => sum + (group.tokens ?? 0), 0);
   return (
     <div className="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-muted" role="img" aria-label="Context window use by group">
-      {segments.length ? (
+      {windowTokens !== null && segments.length ? (
         <div
           className={cn("flex h-full shrink-0 gap-[2px] overflow-hidden bg-background transition-[width] duration-300", used < windowTokens && "pr-[2px]")}
           style={{ width: `max(4px, ${Math.min(100, (used / windowTokens) * 100)}%)` }}
@@ -592,7 +599,8 @@ function useSessionContext({
   team?: string | null;
   inputTokens: number;
   estimated: boolean;
-  contextWindow: number;
+  /** Null while no model is known (`ContextSummaryProps`'s `windowTokens`). */
+  contextWindow: number | null;
   stepId: string | null;
   resetId: string | null;
   enabled: boolean;
@@ -701,14 +709,16 @@ function SessionContextPanel({
  */
 export function SessionContextSection({ sessionId, team = null, action, className }: { sessionId: string; team?: string | null; action?: ReactNode; className?: string }) {
   const current = useSessionMeter(sessionId);
+  const tokenUsage = current?.tokenUsage;
   const context = useSessionContext({
     sessionId,
     team,
-    inputTokens: current?.tokenUsage?.inputTokens ?? 0,
-    estimated: current?.tokenUsage?.estimated === true,
+    inputTokens: tokenUsage?.inputTokens ?? 0,
+    estimated: tokenUsage?.estimated === true,
     // The composer's fallback is its selected model's window (`fallbackWindow`, which the chat provides); the latest
-    // request's window replaces it as soon as a request measured one.
-    contextWindow: current?.tokenUsage?.contextWindow ?? current?.fallbackWindow ?? DEFAULT_CONTEXT_WINDOW,
+    // request's window replaces it as soon as a request measured one. A request that recorded none is measured against
+    // the default; before the first request, a chat without a composer (a reader who doesn't prompt) knows no window.
+    contextWindow: tokenUsage?.contextWindow ?? current?.fallbackWindow ?? (tokenUsage ? DEFAULT_CONTEXT_WINDOW : null),
     stepId: current?.stepId ?? null,
     resetId: current?.resetId ?? null,
     enabled: current !== null,

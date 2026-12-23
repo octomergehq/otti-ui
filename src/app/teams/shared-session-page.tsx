@@ -29,13 +29,14 @@ import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
 import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
 import { readerFileSource } from "@/lib/worker-file-cache";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { readerSessionPath } from "../../../shared/public-sessions";
 import type { ChatSession } from "../../../shared/chat-session";
 import { TeamNotFound } from "./team-page";
-import { useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
+import { readerSessionName, useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
 import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
 import { SharedSessionDriverBar } from "./shared-session-driver-bar";
-import { GrantChips, GrantContextMeter, SharedSessionComposer } from "./shared-session-composer";
+import { GrantChips, GrantContextMeter, SharedSessionComposer, useGrantModel } from "./shared-session-composer";
 import { useReaderPromptAccess } from "./prompt-access";
 import type { ReaderPromptAccess } from "../../../contract";
 import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
@@ -182,21 +183,25 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const projectId = target.type === "project" ? target.projectId : undefined;
   const branchName = target.type === "project" ? target.branchName : undefined;
   const shownPlan = chat.state.shownPlan ?? null;
-  // The context of its latest request, as the owner's composer meter has it: the Usage tab and its badge read it.
+  // The context of its latest request, as the owner's composer meter has it: the Usage tab and its badge read it, and so
+  // does a teammate's composer. Before a request measured it, it is as large as the model their messages run on.
   const tokenUsage = chat.state.conversation.tokenUsage;
   const stepId = chat.state.contextStepId ?? null;
   const resetId = chat.state.contextResetId ?? null;
-  const contextMeter = useMemo<SessionContextMeterState>(() => ({ sessionId, tokenUsage, stepId, resetId }), [sessionId, tokenUsage, stepId, resetId]);
+  const grantModel = useGrantModel(team, sessionId, promptGrant?.model);
+  const fallbackWindow = grantModel === undefined ? undefined : (grantModel?.contextWindow ?? DEFAULT_CONTEXT_WINDOW);
+  const contextMeter = useMemo<SessionContextMeterState>(
+    () => ({ sessionId, tokenUsage, fallbackWindow, stepId, resetId }),
+    [sessionId, tokenUsage, fallbackWindow, stepId, resetId],
+  );
   // Below a large desktop the commands it runs show above the driver bar, as above the owner's composer: read-only.
   const processes = useChatProcessRuns(sessionId, { team, enabled: !besideSidebar });
   const processReader = useMemo(() => ({ team, sessionId }), [team, sessionId]);
   const queueReader = useMemo(() => ({ team, sessionId, ownerName, viewerId }), [team, sessionId, ownerName, viewerId]);
   // The branch's Git state as the team reads it, for the sidebar's Git badge and card (none for a workspace chat).
   const git = useTeamSessionGitButton((besideSidebar || modal?.open) && !branchless ? team : null, sessionId);
-  const sidebarReader = useMemo(
-    () => ({ team, ownerName, displayName: info.session.name?.trim() || "Untitled session", git }),
-    [team, ownerName, info.session.name, git],
-  );
+  const displayName = readerSessionName(info);
+  const sidebarReader = useMemo(() => ({ team, ownerName, displayName, git }), [team, ownerName, displayName, git]);
   // The model and effort it runs on, for the driver bar: its latest message's, as the owner's composer chip shows them.
   const headContext = chat.headNode?.context;
   const selection = useMemo(() => (headContext ? contextSelectionOf(headContext) : null), [headContext]);
@@ -315,7 +320,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         team={team}
                         replyChips={{
                           chips: <GrantChips team={team} sessionId={sessionId} ownerName={info.session.owner.name} grant={promptGrant} />,
-                          context: <GrantContextMeter team={team} sessionId={sessionId} state={chat.state} />,
+                          context: <GrantContextMeter team={team} sessionId={sessionId} />,
                         }}
                         onSubmit={(toolCallId, questions, reply) =>
                           chat.handleSubmitAnswers({

@@ -4960,7 +4960,9 @@ export const contract = defineContract({
   // display name, the efforts it takes and who makes it, found by its ID among
   // all of the owner's connections (IDs are unique across them), for the
   // transcript's footers and Started subagent rows, whose reader has none of
-  // the owner's providers. Never a connection's name or settings. `model` is
+  // the owner's providers; and its context window, for the context meter of a
+  // teammate whose messages run on it, before the session's first request.
+  // Never a connection's name or settings. `model` is
   // null for an ID the owner's catalogs don't list (a connection deleted since):
   // the reader names the model by its ID, as it is recorded.
   getTeamSessionModel: {
@@ -4974,6 +4976,7 @@ export const contract = defineContract({
           displayName: z.string().optional(),
           efforts: z.array(modelEffortSchema),
           maker: modelMakerSchema.nullable(),
+          contextWindow: z.number().int().positive(),
         }).nullable(),
       }),
     },
