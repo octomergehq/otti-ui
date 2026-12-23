@@ -124,7 +124,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
           </p>
         </section>
 
-        {admin ? <Invitations team={team} invitations={invitations} pending={pending} run={run} seatPrice={seatPrice} teamName={view.name} /> : null}
+        {admin ? <Invitations team={team} members={members} invitations={invitations} pending={pending} run={run} seatPrice={seatPrice} teamName={view.name} /> : null}
 
         <section aria-labelledby="shares-heading" className="space-y-2">
           <h2 id="shares-heading" className="text-sm font-medium">Shared with {view.name}</h2>

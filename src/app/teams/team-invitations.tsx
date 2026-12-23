@@ -42,31 +42,45 @@ type PreviewState =
   | { state: "ready"; preview: InviteePreview }
   | { state: "unknown"; message: string };
 
-/** What the invite field names, asked 300 ms after the last keystroke: only a whole handle or a whole address. */
-function useInviteePreview(team: string, value: string): PreviewState {
+/** What the invite field names, asked 300 ms after the last keystroke: only a whole handle or a whole address. The answer
+ * also says whether they are in the team or invited already, so it is asked again when either changes (`people`: the IDs
+ * of the team's members and invitations), and the answer on show stays until the new one comes. */
+function useInviteePreview(team: string, people: string, value: string): PreviewState {
   const typed = parseTeamInvitee(value);
   const key = typed ? ("handle" in typed ? `@${typed.handle}` : typed.email) : "";
   const [state, setState] = useState<PreviewState>({ state: "idle" });
+  // Whom the answer on show is about, in which team; null while there is none.
+  const answered = useRef<string | null>(null);
   useEffect(() => {
     if (!key) {
+      answered.current = null;
       setState({ state: "idle" });
       return;
     }
-    setState({ state: "checking" });
+    const asked = `${team}:${key}`;
+    if (answered.current !== asked) {
+      answered.current = null;
+      setState({ state: "checking" });
+    }
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
       client
         .previewTeamInvitee({ params: { team }, query: { invitee: key }, abortSignal: controller.signal })
-        .then((response) => setState({ state: "ready", preview: response.payload as InviteePreview }))
+        .then((response) => {
+          answered.current = asked;
+          setState({ state: "ready", preview: response.payload as InviteePreview });
+        })
         .catch((cause) => {
-          if (!controller.signal.aborted) setState({ state: "unknown", message: apiErrorMessage(cause, "Couldn't look them up.") });
+          if (controller.signal.aborted) return;
+          answered.current = null;
+          setState({ state: "unknown", message: apiErrorMessage(cause, "Couldn't look them up.") });
         });
     }, 300);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [team, key]);
+  }, [team, people, key]);
   return state;
 }
 
@@ -209,8 +223,9 @@ function InvitationRow({ invitation, team, pending, run, now }: {
   );
 }
 
-export function Invitations({ team, invitations, pending, run, seatPrice, teamName }: {
+export function Invitations({ team, members, invitations, pending, run, seatPrice, teamName }: {
   team: string;
+  members: ReadonlyArray<{ id: string }>;
   invitations: Invitation[];
   pending: string | null;
   run: (key: string, action: () => Promise<unknown>, after?: () => void) => Promise<void>;
@@ -221,7 +236,7 @@ export function Invitations({ team, invitations, pending, run, seatPrice, teamNa
   const [invitee, setInvitee] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
   const field = useRef<HTMLInputElement>(null);
-  const preview = useInviteePreview(team, invitee);
+  const preview = useInviteePreview(team, [...members, ...invitations].map(({ id }) => id).join(","), invitee);
   // What the preview found that the server would refuse: a handle nobody has, a member, someone invited already.
   const refused = preview.state === "ready" && (preview.preview.kind === "unknown_handle" || preview.preview.member || preview.preview.invited);
   const now = useNow(invitations.some((invitation) => invitation.emailDelivery && invitation.emailDelivery.status !== "not_sent" && invitation.emailDelivery.status !== "failed"));
