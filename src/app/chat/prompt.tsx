@@ -70,6 +70,7 @@ import { ChatBanner } from "./chat-banner";
 import type { HeroChatAction } from "./chat-state";
 import { ModelSelector } from "./model-selector";
 import { messageModelFields, modelProvidersQueryKey, modelSelectionText, namedSelection, resolveModelSelection, type WantedModelSelection } from "./model-selection";
+import { rememberModelSelection } from "./last-model-selection";
 import { WorkerSelector } from "./worker-selector";
 import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, promptWorkers, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
@@ -191,6 +192,11 @@ export interface NewConversationComposer {
   /** Current composed text, including restored drafts and prompt-history recall. */
   onDraftChange?: (message: string) => void;
   /**
+   * New Chat's Create empty chat, a button of the page's: the model and the worker the composer shows, as they change,
+   * which the chat is created with. Null until the composer knows its worker.
+   */
+  onChoiceChange?: (choice: ComposerChoice | null) => void;
+  /**
    * Hands the message (Send) or the draft (Save draft) to New Chat's
    * first-message queue, which creates the branch and the conversation,
    * waits for the worker, uploads the files and sends or saves. Resolves with
@@ -279,7 +285,7 @@ interface PromptProps {
   clearError?: () => void;
   /** Scroll to the tool call that started a transfer, from the transfer banner. */
   onRevealTransfer?: (toolCallId: string) => void;
-  /** The offered models and the model and worker the next message is sent with, as they change: prompts sent outside the composer start from them. Null when the composer goes. */
+  /** The offered models and the model and worker the next message is sent with, as they change: prompts sent outside the composer start from them. Null when the composer goes, and in New Chat until it knows its worker. */
   onComposerChoiceChange?: (choice: ComposerChoice | null) => void;
 }
 
@@ -522,7 +528,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     enabled: !!newConversation || !state.workerLabel,
   });
   const setChatSessionWorkerMutation = api.setChatSessionWorker.useMutation();
-  const setLastModelSelectionMutation = api.setLastModelSelection.useMutation();
   // The providers this project and branch offer, with their models. Another project's or branch's load
   // in the background (New Chat's selection, which also changes once its branches have loaded): the composer keeps
   // the ones it has meanwhile instead of giving way to its loading line, which hid the editor and showed it again.
@@ -596,14 +601,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const resolvedSelection = resolveModelSelection(modelProviders, wantedSelection);
   const resolvedSelectionKey = resolvedSelection ? JSON.stringify(resolvedSelection) : null;
   const selection = useMemo(() => (resolvedSelectionKey ? (JSON.parse(resolvedSelectionKey) as ModelSelection) : null), [resolvedSelectionKey]);
-  // The account remembers the model and effort it sent last; a new chat
-  // starts with them. A failure only leaves the previous choice remembered.
-  const rememberModelSelection = (next: ModelSelection) => {
-    void setLastModelSelectionMutation.mutateAsync({ body: next }).then(
-      () => queryClient.invalidateQueries({ queryKey: ["getModelProviders"] }),
-      () => undefined,
-    );
-  };
   // How the next message reaches a busy agent: the Queue or Steer the account chose last (the same in every browser,
   // on every device and in every tab), unless this message has a delivery of its own: Force, which is never
   // remembered, a recovered send's, or a choice the account could not save. Sending goes back to the remembered one.
@@ -1308,11 +1305,14 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const boundWorkerUsable = boundWorkerAway === null;
   // The composer's choice, which prompts sent outside it start from:
   // answers to the agent's requests and MCP App messages, with the models it
-  // offers and why it leaves others out.
-  const composerWorkerLabel = newConversation ? null : workerSelection.label;
+  // offers and why it leaves others out. New Chat's is what an empty chat is
+  // created with: it waits for the workers and, while none is chosen here, for
+  // the account's default one.
+  const composerWorkerLabel = workerSelection.label;
+  const composerChoiceKnown = !newConversation || (!!workersQuery.data && (!!composerWorkerLabel || !settingsQuery.isPending));
   useEffect(() => {
-    onComposerChoiceChange?.({ providers: modelProviders, selection, workerLabel: composerWorkerLabel, note: modelNote });
-  }, [composerWorkerLabel, modelNote, modelProviders, onComposerChoiceChange, selection]);
+    onComposerChoiceChange?.(composerChoiceKnown ? { providers: modelProviders, selection, workerLabel: composerWorkerLabel, note: modelNote } : null);
+  }, [composerChoiceKnown, composerWorkerLabel, modelNote, modelProviders, onComposerChoiceChange, selection]);
   useEffect(() => () => onComposerChoiceChange?.(null), [onComposerChoiceChange]);
   // What Resume continues on: a model and a worker of its own,
   // chosen in the resume banner, which start as the composer's and follow it
@@ -2102,6 +2102,7 @@ export const NewConversationPrompt = forwardRef<ChatComposerHandle, { target: Se
       handleSendMessage={async () => {
         throw new Error("A new conversation's message goes to New Chat's queue");
       }}
+      onComposerChoiceChange={composer.onChoiceChange}
     />
   );
 });

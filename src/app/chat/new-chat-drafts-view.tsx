@@ -46,6 +46,7 @@ const savedAt = (draft: NewChatDraftSummary) => (draft.savedAt ? new Date(draft.
 const titleOf = (draft: NewChatDraftSummary) => draft.title || (draft.files === 1 ? "1 file" : `${draft.files} files`);
 
 export function NewChatDraftChips({
+  className,
   activeId,
   activeText,
   disabled,
@@ -53,6 +54,8 @@ export function NewChatDraftChips({
   onNew,
   onDeleteActive,
 }: {
+  /** How the page lays the chips out. */
+  className?: string;
   /** The draft in the composer. */
   activeId: string;
   /** What the composer holds now: its chip copies it. */
@@ -113,7 +116,7 @@ export function NewChatDraftChips({
   );
 
   return (
-    <section aria-label="Drafts in this browser" className="flex flex-wrap items-center gap-1.5 px-1" data-new-chat-drafts="">
+    <section aria-label="Drafts in this browser" className={className} data-new-chat-drafts="">
       {unsaved
         ? activeChip(
             "unsaved",

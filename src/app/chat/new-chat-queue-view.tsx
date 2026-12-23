@@ -6,7 +6,8 @@
  * the chat, waiting for the worker, transferring files, sending), its failure
  * with Retry, and Remove. Once a message is sent (or saved as the chat's
  * draft), its slot becomes a link to the chat, until the chat is deleted: then
- * it says so instead. The setup checklist's Ready
+ * it says so instead. An empty chat (Create empty chat) has no message: its
+ * slot becomes the link once the chat is created. The setup checklist's Ready
  * step shows the entries it started (`ids`).
  *
  * A long message shows all of itself on demand. A failed one says that it is
@@ -28,6 +29,7 @@ import {
   GitBranch,
   HardDriveDownload,
   Loader2,
+  MessageSquareDashed,
   Monitor,
   Paperclip,
   RotateCcw,
@@ -35,6 +37,7 @@ import {
   Trash2,
   Undo2,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -84,11 +87,18 @@ function stepLabel(step: NewChatQueueStep, entry: NewChatQueueEntry): string {
   return entry.kind === "draft" ? "Saving draft" : "Sending message";
 }
 
+/** The steps that bring a message to its chat: an empty chat's entry has none of them. */
+const SENDING_STEPS: ReadonlySet<NewChatQueueStep> = new Set<NewChatQueueStep>(["worker", "files", "send"]);
+
 /** The steps an entry goes through: no project step for an existing project, no branch step for an existing branch,
- * no file step without files. */
+ * no file step without files, and for an empty chat none after creating it. */
 function stepsOf(entry: NewChatQueueEntry): NewChatQueueStep[] {
   return STEP_ORDER.filter(
-    (step) => (step !== "project" || entry.newProject) && (step !== "branch" || entry.newBranch) && (step !== "files" || entry.files.length > 0),
+    (step) =>
+      (step !== "project" || entry.newProject) &&
+      (step !== "branch" || entry.newBranch) &&
+      (step !== "files" || entry.files.length > 0) &&
+      (entry.kind !== "empty" || !SENDING_STEPS.has(step)),
   );
 }
 
@@ -182,7 +192,8 @@ export function NewChatQueueList({
               key={entry.id}
               entry={entry}
               live={live.get(entry.id)}
-              onRemove={() => setRemoving(entry)}
+              // An empty chat has nothing to lose: it goes at once.
+              onRemove={() => (entry.kind === "empty" ? void removeNewChatEntry(entry.id) : setRemoving(entry))}
               onMoveToDrafts={movable(entry) ? () => void moveToDrafts(entry) : undefined}
               moving={moving.has(entry.id)}
               moveError={moveErrors.get(entry.id) ?? null}
@@ -270,18 +281,25 @@ function ChatLink({ entry, className, title, children }: { entry: NewChatQueueEn
   );
 }
 
-/** A sent (or saved) message: its slot is a link to its chat, or, once the chat was deleted, its first line without a
- * link, saying that the chat was deleted, until it is dismissed. */
+/** What became of a done entry: its slot's mark and first word. */
+const DONE: Record<NewChatQueueEntry["kind"], { icon: LucideIcon; label: string }> = {
+  send: { icon: Check, label: "Sent" },
+  draft: { icon: FilePen, label: "Draft saved" },
+  empty: { icon: MessageSquareDashed, label: "Created" },
+};
+
+/** A sent (or saved) message, or an empty chat that was created: its slot is a link to its chat, or, once the chat was
+ * deleted, its first line without a link, saying that the chat was deleted, until it is dismissed. */
 function SentEntry({ entry }: { entry: NewChatQueueEntry }) {
-  const Icon = entry.kind === "draft" ? FilePen : Check;
-  const preview = firstLine(entry.message, entry.id) || "Attached files";
+  const { icon: Icon, label } = DONE[entry.kind];
+  const preview = entry.kind === "empty" ? "Empty chat" : firstLine(entry.message, entry.id) || "Attached files";
   const where = placeText(entry);
   const deleted = !!entry.chatDeleted;
   // Where it went, as its line names it: "Sent in web-app / main", "Sent in Chats".
-  const done = `${entry.kind === "draft" ? "Draft saved" : "Sent"} in ${where}`;
+  const done = `${label} in ${where}`;
   const line = (
     <>
-      <span className="text-muted-foreground">{entry.kind === "draft" ? "Draft saved:" : "Sent:"}</span> {preview}
+      <span className="text-muted-foreground">{label}:</span> {preview}
       <span className="text-muted-foreground"> · {where}</span>
     </>
   );
@@ -389,6 +407,8 @@ function QueuedEntry({
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             {entry.kind === "draft" ? (
               <span className="rounded border border-primary/40 bg-primary/10 px-1 py-px text-[10px] font-semibold uppercase tracking-wide text-primary">Draft</span>
+            ) : entry.kind === "empty" ? (
+              <MessageSquareDashed className="size-3.5" aria-hidden="true" />
             ) : (
               <Send className="size-3.5" aria-hidden="true" />
             )}
@@ -414,9 +434,14 @@ function QueuedEntry({
             ) : null}
             {/* A launch link's message: the tracker items its chat works on. */}
             {entry.launch?.workItems.length ? <WorkItemLinks items={entry.launch.workItems} compact /> : null}
-            <span aria-hidden="true">·</span>
-            <Monitor className="size-3.5" aria-hidden="true" />
-            <span>{entry.workerLabel}</span>
+            {/* An empty chat may have none. */}
+            {entry.workerLabel ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <Monitor className="size-3.5" aria-hidden="true" />
+                <span>{entry.workerLabel}</span>
+              </>
+            ) : null}
             {entry.model ? (
               <>
                 <span aria-hidden="true">·</span>
@@ -430,7 +455,7 @@ function QueuedEntry({
             id={`queue-entry-text-${entry.id}`}
             className={cn("mt-1 whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]", expanded ? "max-h-80 overflow-y-auto" : "line-clamp-2")}
           >
-            {text.trim() ? text : <span className="italic text-muted-foreground">Attached files only</span>}
+            {text.trim() ? text : <span className="italic text-muted-foreground">{entry.kind === "empty" ? "Empty chat" : "Attached files only"}</span>}
           </p>
           {expanded || clipped ? (
             <button
@@ -504,20 +529,23 @@ function QueuedEntry({
             </p>
           ) : null}
           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-t border-border/70 pt-2.5">
-            {/* It is kept with the queue in this browser (new-chat-queue.ts), across reloads, until it is sent, moved or removed. */}
-            <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
-              <HardDriveDownload className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              {entry.filesInMemory ? (
-                <span>
-                  <span className="font-medium text-foreground/80">Its text is saved in this browser</span>; its files are only in this page
-                </span>
-              ) : (
-                <span>
-                  <span className="font-medium text-foreground/80">Saved in this browser</span> until you send or delete it
-                </span>
-              )}
-            </p>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {/* It is kept with the queue in this browser (new-chat-queue.ts), across reloads, until it is sent, moved or removed.
+                An empty chat has nothing to keep. */}
+            {entry.kind === "empty" ? null : (
+              <p className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted-foreground">
+                <HardDriveDownload className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                {entry.filesInMemory ? (
+                  <span>
+                    <span className="font-medium text-foreground/80">Its text is saved in this browser</span>; its files are only in this page
+                  </span>
+                ) : (
+                  <span>
+                    <span className="font-medium text-foreground/80">Saved in this browser</span> until you send or delete it
+                  </span>
+                )}
+              </p>
+            )}
+            <div className={cn("flex shrink-0 flex-wrap items-center gap-1.5", entry.kind === "empty" && "ml-auto")}>
               {text.trim() ? (
                 <CopyButton
                   text={text}

@@ -1,4 +1,4 @@
-import { FolderOpen, Folders, GitBranch, GitPullRequest, Info, X } from "lucide-react";
+import { FolderOpen, Folders, GitBranch, GitPullRequest, Info, MessageSquareDashed, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@richie-router/react";
 import { api } from "@/api/client";
@@ -13,6 +13,8 @@ import { promptBranchName } from "../branch-name";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { APP_ROUTE_PATHS } from "../route-paths";
 import { NewConversationPrompt } from "./prompt";
+import { rememberModelSelection } from "./last-model-selection";
+import type { ComposerChoice } from "./prompt-target";
 import { createNewChatDraftId, loadTabNewChatDraftId, newChatDraftOwner, newChatDraftTarget, saveTabNewChatDraftId, takeMovedNewChatDraft, type MovedNewChatDraft, type NewChatDraftSummary } from "./new-chat-drafts";
 import { NewChatDraftChips } from "./new-chat-drafts-view";
 import { discardComposerDraft, type ChatDraftTarget } from "./draft-storage";
@@ -68,6 +70,8 @@ const continuesRemote = (choice: ChosenNewBranch) => choice.source.type === "rem
  * waits for the worker, uploads the files and sends, while the composer is
  * free for the next chat; a sent message's slot becomes a link to its chat,
  * or, with Open chat when sent (new-chat-open-when-sent.ts), the chat opens.
+ * Create empty chat hands the queue a chat without a message: it is created
+ * where the composer's message would go, and no agent starts.
  * A new branch chosen here is created by its message's queue entry. No
  * project (the project menu's first choice, or × beside it) makes the next
  * chat a workspace chat, in the account's workspace. What is
@@ -111,6 +115,8 @@ export function NewChatPage() {
   const [focusedDraft, setFocusedDraft] = useState<string | null>(null);
   // The browser the next chats use; null: the account's default.
   const [browserId, setBrowserId] = useState<string | null>(null);
+  // The model and the worker the composer shows, which an empty chat is created with; null until it knows them.
+  const [composerChoice, setComposerChoice] = useState<ComposerChoice | null>(null);
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState("");
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
@@ -122,7 +128,8 @@ export function NewChatPage() {
   const navigate = useNavigate();
   const phone = useSidebarLayout() === "phone";
   const openWhenSent = useOpenChatWhenSent();
-  // The messages this page sent while it is open, until each is done or leaves the queue (Remove, Move to drafts).
+  // The messages this page sent and the empty chats it created while it is open, until each is done or leaves the queue
+  // (Remove, Move to drafts).
   // With Open chat when sent on when one is done, its chat opens; once New Chat is left, the others stay links in the
   // queue, and a message another tab or page sent never opens here. On a phone the chat takes New Chat's place, so that
   // the way back leads to where New Chat was opened from rather than to an empty composer.
@@ -418,15 +425,17 @@ export function NewChatPage() {
         return id;
       }
       if (!project) throw new Error("Select a project before sending.");
+      // A launch's work items and share go with its message, which an empty chat leaves in the composer.
+      const launch = submission.kind === "empty" ? null : chosenLaunch;
       const destination = chosenNewBranch
         ? {
             project: { id: project.id, slug: project.slug },
             branchName: chosenNewBranch.branchName,
             newBranch: { source: chosenNewBranch.source, workingTree: chosenNewBranch.workingTree, ...(chosenNewBranch.trust ? { trust: chosenNewBranch.trust } : {}) },
-            ...(chosenLaunch ? { launch: chosenLaunch } : {}),
+            ...(launch ? { launch } : {}),
           }
         : selectedBranch
-          ? { project: { id: project.id, slug: project.slug }, branchName: selectedBranch, ...(chosenLaunch ? { launch: chosenLaunch } : {}) }
+          ? { project: { id: project.id, slug: project.slug }, branchName: selectedBranch, ...(launch ? { launch } : {}) }
           : null;
       if (!destination) throw new Error("Select a branch before sending.");
       const id = await enqueueNewChat({ ...submission, browserId }, destination);
@@ -434,11 +443,21 @@ export function NewChatPage() {
       // The new branch is taken now: the next chat starts on the branch selected before it. A launch's work items and
       // share went with this chat.
       if (chosenNewBranch) setNewBranch(null);
-      if (chosenLaunch) setLaunch(null);
+      if (launch) setLaunch(null);
       return id;
     },
     [browserId, chosenLaunch, chosenNewBranch, project, selectedBranch, workspace],
   );
+
+  // A chat with nothing in it, to open, share or let a teammate prompt: created where the composer's message would go,
+  // on its worker and browser, without starting an agent. It needs no model, plan or connected worker. What the composer
+  // holds stays there. A chat has no model before its first message and starts with the account's last one, so the
+  // composer's is remembered as when a message is sent, before the chat can open.
+  const createEmptyChat = () => {
+    if (!composerChoice) return;
+    if (composerChoice.selection) rememberModelSelection(composerChoice.selection);
+    void enqueue({ kind: "empty", message: "", files: [], workerLabel: composerChoice.workerLabel ?? "" });
+  };
 
   useNewChatTools({
     projects: availableProjects,
@@ -623,6 +642,7 @@ export function NewChatPage() {
               onBrowserChange: setBrowserId,
               onSendingChange: setSending,
               onDraftChange,
+              onChoiceChange: setComposerChoice,
               enqueue,
             }}
           />
@@ -653,12 +673,16 @@ export function NewChatPage() {
           />
         )}
       </div>
-      {/* Under the composer: the drafts in this browser with Open chat when sent beside them, then the queue. */}
-      <div className="row-start-3 mx-auto w-full max-w-3xl space-y-4 self-start pt-2 pb-6">
+      {/* Under the composer: Create empty chat and the drafts in this browser, with Open chat when sent beside them, then the
+          queue. Where the column is narrow (a phone, a small window beside the sidebar) the drafts have lines of their own
+          under the other two. */}
+      <div className="@container/under row-start-3 mx-auto w-full max-w-3xl space-y-4 self-start pt-2 pb-6">
         <div className="space-y-2">
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-1.5 px-1 @min-[576px]/under:flex-nowrap">
+            <div className="contents @min-[576px]/under:flex @min-[576px]/under:min-w-0 @min-[576px]/under:flex-1 @min-[576px]/under:flex-wrap @min-[576px]/under:items-center @min-[576px]/under:gap-1.5">
+              <CreateEmptyChatButton disabled={!targetReady || sending || !composerChoice} onCreate={createEmptyChat} />
               <NewChatDraftChips
+                className="order-last flex w-full flex-wrap items-center gap-1.5 @min-[576px]/under:contents"
                 activeId={draftId}
                 activeText={draft}
                 disabled={sending}
@@ -694,13 +718,31 @@ export function NewChatPage() {
   );
 }
 
+/** Create empty chat, before the drafts' chips under the composer: a chat without a message. A double click creates one. */
+function CreateEmptyChatButton({ disabled, onCreate }: { disabled: boolean; onCreate: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={(event) => {
+        if (event.detail < 2) onCreate();
+      }}
+      className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-border px-2.5 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+      title="Create a chat with nothing in it, without starting an agent, so you can open it, share it or let a teammate write its first message. What you have written here stays here."
+    >
+      <MessageSquareDashed className="size-3.5" aria-hidden="true" />
+      Create empty chat
+    </button>
+  );
+}
+
 /** Open chat when sent (new-chat-open-when-sent.ts), beside the drafts under the composer, near Send. */
 function OpenChatWhenSentSwitch({ checked }: { checked: boolean }) {
   const id = useId();
   return (
     <div
-      className="flex h-7 shrink-0 items-center gap-2 pr-1"
-      title="Open each chat you send here once its message is sent (or saved as its draft), instead of staying on New Chat for the next one. This browser remembers your choice."
+      className="ml-auto flex h-7 shrink-0 items-center gap-2"
+      title="Open each chat you start here once its message is sent (or saved as its draft), or once it is created empty, instead of staying on New Chat for the next one. This browser remembers your choice."
     >
       <label htmlFor={id} className="cursor-pointer select-none text-xs text-muted-foreground">
         Open chat when sent

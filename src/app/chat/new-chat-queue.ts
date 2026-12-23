@@ -7,13 +7,16 @@
  * its source, or the new project to create: the setup checklist's first task;
  * or no project at all: a workspace chat), the worker, the model, what the
  * context leaves out and, for a launch link's message (the launch dialog), the
- * link's work items and share. It then works through its steps:
+ * link's work items and share. An empty chat's entry (New Chat's Create empty
+ * chat) holds only where the chat goes, its worker and its browser. An entry
+ * then works through its steps:
  *
  *   project  create the new project (an existing project skips this)
  *   branch   create the new branch (an existing branch skips this)
  *   session  create the chat, under the entry's id, on the branch that now
  *            exists (with a launch's work items and share), or in the
- *            account's workspace for a workspace chat
+ *            account's workspace for a workspace chat; an empty chat is
+ *            done then: nothing is sent, so it waits for no worker
  *   worker   wait until the chat's worker is connected and ready
  *   files    upload the files to the chat (none: skipped)
  *   send     save the message as the chat's draft, then send that
@@ -76,8 +79,8 @@ export type NewChatNewBranch = { source: NewChatBranchSource; workingTree: Proje
 export type NewChatQueueEntry = {
   /** The chat's id, which is also its draft's and its first message's. */
   id: string;
-  /** Send the message, or only save it as the chat's draft. */
-  kind: "send" | "draft";
+  /** Send the message, only save it as the chat's draft, or create the chat with nothing in it (`empty`). */
+  kind: "send" | "draft" | "empty";
   createdAt: string;
   message: string;
   files: StoredDraftFileMeta[];
@@ -91,6 +94,7 @@ export type NewChatQueueEntry = {
   newBranch?: NewChatNewBranch;
   /** The new project the chat starts in, which the entry's `project` step creates. */
   newProject?: NewChatProjectCreation;
+  /** The chat's worker; "" for an empty chat created without one: its first message chooses it. */
   workerLabel: string;
   /** The browser the chat uses, chosen in New Chat's browser menu; absent: the account's default. */
   browserId?: string;
@@ -99,7 +103,7 @@ export type NewChatQueueEntry = {
   effort?: ModelEffort;
   /** A launch link's message (the launch dialog): the work items and share its chat is created with. */
   launch?: ChatLaunch;
-  /** The step it is at; "done" once sent (or saved). */
+  /** The step it is at; "done" once sent (or saved, or an empty chat created). */
   step: NewChatQueueStep | "done";
   status: "pending" | "failed" | "done";
   error?: string;
@@ -113,9 +117,10 @@ export type NewChatQueueEntry = {
   chatDeleted?: true;
 };
 
-/** What New Chat's composer hands over (the page adds where the chat goes). */
+/** What New Chat's composer hands over (the page adds where the chat goes). An empty chat has no message or files, and
+ * may have no worker (""). */
 export type NewChatSubmission = {
-  kind: "send" | "draft";
+  kind: NewChatQueueEntry["kind"];
   message: string;
   files: readonly PendingFile[];
   workerLabel: string;
@@ -177,7 +182,7 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
   const project = v.project as Record<string, unknown> | null | undefined;
   const steps = ["project", "branch", "session", "worker", "files", "send", "done"];
   if (
-    typeof v.id !== "string" || (v.kind !== "send" && v.kind !== "draft") || typeof v.createdAt !== "string" || typeof v.message !== "string" ||
+    typeof v.id !== "string" || (v.kind !== "send" && v.kind !== "draft" && v.kind !== "empty") || typeof v.createdAt !== "string" || typeof v.message !== "string" ||
     !Array.isArray(v.files) || (!workspace && (!project || typeof project.id !== "string" || typeof project.slug !== "string")) || typeof v.branchName !== "string" ||
     typeof v.workerLabel !== "string" || !steps.includes(v.step as string) || !["pending", "failed", "done"].includes(v.status as string)
   )
@@ -460,27 +465,30 @@ async function createBranch(entry: NewChatQueueEntry, signal: AbortSignal): Prom
   return { step: "session" };
 }
 
+/** What an entry becomes once nothing is left of it: its message sent or saved, or its empty chat created. */
+const finished = (): Partial<NewChatQueueEntry> => ({ step: "done", status: "done", finishedAt: new Date().toISOString() });
+
 /** Create the chat under the entry's id, on its branch, which exists by now, or in the account's workspace for a
- * workspace chat; repeating it finds the same chat. A launch's chat is created with the link's work items and share. */
+ * workspace chat; repeating it finds the same chat. A launch's chat is created with the link's work items and share.
+ * An empty chat is done then. */
 async function createSession(entry: NewChatQueueEntry): Promise<Partial<NewChatQueueEntry>> {
   const choices = {
     id: entry.id,
-    workerLabel: entry.workerLabel,
+    ...(entry.workerLabel ? { workerLabel: entry.workerLabel } : {}),
     ...(entry.browserId ? { browserId: entry.browserId } : {}),
   };
-  if (!entry.project) {
+  if (entry.project) {
+    await client.createProjectSession({
+      params: { id: entry.project.id },
+      body: { ...choices, branchName: entry.branchName, ...(entry.launch ? { launch: entry.launch } : {}) },
+    });
+    void queryClient.invalidateQueries({ queryKey: ["getProjectChats", entry.project.id] });
+  } else {
     await client.createWorkspaceSession({ body: choices });
-    void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
     void queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] });
-    return { step: "worker" };
   }
-  await client.createProjectSession({
-    params: { id: entry.project.id },
-    body: { ...choices, branchName: entry.branchName, ...(entry.launch ? { launch: entry.launch } : {}) },
-  });
   void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
-  void queryClient.invalidateQueries({ queryKey: ["getProjectChats", entry.project.id] });
-  return { step: "worker" };
+  return entry.kind === "empty" ? finished() : { step: "worker" };
 }
 
 /** Wait until the worker is connected and ready: uploads and the agent need it. */
@@ -597,12 +605,16 @@ async function sendMessage(entry: NewChatQueueEntry): Promise<Partial<NewChatQue
       } catch {
         throw error;
       }
-      return { step: "done", status: "done", finishedAt: new Date().toISOString() };
+      return finished();
     }
   }
   if (entry.kind === "send") await draftRequest(entry.id, "/draft/send", "POST", { id: entry.id, revision });
-  return { step: "done", status: "done", finishedAt: new Date().toISOString() };
+  return finished();
 }
+
+/** How long a request without an answer waits before its entry shows it as failed: longer than a page that goes away
+ * lives on. */
+const LEAVING_PAGE_MS = 1_000;
 
 async function work(id: string, controller: AbortController) {
   const { signal } = controller;
@@ -630,6 +642,9 @@ async function work(id: string, controller: AbortController) {
       }
     }
   } catch (error) {
+    // A page that goes away (a reload, a closed tab) cuts its request off, which fails like a lost connection. The page
+    // is gone before this wait ends, so its entry stays pending, and the next page continues it.
+    if (!(error instanceof StepError) && requestOutcomeUnknown(error)) await sleep(LEAVING_PAGE_MS, signal).catch(() => undefined);
     if (signal.aborted || !entryOf(id)) return;
     const fallback = step ? STEP_FAILURE[step] : "Something went wrong.";
     // A step's own explanation stands alone; a server's or a network's reason follows what failed.
@@ -738,9 +753,9 @@ export function markNewChatsDeleted(deleted: { sessionIds?: Iterable<string>; pr
 }
 
 /** Whether a failed entry can go back to New Chat's drafts: its project exists (or it is a workspace chat's, which has
- * none), and its chat does not yet. */
+ * none), and its chat does not yet. An empty chat's has nothing to go back with. */
 export function canMoveNewChatEntryToDrafts(entry: NewChatQueueEntry): boolean {
-  if (entry.status !== "failed") return false;
+  if (entry.status !== "failed" || entry.kind === "empty") return false;
   if (!entry.project) return entry.step === "session";
   return !!entry.project.id && !!entry.branchName && (entry.step === "branch" || entry.step === "session");
 }
