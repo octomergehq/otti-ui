@@ -1,5 +1,6 @@
 import { Terminal } from "lucide-react";
 import { useRef, useState } from "react";
+import { useOptionalChatSidePanel } from "./chat-side-panel";
 import { ProcessStopButton, ProcessStopConfirmation, RunningProcessesDialog, useProcessStopRequest } from "./running-processes-dialog";
 import { processAgentLabel, processScopeText } from "./process-scope";
 import type { ProcessReader } from "./use-process-run-output";
@@ -47,6 +48,7 @@ export function RunningProcessesBanner({
   // The stop confirmation, as the sidebar's Commands and Command tabs ask it on a large desktop.
   const { request: requestStop, confirmation } = useProcessStopRequest();
   const bannerRef = useRef<HTMLButtonElement>(null);
+  const panels = useOptionalChatSidePanel();
   const singleProcess = processes.length === 1 ? processes[0] : undefined;
   // Processes whose stop their worker could not confirm.
   const unresolved = processes.filter((process) => process.status === "unresolved").length;
@@ -61,7 +63,12 @@ export function RunningProcessesBanner({
             type="button"
             aria-haspopup="dialog"
             aria-expanded={dialog !== null}
-            onClick={() => setDialog({ initialProcess: singleProcess ?? null })}
+            onClick={() => {
+              // On a phone they are the chat's modal's: the one command, or the list.
+              if (!panels?.modal) setDialog({ initialProcess: singleProcess ?? null });
+              else if (singleProcess) panels.openPanel("command", { run: singleProcess.runId });
+              else panels.openPanel("commands");
+            }}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             <Terminal className="h-4 w-4 shrink-0" />

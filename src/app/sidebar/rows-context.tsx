@@ -35,8 +35,6 @@ export type RowsContext = {
   /** The user's session open on the page, and a teammate's open on its team page. */
   activeSessionId?: string;
   activeTeamSessionId?: string;
-  /** After a row opened something: the phone's sidebar closes. */
-  onNavigate: () => void;
   /** What the list calls a group: a project by its name (`projectDisplayName`); a team project
    * (`repo:<repository key>`) by its repository's name; null: workspace chats. */
   projectLabel: (group: string | null) => string;
@@ -69,7 +67,6 @@ export type RowsContext = {
 
 /** What rows call: the same object for as long as its provider is mounted. */
 export type RowActions = {
-  onNavigate: () => void;
   onRowFocus: (key: string) => void;
   showCard: (key: string, element: HTMLElement) => void;
   hideCard: (key: string) => void;
@@ -83,7 +80,6 @@ const EMPTY_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, st
 const NO_FAMILIES = buildSessionFamilies<never>([]);
 
 const DEFAULT: RowsContext = {
-  onNavigate: () => {},
   projectLabel: (projectId) => (projectId === null ? "Chats" : "Project"),
   projectSlug: () => undefined,
   ownFamilies: NO_FAMILIES as unknown as SessionFamilies<OwnListSession>,
@@ -98,7 +94,6 @@ const DEFAULT: RowsContext = {
 
 const Context = createContext<RowsContext>(DEFAULT);
 const ActionsContext = createContext<RowActions>({
-  onNavigate: () => {},
   onRowFocus: () => {},
   showCard: () => {},
   hideCard: () => {},
@@ -124,7 +119,6 @@ function Provider({ value, children }: { value: RowsContext; children: ReactNode
   latest.current = value;
   const actions = useMemo<RowActions>(
     () => ({
-      onNavigate: () => latest.current.onNavigate(),
       onRowFocus: (key) => latest.current.onRowFocus?.(key),
       showCard: (key, element) => latest.current.card?.show(key, element),
       hideCard: (key) => latest.current.card?.hide(key),

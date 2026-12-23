@@ -1,8 +1,7 @@
 import { useEffect } from "react";
-import { createFileRoute, useNavigate } from "@richie-router/react";
+import { createFileRoute } from "@richie-router/react";
 import { api } from "@/api/client";
 import { Onboarding } from "@/app/chat/onboarding";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { useDocumentTitle } from "@/app/document-title";
 
@@ -13,16 +12,14 @@ import { useDocumentTitle } from "@/app/document-title";
  */
 function TeamsRedirectPage() {
   useDocumentTitle("Teams");
-  const navigate = useNavigate();
   const sidebar = useSidebarControls();
   const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
   const signedIn = userQuery.data?.status === 200;
 
   useEffect(() => {
     if (!signedIn) return;
-    sidebar?.openTab("teams", { keepPhoneOpen: true });
-    navigate({ to: APP_ROUTE_PATHS.newChat, replace: true });
-  }, [signedIn, sidebar, navigate]);
+    sidebar?.openTab("teams", { leave: true });
+  }, [signedIn, sidebar]);
 
   if (userQuery.isLoading) return <div role="status" className="p-8 text-sm text-muted-foreground">Loading teams…</div>;
   if (!signedIn) return <Onboarding prompt="" onSuccess={() => void userQuery.refetch()} />;

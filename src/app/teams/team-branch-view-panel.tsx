@@ -6,8 +6,8 @@
  * Laid out as the owner's chat lays out its branch's views (`BranchViewPanel`):
  *
  * - **Where**: a tab of the chat's sidebar on a large desktop; beside the chat (the side panel) where the page has
- *   room for it; else over the chat, the whole window (`TeamBranchViewSheet`): a reader has no Git or Code page, so
- *   where the owner's views go to their pages, the reader's cover the chat until Close.
+ *   room for it; on a phone a tab of the chat's modal; else over the chat, the whole window (`TeamBranchViewSheet`): a
+ *   reader has no Git or Code page, so where the owner's views go to their pages, the reader's cover the chat until Close.
  * - **The head**: in the sidebar 48 px, in line with the app's header beside it, without Close (the strip switches
  *   tabs and folds the sidebar); in the side panel and over the chat 44 px, with Close. Code's toolbar stands in it: its
  *   files button and file in place of the view's name, its file actions at its end; and Git's views and the branch
@@ -30,6 +30,7 @@ import { gitButtonState, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS, BRANCH_VIEW_NAMES } from "@/app/branch/branch-views";
 import { resolveChatHeaderRepositoryState } from "@/app/chat/chat-header-repository-state";
 import { getChatSidePanelTriggerId, useChatSidePanel } from "@/app/chat/chat-side-panel";
+import { ChatModalBack, ChatModalClose } from "@/app/chat/chat-sidebar/chat-sidebar-head";
 import { codeAddressPath, formatCodeLines, parseCodeLines } from "@/app/chat/code-links";
 import { PANEL_HEAD_BUTTON, type PanelHeadSlots } from "@/app/chat/panel-head";
 import { TeamRepositoryDiffPanel } from "@/app/chat/repository-diff-panel";
@@ -53,11 +54,13 @@ export function TeamBranchViewPanel({
   team: string;
   sessionId: string;
   /** `panel`: the side panel beside the chat. `sidebar`: a tab of the chat's sidebar on a large desktop. `sheet`: over
-   * the chat where the page has no room for the panel (`TeamBranchViewSheet`), whose title its heading is. */
-  placement: "panel" | "sidebar" | "sheet";
+   * the chat where the page has no room for the panel (`TeamBranchViewSheet`), whose title its heading is. `modal`: a tab
+   * of the chat's modal on a phone. */
+  placement: "panel" | "sidebar" | "sheet" | "modal";
 }) {
-  const { request, sidebar, closePanel, setPanelPlace, focusPending, focusTaken } = useChatSidePanel();
+  const { request, sidebar, modal, closePanel, setPanelPlace, focusPending, focusTaken } = useChatSidePanel();
   const inSidebar = placement === "sidebar";
+  const inModal = placement === "modal";
   // The sidebar may show the view without the address naming it yet (its default tab).
   const place = inSidebar ? (sidebar?.tab === view ? sidebar.place : {}) : request?.view === view ? request.place : {};
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -85,12 +88,16 @@ export function TeamBranchViewPanel({
     [closePanel, view],
   );
   const codePlaceChange = useCallback(
-    (next: CodePlace) =>
-      setPanelPlace("code", {
-        path: codeAddressPath(next.path),
-        ...(next.lines ? { lines: formatCodeLines(next.lines) } : {}),
-        ...(next.anchor ? { section: next.anchor } : {}),
-      }),
+    (next: CodePlace, followed: boolean) =>
+      setPanelPlace(
+        "code",
+        {
+          path: codeAddressPath(next.path),
+          ...(next.lines ? { lines: formatCodeLines(next.lines) } : {}),
+          ...(next.anchor ? { section: next.anchor } : {}),
+        },
+        followed,
+      ),
     [setPanelPlace],
   );
 
@@ -125,8 +132,9 @@ export function TeamBranchViewPanel({
 
   // The head's height and insets, as the owner's (`BranchViewPanel`): in the side panel its end inset puts Close under
   // the header's menu button; in the sidebar it lines up with the header beside it.
-  const head = inSidebar
-    ? code
+  const back = inModal && modal?.back ? <ChatModalBack /> : null;
+  const head = inSidebar || inModal
+    ? code || back
       ? "flex h-12 shrink-0 items-center gap-1 border-b border-border/60 pl-1.5 pr-2"
       : "flex h-12 shrink-0 items-center gap-2 border-b border-border/60 pl-3.5 pr-2"
     : code
@@ -136,6 +144,7 @@ export function TeamBranchViewPanel({
   return (
     <>
       <div className={head}>
+        {back}
         {code ? (
           <>
             {titled(
@@ -172,7 +181,7 @@ export function TeamBranchViewPanel({
             </h2>,
           )
         )}
-        {inSidebar ? null : (
+        {inModal ? <ChatModalClose /> : inSidebar ? null : (
           <Button
             ref={closeRef}
             type="button"

@@ -4,12 +4,17 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
+import { useOverlayOpen } from "@/app/navigation/use-app-history"
 import { cn } from "@/lib/utils"
 
+/** On a phone Back closes it (`useOverlayOpen`), as it closes a drawer and a confirmation. */
 function Dialog({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  return <DialogPrimitive.Root data-slot="dialog" {...useOverlayOpen({ open, defaultOpen, onOpenChange })} {...props} />
 }
 
 function DialogTrigger({

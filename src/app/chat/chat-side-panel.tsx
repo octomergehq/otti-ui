@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@richie-router/react";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { entryMark, pushPanelAddress, stepBack } from "@/app/navigation/app-history";
+import { useEntryMark } from "@/app/navigation/use-app-history";
 import { readableQuery, replaceAddress } from "@/app/replace-address";
 import { cn } from "@/lib/utils";
 import { foldSidebarShortcut, isTypingTarget } from "./chat-sidebar/shortcuts";
@@ -10,7 +13,8 @@ import { isClosableTab, isConversationTab, type ChatSidebarTab, type ClosableTab
  * header, Git, Shell, Code and Settings, and a previewed file, opened from the chat's messages. On a large
  * desktop the chat's sidebar takes its place: the same views and the file as tabs of one
  * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage), a command's, and
- * the agent's open questions while it asks (Questions).
+ * the agent's open questions while it asks (Questions). On a phone, which has no room beside the chat, the same tabs are a
+ * modal over it (`ChatModalControl`).
  */
 export type BranchPanelView = "git" | "shell" | "code" | "settings";
 export type ChatSidePanel = BranchPanelView | "file";
@@ -32,6 +36,8 @@ export const PANEL_ROOM = MIN_PANEL_WIDTH + MIN_CHAT_WIDTH;
 export const LARGE_PAGE = 1320;
 /** The sidebar's strip of tabs at the window's edge, which is all of it while it is folded. */
 export const CHAT_SIDEBAR_STRIP_WIDTH = 44;
+/** On a phone the modal slides down before its entry goes (`ChatModalControl.close`), and its stylesheet has the same. */
+export const CHAT_MODAL_SLIDE_MS = 180;
 
 export function isBranchPanelView(view: string): view is BranchPanelView {
   return (BRANCH_PANEL_VIEWS as readonly string[]).includes(view);
@@ -155,6 +161,22 @@ export type ChatSidebarControl = {
   setStrip: (element: HTMLElement | null) => void;
 };
 
+/**
+ * The same tabs on a phone, in a modal over the chat (`ChatSidebarModal`): the chat stays under it as it was. The
+ * address names the tab as beside the chat, and each thing opened is a step (navigation/app-history.ts): Back goes one
+ * back in the modal, then closes it. `folded` is the modal closed.
+ */
+export type ChatModalControl = ChatSidebarControl & {
+  open: boolean;
+  /** Its Close was pressed: it slides away, and its entries go once it has. */
+  closing: boolean;
+  /** The chat's header opens it at the tab used last. */
+  show: () => void;
+  close: () => void;
+  /** To what the modal showed before; null at the first thing opened. */
+  back: (() => void) | null;
+};
+
 type ChatSidePanelContextValue = {
   /** The page is a chat's, whose address keeps its panel; elsewhere nothing opens beside it. */
   enabled: boolean;
@@ -169,16 +191,22 @@ type ChatSidePanelContextValue = {
   /** The chat's sidebar, where the page has it (an owner's chat or a teammate's shared session on a large desktop); null
    * elsewhere. */
   sidebar: ChatSidebarControl | null;
+  /** The chat's modal, where the page has it (a chat's page on a phone); null elsewhere. */
+  modal: ChatModalControl | null;
   /** Opens a view beside the chat in place of the one open, at `place` (else where it was last on this chat). On a large
-   * desktop it opens the sidebar's tab, unfolding the sidebar. */
+   * desktop it opens the sidebar's tab, unfolding the sidebar; on a phone the modal, a step further. */
   openPanel: (view: ChatSidebarTab, place?: PanelPlace, options?: PanelOpenOptions) => void;
+  /** What `open` opens takes the place of what shows, rather than a step after it: a file its view can't show, which
+   * another view shows instead. */
+  insteadOfShown: (open: () => void) => void;
   /** A view's header button: opens it, or closes it when it is open. */
   togglePanel: (view: BranchPanelView, options?: PanelOpenOptions) => void;
   /** Closes what the address names: the side panel's view; on a large desktop a closable tab (returning to the tab
    * shown before it), or another tab (the sidebar shows its default). */
   closePanel: () => void;
-  /** Moves the open view to another place (another file in Code, another section of Settings), in the address. */
-  setPanelPlace: (view: ChatSidebarTab, place: PanelPlace) => void;
+  /** Moves the open view to another place (another file in Code, another section of Settings), in the address.
+   * `followed`: by a link of what shows, which in a phone's modal is a step further, for Back to return to it. */
+  setPanelPlace: (view: ChatSidebarTab, place: PanelPlace, followed?: boolean) => void;
   /** A person opened the panel from its button: the panel's head takes the focus once it shows, then `focusTaken`. */
   focusPending: boolean;
   focusTaken: () => void;
@@ -252,6 +280,9 @@ const NO_PLACE: PanelPlace = {};
  * hasn't seen opens it by itself while the sidebar shows one of the conversation's tabs, unfolded: never over a
  * branch's tab, a file or a command, and never unfolding the sidebar. When the last open request closes, the address
  * returns to the tab shown before it.
+ *
+ * On a phone the chat has the tabs in a modal instead (`modal`), open while the address names one of them. What opens in
+ * it adds a history entry, so that Back takes it back; its tabs change in place. Questions keep their own dialog there.
  */
 export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, children }: { enabled: boolean; sidebar?: ChatSidebarPage | null; children: ReactNode }) {
   const { searchStr, pathname } = useLocation();
@@ -265,9 +296,14 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   const [mainWidth, setMainWidth] = useState<number | null>(null);
   const room = mainWidth ? mainWidth >= PANEL_ROOM : null;
   const large = mainWidth ? mainWidth >= LARGE_PAGE : null;
-  const sidebarShown = enabled && sidebarPage !== null && large === true;
+  const phone = useSidebarLayout() === "phone";
+  const inModal = enabled && sidebarPage !== null && phone;
+  const inModalRef = useRef(inModal);
+  inModalRef.current = inModal;
+  const sidebarShown = enabled && sidebarPage !== null && large === true && !phone;
   const sidebarShownRef = useRef(sidebarShown);
   sidebarShownRef.current = sidebarShown;
+  const hasTabs = sidebarShown || inModal;
   // A shared session without a branch (an account workspace chat) has none of its tabs; the page says so, and another
   // page starts with its own.
   const [branchlessPath, setBranchlessPath] = useState<string | null>(null);
@@ -295,17 +331,17 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
 
   // The closable tabs of the chat shown: what the address opens stays in the strip while another tab shows, until its
-  // ×, and leaves with the chat (another path) or the sidebar (a narrower window).
+  // ×, and leaves with the chat (another path) or the sidebar (a narrower window), or as the modal closes.
   const [closableState, setClosableState] = useState(NO_CLOSABLE_TABS);
   const closable = closableState.path === pathname ? closableState : NO_CLOSABLE_TABS;
-  const fileTab = sidebarShown ? (request?.view === "file" ? request.place : closable.file) : null;
-  const commandRun = sidebarShown ? (request?.view === "command" ? (request.place.run ?? null) : closable.command) : null;
+  const fileTab = hasTabs ? (request?.view === "file" ? request.place : closable.file) : null;
+  const commandRun = hasTabs ? (request?.view === "command" ? (request.place.run ?? null) : closable.command) : null;
   const fileTabRef = useRef(fileTab);
   fileTabRef.current = fileTab;
   const commandRunRef = useRef(commandRun);
   commandRunRef.current = commandRun;
   useEffect(() => {
-    if (!sidebarShown) {
+    if (!hasTabs || (inModal && !request)) {
       setClosableState(NO_CLOSABLE_TABS);
       return;
     }
@@ -317,7 +353,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       const run = place.run ?? null;
       return !run || base.command === run ? base : { ...base, command: run };
     });
-  }, [pathname, request, sidebarShown]);
+  }, [hasTabs, inModal, pathname, request]);
 
   // The question requests the chat shown has open, as it reports them; null while it doesn't know (another chat's report
   // is not this one's).
@@ -337,8 +373,8 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // browser, else Plan. Questions the agent no longer asks gives way to the tab shown before it.
   const available = useCallback(
     (tab: ChatSidebarTab, run: string | null) =>
-      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen : true,
-    [branchTabs, questionsOpen],
+      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : true,
+    [branchTabs, inModal, questionsOpen],
   );
   // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
   // return to the one before it.
@@ -360,8 +396,13 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     else if (request?.view === "questions" && questionIds) shown = tabBefore("questions", (tab) => available(tab, commandRun));
     shown ??= { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
   }
+  // The modal is open while the address names one of its tabs; closed, it is at the tab it opens at.
+  const modalOpen = inModal && request !== null && available(request.view, commandRun);
+  if (inModal) shown = modalOpen ? request : { view: lastTab && available(lastTab, null) ? lastTab : branchTabs.includes("git") ? "git" : "files", place: NO_PLACE };
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  const modalOpenRef = useRef(modalOpen);
+  modalOpenRef.current = modalOpen;
 
   const shownTab = shown?.view ?? null;
   useEffect(() => {
@@ -370,21 +411,42 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     history.current = { path: pathname, tabs: [...tabs.filter((tab) => tab !== shownTab), shownTab].slice(-12) };
   }, [pathname, shownTab]);
 
+  /** `step`: what opens is a step further (a phone's modal), not in the place of what the address names. */
   const write = useCallback(
-    (next: PanelRequest | null) => {
+    (next: PanelRequest | null, step = false) => {
       if (!enabled) return;
       const current = requestRef.current;
       if (current && (!next || next.view !== current.view || !samePlace(next.place, current.place))) places.current.set(placeKey(current.view), current.place);
       if (next) places.current.set(placeKey(next.view), next.place);
-      replaceAddress(withPanelRequest(window.location, next));
+      const href = withPanelRequest(window.location, next);
+      if (step) pushPanelAddress(href);
+      else replaceAddress(href);
     },
     [enabled, placeKey],
   );
+  const instead = useRef(false);
+  const insteadOfShown = useCallback((open: () => void) => {
+    instead.current = true;
+    try {
+      open();
+    } finally {
+      instead.current = false;
+    }
+  }, []);
   const openPanel = useCallback(
     (view: ChatSidebarTab, place?: PanelPlace, options?: PanelOpenOptions) => {
       // A closable tab still in the strip opens at what it shows.
       const open = view === "file" ? fileTabRef.current : view === "command" && commandRunRef.current ? { run: commandRunRef.current } : null;
-      write({ view, place: place ?? open ?? places.current.get(placeKey(view)) ?? {} });
+      const next = { view, place: place ?? open ?? places.current.get(placeKey(view)) ?? {} };
+      if (inModalRef.current) {
+        const showing = requestRef.current;
+        const same = showing?.view === view && samePlace(showing.place, next.place);
+        write(next, !same && !(showing && instead.current));
+        // The modal takes the focus itself.
+        rememberTab(view);
+        return;
+      }
+      write(next);
       setFocusPending(!!options?.focus);
       // On a large desktop the tab opens unfolded, and becomes the one a chat opens at without `?view=`.
       if (sidebarShownRef.current) {
@@ -410,12 +472,38 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     },
     [available, tabBefore, write],
   );
+  // The modal slides away, then goes back past everything it showed; one the address opened has nothing beneath it.
+  const [closing, setClosing] = useState(false);
+  const closeTimer = useRef(0);
+  const closeModal = useCallback(() => {
+    if (!requestRef.current || closeTimer.current) return;
+    setClosing(true);
+    closeTimer.current = window.setTimeout(() => {
+      // Past what lies over it too (Code's drawer).
+      const { panel, layers = 0 } = entryMark();
+      if (panel) stepBack(panel + layers);
+      else write(null);
+      // Should the step never come, it is back rather than gone with its page still named.
+      closeTimer.current = window.setTimeout(() => {
+        closeTimer.current = 0;
+        setClosing(false);
+      }, 1_500);
+    }, CHAT_MODAL_SLIDE_MS);
+  }, [write]);
+  useEffect(() => {
+    if (request) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = 0;
+    setClosing(false);
+  }, [request]);
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
   const closePanel = useCallback(() => {
+    if (inModalRef.current) return modalOpenRef.current ? closeModal() : write(null);
     setFocusPending(false);
     const view = requestRef.current?.view;
     if (sidebarShownRef.current && view && isClosableTab(view)) closeTab(view);
     else write(null);
-  }, [closeTab, write]);
+  }, [closeModal, closeTab, write]);
   const togglePanel = useCallback(
     (view: BranchPanelView, options?: PanelOpenOptions) => {
       if (requestRef.current?.view === view) closePanel();
@@ -424,20 +512,22 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     [closePanel, openPanel],
   );
   const setPanelPlace = useCallback(
-    (view: ChatSidebarTab, place: PanelPlace) => {
+    (view: ChatSidebarTab, place: PanelPlace, followed = false) => {
       // On a large desktop the tab shown may be the sidebar's default, which the address doesn't name yet.
       const current = sidebarShownRef.current ? shownRef.current : requestRef.current;
       if (current?.view !== view || samePlace(current.place, place)) return;
-      write({ view, place });
+      write({ view, place }, followed && inModalRef.current);
     },
     [write],
   );
   const selectTab = useCallback(
     (tab: ChatSidebarTab) => {
-      if (shownRef.current?.view === tab && !foldedRef.current) setFolded(true);
+      // The modal's tabs change in place: Back goes where it would have gone from the one before.
+      if (inModalRef.current) insteadOfShown(() => openPanel(tab));
+      else if (shownRef.current?.view === tab && !foldedRef.current) setFolded(true);
       else openPanel(tab);
     },
-    [openPanel, setFolded],
+    [insteadOfShown, openPanel, setFolded],
   );
   const toggleFolded = useCallback(() => setFolded(!foldedRef.current), [setFolded]);
 
@@ -470,10 +560,13 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   useEffect(() => {
     const before = hadRoom.current;
     hadRoom.current = room;
-    if (room !== false || !request || !isBranchPanelView(request.view)) return;
+    if (inModal || room !== false || !request || !isBranchPanelView(request.view)) return;
+    // A phone turned on its side has no modal, nor room beside the chat: the modal's entries go with it.
+    const steps = entryMark().panel;
+    if (steps) return stepBack(steps);
     if (sidebarPage === "shared" && before !== true) return;
     write(null);
-  }, [room, request, sidebarPage, write]);
+  }, [inModal, room, request, sidebarPage, write]);
 
   // ⌘⌥B (Ctrl+Alt+B) folds the sidebar and opens it again, wherever the focus is but where someone types (as ⌘U).
   useEffect(() => {
@@ -501,30 +594,36 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
 
   const shownPlace = shown?.place ?? null;
-  const sidebar = useMemo<ChatSidebarControl | null>(
+  const tabs = useMemo<Omit<ChatSidebarControl, "folded" | "toggleFolded" | "questions" | "closeTab"> | null>(
     () =>
       shownTab && shownPlace
-        ? {
-            tab: shownTab,
-            place: shownPlace,
-            branchTabs,
-            folded,
-            toggleFolded,
-            selectTab,
-            file: fileTab,
-            command: commandRun,
-            questions: questionsOpen,
-            closeTab,
-            tabPanel,
-            setTabPanel,
-            strip,
-            setStrip,
-          }
+        ? { tab: shownTab, place: shownPlace, branchTabs, selectTab, file: fileTab, command: commandRun, tabPanel, setTabPanel, strip, setStrip }
         : null,
-    [shownTab, shownPlace, branchTabs, folded, toggleFolded, selectTab, fileTab, commandRun, questionsOpen, closeTab, tabPanel, strip],
+    [shownTab, shownPlace, branchTabs, selectTab, fileTab, commandRun, tabPanel, strip],
   );
+  const sidebar = useMemo<ChatSidebarControl | null>(
+    () => (tabs && sidebarShown ? { ...tabs, folded, toggleFolded, questions: questionsOpen, closeTab } : null),
+    [tabs, sidebarShown, folded, toggleFolded, questionsOpen, closeTab],
+  );
+  const modalSteps = useEntryMark().panel ?? 0;
+  const modal = useMemo<ChatModalControl | null>(() => {
+    if (!tabs || !inModal) return null;
+    const show = () => openPanel(tabs.tab);
+    return {
+      ...tabs,
+      folded: !modalOpen,
+      toggleFolded: modalOpen ? closeModal : show,
+      questions: false,
+      closeTab: closeModal,
+      open: modalOpen,
+      closing,
+      show,
+      close: closeModal,
+      back: modalOpen && modalSteps > 1 ? () => stepBack() : null,
+    };
+  }, [tabs, inModal, modalOpen, closeModal, openPanel, closing, modalSteps]);
 
-  const activePanel = !sidebarShown && room && request && (isBranchPanelView(request.view) || request.view === "file") ? request.view : null;
+  const activePanel = !hasTabs && room && request && (isBranchPanelView(request.view) || request.view === "file") ? request.view : null;
   const value = useMemo(
     () => ({
       enabled,
@@ -533,7 +632,9 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       room,
       large,
       sidebar,
+      modal,
       openPanel,
+      insteadOfShown,
       togglePanel,
       closePanel,
       setPanelPlace,
@@ -546,7 +647,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       setBranchless,
       reportQuestions,
     }),
-    [enabled, request, activePanel, room, large, sidebar, openPanel, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions],
+    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }
@@ -554,12 +655,12 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
 /**
  * The page beside the app's sidebar (the root layout's main column), measured for the side panel's room. Where the
  * chat's sidebar shows, its end keeps the sidebar's width (`--chat-sidebar-width`, published by `ChatSidebar`), so
- * the notices under the header, and the chat, end at the sidebar's edge.
+ * the notices under the header, and the chat, end at the sidebar's edge. `inert`: the phone's sidebar covers it.
  */
-export function ChatPanelRoom({ className, children }: { className?: string; children: ReactNode }) {
+export function ChatPanelRoom({ className, inert, children }: { className?: string; inert?: boolean; children: ReactNode }) {
   const setMainColumn = useContext(ChatSidePanelContext)?.setMainColumn;
   return (
-    <div ref={setMainColumn} className={cn("pr-[var(--chat-sidebar-width)]", className)}>
+    <div ref={setMainColumn} inert={inert} className={cn("pr-[var(--chat-sidebar-width)]", className)}>
       {children}
     </div>
   );
@@ -579,4 +680,15 @@ export function useOptionalChatSidePanel(): ChatSidePanelContextValue | null {
 /** The chat's sidebar where the page shows it; null elsewhere, and below a large desktop. */
 export function useChatSidebar(): ChatSidebarControl | null {
   return useContext(ChatSidePanelContext)?.sidebar ?? null;
+}
+
+/** The chat's modal, open or closed, on a phone; null elsewhere. */
+export function useChatModal(): ChatModalControl | null {
+  return useContext(ChatSidePanelContext)?.modal ?? null;
+}
+
+/** The chat's tabs, whichever the page has: the sidebar's on a large desktop, the modal's on a phone; else null. */
+export function useChatTabs(): ChatSidebarControl | null {
+  const panels = useContext(ChatSidePanelContext);
+  return panels?.sidebar ?? panels?.modal ?? null;
 }

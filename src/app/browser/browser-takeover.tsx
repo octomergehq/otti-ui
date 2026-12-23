@@ -58,6 +58,8 @@ import { MAX_HTTP_AUTH_CREDENTIAL_CHARS } from "@ricsam/r5d-api/browser-http-aut
 import { TakeoverConnection, type TakeoverStatus } from "./takeover-connection";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { entryMark, stepBack } from "@/app/navigation/app-history";
 import { browserComputer } from "../../../shared/browser-tab-link";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
@@ -843,8 +845,12 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
       toast.error(apiErrorMessage(error, "Couldn't bring the tab to the front."));
     }
   };
+  // On a phone a chat's tab link opens it here, over the chat (navigation/use-page-links.ts): one step back is the chat.
+  const phone = useSidebarLayout() === "phone";
+  const overPage = () => phone && entryMark().step > 0;
   const done = () => {
     connectionRef.current?.end();
+    if (overPage()) return stepBack();
     // Opened from a chat's tab link: closing this window shows the chat again.
     window.close();
     setTimeout(() => setClosed(true), 300);
@@ -855,6 +861,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
     connectionRef.current?.restart();
   };
   const back = () => {
+    if (overPage()) return stepBack();
     // Only a page of this origin: `from` comes from the address, which anyone can write.
     const from = new URLSearchParams(window.location.search).get("from");
     let target: URL | null = null;

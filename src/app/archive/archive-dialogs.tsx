@@ -3,6 +3,8 @@ import { useMatches, useNavigate } from "@richie-router/react";
 import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { showSidebar } from "@/app/navigation/app-history";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { ArchiveBranchesDialog, ArchiveProjectDialog } from "./archive-branches-dialog";
 import { UnarchiveBranchesDialog, UnarchiveProjectDialog } from "./unarchive-dialogs";
@@ -42,6 +44,7 @@ const noop = () => {};
  */
 export function ArchiveDialogsProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
+  const phone = useSidebarLayout() === "phone";
   const params = (useMatches().at(-1)?.params ?? {}) as { projectId?: string; branchName?: string };
   const route = useRef(params);
   route.current = params;
@@ -59,17 +62,20 @@ export function ArchiveDialogsProvider({ children }: { children: ReactNode }) {
   };
 
   // A deleted branch's conversations leave the pins, New Chat's slots of their first messages say they were deleted,
-  // and its page is left for its project's page (Branches).
+  // and its page is left for its project's page (Branches), which takes its place on a phone.
   const branchesDeleted = ({ projectId, branchNames, sessionIds }: ArchivedBranchesDeleted) => {
     if (pins && sessionIds.length) pins.setSessionPins(sessionIds.map((sessionId) => ({ sessionId, projectId })), false);
     markNewChatsDeleted({ sessionIds });
     const { projectId: routeProject, branchName } = route.current;
-    if (routeProject === projectId && branchName && branchNames.includes(branchName)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId } });
+    if (routeProject === projectId && branchName && branchNames.includes(branchName)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId }, replace: phone });
   };
   // A deleted project leaves the pins, its chats' slots in New Chat say they were deleted, and its pages are left for
-  // home.
+  // home, on a phone for the sidebar.
   const projectDeleted = (projectId: string) => {
-    if (route.current.projectId === projectId) navigate({ to: APP_ROUTE_PATHS.home });
+    if (route.current.projectId === projectId) {
+      if (phone) showSidebar({ gone: true });
+      else navigate({ to: APP_ROUTE_PATHS.home });
+    }
     markNewChatsDeleted({ projectId });
     if (pins) {
       const remaining = pins.pinnedItems.filter((item) => (item.type === "project" ? item.id !== projectId : item.projectId !== projectId));

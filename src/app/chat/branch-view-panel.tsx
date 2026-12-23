@@ -21,7 +21,9 @@
  *
  * On a large desktop the same views are the branch's tabs of the chat's sidebar (`placement` "sidebar"),
  * unchanged but for the head: 48 px, in line with the app's header beside it, and without
- * Close, since the strip switches tabs and folds the sidebar.
+ * Close, since the strip switches tabs and folds the sidebar. On a phone they are tabs of the chat's modal (`placement`
+ * "modal"): the same head with Close at its end, without Expand, since the modal is the whole screen, and past the first
+ * thing opened there the way back at its start.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Maximize2, X } from "lucide-react";
@@ -38,7 +40,8 @@ import { BranchCodeViewer, type CodePlace, type CodeViewerControl } from "@/proj
 import { discardCodeDrafts, useCodeDraftPaths } from "@/project/components/code-editor/code-drafts";
 import { UnsavedCodeDialog } from "@/project/components/code-editor/UnsavedCodeDialog";
 import { ShellView } from "@/project/components/ShellView";
-import { getChatSidePanelTriggerId, useChatSidePanel, type BranchPanelView } from "./chat-side-panel";
+import { getChatSidePanelTriggerId, useChatSidePanel, withPanelRequest, type BranchPanelView } from "./chat-side-panel";
+import { ChatModalBack, ChatModalClose } from "./chat-sidebar/chat-sidebar-head";
 import { codeAddressPath, formatCodeLines, parseCodeLines, takeCodeLinkFallback } from "./code-links";
 import { FileShareButton } from "./file-share";
 import { PANEL_HEAD_BUTTON, type PanelHeadSlots } from "./panel-head";
@@ -66,11 +69,13 @@ export function BranchViewPanel({
   sessionId: string;
   /** The chat's worker: its shell runs there, as the chat's tools do. */
   workerLabel: string | null;
-  /** `panel`: the side panel beside the chat. `sidebar`: a tab of the chat's sidebar on a large desktop. */
-  placement?: "panel" | "sidebar";
+  /** `panel`: the side panel beside the chat. `sidebar`: a tab of the chat's sidebar on a large desktop. `modal`: a tab of
+   * the chat's modal on a phone. */
+  placement?: "panel" | "sidebar" | "modal";
 }) {
-  const { request, sidebar, closePanel, setPanelPlace, focusPending, focusTaken } = useChatSidePanel();
+  const { request, sidebar, modal, insteadOfShown, closePanel, setPanelPlace, focusPending, focusTaken } = useChatSidePanel();
   const inSidebar = placement === "sidebar";
+  const inModal = placement === "modal";
   // The sidebar may show the view without the address naming it yet (its default tab).
   const place = inSidebar ? (sidebar?.tab === view ? sidebar.place : {}) : request?.view === view ? request.place : {};
   const archived = useArchivedBranch(projectId, branchName);
@@ -98,12 +103,16 @@ export function BranchViewPanel({
     [closePanel, view],
   );
   const codePlaceChange = useCallback(
-    (next: CodePlace) =>
-      setPanelPlace("code", {
-        path: codeAddressPath(next.path),
-        ...(next.lines ? { lines: formatCodeLines(next.lines) } : {}),
-        ...(next.anchor ? { section: next.anchor } : {}),
-      }),
+    (next: CodePlace, followed: boolean) =>
+      setPanelPlace(
+        "code",
+        {
+          path: codeAddressPath(next.path),
+          ...(next.lines ? { lines: formatCodeLines(next.lines) } : {}),
+          ...(next.anchor ? { section: next.anchor } : {}),
+        },
+        followed,
+      ),
     [setPanelPlace],
   );
   // A file a chat's link opened here that the synchronized copy lacks (ignored by Git, not published yet) or that
@@ -111,9 +120,12 @@ export function BranchViewPanel({
   const codeUnavailable = useCallback((path: string) => {
     const fallback = takeCodeLinkFallback(projectId, branchName, path);
     if (!fallback) return false;
-    fallback();
+    // In place of Code, which had nothing to show: Back doesn't stop at it.
+    insteadOfShown(fallback);
     return true;
-  }, [branchName, projectId]);
+  }, [branchName, insteadOfShown, projectId]);
+  // In a phone's modal a section is a step further, whose way back leads to the overview.
+  const openSection = useCallback((section: string | null) => setPanelPlace("settings", section ? { section } : {}, section !== null), [setPanelPlace]);
 
   // Opened by a person, from its button or a link: the focus goes into the panel, to Close (to Expand in the sidebar,
   // which has no Close). Not when the address brings it back.
@@ -162,13 +174,23 @@ export function BranchViewPanel({
         controlRef={codeControl}
       />
     );
-  else body = <BranchSettingsView projectId={projectId} branchName={branchName} section={place.section} onOpenSection={(section) => setPanelPlace("settings", section ? { section } : {})} />;
+  else
+    body = (
+      <BranchSettingsView
+        projectId={projectId}
+        branchName={branchName}
+        section={place.section}
+        onOpenSection={openSection}
+        overviewHref={withPanelRequest(window.location, { view: "settings", place: {} })}
+      />
+    );
 
   // The head's height and insets: in the side panel its end inset puts Close under the header's menu button (both 30 px
   // from the page's edge); in the sidebar it lines up with the header beside it, as every tab's head does
   // (`ChatSidebarHead`).
-  const head = inSidebar
-    ? code
+  const back = inModal && modal?.back ? <ChatModalBack /> : null;
+  const head = inSidebar || inModal
+    ? code || back
       ? "flex h-12 shrink-0 items-center gap-1 border-b border-border/60 pl-1.5 pr-2"
       : "flex h-12 shrink-0 items-center gap-2 border-b border-border/60 pl-3.5 pr-2"
     : code
@@ -178,6 +200,7 @@ export function BranchViewPanel({
   return (
     <>
       <div className={head}>
+        {back}
         {code ? (
           <>
             <h2 className="sr-only">{name}</h2>
@@ -206,12 +229,16 @@ export function BranchViewPanel({
         {code && place.path && absent === false ? (
           <FileShareButton sessionId={sessionId} fileRef={{ kind: "checkout", path: codeAddressPath(place.path) }} className={PANEL_HEAD_BUTTON} />
         ) : null}
-        <Button asChild variant="ghost" size="icon" className={PANEL_HEAD_BUTTON}>
-          <AppLink ref={expandRef} href={branchViewHref(view, { projectId, branchName, sessionId, place })} aria-label={`Expand: open ${name} as a page`} title="Expand">
-            <Maximize2 aria-hidden="true" />
-          </AppLink>
-        </Button>
-        {inSidebar ? null : (
+        {inModal ? (
+          <ChatModalClose />
+        ) : (
+          <Button asChild variant="ghost" size="icon" className={PANEL_HEAD_BUTTON}>
+            <AppLink ref={expandRef} href={branchViewHref(view, { projectId, branchName, sessionId, place })} aria-label={`Expand: open ${name} as a page`} title="Expand">
+              <Maximize2 aria-hidden="true" />
+            </AppLink>
+          </Button>
+        )}
+        {inSidebar || inModal ? null : (
           <Button
             ref={closeRef}
             type="button"

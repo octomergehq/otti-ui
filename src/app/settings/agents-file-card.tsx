@@ -14,6 +14,7 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { api, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Streamdown } from "@/components/ui/streamdown";
 import { dismissToast, toast } from "@/components/ui/toast";
 import { AgentFileEditor } from "@/project/components/AgentFileEditor";
@@ -71,7 +72,7 @@ function displayPath(root: string) {
 function FullScreenEditor({ scope, title, open, onOpenChange, onSaved }: { scope: AgentFileScope; title: string; open: boolean; onOpenChange: (open: boolean) => void; onSaved: () => void }) {
   const returnFocus = useReturnFocus();
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
         <DialogPrimitive.Content
@@ -93,7 +94,7 @@ function FullScreenEditor({ scope, title, open, onOpenChange, onSaved }: { scope
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   );
 }
 

@@ -54,7 +54,6 @@ export function useListPreview({
   sessions,
   ready,
   activeSessionId,
-  onNavigate,
 }: {
   /** The conversations the list shows, in its order. */
   shown: readonly OwnListSession[];
@@ -63,7 +62,6 @@ export function useListPreview({
   /** Not while the list still shows a previous filter's rows. */
   ready: boolean;
   activeSessionId?: string;
-  onNavigate: () => void;
 }): { open: (sessionId: string | null, opener: HTMLElement | null) => void; disabled: boolean; element: ReactNode } {
   const navigate = useNavigate();
   const phone = useSidebarLayout() === "phone";
@@ -119,7 +117,6 @@ export function useListPreview({
     });
   const openChat = (target: SessionTarget, sessionId: string) => {
     setPreview(null);
-    onNavigate();
     navigateToChatSession(navigate, target, sessionId);
   };
   const family = useMemo(() => [...new Map([...(preview?.rows ?? []), ...rowById]).values()], [preview?.rows, rowById]);

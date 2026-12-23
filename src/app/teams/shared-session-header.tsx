@@ -7,6 +7,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
 import { useChatSearchControl } from "@/app/chat/chat-search-state";
 import { useOptionalChatSidePanel, type BranchPanelView } from "@/app/chat/chat-side-panel";
+import { ChatModalButton } from "@/app/chat/chat-sidebar/chat-modal-button";
 import { searchConversationShortcut } from "@/app/chat/chat-sidebar/shortcuts";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
 import { useChatSubagents, type ChatSubagent } from "@/app/chat/chat-sidebar/tabs/use-chat-subagents";
@@ -18,7 +19,7 @@ import type { HeaderSubagents } from "@/app/branch/header-subagents";
 import { BranchHeader } from "@/app/branch/BranchHeader";
 import { headerLinks, reviewFromRecord } from "@/app/branch/branch-review";
 import { ArchivedChip } from "@/app/archive/session-archive";
-import { SidebarToggleButton, type ChatHeaderSessionLink } from "@/app/components/MobileChatHeader";
+import { BackButton, type ChatHeaderSessionLink } from "@/app/components/MobileChatHeader";
 import { subagentActivity, type SubagentLocation } from "@/app/components/session-family";
 import { SubagentsMenuSub, type SubagentEntry } from "@/app/components/subagent-list";
 import { BranchName } from "@/app/sidebar/BranchName";
@@ -412,16 +413,18 @@ function SharedChatMenu({
  * header does: the sub-agents the team reads (their dropdown, Sub-agents (n) in
  * the compact menu, and the Agents dialog), the branch's Git and Code, which
  * open beside the chat where the page has room for the panel and over it where
- * it hasn't (a teammate has no pages for them), and Commands….
+ * it hasn't (a teammate has no pages for them), and Commands…. On a phone they
+ * are the tabs of the chat's modal, which a button before the menu opens.
  */
-export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarUnseen, leading, actions: pageActions }: {
+export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, actions: pageActions }: {
   /** The team the session is read through; `PUBLIC_READ_TEAM` for a published conversation (`/p/<session>`), which
    * anyone reads as a teammate does. */
   team: string;
   sessionId: string;
-  onToggleSidebar?: () => void;
-  sidebarUnseen?: boolean;
-  /** What starts the header in place of the sidebar's toggle (a signed-out visitor's: the home link). */
+  /** The phone's way back, and the chats not seen yet that it counts. */
+  onBack?: () => void;
+  unseen?: number;
+  /** What starts the header in place of the way back (a signed-out visitor's: the home link). */
   leading?: ReactNode;
   /** The page's own actions before the menu (a signed-out visitor's Sign in). */
   actions?: ReactNode;
@@ -433,6 +436,8 @@ export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarU
   // The chat's sidebar beside the header, on a large desktop.
   const panels = useOptionalChatSidePanel();
   const besideSidebar = panels?.sidebar != null;
+  // The chat's modal on a phone, with the same tabs.
+  const hasModal = panels?.modal != null;
   // The reader's own chat when they are its owner: reading it through the team, its writable view
   // (`sourceSessionPath`); reading it published, signed in as its owner, their chat (its place from the page's read).
   const viewerId = useSignedInUserId();
@@ -447,7 +452,7 @@ export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarU
     : (info?.sourceSessionPath ?? null);
   // Below a large desktop (once the page is measured, so that a large desktop's header never shows them for a frame),
   // the header has what the sidebar has there.
-  const belowSidebar = !!info && !!panels && !besideSidebar && panels.room !== null;
+  const belowSidebar = !!info && !!panels && !besideSidebar && !hasModal && panels.room !== null;
   // The branch's Git and Code open beside the chat where the page has room for the side panel, as the owner's views
   // do, and over it where it hasn't (shared-session-page.tsx): a teammate has no pages for them.
   const teamGit = useTeamSessionGitButton(belowSidebar && info?.session.branchName != null ? team : null, sessionId);
@@ -514,7 +519,7 @@ export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarU
   return (
     <>
       <BranchHeader
-        leading={leading ?? <SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} />}
+        leading={leading ?? <BackButton onBack={onBack} unseen={unseen} />}
         title={name}
         titleMark={frozen ? <ArchivedChip title={frozen} /> : undefined}
         context={
@@ -593,6 +598,7 @@ export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarU
         }
         views={views}
         besideSidebar={besideSidebar}
+        panel={info && hasModal ? <ChatModalButton /> : undefined}
         menu={info ? ({ details, compact }) => (
           <SharedChatMenu
             team={team}
@@ -603,7 +609,7 @@ export function SharedSessionHeader({ team, sessionId, onToggleSidebar, sidebarU
             frozen={frozen}
             details={details}
             compact={compact}
-            sidebar={besideSidebar}
+            sidebar={besideSidebar || hasModal}
             subagents={subagentStatus ? { entries: subagentEntries, summary: subagentStatus.summary } : null}
             onOpenSubagent={(subagentId) => onNavigateToSession?.(subagentId)}
             onAgents={(trigger) => {

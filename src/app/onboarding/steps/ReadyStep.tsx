@@ -58,6 +58,7 @@ import { browserName, chromeVersionOf, shownBrowser } from "./BrowserStep";
 import { planSummary } from "./PlanStep";
 import type { StepContext } from "../step-context";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
 /** What the step keeps in this tab while the user visits another step: where the task runs, its worker and browser,
  * and the queue entries it started. */
@@ -237,6 +238,7 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
 export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const fieldId = useId();
   const navigate = useNavigate();
+  const phone = useSidebarLayout() === "phone";
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const composer = useRef<ChatComposerHandle>(null);
   const [draft, setDraft] = useState<Draft>(readDraft);
@@ -322,7 +324,8 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const ready = !!models && hasWorker && !planNeeded;
   const firstTask = !ctx.facts.hasChat;
 
-  // The chat opens once a task the step started is sent (or saved as the chat's draft), as its queue entry links to it.
+  // The chat opens once a task the step started is sent (or saved as the chat's draft), as its queue entry links to it;
+  // on a phone in the checklist's place, as from New Chat.
   const unfinished = useRef(new Set<string>());
   useEffect(() => {
     for (const entry of tracked) {
@@ -332,11 +335,11 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
         writeDraft(null);
         // The step's tasks start in a project (an existing one, or the new one its entry made).
         if (entry.project)
-          void navigate({ to: APP_ROUTE_PATHS.branchChat, params: { projectId: entry.project.id, branchName: entry.branchName, sessionId: entry.id } });
+          void navigate({ to: APP_ROUTE_PATHS.branchChat, params: { projectId: entry.project.id, branchName: entry.branchName, sessionId: entry.id }, replace: phone });
         return;
       }
     }
-  }, [navigate, tracked]);
+  }, [navigate, phone, tracked]);
 
   const slugProblem = (slug: string) =>
     !slug

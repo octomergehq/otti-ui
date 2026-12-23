@@ -18,6 +18,7 @@ import { ChatFilePanelAside, ChatSidePanelAside } from "@/app/chat/chat-side-pan
 import { BRANCH_VIEW_NAMES } from "@/app/branch/branch-views";
 import { isTeamBranchView, TeamBranchViewPanel, TeamBranchViewSheet, useTeamSessionGitButton } from "./team-branch-view-panel";
 import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
+import { ChatSidebarModal } from "@/app/chat/chat-sidebar/chat-sidebar-modal";
 import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
 import { useChatProcessRuns } from "@/app/chat/chat-sidebar/commands/process-runs";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
@@ -103,7 +104,8 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
  *
  * Below a large desktop the header's menu has what the sidebar has there: the branch's Git and Code open beside the
  * chat where the page has room for the side panel, and over it, the whole window, where it hasn't (a reader has no
- * pages for them); the sub-agents, the commands and the usage open in dialogs.
+ * pages for them); the sub-agents, the commands and the usage open in dialogs. On a phone all of them are tabs of the
+ * chat's modal, as on its owner's.
  *
  * Its files open in the chat's side panel where the page has room (as in an owner's chat), in the sidebar's
  * File tab on a large desktop, and in a dialog elsewhere, with the team as source: the files its messages link, attach
@@ -133,7 +135,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const promptGrant = promptAccess?.grant ?? null;
   const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
   const chat = useChat({ sessionId, session, team });
-  const { activePanel, request, closePanel, sidebar, room, setBranchless } = useChatSidePanel();
+  const { activePanel, request, closePanel, sidebar, modal, room, setBranchless } = useChatSidePanel();
   // An account workspace chat has no branch: no Git or Code, in the sidebar or beside the chat.
   const branchless = info.session.branchName === null;
   useEffect(() => {
@@ -142,7 +144,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   }, [branchless, setBranchless]);
   const besideSidebar = sidebar !== null;
   // Without room for the side panel, the branch's Git or Code covers the chat until Close.
-  const sheetView = !besideSidebar && room === false && request && isTeamBranchView(request.view) && !branchless ? request.view : null;
+  const sheetView = !besideSidebar && !modal && room === false && request && isTeamBranchView(request.view) && !branchless ? request.view : null;
   // A teammate with prompt access has the owner's chat input (shared-session-composer.tsx): a phone's keyboard doesn't
   // cover it, and it folds while they scroll up the transcript, as the owner's does.
   const composerRef = useRef<HTMLDivElement>(null);
@@ -182,7 +184,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const processReader = useMemo(() => ({ team, sessionId }), [team, sessionId]);
   const queueReader = useMemo(() => ({ team, sessionId, ownerName, viewerId }), [team, sessionId, ownerName, viewerId]);
   // The branch's Git state as the team reads it, for the sidebar's Git badge and card (none for a workspace chat).
-  const git = useTeamSessionGitButton(besideSidebar && !branchless ? team : null, sessionId);
+  const git = useTeamSessionGitButton((besideSidebar || modal?.open) && !branchless ? team : null, sessionId);
   const sidebarReader = useMemo(
     () => ({ team, ownerName, displayName: info.session.name?.trim() || "Untitled session", git }),
     [team, ownerName, info.session.name, git],
@@ -362,12 +364,16 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
         </div>
       </div>
       {/* The sidebar on a large desktop, with the branch's Git and Code read through the team; elsewhere its previewed files
-          and those two views beside the chat, where the page has room. */}
+          and those two views beside the chat, where the page has room, or on a phone in the modal. */}
       {sidebar ? (
         <ChatSidebar
           // A chat without a project has no branch: no Git or Code, also while a tab this browser remembers from another
           // chat names one before the sidebar learns it is branchless (`setBranchless`).
           branchView={(view) => (!branchless && (view === "git" || view === "code") ? <TeamBranchViewPanel key={view} view={view} team={team} sessionId={sessionId} placement="sidebar" /> : null)}
+        />
+      ) : modal ? (
+        <ChatSidebarModal
+          branchView={(view) => (!branchless && (view === "git" || view === "code") ? <TeamBranchViewPanel key={view} view={view} team={team} sessionId={sessionId} placement="modal" /> : null)}
         />
       ) : activePanel === "file" ? (
         <ChatFilePanelAside />

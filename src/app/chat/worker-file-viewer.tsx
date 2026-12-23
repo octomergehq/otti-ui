@@ -150,7 +150,8 @@ function rememberShown(sessionId: string, source: ChatFileSource, entry: WorkerF
  * The chat's file viewer: the files its messages link and its
  * artifacts. With `presentation` "panel", a chat page shows the file in
  * its side panel where the page has room for one beside the chat, in the File
- * tab of the chat's sidebar on a large desktop, and in a dialog elsewhere; the
+ * tab of the chat's sidebar on a large desktop and of its modal on a phone, and
+ * in a dialog elsewhere; the
  * chat's address keeps the file (`?view=file&…`), so that Back from the file's
  * own page and a reload show it again. Latest's preview, already a dialog, uses a dialog.
  * Links in a previewed document open in the same place, with Back to the
@@ -190,9 +191,10 @@ export function WorkerFileViewer({
   const sidePanel = useOptionalChatSidePanel();
   // On a chat's page, whose address keeps what is open beside it; elsewhere (Latest's preview) a dialog.
   const panelMode = presentation === "panel" && sidePanel?.enabled === true;
-  // On a large desktop the chat's sidebar, whose File tab shows the file; below it the side panel where the page has
-  // room for one, else the dialog.
-  const sidebar = panelMode ? sidePanel.sidebar : null;
+  // On a large desktop the chat's sidebar, whose File tab shows the file, and on a phone its modal, whose File tab does;
+  // between them the side panel where the page has room for one, else the dialog.
+  const modal = panelMode ? sidePanel.modal : null;
+  const sidebar = panelMode ? (sidePanel.sidebar ?? modal) : null;
   const inPanel = panelMode && (sidebar !== null || sidePanel.room === true);
   const openPanel = sidePanel?.openPanel;
   const closePanel = sidePanel?.closePanel;
@@ -346,7 +348,7 @@ export function WorkerFileViewer({
     }
   }, [entryId, inPanel, panelShown]);
 
-  const frame = (chrome: "panel" | "sidebar" | "dialog") =>
+  const frame = (chrome: "panel" | "sidebar" | "modal" | "dialog") =>
     entry ? (
       <WorkerFileFrame
         chrome={chrome}
@@ -380,7 +382,7 @@ export function WorkerFileViewer({
         </ArtifactPreviewContext.Provider>
         {inPanel ? (
           panelShown ? (
-            createPortal(frame(sidebar ? "sidebar" : "panel"), filePanel)
+            createPortal(frame(modal ? "modal" : sidebar ? "sidebar" : "panel"), filePanel)
           ) : null
         ) : (
           <Dialog

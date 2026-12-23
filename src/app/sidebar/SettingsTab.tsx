@@ -133,9 +133,9 @@ function takesText(element: HTMLElement): boolean {
   return element.matches("input") && !element.matches("[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file]");
 }
 
-const OVERLAY = '[role=dialog]:not([aria-label="Sidebar"]), [role=alertdialog], [role=menu], [role=listbox]';
+const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
-export function SettingsTab({ active, onNavigate }: { active: boolean; onNavigate: () => void }) {
+export function SettingsTab({ active }: { active: boolean }) {
   const location = useLocation();
   const navigate = useNavigate();
   const groups = useVisibleSettingsGroups(active);
@@ -174,10 +174,7 @@ export function SettingsTab({ active, onNavigate }: { active: boolean; onNavigat
     if (event.key === "Enter") {
       event.preventDefault();
       const first = flatItems[0];
-      if (first) {
-        onNavigate();
-        navigate({ to: first.to });
-      }
+      if (first) navigate({ to: first.to });
     } else if (event.key === "ArrowDown") {
       const row = firstRow();
       if (!row) return;
@@ -248,7 +245,7 @@ export function SettingsTab({ active, onNavigate }: { active: boolean; onNavigat
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pb-20 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {flatItems.length === 0 ? (
           <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
             No setting matches “{query.trim()}”.{" "}
@@ -270,7 +267,6 @@ export function SettingsTab({ active, onNavigate }: { active: boolean; onNavigat
                     <Link
                       key={item.id}
                       to={item.to}
-                      onClick={onNavigate}
                       aria-current={activeItem ? "page" : undefined}
                       tabIndex={keyboard.tabStopKey === item.id ? 0 : -1}
                       data-list-row=""

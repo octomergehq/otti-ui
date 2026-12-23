@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { AlertTriangle, CheckCircle2, ChevronDown, Clock, ExternalLink, EyeOff, ListChecks, Loader2 } from "lucide-react";
 import { useState } from "react";
 
+import { useOptionalChatSidePanel } from "./chat-side-panel";
 import { PlanTab } from "./chat-sidebar/plan-tab";
 import { SidebarTabDialog } from "./chat-sidebar/tab-dialog";
 import { planTaskPlainText } from "./plan-task-text";
@@ -16,7 +17,7 @@ import { ShownPlanViewer, useShownPlan } from "./shown-plan";
  * published head moves. One line: the plan's name, its progress, and while the agent works the task it works on.
  *
  * A tap opens the sidebar's Plan tab in a dialog (chat-sidebar/plan-tab.tsx: the tasks, a long plan's done tasks
- * folded and its filter, the file), the whole screen on a phone, rather than unfolding the list above the composer:
+ * folded and its filter, the file), on a phone in the chat's modal, rather than unfolding the list above the composer:
  * nothing there grows taller than the page.
  *
  * On a shared session's page (`team`) it is the same banner, read-only,
@@ -25,6 +26,7 @@ import { ShownPlanViewer, useShownPlan } from "./shown-plan";
  */
 export function PlanBanner({ sessionId, team = null, path, agentRunning }: { sessionId: string; team?: string | null; path: string; agentRunning: boolean }) {
   const [planOpen, setPlanOpen] = useState(false);
+  const panels = useOptionalChatSidePanel();
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const shown = useShownPlan({ sessionId, team, path, agentRunning });
   const { query, current, plan, name, notShared, waiting, message } = shown;
@@ -72,7 +74,7 @@ export function PlanBanner({ sessionId, team = null, path, agentRunning }: { ses
     <>
       <button
         type="button"
-        onClick={() => setPlanOpen(true)}
+        onClick={() => (panels?.modal ? panels.openPanel("plan") : setPlanOpen(true))}
         aria-haspopup="dialog"
         className="block w-full min-w-0 max-w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         title={path}

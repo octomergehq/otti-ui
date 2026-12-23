@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { AppBridge, buildAllowAttribute, type McpUiDisplayMode, type McpUiHostContext } from "@modelcontextprotocol/ext-apps/app-bridge";
 import { ProtocolError } from "@modelcontextprotocol/client";
 import { Layers, Maximize2, Minimize2, PictureInPicture2, X } from "lucide-react";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { cn } from "@/lib/utils";
 import {
   AlertDialog,
@@ -381,7 +382,8 @@ export function McpAppFrame({
     };
   }, [entry.closing, store, toolCallId]);
 
-  // Escape leaves fullscreen.
+  // Escape leaves fullscreen, and on a phone Back does.
+  useBackCloses(entry.displayMode === "fullscreen", () => store.setDisplayMode(toolCallId, "inline"));
   useEffect(() => {
     if (entry.displayMode !== "fullscreen") return;
     const onKey = (event: KeyboardEvent) => {

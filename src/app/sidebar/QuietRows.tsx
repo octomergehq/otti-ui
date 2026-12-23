@@ -178,12 +178,11 @@ export function ArchivedGroupRow({ open, count, onToggle, className, ...focus }:
 }
 
 /** New project: the list's last row, or a full-width button where it is all the list shows (nothing listed yet). */
-export function NewProjectRow({ button, onNavigate, className, ...focus }: RowFocus & { button: boolean; onNavigate: () => void; className?: string }) {
+export function NewProjectRow({ button, className, ...focus }: RowFocus & { button: boolean; className?: string }) {
   const navigate = useNavigate();
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const go = () => {
     if (canonicalMutationsDisabled) return;
-    onNavigate();
     navigate({ to: APP_ROUTE_PATHS.newProject });
   };
   if (button)
@@ -250,7 +249,6 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
   const room = nameRoom([gitPlace]);
   const newSession = () => {
     chooseNewChatSelection({ projectId, branchName });
-    actions.onNavigate();
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
   return (

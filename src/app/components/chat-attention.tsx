@@ -27,7 +27,7 @@ export type ChatAttention = {
   hasUnseenIn: (projectId: string) => boolean;
   /** Unseen chats as the Latest tab counts them. */
   count: number;
-  /** Unseen chats other than this one, for the phone's sidebar button. */
+  /** Unseen chats other than this one, for the phone's way back. */
   countOther: (sessionId: string | undefined) => number;
   markSeen: (sessionIds: readonly string[]) => void;
   markUnseen: (sessionIds: readonly string[]) => void;
@@ -216,7 +216,7 @@ export function UnseenDot({ className }: { className?: string }) {
   );
 }
 
-/** The count on the Latest tab's bell, or a dot on the phone's sidebar button. */
+/** The count on the Latest tab's bell. */
 export function UnseenCountBadge({ count, className }: { count: number; className?: string }) {
   if (count <= 0) return null;
   return (

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { Textarea } from "@/components/ui/textarea";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { remoteSummaryWords, useBranchRowState } from "@/app/sidebar/branch-state";
 import { relativeTime } from "@/app/teams/team-ui";
@@ -972,6 +973,9 @@ function RepositoryDiffPanelContent({
   const refreshing = stateQuery.isFetching || diffQuery.isFetching || historyFetching;
   // A commit opened from Compare in a narrow panel stands in its list's place, with its header in the tabs' place.
   const compareCommitInPlace = activeView === "compare" && Boolean(openCommits.compare) && !commitBeside;
+  // On a phone Back goes from a commit to the list it was opened from.
+  const commitInPlace = compareCommitInPlace || (activeView === "history" && Boolean(openCommits.history));
+  useBackCloses(commitInPlace, () => setOpenCommits((open) => ({ ...open, [activeView]: undefined })));
   return (
     <div ref={panelRef} className="@container flex h-full min-h-0 min-w-0 flex-col overflow-y-auto overscroll-contain bg-background">
       <RepositoryToolbar

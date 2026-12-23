@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { WorkerSelector } from "@/app/chat/worker-selector";
 import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
 import { initialShellWorker, linkedShellWorker, withoutLinkedShellWorker } from "@/project/components/shell-worker-choice";
@@ -37,7 +38,7 @@ function readLinkedWorker(): string | null {
 function forgetLinkedWorker() {
   if (typeof window === "undefined") return;
   const href = withoutLinkedShellWorker(window.location.href);
-  if (href !== null) window.history.replaceState(window.history.state, "", href);
+  if (href !== null) rewriteAddress(href);
 }
 
 /**

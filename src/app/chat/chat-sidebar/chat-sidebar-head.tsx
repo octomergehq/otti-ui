@@ -1,15 +1,41 @@
 import { Fragment, createContext, useContext, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useChatModal } from "../chat-side-panel";
 import { PANEL_HEAD_BUTTON } from "../panel-head";
 
 /** A tab shown in a dialog where the chat's sidebar isn't (`SidebarTabDialog`): its head is the dialog's head, its title
  * the dialog's title, with Close at its end. A dialog of its own making rather than Radix's (the questions' dialog,
  * questions-dialog.tsx) names its title by `titleId`. A dialog that only hides what it holds, which stays as it was until
- * it shows again (`minimizes`, the questions' dialog), ends with Minimize, a down chevron, instead of Close. */
-export const ChatSidebarDialogContext = createContext<{ close: () => void; titleId?: string; minimizes?: boolean } | null>(null);
+ * it shows again (`minimizes`, the questions' dialog), ends with Minimize, a down chevron, instead of Close. The chat's
+ * modal on a phone names itself (`untitled`), and past the first thing opened in it its heads start with the way back
+ * (`back`). */
+export const ChatSidebarDialogContext = createContext<{ close: () => void; titleId?: string; minimizes?: boolean; untitled?: boolean; back?: (() => void) | null } | null>(null);
+
+/** The way back in the chat's modal, at the start of what it shows: to what it showed before. Nothing elsewhere, nor at the
+ * first thing opened. */
+export function ChatModalBack({ className }: { className?: string }) {
+  const back = useChatModal()?.back;
+  if (!back) return null;
+  return (
+    <Button type="button" variant="ghost" size="icon" className={cn("size-9 shrink-0 text-muted-foreground", className)} data-modal-back="" aria-label="Back" title="Back" onClick={back}>
+      <ChevronLeft className="size-5" aria-hidden="true" />
+    </Button>
+  );
+}
+
+/** The chat's modal's Close, at the end of what it shows. */
+export function ChatModalClose({ className }: { className?: string }) {
+  const modal = useChatModal();
+  if (!modal) return null;
+  return (
+    <Button type="button" variant="ghost" size="icon" className={cn("size-9 shrink-0 text-muted-foreground", className)} aria-label="Close" title="Close" onClick={modal.close}>
+      <X className="size-5" aria-hidden="true" />
+    </Button>
+  );
+}
 
 /**
  * A tab's head in the chat's sidebar: 48 px, in line with the app's header beside it, with the tab's title, what it
@@ -38,7 +64,7 @@ export function ChatSidebarHead({
     <h2 id={dialog.titleId} className={headingClass}>
       {title}
     </h2>
-  ) : dialog ? (
+  ) : dialog && !dialog.untitled ? (
     <DialogPrimitive.Title asChild>
       <h2 className={headingClass}>{title}</h2>
     </DialogPrimitive.Title>
@@ -46,30 +72,31 @@ export function ChatSidebarHead({
     <h2 className={headingClass}>{title}</h2>
   );
   return (
-    <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-border/60 pl-3.5 pr-2", className)}>
+    <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b border-border/60 pr-2", dialog?.back ? "pl-1" : "pl-3.5", className)}>
+      {dialog?.back ? <ChatModalBack className="-mr-1" /> : null}
       {heading}
       {meta ? <div className={cn("flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums", metaClassName)}>{meta}</div> : null}
       {actions || dialog ? (
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {actions}
-          {dialog ? (
-            dialog.minimizes ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className={PANEL_HEAD_BUTTON}
-                aria-label="Minimize"
-                title="Minimize: nothing here is lost"
-                onClick={dialog.close}
-              >
-                <ChevronDown aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button type="button" variant="ghost" size="icon" className={PANEL_HEAD_BUTTON} aria-label="Close" title="Close" onClick={dialog.close}>
-                <X aria-hidden="true" />
-              </Button>
-            )
+          {dialog?.untitled ? (
+            <ChatModalClose />
+          ) : dialog?.minimizes ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className={PANEL_HEAD_BUTTON}
+              aria-label="Minimize"
+              title="Minimize: nothing here is lost"
+              onClick={dialog.close}
+            >
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          ) : dialog ? (
+            <Button type="button" variant="ghost" size="icon" className={PANEL_HEAD_BUTTON} aria-label="Close" title="Close" onClick={dialog.close}>
+              <X aria-hidden="true" />
+            </Button>
           ) : null}
         </div>
       ) : null}

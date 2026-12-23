@@ -54,6 +54,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { client, request } from "@/api/client";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -771,19 +772,22 @@ function useImageBrowser(images: ViewedImagesState, shown: boolean) {
     setSelected(key);
     setZoomed(false);
   };
+  const back = () => {
+    const key = selected;
+    setSelected(null);
+    setZoomed(false);
+    requestAnimationFrame(() => {
+      if (key) thumbnails.current.get(key)?.focus();
+    });
+  };
+  // On a phone the browser's Back is All images too.
+  useBackCloses(index >= 0, back);
   return {
     index,
     current: index >= 0 ? images.entries[index]! : null,
     zoomed,
     toggleZoom: () => setZoomed((value) => !value),
-    back: () => {
-      const key = selected;
-      setSelected(null);
-      setZoomed(false);
-      requestAnimationFrame(() => {
-        if (key) thumbnails.current.get(key)?.focus();
-      });
-    },
+    back,
     select: (entry: GalleryEntry) => {
       move(entry.key);
       requestAnimationFrame(() => backButton.current?.focus());

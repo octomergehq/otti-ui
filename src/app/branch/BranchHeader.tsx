@@ -12,7 +12,8 @@
  * The review and the links say what the branch is; on the right is what can be opened. A teammate's session has the
  * same header with only Git and Code, and nothing where Shared would be: its menu says it is read-only. Every part
  * keeps its place from one header to the next; where the header is narrow it folds (`useHeaderFold`), down to the
- * phone's shape: the title, its context and a menu that holds the marks and the views.
+ * phone's shape: the title, its context and a menu that holds the marks and the views. On a phone a chat's views are in
+ * its modal (`panel`, the button that opens it), not in the menu.
  *
  * On a large desktop a chat's header ends where the chat's sidebar starts (`besideSidebar`),
  * and has no views and no sub-agents (they are the sidebar's tabs) but New chat.
@@ -43,7 +44,7 @@ export type HeaderMenuInput = { details: ReactNode; compact: boolean; sharing?: 
 export type BranchHeaderProps = {
   /** `page`: in the app's fixed header. `dialog`: Latest's preview, the compact bar at every width. */
   placement?: "page" | "dialog";
-  /** The compact bar's first button: the phone's sidebar button, or the preview's close button. */
+  /** The compact bar's first button: the phone's way back, or the preview's close button. */
   leading?: ReactNode;
   title: string;
   /** The title is the branch's name: in the monospace face, its namespace giving way first. */
@@ -69,6 +70,8 @@ export type BranchHeaderProps = {
   /** Before Shared or Read-only on wide screens. */
   actions?: ReactNode;
   menu?: (input: HeaderMenuInput) => ReactNode;
+  /** Before the menu in the compact bar: what opens the chat's modal on a phone. */
+  panel?: ReactNode;
   /** The chat's sidebar is beside the header on a large desktop: the wide bar ends where it
    * starts (`--chat-sidebar-width`). */
   besideSidebar?: boolean;
@@ -171,7 +174,7 @@ function TitleBlock({ props, compact }: { props: BranchHeaderProps; compact: boo
 }
 
 export function BranchHeader(props: BranchHeaderProps) {
-  const { placement = "page", leading, review, links = [], subagents, views, newChat, shared, actions, menu, besideSidebar = false } = props;
+  const { placement = "page", leading, review, links = [], subagents, views, newChat, shared, actions, menu, panel, besideSidebar = false } = props;
   const fold = useHeaderFold(
     JSON.stringify([
       props.title,
@@ -208,7 +211,7 @@ export function BranchHeader(props: BranchHeaderProps) {
   const compactBar = (
     <div
       className={cn(
-        "grid h-12 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 px-3",
+        "grid h-12 grid-cols-[minmax(2.25rem,auto)_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 px-3",
         // In the app's fixed header, the bar's background reaches the window's
         // edge and its menu stays beside the page's scrollbar place.
         inDialog
@@ -219,6 +222,7 @@ export function BranchHeader(props: BranchHeaderProps) {
       {leading ?? <div className="size-9 shrink-0" aria-hidden="true" />}
       <TitleBlock props={props} compact />
       <div className="-mr-1 flex shrink-0 items-center gap-1">
+        {panel}
         {compactMenu ?? <div className="size-9 shrink-0" aria-hidden="true" />}
       </div>
     </div>

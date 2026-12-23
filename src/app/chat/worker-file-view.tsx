@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { dismissToast, toast } from "@/components/ui/toast";
+import { PageBackButton } from "@/app/components/MobileChatHeader";
 import { AppLink } from "@/app/teams/team-ui";
 import { ChatFileSourceContext, WorkerFileBaseContext, WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
@@ -22,6 +23,7 @@ import { WORKER_FILE_PREVIEW_BYTES, type WorkerFileLines, type WorkerFileLink, t
 import { workerImageType, workerMediaType } from "../../../shared/worker-file-types";
 import { formatTransferBytes } from "./transfer-display";
 import { ImageZoomToggle } from "./image-viewer-stage";
+import { ChatModalBack, ChatModalClose } from "./chat-sidebar/chat-sidebar-head";
 import { CopyFileLinkButton, FileShareButton, sharedFileRefOf } from "./file-share";
 import { previewableName, workerFilePreview, type WorkerFilePreview } from "./worker-file-preview";
 
@@ -502,7 +504,7 @@ function MediaPreview({ kind, src, name, empty, local }: { kind: "audio" | "vide
  * desktop (`sidebar`: the panel's, with its head 48 px, in line with the app's header beside it), a dialog elsewhere
  * (full-screen on phones), or its own page in a browser tab.
  */
-export type WorkerFileChrome = "panel" | "sidebar" | "dialog" | "page";
+export type WorkerFileChrome = "panel" | "sidebar" | "modal" | "dialog" | "page";
 
 /** How a recorded file came into the conversation, in its file information. */
 const RECORDED_AS: Readonly<Record<RecordedAs, string>> = {
@@ -717,7 +719,7 @@ export function WorkerFileFrame({
   // A teammate's file opens on its team's page (a path names the newest version shared with the team); the owner's on
   // the chat's own file page.
   const pageHref =
-    chrome === "page" ? null
+    chrome === "page" || chrome === "modal" ? null
       : source.kind === "team" ? (selection.error || selection.local ? null : teamFilePagePath(source.team, sessionId, selection.path))
         // A published conversation's file has no page of its own: it opens in the chat's viewer.
         : source.kind === "public" ? null
@@ -743,17 +745,31 @@ export function WorkerFileFrame({
   const recordedCopy = !recorded && from?.source === "recorded" ? from : null;
   const recordedCopyAs: RecordedAs = recordedCopy?.kind ? RECORDED_AS_OF_KIND[recordedCopy.kind] : recordedAs;
   const recordedCopyFrom = recordedCopy ? servedFromText(recordedCopy.servedFrom, null) : null;
-  const iconButton = dialog ? "size-10 sm:size-8" : "size-8";
+  // On a phone the chat's modal has Close and the way back; it is the whole screen, so nothing to expand to.
+  const modal = chrome === "modal";
+  const iconButton = dialog ? "size-10 sm:size-8" : modal ? "size-9" : "size-8";
   const Title = dialog ? DialogTitle : chrome === "page" ? "h1" : "h2";
 
   const header = (
     <div
       className={cn(
         "@container/file-header flex min-w-0 shrink-0 items-center gap-1 border-b border-border",
-        dialog ? "px-3 py-2 sm:px-4" : chrome === "panel" ? "h-11 pl-3 pr-3.5" : chrome === "sidebar" ? "h-12 border-border/60 pl-3 pr-2" : "h-12 px-3",
+        dialog
+          ? "px-3 py-2 sm:px-4"
+          : chrome === "panel"
+            ? "h-11 pl-3 pr-3.5"
+            : chrome === "sidebar"
+              ? "h-12 border-border/60 pl-3 pr-2"
+              : modal
+                ? "h-12 border-border/60 pl-3.5 pr-2 has-[>[data-modal-back]]:pl-1"
+                : "h-12 px-3",
       )}
     >
-      {previous && onBack ? (
+      {modal ? (
+        <ChatModalBack />
+      ) : chrome === "page" ? (
+        <PageBackButton />
+      ) : previous && onBack ? (
         <Button
           type="button"
           variant="ghost"
@@ -896,6 +912,8 @@ export function WorkerFileFrame({
                 <span className="@max-[480px]/file-header:sr-only">{pageLink?.label ?? "Open chat"}</span>
               </a>
             </Button>
+          ) : modal ? (
+            <ChatModalClose />
           ) : dialog ? (
             <DialogClose asChild>
               <Button type="button" variant="ghost" size="icon" className={cn("-mr-2 text-muted-foreground", iconButton)} aria-label="Close file preview">

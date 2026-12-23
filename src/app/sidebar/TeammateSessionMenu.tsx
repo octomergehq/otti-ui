@@ -33,7 +33,7 @@ import { useProjectBranches } from "./branch-state";
 import type { TeammateListSession } from "./list-data";
 import { MenuItem, MenuSeparator, RowMenu } from "./menu";
 import { HOVER_BUTTON } from "./row-parts";
-import { useRowActions, useRows } from "./rows-context";
+import { useRows } from "./rows-context";
 
 /** What a teammate's session's menu reads of it: its row's facts in a list, or what a shared session's page reads of it
  * and of the reader (`getTeamSessionReaderMenu`). */
@@ -94,7 +94,6 @@ export function TeammateSessionMenuItems({
   onTeamDialog: (dialog: TeamMenuDialog) => void;
 }) {
   const rows = useRows();
-  const actions = useRowActions();
   const navigate = useNavigate();
   const openArchiveDialog = useArchiveDialogs();
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
@@ -115,11 +114,7 @@ export function TeammateSessionMenuItems({
   const branchName = session.branchName;
   // What Archive branch for me would do is done already when the branch's choice is what archived it for the reader.
   const branchArchivedForMe = choice?.scope === "branch" && choice.choice === "archived";
-  // A sidebar row's menu closes the phone's sidebar first (the rows' `onNavigate`), also on the session's page itself.
-  const openIn = (team: { slug: string }) => {
-    actions.onNavigate();
-    navigate({ to: APP_ROUTE_PATHS.teamSession, params: { team: team.slug, sessionId: session.id } });
-  };
+  const openIn = (team: { slug: string }) => void navigate({ to: APP_ROUTE_PATHS.teamSession, params: { team: team.slug, sessionId: session.id } });
   const otherTeams = pageTeam ? teams.filter((team) => team.slug !== pageTeam) : teams;
   const branchWords = (
     <>

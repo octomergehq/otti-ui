@@ -15,7 +15,7 @@
  * screen: while it does, the dialog keeps its place and gives its content the room above it (`useDialogKeyboardFit`), so
  * the question, the reply and its buttons stay in view.
  */
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { RemoveScroll } from "react-remove-scroll";
 import { cn } from "@/lib/utils";
@@ -47,15 +47,17 @@ export function QuestionsDialog({ open, onClose, children }: { open: boolean; on
   const frame = useMemo(() => ({ close: () => onCloseRef.current(), titleId, minimizes: true }), [titleId]);
   useDialogKeyboardFit(contentRef, open);
 
-  // Minimized, it stays on screen while it slides away (`minimizing`), then hides: once its animation ends, or at once
-  // without animations.
+  // Minimized, it stays on screen while it slides away (`minimizing`), then hides, once its animation ends. Where nothing
+  // animates it is gone with the next frame: with reduced motion, and after the browser's own step back on a phone, whose
+  // gesture has slid it away already (navigation/app-history.ts).
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
   const minimizing = shown && !open;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!minimizing) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setShown(false), still ? 0 : MINIMIZE_MS + 100);
+    const content = contentRef.current;
+    if (!content || getComputedStyle(content).animationName === "none") return setShown(false);
+    const timer = window.setTimeout(() => setShown(false), MINIMIZE_MS + 100);
     return () => window.clearTimeout(timer);
   }, [minimizing]);
 

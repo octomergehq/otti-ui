@@ -16,6 +16,10 @@ import { SidebarControlsProvider, type OpenSidebarTabOptions } from "@/app/sideb
 import { useSidebarTab, type SidebarTab } from "@/app/components/SidebarTabs";
 import { useSidebarWidth } from "@/app/components/use-sidebar-width";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { entryMark, goBack, showSidebar } from "@/app/navigation/app-history";
+import { useSidebarScreen } from "@/app/navigation/use-app-history";
+import { usePageLinks } from "@/app/navigation/use-page-links";
+import { letEdgeGestureThrough } from "@/app/navigation/edge-gesture";
 import { SidebarPinsProvider } from "@/app/components/sidebar-pins";
 import { OwnSharesProvider } from "@/app/teams/share-indicators";
 import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
@@ -36,6 +40,7 @@ import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
 import { ChatPanelRoom, ChatSidePanelProvider, isBranchPanelView, useChatSidePanel } from "@/app/chat/chat-side-panel";
 import { ChatFilePanelAside, ChatSidePanelAside } from "@/app/chat/chat-side-panel-aside";
 import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
+import { ChatSidebarModal } from "@/app/chat/chat-sidebar/chat-sidebar-modal";
 import { BranchViewPanel } from "@/app/chat/branch-view-panel";
 import { ChatSearchProvider } from "@/app/chat/chat-search-state";
 import { BRANCH_VIEW_NAMES } from "@/app/branch/branch-views";
@@ -90,26 +95,23 @@ export function RootLayout() {
   });
   const navigate = useNavigate();
   const sidebarWidth = useSidebarWidth();
-  // One sidebar for the current layout: the phone's full-screen sidebar
-  // starts closed; the desktop column starts expanded. Each keeps its own state.
-  const sidebarLayout = useSidebarLayout();
+  // One sidebar for the current layout. On a phone it is a screen of its own, one step back from the first page
+  // (navigation/app-history.ts): what is opened from it is a page over it. On wide windows it is a column, which starts
+  // expanded.
+  const phone = useSidebarLayout() === "phone";
+  const sidebarScreen = useSidebarScreen() && phone;
   const [sidebarTab, setSidebarTab] = useSidebarTab();
-  const [phoneSidebarOpen, setPhoneSidebarOpen] = useState(false);
   const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(true);
-  const keepPhoneSidebarOpenRef = useRef(false);
-  const sidebarExpanded = sidebarLayout === "phone" ? phoneSidebarOpen : desktopSidebarExpanded;
-  const toggleSidebar = () => (sidebarLayout === "phone" ? setPhoneSidebarOpen((open) => !open) : setDesktopSidebarExpanded((expanded) => !expanded));
+  const sidebarExpanded = phone ? sidebarScreen : desktopSidebarExpanded;
+  const toggleSidebar = () => setDesktopSidebarExpanded((expanded) => !expanded);
   const openSidebarTab = useCallback(
     (next: SidebarTab, options?: OpenSidebarTabOptions) => {
       setSidebarTab(next);
-      if (sidebarLayout === "phone") {
-        if (options?.keepPhoneOpen) keepPhoneSidebarOpenRef.current = true;
-        setPhoneSidebarOpen(true);
-      } else {
-        setDesktopSidebarExpanded(true);
-      }
+      if (phone) return showSidebar({ gone: options?.leave });
+      setDesktopSidebarExpanded(true);
+      if (options?.leave) void navigate({ to: APP_ROUTE_PATHS.newChat, replace: true });
     },
-    [setSidebarTab, sidebarLayout],
+    [navigate, phone, setSidebarTab],
   );
   const sidebarControls = useMemo(() => ({ tab: sidebarTab, setTab: setSidebarTab, openTab: openSidebarTab }), [sidebarTab, setSidebarTab, openSidebarTab]);
   const pageVisible = usePageVisible();
@@ -156,17 +158,9 @@ export function RootLayout() {
 
   const isSettingsRoute = pathname === APP_ROUTE_PATHS.settings || pathname.startsWith(`${APP_ROUTE_PATHS.settings}/`);
 
-  // Opening anything from the phone's full-screen sidebar closes it, unless a redirect explicitly opened a tab.
-  useEffect(() => {
-    if (keepPhoneSidebarOpenRef.current) {
-      keepPhoneSidebarOpenRef.current = false;
-      return;
-    }
-    setPhoneSidebarOpen(false);
-  }, [pathname]);
-
   // Entering Settings from another area (or loading a `/settings/*` URL directly) switches the sidebar to Settings
-  // so its navigation appears right beside the page without blocking switching to other sidebar tabs afterwards.
+  // so its navigation appears right beside the page without blocking switching to other sidebar tabs afterwards. On a
+  // phone only for a settings page opened first: from any other, the way back leads where the person was.
   const wasSettingsRouteRef = useRef<boolean | null>(null);
   useEffect(() => {
     if (!isLoggedIn) {
@@ -175,10 +169,10 @@ export function RootLayout() {
     }
     const previous = wasSettingsRouteRef.current;
     wasSettingsRouteRef.current = isSettingsRoute;
-    if (isSettingsRoute && previous !== true) {
+    if (isSettingsRoute && previous !== true && !(phone && entryMark().step > 0)) {
       setSidebarTab("settings");
     }
-  }, [isLoggedIn, isSettingsRoute, setSidebarTab]);
+  }, [isLoggedIn, isSettingsRoute, phone, setSidebarTab]);
 
   // New Chat's queued first messages continue wherever the app is open:
   // after a reload, and ones a closed tab left behind.
@@ -189,10 +183,7 @@ export function RootLayout() {
     return () => window.clearInterval(timer);
   }, [isLoggedIn]);
 
-  const handleOpenUsage = () => {
-    navigate({ to: APP_ROUTE_PATHS.usage });
-    setPhoneSidebarOpen(false);
-  };
+  const handleOpenUsage = () => void navigate({ to: APP_ROUTE_PATHS.usage });
 
   // Global shortcut: ⌘U / Ctrl+U opens /usage when focus is outside inputs and terminals.
   useEffect(() => {
@@ -213,7 +204,6 @@ export function RootLayout() {
       }
       event.preventDefault();
       navigate({ to: APP_ROUTE_PATHS.usage });
-      setPhoneSidebarOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -221,6 +211,8 @@ export function RootLayout() {
 
   // Global shortcut: ⌘K / Ctrl+K opens Search.
   useSearchShortcut(isLoggedIn);
+  usePageLinks();
+  useEffect(letEdgeGestureThrough, []);
 
   if (session.isPending || (session.data && currentUserQuery.isLoading)) {
     return (
@@ -291,11 +283,11 @@ export function RootLayout() {
       {/* The archive dialogs, opened from the sidebar, the branch pages and the Archived view. */}
       <ArchiveDialogsProvider>
       {/* Unseen chats: the owner's open chat is seen while it is on screen,
-          not while the phone's full-screen sidebar covers it. */}
+          not while the phone's sidebar covers it. */}
       <ChatAttentionProvider
         enabled={isLoggedIn}
         openChatId={isChatRoute ? sessionId : undefined}
-        chatOnScreen={pageVisible && !(sidebarLayout === "phone" && phoneSidebarOpen)}
+        chatOnScreen={pageVisible && !sidebarScreen}
       >
       {/* A click on a session chip in a prompt editor previews that session over the page. */}
       <SessionMentionPreviewProvider activeSessionId={isChatRoute ? sessionId : undefined}>
@@ -304,30 +296,33 @@ export function RootLayout() {
           className={cn("bg-background text-foreground flex items-stretch", isChatLayout ? "min-h-[100dvh]" : "h-[100dvh]")}
           style={
             {
-              "--app-sidebar-width": isLoggedIn && sidebarLayout === "desktop" ? (sidebarExpanded ? `${sidebarWidth.width}px` : "3rem") : "0rem",
+              "--app-sidebar-width": isLoggedIn && !phone ? (sidebarExpanded ? `${sidebarWidth.width}px` : "3rem") : "0rem",
             } as React.CSSProperties
           }
         >
-          {/* Top Navigation - lifted to root level for proper fixed positioning */}
-          <ProductNavbar
-            isLoggedIn={isLoggedIn}
-            isLoading={session.isPending}
-            projectId={projectId}
-            branchName={params.branchName}
-            sessionId={isChatRoute ? sessionId : undefined}
-            sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
-            publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
-            showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
-            onToggleSidebar={toggleSidebar}
-            // The waitlist offers signing in itself where it leads somewhere: not while the person waits.
-            showSignIn={pathname !== APP_ROUTE_PATHS.waitlist}
-          />
+          {/* Top Navigation - lifted to root level for proper fixed positioning. Out of reach, as the page is, while the
+              phone's sidebar covers it. */}
+          <div inert={sidebarScreen} className="contents">
+            <ProductNavbar
+              isLoggedIn={isLoggedIn}
+              isLoading={session.isPending}
+              projectId={projectId}
+              branchName={params.branchName}
+              sessionId={isChatRoute ? sessionId : undefined}
+              sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
+              publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
+              showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
+              onBack={goBack}
+              // The waitlist offers signing in itself where it leads somewhere: not while the person waits.
+              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist}
+            />
+          </div>
 
           {/* Sidebar for logged-in users - persistent */}
           {isLoggedIn && (
             <Sidebar
               isExpanded={sidebarExpanded}
-              layout={sidebarLayout}
+              layout={phone ? "phone" : "desktop"}
               tab={sidebarTab}
               onTabChange={setSidebarTab}
               width={sidebarWidth.width}
@@ -339,7 +334,7 @@ export function RootLayout() {
           )}
 
           {/* Main content area: the page beside the sidebar, whose width says whether a chat's side panel has room. */}
-          <ChatPanelRoom className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
+          <ChatPanelRoom inert={sidebarScreen} className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
             <div className={cn("h-12 shrink-0", !isChatLayout && "md:hidden")} aria-hidden="true" />
             {/* A chat's page scrolls: there the maintenance notice sticks under the header. */}
             <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
@@ -438,14 +433,19 @@ export function ProjectCreationPage() {
 export function HomePage() {
   const navigate = useNavigate();
   const session = authClient.useSession();
+  // On a phone home is the sidebar's place too: while it shows, nothing else opens there.
+  const sidebarScreen = useSidebarScreen();
+  const atSidebar = useSidebarLayout() === "phone" && sidebarScreen;
   // Sign-in returns here. The setup checklist opens while a step a first task
   // needs isn't done and it hasn't been closed; otherwise New chat.
   const landing = useOnboardingLanding(!session.isPending && !!session.data);
 
   useEffect(() => {
-    if (session.isPending || !session.data || landing === "pending") return;
+    if (session.isPending || !session.data || landing === "pending" || atSidebar) return;
+    // The browser went on to another page already (Forward from the sidebar), which the router is about to show.
+    if (window.location.pathname !== APP_ROUTE_PATHS.home) return;
     navigate({ to: landing === "onboarding" ? APP_ROUTE_PATHS.onboarding : APP_ROUTE_PATHS.newChat, replace: true });
-  }, [session.isPending, session.data, landing, navigate]);
+  }, [session.isPending, session.data, landing, navigate, atSidebar]);
   // A browser whose account deleted itself, back from its provider's sign-out. With a landing page the
   // server sends it on instead.
   const deletedReturn = !session.isPending && !session.data && isAccountDeletedReturn(window.location.href);
@@ -453,6 +453,7 @@ export function HomePage() {
     if (deletedReturn) navigate({ to: APP_ROUTE_PATHS.accountDeleted, replace: true });
   }, [deletedReturn, navigate]);
 
+  if (session.data && atSidebar) return null;
   if (session.isPending || session.data || deletedReturn) {
     return (
       <section className="flex-1 flex flex-col items-center justify-center">
@@ -480,7 +481,7 @@ export function ProjectSessionPage() {
   const { projectId, branchName, sessionId } = params;
   const navigate = useNavigate();
   const { searchStr } = useLocation();
-  const { activePanel, sidebar } = useChatSidePanel();
+  const { activePanel, sidebar, modal } = useChatSidePanel();
   const getCurrentUserQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
   const isLoggedIn = getCurrentUserQuery.data?.status === 200;
 
@@ -539,6 +540,13 @@ export function ProjectSessionPage() {
             <BranchViewPanel key={view} view={view} projectId={projectId} branchName={branchName} sessionId={sessionId} workerLabel={session.workerLabel ?? null} placement="sidebar" />
           )}
         />
+      ) : modal ? (
+        // On a phone, the same tabs in a modal over the chat.
+        <ChatSidebarModal
+          branchView={(view) => (
+            <BranchViewPanel key={view} view={view} projectId={projectId} branchName={branchName} sessionId={sessionId} workerLabel={session.workerLabel ?? null} placement="modal" />
+          )}
+        />
       ) : activePanel === "file" ? (
         // The chat's file viewer renders the previewed file here.
         <ChatFilePanelAside />
@@ -556,7 +564,7 @@ export function WorkspaceSessionPage() {
   const { sessionId } = useParams() as { sessionId: string };
   const navigate = useNavigate();
   const { searchStr } = useLocation();
-  const { activePanel, sidebar, request, closePanel } = useChatSidePanel();
+  const { activePanel, sidebar, modal, request, closePanel } = useChatSidePanel();
   const getCurrentUserQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
   const sessionQuery = api.getChatSession.useSuspenseQuery(chatSessionQueryOptions(sessionId));
   const session = sessionQuery.data.status === 200 ? sessionQuery.data.payload : undefined;
@@ -601,8 +609,8 @@ export function WorkspaceSessionPage() {
         </div>
       </div>
       {/* An account chat has no branch, so none of the branch's views: only its previewed files; on a large
-          desktop its sidebar, without the branch's tabs. */}
-      {sidebar ? <ChatSidebar /> : activePanel === "file" ? <ChatFilePanelAside /> : null}
+          desktop its sidebar, and on a phone its modal, without the branch's tabs. */}
+      {sidebar ? <ChatSidebar /> : modal ? <ChatSidebarModal /> : activePanel === "file" ? <ChatFilePanelAside /> : null}
     </section>
   );
 }

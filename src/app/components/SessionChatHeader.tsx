@@ -10,6 +10,7 @@ import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { resolveChatHeaderBranchNavigation } from "@/app/chat/chat-header-branch-navigation";
 import { useChatSidePanel } from "@/app/chat/chat-side-panel";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
+import { ChatModalButton } from "@/app/chat/chat-sidebar/chat-modal-button";
 import { publicationSummary, ShareDialog, sharingSummary, teamArchivesSummary, useSessionPublication, useTargetShares, type ShareTarget } from "@/app/teams/share-dialog";
 import { promptAccessSummary, useSessionPromptAccess } from "@/app/teams/prompt-access";
 import { AppLink } from "@/app/teams/team-ui";
@@ -60,7 +61,8 @@ type SessionChatHeaderProps = {
  * worker, model and cost). On a large desktop the chat's sidebar has the views
  * and the sub-agents as tabs, so the header has neither, and has New chat, the
  * menu's New session in same branch: New Chat with the chat's project and branch
- * chosen.
+ * chosen. On a phone they are the tabs of the chat's modal, which a button before
+ * the menu opens.
  *
  * A chat page's chat that is gone for this tab (deleted-chats.ts) has the plain `DeletedChatHeader` instead, which
  * asks nothing about it: the page says it was deleted.
@@ -71,7 +73,7 @@ export function SessionChatHeader(props: SessionChatHeaderProps) {
   return <OwnChatHeader {...props} />;
 }
 
-/** A deleted chat's header: the sidebar's button, and where the chat was (its project and branch, as the address names
+/** A deleted chat's header: the way back, and where the chat was (its project and branch, as the address names
  * them; Chats for a chat without a project), with nothing that reads or changes the chat. */
 function DeletedChatHeader({ projectId, branchName, leading }: { projectId?: string; branchName?: string; leading: ReactNode }) {
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: !!projectId });
@@ -113,6 +115,8 @@ function OwnChatHeader({
   const panels = useChatSidePanel();
   // The chat's sidebar beside the header, on a large desktop (never in Latest's preview).
   const besideSidebar = !preview && panels.sidebar !== null;
+  // The chat's modal on a phone, with the same tabs.
+  const hasModal = !preview && panels.modal !== null;
   const [shareOpen, setShareOpen] = useState(false);
   // The Agents dialog, from the sub-agents dropdown's Show details….
   const [agentsOpen, setAgentsOpen] = useState(false);
@@ -270,7 +274,7 @@ function OwnChatHeader({
         links={links}
         // On a large desktop the sub-agents are the sidebar's Agents tab, and the views its branch's tabs.
         subagents={
-          subagentRows.length && !besideSidebar
+          subagentRows.length && !besideSidebar && !hasModal
             ? {
                 sessions: subagentRows.map(({ session: row, depth }) => ({ ...sessionLink(row), depth })),
                 activity: subagentActivity(subagentRows.map(({ session: row }) => row)),
@@ -281,7 +285,7 @@ function OwnChatHeader({
         }
         // The branch's views: beside the chat where the page has room for a panel, else (and in the preview) their pages.
         views={
-          navigation && !besideSidebar
+          navigation && !besideSidebar && !hasModal
             ? {
                 projectId: navigation.projectId,
                 branchName: navigation.branchName,
@@ -297,6 +301,7 @@ function OwnChatHeader({
             : undefined
         }
         besideSidebar={besideSidebar}
+        panel={hasModal ? <ChatModalButton /> : undefined}
         shared={sharing ? { summary: sharing, onManage: shareTarget ? () => setShareOpen(true) : undefined } : undefined}
         menu={
           menuChat
@@ -309,9 +314,10 @@ function OwnChatHeader({
                   phone={details || phoneSharing ? { details, sharing: phoneSharing } : undefined}
                   // Where the header has no room for its sub-agents menu, this menu lists them (a dialog on a phone); on a
                   // large desktop the sidebar's Agents tab does.
-                  subagents={compact && menuSubagents.length && !besideSidebar ? menuSubagents : undefined}
+                  subagents={compact && menuSubagents.length && !besideSidebar && !hasModal ? menuSubagents : undefined}
                   // On a large desktop what the sidebar and the header hold leaves the menu.
                   sidebar={besideSidebar}
+                  modal={hasModal}
                   // The branch's group, for a live branch on the chat's page; a preview opens no branch's pages.
                   // The header has the branch's views, so the group leaves them out.
                   branch={

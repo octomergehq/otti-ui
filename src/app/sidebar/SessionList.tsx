@@ -156,12 +156,10 @@ const NO_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state
 export function SessionList({
   activeSessionId,
   activeTeamSession,
-  onNavigate,
 }: {
   activeSessionId?: string;
   /** A teammate's session open on its team page: selected in the list too, its project opened for it. */
   activeTeamSession?: { team: string; sessionId: string };
-  onNavigate: () => void;
 }) {
   const activeTeamSessionId = activeTeamSession?.sessionId;
   const navigate = useNavigate();
@@ -173,8 +171,6 @@ export function SessionList({
   const pins = useSidebarPins();
   const [head, setHead] = useHeadState();
   const groups = useOpenGroups();
-  // The rows keep one function for the list's life (the sidebar passes a new one with each render).
-  const navigated = useStableCallback(onNavigate);
 
   // The written filter applies while it parses; while what is typed doesn't, the last that did stays applied.
   const written = useMemo(() => writtenFilter(head.text), [head.text]);
@@ -487,7 +483,7 @@ export function SessionList({
   const repositoryKeys = useMemo(() => new Map(stableGroups.flatMap((group) => (group.projectId ? [[group.projectId, group.repositoryKey] as const] : []))), [stableGroups]);
   const slugs = useMemo(() => new Map(projects.map((project) => [project.id, project.slug])), [projects]);
 
-  const preview = useListPreview({ shown: model?.shownOwnRoots ?? [], sessions: ownRows, ready: settled, activeSessionId, onNavigate });
+  const preview = useListPreview({ shown: model?.shownOwnRoots ?? [], sessions: ownRows, ready: settled, activeSessionId });
   const openPreview = useStableCallback(preview.open);
 
   // The list's one tab stop: the row the keyboard was last on, else the open session's, else the first.
@@ -522,7 +518,6 @@ export function SessionList({
     () => ({
       activeSessionId,
       activeTeamSessionId,
-      onNavigate: navigated,
       projectLabel: groupLabel,
       projectSlug: (projectId) => slugs.get(projectId),
       ownFamilies,
@@ -540,7 +535,7 @@ export function SessionList({
       teams,
       repositoryKey: (projectId) => repositoryKeys.get(projectId) ?? null,
     }),
-    [activeSessionId, activeTeamSessionId, navigated, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, openTags, cardHandle, tabStopKey, setFocusedKey, teams, repositoryKeys],
+    [activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, openTags, cardHandle, tabStopKey, setFocusedKey, teams, repositoryKeys],
   );
 
   // "n more": the page it names grows, from the page the list has now.
@@ -569,7 +564,6 @@ export function SessionList({
   );
   const startChatInProject = useStableCallback((projectId: string) => {
     chooseNewChatSelection({ projectId, branchName: "" });
-    navigated();
     navigate({ to: APP_ROUTE_PATHS.newChat });
   });
   const clearFilters = () => setHead({ quick: [], statuses: [], tags: [], text: "" });
@@ -713,7 +707,7 @@ export function SessionList({
         );
       case "new-project":
         // New project stands apart from the last group, as the groups do from each other.
-        return <NewProjectRow key={row.key} rowKey={row.key} tabStop={tabStop} onFocusRow={setFocusedKey} button={row.button} onNavigate={navigated} className={row.button ? undefined : spaced} />;
+        return <NewProjectRow key={row.key} rowKey={row.key} tabStop={tabStop} onFocusRow={setFocusedKey} button={row.button} className={row.button ? undefined : spaced} />;
     }
   };
 
@@ -743,7 +737,7 @@ export function SessionList({
         {/* The scrollbar's thumb keeps one colour: one set on hover would restyle every row, as its custom property is inherited. */}
         <div
           data-list-surface
-          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
         >
           {!data && query.isPending ? (
             // The first answer: rows in the shape of the list's (projects, or sessions without project rows).
@@ -781,7 +775,6 @@ export function SessionList({
                       onClick={(event) => {
                         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                         event.preventDefault();
-                        navigated();
                         openHref(archivedSessionsHref());
                       }}
                     >

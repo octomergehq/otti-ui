@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@richie-router/react";
 import { AlertCircle, Link2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { authClient } from "@/platform-lib/auth-client";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -58,7 +59,7 @@ export function LaunchPage() {
       }
       // The payload stays in sessionStorage; the address bar keeps only /launch.
       if (fromAddressBar && window.location.pathname === APP_ROUTE_PATHS.launch)
-        window.history.replaceState(window.history.state, "", APP_ROUTE_PATHS.launch);
+        rewriteAddress(APP_ROUTE_PATHS.launch);
       if (mounted.current) setState(next);
     })();
   }, [location.href]);

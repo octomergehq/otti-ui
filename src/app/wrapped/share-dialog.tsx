@@ -5,6 +5,7 @@ import { Check, Copy, Download, Globe, Loader2, RefreshCw, Share2, X } from "luc
 import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { WRAPPED_CARD_COPY, WRAPPED_CARDS, type WrappedCard, type WrappedShare, type WrappedStats } from "../../../shared/wrapped";
 
@@ -103,7 +104,7 @@ export function WrappedShareDialog({
   const shareText = `My ${year} with my agents on ${PRODUCT_NAME}`;
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm" />
         <DialogPrimitive.Content
@@ -244,6 +245,6 @@ export function WrappedShareDialog({
           </footer>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   );
 }

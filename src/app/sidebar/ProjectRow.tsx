@@ -135,10 +135,8 @@ export const ProjectRow = memo(function ProjectRow({
   const [chipOpen, setChipOpen] = useState(false);
   const archiving = project.archive?.status === "pending";
   const toggle = () => onToggle(project.id);
-  // The phone's sidebar closes here, not on the route change: on New Chat itself the route stays the same.
   const newChat = () => {
     chooseNewChatSelection({ projectId: project.id, branchName: "" });
-    actions.onNavigate();
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
   const hides = open ? null : hiddenWords(group);
@@ -231,15 +229,13 @@ function ProjectMenu({
   onNewChat: () => void;
 }) {
   const navigate = useNavigate();
-  const actions = useRowActions();
   const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
   const [branchDialog, setBranchDialog] = useState(false);
   // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
-  // A page of the project: the phone's sidebar closes first, also when the page is the one open.
+  // A page of the project.
   const go = (to: typeof APP_ROUTE_PATHS.projectSessions | typeof APP_ROUTE_PATHS.projectBranches | typeof APP_ROUTE_PATHS.projectSettings) => {
-    actions.onNavigate();
     navigate({ to, params: { projectId: project.id } });
   };
   // Mounted while it shows, and while one of its dialogs is open.
@@ -278,7 +274,7 @@ function ProjectMenu({
         <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>
           Sessions
         </MenuItem>
-        <MenuItem icon={<ListTree />} href={projectTableHref(project.id)} onSelect={actions.onNavigate}>
+        <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
           Manage in All sessions
         </MenuItem>
         <MenuItem icon={<FolderGit2 />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
@@ -349,7 +345,6 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   const toggle = () => onToggle("workspace");
   const newChat = () => {
     chooseNewChatSelection({ workspace: true });
-    actions.onNavigate();
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
   return (
@@ -451,7 +446,6 @@ export const TeamProjectRow = memo(function TeamProjectRow({
           label: project.label,
           // The teams whose sessions the group holds (one that hid the project holds none here).
           teams: entries.filter((entry) => !entry.hidden).map((entry) => entry.name),
-          onNavigate: actions.onNavigate,
         });
   // The name keeps the chip's room (6 px from the edge, 8 px apart); while the row's buttons show (`+` and `⋯`, or a
   // workspace's `⋯` alone), the chip steps aside for them, as a project's does.
@@ -540,7 +534,6 @@ function TeamProjectMenu({
   /** New chat…: null for a member's workspace, where the reader starts nothing. */
   onNewChat: (() => void) | null;
 }) {
-  const actions = useRowActions();
   useEffect(() => {
     onActiveChange(open);
   }, [open, onActiveChange]);
@@ -584,7 +577,7 @@ function TeamProjectMenu({
         </>
       ) : null}
       {listed.map((team) => (
-        <MenuItem key={team.slug} icon={<Users />} href={teamPath(team.slug)} onSelect={actions.onNavigate}>
+        <MenuItem key={team.slug} icon={<Users />} href={teamPath(team.slug)}>
           Open in {team.name}
         </MenuItem>
       ))}
@@ -635,7 +628,6 @@ export function ArchivedProjectRow({
   parentKey,
   tabStop,
   onFocusRow,
-  onNavigate,
 }: {
   project: ListProject;
   label: string;
@@ -645,14 +637,12 @@ export function ArchivedProjectRow({
   parentKey?: string;
   tabStop: boolean;
   onFocusRow: (key: string) => void;
-  onNavigate: () => void;
 }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   // Unarchive project… and Delete project… of an archived project (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
   const go = () => {
-    onNavigate();
     navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: project.id }, hash: "put-away" });
   };
   return (

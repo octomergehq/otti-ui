@@ -1,13 +1,18 @@
 import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
+import { useOverlayOpen } from "@/app/navigation/use-app-history"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
+/** On a phone Back cancels it (`useOverlayOpen`). */
 function AlertDialog({
+  open,
+  defaultOpen,
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...useOverlayOpen({ open, defaultOpen, onOpenChange })} {...props} />
 }
 
 function AlertDialogTrigger({

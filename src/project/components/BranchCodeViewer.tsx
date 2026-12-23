@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { branchViewHref } from "@/app/branch/branch-views";
 import { isOutsideChatTarget } from "@/app/chat/chat-sidebar/shortcuts";
 import { withPanelRequest } from "@/app/chat/chat-side-panel";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { codeAddressPath, codeViewerPath, formatCodeLines, onCodeLink } from "@/app/chat/code-links";
 import { codeFileKind } from "../../../shared/code-file-kinds";
 import type { CodeSearchLine } from "../../../shared/code-search";
@@ -55,8 +56,9 @@ interface BranchCodeViewerOptions {
   lines?: WorkerFileLines | null;
   /** The Markdown section a link named (`#links`), scrolled into view and marked. */
   anchor?: string | null;
-  /** The person opened another file (in the tree, or by a link of a Markdown preview). */
-  onPlaceChange?: (place: CodePlace) => void;
+  /** The person opened another file. `followed`: by a link of the one shown (a Markdown preview's), rather than in the
+   * tree or by its name. */
+  onPlaceChange?: (place: CodePlace, followed: boolean) => void;
   /** Beside a chat: the panel's head, where the toolbar stands (`CodeToolbarSlots`); null until it is laid out.
    * Undefined on the Code page, where the viewer has a toolbar row of its own. */
   panelHead?: CodeToolbarSlots | null;
@@ -359,13 +361,21 @@ export function BranchCodeViewer({ projectId, branchName, teamRead, fileSource, 
     if (returnFocus) window.requestAnimationFrame(() => filesButtonRef.current?.querySelector("button")?.focus());
   }, []);
 
+  // On a phone Back closes the drawer, over the file.
+  useBackCloses(!docked && drawerOpen, () => closeDrawer(true));
+
   const openFile = useCallback(
-    (filePath: string, fileLines: WorkerFileLines | null, fileAnchor: string | null = null) => {
+    (filePath: string, fileLines: WorkerFileLines | null, fileAnchor: string | null = null, followed = false) => {
       const target = codeViewerPath(filePath);
       select(target, { reveal: fileLines !== null || !!fileAnchor });
-      onPlaceChange?.({ path: target, lines: fileLines, anchor: fileAnchor });
+      onPlaceChange?.({ path: target, lines: fileLines, anchor: fileAnchor }, followed);
     },
     [onPlaceChange, select],
+  );
+  const followLink = useCallback(
+    (filePath: string, fileLines: WorkerFileLines | null, fileAnchor: string | null = null) =>
+      openFile(filePath, fileLines, fileAnchor, codeViewerPath(filePath) !== shownRef.current?.path),
+    [openFile],
   );
 
   const selectFromTree = useCallback(
@@ -456,6 +466,7 @@ export function BranchCodeViewer({ projectId, branchName, teamRead, fileSource, 
     quickOpenReturn.current = null;
     if (restoreFocus && back?.isConnected) window.requestAnimationFrame(() => back.focus({ preventScroll: true }));
   }, []);
+  useBackCloses(quickOpen, () => closeQuickOpen(true));
   const quickOpenFile = useCallback(
     (filePath: string, line: number | null, column: number | null, newTab: boolean) => {
       if (newTab) {
@@ -733,7 +744,7 @@ export function BranchCodeViewer({ projectId, branchName, teamRead, fileSource, 
         toolbarSlots={slots}
         filesButton={filesButton}
         onUnavailable={unavailable}
-        onOpenFile={openFile}
+        onOpenFile={followLink}
         hrefOf={hrefOf}
         registerSave={registerSave}
         preloaded={shown.preloaded}

@@ -3,6 +3,7 @@ import { Download, Globe, Loader2, RotateCcw } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useDocumentTitle } from "@/app/document-title";
+import { entryMark, rewriteAddress, stepBack } from "@/app/navigation/app-history";
 import { PRODUCT_NAME, PRODUCT_WORDMARK } from "@/app/product-name";
 import { SignInButtons } from "@/app/sign-in";
 import { browserTimeZone } from "@/app/usage/format";
@@ -21,6 +22,7 @@ function yearFromAddress(): number | undefined {
 
 /** Back to where the person came from in the app, else to its start. */
 function leave() {
+  if (entryMark().step > 0) return stepBack();
   const sameOrigin = (() => {
     try {
       return Boolean(document.referrer) && new URL(document.referrer).origin === window.location.origin;
@@ -68,7 +70,7 @@ export function WrappedPage() {
     setYear(next);
     const url = new URL(window.location.href);
     url.searchParams.set("year", String(next));
-    window.history.replaceState(window.history.state, "", url);
+    rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
   };
 
   const slides = useMemo(() => {

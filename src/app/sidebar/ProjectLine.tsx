@@ -106,7 +106,6 @@ export function ProjectLine({
   rowKey,
   tabStop,
   onFocusRow,
-  onNavigate,
 }: {
   project: TabProject;
   /** Its name (`projectDisplayName`). */
@@ -124,8 +123,6 @@ export function ProjectLine({
   rowKey: string;
   tabStop: boolean;
   onFocusRow: (key: string) => void;
-  /** Called before the line navigates: the phone's sidebar closes. */
-  onNavigate: () => void;
 }) {
   const openNewChat = useOpenNewChat();
   const link = useRef<HTMLAnchorElement>(null);
@@ -134,10 +131,7 @@ export function ProjectLine({
   const menu = useRowMenu(element);
   const mark = projectMark(project, unseen);
   const age = projectAge(project.updatedAt, now);
-  const newChat = () => {
-    onNavigate();
-    openNewChat({ projectId: project.id, branchName: "" });
-  };
+  const newChat = () => openNewChat({ projectId: project.id, branchName: "" });
   return (
     <div
       ref={element}
@@ -177,7 +171,6 @@ export function ProjectLine({
         aria-hidden="true"
         draggable={false}
         aria-current={selected ? "page" : undefined}
-        onClick={() => onNavigate()}
         className="absolute inset-0 rounded-md"
       />
       <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
@@ -211,7 +204,7 @@ export function ProjectLine({
         <Plus />
       </button>
       {menu.mounted ? (
-        <ProjectLineMenu project={project} label={label} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} onNewChat={newChat} onNavigate={onNavigate} now={now} />
+        <ProjectLineMenu project={project} label={label} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} onNewChat={newChat} now={now} />
       ) : (
         <MenuButton label={`Project actions for ${label}`} title="Project actions" onOpen={() => menu.onOpenChange(true)} className="right-2" />
       )}
@@ -229,7 +222,6 @@ function ProjectLineMenu({
   onOpenChange,
   onActiveChange,
   onNewChat,
-  onNavigate,
   now,
 }: {
   project: TabProject;
@@ -239,7 +231,6 @@ function ProjectLineMenu({
   /** It holds something open (itself, a dialog, a branch being created): its line keeps it mounted meanwhile. */
   onActiveChange: (active: boolean) => void;
   onNewChat: () => void;
-  onNavigate: () => void;
   now: Date;
 }) {
   const navigate = useNavigate();
@@ -269,7 +260,6 @@ function ProjectLineMenu({
   const remote = remoteList.data?.status === 200 ? remoteList.data.payload : undefined;
   useRemoteBranchRead(project.id, open && !archiving);
   const go = (to: typeof APP_ROUTE_PATHS.projectBranches | typeof APP_ROUTE_PATHS.projectSessions | typeof APP_ROUTE_PATHS.projectSettings, hash?: string) => {
-    onNavigate();
     navigate({ to, params: { projectId: project.id }, ...(hash ? { hash } : {}) });
   };
   return (
@@ -323,10 +313,7 @@ function ProjectLineMenu({
                   key={branch.id}
                   icon={<GitBranch className={TONE.dim} />}
                   reason={blocked}
-                  onSelect={() => {
-                    onNavigate();
-                    openNewChat({ projectId: project.id, branchName: branch.branchName });
-                  }}
+                  onSelect={() => openNewChat({ projectId: project.id, branchName: branch.branchName })}
                 >
                   <span className="flex min-w-0 items-center gap-3">
                     <BranchName name={branch.branchName} className="min-w-0 flex-1 text-xs" />
@@ -347,10 +334,7 @@ function ProjectLineMenu({
                         key={`remote:${branch.name}`}
                         icon={<GitBranch className={TONE.dim} />}
                         reason={blocked ?? adding}
-                        onSelect={() => {
-                          onNavigate();
-                          flow.start({ projectId: project.id, branchName: branch.name, source: { type: "remote", branchName: branch.name } }, { session: true, announce: true });
-                        }}
+                        onSelect={() => void flow.start({ projectId: project.id, branchName: branch.name, source: { type: "remote", branchName: branch.name } }, { session: true, announce: true })}
                       >
                         <span className="flex min-w-0 items-center gap-3">
                           <BranchName name={branch.name} className="min-w-0 flex-1 text-xs" />
@@ -393,7 +377,7 @@ function ProjectLineMenu({
         <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>
           Sessions
         </MenuItem>
-        <MenuItem icon={<ListTree />} href={projectTableHref(project.id)} onSelect={onNavigate}>
+        <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
           Manage in All sessions
         </MenuItem>
         <MenuItem icon={<GitBranch />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>

@@ -6,8 +6,8 @@
  * viewer (around this too, outside the composer's links: a file the Files tab opens shows in the File tab, as a link in a
  * message does). The Questions tab is the chat's open questions' own (open-questions.tsx), which keep its panel
  * mounted while another tab shows; the strip shows its count (`questions`). The page renders the sidebar itself and the
- * branch's tabs (`ChatSidebar`); this renders nothing below a large desktop. Agents opens a sub-agent's chat itself, in
- * the app.
+ * branch's tabs (`ChatSidebar`); this renders nothing below a large desktop, but on a phone, where the same tabs show in
+ * the chat's modal while it is open (`ChatSidebarModal`). Agents opens a sub-agent's chat itself, in the app.
  *
  * A teammate's shared session (`reader`) renders the same tabs, read through the team: its page provides the meter
  * and the file viewer as the chat does.
@@ -18,9 +18,10 @@ import { api } from "@/api/client";
 import type { GitButtonState } from "@/app/branch/branch-git";
 import { getMobileChatHeaderSessionName } from "@/app/components/MobileChatHeader";
 import type { SessionTarget } from "../../../../shared/session-target";
-import { useChatSidebar, useOptionalChatSidePanel } from "../chat-side-panel";
+import { useChatModal, useChatTabs, useOptionalChatSidePanel } from "../chat-side-panel";
 import { getChatSessionHref } from "../session-navigation";
 import { AgentsTab } from "./agents-tab";
+import { ChatSidebarDialogContext } from "./chat-sidebar-head";
 import { ChatSidebarStrip } from "./chat-sidebar-strip";
 import { CommandTab } from "./command-tab";
 import { CommandsTab } from "./commands-tab";
@@ -69,9 +70,12 @@ export function ChatSidebarTabs({
   reader?: ChatSidebarReader | null;
 }) {
   const openPanel = useOptionalChatSidePanel()?.openPanel;
-  const sidebar = useChatSidebar();
+  const sidebar = useChatTabs();
+  const modal = useChatModal();
+  // In the modal a tab's head has Close and the way back, as the modal has no head of its own.
+  const frame = useMemo(() => (modal ? { close: modal.close, back: modal.back, untitled: true } : null), [modal]);
   const team = reader?.team ?? null;
-  const own = useChatName(sessionId, target, sidebar !== null && team === null);
+  const own = useChatName(sessionId, target, sidebar !== null && !(modal && !modal.open) && team === null);
   const displayName = reader?.displayName ?? own.displayName;
   const name = own.name;
   const ownerName = reader?.ownerName ?? null;
@@ -123,6 +127,7 @@ export function ChatSidebarTabs({
         ? createPortal(
             <ChatSidebarStrip
               sidebar={sidebar}
+              bar={modal !== null}
               sessionId={sessionId}
               team={team}
               teamGit={reader?.git ?? null}
@@ -135,7 +140,7 @@ export function ChatSidebarTabs({
             sidebar.strip,
           )
         : null}
-      {content && sidebar.tabPanel ? createPortal(content, sidebar.tabPanel) : null}
+      {content && sidebar.tabPanel ? createPortal(<ChatSidebarDialogContext.Provider value={frame}>{content}</ChatSidebarDialogContext.Provider>, sidebar.tabPanel) : null}
     </>
   );
 }

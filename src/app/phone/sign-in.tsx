@@ -12,6 +12,7 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { Logo } from "@/bin-components/logo";
 import { cn } from "@/lib/utils";
 import { Callout } from "@/app/onboarding/onboarding-ui";
@@ -30,7 +31,7 @@ function takeRefusedCode(): boolean {
   const url = new URL(window.location.href);
   if (url.searchParams.get(FAILED_PARAM) !== "failed") return false;
   url.searchParams.delete(FAILED_PARAM);
-  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
   return true;
 }
 

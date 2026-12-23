@@ -17,8 +17,9 @@
  * Detach from parent…, Share…, its notifications and its branch's group. Fork conversation stays: a fork is a
  * conversation of its own.
  *
- * On a phone the top bar shows only the sidebar button, the chat's name, project and branch, and this menu:
- * its menu (`phone`) also holds the bar's details and says under Share… who can read the chat.
+ * On a phone the top bar shows only the way back, the chat's name, project and branch, the button that opens the chat's
+ * modal and this menu: its menu (`phone`) also holds the bar's details and says under Share… who can read the chat, and
+ * leaves out what the modal's tabs hold (`modal`: Commands…, Usage & cost…, Files…, Sub-agents (n)).
  *
  * On a large desktop the header's menu (`sidebar`) keeps the verbs and
  * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
@@ -90,7 +91,8 @@ import { sessionFamilyHref } from "@/app/sessions/table-link";
 import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
 import { searchConversationShortcut } from "@/app/chat/chat-sidebar/shortcuts";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
-import { useRowActions } from "@/app/sidebar/rows-context";
+import { leavePage } from "@/app/navigation/app-history";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useBranchMenu, type BranchMenuFacts, type BranchMenuTarget } from "@/app/sidebar/BranchMenu";
 import { CompactContextDialog, CompactContextMenuItem } from "./compact-context";
 import { UNKNOWN_BRANCH_ROW, type BranchRowState } from "@/app/sidebar/branch-state";
@@ -199,6 +201,7 @@ export function ChatActionsMenu({
   branch,
   subagents,
   sidebar = false,
+  modal = false,
   open: controlledOpen,
   onOpenChange,
   onActiveChange,
@@ -207,7 +210,7 @@ export function ChatActionsMenu({
   displayName: string;
   /** The chat is open in the main area: deleting it navigates away. */
   isOpenChat?: boolean;
-  /** Rows rename in place; without it, Rename opens a dialog (the top bar). */
+  /** Rows rename in place; without it (the top bar), and on a phone, Rename opens a dialog. */
   onRename?: () => void;
   /** Preview, which shows the chat in Latest's preview. `opener` is this menu's button: the list gives the
    * focus back to its row when the preview closes (to the button itself on a phone, where it always shows). */
@@ -238,6 +241,8 @@ export function ChatActionsMenu({
   subagents?: readonly ChatMenuSubagent[];
   /** The header's menu beside the chat's sidebar on a large desktop: without what the sidebar and the header hold. */
   sidebar?: boolean;
+  /** The header's menu on a phone, where the chat's modal has the sidebar's tabs: without what the modal holds. */
+  modal?: boolean;
   /** Controlled: the list opens a row's menu with the menu key. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -249,8 +254,7 @@ export function ChatActionsMenu({
 }) {
   const navigate = useNavigate();
   const openNewChat = useOpenNewChat();
-  // A row of the sidebar's list: what closes the phone's sidebar, also where New Chat is the page open already.
-  const rowActions = useRowActions();
+  const onPhone = useSidebarLayout() === "phone";
   const pins = useSidebarPins();
   const attention = useChatAttention();
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -325,7 +329,6 @@ export function ChatActionsMenu({
   const newSessionInBranch = () => {
     if (!projectTarget) return;
     navigating.current = true;
-    rowActions.onNavigate();
     openNewChat({ projectId: projectTarget.projectId, branchName: projectTarget.branchName });
   };
 
@@ -360,7 +363,9 @@ export function ChatActionsMenu({
       // Leave the deleted chat's page before the lists are read again, which takes a moment: meanwhile the page
       // would say it was deleted.
       if (isOpenChat) {
-        if (projectTarget) navigate({ to: APP_ROUTE_PATHS.branchCode, params: { projectId: projectTarget.projectId, branchName: projectTarget.branchName } });
+        // On a phone, back to where the chat was opened from: the sidebar's list, or the page before it.
+        if (onPhone) leavePage();
+        else if (projectTarget) navigate({ to: APP_ROUTE_PATHS.branchCode, params: { projectId: projectTarget.projectId, branchName: projectTarget.branchName } });
         else navigate({ to: APP_ROUTE_PATHS.home });
       }
       // The storage it held is free at once: a composer waiting for space reads it again.
@@ -454,7 +459,7 @@ export function ChatActionsMenu({
       <MenuItem
         icon={<PenLine />}
         onSelect={() => {
-          if (!onRename) return setDialog("rename");
+          if (!onRename || onPhone) return setDialog("rename");
           // The row's editor takes the focus.
           dialogOpening.current = true;
           onRename();
@@ -557,13 +562,15 @@ export function ChatActionsMenu({
           {shareItem}
           <MenuSeparator />
           {/* The commands the sidebar's Commands lists on a large desktop: the chat's own menu has them, not a row's. */}
-          {!row ? <CommandsMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("commands")} /> : null}
-          <SessionUsageMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("usage")} />
+          {!row && !modal ? <CommandsMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("commands")} /> : null}
+          {modal ? null : <SessionUsageMenuItem sessionId={chat.id} open={open} onSelect={() => setDialog("usage")} />}
           {viewTextItem}
           {/* The conversation's files: what its messages link, attach and save, and the images its model saw. */}
-          <MenuItem icon={<Files />} onSelect={() => setDialog("files")}>
-            Files…
-          </MenuItem>
+          {modal ? null : (
+            <MenuItem icon={<Files />} onSelect={() => setDialog("files")}>
+              Files…
+            </MenuItem>
+          )}
           {/* It brings its own separator, and nothing at all where the installation sends no email. An archived session
               sends none. */}
           {archived ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}

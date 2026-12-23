@@ -6,7 +6,8 @@
  *
  * The same view is the Settings page and the Settings panel beside a chat: it lays
  * out by its own width, not the window's, so that at a panel's 360 px it has the phone's shape (the overview, a
- * section with the way back to it) and beside the chat at a wide window the page's (its sections listed beside).
+ * section with the way back to it) and beside the chat at a wide window the page's (its sections listed beside). On a
+ * phone, whose every page and modal has the way back at its top, these links up show only where it leads elsewhere.
  * In the panel (`onOpenSection`) a section opens in the panel and the chat's address keeps it, and the overview leaves
  * out its title, which the panel's head says.
  */
@@ -16,7 +17,10 @@ import { Link } from "@richie-router/react";
 import { BookOpen, ChevronLeft, ChevronRight, GitBranch, LayoutGrid, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
+import { branchViewHref } from "@/app/branch/branch-views";
+import { useBackLeadsTo } from "@/app/navigation/use-app-history";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { DocsLink, ErrorState, LoadingState, TOUCH_BUTTON, type DocsTarget } from "@/app/settings/settings-ui";
 import { ArchivedBranchPageNotice } from "@/app/archive/archived-branch-notices";
 import { useArchivedBranch } from "@/app/archive/use-archive";
@@ -101,15 +105,22 @@ export function BranchSettingsPage({
   branchName,
   section,
   onOpenSection,
+  overviewHref = branchViewHref("settings", { projectId, branchName }),
 }: {
   projectId: string;
   branchName: string;
   section?: string;
   /** In a panel beside a chat: opens a section, or the overview, in the panel. */
   onOpenSection?: (section: string | null) => void;
+  /** The overview's address: its page's, or in a panel the chat's with it open. */
+  overviewHref?: string;
 }) {
   const page = SECTIONS.find((item) => item.id === section);
   const inPanel = !!onOpenSection;
+  const phone = useSidebarLayout() === "phone";
+  const inModal = inPanel && phone;
+  const projectHref = resolveRoutePath(APP_ROUTE_PATHS.projectSettings, { projectId }) ?? "/";
+  const backShown = useBackLeadsTo(section ? overviewHref : projectHref);
   const query = api.getProject.useQuery({
     queryKey: ["getProject", projectId],
     queryData: { params: { id: projectId } },
@@ -167,13 +178,15 @@ export function BranchSettingsPage({
 
             <main className="min-w-0 flex-1 space-y-6 pb-16 @min-[48rem]/settings:max-w-3xl">
               <header className="space-y-2">
-                {section ? (
+                {backShown ? null : section ? (
                   <SectionLink {...link} section={null} className={BACK_LINK}>
                     <ChevronLeft aria-hidden className="size-4" /> Branch settings
                   </SectionLink>
                 ) : (
                   <Link to={APP_ROUTE_PATHS.projectSettings} params={{ projectId }} className={BACK_LINK}>
-                    <ChevronLeft aria-hidden className="size-4" /> Project settings
+                    {/* In a phone's modal it opens a page over the chat: a way on, not back. */}
+                    {inModal ? null : <ChevronLeft aria-hidden className="size-4" />} Project settings
+                    {inModal ? <ChevronRight aria-hidden className="size-4" /> : null}
                   </Link>
                 )}
                 {section ? (

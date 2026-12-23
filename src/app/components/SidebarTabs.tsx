@@ -10,8 +10,12 @@
  *   Queued jobs and Archived. An open main page takes Octomerge's cyan active pill, keeping sidebar state and main-page state
  *   visually distinct at a glance.
  * - New chat (`Plus`) is pinned at the far right. The collapsed desktop rail mirrors the same vertical split.
+ *
+ * On a phone, where the sidebar is a screen of its own, the tabs are a labelled bar along its bottom
+ * (`PhoneSidebarTabs`), New chat a button over it (`PhoneNewChat`), and its head has the tab's name with the first pages
+ * beside it (`PhoneSidebarHead`).
  */
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLocation } from "@richie-router/react";
 import {
   Archive,
@@ -38,7 +42,6 @@ import {
   Settings,
   ShieldCheck,
   Users,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { api } from "@/api/client";
@@ -187,18 +190,21 @@ export const SIDEBAR_PAGE_LINKS: readonly SidebarPageLink[] = [
 
 const RAIL_PAGE_IDS: readonly SidebarPageId[] = ["search", "branches", "sessions", "usage"];
 
+/** The pages beside the tab's name in the phone's sidebar: Search, Branches and All sessions. The rest are in More. */
+export const PHONE_PAGE_COUNT = 3;
+
 /**
- * How many page icons fit in the top bar at `barWidth` beside the 7 always-pinned buttons (Collapse/Close,
- * Sessions, Projects, Teams, Settings, More, New chat). Desktop uses 30 px icon slots so all 5 sidebar tabs fit at
+ * How many page icons fit in the top bar at `barWidth` beside the 7 always-pinned buttons (Collapse,
+ * Sessions, Projects, Teams, Settings, More, New chat): 30 px icon slots, so all 5 sidebar tabs fit at
  * 240 px (0 promoted page icons), 1 page icon (Search) fits at 288 px (default), and 7 of the 8 fit at 480 px (max): Archived stays in More.
  */
-export function computeVisiblePageCount(barWidth: number, phone: boolean): number {
-  const buttonWidth = phone ? 32 : 30;
+export function computeVisiblePageCount(barWidth: number): number {
+  const buttonWidth = 30;
   const gap = 2;
   const horizontalPadding = 12; // px-1.5
   const dividerWidth = 9; // w-px + mx-1
   const minSpacer = 8;
-  // 1 close/collapse button + 5 sidebar tabs + 1 right button (New chat)
+  // 1 collapse button + 5 sidebar tabs + 1 right button (New chat)
   const tablistWidth = TABS.length * buttonWidth + (TABS.length - 1) * gap;
   const leftWidth = buttonWidth + gap + tablistWidth;
   const pinnedWidth = horizontalPadding + leftWidth + buttonWidth + minSpacer;
@@ -239,14 +245,12 @@ function SidebarPageIconButton({
   active,
   className,
   iconClassName,
-  onNavigate,
   onOpenUsage,
 }: {
   item: SidebarPageLink;
   active: boolean;
   className: string;
   iconClassName: string;
-  onNavigate?: () => void;
   onOpenUsage?: () => void;
 }) {
   const Icon = item.icon;
@@ -263,15 +267,100 @@ function SidebarPageIconButton({
     );
   }
   return (
-    <Link to={item.to} onClick={onNavigate} className={classes} aria-label={item.label} aria-current={active ? "page" : undefined} title={title}>
+    <Link to={item.to} className={classes} aria-label={item.label} aria-current={active ? "page" : undefined} title={title}>
       <Icon className={iconClassName} aria-hidden="true" />
     </Link>
   );
 }
 
+/** The arrow keys, Home and End move between the sidebar's tabs and open the one they reach. */
+function moveTab(event: KeyboardEvent<HTMLButtonElement>, id: SidebarTab, onTabChange: (tab: SidebarTab) => void) {
+  const index = TABS.findIndex((item) => item.id === id);
+  const next =
+    event.key === "ArrowRight" ? (index + 1) % TABS.length : event.key === "ArrowLeft" ? (index + TABS.length - 1) % TABS.length : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : null;
+  if (next === null) return;
+  event.preventDefault();
+  const nextTab = TABS[next]!;
+  onTabChange(nextTab.id);
+  event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#${sidebarTabId(nextTab.id)}`)?.focus();
+}
+
+/** The head of the phone's sidebar: the name of the tab shown, and the first pages at its end. */
+export function PhoneSidebarHead({ tab, onOpenUsage }: { tab: SidebarTab; onOpenUsage?: () => void }) {
+  const location = useLocation();
+  return (
+    <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
+      <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight">{TABS.find((item) => item.id === tab)?.label}</h1>
+      <nav aria-label="Workspace pages" className="flex shrink-0 items-center gap-0.5">
+        {SIDEBAR_PAGE_LINKS.slice(0, PHONE_PAGE_COUNT).map((item) => (
+          <SidebarPageIconButton
+            key={item.id}
+            item={item}
+            active={item.isActive(location.pathname)}
+            className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            iconClassName="size-5"
+            onOpenUsage={onOpenUsage}
+          />
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** The phone's sidebar's tabs, along the bottom of its screen: each its icon, with its mark, over its name. */
+export function PhoneSidebarTabs({ tab, onTabChange }: { tab: SidebarTab; onTabChange: (tab: SidebarTab) => void }) {
+  const attention = useChatAttention();
+  const invitations = useTeamInvitationCount();
+  return (
+    <div role="tablist" aria-label="Sidebar" className="flex shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+      {TABS.map(({ id, label, icon: Icon }) => {
+        const selected = tab === id;
+        return (
+          <button
+            key={id}
+            id={sidebarTabId(id)}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={sidebarPanelId(id)}
+            aria-label={tabLabel(id, label, attention.count, invitations)}
+            tabIndex={selected ? 0 : -1}
+            onClick={() => onTabChange(id)}
+            onKeyDown={(event) => moveTab(event, id, onTabChange)}
+            className={cn(
+              "flex h-14 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+              selected && "font-semibold text-foreground",
+            )}
+          >
+            <span className="relative flex size-7 items-center justify-center">
+              <Icon className="size-[22px]" aria-hidden="true" />
+              <TabMark tab={id} invitations={invitations} />
+            </span>
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** New chat on a phone: a button over the sidebar's end, within the thumb's reach whichever tab shows. */
+export function PhoneNewChat({ onNewChat }: { onNewChat: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onNewChat}
+      className="absolute bottom-4 right-4 z-10 flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-lg shadow-black/20 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <Plus className="size-5" aria-hidden="true" />
+      New chat
+    </button>
+  );
+}
+
 /**
- * The tab bar at the top of the open sidebar:
- * - Left of the divider: close/collapse + the five sidebar-switching tabs (Sessions, Projects, Teams, Settings, More),
+ * The tab bar at the top of the open sidebar on a wide window:
+ * - Left of the divider: collapse + the five sidebar-switching tabs (Sessions, Projects, Teams, Settings, More),
  *   marked with a flush bottom tab underline when active.
  * - Right of the divider: as many main-page links as fit at the current sidebar width, marked with a cyan pill when
  *   open in the main viewport.
@@ -282,20 +371,16 @@ export function SidebarTabBar({
   onTabChange,
   onClose,
   onNewChat,
-  onNavigate,
   onOpenUsage,
   visiblePageCount,
-  phone,
   newChatDisabledReason,
 }: {
   tab: SidebarTab;
   onTabChange: (tab: SidebarTab) => void;
   onClose: () => void;
   onNewChat: () => void;
-  onNavigate: () => void;
   onOpenUsage?: () => void;
   visiblePageCount: number;
-  phone: boolean;
   newChatDisabledReason?: string;
 }) {
   const location = useLocation();
@@ -303,15 +388,13 @@ export function SidebarTabBar({
   const invitations = useTeamInvitationCount();
   const promotedPages = SIDEBAR_PAGE_LINKS.slice(0, visiblePageCount);
 
-  const slotWidth = phone ? "size-8" : "h-8 w-[30px]";
+  const slotWidth = "h-8 w-[30px]";
   const iconButton = cn(
     "relative flex shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
     slotWidth,
   );
-  const tabButton = cn(
-    "group relative flex h-12 shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none",
-    phone ? "w-8" : "w-[30px]",
-  );
+  const tabButton =
+    "group relative flex h-12 w-[30px] shrink-0 cursor-pointer items-center justify-center text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none";
 
   return (
     <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border px-1.5">
@@ -319,10 +402,10 @@ export function SidebarTabBar({
         type="button"
         onClick={onClose}
         className={iconButton}
-        aria-label={phone ? "Close sidebar" : "Collapse sidebar"}
-        title={phone ? "Close" : "Collapse sidebar"}
+        aria-label="Collapse sidebar"
+        title="Collapse sidebar"
       >
-        {phone ? <X className="size-5" /> : <PanelLeftClose className="size-4" />}
+        <PanelLeftClose className="size-4" />
       </button>
 
       <div role="tablist" aria-label="Sidebar" className="flex h-full shrink-0 items-center gap-0.5">
@@ -336,24 +419,7 @@ export function SidebarTabBar({
               role="tab"
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
-              onKeyDown={(event) => {
-                const index = TABS.findIndex((item) => item.id === id);
-                const nextIndex =
-                  event.key === "ArrowRight"
-                    ? (index + 1) % TABS.length
-                    : event.key === "ArrowLeft"
-                      ? (index + TABS.length - 1) % TABS.length
-                      : event.key === "Home"
-                        ? 0
-                        : event.key === "End"
-                          ? TABS.length - 1
-                          : null;
-                if (nextIndex === null) return;
-                event.preventDefault();
-                const nextTab = TABS[nextIndex]!;
-                onTabChange(nextTab.id);
-                event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#${sidebarTabId(nextTab.id)}`)?.focus();
-              }}
+              onKeyDown={(event) => moveTab(event, id, onTabChange)}
               aria-controls={sidebarPanelId(id)}
               aria-label={tabLabel(id, label, attention.count, invitations)}
               title={label}
@@ -389,7 +455,6 @@ export function SidebarTabBar({
                 active={item.isActive(location.pathname)}
                 className={iconButton}
                 iconClassName="size-[18px]"
-                onNavigate={onNavigate}
                 onOpenUsage={onOpenUsage}
               />
             ))}
@@ -496,7 +561,6 @@ function MoreLink({
   to,
   icon,
   active,
-  onNavigate,
   onClickOverride,
   children,
   badge,
@@ -504,7 +568,6 @@ function MoreLink({
   to: MoreDestination;
   icon: ReactNode;
   active: boolean;
-  onNavigate: () => void;
   onClickOverride?: () => void;
   children: ReactNode;
   badge?: ReactNode;
@@ -531,7 +594,7 @@ function MoreLink({
     );
   }
   return (
-    <Link to={to} aria-current={active ? "page" : undefined} onClick={onNavigate} className={classes}>
+    <Link to={to} aria-current={active ? "page" : undefined} className={classes}>
       {content}
     </Link>
   );
@@ -580,12 +643,10 @@ export function SidebarMoreTab({
   user,
   visiblePageCount = 0,
   onOpenUsage,
-  onNavigate,
 }: {
   user: { name?: string | null; handle?: string | null; email?: string | null; avatarUrl?: string | null; isAdmin?: boolean } | null;
   visiblePageCount?: number;
   onOpenUsage?: () => void;
-  onNavigate: () => void;
 }) {
   const location = useLocation();
   const { logOut, pending: loggingOut } = useLogOut();
@@ -612,7 +673,6 @@ export function SidebarMoreTab({
                 to={item.to}
                 icon={<Icon className="size-4" />}
                 active={item.isActive(location.pathname)}
-                onNavigate={onNavigate}
                 onClickOverride={item.id === "usage" ? onOpenUsage : undefined}
               >
                 {item.label}
@@ -672,7 +732,6 @@ export function SidebarMoreTab({
             to={APP_ROUTE_PATHS.wrapped}
             icon={<Gift className="size-4" />}
             active={location.pathname === APP_ROUTE_PATHS.wrapped}
-            onNavigate={onNavigate}
           >
             Your {wrappedYear} Wrapped
           </MoreLink>
@@ -681,7 +740,6 @@ export function SidebarMoreTab({
               to={APP_ROUTE_PATHS.onboarding}
               icon={<ListChecks className="size-4" />}
               active={location.pathname === APP_ROUTE_PATHS.onboarding}
-              onNavigate={onNavigate}
             >
               Set up your workspace
             </MoreLink>

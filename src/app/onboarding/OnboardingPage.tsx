@@ -27,6 +27,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import { Check, Loader2, Minus, X } from "lucide-react";
 import { api } from "@/api/client";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -62,6 +63,7 @@ import { BrowserStep, browserName, chromeVersionOf, shownBrowser } from "./steps
 import { PlanStep, planSummary } from "./steps/PlanStep";
 import { ReadyStep } from "./steps/ReadyStep";
 import { useDocumentTitle } from "@/app/document-title";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
 const BODIES: Record<OnboardingStep, (props: { ctx: StepContext }) => ReactNode> = {
   models: ModelsStep,
@@ -197,6 +199,7 @@ function StepSummary({ step, status, facts, routerConfigured }: { step: Onboardi
 export function OnboardingPage() {
   const session = authClient.useSession();
   const navigate = useNavigate();
+  const phone = useSidebarLayout() === "phone";
   const signedIn = !!session.data;
   const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {}, enabled: signedIn });
   const user = userQuery.data?.status === 200 ? userQuery.data.payload : null;
@@ -236,7 +239,7 @@ export function OnboardingPage() {
     if (!facts || !statuses || open || billingFetching || !atChecklist()) return;
     const step = addressStep(steps) ?? (router.landed ? "models" : startingStep(statuses, facts.progress, steps));
     setOpen(step);
-    window.history.replaceState(window.history.state, "", `#${step}`);
+    rewriteAddress(`#${step}`);
   }, [facts, off, open, statuses, steps, router.landed, billingFetching]);
 
   // A change of only the fragment (typed in the address bar, or Back and Forward between fragments) keeps the page
@@ -270,7 +273,7 @@ export function OnboardingPage() {
   const go = (step: OnboardingStep, update?: OnboardingUpdate) => {
     moved.current = true;
     setOpen(step);
-    window.history.replaceState(window.history.state, "", `#${step}`);
+    rewriteAddress(`#${step}`);
     // Where the checklist was left, with what the step decided; a failure is said in a toast.
     save({ ...update, step }).catch(() => undefined);
   };
@@ -285,7 +288,7 @@ export function OnboardingPage() {
   followAddress.current = () => {
     if (!open || !atChecklist()) return;
     const named = addressStep(steps);
-    if (!named) window.history.replaceState(window.history.state, "", `#${open}`);
+    if (!named) rewriteAddress(`#${open}`);
     else if (named !== open) go(named);
   };
 
@@ -294,7 +297,8 @@ export function OnboardingPage() {
     try {
       await save({ dismissed: true });
       toast("Setup closed", { description: "It won't open by itself again. Reopen it any time from More → Set up your workspace." });
-      void navigate({ to: APP_ROUTE_PATHS.newChat });
+      // On a phone New Chat takes the checklist's place, whose way back would lead to it again.
+      void navigate({ to: APP_ROUTE_PATHS.newChat, replace: phone });
     } catch {
       setClosing(false);
     }

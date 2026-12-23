@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "@richie-router/react";
 import { FolderGit2, GitBranch, Loader2, LogOut, MessageSquare, Trash2, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { Onboarding } from "@/app/chat/onboarding";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,7 +26,6 @@ export function TeamMembersPage({ team }: { team: string }) {
 }
 
 function Members({ team, userId }: { team: string; userId: string }) {
-  const navigate = useNavigate();
   const sidebar = useSidebarControls();
   const teamQuery = api.getTeam.useQuery({ queryKey: ["getTeam", team], queryData: { params: { team } }, retry: false });
   const sharesQuery = api.getTeamShares.useQuery({ queryKey: ["getTeamShares", team], queryData: { params: { team } }, retry: false });
@@ -67,15 +64,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
       setPending(null);
     }
   };
-  const goToTeams = () => {
-    if (sidebar) {
-      sidebar.openTab("teams", { keepPhoneOpen: true });
-      navigate({ to: APP_ROUTE_PATHS.newChat, replace: true });
-      return;
-    }
-    window.history.pushState(null, "", "/teams");
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  };
+  const goToTeams = () => sidebar?.openTab("teams", { leave: true });
 
   return (
     <TeamPageFrame team={view} members={members} tabs={tabs} current="members">

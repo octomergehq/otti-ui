@@ -9,13 +9,13 @@ import { TONE } from "@/app/sidebar/tones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Bot, LoaderCircle, Terminal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { processAgentName } from "../process-scope";
 import { ProcessTerminal, TerminalCopyMenu, TerminalWrapToggle, useTerminalWrap } from "../process-terminal";
 import { ProcessElapsed, ProcessStopButton, ProcessStopConfirmation, useProcessStopRequest } from "../running-processes-dialog";
 import { useProcessRunOutput } from "../use-process-run-output";
 import { effectiveRun, isRunActive, runEndedAt, runEnding, runTitle, useChatProcessRuns, useProcessStops, type ProcessRun } from "./commands/process-runs";
-import { ChatSidebarBody, ChatSidebarHead, ChatSidebarPlaceholder, Dotted } from "./chat-sidebar-head";
+import { ChatSidebarBody, ChatSidebarDialogContext, ChatSidebarHead, ChatSidebarPlaceholder, Dotted } from "./chat-sidebar-head";
 import { isPublicReadTeam } from "../../../../shared/public-sessions";
 
 export type CommandTabProps = {
@@ -69,7 +69,9 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
   const stopping = current ? stops.isStopping(current) : false;
   const title = current ? runTitle(current) : null;
   const closeButton = useRef<HTMLButtonElement>(null);
-  const close = (
+  // In a dialog (the chat's modal on a phone) the head has Close already.
+  const framed = useContext(ChatSidebarDialogContext) !== null;
+  const close = framed ? null : (
     <Button ref={closeButton} type="button" variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close" title="Close" className="size-7 cursor-pointer text-muted-foreground">
       <X className="size-[15px]" />
     </Button>

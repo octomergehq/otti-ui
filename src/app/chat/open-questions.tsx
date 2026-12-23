@@ -29,6 +29,7 @@ import { createPortal } from "react-dom";
 import { ArrowRight, ChevronLeft, ChevronRight, Loader2, MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TONE } from "@/app/sidebar/tones";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { cn } from "@/lib/utils";
 import type { AIQuestion, ResponseNode } from "../../../shared/conversation";
 import { markdownPlainText } from "../../../shared/markdown-text";
@@ -153,6 +154,8 @@ export function useOpenQuestions(requests: readonly UserRequestSummary[]) {
     [openPanel],
   );
   const hide = useCallback(() => setDialogOpen(false), []);
+  // The dialog is the page's own (questions-dialog.tsx), so it says itself that Back closes it on a phone.
+  useBackCloses(dialogOpen && shownId !== null, hide);
   const select = useCallback((toolCallId: string) => setSelected(toolCallId), []);
   const reportProgress = useCallback((toolCallId: string, next: QuestionsProgress) => {
     setProgress((current) => {

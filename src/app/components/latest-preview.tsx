@@ -20,6 +20,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useLocation } from "@richie-router/react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { ChatPreview, prefetchChatPreview } from "@/app/chat/chat-preview";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { cn } from "@/lib/utils";
@@ -355,7 +356,7 @@ function PreviewDialog({
   );
 
   return (
-    <DialogPrimitive.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
         <ChatSearchProvider scopeKey={chat.id}>
@@ -418,6 +419,6 @@ function PreviewDialog({
         </PreviewDialogContent>
         </ChatSearchProvider>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   );
 }

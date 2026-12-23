@@ -2,7 +2,7 @@
  * Building blocks every Settings page uses, so the pages look and
  * behave alike on a phone and on desktop:
  *
- * - `SettingsPage`: the page's h1, one sentence, and on phones a back link to the index.
+ * - `SettingsPage`: the page's h1 and one sentence. The way back on a phone is the top bar's.
  * - `SettingsSection`: an h2 with one sentence and its actions above the content.
  * - `DocsLink`: "Learn more" in the manual, after an explanation's one sentence.
  * - `CompactList` and `ListRow`: about five one-line rows, then Show all, and a
@@ -17,8 +17,7 @@
  */
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { useDocumentTitle } from "@/app/document-title";
-import { Link } from "@richie-router/react";
-import { ChevronLeft, ChevronRight, ExternalLink, Loader2, MoreHorizontal, Search, XIcon, type LucideIcon } from "lucide-react";
+import { ChevronRight, ExternalLink, Loader2, MoreHorizontal, Search, XIcon, type LucideIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import {
   AlertDialog,
@@ -31,6 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
@@ -41,8 +41,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { userDocsUrl, type UserDocsPage } from "@/app/user-docs";
 
 /** A 44 px icon button on phones, the usual 36 px on desktop. */
@@ -100,7 +98,7 @@ function Explanation({ description, docs, topic, className }: { description?: Re
   );
 }
 
-/** A page of Settings: an h1 and one sentence; on phones a back link to the index above it. */
+/** A page of Settings: an h1 and one sentence. */
 export function SettingsPage({
   title,
   description,
@@ -115,29 +113,10 @@ export function SettingsPage({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const sidebar = useSidebarControls();
   useDocumentTitle(title);
   return (
     <div className="min-w-0 space-y-8 pb-16">
       <header className="space-y-2">
-        {sidebar ? (
-          <button
-            type="button"
-            onClick={() => sidebar.openTab("settings")}
-            className={cn("-ml-2 inline-flex cursor-pointer items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground md:hidden", TOUCH_BUTTON)}
-          >
-            <ChevronLeft aria-hidden className="size-4" />
-            Settings
-          </button>
-        ) : (
-          <Link
-            to={APP_ROUTE_PATHS.settings}
-            className={cn("-ml-2 inline-flex items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground md:hidden", TOUCH_BUTTON)}
-          >
-            <ChevronLeft aria-hidden className="size-4" />
-            Settings
-          </Link>
-        )}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
           {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -503,7 +482,7 @@ export function ResponsiveSheet({
     if (!dismissible) event.preventDefault();
   };
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(next) => (next || dismissible ? onOpenChange(next) : undefined)}>
+    <Dialog open={open} onOpenChange={(next) => (next || dismissible ? onOpenChange(next) : undefined)}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
@@ -548,7 +527,7 @@ export function ResponsiveSheet({
           </DialogPrimitive.Close>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   );
 }
 

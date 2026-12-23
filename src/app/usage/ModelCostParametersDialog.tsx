@@ -6,6 +6,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { useIsPhone } from "@/app/settings/settings-ui";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -247,7 +248,7 @@ export function ModelCostParametersDialog({
   };
 
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={(next) => (!updateMutation.isPending ? onOpenChange(next) : undefined)}>
+    <Dialog open={open} onOpenChange={(next) => (!updateMutation.isPending ? onOpenChange(next) : undefined)}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
@@ -664,6 +665,6 @@ export function ModelCostParametersDialog({
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    </Dialog>
   );
 }

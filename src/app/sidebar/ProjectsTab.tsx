@@ -84,7 +84,7 @@ function takesText(element: HTMLElement): boolean {
 }
 
 /** A dialog, menu or list over the page (other than the phone's sidebar itself) has the focus: `/` is theirs. */
-const OVERLAY = '[role=dialog]:not([aria-label="Sidebar"]), [role=alertdialog], [role=menu], [role=listbox]';
+const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
 const ORDERS: ReadonlyArray<{ id: ProjectsOrder; label: string }> = [
   { id: "recent", label: "Recent" },
@@ -124,7 +124,7 @@ function OrderMenu({ order, onOrder }: { order: ProjectsOrder; onOrder: (order: 
   );
 }
 
-export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigate: () => void }) {
+export function ProjectsTab({ active }: { active: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const attention = useChatAttention();
@@ -181,7 +181,6 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
   }, [active]);
 
   const openProject = (project: TabProject) => {
-    onNavigate();
     // A live project's page opens at its Sessions; an archived one's at what was put away, where its branches are.
     if (isArchivedProject(project)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: project.id }, hash: "put-away" });
     else navigate({ to: APP_ROUTE_PATHS.projectSessions, params: { projectId: project.id } });
@@ -198,7 +197,7 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
       event.preventDefault();
       row.focus();
     } else if (event.key === "Escape") {
-      // Escape clears what is typed; with nothing typed it goes on (the phone's sidebar closes).
+      // Escape clears what is typed; with nothing typed it goes on (the phone's sidebar gives way to the page).
       if (!query) return field.current?.blur();
       event.preventDefault();
       setQuery("");
@@ -239,7 +238,6 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
             selected={row.project.id === selectedId}
             unseen={unseenShown}
             now={now}
-            onNavigate={onNavigate}
           />
         );
       case "archived":
@@ -254,7 +252,6 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
             label={row.label}
             name={row.found ? <FoundName label={row.label} found={row.found} /> : undefined}
             selected={row.project.id === selectedId}
-            onNavigate={onNavigate}
           />
         );
       case "all-archived":
@@ -265,16 +262,13 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
             parentKey={row.parentKey}
             level={1}
             icon={<ArrowRight className={cn("size-3", TONE.dim)} aria-hidden="true" />}
-            onActivate={() => {
-              onNavigate();
-              navigate({ to: APP_ROUTE_PATHS.archived });
-            }}
+            onActivate={() => void navigate({ to: APP_ROUTE_PATHS.archived })}
           >
             All archived work…
           </QuietRow>
         );
       case "new-project":
-        return <NewProjectRow key={row.key} {...focus} button={row.button} onNavigate={onNavigate} className={row.button ? undefined : spaced} />;
+        return <NewProjectRow key={row.key} {...focus} button={row.button} className={row.button ? undefined : spaced} />;
     }
   };
 
@@ -332,7 +326,7 @@ export function ProjectsTab({ active, onNavigate }: { active: boolean; onNavigat
           <OrderMenu order={settings.order} onOrder={(order) => setSettings({ order })} />
         </div>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {!loaded && projectsQuery.isPending ? (
           // Lines in the shape of the tab's while its first answer loads.
           <div role="status" aria-label="Loading projects" className="pt-8">

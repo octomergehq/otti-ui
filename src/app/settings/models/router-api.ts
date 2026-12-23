@@ -4,6 +4,7 @@
  * callback's result on the page's URL, and the queries a change refreshes.
  */
 import { queryClient } from "@/api/client";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import {
   OPEN_LLM_ROUTER_FLOW_PARAM,
   OPEN_LLM_ROUTER_RESULT_PARAM,
@@ -46,7 +47,7 @@ export function clearRouterCallback() {
   if (!url.searchParams.has(OPEN_LLM_ROUTER_FLOW_PARAM) && !url.searchParams.has(OPEN_LLM_ROUTER_RESULT_PARAM)) return;
   url.searchParams.delete(OPEN_LLM_ROUTER_FLOW_PARAM);
   url.searchParams.delete(OPEN_LLM_ROUTER_RESULT_PARAM);
-  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
 }
 
 /**

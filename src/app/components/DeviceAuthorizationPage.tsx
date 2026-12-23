@@ -15,6 +15,7 @@ import { useContext, useEffect, useState } from "react";
 import { OTPInputContext } from "input-otp";
 import { Loader2, LogIn } from "lucide-react";
 import { api, type client } from "@/api/client";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import {
   buildDeviceAuthorizationLoginCallback,
   captureDeviceAuthorizationCode,
@@ -66,7 +67,7 @@ export function DeviceAuthorizationPage() {
   useEffect(() => {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("code")) return;
-    window.history.replaceState(window.history.state, "", stripDeviceAuthorizationCodeFromUrl(url));
+    rewriteAddress(stripDeviceAuthorizationCodeFromUrl(url));
   }, []);
 
   const isLoggedIn = !!session.data;

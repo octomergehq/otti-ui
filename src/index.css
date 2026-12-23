@@ -49,6 +49,26 @@
   }
 }
 
+/* The code editor's hidden input: iOS zooms the page into a field whose text is
+   smaller than this, which moves what stands beside it off the screen. */
+@media (max-width: 767px) {
+  .monaco-editor .inputarea {
+    font-size: 16px !important;
+  }
+}
+
+/* On a phone the browser went back or forward by itself, by its gesture or its
+   button (navigation/app-history.ts): a gesture showed the change already, so
+   what it changes shows at once rather than moving a second time. */
+@media (max-width: 767px) {
+  html[data-instant] *,
+  html[data-instant] ::before,
+  html[data-instant] ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 @media (prefers-reduced-motion) {
   *,
   ::before,

@@ -12,6 +12,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { CheckCircle2, ExternalLink, Info, Loader2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { SignInMark } from "@/app/sign-in";
 import { cn } from "@/lib/utils";
@@ -49,7 +50,7 @@ function clearConnectResult() {
   const url = new URL(window.location.href);
   if (!RESULT_PARAMS.some((name) => url.searchParams.has(name))) return;
   for (const name of RESULT_PARAMS) url.searchParams.delete(name);
-  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
 }
 
 type NoticeTone = "ok" | "info" | "warn" | "error";

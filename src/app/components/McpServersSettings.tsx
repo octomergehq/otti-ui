@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -103,7 +104,7 @@ export function McpServersSettings() {
 
   useEffect(() => {
     const stripped = stripOAuthResultParams(window.location.href);
-    if (stripped !== null) window.history.replaceState(window.history.state, "", stripped);
+    if (stripped !== null) rewriteAddress(stripped);
   }, []);
 
   const openDetails = useCallback((id: string, mode: McpDetailsMode) => {

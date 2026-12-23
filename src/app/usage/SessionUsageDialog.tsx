@@ -19,6 +19,7 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MenuItem } from "@/app/sidebar/menu";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { SessionTarget } from "../../../shared/session-target";
 import type { SessionUsageResponse, SessionUsageTarget, SessionUsageTreeNode } from "../../../shared/token-usage";
@@ -552,7 +553,7 @@ export function SessionUsageDialog({
 
   return (
     <>
-      <DialogPrimitive.Root open onOpenChange={(next) => !next && onClose()}>
+      <Dialog open onOpenChange={(next) => !next && onClose()}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           <DialogPrimitive.Content
@@ -794,7 +795,7 @@ export function SessionUsageDialog({
             </div>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
-      </DialogPrimitive.Root>
+      </Dialog>
 
       <ModelCostParametersDialog
         open={priceModal.open}

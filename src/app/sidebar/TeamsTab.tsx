@@ -42,7 +42,7 @@ function takesText(element: HTMLElement): boolean {
   return element.matches("input") && !element.matches("[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file]");
 }
 
-const OVERLAY = '[role=dialog]:not([aria-label="Sidebar"]), [role=alertdialog], [role=menu], [role=listbox]';
+const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
 /** The team slug of the open `/t/<slug>/...` route, if any. */
 function teamSlugOfPath(pathname: string): string | null {
@@ -65,7 +65,7 @@ async function teamPlanCovers(teamSlug: string): Promise<boolean> {
   }
 }
 
-export function TeamsTab({ active, onNavigate }: { active: boolean; onNavigate: () => void }) {
+export function TeamsTab({ active }: { active: boolean }) {
   const location = useLocation();
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -120,7 +120,6 @@ export function TeamsTab({ active, onNavigate }: { active: boolean; onNavigate: 
   }, [active]);
 
   const openTeam = (slug: string) => {
-    onNavigate();
     router.history.push(teamPath(slug));
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
@@ -236,7 +235,7 @@ export function TeamsTab({ active, onNavigate }: { active: boolean; onNavigate: 
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {!loaded && teamsQuery.isPending ? (
           <div role="status" aria-label="Loading teams" className="pt-4">
             <SkeletonRows count={6} shape="line" />
@@ -349,7 +348,6 @@ export function TeamsTab({ active, onNavigate }: { active: boolean; onNavigate: 
                     rowKey={rowKey}
                     tabStop={keyboard.tabStopKey === rowKey}
                     onFocusRow={keyboard.onRowFocus}
-                    onNavigate={onNavigate}
                   />
                 );
               })}
@@ -380,7 +378,7 @@ export function TeamsTab({ active, onNavigate }: { active: boolean; onNavigate: 
         ) : null}
       </div>
 
-      <CreateTeamDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={() => onNavigate()} />
+      <CreateTeamDialog open={createOpen} onOpenChange={setCreateOpen} />
       {joined ? (
         <JoinTeamProjectsDialog key={joined.team.slug} team={joined.team} projects={joined.projects} open onOpenChange={(open) => !open && setJoined(null)} />
       ) : null}
@@ -397,7 +395,6 @@ function TeamSidebarRow({
   rowKey,
   tabStop,
   onFocusRow,
-  onNavigate,
 }: {
   team: TeamEntry;
   showSlug: boolean;
@@ -407,7 +404,6 @@ function TeamSidebarRow({
   rowKey: string;
   tabStop: boolean;
   onFocusRow: (key: string) => void;
-  onNavigate: () => void;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement>(null);
@@ -452,7 +448,6 @@ function TeamSidebarRow({
         aria-hidden="true"
         draggable={false}
         aria-current={selected ? "page" : undefined}
-        onClick={() => onNavigate()}
         className="absolute inset-0 rounded-md"
       >
         {null}
@@ -487,7 +482,6 @@ function TeamSidebarRow({
           billingOn={billingOn}
           open={menu.open}
           onOpenChange={menu.onOpenChange}
-          onNavigate={onNavigate}
           onOpenProjects={() => setProjectsOpen(true)}
         />
       ) : (
@@ -503,14 +497,12 @@ function TeamRowMenu({
   billingOn,
   open,
   onOpenChange,
-  onNavigate,
   onOpenProjects,
 }: {
   team: TeamEntry;
   billingOn: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onNavigate: () => void;
   /** In my sidebar…: the team's projects in the member's sidebar, one checkbox each. */
   onOpenProjects: () => void;
 }) {
@@ -535,22 +527,22 @@ function TeamRowMenu({
         </button>
       }
     >
-      <MenuItem icon={<MessagesSquare />} href={teamPath(team.slug)} onSelect={onNavigate}>
+      <MenuItem icon={<MessagesSquare />} href={teamPath(team.slug)}>
         Active work
       </MenuItem>
-      <MenuItem icon={<Archive />} href={teamArchivePath(team.slug)} onSelect={onNavigate}>
+      <MenuItem icon={<Archive />} href={teamArchivePath(team.slug)}>
         Archive
       </MenuItem>
-      <MenuItem icon={<Users />} href={teamMembersPath(team.slug)} onSelect={onNavigate}>
+      <MenuItem icon={<Users />} href={teamMembersPath(team.slug)}>
         Members &amp; shares
       </MenuItem>
       {team.role === "admin" ? (
-        <MenuItem icon={<Webhook />} href={teamIntegrationsPath(team.slug)} onSelect={onNavigate}>
+        <MenuItem icon={<Webhook />} href={teamIntegrationsPath(team.slug)}>
           Integrations
         </MenuItem>
       ) : null}
       {billingOn ? (
-        <MenuItem icon={<CreditCard />} href={teamBillingPath(team.slug)} onSelect={onNavigate}>
+        <MenuItem icon={<CreditCard />} href={teamBillingPath(team.slug)}>
           Billing
         </MenuItem>
       ) : null}

@@ -290,8 +290,8 @@ export function ProjectPageHeader({ projectId, leading }: { projectId: string; l
 
   return (
     <>
-      {/* The phone's shape, as the branch header's compact bar: the sidebar's button, the name and its line, the menu. */}
-      <div className="pointer-events-auto absolute inset-x-0 top-0 grid h-12 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 bg-background/95 px-3 pr-[calc(0.75rem+var(--scrollbar-compensation))] shadow-xs backdrop-blur-xl md:hidden">
+      {/* The phone's shape, as the branch header's compact bar: the way back, the name and its line, the menu. */}
+      <div className="pointer-events-auto absolute inset-x-0 top-0 grid h-12 grid-cols-[minmax(2.25rem,auto)_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 bg-background/95 px-3 pr-[calc(0.75rem+var(--scrollbar-compensation))] shadow-xs backdrop-blur-xl md:hidden">
         {leading}
         <TitleBlock name={name} context={compactContext} tooltip={tooltip} compact />
         <div className="-mr-1 flex shrink-0 items-center gap-1">{menu(true)}</div>

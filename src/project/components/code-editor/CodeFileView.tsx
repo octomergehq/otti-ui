@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { RepositoryFileDiff } from "@/app/chat/repository-file-diff";
 import { RepositoryDiffModeToggle } from "@/app/chat/repository-diff-mode";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { configureMonacoWorkers } from "@/platform-lib/monaco-workers";
 import { useMonacoTheme } from "@/platform-hooks/use-monaco-theme";
 import { cn } from "@/lib/utils";
@@ -107,6 +108,9 @@ export function CodeFileView(props: CodeFileViewProps) {
   const theme = useMonacoTheme();
   const language = useMemo(() => getLanguageForFile(codeFileName(path)), [path]);
   const isMarkdown = language === "markdown";
+  const phone = useSidebarLayout() === "phone";
+  const phoneRef = useRef(phone);
+  phoneRef.current = phone;
   const draftKey = fileKeyOf(source, path);
   // Only the owner's branch saves; a reader's file is never editable.
   const owner = source.kind === "branch" ? source : null;
@@ -519,6 +523,13 @@ export function CodeFileView(props: CodeFileViewProps) {
       editor.onDidChangeCursorPosition((event) => {
         if (event.source !== "api") lineBandRef.current?.clear();
       });
+      // A phone's keyboard takes its room from the editor: the line being written in stays in view.
+      let height = editor.getLayoutInfo().height;
+      editor.onDidLayoutChange((layout) => {
+        const position = layout.height < height && phoneRef.current && editor.hasTextFocus() ? editor.getPosition() : null;
+        height = layout.height;
+        if (position) editor.revealPositionInCenterIfOutsideViewport(position, monaco.editor.ScrollType.Immediate);
+      });
       revealIfPending();
       applyTarget();
       markSearch();
@@ -601,7 +612,8 @@ export function CodeFileView(props: CodeFileViewProps) {
         <>
           {isMarkdown && status.kind === "ready" && <MarkdownModeSwitch mode={mode} room={markdownRoom} onChange={setMode} />}
           {saved && !dirty && <SavedNote />}
-          {status.kind === "ready" && file && (editable ? <SaveButton dirty={dirty} saving={saving} compact={compact} iconOnly={tight} onSave={() => void save()} /> : <ReadOnlyChip reason={readOnlyReason} iconOnly={tight} />)}
+          {/* On a phone Save comes with the first change, and leaves its room to the file's name until then. */}
+          {status.kind === "ready" && file && (editable ? (!phone || dirty || saving) && <SaveButton dirty={dirty} saving={saving} compact={compact} iconOnly={tight} onSave={() => void save()} /> : <ReadOnlyChip reason={readOnlyReason} iconOnly={tight} />)}
           <FileMenu path={path} downloadHref={downloadHref} onReload={status.kind === "ready" ? reloadFromServer : null} />
         </>
       }
@@ -741,7 +753,8 @@ export function CodeFileView(props: CodeFileViewProps) {
                   fontSize: 13,
                   padding: { top: 8, bottom: 8 },
                   automaticLayout: true,
-                  wordWrap: isMarkdown ? "on" : "off",
+                  // On a phone a long line would run off the screen, and scrolling it sideways meets the gesture for Back.
+                  wordWrap: isMarkdown || phone ? "on" : "off",
                   stickyScroll: { enabled: false },
                   fixedOverflowWidgets: true,
                   renderLineHighlightOnlyWhenFocus: true,
@@ -773,7 +786,7 @@ export function CodeFileView(props: CodeFileViewProps) {
                 <p role="status" className="p-6 text-center text-sm text-muted-foreground">
                   This document is too large to preview as you type. Switch to Edit, or download it.
                 </p>
-              ) : preview.length === 0 ? (
+              ) : previewSource.length === 0 ? (
                 <p role="status" className="p-6 text-center text-sm text-muted-foreground">
                   This file is empty.
                 </p>

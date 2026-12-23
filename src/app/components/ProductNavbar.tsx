@@ -1,13 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { SidebarToggleButton } from "@/app/components/MobileChatHeader";
+import { BackButton } from "@/app/components/MobileChatHeader";
 import { SessionChatHeader } from "@/app/components/SessionChatHeader";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
 import { useChatAttention } from "@/app/components/chat-attention";
 import logoPath from "../../../styles/logos/logo.svg";
 import { SharedSessionHeader } from "@/app/teams/shared-session-header";
+import { AppLink } from "@/app/teams/team-ui";
 import { PUBLIC_READ_TEAM, publicSessionPath } from "../../../shared/public-sessions";
 import { BranchPageHeader } from "@/app/branch/BranchPageHeader";
 import { ProjectPageHeader } from "@/app/project/ProjectHeader";
@@ -22,6 +23,19 @@ function Wordmark() {
   return <ProductWordmark className="text-xs" />;
 }
 
+function HomeLink({ inApp, children }: { inApp: boolean; children: ReactNode }) {
+  const className = "flex items-center gap-1.5";
+  return inApp ? (
+    <AppLink href="/" aria-label={HOME_LABEL} className={className}>
+      {children}
+    </AppLink>
+  ) : (
+    <a href="/" aria-label={HOME_LABEL} className={className}>
+      {children}
+    </a>
+  );
+}
+
 interface ProductNavbarProps {
   isLoggedIn: boolean;
   isLoading?: boolean;
@@ -32,7 +46,8 @@ interface ProductNavbarProps {
   sharedSession?: { team: string; sessionId: string };
   /** A conversation published to the web, whose header shows signed in or not. */
   publicSessionId?: string;
-  onToggleSidebar?: () => void;
+  /** The phone's way back (`BackButton`). */
+  onBack?: () => void;
   /** Whether it offers signing in while signed out: not on /waitlist,
    * whose page offers it itself wherever signing in leads somewhere. */
   showSignIn?: boolean;
@@ -47,7 +62,7 @@ export function ProductNavbar({
   showAppContextHeader = Boolean(projectId),
   sharedSession,
   publicSessionId,
-  onToggleSidebar,
+  onBack,
   showSignIn = true,
 }: ProductNavbarProps) {
   const attention = useChatAttention();
@@ -65,8 +80,8 @@ export function ProductNavbar({
   // button; several (Google, Apple and GitHub on r5d.dev) open the /signin chooser.
   const providers = useSignInProviders(signInShown);
   const onlyChoice = onlySignInChoice(providers.data);
-  // The phone's sidebar button shows a dot while another chat is unseen.
-  const sidebarUnseen = isLoggedIn && attention.countOther(sessionId) > 0;
+  // The phone's way back counts the other chats not seen yet.
+  const unseen = isLoggedIn ? attention.countOther(sessionId) : 0;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -110,7 +125,7 @@ export function ProductNavbar({
       )}
 
       {isLoggedIn && sharedSession ? (
-        <SharedSessionHeader key={`${sharedSession.team}:${sharedSession.sessionId}`} {...sharedSession} onToggleSidebar={onToggleSidebar} sidebarUnseen={sidebarUnseen} />
+        <SharedSessionHeader key={`${sharedSession.team}:${sharedSession.sessionId}`} {...sharedSession} onBack={onBack} unseen={unseen} />
       ) : null}
 
       {/* A published chat's header: anyone's page, signed in or not, read as a teammate reads a
@@ -120,11 +135,11 @@ export function ProductNavbar({
           key={publicSessionId}
           team={PUBLIC_READ_TEAM}
           sessionId={publicSessionId}
-          onToggleSidebar={onToggleSidebar}
-          sidebarUnseen={sidebarUnseen}
+          onBack={onBack}
+          unseen={unseen}
           leading={
             isLoggedIn ? (
-              <SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} />
+              <BackButton onBack={onBack} unseen={unseen} />
             ) : (
               <a href="/" aria-label={HOME_LABEL} className="flex shrink-0 items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-muted/80">
                 <img src={logoPath} alt={PRODUCT_NAME} className="h-5 w-auto" />
@@ -149,7 +164,7 @@ export function ProductNavbar({
           sessionId={sessionId}
           projectId={projectId}
           branchName={branchName}
-          leading={<SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} />}
+          leading={<BackButton onBack={onBack} unseen={unseen} />}
         />
       ) : null}
 
@@ -159,25 +174,21 @@ export function ProductNavbar({
           key={`${projectId}:${branchName}`}
           projectId={projectId}
           branchName={branchName}
-          leading={<SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} />}
+          leading={<BackButton onBack={onBack} unseen={unseen} />}
         />
       ) : null}
 
       {/* A PROJECT'S OWN PAGES: Sessions, Branches and Settings */}
       {isLoggedIn && showProjectHeader && projectId ? (
-        <ProjectPageHeader key={projectId} projectId={projectId} leading={<SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} />} />
+        <ProjectPageHeader key={projectId} projectId={projectId} leading={<BackButton onBack={onBack} unseen={unseen} />} />
       ) : null}
 
       {/* MOBILE PROJECT HEADER - shown on a project's pages while signed out */}
       {showAppContextHeader && !showChatHeader && !(isLoggedIn && (showBranchHeader || showProjectHeader)) && (
         <div className="md:hidden absolute inset-x-0 top-0 h-12 flex items-center justify-between px-3 pointer-events-auto">
-          {/* Left: Hamburger + Logo */}
+          {/* Left: the way back + Logo */}
           <div className="flex items-center gap-1">
-            <SidebarToggleButton
-              onToggle={onToggleSidebar}
-              unseen={sidebarUnseen}
-              className="bg-background/80 backdrop-blur-sm border border-border/50"
-            />
+            <BackButton onBack={onBack} unseen={unseen} className="bg-background/80 backdrop-blur-sm" />
             <div className="bg-background/80 backdrop-blur-sm border border-border/50 rounded-full p-2 flex items-center justify-center">
               <a href="/" aria-label={HOME_LABEL} className="flex items-center">
                 <img src={logoPath} alt="Logo" className="h-5 w-auto" />
@@ -190,13 +201,14 @@ export function ProductNavbar({
       {/* MOBILE APP HEADER - shown on non-project pages, including settings */}
       {!showAppContextHeader && !(isLoggedIn && sharedSession) && !publicSessionId && (
         <div className="pointer-events-auto absolute inset-x-0 top-0 flex h-12 items-center justify-between px-3 pr-[calc(0.75rem+var(--scrollbar-compensation))] md:hidden">
-          {/* Left: Hamburger (logged-in only) + Logo */}
+          {/* Left: the way back (logged-in only) + Logo */}
           <div className="flex items-center gap-2">
-            {isLoggedIn && <SidebarToggleButton onToggle={onToggleSidebar} unseen={sidebarUnseen} className="-ml-2 bg-background/80 backdrop-blur-sm" />}
-            <a href="/" aria-label={HOME_LABEL} className="flex items-center gap-1.5">
+            {isLoggedIn && <BackButton onBack={onBack} unseen={unseen} />}
+            {/* Signed in, home is the app's own: a page in place, which Back takes back. */}
+            <HomeLink inApp={isLoggedIn}>
               <img src={logoPath} alt={PRODUCT_NAME} className="h-5 w-auto" />
               <Wordmark />
-            </a>
+            </HomeLink>
           </div>
 
           {/* Right: Sign in */}

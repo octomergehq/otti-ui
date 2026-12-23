@@ -11,6 +11,7 @@
  */
 import { useEffect, useState } from "react";
 import { useDocumentTitle } from "@/app/document-title";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/bin-components/logo";
 import { authClient } from "@/platform-lib/auth-client";
@@ -46,7 +47,7 @@ export function SignInPage() {
     const url = new URL(window.location.href);
     if (!ATTRIBUTION_PARAMS.some((name) => url.searchParams.has(name))) return;
     for (const name of ATTRIBUTION_PARAMS) url.searchParams.delete(name);
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
   }, [providers.isSuccess]);
 
   // Signed in already: go where the sign-in would have led.

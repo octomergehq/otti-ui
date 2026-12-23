@@ -3,6 +3,7 @@ import { Code2, Eye } from "lucide-react";
 import type * as Monaco from "monaco-editor";
 import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { defaultRehypePlugins, defaultUrlTransform, type StreamdownProps } from "streamdown";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { MarkdownInDocumentAnchorContext, Streamdown } from "@/components/ui/streamdown";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { cn } from "@/lib/utils";
@@ -269,6 +270,7 @@ export function TextFilePreview({
   /** Called when an in-document `#section` or `#L12` link moves the target location so the address can stay in sync. */
   onLocationChange?: (location: { lines?: WorkerFileLines; anchor?: string }) => void;
 }) {
+  const phone = useSidebarLayout() === "phone";
   const theme = useMonacoTheme();
   const [uncontrolledMode, setUncontrolledMode] = useState<"preview" | "source">(view?.mode ?? "preview");
   const mode = controlledMode ?? uncontrolledMode;
@@ -445,7 +447,8 @@ export function TextFilePreview({
           fontSize: 13,
           padding: { top: 8, bottom: 8 },
           automaticLayout: true,
-          wordWrap: "off",
+          // On a phone a long line would run off the screen, and scrolling it sideways meets the gesture for Back.
+          wordWrap: phone ? "on" : "off",
         }}
       />
     </PreviewBoundary>

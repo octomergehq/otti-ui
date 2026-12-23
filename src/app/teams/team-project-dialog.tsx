@@ -38,9 +38,6 @@ export type TeamProjectDialogRequest = {
   label: string;
   /** The names of the teams that list its sessions. */
   teams: readonly string[];
-  /** Called as New Chat opens: the phone's sidebar, where the row's `+` opened the dialog, closes (on New Chat itself
-   * the route stays the same, so no route change closes it). */
-  onNavigate?: () => void;
 };
 
 type DialogState = { id: number; request: TeamProjectDialogRequest; open: boolean } | null;
@@ -113,15 +110,15 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
   const unconnected = host ? ((providers ?? []).find((provider) => provider.host === host && provider.repositories && provider.connects && !connected(provider.id)) ?? null) : null;
   const Connect = unconnected ? gitProviderPieces(unconnected.id).Connect : undefined;
 
-  const latest = useRef({ navigate, jobs, dismiss, onClose, repositoryKey: request.repositoryKey, onNavigate: request.onNavigate });
-  latest.current = { navigate, jobs, dismiss, onClose, repositoryKey: request.repositoryKey, onNavigate: request.onNavigate };
+  const latest = useRef({ navigate, jobs, dismiss, onClose, repositoryKey: request.repositoryKey });
+  latest.current = { navigate, jobs, dismiss, onClose, repositoryKey: request.repositoryKey };
   const started = useRef(false);
   /** New Chat in the project, chosen, as the `+` of a project of the user's opens it. `added`: the dialog added the
    * project, which takes the team project's place in a sidebar ordered by hand, as its group takes the team project's. */
   const startChat = useCallback((project: AddedProject, added = true) => {
     if (started.current) return;
     started.current = true;
-    const { navigate, jobs, dismiss, onClose, repositoryKey, onNavigate } = latest.current;
+    const { navigate, jobs, dismiss, onClose, repositoryKey } = latest.current;
     if (added) void carrySidebarPosition(sidebarOrderScope("projects"), teamProjectGroupKey(repositoryKey), project.id).catch(console.error);
     void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
     // New Chat shows the project: its creation's notice has nothing more to say.
@@ -129,7 +126,6 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
     if (job) dismiss(job.id);
     chooseNewChatSelection({ projectId: project.id, branchName: "" });
     onClose();
-    onNavigate?.();
     void navigate({ to: APP_ROUTE_PATHS.newChat });
   }, []);
 

@@ -16,8 +16,12 @@
  * Pointing at Plan, Commands or Git shows a card that says what their badge means. A tablist: one tab stop (the open
  * tab), the arrow keys, Home and End move between the tabs, Enter or Space opens one, and Delete closes a closable one.
  * The chat renders it (`Chat`, through `ChatSidebarTabs`), since its badges need what only the chat knows.
+ *
+ * On a phone the same tabs are a bar along the bottom of the chat's modal (`bar`), each its icon, its badge and its name,
+ * a finger wide: what was opened from the chat first (a file, a command), then the branch's Git and Code, and the rest,
+ * which the bar scrolls to.
  */
-import type { KeyboardEvent, ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, ListChecks, MessageCircleQuestion, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -302,13 +306,81 @@ function StripTab({ tab, name, label, open, focusable, onSelect, onClose, card, 
 
 const Separator = () => <span aria-hidden="true" className="my-1 h-px w-5 shrink-0 bg-border" />;
 
+/** A tab of the modal's bar on a phone: its icon with its badge over its name. */
+function BarTab({ tab, name, label, open, focusable, onSelect, children }: Omit<StripTabProps, "onClose" | "card">) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // The tab shown is in view, also when it came with what was just opened.
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open]);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      role="tab"
+      id={chatSidebarTabId(tab)}
+      aria-selected={open}
+      aria-controls={open ? CHAT_SIDEBAR_PANEL_ID : undefined}
+      aria-label={label}
+      tabIndex={focusable ? 0 : -1}
+      onClick={() => onSelect(tab)}
+      className={cn(
+        "flex h-full min-w-[3.6rem] max-w-28 shrink-0 grow cursor-pointer flex-col items-center justify-center gap-1 px-1.5 text-[10.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 [&_svg]:size-5",
+        open && "font-semibold text-foreground",
+      )}
+    >
+      <span className="relative flex size-6 items-center justify-center">{children}</span>
+      <span className="max-w-full truncate">{name}</span>
+    </button>
+  );
+}
+
+/** The modal's bar: it scrolls sideways, and fades out where more tabs follow. */
+function TabBar({ children }: { children: ReactNode }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+  const measure = useCallback(() => {
+    const element = bar.current;
+    if (!element) return;
+    const before = element.scrollLeft > 4;
+    const after = element.scrollLeft + element.clientWidth < element.scrollWidth - 4;
+    setMore((current) => (current.before === before && current.after === after ? current : { before, after }));
+  }, []);
+  // The tabs change with what is open: measured with every render, and as the phone turns.
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const observer = new ResizeObserver(measure);
+    if (bar.current) observer.observe(bar.current);
+    return () => observer.disconnect();
+  }, [measure]);
+  const fade = `linear-gradient(to right, ${more.before ? "transparent, #000 1.75rem" : "#000"}, ${more.after ? "#000 calc(100% - 1.75rem), transparent" : "#000"})`;
+  return (
+    <div
+      ref={bar}
+      role="tablist"
+      aria-orientation="horizontal"
+      aria-label="The chat's panel"
+      onKeyDown={moveFocus}
+      onScroll={measure}
+      style={more.before || more.after ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
+      className="flex h-14 min-w-0 scroll-px-8 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1 scrollbar-none"
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The bar's order on a phone: what the chat's links open first. */
+const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "plan", "commands", "agents", "files", "usage", "settings"];
+
 /** The arrow keys, Home and End move between the tabs; the tab to open is chosen with Enter or Space. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
   const index = tabs.findIndex((tab) => tab === document.activeElement);
   if (index < 0) return;
+  const [after, before] = event.currentTarget.getAttribute("aria-orientation") === "vertical" ? ["ArrowDown", "ArrowUp"] : ["ArrowRight", "ArrowLeft"];
   const next =
-    event.key === "ArrowDown" ? (index + 1) % tabs.length : event.key === "ArrowUp" ? (index - 1 + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
+    event.key === after ? (index + 1) % tabs.length : event.key === before ? (index - 1 + tabs.length) % tabs.length : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : -1;
   if (next < 0) return;
   event.preventDefault();
   tabs[next]?.focus();
@@ -316,6 +388,7 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 export function ChatSidebarStrip({
   sidebar,
+  bar = false,
   sessionId,
   team = null,
   teamGit = null,
@@ -326,6 +399,8 @@ export function ChatSidebarStrip({
   questions = null,
 }: {
   sidebar: ChatSidebarControl;
+  /** The bar of the chat's modal on a phone, instead of the strip at a wide window's edge. */
+  bar?: boolean;
   sessionId: string;
   /** A teammate reads the shared session through `team`: the badges read what the team reads. Null or absent for the
    * owner. */
@@ -369,74 +444,65 @@ export function ChatSidebarStrip({
   });
   const running = commands.running;
 
-  return (
-    <TooltipProvider delayDuration={300} skipDelayDuration={100}>
-      <div role="tablist" aria-orientation="vertical" aria-label="Sidebar tabs" onKeyDown={moveFocus} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain py-2">
-        {sidebar.questions ? (
-          <StripTab {...tabProps("questions", CHAT_SIDEBAR_TAB_NAMES.questions, questionsWords(questions))}>
-            <MessageCircleQuestion className="size-4" aria-hidden="true" />
-            {questions ? <Badge tone="ask">{questions.remaining ? questions.remaining : <Check aria-hidden="true" />}</Badge> : null}
-          </StripTab>
-        ) : null}
-        <StripTab
-          {...tabProps("plan", CHAT_SIDEBAR_TAB_NAMES.plan, planWords(plan))}
-          card={
-            <TabCard icon={CONVERSATION_ICONS.plan} title="Plan" meta={plan ? `${plan.done}/${plan.total}` : undefined} footer={footer("plan")}>
-              {plan ? (
-                <>
-                  <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{plan.name}</p>
-                  <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                    <div className={cn("h-full rounded-full", plan.done >= plan.total ? "bg-emerald-500" : "bg-primary")} style={{ width: `${plan.total ? Math.min(100, (plan.done / plan.total) * 100) : 0}%` }} />
-                  </div>
-                  {plan.current ? (
-                    <p className="flex min-w-0 items-baseline gap-1.5">
-                      <span className={cn("shrink-0", agentRunning && TONE.liveText)}>{agentRunning ? "Now" : "Next"}</span>
-                      <span className="min-w-0 truncate text-foreground">{plan.current}</span>
-                    </p>
-                  ) : (
-                    <p>Every task is done.</p>
-                  )}
-                </>
-              ) : (
-                <p>No plan shown.</p>
-              )}
-            </TabCard>
-          }
-        >
+  // Each tab's icon with its badge, and what pointing at it shows, in the strip as in the bar.
+  type Item = { tab: ChatSidebarTab; name: string; label: string; face: ReactNode; card?: ReactNode; onClose?: () => void };
+  const items: Item[] = [
+    ...(sidebar.questions
+      ? [
+          {
+            tab: "questions" as const,
+            name: CHAT_SIDEBAR_TAB_NAMES.questions,
+            label: questionsWords(questions),
+            face: (
+              <>
+                <MessageCircleQuestion className="size-4" aria-hidden="true" />
+                {questions ? <Badge tone="ask">{questions.remaining ? questions.remaining : <Check aria-hidden="true" />}</Badge> : null}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      tab: "plan",
+      name: CHAT_SIDEBAR_TAB_NAMES.plan,
+      label: planWords(plan),
+      face: plan ? (
+        <>
+          <ProgressRing done={plan.done} total={plan.total} />
+          <CONVERSATION_ICONS.plan className={bar ? "!size-3.5" : "size-[13px]"} aria-hidden="true" />
+        </>
+      ) : (
+        <CONVERSATION_ICONS.plan className="size-4" aria-hidden="true" />
+      ),
+      card: (
+        <TabCard icon={CONVERSATION_ICONS.plan} title="Plan" meta={plan ? `${plan.done}/${plan.total}` : undefined} footer={footer("plan")}>
           {plan ? (
             <>
-              <ProgressRing done={plan.done} total={plan.total} />
-              <CONVERSATION_ICONS.plan className="size-[13px]" aria-hidden="true" />
+              <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{plan.name}</p>
+              <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                <div className={cn("h-full rounded-full", plan.done >= plan.total ? "bg-emerald-500" : "bg-primary")} style={{ width: `${plan.total ? Math.min(100, (plan.done / plan.total) * 100) : 0}%` }} />
+              </div>
+              {plan.current ? (
+                <p className="flex min-w-0 items-baseline gap-1.5">
+                  <span className={cn("shrink-0", agentRunning && TONE.liveText)}>{agentRunning ? "Now" : "Next"}</span>
+                  <span className="min-w-0 truncate text-foreground">{plan.current}</span>
+                </p>
+              ) : (
+                <p>Every task is done.</p>
+              )}
             </>
           ) : (
-            <CONVERSATION_ICONS.plan className="size-4" aria-hidden="true" />
+            <p>No plan shown.</p>
           )}
-        </StripTab>
-        <StripTab
-          {...tabProps("commands", CHAT_SIDEBAR_TAB_NAMES.commands, commandsWords(commands))}
-          card={
-            <TabCard icon={CONVERSATION_ICONS.commands} title="Commands" meta={running.length ? `${running.length} running` : undefined} footer={footer("commands")}>
-              {running.length ? (
-                <ul className="flex flex-col gap-1">
-                  {running.slice(0, COMMANDS_CARD_ROWS).map((title, index) => (
-                    <li key={index} className="flex min-w-0 items-center gap-1.5">
-                      <span className="size-1.5 shrink-0 rounded-full bg-cyan-500" aria-hidden="true" />
-                      <span className={cn("min-w-0 truncate text-foreground", title.isCommand && "font-mono text-[11px]")}>{title.text}</span>
-                    </li>
-                  ))}
-                  {running.length > COMMANDS_CARD_ROWS ? <li className="pl-3">and {running.length - COMMANDS_CARD_ROWS} more</li> : null}
-                </ul>
-              ) : (
-                <p>No commands running.</p>
-              )}
-              {commands.unresolved ? (
-                <p className="text-amber-700 dark:text-amber-400">
-                  {plural(commands.unresolved, "stop")} the worker couldn't confirm
-                </p>
-              ) : null}
-            </TabCard>
-          }
-        >
+        </TabCard>
+      ),
+    },
+    {
+      tab: "commands",
+      name: CHAT_SIDEBAR_TAB_NAMES.commands,
+      label: commandsWords(commands),
+      face: (
+        <>
           <CONVERSATION_ICONS.commands className="size-4" aria-hidden="true" />
           {commands.unresolved ? (
             <Badge tone="warn">
@@ -445,51 +511,127 @@ export function ChatSidebarStrip({
           ) : running.length ? (
             <Badge tone="live">{running.length}</Badge>
           ) : null}
-        </StripTab>
-        <StripTab {...tabProps("agents", CHAT_SIDEBAR_TAB_NAMES.agents, agentsWords(agents))}>
+        </>
+      ),
+      card: (
+        <TabCard icon={CONVERSATION_ICONS.commands} title="Commands" meta={running.length ? `${running.length} running` : undefined} footer={footer("commands")}>
+          {running.length ? (
+            <ul className="flex flex-col gap-1">
+              {running.slice(0, COMMANDS_CARD_ROWS).map((title, index) => (
+                <li key={index} className="flex min-w-0 items-center gap-1.5">
+                  <span className="size-1.5 shrink-0 rounded-full bg-cyan-500" aria-hidden="true" />
+                  <span className={cn("min-w-0 truncate text-foreground", title.isCommand && "font-mono text-[11px]")}>{title.text}</span>
+                </li>
+              ))}
+              {running.length > COMMANDS_CARD_ROWS ? <li className="pl-3">and {running.length - COMMANDS_CARD_ROWS} more</li> : null}
+            </ul>
+          ) : (
+            <p>No commands running.</p>
+          )}
+          {commands.unresolved ? (
+            <p className="text-amber-700 dark:text-amber-400">
+              {plural(commands.unresolved, "stop")} the worker couldn't confirm
+            </p>
+          ) : null}
+        </TabCard>
+      ),
+    },
+    {
+      tab: "agents",
+      name: CHAT_SIDEBAR_TAB_NAMES.agents,
+      label: agentsWords(agents),
+      face: (
+        <>
           <CONVERSATION_ICONS.agents className="size-4" aria-hidden="true" />
           {agents ? <Badge tone={agents.state === "asking" ? "ask" : agents.state === "working" ? "live" : "neutral"}>{agents.count}</Badge> : null}
-        </StripTab>
-        <StripTab {...tabProps("files", CHAT_SIDEBAR_TAB_NAMES.files, CHAT_SIDEBAR_TAB_NAMES.files)}>
-          <CONVERSATION_ICONS.files className="size-4" aria-hidden="true" />
-        </StripTab>
-        <StripTab {...tabProps("usage", CHAT_SIDEBAR_TAB_NAMES.usage, usageWords(usage))}>
+        </>
+      ),
+    },
+    {
+      tab: "files",
+      name: CHAT_SIDEBAR_TAB_NAMES.files,
+      label: CHAT_SIDEBAR_TAB_NAMES.files,
+      face: <CONVERSATION_ICONS.files className="size-4" aria-hidden="true" />,
+    },
+    {
+      tab: "usage",
+      name: CHAT_SIDEBAR_TAB_NAMES.usage,
+      label: usageWords(usage),
+      face: (
+        <>
           <CONVERSATION_ICONS.usage className="size-4" aria-hidden="true" />
           {usage ? <Badge tone={usage.percent > 80 ? "warn" : "neutral"}>{Math.round(usage.percent)}</Badge> : null}
-        </StripTab>
+        </>
+      ),
+    },
+    ...sidebar.branchTabs.map((view) => {
+      const Icon = BRANCH_VIEW_ICONS[view];
+      const name = CHAT_SIDEBAR_TAB_NAMES[view];
+      return {
+        tab: view,
+        name,
+        label: view === "git" && git ? git.words : name,
+        face: (
+          <>
+            <Icon className="size-4" aria-hidden="true" />
+            {view === "git" && git ? <GitBadge git={git} /> : null}
+          </>
+        ),
+        card:
+          view === "git" ? (
+            <TabCard icon={Icon} title="Git" meta={branchName ? <span className="font-mono text-[11px]">{branchName}</span> : undefined} footer={footer("git")}>
+              {git ? <GitCardLines git={git} /> : <p>Reading the branch's state…</p>}
+            </TabCard>
+          ) : undefined,
+      };
+    }),
+    ...closable.map(({ tab, name, icon: Icon }) => ({
+      tab,
+      name,
+      label: name,
+      face: <Icon className="size-4" aria-hidden="true" />,
+      onClose: () => closeTab(tab),
+    })),
+  ];
+  const known = new Map(items.map((item) => [item.tab, item]));
+
+  if (bar)
+    return (
+      <TabBar>
+        {BAR_ORDER.map((tab) => {
+          const item = known.get(tab);
+          return item ? (
+            <BarTab key={tab} {...tabProps(tab, item.name, item.label)}>
+              {item.face}
+            </BarTab>
+          ) : null;
+        })}
+      </TabBar>
+    );
+
+  const strip = (tab: ChatSidebarTab) => {
+    const item = known.get(tab);
+    return item ? (
+      <StripTab key={tab} {...tabProps(tab, item.name, item.label)} card={item.card} onClose={item.onClose}>
+        {item.face}
+      </StripTab>
+    ) : null;
+  };
+  return (
+    <TooltipProvider delayDuration={300} skipDelayDuration={100}>
+      <div role="tablist" aria-orientation="vertical" aria-label="Sidebar tabs" onKeyDown={moveFocus} className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto overscroll-contain py-2">
+        {strip("questions")}
+        {CONVERSATION_TABS.map(strip)}
         {sidebar.branchTabs.length ? (
           <>
             <Separator />
-            {sidebar.branchTabs.map((view) => {
-              const Icon = BRANCH_VIEW_ICONS[view];
-              const name = CHAT_SIDEBAR_TAB_NAMES[view];
-              return (
-                <StripTab
-                  key={view}
-                  {...tabProps(view, name, view === "git" && git ? git.words : name)}
-                  card={
-                    view === "git" ? (
-                      <TabCard icon={Icon} title="Git" meta={branchName ? <span className="font-mono text-[11px]">{branchName}</span> : undefined} footer={footer("git")}>
-                        {git ? <GitCardLines git={git} /> : <p>Reading the branch's state…</p>}
-                      </TabCard>
-                    ) : undefined
-                  }
-                >
-                  <Icon className="size-4" aria-hidden="true" />
-                  {view === "git" && git ? <GitBadge git={git} /> : null}
-                </StripTab>
-              );
-            })}
+            {sidebar.branchTabs.map(strip)}
           </>
         ) : null}
         {closable.length ? (
           <>
             <Separator />
-            {closable.map(({ tab, name, icon: Icon }) => (
-              <StripTab key={tab} {...tabProps(tab, name, name)} onClose={() => closeTab(tab)}>
-                <Icon className="size-4" aria-hidden="true" />
-              </StripTab>
-            ))}
+            {closable.map(({ tab }) => strip(tab))}
           </>
         ) : null}
       </div>

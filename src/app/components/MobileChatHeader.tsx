@@ -1,10 +1,13 @@
 /**
- * What the app's top bars share: a chat's display name, the phone's sidebar
- * button and the shapes the branch header (`src/app/branch/BranchHeader.tsx`)
+ * What the app's top bars share: a chat's display name, the phone's way back
+ * and the shapes the branch header (`src/app/branch/BranchHeader.tsx`)
  * draws from. The header itself grew out of this file's former phone and
  * desktop chat bars.
  */
-import { Menu } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
+import { goBack } from "@/app/navigation/app-history";
+import { useEntryMark } from "@/app/navigation/use-app-history";
+import { useSidebarLayout } from "./use-sidebar-layout";
 import { cn } from "@/lib/utils";
 import { getDisplayChatSessionName, type ChatSessionDisplayInput } from "../../../shared/chat-session-display";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
@@ -40,21 +43,41 @@ export function getMobileChatHeaderSessionName(session: ChatSessionDisplayInput 
   return getDisplayChatSessionName(session);
 }
 
-/** The round icon buttons at the ends of the top bar: the sidebar's, and the preview's close button. */
+/** The round icon buttons at the ends of the top bar, such as the preview's close button. */
 export const TOP_BAR_ICON_BUTTON =
   "relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
-/** The phone's sidebar button, with a dot while another chat is unseen. */
-export function SidebarToggleButton({ onToggle, unseen, className }: { onToggle?: () => void; unseen?: boolean; className?: string }) {
+/**
+ * The way back, at the start of every page's top bar on a phone: one step back, to the page before, and from the first
+ * page to the sidebar (navigation/app-history.ts). It counts the chats not seen yet, which the sidebar lists.
+ */
+export function BackButton({ onBack, unseen = 0, className }: { onBack?: () => void; unseen?: number; className?: string }) {
+  const { step, fromSidebar } = useEntryMark();
+  const name = step === 0 || fromSidebar ? "Back to the sidebar" : "Back";
   return (
     <button
       type="button"
-      onClick={onToggle}
-      className={cn(TOP_BAR_ICON_BUTTON, className)}
-      aria-label={unseen ? "Open sidebar, unseen chats" : "Open sidebar"}
+      onClick={() => onBack?.()}
+      className={cn(
+        "-ml-1.5 flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-full pr-1 text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        unseen ? "pr-2.5" : null,
+        className,
+      )}
+      aria-label={unseen ? `${name}, ${unseen} unseen ${unseen === 1 ? "chat" : "chats"}` : name}
     >
-      <Menu className="size-5" />
-      {unseen ? <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 rounded-full bg-sky-500 ring-2 ring-background dark:bg-sky-400" /> : null}
+      <ChevronLeft className="size-6" aria-hidden="true" />
+      {unseen ? (
+        <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
+          {unseen > 99 ? "99+" : unseen}
+        </span>
+      ) : null}
     </button>
   );
+}
+
+/** The way back on a page without the app's top bar (a chat's file), on a phone where it lies over another page. */
+export function PageBackButton({ className }: { className?: string }) {
+  const phone = useSidebarLayout() === "phone";
+  const { step } = useEntryMark();
+  return phone && step > 0 ? <BackButton onBack={() => goBack()} className={className} /> : null;
 }

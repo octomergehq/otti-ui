@@ -8,8 +8,7 @@
  * `useBranchMenu` returns the items, for a `RowMenu` (or a `DropdownMenuContent`), and the dialogs, which the
  * caller renders outside the menu: a menu's content leaves when it closes. The session's menu, the branch header's
  * menu and the Branches page's rows use it. A menu beside the branch header's switch, which has the branch's views
- * already, leaves them out (`views: false`). A view it opens from a sidebar row's menu closes the phone's sidebar first
- * (the rows' `onNavigate`, a no-op outside the sidebar's list), also when the view is the page already open.
+ * already, leaves them out (`views: false`).
  */
 import { useState, type ReactNode } from "react";
 import { useMatches, useNavigate } from "@richie-router/react";
@@ -23,6 +22,7 @@ import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { holdChatReads, markChatGone } from "@/app/chat/deleted-chats";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, withAcceptedBranchDeletions, type SidebarBranchDeletionState } from "@/app/components/projects-sidebar-deletion";
@@ -30,7 +30,6 @@ import { BranchName } from "./BranchName";
 import { branchReviewOf, type BranchRowState } from "./branch-state";
 import { MenuCaption, MenuItem, MenuRow, MenuTile } from "./menu";
 import { REVIEW_MARK_ICON } from "./row-parts";
-import { useRowActions } from "./rows-context";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { inDesktop } from "@/app/desktop/bridge";
 import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
@@ -109,16 +108,12 @@ export function useBranchMenu({
   views?: boolean;
 }): { items: ReactNode; dialogs: ReactNode; active: boolean } {
   const navigate = useNavigate();
-  const actions = useRowActions();
   const { disabledReason, canonicalMutationsDisabled } = useWorkspaceRemediation();
   const remediation = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : undefined;
   const openArchiveDialog = useArchiveDialogs();
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const params = { projectId: target.projectId, branchName: target.branchName };
-  const openView = (to: typeof APP_ROUTE_PATHS.branchCode | typeof APP_ROUTE_PATHS.branchGit | typeof APP_ROUTE_PATHS.branchShell | typeof APP_ROUTE_PATHS.branchSettings) => {
-    actions.onNavigate();
-    navigate({ to, params });
-  };
+  const openView = (to: typeof APP_ROUTE_PATHS.branchCode | typeof APP_ROUTE_PATHS.branchGit | typeof APP_ROUTE_PATHS.branchShell | typeof APP_ROUTE_PATHS.branchSettings) => void navigate({ to, params });
   const archiveReason = branchArchiveReason(state, remediation);
   const deleteReason = state.lifecycle === "deletion-failed" ? remediation ?? null : branchDeletionReason(state, facts, remediation);
   const shareTarget: ShareTarget = share ?? { kind: "branch", projectId: target.projectId, branchName: target.branchName };
@@ -155,7 +150,6 @@ export function useBranchMenu({
           projectSlug={target.projectSlug}
           branchName={target.branchName}
           reason={state.known && state.branchId === null ? `This branch no longer exists on ${PRODUCT_NAME}.` : state.lifecycle === "deleting" ? "The branch is being deleted." : null}
-          onNavigate={actions.onNavigate}
         />
       ) : null}
       {review && ReviewIcon ? (
@@ -219,6 +213,7 @@ export function DeleteBranchDialog({
   onClose: () => void;
 }) {
   const navigate = useNavigate();
+  const phone = useSidebarLayout() === "phone";
   const pins = useSidebarPins();
   const routeParams = (useMatches().at(-1)?.params ?? {}) as { projectId?: string; branchName?: string; sessionId?: string };
   const mutation = api.deleteProjectBranches.useMutation();
@@ -257,7 +252,8 @@ export function DeleteBranchDialog({
         queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
       ]);
       onClose();
-      if (onBranchPage) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: target.projectId } });
+      // On a phone the project's page takes the place of the branch's, which Back would lead to.
+      if (onBranchPage) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: target.projectId }, replace: phone });
     } catch (cause) {
       setError(isErrorResponse(cause) && cause.status === 404 ? "The branch is gone already." : apiErrorMessage(cause, "Could not delete the branch"));
     } finally {

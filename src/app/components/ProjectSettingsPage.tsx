@@ -3,7 +3,8 @@ import { Link } from "@richie-router/react";
 import { ChevronLeft, ChevronRight, FileLock2, GitBranch, GitCommitHorizontal, KeyRound, Link2, Pencil, Shield, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
+import { useBackLeadsTo } from "@/app/navigation/use-app-history";
 import { DocsLink, ErrorState, LoadingState, SettingsCard, TOUCH_BUTTON, type DocsTarget } from "@/app/settings/settings-ui";
 import { cn } from "@/lib/utils";
 import { EnvSettingsPanel } from "@/project/components/EnvSettingsPanel";
@@ -94,7 +95,8 @@ const SECTIONS = GROUPS.flatMap((group) => group.pages);
 /**
  * The project's Settings: under the project's header, whose Settings view it is, the
  * index of the sections, and a section's page with the way back to the index (the same index → detail navigation as
- * account settings); only the open panel mounts. It scrolls in its own scroller under the header.
+ * account settings), which a phone leaves out where the header's leads there; only the open panel mounts. It scrolls in
+ * its own scroller under the header.
  */
 export function ProjectSettingsPage({ projectId, section }: { projectId: string; section?: string }) {
   const page = SECTIONS.find((item) => item.id === section);
@@ -106,6 +108,7 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
   const providers = useGitProviders();
 
   useDocumentTitle(page?.title ?? "Project settings");
+  const backShown = useBackLeadsTo(resolveRoutePath(APP_ROUTE_PATHS.projectSettings, { projectId }) ?? "/");
 
   const body = () => {
     if (query.isLoading) return <LoadingState label="Loading project settings…" />;
@@ -165,13 +168,15 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
     return (
       <>
         <header className="space-y-2">
-          <Link
-            to={APP_ROUTE_PATHS.projectSettings}
-            params={{ projectId }}
-            className={cn(TOUCH_BUTTON, "-ml-2 inline-flex items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground")}
-          >
-            <ChevronLeft aria-hidden className="size-4" /> Settings
-          </Link>
+          {backShown ? null : (
+            <Link
+              to={APP_ROUTE_PATHS.projectSettings}
+              params={{ projectId }}
+              className={cn(TOUCH_BUTTON, "-ml-2 inline-flex items-center gap-1 rounded-md px-2 text-sm text-muted-foreground hover:text-foreground")}
+            >
+              <ChevronLeft aria-hidden className="size-4" /> Settings
+            </Link>
+          )}
           <h1 id="project-settings-heading" className="text-2xl font-semibold tracking-tight">
             {page?.title ?? "Section not found"}
           </h1>

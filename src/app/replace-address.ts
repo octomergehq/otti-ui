@@ -4,6 +4,7 @@
  * add to the history. A page reads a link in its address only while the address is its own (`usePageLocation`).
  */
 import { useLocation, useMatches } from "@richie-router/react";
+import { rewriteAddress } from "@/app/navigation/app-history";
 
 /**
  * The router's location while it is the page's own, else null. Following a link names the next location at once and
@@ -40,6 +41,6 @@ export function addressWith(values: Readonly<Record<string, string | null>>, loc
 export function replaceAddress(href: string) {
   const { pathname, search, hash } = window.location;
   if (href === `${pathname}${search}${hash}`) return;
-  window.history.replaceState(window.history.state, "", href);
+  rewriteAddress(href);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }

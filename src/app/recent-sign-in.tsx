@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Loader2, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { rewriteAddress } from "@/app/navigation/app-history";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { Callout } from "@/app/onboarding/onboarding-ui";
@@ -127,7 +128,7 @@ function useConfirmErrorNotice(): void {
     const value = url.searchParams.get(CONFIRM_ERROR_PARAM);
     if (value === null) return;
     url.searchParams.delete(CONFIRM_ERROR_PARAM);
-    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+    rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
     forgetResume();
     toast.error("Couldn't confirm it's you", isConfirmError(value) ? CONFIRM_ERROR_TEXT[value] : CONFIRM_ERROR_TEXT.failed);
   }, []);

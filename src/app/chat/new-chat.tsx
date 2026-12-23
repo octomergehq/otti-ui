@@ -33,6 +33,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { capitalized } from "@/app/branch/branch-review";
 import type { SessionTarget } from "../../../shared/session-target";
 import { useDocumentTitle } from "@/app/document-title";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
 /** The branch menu's value for a new branch chosen for the next chat (not a branch name: names have no colon). */
 const NEW_BRANCH_VALUE_PREFIX = "new:";
@@ -119,10 +120,12 @@ export function NewChatPage() {
   const [branchDialog, setBranchDialog] = useState<{ projectId: string; source: string; name: string } | null>(null);
   const queue = useSyncExternalStore(subscribeNewChatQueue, newChatQueueSnapshot, newChatQueueSnapshot);
   const navigate = useNavigate();
+  const phone = useSidebarLayout() === "phone";
   const openWhenSent = useOpenChatWhenSent();
   // The messages this page sent while it is open, until each is done or leaves the queue (Remove, Move to drafts).
   // With Open chat when sent on when one is done, its chat opens; once New Chat is left, the others stay links in the
-  // queue, and a message another tab or page sent never opens here.
+  // queue, and a message another tab or page sent never opens here. On a phone the chat takes New Chat's place, so that
+  // the way back leads to where New Chat was opened from rather than to an empty composer.
   const sentHere = useRef(new Set<string>());
   useEffect(() => {
     for (const id of sentHere.current) {
@@ -130,11 +133,11 @@ export function NewChatPage() {
       if (entry && entry.status !== "done") continue;
       sentHere.current.delete(id);
       if (!entry || !openWhenSent) continue;
-      if (entry.project) void navigate({ to: APP_ROUTE_PATHS.branchChat, params: { projectId: entry.project.id, branchName: entry.branchName, sessionId: entry.id } });
-      else void navigate({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: entry.id } });
+      if (entry.project) void navigate({ to: APP_ROUTE_PATHS.branchChat, params: { projectId: entry.project.id, branchName: entry.branchName, sessionId: entry.id }, replace: phone });
+      else void navigate({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: entry.id }, replace: phone });
       return;
     }
-  }, [navigate, openWhenSent, queue.entries]);
+  }, [navigate, openWhenSent, phone, queue.entries]);
   // Project updatedAt already reflects its latest visible session, rather than
   // repository metadata. Sort here without changing other catalog consumers.
   // An archived project takes no new conversation.

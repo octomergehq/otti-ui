@@ -19,15 +19,12 @@ export function LocalFolderItems({
   projectSlug,
   branchName,
   reason,
-  onNavigate,
 }: {
   projectSlug: string;
   /** A branch's checkout; none for the project's folder. */
   branchName?: string | null;
   /** Why it can't be opened now (a branch that no longer exists), shown in place of the items. */
   reason?: string | null;
-  /** Runs before Choose an editor… leaves the page (a sidebar row's menu closes the phone's sidebar). */
-  onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
   const platform = useDesktopInfo()?.platform;
@@ -53,10 +50,7 @@ export function LocalFolderItems({
           <MenuItem
             icon={<Settings2 />}
             hint={editor.settings.use === "application" ? `${editor.name} isn't where it was.` : "VS Code isn't installed on this computer."}
-            onSelect={() => {
-              onNavigate?.();
-              void navigate({ to: APP_ROUTE_PATHS.settingsThisComputer, hash: "editor" });
-            }}
+            onSelect={() => void navigate({ to: APP_ROUTE_PATHS.settingsThisComputer, hash: "editor" })}
           >
             Choose an editor…
           </MenuItem>

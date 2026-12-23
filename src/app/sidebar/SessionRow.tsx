@@ -149,9 +149,6 @@ function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement |
   }
 }
 
-/** A click the browser opens elsewhere (a new tab or window), which leaves the sidebar as it is. */
-const opensElsewhere = (event: MouseEvent) => event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0;
-
 /**
  * The places a row's marks take, and the room its name keeps. Its one button is the menu button (Archive session is
  * in its menu). Under a project or a branch heading the last place shows the row's git mark, or what stands in
@@ -351,11 +348,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
         aria-hidden="true"
         draggable={false}
         aria-current={active ? "page" : undefined}
-        onClick={(event) => {
-          actions.hideCard(rowKey);
-          // A modified click opens the chat where the browser puts it (a new tab or window): the list stays as it is.
-          if (!opensElsewhere(event)) actions.onNavigate();
-        }}
+        onClick={() => actions.hideCard(rowKey)}
         // Pressed (a touch has no hover): the chat loads from here, before the click opens it.
         onPointerDown={(event) => {
           if (!active && event.button === 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey) prefetchChat(session.id, { projectId, branchName });
@@ -558,10 +551,7 @@ function TeammateRow({ session, level, ariaLevel, context, label, nested = false
         aria-hidden="true"
         draggable={false}
         aria-current={active ? "page" : undefined}
-        onClick={(event) => {
-          actions.hideCard(rowKey);
-          if (!opensElsewhere(event)) actions.onNavigate();
-        }}
+        onClick={() => actions.hideCard(rowKey)}
         className="absolute inset-0 rounded-md"
       />
       <TreePart level={level} tree={tree} name={name} onToggle={toggle} />

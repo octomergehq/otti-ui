@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Check, ChevronLeft, GitBranch, Plus, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { Link } from "@richie-router/react";
 import { client } from "@/api/client";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -68,6 +69,8 @@ function SkillDetail({ group, path, onBack, refresh, heading: Heading = "h1", vi
   const pending = hasPendingAgentMutation(operationKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // On a phone Back is All skills too.
+  useBackCloses(true, onBack);
   const source = useMemo<BranchCodeFileSource>(() => ({
     id: `${agentScopeKey(group.scope)}:${path}`, title: "Skill files", description: path,
     fetch: agentFilesFetch(group.files, path),

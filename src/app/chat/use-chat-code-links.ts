@@ -10,8 +10,8 @@ import { announceCodeLink, checkoutRoot, checkoutTextFile, codeAddressPath, form
 /**
  * A project chat's links to the text files of its branch's checkout, for its file
  * viewer to route (`WorkerFileViewer`'s `codeLinks`): they open in the Code panel beside the chat, at the lines they
- * name, where the page has room for a panel. Without room (a phone) they open the Code page, once the file is known to
- * be there. A file the synchronized copy lacks, or that isn't text, shows in the file viewer as before (`showHere`).
+ * name, where the page has room for a panel, and on a phone in the chat's modal over it. Without room in a wider window
+ * they open the Code page, once the file is known to be there. A file the synchronized copy lacks, or that isn't text, shows in the file viewer as before (`showHere`).
  * Undefined outside a project chat, or until its project's name is known.
  */
 export function useChatCodeLinks(projectId: string | undefined, branchName: string | undefined): ((link: WorkerFileLink, showHere: () => void) => boolean) | undefined {
@@ -20,7 +20,7 @@ export function useChatCodeLinks(projectId: string | undefined, branchName: stri
   const router = useRouter();
   const panel = sidePanel?.enabled ? sidePanel : null;
   // Unknown until the page is measured (null): taken as room, as the panel then shows once it is.
-  const room = panel ? panel.room : false;
+  const room = panel ? panel.modal !== null || panel.room : false;
   const openPanel = panel?.openPanel;
   return useMemo(() => {
     if (!projectId || !branchName || !projectSlug) return undefined;
