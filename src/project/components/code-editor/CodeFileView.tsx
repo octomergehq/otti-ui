@@ -16,7 +16,7 @@ import { findMarkdownAnchorLine } from "../../../../shared/markdown-anchors";
 import { CODE_SEARCH_WORD_SEPARATORS, type CodeSearchQuery } from "../../../../shared/code-search";
 import type { WorkerFileLines } from "../../../../shared/worker-file-reference";
 import { useMarkdownLocationScroll } from "../markdown-location";
-import { getLanguageForFile } from "../monaco/monaco-utils";
+import { getLanguageForFile, keepCursorInView } from "../monaco/monaco-utils";
 import { branchFileConflict, branchFileKey, saveBranchFile, unansweredBranchFileSave } from "../branch-file-save";
 import type { CodeSource } from "../branch-code-loader";
 import { codeDraftKey, getCodeDraft, setCodeDraft } from "./code-drafts";
@@ -523,13 +523,7 @@ export function CodeFileView(props: CodeFileViewProps) {
       editor.onDidChangeCursorPosition((event) => {
         if (event.source !== "api") lineBandRef.current?.clear();
       });
-      // A phone's keyboard takes its room from the editor: the line being written in stays in view.
-      let height = editor.getLayoutInfo().height;
-      editor.onDidLayoutChange((layout) => {
-        const position = layout.height < height && phoneRef.current && editor.hasTextFocus() ? editor.getPosition() : null;
-        height = layout.height;
-        if (position) editor.revealPositionInCenterIfOutsideViewport(position, monaco.editor.ScrollType.Immediate);
-      });
+      keepCursorInView(editor, monaco, () => phoneRef.current);
       revealIfPending();
       applyTarget();
       markSearch();

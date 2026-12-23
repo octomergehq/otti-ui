@@ -8,9 +8,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { Check, Loader2, Minus, PenLine, Plus, Tag, Trash2, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DIALOG_BODY, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -162,7 +163,7 @@ export function ChatTagsDialog({
             <DrawerTitle>Tags</DrawerTitle>
             <DrawerDescription className="truncate">{description}</DrawerDescription>
           </DrawerHeader>
-          <div className="min-h-0 overflow-y-auto px-4 pb-4">{body}</div>
+          <div className={cn(DIALOG_BODY, "px-4 pb-4")}>{body}</div>
         </DrawerContent>
       </Drawer>
     );
@@ -438,6 +439,10 @@ function TagEditor({ tag, onDone }: { tag: ChatTag; onDone: () => void }) {
   const [color, setColor] = useState<ChatTagColor>(tag.color);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // On a phone Back cancels it, as Escape does elsewhere.
+  useBackCloses(true, () => {
+    if (!saving) onDone();
+  });
   const valid = isValidChatTagName(name);
   const save = async () => {
     if (!valid || saving) return;

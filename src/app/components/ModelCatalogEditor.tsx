@@ -28,6 +28,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { Textarea } from "@/bin-components/textarea-with-ref";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CloudDownload, Loader2, Plus, Send, Trash2, X, XCircle } from "lucide-react";
@@ -1011,6 +1012,8 @@ const FILTER_THRESHOLD = 8;
 /** The IDs an endpoint listed, under the names it gives them: the user picks which to add; IDs the list has already are marked. */
 function ListedModelsPanel({ listed, present, onAdd, onClose }: { listed: ListedModel[]; present: ReadonlySet<string>; onAdd: (models: ListedModel[]) => void; onClose: () => void }) {
   const id = useId();
+  // On a phone Back is its Cancel too, and the connection's form stays.
+  useBackCloses(true, onClose);
   const [query, setQuery] = useState("");
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
   const needle = query.trim().toLowerCase();

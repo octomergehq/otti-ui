@@ -27,6 +27,7 @@ import { toast } from "@/components/ui/toast";
 import { ModelCatalogEditor, catalogForSave, editorCatalogOf, type EditorCatalog } from "@/app/components/ModelCatalogEditor";
 import { defaultCatalog } from "@/app/components/AiProviderFormParts";
 import { createProviderHeadersDraft, providerHeaderChanges, ProviderHeadersEditor, type ProviderHeadersDraft } from "@/app/components/ProviderHeadersEditor";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { MoreDetails, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { focusFirstField, providerLabel, type ApiFormProvider, type ConnectionOf, type SavedConnection } from "./connections";
 import { useLoadModels, useModelTest, useTakenModelIds } from "./provider-api";
@@ -102,6 +103,14 @@ export function ApiConnectionSheet({
   const updateAnthropic = api.updateAnthropicApiKeyConnection.useMutation();
   const updateOpenAi = api.updateOpenAiApiKeyConnection.useMutation();
   const updateCompatible = api.updateOpenAiCompatibleConnection.useMutation();
+
+  // On a phone Back is the form's own: to the first step, then to the choice of a type.
+  useBackCloses(!!onBack, () => {
+    if (!saving) onBack?.();
+  });
+  useBackCloses(step === 2, () => {
+    if (!saving) setStep(1);
+  });
 
   // A new step shows its first field, as the sheet does when it opens.
   const stepRef = useRef<HTMLDivElement>(null);

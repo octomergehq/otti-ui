@@ -140,7 +140,7 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
           the screen holds. Wider screens keep the dialog, with a margin until it reaches its width. */}
       <DialogContent
         className={cn(
-          "top-0 left-0 h-dvh w-full max-w-none translate-x-0 translate-y-0 content-start overflow-y-auto overscroll-contain rounded-none border-0 p-4 shadow-none",
+          "top-0 left-0 h-dvh max-h-none w-full max-w-none translate-x-0 translate-y-0 content-start rounded-none border-0 p-4 shadow-none",
           "sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:border sm:p-6 sm:shadow-lg",
         )}
         showCloseButton={!sending}

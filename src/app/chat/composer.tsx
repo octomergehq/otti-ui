@@ -593,7 +593,7 @@ function ArtifactLibraryDialog({
   };
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="flex max-h-[70vh] max-w-2xl flex-col overflow-hidden">
+      <DialogContent className="flex max-h-[70dvh] max-w-2xl flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FolderOpen className="h-4 w-4" />

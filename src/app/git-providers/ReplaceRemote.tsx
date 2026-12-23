@@ -11,6 +11,7 @@ import { useState } from "react";
 import { ArrowLeftRight, X } from "lucide-react";
 import { queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { repositoryViewQueryKey } from "@/app/components/SshRemoteSetup";
 import { importStateOf, type ProjectRepositoryView } from "@/app/components/ssh-remote-helpers";
@@ -33,6 +34,8 @@ export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: stri
   const other = location?.transport === "ssh" ? "https" : location?.transport === "https" ? "ssh" : null;
   const Form = other && offersProvider(providers, other) ? gitProviderPieces(other).AddRemote : undefined;
   const replaceable = !!connection && !!location && !!Form && !view.initialized && (state === "waiting" || state === "failed");
+  // On a phone Back is its Cancel too.
+  useBackCloses(open && replaceable, () => setOpen(false));
   const noticeLine = notice && !onReplaced ? (
     <p role="status" className="text-xs text-muted-foreground">
       {notice}

@@ -6,6 +6,16 @@ import type * as Monaco from "monaco-editor";
 
 export type MonacoType = typeof Monaco;
 
+/** A phone's keyboard takes its room from the editor: the line being written in stays in view, `when` it should. */
+export function keepCursorInView(editor: Monaco.editor.IStandaloneCodeEditor, monaco: MonacoType, when: () => boolean) {
+  let height = editor.getLayoutInfo().height;
+  editor.onDidLayoutChange((layout) => {
+    const position = layout.height < height && when() && editor.hasTextFocus() ? editor.getPosition() : null;
+    height = layout.height;
+    if (position) editor.revealPositionInCenterIfOutsideViewport(position, monaco.editor.ScrollType.Immediate);
+  });
+}
+
 // File interface for editor
 export interface EditorFile {
   name: string;

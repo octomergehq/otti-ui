@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { accessSelection, CredentialAccessChoices, resolveAccess, sameAccess, useGrantableScopes, type AccessSelection } from "@/app/components/CredentialAccessChoices";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { useDevicePairing, type PairingKind } from "@/app/components/PairedSignIn";
 import { PairedCommand } from "@/app/components/connect-machine/PairedCommand";
 import { ChoiceCards } from "@/app/components/connect-machine/ConnectDialog";
@@ -181,6 +182,10 @@ export function LowerAccessPanel({
   const [selection, setSelection] = useState<AccessSelection>(() => accessSelection(current, { expandFull: true }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // On a phone Back is its Cancel too, and the machine's settings stay.
+  useBackCloses(true, () => {
+    if (!busy) onCancel();
+  });
   const chosenLevel = levels.find((level) => level.access === levelChoice) ?? currentLevel;
   const next: CredentialScope[] = remote && chosenLevel ? chosenLevel.narrow(current) : resolveAccess(selection, { ceiling: current, offered }).scopes;
   const changed = next.length > 0 && !sameAccess(next, current);

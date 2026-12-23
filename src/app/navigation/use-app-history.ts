@@ -25,9 +25,9 @@ export function useBackLeadsTo(href: string): boolean {
 }
 
 /**
- * While `open`, Back closes what lies over the page on a phone (a dialog, a sheet, a view within a view) with `close`,
- * and the page stays: the browser's Back button and its gesture otherwise take the page away under it. Wide windows
- * keep what they do.
+ * While `open`, Back closes what lies over the page on a phone (a dialog, a sheet, a view within a view), or a form that
+ * opened in it, with `close`, and the page stays: the browser's Back button and its gesture otherwise take the page away
+ * under it. A `close` that does nothing, while a save is under way, leaves it open. Wide windows keep what they do.
  */
 export function useBackCloses(open: boolean, close: () => void) {
   const phone = useSidebarLayout() === "phone";

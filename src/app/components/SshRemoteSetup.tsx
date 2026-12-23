@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import type { SshRemote } from "../../../shared/git-remote-identity";
@@ -581,7 +582,7 @@ export function RemoteUrl({ url, onEdit, disabled, disabledReason }: { url: stri
 }
 
 /** The form that changes a remote's URL in place: the transport's URL field and what changing it does (`children`),
- * why the last save was refused (`error`), then Save and Cancel (also Escape). */
+ * why the last save was refused (`error`), then Save and Cancel (also Escape, and Back on a phone). */
 export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabel, error, disabled, disabledReason, onSave, onCancel }: {
   children: ReactNode;
   canSave: boolean;
@@ -594,6 +595,9 @@ export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabe
   onSave: () => void;
   onCancel: () => void;
 }) {
+  useBackCloses(true, () => {
+    if (!saving) onCancel();
+  });
   return (
     <form
       className="space-y-3"

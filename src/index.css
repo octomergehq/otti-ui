@@ -49,11 +49,15 @@
   }
 }
 
-/* The code editor's hidden input: iOS zooms the page into a field whose text is
-   smaller than this, which moves what stands beside it off the screen. */
+/* iOS zooms the page into a field whose text is smaller than this, which moves
+   what stands beside it off the screen: the code editor's hidden input, and a
+   dialog's fields, whose title and buttons nothing would bring back. */
 @media (max-width: 767px) {
   .monaco-editor .inputarea {
     font-size: 16px !important;
+  }
+  :is([role="dialog"], [role="alertdialog"]) :is(input, select, textarea) {
+    font-size: 16px;
   }
 }
 

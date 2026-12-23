@@ -4,7 +4,7 @@
  * content: URL, authentication, projects, health, credentials, instructions,
  * tools and the edit form.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, ChevronRight, KeyRound, Link2, Link2Off, Loader2, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { client } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { StatusBadge, TOUCH_BUTTON, TOUCH_SWITCH, type ConfirmOptions } from "@/app/settings/settings-ui";
 import type { McpServerUpdate, McpServerView } from "../../../../shared/mcp-servers";
 import type { McpProjectOption } from "./McpProjectScopeField";
@@ -149,6 +150,15 @@ export function McpServerCard({ server, servers, projects, projectLabels, projec
   const [tokenDraft, setTokenDraft] = useState<string | null>(initialMode === "token" && server.authType === "bearer" ? "" : null);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const busy = pending !== null;
+  // On a phone Back is a form's Cancel, to the details it was opened from. One the sheet opened with closes with the sheet.
+  const detailsShown = useRef(false);
+  if (!editing && tokenDraft === null) detailsShown.current = true;
+  useBackCloses(detailsShown.current && editing, () => {
+    if (!busy) setEditing(false);
+  });
+  useBackCloses(detailsShown.current && !editing && tokenDraft !== null, () => {
+    if (!busy) setTokenDraft(null);
+  });
   const credential = server.credential;
   const checkedAt = formatMcpTime(server.healthCheckedAt);
   const software = server.protocol ? describeServerSoftware(server.protocol) : null;

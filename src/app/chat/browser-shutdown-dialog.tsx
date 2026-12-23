@@ -187,8 +187,8 @@ export function BrowserShutdownDialog({
   const keptAndRestarted = shutdown && way === "keep";
   return (
     <AlertDialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
-      {/* One column no wider than the panel: a long name wraps instead of widening it; a panel taller than the screen scrolls. */}
-      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-[500px]">
+      {/* One column no wider than the panel: a long name wraps instead of widening it. */}
+      <AlertDialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-[500px]">
         <AlertDialogHeader className="text-left">
           <AlertDialogTitle className="text-[16.5px] [overflow-wrap:anywhere]">{live ? `Shut down or remove ${name}?` : `Remove ${name}?`}</AlertDialogTitle>
           <AlertDialogDescription className="text-[13px] [overflow-wrap:anywhere]">

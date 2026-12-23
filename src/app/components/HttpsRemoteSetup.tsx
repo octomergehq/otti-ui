@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { offersProvider, useGitProviders } from "@/app/git-providers/git-providers";
@@ -392,6 +393,15 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
   const [editingUrl, setEditingUrl] = useState(false);
   const urlDraft = useHttpsRemoteDraft({ remoteKept: true });
   const queryKey = repositoryViewQueryKey(projectId);
+  const cancelCredentials = () => {
+    setReplacing(false);
+    setUsername("");
+    setToken("");
+  };
+  // On a phone Back is the credentials' Cancel too.
+  useBackCloses(replacing, () => {
+    if (busy !== "credential") cancelCredentials();
+  });
 
   const query = api.getProjectRepoConnection.useQuery({
     queryKey,
@@ -494,11 +504,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
             ? `${PRODUCT_NAME} uses your account credential for ${host} from now on.`
             : `${PRODUCT_NAME} reads this repository without credentials from now on.`,
     );
-    if (saved) {
-      setReplacing(false);
-      setUsername("");
-      setToken("");
-    }
+    if (saved) cancelCredentials();
   };
 
   // Until the import has started, a mistyped URL is changed in place, keeping the project's credential; the change
@@ -651,11 +657,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
                 size="sm"
                 variant="outline"
                 disabled={busy === "credential"}
-                onClick={() => {
-                  setReplacing(false);
-                  setUsername("");
-                  setToken("");
-                }}
+                onClick={cancelCredentials}
               >
                 <X className="h-4 w-4" />
                 Cancel

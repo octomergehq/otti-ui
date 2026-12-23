@@ -11,6 +11,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleStop, FilePen, Layers, ListFilter, LoaderCircle, MessageCircleQuestion, UserRound, Users, Watch } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
@@ -336,7 +337,7 @@ export function MoreFilters({
         <DrawerContent>
           <DrawerTitle className="sr-only">More filters</DrawerTitle>
           <DrawerDescription className="sr-only">{withTags ? "Statuses, tags and a name the list's sessions match" : "Statuses and a name the list's sessions match"}</DrawerDescription>
-          <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">{body}</div>
+          <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
         </DrawerContent>
       </Drawer>
     );

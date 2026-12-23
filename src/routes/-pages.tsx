@@ -20,6 +20,7 @@ import { entryMark, goBack, showSidebar } from "@/app/navigation/app-history";
 import { useSidebarScreen } from "@/app/navigation/use-app-history";
 import { usePageLinks } from "@/app/navigation/use-page-links";
 import { letEdgeGestureThrough } from "@/app/navigation/edge-gesture";
+import { fitDialogsToKeyboard } from "@/app/navigation/dialog-keyboard";
 import { SidebarPinsProvider } from "@/app/components/sidebar-pins";
 import { OwnSharesProvider } from "@/app/teams/share-indicators";
 import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
@@ -213,6 +214,7 @@ export function RootLayout() {
   useSearchShortcut(isLoggedIn);
   usePageLinks();
   useEffect(letEdgeGestureThrough, []);
+  useEffect(fitDialogsToKeyboard, []);
 
   if (session.isPending || (session.data && currentUserQuery.isLoading)) {
     return (

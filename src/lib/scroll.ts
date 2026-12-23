@@ -31,6 +31,18 @@ export function scrollIntoScroller(element: HTMLElement, block: "start" | "cente
   if (delta) scroller.scrollTop += delta;
 }
 
+/** Scrolls `element` into its nearest scrolling ancestor's view with `over` and `under` of room around it, and no further
+ * than that takes; to the middle where there isn't room for both. */
+export function showInScroller(element: HTMLElement, { over, under }: { over: number; under: number }) {
+  const scroller = scrollerOf(element);
+  if (!scroller) return;
+  const box = element.getBoundingClientRect();
+  const { top, bottom } = viewOf(scroller);
+  if (bottom - top < over + box.height + under) return scrollIntoScroller(element, "center");
+  const delta = box.bottom + under > bottom ? box.bottom + under - bottom : Math.min(0, box.top - over - top);
+  if (delta) scroller.scrollTop += delta;
+}
+
 /** How much of its nearest scrolling ancestor's view lies under `element`: less than nothing where its end is out of
  * view, and no end to it where nothing scrolls it. */
 export function roomUnder(element: HTMLElement): number {

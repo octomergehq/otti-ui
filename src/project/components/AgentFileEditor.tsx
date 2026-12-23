@@ -1,7 +1,8 @@
 import Editor from "@monaco-editor/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Loader2, Pencil, RefreshCw, Save } from "lucide-react";
 import { client } from "@/api/client";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { Button } from "@/components/ui/button";
 import { configureMonacoWorkers } from "@/platform-lib/monaco-workers";
 import { useMonacoTheme } from "@/platform-hooks/use-monaco-theme";
@@ -9,7 +10,7 @@ import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { AGENT_FILE_WRITE_BYTES, type AgentFile, type AgentFileScope } from "../../../shared/agent-files";
 import { PRIVATE_INSTRUCTIONS_BYTES, projectInstructionsDirectory } from "../../../shared/project-instructions";
 import { TextFilePreview, type MarkdownRenderOptions } from "./TextFilePreview";
-import { getLanguageForFile } from "./monaco/monaco-utils";
+import { getLanguageForFile, keepCursorInView } from "./monaco/monaco-utils";
 import { agentScopeKey, scopeQuery } from "./agent-file-source";
 import { hasPendingAgentMutation, pendingAgentWrite, runAgentFileMutation, useAgentFileUser, agentMutationKey, agentFileConflict, type AgentFileConflict } from "./agent-file-operation";
 import { apiErrorMessage } from "@/api/api-error";
@@ -41,6 +42,8 @@ function ScopedAgentFileEditor({ scope, path, onSaved, markdown, userId, mutatio
   const [notice, setNotice] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const theme = useMonacoTheme();
+  const phone = useRef(false);
+  phone.current = useSidebarLayout() === "phone";
   const language = getLanguageForFile(path);
   useEffect(() => {
     if (!userId) return;
@@ -147,10 +150,10 @@ function ScopedAgentFileEditor({ scope, path, onSaved, markdown, userId, mutatio
     {notice && <p role="status" className="border-b px-4 py-2 text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}
     {!loaded && !error && <p role="status" className="p-6 text-sm text-muted-foreground">Loading canonical file…</p>}
     {loaded && <div className="min-h-0 flex-1 overflow-hidden">
-      {editing ? <Editor beforeMount={configureMonacoWorkers} path={`agent-file:${key}`} language={language} theme={theme} value={draft} onChange={value => setDraft(value ?? "")} height="100%" loading={<textarea aria-label={`Edit ${path}`} value={draft} disabled={busy || pending} onChange={event => setDraft(event.target.value)} className="h-full w-full resize-none bg-background p-4 font-mono text-sm outline-none" />} options={{ readOnly: busy || pending, ariaLabel: `Edit ${path}`, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13, padding: { top: 12 } }} /> : <TextFilePreview path={path} modelPath={`agent-preview:${key}`} content={file?.content ?? ""} markdown={markdown} markdownContent={path.endsWith("/SKILL.md") ? (file?.content ?? "").replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "") : undefined} language={language} />}
+      {editing ? <Editor beforeMount={configureMonacoWorkers} onMount={(editor, monaco) => keepCursorInView(editor, monaco, () => phone.current)} path={`agent-file:${key}`} language={language} theme={theme} value={draft} onChange={value => setDraft(value ?? "")} height="100%" loading={<textarea aria-label={`Edit ${path}`} value={draft} disabled={busy || pending} onChange={event => setDraft(event.target.value)} className="h-full w-full resize-none bg-background p-4 font-mono text-sm outline-none" />} options={{ readOnly: busy || pending, ariaLabel: `Edit ${path}`, minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 13, padding: { top: 12 } }} /> : <TextFilePreview path={path} modelPath={`agent-preview:${key}`} content={file?.content ?? ""} markdown={markdown} markdownContent={path.endsWith("/SKILL.md") ? (file?.content ?? "").replace(/^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, "") : undefined} language={language} />}
     </div>}
-    {editing && !privateInstructions && <p className={`border-t px-4 py-1 text-xs ${draftBytes > AGENT_FILE_WRITE_BYTES ? "text-destructive" : "text-muted-foreground"}`}>{Math.ceil(draftBytes / 1024)} / 512 KiB UTF-8 write limit{draftBytes > AGENT_FILE_WRITE_BYTES ? " — reduce this file before saving." : ""}</p>}
-    {privateInstructions && editing && <p className={`border-t px-4 py-1 text-xs ${draftBytes > PRIVATE_INSTRUCTIONS_BYTES ? "text-destructive" : "text-muted-foreground"}`}>{draftBytes.toLocaleString()} / {PRIVATE_INSTRUCTIONS_BYTES.toLocaleString()} bytes (32 KiB of UTF-8){draftBytes > PRIVATE_INSTRUCTIONS_BYTES ? " — shorten it before saving" : ""} · Never include secrets; use credential names.</p>}
-    {scope.type === "account" && path === "AGENTS.md" && editing && <p className={`border-t px-4 py-1 text-xs ${draft.length > 100000 ? "text-destructive" : "text-muted-foreground"}`}>{draft.length.toLocaleString()} / 100,000 characters · Never include secrets; use credential names.</p>}
+    {editing && !privateInstructions && <p className={`border-t px-4 py-1 text-xs ${draftBytes > AGENT_FILE_WRITE_BYTES ? "text-destructive" : "text-muted-foreground in-data-cramped:hidden"}`}>{Math.ceil(draftBytes / 1024)} / 512 KiB UTF-8 write limit{draftBytes > AGENT_FILE_WRITE_BYTES ? " — reduce this file before saving." : ""}</p>}
+    {privateInstructions && editing && <p className={`border-t px-4 py-1 text-xs ${draftBytes > PRIVATE_INSTRUCTIONS_BYTES ? "text-destructive" : "text-muted-foreground in-data-cramped:hidden"}`}>{draftBytes.toLocaleString()} / {PRIVATE_INSTRUCTIONS_BYTES.toLocaleString()} bytes (32 KiB of UTF-8){draftBytes > PRIVATE_INSTRUCTIONS_BYTES ? " — shorten it before saving" : ""} · Never include secrets; use credential names.</p>}
+    {scope.type === "account" && path === "AGENTS.md" && editing && <p className={`border-t px-4 py-1 text-xs ${draft.length > 100000 ? "text-destructive" : "text-muted-foreground in-data-cramped:hidden"}`}>{draft.length.toLocaleString()} / 100,000 characters · Never include secrets; use credential names.</p>}
   </section>;
 }

@@ -519,7 +519,7 @@ export function useContinueChoiceDialog() {
   const dialog = (
     <Dialog open={!!pending} onOpenChange={(open) => !open && settle(null)}>
       <DialogContent
-        className="max-h-[85vh] min-w-0 overflow-y-auto p-0 sm:max-w-md [&>*]:min-w-0"
+        className="max-h-[85dvh] min-w-0 p-0 sm:max-w-md [&>*]:min-w-0"
         // Nothing is chosen beforehand: focus the dialog, never one of its answers.
         onOpenAutoFocus={(event) => {
           event.preventDefault();

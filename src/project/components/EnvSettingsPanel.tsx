@@ -5,6 +5,7 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { SecretValueField } from "@/app/components/SecretValueField";
 import { LifetimeChip, LifetimeField, lifetimeChoiceFields, lifetimeChoiceOf, lifetimeChoiceProblem, lifetimeEnded, NO_LIFETIME, useLifetimeDeadline, type LifetimeChoice } from "@/app/components/EnvLifetime";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { LoadingState } from "@/app/settings/settings-ui";
 import { toast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -237,6 +238,8 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
     setIsAddValueVisible(false);
     setError(null);
   };
+  // On a phone Back is its Cancel too, and the page stays.
+  useBackCloses(addVarForm !== null, closeAddVariableForm);
 
   const handleAddVariable = () => {
     const validation = validateAddVarForm(addVarForm, envData);

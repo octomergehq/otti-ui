@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Loader2, X } from "lucide-react";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { useChatSearchControl } from "./chat-search-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +75,8 @@ export function ChatSearch({
     clearSelection();
     closeSearch();
   }, [clearSelection, closeSearch]);
+  // On a phone Back closes it, where the transcript is.
+  useBackCloses(open, close);
 
   useEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });

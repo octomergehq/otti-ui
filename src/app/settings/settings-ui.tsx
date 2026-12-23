@@ -30,7 +30,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { DIALOG_BODY, Dialog } from "@/components/ui/dialog";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
@@ -491,6 +491,7 @@ export function ResponsiveSheet({
           onInteractOutside={keep}
           onOpenAutoFocus={returnFocus.onOpenAutoFocus}
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+          data-fits-keyboard=""
           className={cn(
             "fixed z-50 flex flex-col bg-background shadow-lg outline-none",
             phone
@@ -513,7 +514,7 @@ export function ResponsiveSheet({
               )}
             </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 md:px-6">{children}</div>
+          <div className={cn(DIALOG_BODY, "px-4 py-4 md:px-6")}>{children}</div>
           {footer ? (
             <div className="flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end md:px-6">
               {footer}

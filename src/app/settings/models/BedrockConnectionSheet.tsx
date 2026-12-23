@@ -11,6 +11,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { toast } from "@/components/ui/toast";
 import { BedrockConfigForm, type BedrockConnectionConfig, type BedrockSavePayload } from "@/app/components/BedrockConfigForm";
 import { TakenModelIdsContext } from "@/app/components/ModelCatalogEditor";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { ResponsiveSheet } from "../settings-ui";
 import type { ConnectionOf, SavedConnection } from "./connections";
 import { useModelTest, useTakenModelIds } from "./provider-api";
@@ -33,6 +34,10 @@ export function BedrockConnectionSheet({
   const { test } = useModelTest();
   const taken = useTakenModelIds(connection?.id);
   const saving = create.isPending || update.isPending;
+  // On a phone Back is the form's own: to the choice of a type.
+  useBackCloses(!connection && !!onBack, () => {
+    if (!saving) onBack?.();
+  });
 
   // Stable while the sheet is open: the form resets its fields when this changes.
   const config = useMemo<BedrockConnectionConfig | undefined>(

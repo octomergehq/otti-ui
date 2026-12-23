@@ -18,7 +18,7 @@
  */
 import { createContext, useContext, useId, type ComponentProps, type ReactNode } from "react";
 import { Check, type LucideIcon } from "lucide-react";
-import { DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DIALOG_BODY, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export function useConnectFrame(): ConnectFrame {
 export function ConnectDialogContent({ className, children, ...props }: ComponentProps<typeof DialogContent>) {
   return (
     <DialogContent
-      className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden rounded-[10px] p-0 sm:max-w-[640px]", className)}
+      className={cn("flex flex-col gap-0 overflow-hidden rounded-[10px] p-0 sm:max-w-[640px]", className)}
       {...props}
     >
       {children}
@@ -61,7 +61,7 @@ export function ConnectDialogBody({ className, children }: { className?: string;
     <div
       className={cn(
         "flex min-w-0 flex-col gap-4 pb-[18px] pt-[22px]",
-        frame === "dialog" ? "min-h-0 flex-1 overflow-y-auto px-6" : "px-4 sm:px-6",
+        frame === "dialog" ? cn(DIALOG_BODY, "px-6") : "px-4 sm:px-6",
         className,
       )}
     >

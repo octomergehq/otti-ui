@@ -79,6 +79,7 @@ function FullScreenEditor({ scope, title, open, onOpenChange, onSaved }: { scope
           aria-describedby={undefined}
           onOpenAutoFocus={returnFocus.onOpenAutoFocus}
           onCloseAutoFocus={returnFocus.onCloseAutoFocus}
+          data-fits-keyboard=""
           className="fixed inset-0 z-50 flex flex-col bg-background outline-none md:inset-6 md:mx-auto md:max-w-5xl md:rounded-lg md:border md:shadow-lg"
         >
           <div className="flex shrink-0 items-center gap-2 border-b py-1.5 pl-4 pr-2">
@@ -89,7 +90,7 @@ function FullScreenEditor({ scope, title, open, onOpenChange, onSaved }: { scope
               </Button>
             </DialogPrimitive.Close>
           </div>
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 in-data-cramped:h-full in-data-cramped:flex-none">
             <AgentFileEditor scope={scope} path={PATH} markdown={QUIET_MARKDOWN} onSaved={onSaved} />
           </div>
         </DialogPrimitive.Content>

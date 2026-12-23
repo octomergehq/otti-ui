@@ -216,8 +216,8 @@ export function WorkerRemoveDialog({ label, onOpenChange, onRemoved }: { label: 
   const mine = followed && followed.label === shown ? followed : null;
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !starting && close()}>
-      {/* One column no wider than the panel: a long name wraps instead of widening it; a panel taller than the screen scrolls. */}
-      <AlertDialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-[500px]">
+      {/* One column no wider than the panel: a long name wraps instead of widening it. */}
+      <AlertDialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-[500px]">
         {shown ? (
           <RemoveBody
             key={shown}

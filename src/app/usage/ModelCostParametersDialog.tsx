@@ -6,7 +6,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { useIsPhone } from "@/app/settings/settings-ui";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { DIALOG_BODY, Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -252,6 +252,7 @@ export function ModelCostParametersDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          data-fits-keyboard=""
           className={cn(
             "fixed z-50 flex flex-col bg-background text-foreground shadow-2xl outline-none",
             isPhone
@@ -286,7 +287,7 @@ export function ModelCostParametersDialog({
           </div>
 
           {/* Scrollable Body */}
-          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 md:space-y-5 md:px-6 md:py-5">
+          <div className={cn(DIALOG_BODY, "space-y-4 px-4 py-4 md:space-y-5 md:px-6 md:py-5")}>
             {pricesQuery.isLoading && !data ? (
               <div className="flex items-center justify-center py-12 text-sm text-muted-foreground">
                 <Loader2 className="mr-2 size-4 animate-spin" />

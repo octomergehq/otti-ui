@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@richie-router/react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
-import { entryMark, pushPanelAddress, stepBack } from "@/app/navigation/app-history";
+import { entryMark, keepOwnPlace, leavePanel, pushPanelAddress, stepBack } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
 import { readableQuery, replaceAddress } from "@/app/replace-address";
 import { cn } from "@/lib/utils";
@@ -297,6 +297,8 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   const room = mainWidth ? mainWidth >= PANEL_ROOM : null;
   const large = mainWidth ? mainWidth >= LARGE_PAGE : null;
   const phone = useSidebarLayout() === "phone";
+  // On a phone the chat is a step under what opens over it, and in it.
+  useEffect(() => (enabled && phone ? keepOwnPlace() : undefined), [enabled, phone]);
   const inModal = enabled && sidebarPage !== null && phone;
   const inModalRef = useRef(inModal);
   inModalRef.current = inModal;
@@ -479,10 +481,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     if (!requestRef.current || closeTimer.current) return;
     setClosing(true);
     closeTimer.current = window.setTimeout(() => {
-      // Past what lies over it too (Code's drawer).
-      const { panel, layers = 0 } = entryMark();
-      if (panel) stepBack(panel + layers);
-      else write(null);
+      if (!leavePanel()) write(null);
       // Should the step never come, it is back rather than gone with its page still named.
       closeTimer.current = window.setTimeout(() => {
         closeTimer.current = 0;

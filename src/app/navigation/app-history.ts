@@ -14,10 +14,11 @@
  *   browser's gesture has nowhere to go (sidebar-edge.tsx).
  * - `sidebar`: its screen is the phone's sidebar (`showSidebar`), which is always the first entry, at the app's home
  *   address. `fromSidebar`: it was opened from there, so Back leads there.
- * - `panel`: how many steps the chat's modal took on a phone (chat-side-panel.tsx), so that its Close goes back past
- *   all of them.
- * - `layers`: how many dialogs and sheets lie over the page there (`openLayer`). Such an entry has the page's own
- *   address: going back from it closes the one on top and leaves the page as it is.
+ * - `panel`: how many steps the chat's modal took on a phone (chat-side-panel.tsx). `under`: the step it lies over, where
+ *   its Close goes back to, past all of them.
+ * - `layer`: how many of the entries at the top, this one included, belong to a dialog or a sheet over the page or to a
+ *   form in it (`openLayer`). Each has the page's own address: going back from it closes what it belongs to and leaves the
+ *   page as it is. A step of the chat's modal has none, also where it lies over a form in the chat.
  *
  * What lies over a page has an entry only while it is open: closed by its own button, its entry goes (`dropEntries`),
  * and a page opened from it takes its entry, so that Back never stops at a dialog that is gone.
@@ -33,7 +34,8 @@ export type EntryMark = {
   readonly over?: string;
   readonly fromSidebar?: boolean;
   readonly panel?: number;
-  readonly layers?: number;
+  readonly under?: number;
+  readonly layer?: number;
 };
 
 /** The mark's key in the entry's state, beside what the page keeps there. */
@@ -140,7 +142,7 @@ let moved: { step: number; href: string; state: unknown } | null = null;
 function arrive() {
   if (!isMarked(window.history.state)) write("replace", here(), window.history.state, { step: current.step + 1 });
   current = markOf(window.history.state);
-  if (!moved || current.layers) return;
+  if (!moved || current.layer) return;
   const { step, href, state } = moved;
   moved = null;
   if (step === current.step) write("replace", href, state, current);
@@ -179,9 +181,9 @@ function onPopState(event: PopStateEvent) {
     if (!current.sidebar) takeForSidebar();
   }
   sidebarComing = false;
-  closeLayersAbove(current.layers ?? 0);
+  closeLayersAbove(current.step);
   // The entry of a dialog that is gone: past it, to the page it lay over.
-  const gone = (current.layers ?? 0) - layers.length;
+  const gone = goneEntries();
   if (gone > 0) return dropEntries(gone);
   announce();
   tellRouter();
@@ -205,7 +207,7 @@ export const appHistory: RouterHistory = {
     followers.add(follower);
     if (!isMarked(window.history.state)) write("replace", here(), window.history.state, { ...current, ...(window.history.length === 1 ? { alone: true } : {}) });
     // A document opened (reloaded) at a dialog's entry has no dialog.
-    if (current.layers && dropping === null && !layers.length) dropEntries(current.layers);
+    if (current.layer && dropping === null && !layers.length) dropEntries(current.layer);
     return () => followers.delete(follower);
   },
   /** Another page, one step above this one. Opened from a dialog, it takes the dialog's entry. The page shown already is
@@ -213,7 +215,7 @@ export const appHistory: RouterHistory = {
   push(href, state) {
     const waits = dropping !== null;
     whenSettled(() => {
-      const dialogs = current.layers ?? 0;
+      const dialogs = current.layer ?? 0;
       layers.length = 0;
       sidebarComing = false;
       if (addressOf(new URL(href, window.location.href)) === here()) {
@@ -241,7 +243,7 @@ export const appHistory: RouterHistory = {
   replace(href, state) {
     const waits = dropping !== null;
     whenSettled(() => {
-      if (current.layers) moved = { step: current.step - current.layers, href, state };
+      if (current.layer) moved = { step: current.step - current.layer, href, state };
       const { sidebar: _sidebar, over: _over, ...mark } = current;
       write("replace", href, state, mark);
       told = here();
@@ -256,7 +258,7 @@ export const appHistory: RouterHistory = {
 export function rewriteAddress(href: string) {
   whenSettled(() => {
     const state = window.history.state;
-    if (current.layers) moved = { step: current.step - current.layers, href, state };
+    if (current.layer) moved = { step: current.step - current.layer, href, state };
     write("replace", href, state, current);
   });
 }
@@ -264,11 +266,20 @@ export function rewriteAddress(href: string) {
 /** A step of the chat's modal: its address, one step above what shows now. */
 export function pushPanelAddress(href: string) {
   whenSettled(() => {
-    const { fromSidebar: _fromSidebar, ...mark } = current;
-    write("push", href, null, { ...mark, step: current.step + 1, from: here(), panel: (current.panel ?? 0) + 1 });
+    const { fromSidebar: _fromSidebar, layer: _layer, ...mark } = current;
+    const { step, panel = 0, under = step } = current;
+    write("push", href, null, { ...mark, step: step + 1, from: here(), panel: panel + 1, under });
     announce();
     tellRouter();
   });
+}
+
+/** Back past all of the chat's modal, and past what lies over it. False where nothing of it lies beneath: the address
+ * opened it. */
+export function leavePanel(): boolean {
+  if (current.under === undefined) return false;
+  stepBack(current.step - current.under);
+  return true;
 }
 
 /* ---------- What lies over a page ---------- */
@@ -280,23 +291,39 @@ export type Layer = {
   isOpen: () => boolean;
 };
 
-const layers: Layer[] = [];
+/** The open ones, each with the step of its entry once it has one. */
+const layers: { readonly layer: Layer; step: number | null }[] = [];
 let reconcileTimer = 0;
 
 /** Whether the app's router follows this history: dialogs elsewhere (another app of the bundle) leave it alone. */
 export const hasAppHistory = () => followers.size > 0;
 
-/** As many entries as there are layers: one more for one that opened, one less for one that closed. One that opens as
- * another closes (a menu's dialog) takes over its entry. */
+/** How many of the entries at the top belong to a layer that is gone. */
+function goneEntries(): number {
+  let gone = 0;
+  while (gone < (current.layer ?? 0) && !layers.some(({ step }) => step === current.step - gone)) gone += 1;
+  return gone;
+}
+
+/** Gives each open layer an entry, and takes the entries at the top whose layer is gone. One that opens as another closes
+ * (a menu's dialog) takes over its entry. The entry of one that closed under something else, a form under the chat's
+ * modal, stays for now: going back to it goes past it. */
 function reconcile() {
   whenSettled(() => {
-    const entries = current.layers ?? 0;
-    if (layers.length < entries) dropEntries(entries - layers.length);
-    for (let count = entries; count < layers.length; count += 1) {
+    let gone = goneEntries();
+    for (const open of layers) {
+      if (open.step !== null) continue;
+      if (gone > 0) {
+        gone -= 1;
+        open.step = current.step - gone;
+        continue;
+      }
       const { fromSidebar: _fromSidebar, ...mark } = current;
-      write("push", here(), window.history.state, { ...mark, step: current.step + 1, layers: count + 1 });
+      write("push", here(), window.history.state, { ...mark, step: current.step + 1, layer: (current.layer ?? 0) + 1 });
+      open.step = current.step;
       announce();
     }
+    if (gone > 0) dropEntries(gone);
   });
 }
 
@@ -305,28 +332,45 @@ function reconcileSoon() {
   reconcileTimer = window.setTimeout(reconcile, 0);
 }
 
-/** A dialog or a sheet opened over the page: Back closes it. Returns what to call once it is closed. */
+/** A dialog or a sheet opened over the page, or a form in it: Back closes it. Returns what to call once it is closed. */
 export function openLayer(layer: Layer): () => void {
-  layers.push(layer);
-  if ((current.layers ?? 0) < layers.length) reconcile();
+  const open: (typeof layers)[number] = { layer, step: null };
+  layers.push(open);
+  reconcile();
   return () => {
-    const index = layers.indexOf(layer);
+    const index = layers.indexOf(open);
     if (index < 0) return;
     layers.splice(index, 1);
     reconcileSoon();
   };
 }
 
+/** The browser went back to `kept`: what has its entry above it closes. */
 function closeLayersAbove(kept: number) {
-  const closed = layers.splice(kept);
+  const closed = layers.filter(({ step }) => step !== null && step > kept);
   if (!closed.length) return;
-  for (const layer of closed.reverse()) layer.close();
+  layers.splice(0, layers.length, ...layers.filter((open) => !closed.includes(open)));
+  for (const { layer } of closed.reverse()) layer.close();
   window.setTimeout(() => {
-    const open = closed.filter((layer) => layer.isOpen() && !layers.includes(layer)).reverse();
-    if (!open.length) return;
-    layers.push(...open);
+    const stayed = closed.filter((open) => open.layer.isOpen() && !layers.includes(open)).reverse();
+    if (!stayed.length) return;
+    for (const open of stayed) open.step = null;
+    layers.push(...stayed);
     reconcile();
   }, REOPEN_MS);
+}
+
+/**
+ * The page shown keeps its own place, as a chat does: it follows its end while its agent writes, also under a dialog or its
+ * modal, and a message edited in it can be scrolled away from. Going back to it from such a step, the browser would scroll
+ * it to where it was as the step was taken. Entries take this over from the one they were pushed from; the page that comes
+ * after it is scrolled by the browser again. Returns what to call then.
+ */
+export function keepOwnPlace(): () => void {
+  window.history.scrollRestoration = "manual";
+  return () => {
+    window.history.scrollRestoration = "auto";
+  };
 }
 
 /* ---------- The phone's sidebar ---------- */
@@ -392,7 +436,7 @@ export function goBack({ gone = false }: { gone?: boolean } = {}) {
 /** The page shown is gone (its chat was deleted): one step back from it, past what lies over it. */
 export function leavePage() {
   whenSettled(() => {
-    const dialogs = current.layers ?? 0;
+    const dialogs = current.layer ?? 0;
     layers.length = 0;
     if (dialogs) dropEntries(dialogs);
     whenSettled(() => goBack({ gone: true }));

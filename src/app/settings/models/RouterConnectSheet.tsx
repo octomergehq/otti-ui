@@ -9,12 +9,17 @@ import { useState } from "react";
 import { ExternalLink, Loader2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import { DocsLink, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { startRouterConnection } from "./router-api";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: string | null; onClose: () => void; onBack?: () => void }) {
   const [starting, setStarting] = useState(false);
+  // On a phone Back is its own: to the choice of a type.
+  useBackCloses(!!onBack, () => {
+    if (!starting) onBack?.();
+  });
   const connect = async () => {
     setStarting(true);
     try {

@@ -4,7 +4,8 @@
  * files, model and worker, and Cancel / Save / Send. It is the chat input's
  * box with an edit's lifecycle: the files the message uploaded already show
  * beside the new ones (which upload when it is saved or sent), a draft and a
- * queued message show the conversation's context meter, and Escape cancels;
+ * queued message show the conversation's context meter, and Escape cancels, as
+ * Back does on a phone;
  * Ctrl/⌘+Enter sends (or saves when the editor only saves).
  *
  * What Save and Send do belongs to the caller: a draft saves (and Send saves,
@@ -30,6 +31,7 @@ import { Loader2, Monitor, Save, Send } from "lucide-react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { useBackCloses } from "@/app/navigation/use-app-history";
 import type { CliBinding } from "../../../shared/cli-binding";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { contextSelectionOf, type ModelSelection } from "../../../shared/model-selection";
@@ -195,6 +197,9 @@ export function MessageEditor({
   });
 
   const disabled = busy !== null;
+  useBackCloses(true, () => {
+    if (!busy) onCancel();
+  });
   const hasContent = !!text.trim() || kept.length + pendingFiles.length > 0;
   const usedNames = useMemo(() => [...artifacts.map((artifact) => artifact.filename), ...kept.map((attachment) => attachment.filename)], [artifacts, kept]);
   // Every event in the box is activity for the hold, and a save in flight keeps the countdown from cancelling the edit.
