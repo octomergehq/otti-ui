@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
-import { Archive, ArrowRight, Check, EllipsisVertical, Eye, Files, GitBranch, Globe, Link as LinkIcon, ListChevronsUpDown, Loader2, Search } from "lucide-react";
+import { Archive, ArrowRight, Check, EllipsisVertical, Eye, Files, FileText, GitBranch, Globe, Link as LinkIcon, ListChevronsUpDown, Loader2, Search } from "lucide-react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { api } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -36,7 +36,7 @@ import { teamChatSessionQueryKey } from "@/app/chat/chat-session-registry";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { useSignedInUserId } from "@/app/public/signed-in-user";
 import { readerFileSource } from "@/lib/worker-file-cache";
-import { isPublicReadTeam, publicSessionPath } from "../../../shared/public-sessions";
+import { isPublicReadTeam, publicSessionPath, publicSessionTextPath } from "../../../shared/public-sessions";
 
 /** What a published conversation's head says it is, after whose it is: published, or published as part of the chat
  * that started it. */
@@ -146,7 +146,8 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
  * or over it where the page has no room); below a large desktop Sub-agents (n) where the header is compact, Commands…,
  * Usage & cost… and Files… (on a large desktop they are the sidebar's tabs, as on the owner's chat); Search conversation
  * and Expand all tool work; then what the session's menu in the reader's sidebar has (`TeammateSessionMenuItems`: Copy
- * link, Archive for me, and for everyone in the team), read while the menu shows (`getTeamSessionReaderMenu`). Each bar
+ * link, Archive for me, and for everyone in the team), read while the menu shows (`getTeamSessionReaderMenu`); a
+ * published conversation's reader has Copy link and View text (its text, `/p/<id>.txt`) there instead. Each bar
  * (compact and wide) mounts its own instance so opening one menu never triggers queries or opens the hidden bar's menu.
  */
 function SharedChatMenu({
@@ -354,11 +355,17 @@ function SharedChatMenu({
       </MenuItem>
       <MenuSeparator />
       {/* What the session's menu in the reader's sidebar has; its owner reading it through the team copies its link, and
-          anyone reading a published conversation its public link. */}
+          anyone reading a published conversation its public link, or opens its text, which another agent reads from
+          its link (`/p/<id>.txt`). */}
       {publicRead ? (
-        <MenuItem icon={copied ? <Check /> : <LinkIcon />} onSelect={copyPublicLink}>
-          {copied ? "Copied" : "Copy link"}
-        </MenuItem>
+        <>
+          <MenuItem icon={copied ? <Check /> : <LinkIcon />} onSelect={copyPublicLink}>
+            {copied ? "Copied" : "Copy link"}
+          </MenuItem>
+          <MenuItem icon={<FileText />} href={publicSessionTextPath(sessionId)} external hint="The chat as text, for another agent to read">
+            View text
+          </MenuItem>
+        </>
       ) : own ? (
         <MenuItem icon={<LinkIcon />} onSelect={() => void copyTeamSessionLink(team, sessionId)}>
           Copy link

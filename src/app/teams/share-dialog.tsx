@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Archive, Check, Copy, FolderGit2, GitBranch, Globe, Loader2, MessageSquare, Share2, Users, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@/lib/utils";
 import { teamArchiveLabel, type TeamArchiveView } from "@/app/archive/archive-model";
 import { teamBranchPath, teamPath, teamSessionPath, type ShareScope } from "../../../shared/teams";
+import { publicSessionTextPath } from "../../../shared/public-sessions";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { AppLink, InfoPopover, TEAMS_QUERY_KEY, type TeamPerson } from "./team-ui";
 import { apiErrorMessage } from "@/api/api-error";
@@ -374,16 +375,49 @@ export function publicationSummary(publication: { published: boolean; inherited:
   return "Published to the web: anyone with the link can read it";
 }
 
+/** A published chat's text link (`/p/<id>.txt`) on the origin of its public link; null if that isn't a URL. */
+function publicTextUrl(publication: { sessionId: string; url: string }): string | null {
+  try {
+    return new URL(publicSessionTextPath(publication.sessionId), publication.url).href;
+  } catch {
+    return null;
+  }
+}
+
+/** The text link's field, scrolled to the link's end: it starts as the public link does, so a field too narrow for the
+ * whole link would look the same as the public link's, while its end (`….txt`) tells them apart. It scrolls there again
+ * whenever its width changes (the window, or its button's label as Copied comes and goes), unless it has the focus. */
+function TextLinkField({ url }: { url: string }) {
+  const field = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const input = field.current;
+    if (!input) return;
+    const toEnd = () => {
+      if (document.activeElement !== input) input.scrollLeft = input.scrollWidth;
+    };
+    toEnd();
+    const resized = new ResizeObserver(toEnd);
+    resized.observe(input);
+    return () => resized.disconnect();
+  }, [url]);
+  return (
+    <input ref={field} readOnly value={url} aria-label="Text link" onFocus={(event) => event.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-md border bg-muted/40 px-2 font-mono text-xs" />
+  );
+}
+
 /**
  * Publish to the web: anyone with the link reads the chat, with its sub-agents, without signing in. Its own publication
- * can be ended here; one of the chat that started it is ended there.
+ * can be ended here; one of the chat that started it is ended there. Once it is published, its text link too: its
+ * transcript as plain text (`/p/<id>.txt`), which another agent reads from the link, with curl or its web fetch.
  */
 function PublishSection({ sessionId, open }: { sessionId: string; open: boolean }) {
   const query = useSessionPublication(sessionId, open);
   const publication = query.data?.status === 200 ? query.data.payload : null;
+  // The text is the page's, at its own path: on the server's origin, as the public link is.
+  const textUrl = publication ? publicTextUrl(publication) : null;
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"page" | "text" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const refresh = async () => {
     await Promise.all([
@@ -405,10 +439,10 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
       setBusy(false);
     }
   };
-  const copy = (url: string) => {
+  const copy = (which: "page" | "text", url: string) => {
     void navigator.clipboard.writeText(url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopied(which);
+      setTimeout(() => setCopied((current) => (current === which ? null : current)), 1500);
     });
   };
   return (
@@ -427,11 +461,23 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
           </p>
           <div className="flex items-center gap-2">
             <input readOnly value={publication.url} aria-label="Public link" onFocus={(event) => event.currentTarget.select()} className="h-9 min-w-0 flex-1 rounded-md border bg-muted/40 px-2 font-mono text-xs" />
-            <Button type="button" variant="outline" size="sm" onClick={() => copy(publication.url)} aria-label="Copy the public link">
-              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span className="max-sm:hidden">{copied ? "Copied" : "Copy link"}</span>
+            <Button type="button" variant="outline" size="sm" onClick={() => copy("page", publication.url)} aria-label="Copy the public link">
+              {copied === "page" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              <span className="max-sm:hidden">{copied === "page" ? "Copied" : "Copy link"}</span>
             </Button>
           </div>
+          {textUrl ? (
+            <>
+              <p className="text-xs text-muted-foreground">As text, for another agent such as Claude Code or Codex to read: give it this link.</p>
+              <div className="flex items-center gap-2">
+                <TextLinkField url={textUrl} />
+                <Button type="button" variant="outline" size="sm" onClick={() => copy("text", textUrl)} aria-label="Copy the text link">
+                  {copied === "text" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  <span className="max-sm:hidden">{copied === "text" ? "Copied" : "Copy link"}</span>
+                </Button>
+              </div>
+            </>
+          ) : null}
           {publication.publication ? (
             <div className="flex justify-end">
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void change(false)}>

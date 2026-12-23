@@ -3,7 +3,8 @@
  * web app and otti share.
  *
  * A published conversation's page is `/p/<sessionId>`, which anyone with the link reads without signing in; its reads
- * are under `/api/public/sessions/<sessionId>`.
+ * are under `/api/public/sessions/<sessionId>`, and its transcript as text, for another agent to read, is
+ * `/p/<sessionId>.txt`.
  */
 
 import { teamSessionPath } from "./teams";
@@ -11,6 +12,26 @@ import { teamSessionPath } from "./teams";
 /** The page of a published conversation (or of a subagent its publication covers). */
 export function publicSessionPath(sessionId: string): string {
   return `/p/${encodeURIComponent(sessionId)}`;
+}
+
+/** A published conversation's transcript as text, which anyone with the link reads: what another agent reads of it,
+ * with curl or its web fetch. The page answers it too, to a request that prefers Markdown or plain text to HTML. */
+export function publicSessionTextPath(sessionId: string): string {
+  return `${publicSessionPath(sessionId)}.txt`;
+}
+
+const decodedSegment = (segment: string | undefined): string | null => {
+  if (!segment) return null;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return null;
+  }
+};
+
+/** The session a published conversation's text path names (`/p/<id>.txt`), or null for any other path. */
+export function publicSessionTextId(pathname: string): string | null {
+  return decodedSegment(/^\/p\/([^/]+)\.txt$/.exec(pathname)?.[1]);
 }
 
 /** The base path of a published conversation's reads, as the chat's transport takes a base path. */
@@ -35,6 +56,11 @@ export function readerSessionPath(team: string, sessionId: string): string {
 export const PUBLIC_SESSION_PAGE_PATTERN = /^\/p\/[^/]+\/?$/;
 export function isPublicSessionPagePath(pathname: string): boolean {
   return PUBLIC_SESSION_PAGE_PATTERN.test(pathname);
+}
+
+/** The session a published conversation's page names (`/p/<id>`), or null for any other path. */
+export function publicSessionPageId(pathname: string): string | null {
+  return isPublicSessionPagePath(pathname) ? decodedSegment(pathname.split("/")[2]) : null;
 }
 
 /** The session ID a link names, of any of the forms a conversation's link takes on a server (otti reads any of
