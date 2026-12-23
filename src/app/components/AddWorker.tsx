@@ -62,7 +62,7 @@ import { CommandBlock, CommandStep, CommandSteps, DoneSteps, StepNote } from "@/
 import { ButtonChip, ChipRow, LinkChip, RequirementChips } from "@/app/components/connect-machine/Chips";
 import { PairedCommand } from "@/app/components/connect-machine/PairedCommand";
 import { WorkerDescriptionField } from "@/app/components/WorkerDescriptionField";
-import { WorkerAgentPromptCard } from "@/app/components/WorkerAgentPromptCard";
+import { WorkerAgentPrompt } from "@/app/components/AgentPrompt";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
 import { hostInfoString, installCommandNames, shortVersion, signInCommand, systemName, workerCommandNames, workerStartCommand } from "@/app/settings/machines/client-info";
 import { labelProblem, WorkerEnrollment } from "@/app/settings/machines/WorkerEnrollment";
@@ -420,7 +420,7 @@ function AddWorkerFlow({
             description="Run these commands in a terminal on the machine you want to connect, or let an agent set one up. This dialog follows along."
           />
         ) : null}
-        <WorkerAgentPromptCard />
+        <WorkerAgentPrompt />
         {choice ? <ChoiceCards label="Connect the machine as" value={access} onChange={choice.onChange} choices={secretsOffered ? ACCESS_CHOICES_WITH_SECRETS : ACCESS_CHOICES} /> : null}
         {remote && secretsOffered ? <SecretsSwitch checked={secretsChosen} onCheckedChange={setSecretsChosen} /> : null}
         <RequirementChips items={WORKER_REQUIREMENTS} />

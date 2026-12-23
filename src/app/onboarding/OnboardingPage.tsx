@@ -25,18 +25,17 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
-import { Check, Loader2, Minus, Sparkles, X } from "lucide-react";
+import { Check, Loader2, Minus, X } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
-import { CopyButton } from "@/components/ui/copy-button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ErrorState, StatusBadge } from "@/app/settings/settings-ui";
-import { appOrigin, formatPlatform, installCommandNames } from "@/app/settings/machines/client-info";
-import { workspaceSetupPrompt } from "@/app/components/WorkerAgentPromptCard";
+import { formatPlatform, installCommandNames } from "@/app/settings/machines/client-info";
+import { WorkspaceAgentPrompt } from "@/app/components/AgentPrompt";
 import { estimatedServerNow, observedLiveness } from "../../../shared/external-freshness";
 import { modelLabel } from "../../../shared/model-catalog";
 import type { OnboardingStep, OnboardingUpdate } from "../../../shared/onboarding";
@@ -62,7 +61,6 @@ import { HostStep } from "./steps/HostStep";
 import { BrowserStep, browserName, chromeVersionOf, shownBrowser } from "./steps/BrowserStep";
 import { PlanStep, planSummary } from "./steps/PlanStep";
 import { ReadyStep } from "./steps/ReadyStep";
-import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
 
 const BODIES: Record<OnboardingStep, (props: { ctx: StepContext }) => ReactNode> = {
@@ -373,38 +371,14 @@ export function OnboardingPage() {
           </p>
         </header>
 
-        <section
-          aria-label="Set up with a coding harness"
-          className="mt-5 min-w-0 space-y-2.5 rounded-xl border border-cyan-600/25 bg-cyan-500/[0.06] p-3.5 sm:p-4 dark:border-cyan-400/25 dark:bg-cyan-400/[0.06]"
-        >
-          <div className="flex min-w-0 items-start gap-3">
-            <span
-              aria-hidden
-              className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-cyan-600/25 bg-background text-cyan-700 dark:border-cyan-400/25 dark:text-cyan-400"
-            >
-              <Sparkles className="size-4" />
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <p className="text-sm font-semibold leading-snug text-foreground">Already using a coding harness like Claude Code or Codex?</p>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Paste this prompt to connect your models and workers (and optionally connect an initial repo to your workspace) — then skip this checklist.
-              </p>
-            </div>
+        <section aria-label="Set up with a coding harness" className="mt-5 min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+          <div className="min-w-0 space-y-0.5">
+            <p className="text-sm font-semibold leading-snug text-foreground">Already using a coding harness like Claude Code or Codex?</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">
+              Paste this prompt to connect your models and workers (and optionally connect an initial repo to your workspace) — then skip this checklist.
+            </p>
           </div>
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border bg-background p-2 pl-3">
-            <code className="min-w-[min(100%,14rem)] flex-1 font-mono text-xs leading-relaxed text-foreground [overflow-wrap:anywhere]">
-              Start my workspace on {PRODUCT_NAME}: <span className="font-medium text-cyan-700 dark:text-cyan-400">{`${appOrigin()}/setup.md`}</span>
-            </code>
-            <CopyButton
-              text={workspaceSetupPrompt()}
-              size="sm"
-              label="Copy prompt"
-              copiedLabel="Copied"
-              title="Copy workspace setup prompt"
-              copiedTitle="Copied workspace setup prompt"
-              className={cn(STEP_BUTTON, "ml-auto shrink-0")}
-            />
-          </div>
+          <WorkspaceAgentPrompt className="mt-3.5" />
         </section>
 
         <ol aria-label="Setup steps" className="mt-5 space-y-3">

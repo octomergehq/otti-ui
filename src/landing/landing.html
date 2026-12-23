@@ -99,18 +99,17 @@
         <div class="hero__row">
           <p class="hero__lede">Agents run on machines you connect, with the model accounts you already have. Follow and steer every one of them from your phone, another laptop or a terminal.</p>
           <div class="hero__cta">
-            <div class="agent-cta" role="group" aria-label="Set up with your coding agent">
-              <div class="agent-cta__top">
-                <span class="agent-cta__label">
-                  <span>Paste into a coding harness like Claude Code or Codex</span>
-                </span>
-              </div>
+            <!-- The coding-agent prompt as a composer: the prompt is the message, the bar says where to paste it and
+                 its copy button sits where Send does. A click anywhere on it copies (app.js, data-agent-cta). -->
+            <div class="agent-cta" role="group" aria-label="Set up with your coding agent" data-agent-cta>
+              <p class="agent-cta__field"><span class="agent-cta__prompt" data-agent-prompt>Start my workspace on Octomerge: <span class="agent-cta__url">https://octomerge.dev/setup.md<span class="agent-cta__caret" aria-hidden="true"></span></span></span></p>
               <div class="agent-cta__bar">
-                <span class="agent-cta__glyph" aria-hidden="true">&gt;</span>
-                <code class="agent-cta__code">Start my workspace on Octomerge: <span class="agent-cta__url">https://octomerge.dev/setup.md</span></code>
-                <button type="button" class="agent-cta__copy" data-copy="Start my workspace on Octomerge: https://octomerge.dev/setup.md" aria-label="Copy coding-agent setup prompt">
+                <p class="agent-cta__hint">
+                  <span class="agent-cta__fail">Couldn't copy it: the prompt is selected, press Ctrl+C or ⌘C.</span>
+                  <span class="agent-cta__paste"><b class="agent-cta__ok">Copied.</b> <span class="agent-cta__then">Now paste it into</span><span class="agent-cta__into">Paste into</span> <span class="agent-cta__name"><svg class="b b--claude" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code</span> or <span class="agent-cta__name"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-openai"/></svg>Codex</span></span>
+                </p>
+                <button type="button" class="agent-cta__copy" data-copy="Start my workspace on Octomerge: https://octomerge.dev/setup.md" aria-label="Copy coding-agent setup prompt" title="Copy">
                   <svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-copy"/></svg>
-                  <span>Copy</span>
                 </button>
               </div>
             </div>

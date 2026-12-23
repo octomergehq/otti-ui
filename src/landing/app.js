@@ -142,6 +142,9 @@ function initDisclosures() {
     const defaultLabel = label?.textContent ?? "Copy";
     const iconUse = $("svg use", button);
     const defaultHref = iconUse?.getAttribute("href") ?? null;
+    // The hero's coding-agent prompt, a composer: its bar confirms the copy, or selects the prompt and says so when
+    // the browser refuses, and keeps saying it a while longer.
+    const composer = button.closest("[data-agent-cta]");
     let resetTimer = 0;
     button.addEventListener("click", async () => {
       const text = button.getAttribute("data-copy") ?? "";
@@ -152,14 +155,48 @@ function initDisclosures() {
         iconUse.setAttribute("href", ok ? `${ICONS}#i-check` : defaultHref);
       }
       if (label) label.textContent = ok ? "Copied" : "Select and copy";
-      announceCopy(ok ? "Copied to clipboard." : "Could not copy automatically. Select and copy the text.");
-      resetTimer = setTimeout(() => {
-        button.classList.remove("is-copied");
-        if (iconUse && defaultHref) iconUse.setAttribute("href", defaultHref);
-        if (label) label.textContent = defaultLabel;
-      }, 1800);
+      if (composer) {
+        composer.classList.toggle("is-copied", ok);
+        composer.classList.toggle("is-failed", !ok);
+        if (!ok) selectContents($("[data-agent-prompt]", composer));
+      }
+      announceCopy(
+        ok
+          ? "Copied to clipboard."
+          : composer
+            ? "Could not copy automatically. The prompt is selected: copy it with Control+C or Command+C."
+            : "Could not copy automatically. Select and copy the text.",
+      );
+      resetTimer = setTimeout(
+        () => {
+          button.classList.remove("is-copied");
+          composer?.classList.remove("is-copied", "is-failed");
+          if (iconUse && defaultHref) iconUse.setAttribute("href", defaultHref);
+          if (label) label.textContent = defaultLabel;
+        },
+        composer && !ok ? 6000 : 1800,
+      );
     });
   }
+  // A click anywhere on the composer copies, unless it ends a selection of the visitor's own.
+  for (const composer of $$("[data-agent-cta]")) {
+    const button = $("[data-copy]", composer);
+    composer.addEventListener("click", (event) => {
+      if (!button || (event.target instanceof Element && event.target.closest("[data-copy]"))) return;
+      if (String(window.getSelection?.() ?? "").trim()) return;
+      button.click();
+    });
+  }
+}
+
+/** Select an element's text, so that the visitor can copy it by hand. */
+function selectContents(element) {
+  const selection = window.getSelection?.();
+  if (!element || !selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /* ------------------------------------------------------------------ composer popovers (laptop) */

@@ -633,131 +633,123 @@ time,
   max-width: 100%;
 }
 
-/* Compact coding-agent CTA in the hero (~62px footprint matching .cta) */
+/* The coding-agent prompt in the hero, as a composer (the app's, as the stage draws it below): the prompt is the
+   message, with a caret after it; the bar says where to paste it, and the copy button sits where Send does, in the
+   primary action's colours. A click anywhere on it copies (app.js); the bar then confirms, or says the prompt is
+   selected when the browser refuses. About 69 px tall, the CTA slot's footprint. */
 .agent-cta {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  min-height: 60px;
   min-width: 0;
   max-width: 100%;
-  padding: 6px 8px 6px 10px;
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  border: 1px solid color-mix(in oklab, var(--cta) 28%, var(--line));
-  background: linear-gradient(135deg, var(--surface) 0%, color-mix(in oklab, var(--tint-cyan) 72%, var(--surface)) 100%);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 8px 18px -14px rgb(14 116 144 / 0.32);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 20px -12px rgb(15 23 42 / 0.2);
+  cursor: pointer;
+  transition: border-color 150ms ease;
 }
-.agent-cta__top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px 14px;
-  line-height: 1.2;
+.agent-cta:hover {
+  border-color: var(--line-2);
 }
-.agent-cta__label {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 620;
-  letter-spacing: -0.008em;
+.agent-cta__field {
+  padding: 9px 14px 0;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
   color: var(--fg);
+  text-wrap: pretty;
 }
-.agent-cta__label .i {
-  width: 13px;
-  height: 13px;
-  color: var(--live-text);
+/* The address keeps to one line where it fits on one, rather than breaking at its hyphens, and breaks inside only
+   where it doesn't (a review app's is longer than production's). The caret is inside it, so it follows its last line. */
+.agent-cta__url {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  font-weight: 550;
+  overflow-wrap: anywhere;
 }
-.agent-cta__alt {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--fg-3);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.agent-cta__alt:hover {
-  color: var(--link);
-  text-decoration: underline;
+.agent-cta__caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 1.15em;
+  margin-left: 2px;
+  vertical-align: -0.22em;
+  background: var(--live);
 }
 .agent-cta__bar {
   display: flex;
   align-items: center;
-  gap: 7px;
-  min-height: 28px;
+  gap: 10px;
   min-width: 0;
-  padding: 2px 2px 2px 8px;
-  border-radius: var(--r-md);
-  background: var(--bg);
-  border: 1px solid var(--line-2);
+  padding: 3px 6px 6px 14px;
 }
-.agent-cta__glyph {
-  font-family: var(--mono);
+.agent-cta__hint {
+  min-width: 0;
   font-size: 12px;
-  font-weight: 650;
-  color: var(--live);
-  user-select: none;
-  flex: none;
-}
-.agent-cta__code {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 11.8px;
   font-weight: 500;
-  color: var(--fg);
-  white-space: nowrap;
-  letter-spacing: -0.015em;
+  line-height: 1.35;
+  color: var(--fg-3);
 }
-.agent-cta__url {
-  color: var(--link);
+.agent-cta__name {
+  color: color-mix(in oklab, var(--fg) 82%, transparent);
+  white-space: nowrap;
+}
+.agent-cta__name .b {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin: 0 4px 0 1px;
+  vertical-align: -2px;
+}
+.agent-cta__ok {
+  color: var(--ok-text);
   font-weight: 600;
 }
+.agent-cta__fail {
+  color: var(--warn-text);
+}
+/* The bar's three states: where to paste it, "Copied. Now paste it into …", and the refusal. */
+.agent-cta__ok,
+.agent-cta__then,
+.agent-cta__fail,
+.agent-cta.is-copied .agent-cta__into,
+.agent-cta.is-failed .agent-cta__paste {
+  display: none;
+}
+.agent-cta.is-copied .agent-cta__ok,
+.agent-cta.is-copied .agent-cta__then,
+.agent-cta.is-failed .agent-cta__fail {
+  display: inline;
+}
 .agent-cta__copy {
+  flex: none;
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  min-width: 76px;
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 5.5px;
+  height: 28px;
+  min-width: 40px;
+  padding: 0 12px;
+  border-radius: var(--r-sm);
   background: var(--cta);
   color: var(--cta-fg);
-  font-size: 11.8px;
-  font-weight: 600;
-  white-space: nowrap;
-  flex: none;
   transition: background-color 150ms ease, transform 150ms var(--ease-out);
 }
-.agent-cta__copy:hover {
+.agent-cta__copy:hover,
+.agent-cta:hover .agent-cta__copy {
   background: var(--cta-hover);
 }
 .agent-cta__copy:active {
-  transform: translateY(1px);
+  transform: scale(0.96);
 }
-.agent-cta__copy.is-copied {
+.agent-cta__copy.is-copied,
+.agent-cta:hover .agent-cta__copy.is-copied {
   background: var(--ok-text);
-  color: var(--cta-fg);
 }
 .agent-cta__copy .i {
-  width: 12px;
-  height: 12px;
-}
-@media (max-width: 44rem) {
-  .agent-cta__bar {
-    min-height: 36px;
-    padding: 5px 5px 5px 9px;
-  }
-  .agent-cta__code {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    line-height: 1.35;
-  }
-  .agent-cta__copy {
-    height: 28px;
-  }
+  width: 14px;
+  height: 14px;
 }
 @media (min-width: 67.5rem) {
   .hero__line {
@@ -5056,33 +5048,12 @@ button.chip[aria-expanded="true"] {
   .cta {
     width: 100%;
   }
-  .agent-cta {
-    padding: 7px 9px;
-    gap: 5px;
-  }
-  .agent-cta__top {
-    gap: 2px 8px;
-  }
-  .agent-cta__label {
-    font-size: 11.5px;
-    line-height: 1.25;
-  }
-  .agent-cta__alt {
-    font-size: 11px;
-  }
-  .agent-cta__bar {
-    gap: 6px;
-    min-height: 34px;
-    padding: 4px 4px 4px 8px;
-  }
-  .agent-cta__code {
-    font-size: 11px;
+  .agent-cta__field {
+    padding-top: 10px;
   }
   .agent-cta__copy {
-    min-width: 68px;
-    height: 26px;
-    padding: 0 7px;
-    font-size: 11px;
+    height: 34px;
+    min-width: 46px;
   }
   .agent-strip {
     padding: 18px 16px;
