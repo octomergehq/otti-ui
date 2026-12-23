@@ -17,17 +17,20 @@ import { PersonAvatar, type TeamPerson, type TeamSession } from "@/app/teams/tea
 import type { ReaderPlace } from "../../../contract";
 import { buildSessionFamilies, type SessionFamilies } from "./session-family";
 
-/** A team of yours that reads a teammate's session. */
-export type ReadingTeam = { slug: string; name: string };
-/** A teammate's shared session as `getProjectTeamSessions` lists it, read through the teams that read it: it opens in
- * `team`; `teams` read it; `place` is where it is for you (live, kept against a team archive, or archived for
- * you); `activeAt` its activity, as the list reads it (the latest of its creation, its latest
+/** A team of yours. */
+export type YourTeam = { slug: string; name: string };
+/** A team of yours through which you read a teammate's session. `wholeTeam` false: it is shared there with you, not with
+ * the team. */
+export type ReadingTeam = YourTeam & { wholeTeam: boolean };
+/** A teammate's shared session as `getProjectTeamSessions` lists it, read through your teams: it opens in
+ * `team`; you read it through `teams`; `place` is where it is for you (live, kept against a team archive, or archived
+ * for you); `activeAt` its activity, as the list reads it (the latest of its creation, its latest
  * run and its latest prompt), where the response carries it. */
 export type TeammateSession = TeamSession & { team: ReadingTeam; teams: ReadingTeam[]; place: ReaderPlace; activeAt?: string };
 /** A team of yours, with your role in it: its admins archive and remove any of its branches. */
-export type ReaderTeam = ReadingTeam & { role: "admin" | "member" };
+export type ReaderTeam = YourTeam & { role: "admin" | "member" };
 /** A branch of the project's repository archived for one of your teams. */
-export type ProjectTeamArchive = TeamBranchArchive & { team: ReadingTeam; branchName: string };
+export type ProjectTeamArchive = TeamBranchArchive & { team: YourTeam; branchName: string };
 /** Your own choice about a teammate branch: Archive branch for me (`archived`: its
  * teammates' sessions, now and later, out of your lists) or Unarchive for me against a team's archive (`kept`). */
 export type BranchChoice = { branchName: string; choice: "archived" | "kept"; at: string };
@@ -141,7 +144,7 @@ export function useTeammateSessions(projectId: string, enabled: boolean): Teamma
 
 /** One of your teams that reads work on a branch, as a branch's team actions need it. */
 export type SidebarTeamBranch = {
-  team: ReadingTeam;
+  team: YourTeam;
   /** The branch is archived for the team. */
   archive: ProjectTeamArchive | undefined;
   /** Your own work on the branch is shared with the team. */
@@ -158,14 +161,14 @@ export type SidebarTeamBranch = {
 export function useOwnBranchTeams(
   chatsByBranch: Readonly<Record<string, readonly ChainSession[]>>,
   ancestorsOf: (sessionId: string) => readonly ChainSession[],
-): ReadonlyMap<string, ReadonlyMap<string, ReadingTeam>> {
+): ReadonlyMap<string, ReadonlyMap<string, YourTeam>> {
   const index = useOwnShareIndex();
   return useMemo(() => {
-    const byBranch = new Map<string, Map<string, ReadingTeam>>();
+    const byBranch = new Map<string, Map<string, YourTeam>>();
     if (!index) return byBranch;
     const link = (session: ChainSession): ChainSession => ({ id: session.id, name: session.name, target: session.target });
     for (const [branchName, chats] of Object.entries(chatsByBranch)) {
-      const teams = new Map<string, ReadingTeam>();
+      const teams = new Map<string, YourTeam>();
       for (const chat of chats)
         for (const share of sessionSharesOf(index, [chat, ...ancestorsOf(chat.id)].map(link))) teams.set(share.team.slug, { slug: share.team.slug, name: share.team.name });
       if (teams.size) byBranch.set(branchName, teams);
@@ -174,12 +177,13 @@ export function useOwnBranchTeams(
   }, [index, chatsByBranch, ancestorsOf]);
 }
 
-/** Your teams that read work on the branch, by name, with what you may do for each. */
-export function teamBranchesOf(tree: TeammateSessionTree, branchName: string, ownTeams: ReadonlyMap<string, ReadingTeam> | undefined): SidebarTeamBranch[] {
+/** Your teams that read work on the branch, by name, with what you may do for each: not one in which it is shared with
+ * you alone. */
+export function teamBranchesOf(tree: TeammateSessionTree, branchName: string, ownTeams: ReadonlyMap<string, YourTeam> | undefined): SidebarTeamBranch[] {
   const roles = new Map(tree.teams.map((team) => [team.slug, team.role]));
-  const teams = new Map<string, ReadingTeam>(ownTeams ?? []);
+  const teams = new Map<string, YourTeam>(ownTeams ?? []);
   for (const session of [...(tree.byBranch.get(branchName) ?? []), ...(tree.archivedByBranch.get(branchName) ?? [])])
-    for (const team of session.teams.length ? session.teams : [session.team]) if (!teams.has(team.slug)) teams.set(team.slug, team);
+    for (const team of session.teams.length ? session.teams : [session.team]) if (team.wholeTeam && !teams.has(team.slug)) teams.set(team.slug, team);
   return [...teams.values()]
     .filter((team) => roles.has(team.slug))
     .sort((left, right) => left.name.localeCompare(right.name) || left.slug.localeCompare(right.slug))

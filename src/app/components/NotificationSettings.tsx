@@ -4,9 +4,10 @@ import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { ErrorState, MoreDetails, SettingsSection, TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import { AGENT_NOTIFICATION_LIMITS, QUESTION_EMAIL_GRACE_MS, QUESTION_EMAIL_INTERVAL_MS } from "../../../shared/agent-notifications";
+import { SHARE_EMAIL_LIMITS } from "../../../shared/teams";
 import { PRODUCT_NAME } from "@/app/product-name";
 
-type EmailPreference = "agentEmailNotifications" | "stoppedChatEmails" | "questionEmails";
+type EmailPreference = "agentEmailNotifications" | "stoppedChatEmails" | "questionEmails" | "sharedChatEmails";
 
 /** Settings → Notifications. Notification emails link to this page. */
 export function NotificationSettings() {
@@ -76,6 +77,13 @@ export function NotificationSettings() {
           `On by default. ${PRODUCT_NAME} emails you when a chat stops without you stopping it and waits for you.`,
           "Stopped chat emails",
         )}
+        {row(
+          "shared-chat-emails",
+          "sharedChatEmails",
+          "When someone shares a chat with me",
+          `On by default. ${PRODUCT_NAME} emails you when a teammate shares a chat with you, not with the whole team.`,
+          "Shared chat emails",
+        )}
       </div>
       {settings.isError ? <ErrorState message="Could not load notification settings." onRetry={() => void settings.refetch()} /> : null}
       <MoreDetails summary="Limits and other emails">
@@ -97,6 +105,10 @@ export function NotificationSettings() {
           Subagents report to the chat that started them instead, unless you turned on Notify me on completion for one. Notify me on completion in a running chat
           emails you once when that run finishes; if the agent emailed you shortly before, you get only the agent's email. With question emails off, it also
           emails you when the run ends or waits while the agent asks you something.
+        </p>
+        <p>
+          Shared chats: a teammate who shares a chat with you, not with the whole team, chooses whether you are emailed about it. The same chat emails you at
+          most once a day, and all of them together at most {SHARE_EMAIL_LIMITS.perRecipientPerDay} times a day. Turning them off also stops those not sent yet.
         </p>
       </MoreDetails>
     </SettingsSection>

@@ -1,9 +1,9 @@
 /**
- * Prompt access to a chat: its owner lets a team that reads the chat, or one member of such a team, prompt it as the
- * owner (send messages, with files, stop the agent, answer its questions) on a model and worker the owner chooses, for
- * 1 hour, 8 hours, 1 day, 7 days or until revoked. The owner gives it in the Share dialog (`PromptAccessSection`), also
- * from a reader's request (the chat's banner, prompt-access-banner.tsx); the reader asks for it and prompts on the
- * shared chat's page (shared-session-driver-bar.tsx, shared-session-composer.tsx).
+ * Prompt access to a chat: its owner lets a team that reads the chat, or one member who does (of such a team, or one the
+ * chat is shared with), prompt it as the owner (send messages, with files, stop the agent, answer its questions) on a
+ * model and worker the owner chooses, for 1 hour, 8 hours, 1 day, 7 days or until revoked. The owner gives it in the
+ * Share dialog (`PromptAccessSection`), also from a reader's request (the chat's banner, prompt-access-banner.tsx); the
+ * reader asks for it and prompts on the shared chat's page (shared-session-driver-bar.tsx, shared-session-composer.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MessageSquarePlus, Pencil, Users, X } from "lucide-react";
@@ -127,8 +127,8 @@ function GranteeMark({ grantee }: { grantee: PromptGranteeView }) {
 /**
  * The Share dialog's Prompt access: who may prompt the chat, until when and on what,
  * with Change and Revoke; the readers' requests, with Choose and Decline; and the form that gives it. Only for a team
- * that reads the chat, or one of its members: a chat shared with nobody offers none. The form starts from the chat's
- * own model and worker and one day.
+ * that reads the chat, one of its members, or a member the chat is shared with: a chat shared with nobody offers none.
+ * The form starts from the chat's own model and worker and one day.
  */
 export function PromptAccessSection({
   sessionId,
@@ -178,19 +178,22 @@ export function PromptAccessSection({
   useEffect(() => {
     if (open && focus) requestAnimationFrame(() => sectionRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
   }, [open, focus]);
-  // Whom it can be given to: each team that reads the chat, then its members (each once, under their first team).
+  // Whom it can be given to: each team that reads the chat (`everyone`), then its members, or the members of a team the
+  // chat is shared with there (each once, under their first team).
   const options = useMemo(() => {
     const seen = new Set<string>();
-    return (access?.teams ?? []).map((team) => ({
-      team,
-      members: team.members.filter((member) => {
-        if (seen.has(member.id)) return false;
-        seen.add(member.id);
-        return true;
-      }),
-    }));
+    return (access?.teams ?? [])
+      .map((team) => ({
+        team,
+        members: team.members.filter((member) => {
+          if (seen.has(member.id)) return false;
+          seen.add(member.id);
+          return true;
+        }),
+      }))
+      .filter(({ team, members }) => team.everyone || members.length > 0);
   }, [access?.teams]);
-  const firstOption = options[0] ? `team:${options[0].team.slug}` : "";
+  const firstOption = options[0] ? (options[0].team.everyone ? `team:${options[0].team.slug}` : `member:${options[0].members[0]!.id}`) : "";
   const shownGrantee = grantee || firstOption;
   const selection = providers ? resolveModelSelection(providers, wanted ?? providers.initial ?? {}) : null;
   const shownWorker = workerLabel ?? workers.find((worker) => worker.live)?.label ?? workers[0]?.label ?? null;
@@ -314,7 +317,7 @@ export function PromptAccessSection({
           ) : null}
           {!options.length ? (
             <p className="rounded-md border border-dashed p-3 text-xs text-muted-foreground">
-              Share this chat with a team first: prompt access is for a team that reads it, or one of its members.
+              Share this chat first: prompt access is for a team that reads it, or one member who does.
             </p>
           ) : (
             <form
@@ -331,7 +334,7 @@ export function PromptAccessSection({
                   <select value={shownGrantee} onChange={(event) => setGrantee(event.target.value)} className="h-9 min-w-0 rounded-md border bg-background px-2 text-sm">
                     {options.map(({ team, members }) => (
                       <optgroup key={team.slug} label={team.name}>
-                        <option value={`team:${team.slug}`}>Everyone in {team.name}</option>
+                        {team.everyone ? <option value={`team:${team.slug}`}>Everyone in {team.name}</option> : null}
                         {members.map((member: TeamPerson) => (
                           <option key={member.id} value={`member:${member.id}`}>
                             {member.name}{member.handle ? ` (@${member.handle})` : ""}

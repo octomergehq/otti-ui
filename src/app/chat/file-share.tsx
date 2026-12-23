@@ -12,7 +12,8 @@
  *   team to it when the team opens an earlier version; Stop sharing ends a
  *   share of the file on its own.
  * - **A teammate** (`CopyFileLinkButton`): the link of the file's page in
- *   their team, which a member of the team opens.
+ *   their team, which those the file is shared with there open: the team, or
+ *   the members its chat is shared with.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -82,7 +83,7 @@ async function copyTeamLink(path: string, teamName: string | null): Promise<bool
     toast.error("Couldn't copy the link", `The browser refused clipboard access. The link is ${link}`);
     return false;
   }
-  toast("Link copied", { description: teamName ? `Members of ${teamName} open the file from it.` : "Members of your team open the file from it." });
+  toast("Link copied", { description: teamName ? `Members of ${teamName} open the file from it.` : "Those the file is shared with open it from the link." });
   return true;
 }
 
@@ -101,7 +102,7 @@ function useCopied(): [boolean, () => void] {
 
 /**
  * A teammate's Copy link: the file's page in their team, the newest version
- * shared with the team, which any member opens.
+ * shared there, which those it is shared with open.
  */
 export function CopyFileLinkButton({ href, className }: { href: string; className?: string }) {
   const [copied, markCopied] = useCopied();
@@ -112,7 +113,7 @@ export function CopyFileLinkButton({ href, className }: { href: string; classNam
       size="icon"
       className={cn("text-muted-foreground", className)}
       aria-label="Copy link to this file"
-      title="Copy link: your team's members open this file from it"
+      title="Copy link: those this file is shared with open it from the link"
       onClick={() => void copyTeamLink(href, null).then((done) => done && markCopied())}
     >
       {copied ? <Check className="text-emerald-600 dark:text-emerald-400" /> : <Link2 />}

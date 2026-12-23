@@ -169,7 +169,7 @@ function SearchHome({ go }: { go: (state: SearchState) => void }) {
           Search your sessions
         </h1>
         <p className="mt-2 max-w-lg text-center text-sm text-balance text-muted-foreground">
-          Prompts, agents' replies, tool calls and errors, in your sessions and the ones your teams share with you.
+          Prompts, agents' replies, tool calls and errors, in your sessions and the ones teammates share with you.
         </p>
         <div className="mt-7 w-full">
           <SearchBox value="" large autoFocus onSearch={(q) => go({ ...EMPTY_SEARCH, q })} />

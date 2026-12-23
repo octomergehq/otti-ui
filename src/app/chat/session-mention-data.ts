@@ -69,8 +69,8 @@ export function refreshSessionMention(sessionId: string): void {
   void queryClient.invalidateQueries({ queryKey: sessionMentionKey(sessionId) });
 }
 
-/** A chip's tooltip: whose session it is, through which team, and its name. */
+/** A chip's tooltip: whose session it is, in which team it is shared, and its name. */
 export function sessionMentionTitle(session: SessionMention): string {
   const name = getMobileChatHeaderSessionName(session);
-  return session.own ? `Your session: ${name}` : `${session.owner.name}'s session, shared with ${session.team?.name ?? "your team"}: ${name}`;
+  return session.own ? `Your session: ${name}` : `${session.owner.name}'s session, shared in ${session.team?.name ?? "your team"}: ${name}`;
 }

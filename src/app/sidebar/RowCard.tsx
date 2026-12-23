@@ -25,9 +25,9 @@ import { useSessionArchive } from "@/app/archive/session-archive";
 import { useChatTags, ChatTagDot } from "@/app/components/chat-tags";
 import { useRelabelledWorkItems, WorkItemIcon } from "@/app/components/WorkItemLinks";
 import { archiveForMe, unarchiveForMe } from "@/app/teams/reader-choices";
-import { relativeTime, useViewerId } from "@/app/teams/team-ui";
+import { readingWords, relativeTime, useViewerId } from "@/app/teams/team-ui";
 import { teamStatusPresentation } from "@/app/teams/team-ui";
-import { useSessionShares } from "@/app/teams/share-indicators";
+import { useSessionMembers, useSessionShares } from "@/app/teams/share-indicators";
 import { sessionExecutionOf, sessionStatusIndicator, sessionStatusWords } from "../../../shared/session-execution";
 import type { BranchReview } from "../../../shared/branch-state";
 import { workItemShortLabel, type WorkItem } from "../../../shared/work-items";
@@ -241,15 +241,18 @@ function CardAction({ icon, children, onClick }: { icon: ReactNode; children: Re
 /**
  * Where a teammate's conversation is for the reader, on its main row's card: each archive of a team they
  * read it through; then their part: kept in their list by their choice against those archives, archived for them by
- * their choice, or still in their list through the teams that didn't archive it. Archive for me puts it away (again),
- * Unarchive for me brings back one archived for them. Nothing while no team archived it and they chose nothing.
+ * their choice, or still in their list through the teams that didn't archive it, or as shared with them. Archive for me
+ * puts it away (again), Unarchive for me brings back one archived for them. Nothing while no team archived it and they
+ * chose nothing.
  */
 function TeammatePlace({ session, viewerId, onClose }: { session: TeammateListSession; viewerId: string | null; onClose?: () => void }) {
   const { place } = session;
   const yours = place.archived && place.reason === "you" ? place.choice : null;
   if (!place.teamArchives.length && !yours) return null;
   const archivedTeams = new Set(place.teamArchives.map((archive) => archive.team.slug));
-  const listing = (session.teams.length ? session.teams : [session.team]).filter((team) => !archivedTeams.has(team.slug)).map((team) => team.name);
+  const others = (session.teams.length ? session.teams : [session.team]).filter((team) => !archivedTeams.has(team.slug));
+  const listing = others.filter((team) => team.wholeTeam).map((team) => team.name);
+  const sharedIn = others.find((team) => !team.wholeTeam);
   const subject = { target: { kind: "session" as const, sessionId: session.id }, name: sessionDisplayName(session) };
   const act = () => {
     onClose?.();
@@ -270,6 +273,10 @@ function TeammatePlace({ session, viewerId, onClose }: { session: TeammateListSe
       ) : place.kept ? (
         <Line top icon={<List className={cn("size-3", TONE.dim)} />}>
           {place.choice?.scope === "branch" ? "In your list: you unarchived its branch for you" : "In your list: you unarchived it for you"}
+        </Line>
+      ) : !place.archived && sharedIn ? (
+        <Line top icon={<List className={cn("size-3", TONE.dim)} />}>
+          Still in your list: it's shared with you in {sharedIn.name}
         </Line>
       ) : !place.archived && listing.length ? (
         <Line top icon={<List className={cn("size-3", TONE.dim)} />}>
@@ -338,10 +345,15 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
   const indicator = reader ? reader.indicator : sessionStatusIndicator(execution, { done: true });
   const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped" });
   const at = sessionActiveAt(session);
-  // What reads the user's own session: a share of it, of a session above it, of its branch or of its project.
-  const shareChain = own && session.target.type === "project" ? [session, ...rows.ownFamilies.ancestorsOf(session.id)].map((link) => ({ id: link.id, name: link.name, target: link.target })) : [];
+  // Who reads the user's own session: teams, through a share of it, of a session above it, of its branch or of its
+  // project, and the members it, or a session above it, is shared with.
+  const shareChain = own ? [session, ...rows.ownFamilies.ancestorsOf(session.id)].map((link) => ({ id: link.id, name: link.name, target: link.target })) : [];
   const shares = useSessionShares(shareChain);
-  const sharedWith = [...new Map(shares.map((share) => [share.team.id, share.team.name])).values()];
+  const members = useSessionMembers(shareChain);
+  const sharedWith = [...new Map(shares.map((share) => [share.team.id, share.team.name])).values(), ...members.map((member) => member.name)];
+  // How a teammate's is read, and who reads the user's own.
+  const sharing =
+    session.kind === "teammate" ? readingWords(session.teams.length ? session.teams : [session.team]) : sharedWith.length ? `shared with ${sharedWith.join(", ")}` : null;
   const readers = new Set(shares.map((share) => share.team.slug));
   const mark = own ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
   // The branch's git state in words: its review, then what the remote has and hasn't (the row shows one mark of it).
@@ -395,16 +407,16 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
             <span className="block font-mono text-[11px] text-foreground [overflow-wrap:anywhere]">{branchName}</span>
             <span className="block">
               {project ? `in ${project}` : null}
-              {session.kind === "teammate" ? ` · ${session.owner.name}'s, read through ${session.teams.map((team) => team.name).join(", ") || session.team.name}` : sharedWith.length ? ` · shared with ${sharedWith.join(", ")}` : ""}
+              {session.kind === "teammate" ? ` · ${session.owner.name}'s, ${sharing}` : sharing ? ` · ${sharing}` : ""}
             </span>
           </Line>
         </>
       ) : project ? (
         // No branch: the user's own workspace chat, or a teammate's account workspace chat (in their workspace's team
-        // project), which says which teams it is read through as a branch's line does.
+        // project), with who reads it, or how the user does, as a branch's line says it.
         <Line icon={null}>
           in {project}
-          {session.kind === "teammate" ? ` · read through ${session.teams.map((team) => team.name).join(", ") || session.team.name}` : ""}
+          {sharing ? ` · ${sharing}` : ""}
         </Line>
       ) : null}
       {changing ? (

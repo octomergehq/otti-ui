@@ -22,6 +22,7 @@ import { archiveForMe, unarchiveForMe, type ReaderChoiceSubject } from "@/app/te
 import { AppLink, TEAMS_QUERY_KEY, teamStatusPresentation } from "@/app/teams/team-ui";
 import { cn } from "@/lib/utils";
 import { sessionExecutionOf, sessionStatusIndicator } from "../../../shared/session-execution";
+import { teamRepositoryLabel } from "../../../shared/teams";
 import type { ArchivedSession, ArchivedTeammateSession, TeamArchiveRef } from "../../../contract";
 import { formatDay, teamArchiveLabel } from "./archive-model";
 import { DeleteArchivedSessionsDialog, ReviewDialog, SuggestionBanner, TeamSuggestionReview } from "./archived-session-dialogs";
@@ -198,6 +199,11 @@ export function ArchivedSessionsTab({
   const slugs = useMemo(() => new Map(projects.map((entry) => [entry.id, entry.slug])), [projects]);
 
   const projectLabel = useCallback((projectId: string, fallback?: string) => slugs.get(projectId) ?? fallback ?? "A project", [slugs]);
+  // Your project for a teammate's session, or the team's where you have none for its repository.
+  const teammateProject = useCallback(
+    ({ readerProjectId, session }: ArchivedTeammateSession) => (readerProjectId ? projectLabel(readerProjectId, session.projectSlug ?? undefined) : (session.projectSlug ?? teamRepositoryLabel(session.repositoryKey))),
+    [projectLabel],
+  );
 
   const rows = useMemo<TableRow[]>(() => {
     const out: TableRow[] = [];
@@ -226,7 +232,7 @@ export function ArchivedSessionsTab({
     const onlyTeam = whose?.startsWith("team:") ? whose.slice("team:".length) : null;
     for (const entry of teammates) {
       if (!teammateInProject(entry, project) || !teammateInWhose(entry, whose)) continue;
-      const pSlug = projectLabel(entry.readerProjectId, entry.session.projectSlug ?? undefined);
+      const pSlug = teammateProject(entry);
       const loc = entry.session.branchName === null ? pSlug : `${pSlug} / ${entry.session.branchName}`;
       if (entry.session.place.reason === "you") {
         const info = choiceInfo(entry);
@@ -269,7 +275,7 @@ export function ArchivedSessionsTab({
       }
     }
     return out;
-  }, [sessions, teammates, project, whose, userId, projectLabel]);
+  }, [sessions, teammates, project, whose, userId, teammateProject]);
 
   const run = useCallback(async (keys: readonly string[], action: () => Promise<unknown>) => {
     setBusy((previous) => new Set([...previous, ...keys]));
@@ -304,7 +310,7 @@ export function ArchivedSessionsTab({
   const projectOptions = useMemo(() => {
     const listed = new Set([
       ...sessions.map((session) => (session.target.type === "project" ? session.target.projectId : WORKSPACE_FILTER)),
-      ...teammates.map((entry) => entry.readerProjectId),
+      ...teammates.flatMap((entry) => entry.readerProjectId ?? []),
     ]);
     if (project) listed.add(project);
     return [...listed]
@@ -397,7 +403,12 @@ export function ArchivedSessionsTab({
           }
           return (
             <span className={cn("truncate text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)} title={row.locationText}>
-              {row.projectSlug} / <span className="font-mono text-foreground/80">{row.entry.session.branchName}</span>
+              {row.projectSlug}
+              {row.entry.session.branchName === null ? null : (
+                <>
+                  {" "}/ <span className="font-mono text-foreground/80">{row.entry.session.branchName}</span>
+                </>
+              )}
             </span>
           );
         },
@@ -605,7 +616,7 @@ export function ArchivedSessionsTab({
           searchText={(row) =>
             row.kind === "own"
               ? `${row.name} ${row.locationText} ${row.why}`
-              : `${row.name} ${row.locationText} ${row.entry.session.projectSlug} ${row.entry.session.owner.name} ${row.why}`
+              : `${row.name} ${row.locationText} ${row.entry.session.projectSlug ?? ""} ${row.entry.session.owner.name} ${row.why}`
           }
           toolbarMiddle={
             projectOptions.length > 0 ? (

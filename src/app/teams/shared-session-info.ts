@@ -6,11 +6,17 @@ import { usePublicSessionInfo, type PublicSessionInfo } from "../public/public-s
 import type { TeamPerson, TeamSession } from "./team-ui";
 
 type ShareView = { kind: "session" | "branch" | "project"; team: { slug: string; name: string }; sharedSessionId: string | null; sharedSessionName: string | null; branchName: string | null; depth: number; sharedBy: TeamPerson | null };
+/** Its share with the reader, a member of the team it isn't shared with: who made it, and the session it is of, this one
+ * (`depth` 0) or one above it. */
+type SharedWithYou = { sharedSessionId: string; sharedSessionName: string | null; depth: number; sharedBy: TeamPerson; createdAt: string };
 export type SharedSessionInfo = {
   team: { slug: string; name: string };
   session: TeamSession;
+  /** The team's shares that cover it; none for one shared there with specific members. */
   shares: ShareView[];
-  /** The branch's team page; none for an account workspace chat, which is on no branch. */
+  sharedWithYou: SharedWithYou | null;
+  /** The branch's team page; none for an account workspace chat, which is on no branch, nor for a chat the team doesn't
+   * read. */
   branchPath: string | null;
   /** The writable view, returned only to the authenticated session owner. */
   sourceSessionPath: string | null;
@@ -18,7 +24,7 @@ export type SharedSessionInfo = {
   readerProjectId: string | null;
   parent: TeamSession | null;
   subagents: TeamSession[];
-  /** Direct subagents the team can't read: only counted. */
+  /** Direct subagents the reader can't read: only counted. */
   unreadableSubagents: number;
   /** Its branch's review record; none for a primary branch. */
   review: BranchReview | null;
@@ -73,6 +79,7 @@ export function useReaderSessionInfo(team: string, sessionId: string, enabled = 
       team: THE_WEB,
       session: head.session,
       shares: [],
+      sharedWithYou: null,
       branchPath: null,
       sourceSessionPath: null,
       readerProjectId: null,

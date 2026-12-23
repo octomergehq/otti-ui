@@ -10,7 +10,9 @@ import { publicSessionTextPath } from "../../../shared/public-sessions";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { AppLink, InfoPopover, TEAMS_QUERY_KEY, type TeamPerson } from "./team-ui";
 import { apiErrorMessage } from "@/api/api-error";
+import type { SharedMember } from "../../../contract";
 import { PromptAccessSection, type PromptGranteeChoice } from "./prompt-access";
+import { SharedMemberRow, ShareWithMembersForm } from "./share-with-members";
 
 /** What the owner shares from: a session (and so possibly its branch or
  * project), a branch (or its project), or a project. An account workspace
@@ -58,6 +60,8 @@ export async function invalidateShares() {
     queryClient.invalidateQueries({ queryKey: [...OWN_SHARES_QUERY_KEY] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamWork"] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamShares"] }),
+    // Whom prompt access can be given to: those who read the chat.
+    queryClient.invalidateQueries({ queryKey: ["getSessionPromptAccess"] }),
   ]);
 }
 
@@ -76,14 +80,25 @@ export function listOf(items: string[]): string {
   return items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
+/** How a share with a member reaches the chat the dialog is about: it is of a session alone. */
+const memberShareLabel = (share: Pick<SharedMember, "depth" | "sharedSessionName">): string => shareLabel({ kind: "session", depth: share.depth, branchName: null, sharedSessionName: share.sharedSessionName });
+
 /** Who can read something and how, for the indicators that open the dialog:
- * "Shared read-only with team Acme (all sessions on fix-login)". Each team once,
- * by its nearest share. */
-export function sharingSummary(shares: readonly (ShareReach & { team: { id: string; name: string } })[], projectSlug?: string): string {
+ * "Shared read-only with team Acme (all sessions on fix-login)", "Shared read-only with Priya Shah (this session)".
+ * Each team, and each member it is shared with instead (`members`), once, by its nearest share. */
+export function sharingSummary(
+  shares: readonly (ShareReach & { team: { id: string; name: string } })[],
+  projectSlug?: string,
+  members: readonly Pick<SharedMember, "member" | "depth" | "sharedSessionName">[] = [],
+): string {
   const byTeam = new Map<string, (typeof shares)[number]>();
   for (const share of shares) if (!byTeam.has(share.team.id)) byTeam.set(share.team.id, share);
   const teams = [...byTeam.values()].map((share) => `${share.team.name} (${shareLabel(share, projectSlug)})`);
-  return `Shared read-only with ${teams.length === 1 ? "team" : "teams"} ${listOf(teams)}`;
+  const byMember = new Map<string, (typeof members)[number]>();
+  for (const share of members) if (!byMember.has(share.member.id)) byMember.set(share.member.id, share);
+  const people = [...byMember.values()].map((share) => `${share.member.name} (${memberShareLabel(share)})`);
+  const readers = [...(teams.length ? [`${teams.length === 1 ? "team" : "teams"} ${listOf(teams)}`] : []), ...(people.length ? [listOf(people)] : [])];
+  return `Shared read-only with ${readers.join(teams.length > 1 || people.length > 1 ? ", and with " : " and ")}`;
 }
 
 /** The teams' archives of the owner's session (`listShares`' `teamArchives`): a
@@ -107,15 +122,16 @@ function sharedPath(target: ShareTarget, teamSlug: string, repositoryKey: string
   return teamPath(teamSlug);
 }
 
-function CopyShareLinkButton({ path, teamName }: { path: string; teamName: string }) {
+/** Copies the link that whom a share is with (`name`) opens. */
+function CopyShareLinkButton({ path, name }: { path: string; name: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      title={`Copy the link ${teamName} opens`}
-      aria-label={`Copy the link for ${teamName}`}
+      title={`Copy the link ${name} opens`}
+      aria-label={`Copy the link for ${name}`}
       onClick={() => {
         void navigator.clipboard.writeText(`${window.location.origin}${path}`).then(() => {
           setCopied(true);
@@ -127,6 +143,26 @@ function CopyShareLinkButton({ path, teamName }: { path: string; teamName: strin
       {/* On a phone the icon alone, so that the share's words keep the row's room. */}
       <span className="max-sm:hidden">{copied ? "Copied" : "Copy link"}</span>
     </Button>
+  );
+}
+
+/** Whom a session is shared with: a whole team, or some of the people in the user's teams. */
+type Audience = "team" | "members";
+const AUDIENCES: ReadonlyArray<{ id: Audience; label: string; detail: string }> = [
+  { id: "team", label: "A team", detail: "everyone in it, also those who join later" },
+  { id: "members", label: "Specific members", detail: "only the people you choose from your teams" },
+];
+
+/** One choice of a few, as a card: a radio button with what it means. */
+function RadioCard({ name, value, checked, onChoose, label, detail }: { name: string; value: string; checked: boolean; onChoose: () => void; label: string; detail: string }) {
+  return (
+    <label className={cn("flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm", checked && "border-primary bg-primary/5")}>
+      <input type="radio" name={name} value={value} checked={checked} onChange={onChoose} className="mt-1" />
+      <span>
+        <span className="block font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{detail}</span>
+      </span>
+    </label>
   );
 }
 
@@ -157,6 +193,7 @@ export function ShareDialog({
   // A chats-only branch (no managed branch row) has no incarnation to share.
   const scopes: ShareScope[] = target.kind === "session" ? ["session", ...(listed?.branch ? (["branch"] as const) : []), ...(workspace ? [] : (["project"] as const))]
     : target.kind === "branch" ? ["branch", "project"] : ["project"];
+  const [audience, setAudience] = useState<Audience>("team");
   const [team, setTeam] = useState<string>("");
   const [scope, setScope] = useState<ShareScope>(target.kind);
   const [busy, setBusy] = useState<string | null>(null);
@@ -166,6 +203,7 @@ export function ShareDialog({
   }, [team, teams]);
   useEffect(() => {
     if (open) {
+      setAudience("team");
       setScope(target.kind);
       setError(null);
     }
@@ -201,25 +239,35 @@ export function ShareDialog({
     }
   };
 
+  const revokeButton = (shareId: string, what: string) => (
+    <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => void revoke(shareId)} aria-label={`Stop sharing with ${what}`}>
+      {busy === shareId ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
+      <span className="max-sm:hidden">Revoke</span>
+    </Button>
+  );
+
   const shares = listed?.shares ?? [];
+  // The members a session is shared with instead of a whole team.
+  const members = listed?.members ?? [];
   // The teams' archives of a session, each under its team's first share ("Archived for Acme by Sam Lee, Nov 24").
   const teamArchives = listed?.teamArchives ?? [];
   const firstShareOf = new Map<string, string>();
   for (const item of shares) if (!firstShareOf.has(item.team.slug)) firstShareOf.set(item.team.slug, item.id);
   const archivesOf = (item: (typeof shares)[number]) => (firstShareOf.get(item.team.slug) === item.id ? teamArchives.filter((archive) => archive.team.slug === item.team.slug) : []);
   const unshared = teamArchives.filter((archive) => !firstShareOf.has(archive.team.slug));
-  // What team members can read and do: behind the title's info button, and the dialog's description for screen readers
-  // (the paragraph crowded the dialog).
+  // What those it is shared with can read and do: behind the title's info button, and the dialog's description for screen
+  // readers (the paragraph crowded the dialog).
+  const readers = target.kind === "session" ? "Those you share it with" : "Team members";
   const about = workspace ? (
     <>
-      Team members can read the whole transcript, including tool output, and follow it live: its commands and their output and its queued
+      {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output and its queued
       messages. A chat without a project has no branch, so no code or Git history is shared with it. They can also open the files its messages link,
       attach, save and upload, as they were then: only the conversation's own files. They can't prompt, stop or fork a session, stop its
       commands or answer its questions, unless you give them prompt access below.
     </>
   ) : (
     <>
-      Team members can read the whole transcript, including tool output, and follow it live: its commands and their output, its queued
+      {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output, its queued
       messages, and its branch's code and Git history. They can also open the files its messages link, attach, save and upload, as they were
       then: only the conversation's own files, and you can stop sharing any one of them in the chat's Files (the sidebar's tab on a large
       screen, Files… in its menu otherwise). They can't prompt, stop or fork a session, stop its commands, change its code or answer its
@@ -233,13 +281,13 @@ export function ShareDialog({
         <DialogHeader>
           <div className="flex items-center gap-1.5">
             <DialogTitle className="flex items-center gap-2"><Share2 className="h-4 w-4" />{target.kind === "session" ? "Share" : "Share with a team"}</DialogTitle>
-            <InfoPopover label="What team members can read">{about}</InfoPopover>
+            <InfoPopover label={target.kind === "session" ? "What those you share it with can read" : "What team members can read"}>{about}</InfoPopover>
           </div>
           <DialogDescription className="sr-only">{about}</DialogDescription>
         </DialogHeader>
 
         {sharesQuery.isLoading ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading shares…</p> : null}
-        {shares.length > 0 ? (
+        {shares.length > 0 || members.length > 0 ? (
           <section aria-label="Current shares" className="space-y-1">
             <h3 className="text-xs font-medium text-muted-foreground">Shared now</h3>
             <ul className="divide-y rounded-md border">
@@ -250,11 +298,8 @@ export function ShareDialog({
                     <AppLink href={`/t/${encodeURIComponent(item.team.slug)}`} className="font-medium hover:underline">{item.team.name}</AppLink>
                     <span className="text-muted-foreground"> · {shareLabel(item, projectSlug)}</span>
                   </span>
-                  <CopyShareLinkButton path={sharedPath(target, item.team.slug, listed?.project?.repositoryKey, branch)} teamName={item.team.name} />
-                  <Button variant="ghost" size="sm" disabled={busy !== null} onClick={() => void revoke(item.id)} aria-label={`Stop sharing with ${item.team.name}: ${shareLabel(item, projectSlug)}`}>
-                    {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
-                    <span className="max-sm:hidden">Revoke</span>
-                  </Button>
+                  <CopyShareLinkButton path={sharedPath(target, item.team.slug, listed?.project?.repositoryKey, branch)} name={item.team.name} />
+                  {revokeButton(item.id, `${item.team.name}: ${shareLabel(item, projectSlug)}`)}
                   {/* The team's archive of the session, under the row on its whole width. */}
                   {archivesOf(item).map((archive) => (
                     <p key={`${archive.team.slug}:${archive.scope}`} className="flex basis-full items-start gap-1 pl-6 text-xs text-muted-foreground">
@@ -264,6 +309,14 @@ export function ShareDialog({
                   ))}
                 </li>
               ))}
+              {target.kind === "session"
+                ? members.map((item) => (
+                    <SharedMemberRow key={item.id} share={item} label={memberShareLabel(item)}>
+                      <CopyShareLinkButton path={teamSessionPath(item.team.slug, target.sessionId)} name={item.member.name} />
+                      {revokeButton(item.id, `${item.member.name}: ${memberShareLabel(item)}`)}
+                    </SharedMemberRow>
+                  ))
+                : null}
             </ul>
             {unshared.map((archive) => (
               <p key={`${archive.team.slug}:${archive.scope}`} className="flex items-start gap-1 text-xs text-muted-foreground">
@@ -271,13 +324,36 @@ export function ShareDialog({
                 {teamArchiveLabel(archive)}
               </p>
             ))}
-            {shares.some((item) => item.depth > 0 || item.kind !== target.kind) ? (
+            {shares.some((item) => item.depth > 0 || item.kind !== target.kind) || members.some((item) => item.depth > 0) ? (
               <p className="text-xs text-muted-foreground">Revoking a branch or project share, or the share of the session that started this one, stops sharing everything it covers.</p>
             ) : null}
           </section>
         ) : null}
 
-        {teamsQuery.isLoading ? null : teams.length === 0 ? (
+        {target.kind === "session" && teams.length > 0 ? (
+          <fieldset>
+            <legend className="mb-1.5 text-xs font-medium">Share with</legend>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {AUDIENCES.map((option) => (
+                <RadioCard
+                  key={option.id}
+                  name="share-audience"
+                  value={option.id}
+                  checked={audience === option.id}
+                  onChoose={() => {
+                    setAudience(option.id);
+                    setError(null);
+                  }}
+                  label={option.label}
+                  detail={option.detail}
+                />
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+        {teamsQuery.isLoading ? null : teams.length > 0 && target.kind === "session" && audience === "members" ? (
+          <ShareWithMembersForm key={target.sessionId} sessionId={target.sessionId} members={members} readingTeams={new Set(shares.map((item) => item.team.slug))} onShared={invalidateShares} onClose={() => onOpenChange(false)} />
+        ) : teams.length === 0 ? (
           <div className="flex items-start gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
             <Users className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
@@ -318,13 +394,15 @@ export function ShareDialog({
             <fieldset className="grid gap-1.5">
               <legend className="mb-1 text-xs font-medium">What to share</legend>
               {scopes.map((option) => (
-                <label key={option} className={cn("flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm", scope === option && "border-primary bg-primary/5")}>
-                  <input type="radio" name="share-scope" value={option} checked={scope === option} onChange={() => setScope(option)} className="mt-1" />
-                  <span>
-                    <span className="block font-medium">{SCOPE_TEXT[option].label}</span>
-                    <span className="block text-xs text-muted-foreground">{SCOPE_TEXT[option].detail(target, branch, `project ${projectSlug}`)}</span>
-                  </span>
-                </label>
+                <RadioCard
+                  key={option}
+                  name="share-scope"
+                  value={option}
+                  checked={scope === option}
+                  onChoose={() => setScope(option)}
+                  label={SCOPE_TEXT[option].label}
+                  detail={SCOPE_TEXT[option].detail(target, branch, `project ${projectSlug}`)}
+                />
               ))}
             </fieldset>
             {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
@@ -337,8 +415,9 @@ export function ShareDialog({
             </div>
           </form>
         )}
-        {teams.length === 0 && error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-        {/* Prompt access: a team that reads the chat, or one of its members, prompts it as you. */}
+        {/* A share that couldn't be revoked, where the form that says a share's error doesn't show. */}
+        {(teams.length === 0 || (target.kind === "session" && audience === "members")) && error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        {/* Prompt access: a team that reads the chat, or one of its members who do, prompts it as you. */}
         {target.kind === "session" ? (
           <PromptAccessSection
             sessionId={target.sessionId}

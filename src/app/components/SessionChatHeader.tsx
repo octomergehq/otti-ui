@@ -157,9 +157,10 @@ function OwnChatHeader({
   const prompting = promptAccessSummary(promptAccessQuery.data?.status === 200 ? promptAccessQuery.data.payload : null);
   // Who reads it, and the teams' archives of it: a team archive never takes the
   // owner's own work out of their lists, so the Shared chip's popover says it, "Archived for Acme by Sam Lee, Nov 24".
-  const sharing = shares?.shares.length || published || prompting
+  const read = !!shares && shares.shares.length + shares.members.length > 0;
+  const sharing = read || published || prompting
     ? [
-        shares?.shares.length ? sharingSummary(shares.shares, shares.project?.slug) : null,
+        read ? sharingSummary(shares.shares, shares.project?.slug, shares.members) : null,
         shares?.teamArchives.length ? teamArchivesSummary(shares.teamArchives) : null,
         prompting,
         published,

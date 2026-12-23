@@ -116,6 +116,8 @@ export function TeammateSessionMenuItems({
   const branchArchivedForMe = choice?.scope === "branch" && choice.choice === "archived";
   const openIn = (team: { slug: string }) => void navigate({ to: APP_ROUTE_PATHS.teamSession, params: { team: team.slug, sessionId: session.id } });
   const otherTeams = pageTeam ? teams.filter((team) => team.slug !== pageTeam) : teams;
+  // The link more people open: a team's that reads it, before one where it is shared with the reader alone.
+  const linkTeam = session.team.wholeTeam ? session.team : (teams.find((team) => team.wholeTeam) ?? session.team);
   const branchWords = (
     <>
       {owner}'s sessions on <span className="font-mono">{session.branchName}</span>, now and later.
@@ -139,7 +141,7 @@ export function TeammateSessionMenuItems({
           </MenuItem>
         ))
       )}
-      <MenuItem icon={<LinkIcon />} onSelect={() => void copyTeamSessionLink(pageTeam ?? session.team.slug, session.id)}>
+      <MenuItem icon={<LinkIcon />} onSelect={() => void copyTeamSessionLink(pageTeam ?? linkTeam.slug, session.id)}>
         Copy link
       </MenuItem>
       <MenuSeparator />

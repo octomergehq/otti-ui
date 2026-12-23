@@ -12,6 +12,14 @@ import type { TeamSessionStatus } from "../../../shared/team-integrations";
  * are the list's (src/app/team-list/). */
 export const TEAMS_QUERY_KEY = ["listTeams"] as const;
 export type TeamPerson = { id: string; name: string; handle: string; avatarUrl: string | null };
+
+/** How you read a teammate's session, by your teams you read it through: "read through Acme" (the team reads it),
+ * "shared with you in Acme" (its owner shares it there with you, not with the team), or both. */
+export function readingWords(teams: ReadonlyArray<{ name: string; wholeTeam: boolean }>): string {
+  const names = (wholeTeam: boolean) => teams.filter((team) => team.wholeTeam === wholeTeam).map((team) => team.name).join(", ");
+  const yours = names(false), through = names(true);
+  return [yours ? `shared with you in ${yours}` : "", through ? `read through ${through}` : ""].filter(Boolean).join(", and ");
+}
 /** A session shared with a team, as the team's pages read it (`teamSessionWire`): never its owner's worker, queue or
  * settings. */
 export type TeamSession = {

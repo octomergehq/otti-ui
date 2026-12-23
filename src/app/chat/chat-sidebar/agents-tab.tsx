@@ -173,13 +173,13 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
             <p className="max-w-xs text-sm text-muted-foreground">
               {owner
                 ? "The sub-agents this chat's agent starts show here: what each one does, where it works and what it costs."
-                : "The sub-agents of this chat that the team reads show here."}
+                : "The sub-agents of this chat that are shared with you show here."}
             </p>
           </div>
         )}
         {family.unreadable ? (
           <p className="px-4 pb-3 text-xs text-muted-foreground">
-            {family.unreadable === 1 ? "1 more sub-agent isn't shared with the team." : `${family.unreadable} more sub-agents aren't shared with the team.`}
+            {family.unreadable === 1 ? "1 more sub-agent isn't shared with you." : `${family.unreadable} more sub-agents aren't shared with you.`}
           </p>
         ) : null}
         {subagents.length && (totals || tableHref) ? (

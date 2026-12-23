@@ -152,7 +152,8 @@ export function teamItem(row: TeamListRow, context: TeamItemContext): TeamItem {
     return { row, session: ownSession({ ...rest, target, ...(teamArchives.length ? { teamArchives } : {}) }) };
   }
   const { projectId: _projectId, archive: _archive, own: _own, ...rest } = row;
-  const team = { slug: context.team.slug, name: context.team.name };
+  // Everything on the team's page is the whole team's.
+  const team = { slug: context.team.slug, name: context.team.name, wholeTeam: true };
   return {
     row,
     session: teammateSession({

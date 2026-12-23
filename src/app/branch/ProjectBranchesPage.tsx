@@ -55,10 +55,10 @@ import {
   useOwnBranchTeams,
   useTeammateSessions,
   type ProjectTeamArchive,
-  type ReadingTeam,
   type SidebarTeamBranch,
   type TeammateSession,
   type TeammateSessionTree,
+  type YourTeam,
 } from "@/app/components/TeammateSessions";
 import { buildSessionFamilies } from "@/app/components/session-family";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -307,7 +307,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
   const archived = useMemo(() => [...(payload?.archived ?? [])].sort((left, right) => timestamp(right.archivedAt) - timestamp(left.archivedAt)), [payload]);
   const sessionsOn = useCallback((name: string) => [...(teammates.byBranch.get(name) ?? []), ...(teammates.archivedByBranch.get(name) ?? [])], [teammates.byBranch, teammates.archivedByBranch]);
   const teamSections = useMemo(() => {
-    const byTeam = new Map<string, { team: ReadingTeam; branches: TeamArchivedBranch[] }>();
+    const byTeam = new Map<string, { team: YourTeam; branches: TeamArchivedBranch[] }>();
     for (const archive of teammates.teamArchives) {
       const sessions = sessionsOn(archive.branchName);
       if (!sessions.length) continue;
@@ -1177,10 +1177,10 @@ function TeamArchivedBranches({
   teammates,
   ownTeams,
 }: {
-  team: ReadingTeam;
+  team: YourTeam;
   branches: readonly TeamArchivedBranch[];
   teammates: TeammateSessionTree;
-  ownTeams: ReadonlyMap<string, ReadonlyMap<string, ReadingTeam>>;
+  ownTeams: ReadonlyMap<string, ReadonlyMap<string, YourTeam>>;
 }) {
   const { pending, unarchive } = useTeamBranchUnarchive();
   const [dialog, setDialog] = useState<TeamBranchDialog | null>(null);

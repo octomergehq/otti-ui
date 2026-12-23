@@ -51,7 +51,7 @@ export function SharedSessionPage({ team, sessionId }: { team: string; sessionId
   return <SharedSession key={`${team}:${sessionId}`} team={team} sessionId={sessionId} viewerId={String(userQuery.data.payload.id)} />;
 }
 
-const NOT_SHARED = "This session isn't shared with you, or isn't any more. Shared sessions are readable by the members of the team they are shared with.";
+const NOT_SHARED = "This session isn't shared with you, or isn't any more. Its owner can share it with you, or with a team you are in.";
 
 function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId: string; viewerId: string }) {
   const infoQuery = useReaderSessionInfo(team, sessionId);
@@ -69,6 +69,14 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
   });
+  // Shared with the reader while this page said it wasn't: the live updates bring its head, and the chat opens with it.
+  const readable = !!infoQuery.info;
+  const wasReadable = useRef(readable);
+  const { isError: refused, refetch: reopen } = sessionQuery;
+  useEffect(() => {
+    if (readable && !wasReadable.current && refused) void reopen();
+    wasReadable.current = readable;
+  }, [readable, refused, reopen]);
   if (infoQuery.isLoading || sessionQuery.isLoading)
     return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared session…</div>;
   if (infoQuery.error || sessionQuery.error || !infoQuery.info || sessionQuery.data?.status !== 200) {

@@ -15,13 +15,13 @@
  * - **Viewed images**: the images its model saw, from the copies the server
  *   stored for the model, as the gallery showed them.
  *
- * Sharing, for its owner: a conversation a team reads shares its own files
- * with it, with nothing to choose per file, so its list shows no sharing but
- * on a file teammates can't open (outside the conversation's own files),
- * marked Not shared. In a conversation no team reads, each file has Share: it
- * shares that one file with a team on its own, without the conversation
- * (file-share.tsx). A teammate's list holds only what they may open. Nothing
- * here names a worker to a teammate.
+ * Sharing, for its owner: a conversation a team reads, or members it is shared
+ * with, shares its own files with them, with nothing to choose per file, so
+ * its list shows no sharing but on a file they can't open (outside the
+ * conversation's own files), marked Not shared. In a conversation no team
+ * reads, each file has Share: it shares that one file with a team on its own,
+ * without the conversation (file-share.tsx). A teammate's list holds only what
+ * they may open. Nothing here names a worker to a teammate.
  *
  * It shows in two places. The menus' Files… opens it in a dialog, a tab for
  * each list, whose files open in a viewer of its own (the menu may be outside
@@ -297,13 +297,13 @@ function shownFolder(path: string, sessionId: string): string {
   return relative;
 }
 
-/** Why the teams that read the conversation can't open a file, as its Not shared mark says on hover. */
+/** Why those who read the conversation can't open a file, as its Not shared mark says on hover. */
 function notSharedReason(file: ConversationFile): string {
   const when = RECORDED_AS[file.kind];
   if (file.state === "missing") return `It was missing when it was ${when}. Share it to give a team the file as it is now.`;
   if (file.state === "unreadable") return `It couldn't be read when it was ${when}. Share it to give a team the file as it is now.`;
   if (file.scope === null) return "It's outside this chat's own files (such as /tmp or your home folder). Share it to give a team a copy of it as it is now.";
-  return "Teams that read this chat don't open it. Share it to give a team the file as it is now.";
+  return "Those who read this chat don't open it. Share it to give a team the file as it is now.";
 }
 
 /**
@@ -328,7 +328,7 @@ async function listFiles(reader: FilesReader, sessionId: string, cursor: string 
 }
 
 /** The conversation's files, each once by its path, newest first, a page at a time, read again each time a list of
- * them shows; for its owner, whether a team reads the conversation, which decides what each row offers. */
+ * them shows; for its owner, who reads the conversation, which decides what each row offers. */
 function useConversationFiles(sessionId: string, reader: FilesReader) {
   const owner = reader.kind === "owner";
   const queryKey = filesQueryKey(reader, sessionId);
@@ -341,12 +341,15 @@ function useConversationFiles(sessionId: string, reader: FilesReader) {
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
   });
-  // Whether a team reads the conversation (a share of it, of a session above it, of its branch or its project): then
-  // its files are shared with it, with nothing to choose; otherwise each file has Share, which shares it on its own. A
-  // conversation no team can read (an account workspace chat) is one no team reads. Neither while it isn't known.
+  // Who reads the conversation: teams, through a share of it, of a session above it, of its branch or its project, or
+  // the members it (or a session above it) is shared with. Its files are shared with them, with nothing to choose. Where
+  // no team reads it, each file has Share, which shares it with one on its own. Nothing while it isn't known.
   const sharesQuery = useTargetShares(owner ? reader.share : null);
-  const teamsRead = !owner ? null : reader.share === null ? false : sharesQuery.data?.status === 200 ? sharesQuery.data.payload.shares.length > 0 : null;
-  const sharing: RowSharing = teamsRead === true ? "conversation" : teamsRead === false ? "own" : "none";
+  const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
+  const teams = shares ? shares.shares.length > 0 : false;
+  const members = shares ? shares.members.length > 0 : false;
+  const known = owner && (reader.share === null || shares !== null);
+  const sharing = useMemo((): RowSharing | null => (known ? { teams, members } : null), [known, teams, members]);
   const files = useMemo(() => fileEntries(query.data?.pages.flatMap((page) => page.files) ?? [], sessionId), [query.data, sessionId]);
   return { query, files, sharing, sessionId };
 }
@@ -403,10 +406,10 @@ function FilesList({ files: state, reader, layout }: { files: ConversationFilesS
       {reader.kind === "public"
         ? "Each file as the chat recorded it, at its newest version."
         : reader.kind === "team"
-        ? "Each file at the newest version shared with your team."
-        : sharing === "conversation"
-          ? "Each opens here as it is now. Teams that read this chat open its files too, all but those marked Not shared."
-          : `The files the agent worked with in this chat. Each opens as it is now${sharing === "own" ? ", and Share gives a team one file without the chat" : ""}.`}
+        ? "Each file at the newest version shared with you."
+        : sharing?.teams || sharing?.members
+          ? `Each opens here as it is now. Those who read this chat open its files too, all but those marked Not shared.${sharing.teams ? "" : " Share gives a team one file without the chat."}`
+          : `The files the agent worked with in this chat. Each opens as it is now${sharing ? ", and Share gives a team one file without the chat" : ""}.`}
     </p>
   );
   if (panel)
@@ -433,28 +436,28 @@ function FilesList({ files: state, reader, layout }: { files: ConversationFilesS
 }
 
 /**
- * The sharing a row shows, for its owner: `conversation` while a team reads the conversation (a file teammates can't
- * open is marked Not shared, with Share), `own` where no team reads it (Share on every file), `none` for a teammate's
- * list and while it isn't known whether a team reads the conversation.
+ * Who reads the conversation, for its owner's rows: `teams`, `members` of one it is shared with, or nobody. A file its
+ * readers can't open is marked Not shared; Share is on that one while a team reads the conversation, and on every file
+ * where none does. Null for a teammate's list, and while it isn't known.
  */
-type RowSharing = "conversation" | "own" | "none";
+type RowSharing = { teams: boolean; members: boolean };
 
 /**
  * One file of the list: its name and folder, which open it at its latest version, and for its owner, its Share where it
  * has one. Where the sidebar's panel has no room for both (it measures its own width, `@container/files`), the sharing
  * goes under the name.
  */
-function FileRow({ file: entry, sessionId, reader, sharing, layout }: { file: FileEntry; sessionId: string; reader: FilesReader; sharing: RowSharing; layout: Layout }) {
+function FileRow({ file: entry, sessionId, reader, sharing, layout }: { file: FileEntry; sessionId: string; reader: FilesReader; sharing: RowSharing | null; layout: Layout }) {
   const file = entry.records[0]!;
   const open = useRowOpener(file, reader);
   const panel = layout === "panel";
   const name = shownName(file);
   const folder = shownFolder(file.path, sessionId);
   const Icon = file.state === "folder" ? Files : savedFileIcon(name);
-  // In a conversation a team reads, only a file none of whose records teammates may open has Share, and says Not shared
-  // until a team opens it on its own (Share's own answer, read once for both).
-  const notShared = sharing === "conversation" && file.state !== "folder" && !entry.records.some((record) => record.shared);
-  const shareRef = sharing === "own" || notShared ? rowShareRef(file) : null;
+  // In a conversation someone reads, a file none of whose records they may open says Not shared until a team opens it on
+  // its own (Share's own answer, read once for both); where a team reads it, only such a file has Share.
+  const notShared = !!sharing && (sharing.teams || sharing.members) && file.state !== "folder" && !entry.records.some((record) => record.shared);
+  const shareRef = notShared || (sharing && !sharing.teams) ? rowShareRef(file) : null;
   const sharedOnItsOwn = useFileSharedWith(sessionId, notShared ? shareRef : null).length > 0;
   const face = (
     <>
@@ -902,7 +905,7 @@ function ViewedImages({ images, browser, readOnly, layout, first = false }: { im
     </>
   );
   const note = readOnly
-    ? "The images the model saw, from this chat’s recorded history. Images stored with the chat are shared with the team; others stay on the owner’s worker."
+    ? "The images the model saw, from this chat’s recorded history. Images stored with the chat show here; others stay on the owner’s worker."
     : "The images the model saw, from this chat’s recorded history. Images stored with the chat show without their worker; older ones need their original files to remain available.";
   if (panel)
     return (

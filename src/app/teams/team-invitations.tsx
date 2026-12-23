@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AtSign, Loader2, Mail, MailCheck, MailWarning, MailX, Send, UserPlus, X } from "lucide-react";
+import { AtSign, Loader2, Mail, Send, UserPlus, X } from "lucide-react";
 import { client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -7,19 +7,13 @@ import { Input } from "@/components/ui/input";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { cn } from "@/lib/utils";
 import { parseTeamInvitee, TEAM_INVITATION_EMAIL_LIMITS, teamInvitationWait } from "../../../shared/teams";
+import { emailDeliveryState, type EmailDelivery } from "./email-delivery";
 import { PersonAvatar, relativeTime, type TeamPerson } from "./team-ui";
 
 /** The Members page's Invitations: the invite field, which shows who
  * what is typed names as it is typed, and the pending invitations with the account each names, its email's state and
  * Send email or Resend. */
 
-/** An invitation's latest email, as its admins read it. */
-export type InvitationEmail = {
-  status: "queued" | "sent" | "unknown" | "failed" | "not_sent";
-  reason: string | null;
-  requestedAt: string;
-  finishedAt: string | null;
-};
 /** An invitation's invitee: an account (`invitee`, by handle), someone without an account by email, or a
  * GitHub username (an invitation made before handles). */
 export type Invitation = {
@@ -30,7 +24,8 @@ export type Invitation = {
   role: "admin" | "member";
   createdAt: string;
   invitee: TeamPerson | null;
-  emailDelivery: InvitationEmail | null;
+  /** Its latest email, as its admins read it. */
+  emailDelivery: EmailDelivery | null;
 };
 type InviteePreview = {
   kind: "account" | "email" | "unknown_handle" | "invalid";
@@ -159,35 +154,6 @@ function InviteePreviewRow({ state }: { state: PreviewState }) {
   );
 }
 
-/** An invitation's email in words, with its icon. */
-function emailState(delivery: InvitationEmail | null): { icon: ReactNode; text: string; reached: boolean } {
-  const icon = (Icon: typeof Mail, className?: string) => <Icon aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0", className)} />;
-  if (!delivery) return { icon: icon(Mail), text: "Not emailed", reached: false };
-  switch (delivery.status) {
-    case "queued":
-      return { icon: <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />, text: "Sending the email…", reached: true };
-    case "sent":
-      return { icon: icon(MailCheck, "text-emerald-600 dark:text-emerald-400"), text: `Emailed ${relativeTime(delivery.finishedAt ?? delivery.requestedAt)}`, reached: true };
-    case "unknown":
-      return { icon: icon(MailWarning, "text-amber-600 dark:text-amber-400"), text: `Emailed ${relativeTime(delivery.requestedAt)}, not confirmed`, reached: true };
-    case "failed":
-      return { icon: icon(MailX, "text-destructive"), text: "The email could not be sent", reached: false };
-    default:
-      return {
-        icon: icon(MailX),
-        text:
-          delivery.reason === "mail_off"
-            ? "Not emailed: this installation doesn't send email"
-            : delivery.reason === "rate_limited"
-              ? "Not emailed: daily email limit reached"
-              : delivery.reason === "no_email"
-                ? "Not emailed: no email address"
-                : "Not emailed",
-        reached: false,
-      };
-  }
-}
-
 function InvitationRow({ invitation, team, pending, run, now }: {
   invitation: Invitation;
   team: string;
@@ -198,7 +164,7 @@ function InvitationRow({ invitation, team, pending, run, now }: {
   const person = invitation.invitee;
   const title = person ? person.name : invitation.email ?? (invitation.handle ? `@${invitation.handle}` : `@${invitation.githubUsername} on GitHub`);
   const subtitle = person ? `@${person.handle}` : invitation.email ? "by email" : invitation.handle ? null : "GitHub username";
-  const email = emailState(invitation.emailDelivery);
+  const email = emailDeliveryState(invitation.emailDelivery);
   // Resend waits after an email that may have reached them; one that didn't can be asked for again at once.
   const resendAt = invitation.emailDelivery && email.reached
     ? new Date(invitation.emailDelivery.requestedAt).getTime() + TEAM_INVITATION_EMAIL_LIMITS.resendIntervalMs

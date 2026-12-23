@@ -741,13 +741,15 @@ export function ChatActionsMenu({
   );
 }
 
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /**
  * Detach from parent…: the subagent becomes a top-level chat that the
  * user talks to directly. The chat that started it stops hearing about its
  * turns and questions (it is told once if it is working), and the lists show
- * it on its own. Teams that read it only through a chat above it keep reading
- * it through a share of its own, which the dialog says before the user
- * confirms.
+ * it on its own. Teams, and members it is shared with, that read it only
+ * through a chat above it keep reading it through a share of its own, which the
+ * dialog says before the user confirms.
  */
 function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; displayName: string; onClose: () => void }) {
   const mutation = api.detachChatSession.useMutation();
@@ -756,9 +758,14 @@ function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; 
     ? { kind: "session" as const, sessionId: chat.id, projectId: chat.target.projectId, branchName: chat.target.branchName, name: chat.name }
     : { kind: "session" as const, sessionId: chat.id, projectId: null, branchName: null, name: chat.name };
   const sharesQuery = useTargetShares(shareTarget);
-  const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload.shares : [];
-  const own = new Set(shares.filter((share) => share.depth === 0).map((share) => share.team.id));
-  const inherited = [...new Map(shares.filter((share) => share.depth > 0 && !own.has(share.team.id)).map((share) => [share.team.id, share.team.name])).values()];
+  const listed = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
+  // Everyone it is shared with, by ID and name, and through which session.
+  const readers = [
+    ...(listed?.shares ?? []).map((share) => ({ id: `team:${share.team.id}`, name: `team ${share.team.name}`, depth: share.depth })),
+    ...(listed?.members ?? []).map((share) => ({ id: `member:${share.member.id}`, name: share.member.name, depth: share.depth })),
+  ];
+  const own = new Set(readers.filter((reader) => reader.depth === 0).map((reader) => reader.id));
+  const inherited = [...new Map(readers.filter((reader) => reader.depth > 0 && !own.has(reader.id)).map((reader) => [reader.id, reader.name])).values()];
   const parent = chat.parentName?.trim() ? `“${chat.parentName.trim()}”` : "the chat that started it";
   const detach = async () => {
     setError(null);
@@ -789,8 +796,8 @@ function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; 
         </DialogHeader>
         {inherited.length ? (
           <p className="text-sm">
-            {inherited.length === 1 ? "Team" : "Teams"} {listOf(inherited)} {inherited.length === 1 ? "reads" : "read"} it only as part of a chat above it:{" "}
-            {inherited.length === 1 ? "it keeps" : "they keep"} reading it, through a share of its own.
+            {capitalized(listOf(inherited))} {inherited.length === 1 ? "reads" : "read"} it only as part of a chat above it, and{" "}
+            {inherited.length === 1 ? "keeps" : "keep"} reading it, through a share of its own.
           </p>
         ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}

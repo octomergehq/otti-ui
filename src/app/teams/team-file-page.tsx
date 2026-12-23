@@ -85,7 +85,7 @@ function NotShared({ team, message }: { team: string; message: string }) {
   );
 }
 
-const NOT_SHARED = "This file isn't shared with you, or isn't any more. Shared files are readable by the members of the team they are shared with.";
+const NOT_SHARED = "This file isn't shared with you, or isn't any more. Its owner can share it with a team you are in, or its chat with you.";
 
 function TeamFile({ team, sessionId }: { team: string; sessionId: string }) {
   const location = useLocation();

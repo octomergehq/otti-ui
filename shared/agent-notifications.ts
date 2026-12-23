@@ -1,5 +1,5 @@
-/** Agent notification emails, stopped-chat emails and question
- * emails: the account preferences and the limits r5d enforces. Pure
+/** Agent notification emails, stopped-chat emails, question emails and
+ * shared-chat emails: the account preferences and the limits r5d enforces. Pure
  * constants and helpers, shared by the runtime, the settings API and the
  * Settings page. */
 
@@ -28,6 +28,12 @@ export function stoppedChatEmailsEnabled(settings: unknown): boolean {
  * account turned them off. */
 export function questionEmailsEnabled(settings: unknown): boolean {
   return !(settings && typeof settings === "object" && "questionEmails" in settings && settings.questionEmails === false);
+}
+
+/** Emails that tell someone a chat was shared with them are on unless the
+ * account turned them off. */
+export function sharedChatEmailsEnabled(settings: unknown): boolean {
+  return !(settings && typeof settings === "object" && "sharedChatEmails" in settings && settings.sharedChatEmails === false);
 }
 
 /** A request to the user is emailed once it has been open this long:

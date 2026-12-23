@@ -67,7 +67,7 @@ import {
 } from "./shared/session-choices";
 import { CHAT_TAG_COLORS, CHAT_TAG_NAME_MAX_LENGTH } from "./shared/chat-tags";
 import { CHAT_FILTER_MAX_LENGTH } from "./shared/chat-filter";
-import { TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
+import { MEMBER_SHARES_MAX, TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
 import { SESSION_TABLE_FILTER_MAX_LENGTH, SESSION_TABLE_KINDS, SESSION_TABLE_OPEN_MAX_LENGTH, SESSION_TABLE_SEARCH_MAX_LENGTH, SESSION_TABLE_SORTS } from "./shared/session-table";
 import { SESSION_WAKE_EVENT_REASONS } from "./shared/session-wait";
 import { TRANSCRIPT_LINK_KINDS } from "./shared/transcript-link";
@@ -2413,6 +2413,8 @@ const settingsSchema = z.object({
   stoppedChatEmails: z.boolean().default(true),
   // r5d emails the owner when an agent asks them something. On by default.
   questionEmails: z.boolean().default(true),
+  // r5d emails the user when a teammate shares a chat with them, not with the whole team. On by default.
+  sharedChatEmails: z.boolean().default(true),
   defaultWorkerLabel: z.string().nullable().optional(),
   theme: themePreferenceSchema.default("system"),
   editorFontSize: z.number().optional(),
@@ -2503,7 +2505,8 @@ const sessionWorkItemsErrorResponses = {
  * (its name, null once it is deleted), `changed` false for a retry of an
  * accepted detach, `parentNotified` whether the former parent was busy and was
  * told, and `sharedWith` the teams that read the conversation through a
- * session above it and now read it through a share of its own.
+ * session above it and now read it through a share of its own, as do the
+ * members it was shared with through one (`sharedWithMembers`).
  */
 const sessionDetachSchema = z.object({
   sessionId: z.string(),
@@ -2511,6 +2514,7 @@ const sessionDetachSchema = z.object({
   changed: z.boolean(),
   parentNotified: z.boolean(),
   sharedWith: z.array(z.object({ id: z.string(), slug: z.string(), name: z.string() })),
+  sharedWithMembers: z.array(z.object({ id: z.string(), name: z.string(), handle: z.string(), avatarUrl: z.string().nullable() })),
 });
 /** An agent notification (`send_notification`)
  * read when the user opens a session from a notification email or phone push. */
@@ -3463,7 +3467,8 @@ const teamSchema = z.object({ id: z.string(), slug: z.string(), name: z.string()
 // null in the invitee's own list.
 const teamInvitationEmailSchema = z.object({
   status: z.enum(["queued", "sent", "unknown", "failed", "not_sent"]),
-  // Why it was not sent: `mail_off`, `rate_limited`, `no_email` (or another reason the outbox recorded).
+  // Why it was not sent: `mail_off`, `rate_limited`, `no_email` (or another reason the outbox recorded, such as a shared
+  // chat's `disabled`, when they turned these emails off, or `emailed_recently`).
   reason: z.string().nullable(),
   requestedAt: z.string(),
   finishedAt: z.string().nullable(),
@@ -3546,11 +3551,14 @@ const teamSessionSchema = z.object({
 });
 // A branch's pull request. `status` is null for one named only by a work item.
 const teamRepositoryViewSchema = z.object({ key: z.string(), label: z.string(), webUrl: z.string().nullable(), remote: z.boolean() });
+const readingTeamSchema = z.object({ slug: z.string(), name: z.string() });
+/** One of the reader's teams through which they read a session. `wholeTeam`: the team reads it. False: its owner
+ * shares it there with the reader, one of the team's members, and not with the team. */
+const sessionReadingTeamSchema = readingTeamSchema.extend({ wholeTeam: z.boolean() });
 /** A teammate's shared session as the reader's sidebar lists it: its
  * `path` opens it in `team`, the team of the nearest share of the reader's
- * teams that read it; `teams` names all of them. */
-const readingTeamSchema = z.object({ slug: z.string(), name: z.string() });
-const projectTeamSessionSchema = teamSessionSchema.extend({ team: readingTeamSchema, teams: z.array(readingTeamSchema) });
+ * teams they read it through; `teams` names all of them. */
+const projectTeamSessionSchema = teamSessionSchema.extend({ team: sessionReadingTeamSchema, teams: z.array(sessionReadingTeamSchema) });
 /** A team's archive of a conversation: `sessionId` is its main
  * session as the team reads it; when, and who archived it (null once their account is gone). */
 const teamSessionArchiveSchema = z.object({ sessionId: z.string(), archivedAt: z.string(), archivedBy: teamPersonSchema.nullable() });
@@ -3851,10 +3859,11 @@ const archiveSuggestionsSchema = z.object({
 });
 /** A teammate's conversation archived for the user: its main session as the
  * user's lists read it, with why (`session.place`: by the user's own choice, or by every team they read it through),
- * the user's project for its repository, its archived sub-agents and its last activity. */
+ * the user's project for its repository (null for one shared with them, not with the team, where they have none), its
+ * archived sub-agents and its last activity. */
 const archivedTeammateSessionSchema = z.object({
   session: readerTeamSessionSchema,
-  readerProjectId: z.string(),
+  readerProjectId: z.string().nullable(),
   subagents: z.number().int().nonnegative(),
   lastActiveAt: z.string(),
   // Its branch's review, from its owner's record of that branch (as a teammate's row in the sidebar has it).
@@ -4276,6 +4285,21 @@ const shareCoverageSchema = z.object({
   sharedBy: teamPersonSchema.nullable(),
   createdAt: z.string(),
 });
+/** A member of one of the owner's teams a conversation is shared with, instead of the whole team (`team`), as its owner
+ * manages it: how the share reaches it (of the conversation, `depth` 0, or of one above it that started it), and what
+ * became of the email that told them (null: none was asked for), with the states of a team invitation's. */
+const sharedMemberSchema = z.object({
+  id: z.string(),
+  team: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
+  member: teamPersonSchema,
+  sharedSessionId: z.string(),
+  sharedSessionName: z.string().nullable(),
+  depth: z.number().int().nonnegative(),
+  sharedBy: teamPersonSchema,
+  createdAt: z.string(),
+  emailDelivery: teamInvitationEmailSchema.nullable(),
+});
+export type SharedMember = z.infer<typeof sharedMemberSchema>;
 const teamErrorSchema = z.object({ error: z.string(), code: z.string().optional() });
 const teamErrorResponses = { 400: teamErrorSchema, 403: teamErrorSchema, 404: teamErrorSchema, 409: teamErrorSchema };
 const teamParamsSchema = z.object({ team: z.string().min(1).max(100) });
@@ -4319,8 +4343,9 @@ const sessionPromptAccessSchema = z.object({
   sessionId: z.string(),
   grants: z.array(promptGrantSchema),
   requests: z.array(promptRequestSchema),
-  // Whom it can be given to: the teams that read the conversation, each with its members but the owner.
-  teams: z.array(z.object({ slug: z.string(), name: z.string(), members: z.array(teamPersonSchema) })),
+  // Whom it can be given to: the teams that read the conversation (`everyone`), each with its members but the owner, and
+  // those it is shared in with specific members, each with those.
+  teams: z.array(z.object({ slug: z.string(), name: z.string(), everyone: z.boolean(), members: z.array(teamPersonSchema) })),
 });
 export type SessionPromptAccess = z.infer<typeof sessionPromptAccessSchema>;
 /** A reader's prompt access to a teammate's conversation: their grant (the model by its ID and effort, never the
@@ -4889,7 +4914,16 @@ export const contract = defineContract({
     params: teamSessionParamsSchema,
     responses: {
       [Status.OK]: z.object({
-        team: teamSchema, session: teamSessionSchema, shares: z.array(shareCoverageSchema), branchPath: z.string().nullable(),
+        team: teamSchema, session: teamSessionSchema,
+        // The team's shares that cover it. Without one, its owner shares it with the caller, one of the team's members:
+        // `sharedWithYou` says who, when and through which session (`depth` 0: itself), and its branch has no page
+        // there (`branchPath` null). Null for its owner too, who reads it through the team wherever they share it.
+        shares: z.array(shareCoverageSchema),
+        sharedWithYou: z.object({
+          sharedSessionId: z.string(), sharedSessionName: z.string().nullable(), depth: z.number().int().nonnegative(),
+          sharedBy: teamPersonSchema, createdAt: z.string(),
+        }).nullable(),
+        branchPath: z.string().nullable(),
         // Only the authenticated session owner gets a link to the writable view.
         sourceSessionPath: z.string().nullable(),
         // A member's own project for the session's repository, whose
@@ -4915,7 +4949,7 @@ export const contract = defineContract({
     params: teamSessionParamsSchema,
     responses: {
       [Status.OK]: z.object({
-        teams: z.array(readingTeamSchema),
+        teams: z.array(sessionReadingTeamSchema),
         place: readerPlaceSchema,
         manage: z.array(z.string()),
         manageSession: z.array(z.string()),
@@ -5212,8 +5246,10 @@ export const contract = defineContract({
   // A session as the caller reads it through their teams, for r5dctl
   // another member's: `team` is the team of the nearest share, whose routes
   // read it and whose page `path` opens, and `teams` every team of the
-  // caller's that reads it, nearest first. A team API key reads through its
-  // own team. A session none of them reads is 404 `conversation_not_found`.
+  // caller's they read it through, nearest first, each with whether the team
+  // reads it or its owner shares it there with the caller (`wholeTeam`). A
+  // team API key reads through its own team. A session none of them reads is
+  // 404 `conversation_not_found`.
   findTeamSession: {
     type: "standard", method: "GET", path: "/team-sessions/:sessionId",
     params: z.object({ sessionId: z.string().min(1) }),
@@ -5254,7 +5290,7 @@ export const contract = defineContract({
     errorResponses: teamErrorResponses,
   },
   // Mentioning a session: the composer's @ offers the
-  // sessions the caller reads, their own and those their teams share with
+  // sessions the caller reads, their own and those teammates share with
   // them, whose name holds every word of `q` (or whose ID starts with it),
   // most recently active first, without `exclude` (the session the message is
   // written in). Without `q`, the most recently active ones.
@@ -5292,7 +5328,11 @@ export const contract = defineContract({
         // workspace conversation, which has no project (and no branch): it is shared by session alone.
         project: z.object({ id: z.string(), slug: z.string(), repositoryKey: z.string() }).nullable(),
         branch: z.object({ id: z.string(), name: z.string() }).nullable(),
+        // Those with whole teams.
         shares: z.array(shareCoverageSchema),
+        // A session's: the members of the caller's teams it is shared with instead, nearest share first. None for a
+        // branch or project.
+        members: z.array(sharedMemberSchema),
         // The branch's page on each team the shares name, for a pull request
         // description to link; none without a branch.
         branchPages: z.array(z.object({ team: z.object({ id: z.string(), slug: z.string(), name: z.string() }), url: z.string() })),
@@ -5314,6 +5354,11 @@ export const contract = defineContract({
           id: z.string(), kind: shareScopeSchema, team: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
           projectId: z.string().nullable(), branchName: z.string().nullable(), sessionId: z.string().nullable(),
         })),
+        // The caller's sessions shared with specific members of a team, and with whom.
+        members: z.array(z.object({
+          id: z.string(), team: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
+          projectId: z.string().nullable(), sessionId: z.string(), member: teamPersonSchema,
+        })),
       }),
     },
     errorResponses: teamErrorResponses,
@@ -5334,7 +5379,31 @@ export const contract = defineContract({
     },
     errorResponses: teamErrorResponses,
   },
-  // Its owner revokes a share; a team admin removes it from the team.
+  // The people the caller can share a session with: each of their teams with its other members, by name.
+  listTeammates: {
+    type: "standard", method: "GET", path: "/teammates",
+    responses: { [Status.OK]: z.object({ teams: z.array(readingTeamSchema.extend({ members: z.array(teamPersonSchema) })) }) },
+    errorResponses: teamErrorResponses,
+  },
+  // Shares a session (with its subagents), read-only, with specific members of the caller's teams instead of a whole
+  // team: `members` names each by the team and their handle or account ID (404 `member_not_found` for anyone else, and
+  // then nothing is shared). Each reads it through that team; the rest of the team doesn't. 201 when a share is new; one
+  // that exists answers `created: false` and emails nobody. `email`: tell those it is newly shared with by email, as
+  // the sending limits allow and unless they turned these emails off.
+  shareSessionWithMembers: {
+    type: "standard", method: "POST", path: "/sessions/:sessionId/members",
+    params: z.object({ sessionId: z.string().min(1) }),
+    body: z.object({
+      members: z.array(z.object({ team: z.string().min(1).max(100), member: z.string().min(1).max(200) }).strict()).min(1).max(MEMBER_SHARES_MAX),
+      email: z.boolean(),
+    }).strict(),
+    responses: {
+      [Status.Created]: z.object({ shares: z.array(sharedMemberSchema.extend({ created: z.boolean() })) }),
+      [Status.OK]: z.object({ shares: z.array(sharedMemberSchema.extend({ created: z.boolean() })) }),
+    },
+    errorResponses: teamErrorResponses,
+  },
+  // Its owner revokes a share, with a team or with a member; a team admin removes a team's from it.
   revokeShare: {
     type: "standard", method: "DELETE", path: "/shares/:shareId",
     params: z.object({ shareId: z.string() }),
@@ -6141,6 +6210,7 @@ export const contract = defineContract({
       agentEmailNotifications: z.boolean().optional(),
       stoppedChatEmails: z.boolean().optional(),
       questionEmails: z.boolean().optional(),
+      sharedChatEmails: z.boolean().optional(),
       defaultWorkerLabel: z.string().min(1).max(128).refine(
         label => label.trim() === label && [...label].every(character => character.charCodeAt(0) >= 32 && character.charCodeAt(0) !== 127),
         "Invalid worker label",
@@ -10327,7 +10397,7 @@ export const contract = defineContract({
   // the matches of `r5dctlConversationSearch`, one result per session with its
   // best ones, `sort` best (the default) or newest, a numbered `page` of
   // SESSION_SEARCH_PAGE_SIZE. Its own conversations and, unless `mine`, those
-  // its teams share with the caller; `kind` comma-separated; `from=me` only
+  // teammates share with the caller; `kind` comma-separated; `from=me` only
   // the caller's own messages; `subagents=false` leaves sub-agents out;
   // `since` and `until` an ISO time or a duration back from now (30m, 12h,
   // 7d, 2w).

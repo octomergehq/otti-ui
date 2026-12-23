@@ -52,6 +52,15 @@ export function parseTeamInvitee(value: string): { handle: string } | { email: s
   return handle ? { handle } : null;
 }
 
+/** Emails that tell someone a chat was shared with them, limited so that sharing can't be used to send unwanted email:
+ * one account's shares send at most `perSenderPerDay` in 24 hours, one person gets at most `perRecipientPerDay` in 24
+ * hours from everyone together, and the same chat emails the same person at most once in 24 hours, however often it is
+ * shared with them again. Over a limit the chat is still shared, without the email. */
+export const SHARE_EMAIL_LIMITS = { perSenderPerDay: 20, perRecipientPerDay: 10 } as const;
+
+/** The most members one request shares a chat with; with more of a team, share it with the team. */
+export const MEMBER_SHARES_MAX = 100;
+
 /** Team invitation emails, limited so that invitations can't be used to send unwanted email: one account's
  * invitations and resends send at most `perAccountPerDay` in 24 hours, one address gets at most `perAddressPerDay` in
  * 24 hours across all teams, and so an invitation's email is sent again (Resend) only `resendIntervalMs` after its

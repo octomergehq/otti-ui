@@ -59,10 +59,12 @@ const READER_BRANCH_VIEWS: readonly BranchPanelView[] = ["git", "code"];
 /** The Git button while the team's read of the branch's state hasn't come. */
 const UNKNOWN_GIT: GitButtonState = { ahead: 0, behind: 0, newCommits: false, changes: null, dot: false, words: "Git", parts: [] };
 
+const asPartOf = (sessionName: string | null) => `as part of ${sessionName ? `“${sessionName}”` : "the session that started it"}`;
+
 function shareDescription(info: SharedSessionInfo): string {
   const share = info.shares[0];
-  if (!share) return "";
-  if (share.depth > 0) return `as part of ${share.sharedSessionName ? `“${share.sharedSessionName}”` : "the session that started it"}`;
+  if (!share) return info.sharedWithYou?.depth ? asPartOf(info.sharedWithYou.sharedSessionName) : "";
+  if (share.depth > 0) return asPartOf(share.sharedSessionName);
   if (share.kind === "branch") return `all sessions on ${share.branchName}`;
   if (share.kind === "project") return `all sessions of project ${info.session.projectSlug}`;
   return "this session";
@@ -77,8 +79,8 @@ function subagentLocationOf(subagent: ChatSubagent, branchName: string): Subagen
 
 /**
  * The ⋮ menu's head, which says what a Read-only button would (the header has none): that the session is read-only,
- * who shared it with which team and how, whose it is, and what its owner's archive means for its reader. Words, not an
- * item: nothing in it is chosen.
+ * who shared it with which team, or with the reader in it, and how, whose it is, and what its owner's archive means for
+ * its reader. Words, not an item: nothing in it is chosen.
  */
 function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSessionInfo; frozen: string | null; own: boolean }) {
   // A published conversation: published by its owner, read by anyone with the link.
@@ -104,8 +106,11 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
     );
   }
   const own = !!info.sourceSessionPath;
+  // The team reads it, or only the members its owner chose do.
+  const wholeTeam = info.shares.length > 0;
   const sharer = info.shares[0]?.sharedBy ?? info.session.owner;
   const how = shareDescription(info);
+  const teamName = <span className="font-medium text-foreground">{info.team.name}</span>;
   return (
     <div role="note" aria-label="Read-only" className="px-2 pt-1.5 pb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
       <p className="flex items-center gap-1.5 font-semibold text-foreground/80">
@@ -114,13 +119,11 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
       </p>
       <p className="mt-1 leading-4">
         {own ? (
-          <>
-            You share this session with <span className="font-medium text-foreground">{info.team.name}</span>
-          </>
+          <>You share this session with {wholeTeam ? null : "specific members of "}{teamName}</>
+        ) : wholeTeam ? (
+          <>Shared with {teamName} by {sharer.name}</>
         ) : (
-          <>
-            Shared with <span className="font-medium text-foreground">{info.team.name}</span> by {sharer.name}
-          </>
+          <><span className="font-medium text-foreground">Shared with you</span> in {teamName} by {sharer.name}, not with the whole team</>
         )}
         {how ? <> · {how}</> : null}
       </p>
@@ -220,7 +223,7 @@ function SharedChatMenu({
         repositoryKey: info.session.repositoryKey,
         owner: info.session.owner,
         archived: !!info.session.archived,
-        team: facts.teams[0] ?? { slug: info.team.slug, name: info.team.name },
+        team: facts.teams[0] ?? { slug: info.team.slug, name: info.team.name, wholeTeam: info.shares.length > 0 },
         teams: facts.teams,
         place: facts.place,
         manage: facts.manage,
@@ -279,7 +282,8 @@ function SharedChatMenu({
           </span>
         </MenuItem>
       ) : info.session.branchName !== null ? (
-        // A published conversation's branch, which has no page outside its owner's: where it works, in words.
+        // The branch of a published conversation, or of one shared with specific members, which has no page outside its
+        // owner's: where it works, in words.
         <p className="flex min-w-0 items-baseline gap-1 px-2 py-1.5 font-mono text-[13px] text-muted-foreground">
           <GitBranch className="size-3.5 shrink-0 self-center" aria-hidden="true" />
           <span className="shrink-0">{info.session.projectSlug} /</span>
@@ -376,7 +380,8 @@ function SharedChatMenu({
           session={teammate}
           displayName={name}
           open={open}
-          nested={!!info.session.parentSessionId}
+          // A sub-agent whose parent the reader doesn't read is a conversation of its own to them, as in their sidebar.
+          nested={!!info.parent}
           pageTeam={team}
           onTeamDialog={(dialog) => {
             dialogOpening.current = true;
@@ -536,13 +541,14 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
               <span className="min-w-0 shrink truncate">{info.session.owner.name}</span>
             </>
           ) : info && info.session.branchName !== null ? (
-            // A published conversation's branch, which has no page outside its owner's: where it works, in words.
+            // The branch of a published conversation, or of one shared with specific members, which has no page outside
+            // its owner's: where it works, in words.
             <>
               <span className="min-w-0 shrink truncate">{info.session.projectSlug}</span>
               <span aria-hidden="true" className="shrink-0">/</span>
               <BranchName name={info.session.branchName} title={info.session.branchName} namespaceClassName="" hug />
               <span aria-hidden="true" className="shrink-0">·</span>
-              <PersonAvatar person={info.session.owner} className="size-4 shrink-0 text-[9px]" />
+              {publicRead ? <PersonAvatar person={info.session.owner} className="size-4 shrink-0 text-[9px]" /> : null}
               <span className="min-w-0 shrink truncate">{info.session.owner.name}</span>
               <PublishedMark published={published} />
             </>

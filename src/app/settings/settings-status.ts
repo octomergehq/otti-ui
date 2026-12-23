@@ -160,17 +160,18 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
   }
 
   if (settings.data?.status === 200) {
-    const { agentEmailNotifications, stoppedChatEmails, questionEmails, installation, theme: rawTheme } = settings.data.payload;
+    const { agentEmailNotifications, stoppedChatEmails, questionEmails, sharedChatEmails, installation, theme: rawTheme } = settings.data.payload;
     const theme = parseThemePreference(rawTheme) ?? "system";
     status.appearance = {
       text: theme === "system" ? `System · ${systemTheme === "dark" ? "Dark" : "Light"}` : themePreferenceLabel(theme),
       tone: "muted",
     };
-    const on = [agentEmailNotifications, stoppedChatEmails, questionEmails].filter(Boolean).length;
+    const emails = [agentEmailNotifications, stoppedChatEmails, questionEmails, sharedChatEmails];
+    const on = emails.filter(Boolean).length;
     // Mail off for the whole installation: the account's choices don't matter.
     status.notifications = installation?.email === false
       ? { text: "Installation sends no email", tone: "muted" }
-      : on === 3
+      : on === emails.length
         ? { text: "Emails on", tone: "muted" }
         : on
           ? { text: "Some emails on", tone: "muted" }

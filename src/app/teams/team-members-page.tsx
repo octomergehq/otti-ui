@@ -166,8 +166,8 @@ function Members({ team, userId }: { team: string; userId: string }) {
             <DialogTitle>{confirm === "delete" ? `Delete ${view.name}?` : `Leave ${view.name}?`}</DialogTitle>
             <DialogDescription>
               {confirm === "delete"
-                ? `Members lose access to everything shared with the team, its shares and invitations are removed, and its links stop working. This can't be undone.${seatPrice ? " A team whose Team plan still renews can't be deleted: cancel the plan on the Billing tab first." : ""}`
-                : `You lose access to what the team's members shared, and what you shared with the team stops being shared.${seatPrice ? " The team's Team plan stops covering you: your agents run with a plan of your own." : ""}`}
+                ? `Members lose access to everything shared with the team, or with them in it, its shares and invitations are removed, and its links stop working. This can't be undone.${seatPrice ? " A team whose Team plan still renews can't be deleted: cancel the plan on the Billing tab first." : ""}`
+                : `You lose access to what the team's members shared, and what you shared with the team, or with members of it, stops being shared.${seatPrice ? " The team's Team plan stops covering you: your agents run with a plan of your own." : ""}`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">

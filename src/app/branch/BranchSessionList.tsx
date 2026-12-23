@@ -103,8 +103,11 @@ export function BranchSessionList({
     (session: TeammateSession) => {
       const launch = (session as { launch?: TeammateListSession["launch"] }).launch ?? null;
       const admin = new Set(adminKey ? adminKey.split(",") : []);
-      const manageSession = (session.teams.length ? session.teams : [session.team]).flatMap((team) => (admin.has(team.slug) ? [team.slug] : []));
-      const row: Omit<TeammateListSession, "kind"> = { ...session, launch, archived: session.archived ?? false, readerProjectId: project.id, manage: [...manage], manageSession };
+      // Nobody acts for a team on what is shared there with you alone.
+      const reading = session.teams.length ? session.teams : [session.team];
+      const yours = new Set(reading.filter((team) => !team.wholeTeam).map((team) => team.slug));
+      const manageSession = reading.flatMap((team) => (admin.has(team.slug) && !yours.has(team.slug) ? [team.slug] : []));
+      const row: Omit<TeammateListSession, "kind"> = { ...session, launch, archived: session.archived ?? false, readerProjectId: project.id, manage: manage.filter((slug) => !yours.has(slug)), manageSession };
       return teammateSession(row);
     },
     [project.id, manage, adminKey],
