@@ -2348,7 +2348,6 @@ const projectSchema = z.object({
   // The repository's name when the project was added.
   name: z.string(),
   folderPath: z.string().nullable(),
-  backwardsCompatible: z.boolean(), // true = prod mode, false = greenfield mode
   agentRunning: z.boolean(), // Whether any session in this project currently has an agent worker running
   execution: sessionExecutionSchema.optional(), // The project's most significant session execution
   // The sessions whose status marks the project, which `execution` summarizes.
@@ -2802,7 +2801,6 @@ const r5dctlProjectSchema = z.object({
   id: z.string(),
   slug: z.string(),
   name: z.string(),
-  mode: z.enum(["greenfield", "prod"]),
   archive: projectArchiveStateSchema.nullable().optional(),
   // The project's own Git identity (null: the account's) and co-author credit (null: as the account chose).
   gitIdentity: gitIdentitySchema.nullable().optional(),
@@ -7160,7 +7158,6 @@ export const contract = defineContract({
     path: "/projects/:id",
     params: z.object({ id: z.string() }),
     body: z.object({
-      backwardsCompatible: z.boolean().optional(),
       // Launch defaults; null clears one.
       launchModel: modelSelectionSchema.nullable().optional(),
       launchWorkerLabel: z.string().min(1).max(128).nullable().optional(),
@@ -10025,7 +10022,6 @@ export const contract = defineContract({
     path: "/otti/projects/:projectRef",
     params: z.object({ projectRef: z.string() }),
     body: z.object({
-      mode: z.enum(["greenfield", "prod"]).optional(),
       // `otti -p <project> git-identity set|reset`: the project's own Git identity and co-author credit; null goes
       // back to the account's.
       gitIdentity: gitIdentityInputSchema.nullable().optional(),

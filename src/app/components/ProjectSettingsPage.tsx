@@ -1,6 +1,6 @@
 import { useDocumentTitle } from "@/app/document-title";
 import { Link } from "@richie-router/react";
-import { ChevronLeft, ChevronRight, FileLock2, GitBranch, GitCommitHorizontal, KeyRound, Link2, Pencil, Shield, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileLock2, GitBranch, GitCommitHorizontal, KeyRound, Link2, Pencil, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
@@ -9,13 +9,13 @@ import { DocsLink, ErrorState, LoadingState, SettingsCard, TOUCH_BUTTON, type Do
 import { cn } from "@/lib/utils";
 import { EnvSettingsPanel } from "@/project/components/EnvSettingsPanel";
 import { AiProviderOverridePanel } from "./AiProviderOverridePanel";
-import { DevelopmentModeSettings, LaunchDefaultsSettings, ProjectRenameSettings, RepositorySettingsPanel } from "./ProjectSettingsPanels";
+import { LaunchDefaultsSettings, ProjectRenameSettings, RepositorySettingsPanel } from "./ProjectSettingsPanels";
 import { gitProviderDescriptor, useGitProviders } from "@/app/git-providers/git-providers";
 import { ProjectGitSettings } from "./ProjectGitSettings";
 import { formatGitIdentity } from "./GitIdentitySettings";
 import { ProjectInstructionsPanel } from "./ProjectInstructionsPanel";
 
-type SectionId = "instructions" | "ai-provider" | "development" | "launch-links" | "general" | "repository" | "git-identity" | "environment";
+type SectionId = "instructions" | "ai-provider" | "launch-links" | "general" | "repository" | "git-identity" | "environment";
 type Section = { id: SectionId; title: string; summary: string; description: string; icon: LucideIcon; docs?: DocsTarget };
 const GROUPS: { title: string; pages: Section[] }[] = [
   {
@@ -35,13 +35,6 @@ const GROUPS: { title: string; pages: Section[] }[] = [
         summary: "Choose a provider for your runs",
         description: "Use a project-specific provider for your own runs in this project.",
         icon: Sparkles,
-      },
-      {
-        id: "development",
-        title: "Development mode",
-        summary: "Compatibility and refactoring",
-        description: "Choose whether agents should preserve backwards compatibility.",
-        icon: Shield,
       },
       {
         id: "launch-links",
@@ -121,7 +114,6 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
       );
     const summary = (item: Section) => {
       if (item.id === "general") return project.slug;
-      if (item.id === "development") return project.backwardsCompatible ? "Backwards compatible" : "Greenfield · refactoring allowed";
       if (item.id === "git-identity") return project.gitIdentity ? formatGitIdentity(project.gitIdentity) : item.summary;
       if (item.id === "repository") {
         const remote = project.repositoryConnectionSummary;
@@ -203,11 +195,6 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
             ) : null}
             {page.id === "repository" ? <RepositorySettingsPanel projectId={projectId} /> : null}
             {page.id === "git-identity" ? <ProjectGitSettings project={project} /> : null}
-            {page.id === "development" ? (
-              <SettingsCard>
-                <DevelopmentModeSettings project={project} />
-              </SettingsCard>
-            ) : null}
             {page.id === "launch-links" ? <LaunchDefaultsSettings project={project} /> : null}
             {page.id === "environment" ? <EnvSettingsPanel projectId={projectId} /> : null}
           </div>

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ModelSelector } from "@/app/chat/model-selector";
@@ -23,7 +22,7 @@ import { RepositoryMatchNotice } from "./RepositoryMatchNotice";
 import { remoteUrlLinks } from "../../../shared/git-host-kinds";
 import { apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, repeatWhileOutcomeUnknown } from "@/api/request-outcome";
-import { TOUCH_BUTTON, TOUCH_SWITCH } from "@/app/settings/settings-ui";
+import { TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { toast } from "@/components/ui/toast";
 import { PRODUCT_NAME } from "@/app/product-name";
 
@@ -615,61 +614,6 @@ export function ProjectRenameSettings({ project }: { project: { id: string; slug
         </p>
       ) : null}
     </form>
-  );
-}
-
-export function DevelopmentModeSettings({ project }: { project: { id: string; backwardsCompatible: boolean } }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const [projectSettingsError, setProjectSettingsError] = useState<string | null>(null);
-
-  const updateProjectMutation = api.updateProject.useMutation();
-
-  const handleToggleBackwardsCompatible = async (checked: boolean) => {
-    if (canonicalMutationsDisabled) return;
-    setProjectSettingsError(null);
-    try {
-      await updateProjectMutation.mutateAsync({
-        params: { id: project.id },
-        body: { backwardsCompatible: checked },
-      });
-      await queryClient.invalidateQueries({ queryKey: ["getProjects"] });
-      await queryClient.invalidateQueries({ queryKey: ["getProject", project.id] });
-      toast("Development mode saved");
-    } catch (error) {
-      setProjectSettingsError(apiErrorMessage(error, "Failed to update project development mode"));
-    }
-  };
-
-  return (
-    <div className="space-y-4">
-      <div className="flex min-w-0 items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <Label htmlFor="backwards-compatible" className="text-sm">
-            Backwards compatible
-          </Label>
-          <p id="backwards-compatible-help" className="text-sm text-muted-foreground">
-            {project.backwardsCompatible
-              ? "Agents are instructed to preserve existing behavior with additive, non-breaking changes."
-              : "Greenfield mode: agents can refactor and change schemas without preserving old behavior."}
-          </p>
-        </div>
-        <Switch
-          id="backwards-compatible"
-          className={TOUCH_SWITCH}
-          aria-describedby="backwards-compatible-help"
-          checked={project.backwardsCompatible}
-          onCheckedChange={handleToggleBackwardsCompatible}
-          disabled={updateProjectMutation.isPending || canonicalMutationsDisabled}
-          title={disabledReason}
-        />
-      </div>
-      <p className="mt-3 text-xs text-muted-foreground">Changes save automatically.</p>
-      {projectSettingsError && (
-        <p role="alert" className="text-xs text-destructive">
-          {projectSettingsError}
-        </p>
-      )}
-    </div>
   );
 }
 
