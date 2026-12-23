@@ -12,6 +12,8 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
   MODEL_PRICE_SOURCE_LABELS,
+  ZERO_COST_RATE,
+  cacheWriteLifetimeRates,
   isSubscriptionConnectionKind,
   type ModelCostRate,
   type ModelPriceSource,
@@ -24,6 +26,8 @@ type RowDraft = {
   output: string;
   cacheRead: string;
   cacheWrite: string;
+  /** The rate the fields were filled from. */
+  base: ModelCostRate | null;
   dirty: boolean;
   /** True when user explicitly clicked Reset to revert a previously saved custom override. */
   cleared: boolean;
@@ -44,17 +48,19 @@ function parseDraftNumber(raw: string): number | null {
   return num;
 }
 
-function initialDraftFor(entry: ModelPriceEntry): RowDraft {
-  const r = entry.rate;
+function draftOf(rate: ModelCostRate | null): RowDraft {
   return {
-    input: r ? formatInputNum(r.inputPerMillion) : "",
-    output: r ? formatInputNum(r.outputPerMillion) : "",
-    cacheRead: r?.cacheReadPerMillion !== null && r?.cacheReadPerMillion !== undefined ? formatInputNum(r.cacheReadPerMillion) : "",
-    cacheWrite: r?.cacheWritePerMillion !== null && r?.cacheWritePerMillion !== undefined ? formatInputNum(r.cacheWritePerMillion) : "",
+    input: formatInputNum(rate?.inputPerMillion),
+    output: formatInputNum(rate?.outputPerMillion),
+    cacheRead: formatInputNum(rate?.cacheReadPerMillion),
+    cacheWrite: formatInputNum(rate?.cacheWritePerMillion),
+    base: rate,
     dirty: false,
     cleared: false,
   };
 }
+
+const initialDraftFor = (entry: ModelPriceEntry): RowDraft => draftOf(entry.rate);
 
 function sourceBadgeClass(source: ModelPriceSource): string {
   switch (source) {
@@ -142,7 +148,7 @@ export function ModelCostParametersDialog({
   const updateField = (modelId: string, field: "input" | "output" | "cacheRead" | "cacheWrite", value: string) => {
     setErrorText(null);
     setDrafts((prev) => {
-      const existing = prev[modelId] ?? { input: "", output: "", cacheRead: "", cacheWrite: "", dirty: false, cleared: false };
+      const existing = prev[modelId] ?? draftOf(null);
       return {
         ...prev,
         [modelId]: { ...existing, [field]: value, dirty: true, cleared: false },
@@ -152,20 +158,8 @@ export function ModelCostParametersDialog({
 
   const resetRowToPreset = (entry: ModelPriceEntry) => {
     setErrorText(null);
-    const fallback = data?.zeroSubscriptionCosts && isSubscriptionConnectionKind(entry.connectionKind)
-      ? { inputPerMillion: 0, outputPerMillion: 0, cacheReadPerMillion: 0, cacheWritePerMillion: 0 }
-      : entry.presetRate;
-    setDrafts((prev) => ({
-      ...prev,
-      [entry.modelId]: {
-        input: fallback ? formatInputNum(fallback.inputPerMillion) : "",
-        output: fallback ? formatInputNum(fallback.outputPerMillion) : "",
-        cacheRead: fallback?.cacheReadPerMillion !== null && fallback?.cacheReadPerMillion !== undefined ? formatInputNum(fallback.cacheReadPerMillion) : "",
-        cacheWrite: fallback?.cacheWritePerMillion !== null && fallback?.cacheWritePerMillion !== undefined ? formatInputNum(fallback.cacheWritePerMillion) : "",
-        dirty: false,
-        cleared: true,
-      },
-    }));
+    const fallback = data?.zeroSubscriptionCosts && isSubscriptionConnectionKind(entry.connectionKind) ? ZERO_COST_RATE : entry.presetRate;
+    setDrafts((prev) => ({ ...prev, [entry.modelId]: { ...draftOf(fallback), cleared: true } }));
   };
 
   const handleSave = async () => {
@@ -200,6 +194,9 @@ export function ModelCostParametersDialog({
         outputPerMillion: out,
         cacheReadPerMillion: cr,
         cacheWritePerMillion: cw,
+        // A cache-write price typed here is the price of every write. One left as it was keeps the prices the model
+        // has for writes by how long they are kept.
+        ...(draft.base && cw === parseDraftNumber(draftOf(draft.base).cacheWrite) ? cacheWriteLifetimeRates(draft.base) : {}),
       };
     }
 

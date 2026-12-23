@@ -14,6 +14,7 @@
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { toast } from "@/components/ui/toast";
+import { invalidateUsageQueries } from "@/app/usage/format";
 import type { ConnectionOf, EditableEntry, SavedConnection } from "./connections";
 import { refreshAiProviderQueries } from "./provider-api";
 import { AddConnectionSheet } from "./AddConnectionSheet";
@@ -98,7 +99,8 @@ export function ConnectionSheets({
 
 /**
  * What a sheet's save does next: the sheet closes at once and the list
- * refreshes behind it. A connection added is enabled; added while none is the
+ * refreshes behind it, and so do the costs, since a connection keeps its
+ * models' prices. A connection added is enabled; added while none is the
  * default, it becomes the default, so a new account is set up in one step.
  */
 export function useConnectionSaved({ hasDefault, onClose }: { hasDefault: boolean; onClose: () => void }) {
@@ -115,7 +117,7 @@ export function useConnectionSaved({ hasDefault, onClose }: { hasDefault: boolea
           usingError = apiErrorMessage(error, "Choose it in the list to make it the default.");
         }
       }
-      await refreshAiProviderQueries();
+      await Promise.all([refreshAiProviderQueries(), invalidateUsageQueries()]);
       if (usingError) toast.error(`Added ${saved.name}, but could not make it the default`, usingError);
       else if (saved.created) toast(`Added ${saved.name}`, { description: startUsing ? "It is now the default." : "It is enabled: chats and agents can choose it." });
       else toast(`Saved ${saved.name}`);

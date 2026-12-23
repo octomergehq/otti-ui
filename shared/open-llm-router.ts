@@ -442,6 +442,8 @@ const pricingText = (rate: ModelCostRate) => {
   const parts = [`input ${usdRateText(rate.inputPerMillion)}`, `output ${usdRateText(rate.outputPerMillion)}`];
   if (rate.cacheReadPerMillion !== null) parts.push(`cache read ${usdRateText(rate.cacheReadPerMillion)}`);
   if (rate.cacheWritePerMillion !== null) parts.push(`cache write ${usdRateText(rate.cacheWritePerMillion)}`);
+  if (rate.cacheWrite5mPerMillion !== undefined) parts.push(`5-minute cache write ${usdRateText(rate.cacheWrite5mPerMillion)}`);
+  if (rate.cacheWrite1hPerMillion !== undefined) parts.push(`1-hour cache write ${usdRateText(rate.cacheWrite1hPerMillion)}`);
   return `${parts.join(", ")} per 1M tokens`;
 };
 

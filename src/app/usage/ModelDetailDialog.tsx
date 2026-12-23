@@ -4,7 +4,7 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { MODEL_PRICE_SOURCE_LABELS } from "../../../shared/model-pricing";
+import { MODEL_PRICE_SOURCE_LABELS, type ModelCostRate } from "../../../shared/model-pricing";
 import type { TokenUsageModelRow } from "../../../shared/token-usage";
 import {
   connectionColor,
@@ -21,6 +21,17 @@ import {
 } from "./format";
 import { UsageChart } from "./UsageChart";
 import { UsageShareBar } from "./UsageShareBar";
+
+/** The cache-write price, then the prices of writes by how long they are kept, where the model has them:
+ * "$2.75 cache write ($4.40 for 1 hour)". */
+function cacheWriteRateText(rate: ModelCostRate): string {
+  const base = rate.cacheWritePerMillion !== null ? `${formatRateUsd(rate.cacheWritePerMillion)} cache write` : "inherit cache write";
+  const lifetimes = [
+    ...(rate.cacheWrite5mPerMillion !== undefined ? [`${formatRateUsd(rate.cacheWrite5mPerMillion)} for 5 minutes`] : []),
+    ...(rate.cacheWrite1hPerMillion !== undefined ? [`${formatRateUsd(rate.cacheWrite1hPerMillion)} for 1 hour`] : []),
+  ];
+  return lifetimes.length ? `${base} (${lifetimes.join(", ")})` : base;
+}
 
 export function ModelDetailDialog({
   model,
@@ -93,9 +104,7 @@ export function ModelDetailDialog({
   const rateText = model.rate
     ? `${formatRateUsd(model.rate.inputPerMillion)} in · ${formatRateUsd(model.rate.outputPerMillion)} out · ${
         model.rate.cacheReadPerMillion !== null ? `${formatRateUsd(model.rate.cacheReadPerMillion)} cache read` : "inherit cache read"
-      } · ${
-        model.rate.cacheWritePerMillion !== null ? `${formatRateUsd(model.rate.cacheWritePerMillion)} cache write` : "inherit cache write"
-      }`
+      } · ${cacheWriteRateText(model.rate)}`
     : "Unpriced (no preset or custom rate configured)";
 
   return (
@@ -230,7 +239,8 @@ export function ModelDetailDialog({
 
           {/* Footer */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-3.5 md:px-6">
-            <div className="min-w-0 break-words text-xs text-muted-foreground">
+            {/* The rates wrap in the room beside the button; a phone has none, so the button goes below them. */}
+            <div className="min-w-0 flex-1 basis-72 break-words text-xs text-muted-foreground">
               Active rate (USD / 1M): <code className="ml-1 font-mono text-foreground">{rateText}</code>
             </div>
             <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onEditPricing(model.modelId)}>

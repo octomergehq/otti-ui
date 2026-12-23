@@ -5,7 +5,8 @@
  * connection's kind) and the one it runs at by default, its context window
  * and output limit, the kind's static provider options and Test Model. There
  * are no tiers. An OpenAI-compatible connection can load the IDs its endpoint
- * lists (`Load models`) and choose which to add.
+ * lists (`Load models`) and choose which to add. Loading also gives the models
+ * it has already the prices the endpoint lists for them now.
  *
  * A model's Default effort is the provider's (`defaultEffort`: what the
  * endpoint listed, the starting catalog's, or the usual one when its efforts
@@ -32,7 +33,7 @@ import { useBackCloses } from "@/app/navigation/use-app-history";
 import { Textarea } from "@/bin-components/textarea-with-ref";
 import { cn } from "@/lib/utils";
 import { AlertTriangle, Check, CheckCircle2, ChevronRight, CloudDownload, Loader2, Plus, Send, Trash2, X, XCircle } from "lucide-react";
-import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MODEL_EFFORT_LABELS, isModelEffort, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import {
   CONNECTION_KIND_EFFORTS,
@@ -55,7 +56,7 @@ import {
   type ModelCatalog,
 } from "../../../shared/model-catalog";
 import type { AiProviderType } from "../../../shared/model-selection";
-import { formatCompactRateSummary, type ModelCostRate } from "../../../shared/model-pricing";
+import { formatCompactRateSummary, sameModelCostRate, type ModelCostRate } from "../../../shared/model-pricing";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { modelMakerOf, type ModelMaker } from "../../../shared/model-maker";
 import { ModelMakerMark } from "./ModelMakerMark";
@@ -79,7 +80,8 @@ export type EditorModel = {
   maxOutputTokens: string;
   /** The model's static provider options as JSON text; empty: none. */
   providerOptions: string;
-  /** Optional API-equivalent pricing preset imported from an endpoint or Admin API; preserved across edits. */
+  /** Optional API-equivalent pricing preset imported from an endpoint or Admin API; preserved across edits, and replaced by
+   * what the endpoint lists when its models are loaded again. */
   pricing?: ModelCostRate;
 };
 export type EditorCatalog = { models: EditorModel[] };
@@ -179,6 +181,20 @@ export function parseProviderOptions(text: string): { value?: Record<string, unk
 const modelName = (model: EditorModel, index: number) => model.displayName.trim() || model.modelId.trim() || `Model ${index + 1}`;
 /** What a request to the model sends to the provider: its request ID, else its ID. */
 const sentModelId = (model: EditorModel) => model.requestModelId.trim() || model.modelId.trim();
+
+/** The models with the prices an endpoint lists for them now, and how many of them got a new one. Each is matched by the
+ * ID its requests send; a model the endpoint lists without a price, or not at all, keeps the one it has. */
+function withListedPrices(models: readonly EditorModel[], listed: readonly ListedModel[]): { models: EditorModel[]; updated: number } {
+  const prices = new Map(listed.map((model) => [model.id, model.pricing]));
+  let updated = 0;
+  const priced = models.map((model) => {
+    const pricing = prices.get(sentModelId(model));
+    if (!pricing || sameModelCostRate(model.pricing, pricing)) return model;
+    updated++;
+    return { ...model, pricing };
+  });
+  return { models: priced, updated };
+}
 
 /** Free IDs for the models whose IDs other connections offer: one each, never the same twice, never another model's. */
 function takenFixes(models: readonly EditorModel[], taken: TakenModelIds | null): Map<string, string> {
@@ -349,6 +365,11 @@ export function ModelCatalogEditor({
   // Each load shows a fresh choice.
   const [loads, setLoads] = useState(0);
   const models = catalog.models;
+  // The models as they are once the endpoint answered, which may be edited while it does.
+  const currentModels = useRef(models);
+  useEffect(() => {
+    currentModels.current = models;
+  }, [models]);
 
   const duplicates = useMemo(() => {
     const counts = new Map<string, number>();
@@ -390,6 +411,11 @@ export function ModelCatalogEditor({
     try {
       const result = await onLoadModels();
       if (!result.length) toast("The endpoint lists no models", { description: "Add its models by hand with Add model." });
+      const priced = withListedPrices(currentModels.current, result);
+      if (priced.updated) {
+        onChange({ models: priced.models });
+        toast(`Updated the prices of ${priced.updated} ${priced.updated === 1 ? "model" : "models"}`, { description: "Save to keep them." });
+      }
       setListed(result.length ? result : null);
       setLoads((count) => count + 1);
     } catch (error) {
