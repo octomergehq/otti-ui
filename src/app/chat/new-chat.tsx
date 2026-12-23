@@ -15,7 +15,8 @@ import { APP_ROUTE_PATHS } from "../route-paths";
 import { NewConversationPrompt } from "./prompt";
 import { rememberModelSelection } from "./last-model-selection";
 import type { ComposerChoice } from "./prompt-target";
-import { createNewChatDraftId, loadTabNewChatDraftId, newChatDraftOwner, newChatDraftTarget, saveTabNewChatDraftId, takeMovedNewChatDraft, type MovedNewChatDraft, type NewChatDraftSummary } from "./new-chat-drafts";
+import { promptWorkers } from "./worker-selection";
+import { createNewChatDraftId, loadTabNewChatDraftId, loadTabNewChatWorker, newChatDraftOwner, newChatDraftTarget, saveTabNewChatDraftId, saveTabNewChatWorker, takeMovedNewChatDraft, type MovedNewChatDraft, type NewChatDraftSummary } from "./new-chat-drafts";
 import { NewChatDraftChips } from "./new-chat-drafts-view";
 import { discardComposerDraft, type ChatDraftTarget } from "./draft-storage";
 import { SHARE_SCOPE_LABELS, type ChatLaunch } from "./chat-launch";
@@ -109,8 +110,19 @@ export function NewChatPage() {
     const target = newChatDraftTarget(draftId);
     return target && !target.workspace && target.launch && target.projectId === selectedProjectId ? { projectId: target.projectId, launch: target.launch } : null;
   });
-  // The account's default worker until another one is chosen here; it is not remembered for later visits.
-  const [workerLabel, setWorkerLabel] = useState<string | null>(null);
+  // The account's default worker until another one is chosen here. The tab remembers the choice, so leaving New Chat
+  // (for a worker's shell, say) and coming back keeps it; a new tab starts with the default.
+  const [restoredWorker] = useState(loadTabNewChatWorker);
+  const [workerLabel, setWorkerLabel] = useState(restoredWorker);
+  useEffect(() => saveTabNewChatWorker(workerLabel), [workerLabel]);
+  // A remembered worker that was removed meanwhile gives way to the default. Only the remembered one: a worker just
+  // added here may not be listed yet.
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: restoredWorker !== null });
+  const restoredWorkerGone =
+    restoredWorker !== null && !workersQuery.isFetching && workersQuery.data?.status === 200 && !promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt).some((worker) => worker.label === restoredWorker);
+  useEffect(() => {
+    if (restoredWorkerGone) setWorkerLabel((current) => (current === restoredWorker ? null : current));
+  }, [restoredWorker, restoredWorkerGone]);
   // A draft opened from its chip, or started with New draft, takes the focus.
   const [focusedDraft, setFocusedDraft] = useState<string | null>(null);
   // The browser the next chats use; null: the account's default.

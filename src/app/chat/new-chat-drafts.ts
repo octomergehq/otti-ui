@@ -61,6 +61,27 @@ export function saveTabNewChatDraftId(id: string): void {
   }
 }
 
+/** The worker picked in New Chat in this tab, in its sessionStorage. */
+const TAB_WORKER_KEY = "r5d:new-chat:worker";
+
+/** The worker last picked in New Chat in this tab, for whichever draft; null: none, the account's default. */
+export function loadTabNewChatWorker(): string | null {
+  try {
+    return sessionStorage.getItem(TAB_WORKER_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveTabNewChatWorker(label: string | null): void {
+  try {
+    if (label) sessionStorage.setItem(TAB_WORKER_KEY, label);
+    else sessionStorage.removeItem(TAB_WORKER_KEY);
+  } catch {
+    // Without sessionStorage the choice lasts while New Chat is open.
+  }
+}
+
 export type NewChatDraftSummary = {
   id: string;
   /** The first line with text, file references shown as their file names; empty for a draft of files only. */
