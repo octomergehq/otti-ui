@@ -7,7 +7,8 @@
  *
  * - Questions: how many of the agent's questions have no answer yet, in violet (`QuestionsBadge`, open-questions.tsx).
  * - Plan: the plan's progress as a ring (green once done) (`usePlanBadge`).
- * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed (`useCommandsBadge`).
+ * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed; with none running, how many are on
+ *   a worker that isn't reporting, in amber (`useCommandsBadge`).
  * - Agents: how many sub-agents, cyan while one works, violet while one asks (`useAgentsBadge`).
  * - Usage: the context's fill in percent, amber over 80% as the composer's meter (`useUsageBadge`).
  * - Git: what the header's Git button said (`gitButtonState`): ↑ the commits not pushed (↓ the remote's), else a dot
@@ -108,6 +109,7 @@ function commandsWords(badge: CommandsBadge): string {
   const parts = [
     badge.running.length ? `${badge.running.length} running` : null,
     badge.unresolved ? `${plural(badge.unresolved, "stop")} the worker couldn't confirm` : null,
+    badge.staleText,
   ].filter(Boolean);
   return parts.length ? `Commands: ${parts.join(", ")}` : "Commands";
 }
@@ -510,6 +512,8 @@ export function ChatSidebarStrip({
             </Badge>
           ) : running.length ? (
             <Badge tone="live">{running.length}</Badge>
+          ) : commands.stale ? (
+            <Badge tone="warn">{commands.stale}</Badge>
           ) : null}
         </>
       ),
@@ -526,13 +530,14 @@ export function ChatSidebarStrip({
               {running.length > COMMANDS_CARD_ROWS ? <li className="pl-3">and {running.length - COMMANDS_CARD_ROWS} more</li> : null}
             </ul>
           ) : (
-            <p>No commands running.</p>
+            <p>{commands.stale ? "No commands known to run." : "No commands running."}</p>
           )}
           {commands.unresolved ? (
             <p className="text-amber-700 dark:text-amber-400">
               {plural(commands.unresolved, "stop")} the worker couldn't confirm
             </p>
           ) : null}
+          {commands.staleText ? <p className={TONE.warn}>{commands.staleText}</p> : null}
         </TabCard>
       ),
     },

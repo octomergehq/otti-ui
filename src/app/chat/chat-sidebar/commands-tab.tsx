@@ -6,17 +6,19 @@
  * command and what it wrote) the full width of the tab, under a title bar with its name, its time, Copy, Expand (which
  * opens it in the Command tab) and Stop; a folded one is that bar alone, one line. Running commands show open and
  * finished ones folded until the reader opens or folds them, and that choice is kept in this browser. The arrow keys
- * move between the commands. The head says what runs. A teammate (`team`) reads the same, through the team, without
- * Stop, which is the owner's.
+ * move between the commands. The head says what runs. A command whose worker isn't reporting keeps its place, with when
+ * it was last reported instead of a spinner and a running time, and isn't counted among what runs (stale-run.tsx). A
+ * teammate (`team`) reads the same, through the team, without Stop, which is the owner's.
  */
 import { TONE } from "@/app/sidebar/tones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Bot, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, TriangleAlert } from "lucide-react";
+import { Bot, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, TriangleAlert, Unplug } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { processAgentName } from "../process-scope";
 import { ProcessTerminal, TerminalCopyMenu } from "../process-terminal";
 import { ProcessElapsed, ProcessStopButton, ProcessStopConfirmation, formatProcessDuration, useProcessStopRequest } from "../running-processes-dialog";
+import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "../stale-run";
 import { useProcessRunOutput, type ProcessReader } from "../use-process-run-output";
 import { ChatSidebarBody, ChatSidebarHead, Dotted } from "./chat-sidebar-head";
 import { chooseCommandOpen, useCommandOpenChoices } from "./commands/open-commands";
@@ -71,8 +73,11 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
   };
   // One command of the list takes the Tab key: the one the keyboard was last on, else the first.
   const tabbable = focusedId !== null && order.includes(focusedId) ? focusedId : (order[0] ?? null);
-  const stoppable = running.filter((run) => !stops.isStopping(run));
-  const unresolved = running.filter((run) => run.status === "unresolved").length;
+  // What runs, apart from the commands whose worker isn't reporting: those may have ended since, and can't be stopped.
+  const current = running.filter((run) => !isStaleRun(run));
+  const stale = staleRunsText(running);
+  const stoppable = current.filter((run) => !stops.isStopping(run));
+  const unresolved = current.filter((run) => run.status === "unresolved").length;
 
   const items = rows.map((run, index) => {
     const open = isOpen(run);
@@ -108,11 +113,21 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
     </span>
   ) : running.length ? (
     <span className={cn("flex min-w-0 items-center gap-[5px] font-medium whitespace-nowrap", TONE.liveText)}>
-      <LoaderCircle aria-hidden="true" className="size-3 shrink-0 animate-spin" />
-      {running.length} running
+      {current.length ? (
+        <>
+          <LoaderCircle aria-hidden="true" className="size-3 shrink-0 animate-spin" />
+          {current.length} running
+        </>
+      ) : null}
       {unresolved ? (
         <span className="min-w-0 truncate font-normal text-amber-700 dark:text-amber-400" title={`${unresolved} stop${unresolved === 1 ? "" : "s"} unconfirmed`}>
           · {unresolved} unconfirmed
+        </span>
+      ) : null}
+      {stale ? (
+        <span className={cn("min-w-0 truncate font-normal", TONE.warn)} title={stale}>
+          {current.length ? "· " : ""}
+          {running.length - current.length} not reporting
         </span>
       ) : null}
     </span>
@@ -124,7 +139,7 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
         title="Commands"
         meta={meta}
         actions={
-          !reader && running.length >= 2 ? (
+          !reader && current.length >= 2 ? (
             <Button
               type="button"
               variant="ghost"
@@ -153,22 +168,26 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
 }
 
 /** What Commands' place in the strip says while another tab is open, or the sidebar is folded: what runs, the newest
- * first, and the stops the worker couldn't confirm. It reads the tab's query: nothing more is fetched for it. */
+ * first, the stops the worker couldn't confirm, and the commands whose worker isn't reporting. It reads the tab's query:
+ * nothing more is fetched for it. */
 export function useCommandsBadge({ sessionId, team = null }: { sessionId: string; team?: string | null }): CommandsBadge {
   const { processes } = useChatProcessRuns(sessionId, { team });
-  return useMemo(
-    () => ({
-      running: [...processes].sort(startedFirst).map((run) => runTitle(run)),
-      unresolved: processes.filter((run) => run.status === "unresolved").length,
-    }),
-    [processes],
-  );
+  return useMemo(() => {
+    const current = processes.filter((run) => !isStaleRun(run));
+    return {
+      running: current.sort(startedFirst).map((run) => runTitle(run)),
+      unresolved: current.filter((run) => run.status === "unresolved").length,
+      stale: processes.length - current.length,
+      staleText: staleRunsText(processes),
+    };
+  }, [processes]);
 }
 
 const startedFirst = (a: ProcessRun, b: ProcessRun) => b.startedAt.localeCompare(a.startedAt) || a.runId.localeCompare(b.runId);
 
 /** How a command stands, in a few words, for assistive technology. */
 function statusWords(run: ProcessRun, stopping: boolean): string {
+  if (isStaleRun(run)) return `last reported ${run.status === "unresolved" ? "with its stop unconfirmed" : run.status}, its worker isn't reporting`;
   if (run.status === "unresolved") return stopping ? "stopping" : "stop unconfirmed";
   if (isRunActive(run)) return stopping ? "stopping" : run.status === "starting" ? "starting" : "running";
   return runEnding(run).text;
@@ -176,6 +195,7 @@ function statusWords(run: ProcessRun, stopping: boolean): string {
 
 function StatusIcon({ run, stopping }: { run: ProcessRun; stopping: boolean }) {
   const className = "size-4 shrink-0";
+  if (isStaleRun(run)) return <Unplug aria-hidden="true" className={cn(className, TONE.warn)} />;
   if (run.status === "unresolved" && !stopping) return <TriangleAlert aria-hidden="true" className={cn(className, "text-amber-500")} />;
   if (isRunActive(run)) return <LoaderCircle aria-hidden="true" className={cn(className, "animate-spin", stopping ? TONE.bad : TONE.live)} />;
   if (run.status === "cancelled") return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
@@ -246,11 +266,12 @@ function CommandRow({
   const item = useRef<HTMLLIElement>(null);
   const onScreen = useOnScreen(item, open);
   // An open command reads its output's end while it shows: every 2 s while it writes, up to every 10 s while it
-  // writes nothing, and nothing while it is scrolled out of view.
-  const output = useProcessRunOutput(listed.runId, listed.status, { start: "end", enabled: open, paused: !onScreen, pollMs: 2_000, quietPollMs: 10_000, reader });
+  // writes nothing, and nothing while it is scrolled out of view or its worker isn't reporting.
+  const output = useProcessRunOutput(listed.runId, listed.status, { start: "end", enabled: open, paused: !onScreen || isStaleRun(listed), pollMs: 2_000, quietPollMs: 10_000, reader });
   const shown = open ? output : null;
   const run = effectiveRun(listed, shown);
   const active = isRunActive(run);
+  const stale = isStaleRun(run);
   const title = runTitle(run);
   const ending = active ? null : runEnding(run);
   const stop = onStop && active ? onStop : null;
@@ -260,7 +281,9 @@ function CommandRow({
   const endedAt = active ? undefined : isRunActive(listed) ? (shown?.endedAt ?? runEndedAt(run)) : runEndedAt(run);
   const took = endedAt ? (Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000 : Number.NaN;
   const facts: ReactNode[] = [
-    run.status === "unresolved" && !stopping ? (
+    stale ? (
+      <LastReported key="status" run={run} short />
+    ) : run.status === "unresolved" && !stopping ? (
       <span key="status" className="text-amber-700 dark:text-amber-400" title={run.error}>
         Stop unconfirmed
       </span>
@@ -274,7 +297,7 @@ function CommandRow({
         {run.status === "cancelled" ? "stopped" : ending.text}
       </span>
     ) : null,
-    active ? <ProcessElapsed key="elapsed" startedAt={run.startedAt} active /> : Number.isFinite(took) ? <span key="took">{formatProcessDuration(took)}</span> : null,
+    stale ? null : active ? <ProcessElapsed key="elapsed" startedAt={run.startedAt} active /> : Number.isFinite(took) ? <span key="took">{formatProcessDuration(took)}</span> : null,
     endedAt ? <span key="age">{formatAge(endedAt, now)}</span> : null,
   ];
   // Only the row the keyboard is on keeps its actions and its output in the Tab order, as it keeps its title: the arrow
@@ -302,9 +325,10 @@ function CommandRow({
           <ProcessStopButton
             compact
             stopping={stopping}
+            unavailable={staleStopHint(run)}
             onClick={stop}
             tabIndex={actionTabIndex}
-            className={cn("[&_svg:not(.animate-spin)]:fill-current", run.status === "unresolved" && !stopping && "ring-1 ring-destructive/35 ring-inset")}
+            className={cn("[&_svg:not(.animate-spin)]:fill-current", run.status === "unresolved" && !stopping && !stale && "ring-1 ring-destructive/35 ring-inset")}
           />
         ) : null}
       </span>

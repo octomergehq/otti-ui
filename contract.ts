@@ -2192,6 +2192,8 @@ const workerPublicationStatusSchema = z.object({
 // that could not be confirmed, a keeper restart); `error` says why.
 const processRunStatusSchema = z.enum(["starting", "running", "unresolved", "exited", "cancelled", "failed"]);
 const activeProcessRunSchema = z.object({
+  // `stale`: its worker isn't reporting now (disconnected, restarting, not responding), so the run is as that worker
+  // last reported it, at `observedAt`: one that ran then may have ended since. How an ended run ended stays true.
   observedAt: z.string().nullable().optional(), stale: z.boolean().optional(), revision: z.number().optional(), commandTruncated: z.boolean().optional(),
   runId: z.string(),
   target: sessionTargetSchema,
@@ -2229,10 +2231,13 @@ const activeProcessRunSchema = z.object({
   error: z.string().optional(),
 });
 
+// A worker that isn't reporting its processes now: `disconnected`; `inspection_pending`, connected again without a
+// report since; `service_unavailable`, connected but not heard from. `observedAt`: its last report, null without one.
 const processInventoryUnavailableWorkerSchema = z.object({
   workerLabel: z.string().nullable(),
   sessionIds: z.array(z.string()),
   reason: z.enum(["disconnected", "inspection_pending", "service_unavailable"]),
+  observedAt: z.string().nullable().optional(),
 });
 
 const processRunOutputSchema = z.object({
@@ -2268,6 +2273,9 @@ const r5dctlProcessInspectionSchema = r5dctlProcessRunSchema.extend({
   outputTailMaxBytes: z.number(),
   stdoutTailTruncated: z.boolean(),
   stderrTailTruncated: z.boolean(),
+  // Why its worker could not be asked about it now, with `includeUnavailable`: the run is as the worker last reported
+  // it, and the tails are empty.
+  outputError: z.string().optional(),
 });
 const r5dctlProcessLogStreamSchema = z.object({
   text: z.string(),
@@ -9865,6 +9873,8 @@ export const contract = defineContract({
       // With session: its subagents' processes too.
       subagents: z.enum(["true", "false"]).optional(),
       worker: z.string().optional(),
+      // A list that lacks a worker's report is refused (409). With this it is answered: the worker's runs as it last
+      // reported them (`stale`), and the workers that aren't reporting in `unavailableWorkers`.
       includeUnavailable: z.enum(["true", "false"]).optional(),
     }),
     responses: {
@@ -9904,6 +9914,9 @@ export const contract = defineContract({
     method: "GET",
     path: "/otti/processes/:runId",
     params: z.object({ runId: z.string() }),
+    // A run whose worker can't be asked about it now is refused. With `includeUnavailable` it is answered as that worker
+    // last reported it, with why its output could not be read (`outputError`).
+    query: z.object({ includeUnavailable: z.enum(["true", "false"]).optional() }),
     responses: {
       [Status.OK]: r5dctlProcessInspectionSchema,
     },

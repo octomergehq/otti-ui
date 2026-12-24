@@ -9,6 +9,8 @@ import { api, queryClient, type client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { formatAge, useNow } from "@/app/chat/chat-sidebar/commands/time";
+import { LastReported } from "@/app/chat/stale-run";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { CompactList, ErrorState, formatDateTime, ListRow, LoadingState, SettingsSection, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 import { RefreshButton } from "./client-info";
@@ -29,8 +31,8 @@ function formatElapsed(startedAt: string): string {
 
 const UNAVAILABLE_REASON: Record<string, string> = {
   disconnected: "disconnected",
-  inspection_pending: "not inspected yet",
-  service_unavailable: "unavailable",
+  inspection_pending: "connected again",
+  service_unavailable: "not responding",
 };
 
 export function WorkerProcesses() {
@@ -45,6 +47,7 @@ export function WorkerProcesses() {
     () => new Map((projectsQuery.data?.status === 200 ? projectsQuery.data.payload : []).map((project) => [project.id, project.slug])),
     [projectsQuery.data],
   );
+  const now = useNow(10_000);
   const cancel = api.cancelActiveProcessRun.useMutation();
   const cancellingRunId = cancel.isPending ? (cancel.variables?.params?.runId ?? null) : null;
 
@@ -104,8 +107,8 @@ export function WorkerProcesses() {
         }
         badges={
           process.stale ? (
-            <StatusBadge tone="warn" title={process.observedAt ? `Observed ${formatDateTime(process.observedAt)}` : undefined}>
-              Last seen {process.status}
+            <StatusBadge tone="warn">
+              <LastReported run={process} />
             </StatusBadge>
           ) : process.status === "unresolved" ? (
             // Its worker could not confirm that it stopped: it keeps
@@ -157,7 +160,11 @@ export function WorkerProcesses() {
         <p role="status" className="rounded-md border p-3 text-sm text-muted-foreground">
           Process status is unavailable for{" "}
           {unavailable
-            .map((worker) => `${worker.workerLabel ?? "an unassigned worker"} (${worker.sessionIds.length} conversations, ${UNAVAILABLE_REASON[worker.reason] ?? worker.reason})`)
+            .map((worker) => {
+              const conversations = `${worker.sessionIds.length} ${worker.sessionIds.length === 1 ? "conversation" : "conversations"}`;
+              const reported = worker.observedAt ? `, last reported ${formatAge(worker.observedAt, now)}` : ", no report yet";
+              return `${worker.workerLabel ?? "an unassigned worker"} (${conversations}, ${UNAVAILABLE_REASON[worker.reason] ?? worker.reason}${reported})`;
+            })
             .join(", ")}
           . These workers may still have active processes. Reconnect them to inspect or stop their commands.
         </p>

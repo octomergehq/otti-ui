@@ -54,6 +54,10 @@ export type CommandsBadge = {
   running: { text: string; isCommand: boolean }[];
   /** Running commands whose stop the worker could not confirm. */
   unresolved: number;
+  /** Commands whose worker isn't reporting (stale-run.tsx), which are not among `running`: how many, and in words; null
+   * for none. */
+  stale: number;
+  staleText: string | null;
 };
 
 /** What Agents' place in the strip says; null without sub-agents. `asking`: one waits for the person's answer. */

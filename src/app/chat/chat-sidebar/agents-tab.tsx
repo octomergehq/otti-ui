@@ -37,9 +37,10 @@ import { sessionExecutionOf, sessionStatusIndicator } from "../../../../shared/s
 import type { SessionTarget } from "../../../../shared/session-target";
 import type { SessionUsageTreeNode } from "../../../../shared/token-usage";
 import { planTaskPlainText } from "../plan-task-text";
+import { isStaleRun, staleRunsText } from "../stale-run";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar-head";
 import { SidebarTabDialog } from "./tab-dialog";
-import { useChatProcessRuns } from "./commands/process-runs";
+import { useChatProcessRuns, type ProcessRun } from "./commands/process-runs";
 import { subagentPhase, useChatAgentsBadge, useChatSubagents, type ChatSubagent } from "./tabs/use-chat-subagents";
 import type { AgentsBadge } from "./types";
 import { isPublicReadTeam } from "../../../../shared/public-sessions";
@@ -105,7 +106,7 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
           subagent={subagent}
           node={nodes.get(subagent.id)}
           worker={activity.workers.get(subagent.id)}
-          commands={activity.commands.get(subagent.id) ?? 0}
+          commands={activity.commands.get(subagent.id) ?? NO_COMMANDS}
           team={team}
           ownerName={family.ownerName}
           onOpen={open}
@@ -301,17 +302,21 @@ function useSubagentActivity(sessionId: string, team: string | null, enabled: bo
   const runs = !enabled || !working ? null : team === null ? (ownProcesses.data?.status === 200 ? ownProcesses.data.payload.processes : null) : teamProcesses.listed ? teamProcesses.processes : null;
   return useMemo(() => {
     const workers = new Map<string, string>();
-    const commands = new Map<string, number>();
+    const commands = new Map<string, ProcessRun[]>();
     for (const row of recentRows ?? []) if (row.workerLabel) workers.set(row.id, row.workerLabel);
     for (const row of sharedWorkers ?? []) workers.set(row.sessionId, row.workerLabel);
     for (const run of runs ?? []) {
       if (run.sessionId === undefined) continue;
       workers.set(run.sessionId, run.workerLabel);
-      commands.set(run.sessionId, (commands.get(run.sessionId) ?? 0) + 1);
+      const listed = commands.get(run.sessionId);
+      if (listed) listed.push(run);
+      else commands.set(run.sessionId, [run]);
     }
     return { workers, commands };
   }, [recentRows, sharedWorkers, runs]);
 }
+
+const NO_COMMANDS: readonly ProcessRun[] = [];
 
 /** A model's name and effort, as the usage tree names the model a session used most. */
 function modelText(model: NonNullable<SessionUsageTreeNode["primaryModel"]>): string {
@@ -341,12 +346,15 @@ function AgentRow({
   subagent: ChatSubagent;
   node: SessionUsageTreeNode | undefined;
   worker: string | undefined;
-  commands: number;
+  /** Its commands of the running list, a stale one (stale-run.tsx) among them. */
+  commands: readonly ProcessRun[];
   team: string | null;
   ownerName: string | undefined;
   onOpen: (sessionId: string) => void;
 }) {
   const phase = subagentPhase(subagent);
+  const runningCommands = commands.filter((run) => !isStaleRun(run)).length;
+  const staleCommands = staleRunsText(commands);
   const indicator = sessionStatusIndicator(sessionExecutionOf(subagent.execution), { done: true, ...(ownerName ? { ownerName } : {}) });
   const cost = costText(node);
   const { place } = subagent;
@@ -422,10 +430,16 @@ function AgentRow({
         ) : phase === "asking" ? (
           <AskingLine subagent={subagent} readOnly={!!team} waitingFor={indicator.label} onOpen={onOpen} />
         ) : null}
-        {commands ? (
-          <p className="mt-1.5 inline-flex h-5 items-center gap-1 rounded-full border border-cyan-600/35 bg-cyan-500/5 px-2 text-[11px] font-medium text-cyan-700 dark:border-cyan-400/35 dark:text-cyan-300">
+        {runningCommands ? (
+          <p className="mt-1.5 mr-1.5 inline-flex h-5 items-center gap-1 rounded-full border border-cyan-600/35 bg-cyan-500/5 px-2 text-[11px] font-medium text-cyan-700 dark:border-cyan-400/35 dark:text-cyan-300">
             <SquareTerminal className="size-3" aria-hidden="true" />
-            {commands === 1 ? "1 command running" : `${commands} commands running`}
+            {runningCommands === 1 ? "1 command running" : `${runningCommands} commands running`}
+          </p>
+        ) : null}
+        {staleCommands ? (
+          <p className="mt-1.5 inline-flex h-5 items-center gap-1 rounded-full border border-amber-600/35 bg-amber-500/5 px-2 text-[11px] font-medium text-amber-700 dark:border-amber-400/35 dark:text-amber-400">
+            <SquareTerminal className="size-3" aria-hidden="true" />
+            {staleCommands}
           </p>
         ) : null}
       </div>

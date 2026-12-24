@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useOptionalChatSidePanel } from "./chat-side-panel";
 import { ProcessStopButton, ProcessStopConfirmation, RunningProcessesDialog, useProcessStopRequest } from "./running-processes-dialog";
 import { processAgentLabel, processScopeText } from "./process-scope";
+import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "./stale-run";
 import type { ProcessReader } from "./use-process-run-output";
 
 /** `unresolved`: its worker could not confirm that it stopped; it
@@ -20,6 +21,9 @@ export type ActiveProcessRun = {
   status: ProcessRunStatus;
   startedAt: string;
   cancelRequested: boolean;
+  /** Its worker isn't reporting now: the command is as it was when it last did, at `observedAt` (stale-run.tsx). */
+  stale?: boolean;
+  observedAt?: string | null;
   /** Why an unresolved one is unresolved, and what to do. */
   error?: string;
   /** The chat that started it: this one, or one of its subagents. */
@@ -50,8 +54,11 @@ export function RunningProcessesBanner({
   const bannerRef = useRef<HTMLButtonElement>(null);
   const panels = useOptionalChatSidePanel();
   const singleProcess = processes.length === 1 ? processes[0] : undefined;
+  // What runs, apart from the processes whose worker isn't reporting: those may have ended since.
+  const current = processes.filter((process) => !isStaleRun(process));
+  const stale = staleRunsText(processes);
   // Processes whose stop their worker could not confirm.
-  const unresolved = processes.filter((process) => process.status === "unresolved").length;
+  const unresolved = current.filter((process) => process.status === "unresolved").length;
   const stopping = (process: ActiveProcessRun) => stoppingRunIds.has(process.runId) || process.cancelRequested;
 
   return (
@@ -77,26 +84,33 @@ export function RunningProcessesBanner({
                 <>
                   <span className="block truncate font-medium">{singleProcess.description ?? "Shell command"}</span>
                   <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {singleProcess.status === "unresolved" && (
+                    {isStaleRun(singleProcess) ? (
+                      <>
+                        <LastReported run={singleProcess} className="font-sans" />
+                        {" · "}
+                      </>
+                    ) : singleProcess.status === "unresolved" ? (
                       <span className="font-sans text-amber-700 dark:text-amber-300" title={singleProcess.error}>
                         Stop unconfirmed ·{" "}
                       </span>
-                    )}
+                    ) : null}
                     {processAgentLabel(singleProcess, sessionId) ? `${processAgentLabel(singleProcess, sessionId)} · ` : ""}
                     {singleProcess.command}
                   </span>
                 </>
               ) : (
                 <span>
-                  {processes.length} processes running {processScopeText(processes, sessionId)}
+                  {current.length === 0 ? "No process known to run" : current.length === 1 ? "1 process running" : `${current.length} processes running`}{" "}
+                  {processScopeText(processes, sessionId)}
                   {unresolved > 0 && <span className="text-amber-700 dark:text-amber-300"> · {unresolved} stop unconfirmed</span>}
+                  {stale && <span className="text-amber-700 dark:text-amber-300"> · {stale}</span>}
                 </span>
               )}
             </span>
           </button>
           {singleProcess && onCancel && (
             <div className="pr-2">
-              <ProcessStopButton compact stopping={stopping(singleProcess)} onClick={() => requestStop([singleProcess])} />
+              <ProcessStopButton compact stopping={stopping(singleProcess)} unavailable={staleStopHint(singleProcess)} onClick={() => requestStop([singleProcess])} />
             </div>
           )}
         </div>

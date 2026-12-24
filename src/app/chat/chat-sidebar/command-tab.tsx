@@ -13,6 +13,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { processAgentName } from "../process-scope";
 import { ProcessTerminal, TerminalCopyMenu, TerminalWrapToggle, useTerminalWrap } from "../process-terminal";
 import { ProcessElapsed, ProcessStopButton, ProcessStopConfirmation, useProcessStopRequest } from "../running-processes-dialog";
+import { isStaleRun, LastReported, staleStopHint } from "../stale-run";
 import { useProcessRunOutput } from "../use-process-run-output";
 import { effectiveRun, isRunActive, runEndedAt, runEnding, runTitle, useChatProcessRuns, useProcessStops, type ProcessRun } from "./commands/process-runs";
 import { ChatSidebarBody, ChatSidebarDialogContext, ChatSidebarHead, ChatSidebarPlaceholder, Dotted } from "./chat-sidebar-head";
@@ -62,10 +63,12 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
   const stops = useProcessStops(runs.listed ? runs.processes : null);
   const { request, confirmation } = useProcessStopRequest();
   const reader = useMemo(() => (team === null ? null : { team, sessionId }), [team, sessionId]);
-  const output = useProcessRunOutput(runId, run?.status ?? "running", { enabled: run !== null, reader });
+  // Nothing to read while its worker isn't reporting: the read goes on once it is.
+  const output = useProcessRunOutput(runId, run?.status ?? "running", { enabled: run !== null, reader, paused: run !== null && isStaleRun(run) });
   const [wrap, setWrap] = useTerminalWrap();
   const current = run ? effectiveRun(run, output) : null;
   const active = current ? isRunActive(current) : false;
+  const stale = current ? isStaleRun(current) : false;
   const stopping = current ? stops.isStopping(current) : false;
   const title = current ? runTitle(current) : null;
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -113,12 +116,14 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
       <ChatSidebarHead
         title={
           <>
-            <Terminal aria-hidden="true" className={cn("size-[15px] shrink-0", active ? TONE.liveText : "text-muted-foreground")} />
+            <Terminal aria-hidden="true" className={cn("size-[15px] shrink-0", stale ? TONE.warn : active ? TONE.liveText : "text-muted-foreground")} />
             <span className={cn("min-w-0 truncate", title.isCommand && "font-mono text-[12.5px] font-medium")} title={title.text}>{title.text}</span>
           </>
         }
         meta={
-          active ? (
+          stale ? (
+            <LastReported run={current} short className="min-w-0 truncate" />
+          ) : active ? (
             <>
               <LoaderCircle aria-hidden="true" className={cn("size-3 shrink-0 animate-spin", stopping ? TONE.bad : TONE.live)} />
               <ProcessElapsed startedAt={current.startedAt} active />
@@ -139,6 +144,7 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
             {active && listed && team === null ? (
               <ProcessStopButton
                 stopping={stopping}
+                unavailable={staleStopHint(current)}
                 onClick={() => request([listed], closeButton.current)}
                 className="ml-1 h-7 gap-1 px-2 text-xs ring-1 ring-destructive/35 ring-inset [&_svg]:size-3 [&_svg:not(.animate-spin)]:fill-current"
               />

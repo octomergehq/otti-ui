@@ -365,7 +365,9 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
   const changing = mark && (mark.kind === "deletion-failed" || mark.kind === "changing") ? mark : null;
   // All of them at any depth, and of those how many are at work, as the row's mark counts them (subagent-tree.ts).
   const subagents = descendants.length ? subagentsSummary(descendants, session.kind === "teammate" ? `${session.owner.name}'s answer` : undefined) : null;
-  const processes = own ? (processCounts.bySession[session.id] ?? 0) : 0;
+  // What runs, apart from what is on a worker that isn't reporting: that may have ended since.
+  const staleProcesses = own ? (processCounts.staleBySession[session.id] ?? 0) : 0;
+  const processes = own ? (processCounts.bySession[session.id] ?? 0) - staleProcesses : 0;
   const sessionTags = own && !session.parentSessionId ? tags.tagsOf(session.id) : [];
   // A teammate's session in a team project names the team project.
   const project = projectId
@@ -434,6 +436,11 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
       {processes > 0 ? (
         <Line icon={<SquareTerminal className={cn("size-3", TONE.dim)} />}>
           {processes === 1 ? "1 process running" : `${processes} processes running`}
+        </Line>
+      ) : null}
+      {staleProcesses > 0 ? (
+        <Line icon={<SquareTerminal className={cn("size-3", TONE.dim)} />}>
+          <span className={TONE.warn}>{staleProcesses === 1 ? "1 process" : `${staleProcesses} processes`} on a worker that isn't reporting</span>
         </Line>
       ) : null}
       {links.length ? <Links items={links} /> : null}

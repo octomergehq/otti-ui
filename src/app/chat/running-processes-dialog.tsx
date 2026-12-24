@@ -18,6 +18,7 @@ import { runEndedAt, runEnding, useChatProcessRuns, useProcessStops, useRecentPr
 import { formatAge, useNow } from "./chat-sidebar/commands/time";
 import type { ActiveProcessRun, ProcessRunStatus } from "./running-processes-banner";
 import { processAgentLabel, processScopeText } from "./process-scope";
+import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "./stale-run";
 import { ProcessTerminal, TerminalCopyMenu, TerminalWrapToggle, useTerminalWrap } from "./process-terminal";
 import { isActiveProcessStatus, useProcessRunOutput, type ProcessReader } from "./use-process-run-output";
 
@@ -33,34 +34,41 @@ import { isActiveProcessStatus, useProcessRunOutput, type ProcessReader } from "
 
 export function ProcessStopButton({
   stopping,
+  unavailable = null,
   onClick,
   compact = false,
   className,
   tabIndex,
 }: {
   stopping: boolean;
+  /** Why it can't be stopped now (its worker isn't reporting, `staleStopHint`): the button's tooltip while it is off. */
+  unavailable?: string | null;
   onClick: () => void;
   compact?: boolean;
   className?: string;
   /** For a list that keeps one row's actions in the Tab order. */
   tabIndex?: number;
 }) {
-  return (
+  // A stop sent before its worker stopped reporting isn't known to go on either.
+  const underway = stopping && unavailable === null;
+  const button = (
     <Button
       type="button"
       variant="ghost"
       size={compact ? "icon-xs" : "sm"}
-      disabled={stopping}
+      disabled={stopping || unavailable !== null}
       onClick={onClick}
       tabIndex={tabIndex}
-      aria-label={stopping ? "Stopping process" : "Stop process"}
-      title={stopping ? "Stopping: the process has 10 seconds to shut down before it is killed" : "Stop process"}
+      aria-label={underway ? "Stopping process" : "Stop process"}
+      title={underway ? "Stopping: the process has 10 seconds to shut down before it is killed" : "Stop process"}
       className={cn("shrink-0 enabled:cursor-pointer text-destructive hover:bg-destructive/10 hover:text-destructive", className)}
     >
-      {stopping ? <Loader2 className="animate-spin" /> : <Square />}
-      {!compact && (stopping ? "Stopping…" : "Stop")}
+      {underway ? <Loader2 className="animate-spin" /> : <Square />}
+      {!compact && (underway ? "Stopping…" : "Stop")}
     </Button>
   );
+  // A disabled button takes no pointer: what holds it says why.
+  return unavailable === null ? button : <span className="inline-flex shrink-0" title={unavailable}>{button}</span>;
 }
 
 /** What a stop confirmation asks about (`useProcessStopRequest`). */
@@ -108,9 +116,10 @@ export function ProcessStopConfirmation({
   onStop: (runIds: string[]) => void;
 }) {
   const { pending, shown, trigger, fallback, close } = confirmation;
-  // Confirm only the captured targets, not commands that started while the prompt was open.
+  // Confirm only the captured targets, not commands that started while the prompt was open, nor one whose worker
+  // stopped reporting meanwhile.
   const confirmedTargets = processes.filter(
-    (process) => pending?.some((target) => target.runId === process.runId) && !stopping(process),
+    (process) => pending?.some((target) => target.runId === process.runId) && !stopping(process) && !isStaleRun(process),
   );
   return (
     <AlertDialog open={pending !== null} onOpenChange={(open) => !open && close()}>
@@ -224,9 +233,11 @@ function ProcessDetails({
   agentLabel: string | null;
   reader: ProcessReader | null;
 }) {
-  const output = useProcessRunOutput(process.runId, process.status, { reader });
+  // Nothing to read while its worker isn't reporting: the read goes on once it is.
+  const output = useProcessRunOutput(process.runId, process.status, { reader, paused: isStaleRun(process) });
   const [wrap, setWrap] = useTerminalWrap();
   const active = isActiveProcessStatus(output.status);
+  const stale = active && isStaleRun(process);
   const title = process.description ?? "Shell command";
   return (
     <>
@@ -246,9 +257,15 @@ function ProcessDetails({
               )}
               <span className="break-all">{process.workerLabel}</span>
               <span aria-hidden="true">·</span>
-              <ProcessStatusLabel status={output.status} stopping={stopping} />
-              <span aria-hidden="true">·</span>
-              <ProcessElapsed startedAt={process.startedAt} active={active} endedAt={output.endedAt} />
+              {stale ? (
+                <LastReported run={process} />
+              ) : (
+                <>
+                  <ProcessStatusLabel status={output.status} stopping={stopping} />
+                  <span aria-hidden="true">·</span>
+                  <ProcessElapsed startedAt={process.startedAt} active={active} endedAt={output.endedAt} />
+                </>
+              )}
               {output.exitCode !== undefined && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -260,7 +277,7 @@ function ProcessDetails({
           <div className="flex shrink-0 items-center gap-0.5">
             <TerminalWrapToggle wrap={wrap} onChange={setWrap} className="size-8" />
             <TerminalCopyMenu run={process} output={output} className="size-8" />
-            {active && onRequestStop && <ProcessStopButton stopping={stopping} onClick={() => onRequestStop([process])} />}
+            {active && onRequestStop && <ProcessStopButton stopping={stopping} unavailable={staleStopHint(process)} onClick={() => onRequestStop([process])} />}
           </div>
         </div>
       </DialogHeader>
@@ -300,7 +317,10 @@ export function RunningProcessesDialog({
     return recent.processes.filter((run) => !running.has(run.runId));
   }, [processes, recent.processes]);
   const process = selected ? (processes.find((item) => item.runId === selected.runId) ?? finished.find((run) => run.runId === selected.runId) ?? selected) : null;
-  const stoppable = processes.filter((item) => !stopping(item));
+  // What runs, apart from the commands whose worker isn't reporting: those may have ended since, and can't be stopped.
+  const current = processes.filter((item) => !isStaleRun(item));
+  const stale = staleRunsText(processes);
+  const stoppable = current.filter((item) => !stopping(item));
   const now = useNow(30_000);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -329,10 +349,11 @@ export function RunningProcessesDialog({
                     Commands
                   </DialogTitle>
                   <DialogDescription className="mt-1 text-xs">
-                    {processes.length ? `${processes.length} running ${processScopeText(processes, sessionId)}` : "None running"}
+                    {current.length ? `${current.length} running ${processScopeText(processes, sessionId)}` : stale ? "None known to run" : "None running"}
+                    {stale ? <span className="text-amber-700 dark:text-amber-300"> · {stale}</span> : null}
                   </DialogDescription>
                 </div>
-                {processes.length > 0 && onRequestStop && (
+                {current.length > 0 && onRequestStop && (
                   <Button
                     type="button"
                     variant="destructive"
@@ -370,14 +391,20 @@ export function RunningProcessesDialog({
                             )}
                             <span className="break-all">{item.workerLabel}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{stopping(item) ? "Stopping…" : formatProcessStatus(item.status)}</span>
-                            <span aria-hidden="true">·</span>
-                            <ProcessElapsed startedAt={item.startedAt} active />
+                            {isStaleRun(item) ? (
+                              <LastReported run={item} />
+                            ) : (
+                              <>
+                                <span>{stopping(item) ? "Stopping…" : formatProcessStatus(item.status)}</span>
+                                <span aria-hidden="true">·</span>
+                                <ProcessElapsed startedAt={item.startedAt} active />
+                              </>
+                            )}
                           </span>
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                       </button>
-                      {onRequestStop ? <ProcessStopButton stopping={stopping(item)} onClick={() => onRequestStop([item])} /> : null}
+                      {onRequestStop ? <ProcessStopButton stopping={stopping(item)} unavailable={staleStopHint(item)} onClick={() => onRequestStop([item])} /> : null}
                     </li>
                   ))}
                 </ul>
@@ -455,9 +482,11 @@ function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: Proces
  */
 export function CommandsMenuItem({ sessionId, team = null, open, onSelect }: { sessionId: string; team?: string | null; open: boolean; onSelect: () => void }) {
   const runs = useChatProcessRuns(sessionId, { team, enabled: open });
-  const running = runs.processes.length;
+  const running = runs.processes.filter((run) => !isStaleRun(run)).length;
+  const stale = runs.processes.length - running;
+  const hint = [running ? `${running} running` : null, stale ? `${stale} not reporting` : null].filter(Boolean).join(", ");
   return (
-    <MenuItem icon={<Terminal />} hint={running ? `${running} running` : undefined} onSelect={onSelect}>
+    <MenuItem icon={<Terminal />} hint={hint || undefined} onSelect={onSelect}>
       Commands…
     </MenuItem>
   );

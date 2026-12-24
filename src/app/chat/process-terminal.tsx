@@ -19,6 +19,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSPr
 import { processOutputTail, processOutputText, type ProcessOutputChunk } from "./process-output-buffer";
 import type { ProcessRunStatus } from "./running-processes-banner";
 import { highlightShellLines, type ShellToken, type ShellTokenKind } from "./shell-highlight";
+import { isStaleRun } from "./stale-run";
 import { formatTransferBytes } from "./transfer-display";
 import { isActiveProcessStatus, type ProcessOutputState } from "./use-process-run-output";
 
@@ -37,6 +38,8 @@ export type TerminalRun = {
   updatedAt?: string;
   /** Why an unresolved run is unresolved. */
   error?: string;
+  /** Its worker isn't reporting now: what it writes, or that it ended, shows once that worker is back. */
+  stale?: boolean;
 };
 
 /** A tail lays out at most this much of a long output's end. */
@@ -497,15 +500,18 @@ export function ProcessTerminal({
     </>
   );
   const unresolved = status === "unresolved";
-  const alert = output.pollingError
-    ? { tone: "bad" as const, text: `Output stream interrupted: ${output.pollingError}` }
-    : unresolved
-      ? { tone: "warn" as const, text: output.processError ?? run.error ?? "Its worker could not confirm that it stopped." }
-      : null;
+  const stale = isStaleRun({ status, stale: run.stale });
+  const alert = stale
+    ? { tone: "warn" as const, text: `${run.workerLabel} isn't reporting. What this command writes, or how it ended, shows here once it does.` }
+    : output.pollingError
+      ? { tone: "bad" as const, text: `Output stream interrupted: ${output.pollingError}` }
+      : unresolved
+        ? { tone: "warn" as const, text: output.processError ?? run.error ?? "Its worker could not confirm that it stopped." }
+        : null;
   const cursor = active ? (
     <span
       aria-hidden="true"
-      className={cn("inline-block h-[1.15em] w-[0.6em] translate-y-[0.2em] rounded-[1px]", output.isLoading || unresolved ? "shadow-[inset_0_0_0_1px_#94a3b8]" : "bg-slate-700 dark:bg-slate-300")}
+      className={cn("inline-block h-[1.15em] w-[0.6em] translate-y-[0.2em] rounded-[1px]", output.isLoading || unresolved || stale ? "shadow-[inset_0_0_0_1px_#94a3b8]" : "bg-slate-700 dark:bg-slate-300")}
     />
   ) : null;
   const newRows = away !== null ? Math.max(0, rows.length - away) : 0;
