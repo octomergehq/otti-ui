@@ -48,7 +48,7 @@
     "@richie-rpc/client": "2.0.1",
     "@richie-rpc/core": "2.1.0",
     "@richie-rpc/react-query": "2.0.1",
-    "@ricsam/r5d-api": "0.0.202-rev.g06a70e98b17fe88b2bf957dcc8550e9fc4851fdc",
+    "@ricsam/r5d-api": "0.0.202-rev.gc252d7e0f2bb97924b0442439d49b7ad8fed7056",
     "@sentry/browser": "10.75.0",
     "@sentry/node": "10.75.0",
     "@tailwindcss/typography": "0.5.19",
