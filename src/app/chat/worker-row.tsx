@@ -164,7 +164,7 @@ export function WorkerStatsLine({ worker, stats, slots, dim = false, lead }: { w
 /** A row action's look: shown while the row is hovered or holds keyboard
  * focus, and always where the pointer is coarse (a touch screen has no hover),
  * with a larger target than it looks. */
-const ROW_ACTION = cn(
+export const MACHINE_ROW_ACTION = cn(
   "relative grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-[opacity,color,background-color] hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
   "opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100 focus-visible:opacity-100",
   "[@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2 [@media(pointer:coarse)]:before:content-['']",
@@ -189,7 +189,7 @@ export function MachineShellLink({ label, branch, onNavigate }: { label: string;
       title={`${name} (branch ${branch.branchName})`}
       onClick={onNavigate}
       // Its larger touch target ends where the cog's box starts, and lies over the cog's.
-      className={cn(ROW_ACTION, "z-10 [@media(pointer:coarse)]:before:right-0")}
+      className={cn(MACHINE_ROW_ACTION, "z-10 [@media(pointer:coarse)]:before:right-0")}
     >
       <SquareTerminal aria-hidden className="size-3.5" />
     </AppLink>
@@ -204,7 +204,7 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
       aria-label={`Settings of ${label}`}
       title={`Settings of ${label}`}
       onClick={onClick}
-      className={ROW_ACTION}
+      className={MACHINE_ROW_ACTION}
     >
       <Settings aria-hidden className="size-3.5" />
     </button>
@@ -222,6 +222,8 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * `selected`. `actions` (at most two) sit at its end, after the check
  * mark and outside the row's button, so using them never selects the row.
  * `labelNote`: a few muted words after the label, such as "· this computer".
+ * `statusText`: what the row says of a machine that isn't connected instead of
+ * "Disconnected", such as why it will be soon.
  * Needs a TooltipProvider above it.
  */
 export function WorkerRow({
@@ -233,6 +235,7 @@ export function WorkerRow({
   actions = [],
   note,
   labelNote,
+  statusText,
 }: {
   worker: PromptWorker;
   slots: SlotKind;
@@ -242,9 +245,10 @@ export function WorkerRow({
   actions?: ReactElement[];
   note?: ReactNode;
   labelNote?: ReactNode;
+  statusText?: string | null;
 }) {
   const state = workerRowState(worker);
-  const status = statusNote(worker, state);
+  const status = statusText && state === "offline" ? { text: statusText, className: "text-muted-foreground" } : statusNote(worker, state);
   // Stats only while it reports them: connected, and not below the minimum.
   const stats = state === "ready" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
   const selectable = !!onSelect && workerSelectable(worker);
@@ -292,7 +296,12 @@ export function WorkerRow({
         title={state === "update" ? `${worker.label} needs an update: ${worker.updateRequired}`
           : state === "stalled" && worker.notTakingWork ? notTakingWorkExplanation(worker.label, worker.notTakingWork) : undefined}
         onClick={onSelect}
-        className={cn(main, "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50", !selectable && "cursor-not-allowed [&>*]:opacity-50")}
+        className={cn(
+          main,
+          "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
+          // What a machine is doing meanwhile stays easier to read than that it is gone.
+          !selectable && cn("cursor-not-allowed", statusText && state === "offline" ? "[&>*]:opacity-75" : "[&>*]:opacity-50"),
+        )}
       >
         {body}
       </button>

@@ -19,6 +19,7 @@ export const USER_DOCS_ORIGIN: string = typeof __R5D_USER_DOCS_ORIGIN__ === "str
 export type UserDocsPage =
   | "index"
   | "get-started/sign-in"
+  | "get-started/desktop"
   | "get-started/add-worker"
   | "get-started/worker-container"
   | "get-started/cloud-server"

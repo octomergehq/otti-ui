@@ -65,7 +65,8 @@ export type SettingsPath =
  * `getSettings().usageAnalytics.offered`; `signInMethods`, the session's `signInMethods` (the account signs in through
  * r5d's broker); `desktop`, the web app runs inside Otti Desktop. */
 export type SettingsRequirement = "billing" | "analytics" | "signInMethods" | "desktop";
-export type SettingsPageInfo = { id: SettingsPageId; title: string; path: SettingsPath; icon: LucideIcon; summary: string; requires?: SettingsRequirement };
+/** `keywords`: what else of the page the settings search finds, in lower case. */
+export type SettingsPageInfo = { id: SettingsPageId; title: string; path: SettingsPath; icon: LucideIcon; summary: string; keywords?: readonly string[]; requires?: SettingsRequirement };
 export type SettingsGroup = { id: string; title: string; pages: SettingsPageInfo[] };
 
 /** Inside Otti Desktop only: in a browser no list has it (the route says it's part of the app). */
@@ -75,6 +76,7 @@ const THIS_COMPUTER_PAGE: SettingsPageInfo = {
   path: APP_ROUTE_PATHS.settingsThisComputer,
   icon: Monitor,
   summary: "Otti Desktop: this computer's worker, browser and the app",
+  keywords: typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh") ? ["macos vms", "virtual machines"] : undefined,
   requires: "desktop",
 };
 

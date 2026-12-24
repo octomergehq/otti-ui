@@ -43,6 +43,7 @@ import { AddWorkerDialog } from "@/app/components/AddWorker";
 import { MachineSettingsDialog } from "./machine-settings-dialog";
 import { usePopoverRoom } from "./popover-room";
 import { inDesktop } from "@/app/desktop/bridge";
+import { MACOS_VM_NOTE, MacosVmMenuLine, offersVmStart, rowVm, rowVmStatus, StartVmButton, useMenuMacosVms } from "@/app/desktop/menus/macos-vm";
 import { THIS_COMPUTER_NOTE, ThisComputerEmptyStart, ThisComputerMenuSection, useThisComputer } from "@/app/desktop/menus/this-computer";
 
 /** The parts of a capacity line joined by " · ", as Settings → Workers
@@ -237,6 +238,8 @@ export function useWorkerMenu(
   // Inside Otti Desktop: the app's own worker and the account's other workers on this computer, marked in the list,
   // and the app's worker's Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("worker");
+  // And this Mac's macOS VMs: the rows of their workers start one that doesn't run.
+  const macosVms = useMenuMacosVms(open);
   // The account's agents per worker and near a limit the notice: read
   // when the menu mounts, so they are there as it opens, then again on
   // opening and every 5 s while it is open. A server without it shows
@@ -322,6 +325,7 @@ export function useWorkerMenu(
   };
   const row = (readOnly: boolean) => (worker: PromptWorker) => {
     const pickable = (!worker.remote || remotes) && !readOnly;
+    const vm = rowVm(macosVms, worker);
     return (
       <WorkerRow
         key={worker.id}
@@ -339,12 +343,14 @@ export function useWorkerMenu(
             : undefined
         }
         note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
-        labelNote={thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
+        labelNote={vm ? MACOS_VM_NOTE : thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
+        statusText={rowVmStatus(vm, worker)}
         // A selected machine that isn't listed any more has no settings to open.
         actions={
           worker.id.startsWith("missing:")
             ? undefined
             : [
+                ...(offersVmStart(vm, worker) ? [<StartVmButton key="start-vm" vm={vm} />] : []),
                 // Only where a shell would open: not while it is disconnected, takes no work or needs an update.
                 ...(shellBranch && workerSelectable(worker) ? [<MachineShellLink key="shell" label={worker.label} branch={shellBranch} onNavigate={close} />] : []),
                 <MachineSettingsButton key="settings" label={worker.label} onClick={() => openSettings(worker.label)} />,
@@ -387,6 +393,7 @@ export function useWorkerMenu(
               >
                 {inDesktop ? <ThisComputerEmptyStart kind="worker" /> : null}
               </MachineMenuEmpty>
+              {remotes ? null : <MacosVmMenuLine macosVms={macosVms} onNavigate={close} />}
               {/* A compact empty state leaves the action to the footer. */}
               {section ? footer : null}
             </>
@@ -416,6 +423,8 @@ export function useWorkerMenu(
               ) : null}
             </div>
             {inDesktop ? <ThisComputerMenuSection kind="worker" listed={thisComputer.label !== null && rows.concat(remoteRows).some((worker) => worker.label === thisComputer.label)} /> : null}
+            {/* A chat's own menu: a shell starts no machine. */}
+            {remotes ? null : <MacosVmMenuLine macosVms={macosVms} onNavigate={close} />}
             {footer}
           </>
         )}

@@ -91,7 +91,7 @@ export function filterSettingsSections(groups: readonly SettingsGroup[], query: 
     const matchedPages: Array<{ item: SettingsRow; rank: number; pageOrder: number }> = [];
     for (let pageOrder = 0; pageOrder < group.pages.length; pageOrder++) {
       const page = group.pages[pageOrder]!;
-      const rank = settingsSearchRank({ title: page.title, summary: page.summary, groupTitle: group.title }, trimmed);
+      const rank = settingsSearchRank({ title: page.title, summary: page.summary, groupTitle: group.title, keywords: page.keywords }, trimmed);
       if (rank === null) continue;
       matchedPages.push({
         rank,

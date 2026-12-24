@@ -1,7 +1,7 @@
 /**
  * Settings → This computer, inside Otti Desktop: the app's sign-in and server, this computer's worker, browser and
- * Otti Connect, the servers allowed to run them here, the app's own settings, its updates and about, and, for builds
- * from source, where the UI comes from. The app opens it from its menus and tray (`#about` for About).
+ * Otti Connect, its macOS VMs (on a Mac with Apple silicon), the servers allowed to run them here, the app's own
+ * settings, its updates and about, and, for builds from source, where the UI comes from. The app opens it from its menus and tray (`#about` for About).
  *
  * The route exists everywhere; outside the desktop app the page only says what it is, and Settings doesn't list it.
  */
@@ -17,6 +17,7 @@ import { AccountSection } from "./AccountSection";
 import { AppSection, ConsentSection } from "./AppSettingsSections";
 import { BranchesHereSection } from "./BranchesHereSection";
 import { ClientsSection } from "./ClientsSection";
+import { MacosVmsSection } from "./MacosVmsSection";
 import { UiSourceSection } from "./UiSourceSection";
 
 const DESCRIPTION = "Otti Desktop runs your worker, browser and Otti Connect on this computer, at the server's release.";
@@ -59,6 +60,7 @@ function DesktopThisComputerPage() {
         <>
           <AccountSection />
           <ClientsSection />
+          <MacosVmsSection />
           <BranchesHereSection />
           <ConsentSection />
           <AppSection />
