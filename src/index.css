@@ -1,5 +1,6 @@
 @import "../styles/globals.css";
 @import "./app/chat/composer.css";
+@import "./app/chat/move-page.css";
 @import "./app/sidebar/list.css";
 @import "./app/wrapped/wrapped.css";
 

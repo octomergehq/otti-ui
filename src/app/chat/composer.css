@@ -1,7 +1,10 @@
 /* Keep one containing block before, during and after keyboard use. Safari owns
    focus scrolling; no fixed/absolute switches or top coordinates. While the
    composer has focus, use-composer-keyboard-inset.ts raises `bottom` inline by
-   the part of the layout viewport a phone's keyboard covers. */
+   the part of the layout viewport a phone's keyboard covers. Without focus,
+   move-page.ts holds it in its place for a moment as a script moves the page,
+   which Safari on iOS would show without it. What it holds blurs nothing: a
+   blur has a layer of its own, left out the same way. */
 .chat-composer {
   position: sticky;
   bottom: 0;

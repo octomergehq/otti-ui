@@ -3,7 +3,8 @@
  * (navigation/app-history.ts): what is opened from it is a page over it, whose way back leads there, and a swipe from the
  * left edge pulls it in (sidebar-edge.tsx). Its tabs are along its bottom, New chat over them. It
  * stays mounted while a page shows (hidden and inert), so its tab, scroll position and pages survive leaving it and
- * coming back. On desktop it is the resizable column (240 to 480 px), or the collapsed rail.
+ * coming back, and it still marks the page the person came from (sidebar-page.tsx). On desktop it is the resizable
+ * column (240 to 480 px), or the collapsed rail.
  *
  * - The list: the user's sessions and their teammates' shared ones in one list (SessionList). Its tab uses
  *   `MessagesSquare` with the number of unseen sessions.
@@ -13,8 +14,8 @@
  * - More: workspace page destinations that overflowed the top bar at the current sidebar width, plus the account
  *   card, Help links, and the user's tags.
  */
-import { useEffect, useRef, type ReactNode } from "react";
-import { useMatches, useNavigate } from "@richie-router/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "@richie-router/react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -42,7 +43,11 @@ import { ProjectsTab } from "./ProjectsTab";
 import { TeamsTab } from "./TeamsTab";
 import { SettingsTab } from "./SettingsTab";
 import { SidebarEdge } from "./sidebar-edge";
+import { SidebarPageProvider, useSidebarPage } from "./sidebar-page";
 import { sidebarTitlebar, useMacTitlebar } from "@/app/desktop/titlebar";
+
+/** How long the phone's sidebar has stood alone on the screen before its lists scroll: Safari has drawn it there by then. */
+const STANDS_MS = 100;
 
 interface SidebarProps extends SidebarWidthProps {
   /** Phones: the sidebar is the screen. Desktop: the column is expanded, not the rail. */
@@ -59,7 +64,9 @@ interface SidebarProps extends SidebarWidthProps {
 export function Sidebar(props: SidebarProps) {
   return (
     <SidebarOrderingProvider>
-      <SidebarContent {...props} />
+      <SidebarPageProvider>
+        <SidebarContent {...props} />
+      </SidebarPageProvider>
     </SidebarOrderingProvider>
   );
 }
@@ -85,8 +92,8 @@ function SidebarContent({ isExpanded, layout, tab: controlledTab, onTabChange, o
   const user = userQuery.data?.payload ?? null;
   // The user's change feed: the list and everything else the sidebar shows follow it.
   useUserEvents();
-  const matches = useMatches();
-  const params = (matches.at(-1)?.params ?? {}) as { sessionId?: string; team?: string };
+  // The page it marks: on a phone the one it was left from stays marked, so the list comes back as it was.
+  const { params, left } = useSidebarPage();
   // A teammate's session open on its team page is selected in the list too.
   const activeSessionId = params.team ? undefined : params.sessionId;
   const activeTeamSessionId = params.team ? params.sessionId : undefined;
@@ -120,6 +127,16 @@ function SidebarContent({ isExpanded, layout, tab: controlledTab, onTabChange, o
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [phone, isExpanded]);
+
+  // On a phone its lists scroll by themselves once it stands alone on the screen: not while it slides over a page or off
+  // it, nor as the page under it goes, which Safari on iOS would show with an empty list (`data-still`, list.css).
+  const [stands, setStands] = useState(false);
+  useEffect(() => {
+    if (!left) return setStands(false);
+    const timer = window.setTimeout(() => setStands(true), STANDS_MS);
+    return () => window.clearTimeout(timer);
+  }, [left]);
+  const still = phone && !(left && stands);
 
   // Inside Otti Desktop on macOS, the window's traffic lights sit at the sidebar's top left: its tab bar starts after
   // them, or a strip above it holds them, and the collapsed rail makes room (src/app/desktop/titlebar.tsx).
@@ -185,6 +202,7 @@ function SidebarContent({ isExpanded, layout, tab: controlledTab, onTabChange, o
             aria-label="Sidebar"
             tabIndex={-1}
             inert={!isExpanded}
+            data-still={still ? "" : undefined}
             className={cn(
               "fixed inset-0 z-50 flex flex-col bg-background outline-none pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[calc(env(safe-area-inset-right)+var(--scrollbar-compensation))] duration-200 ease-out motion-reduce:transition-none",
               // Its edge while it slides over the page, off the screen once it is there.

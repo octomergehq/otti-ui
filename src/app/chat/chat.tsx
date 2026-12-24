@@ -149,7 +149,7 @@ export function Chat({
   useComposerKeyboardInset(composerRef);
   // How much collapsing the phone's composer (composer.css) would shorten the page.
   const composerCollapse = useCallback(() => composerCollapseHeight(composerRef.current), []);
-  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing } = useChatAutoScroll(sessionId, { composerCollapse });
+  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd } = useChatAutoScroll(sessionId, { composerCollapse });
   // A link into the transcript (`?item=`, `?call=`: the session table's timeline), shown once the transcript is there.
   const link = useTranscriptLink();
   // A link from an agent notification email or phone push (`?notification=<id>`), shown in a modal over the chat.
@@ -444,6 +444,7 @@ export function Chat({
       onSelectBranch={selectBranch}
       onShowSearchResult={showSearchResult}
       onSearchStart={pauseFollowing}
+      liveEnd={liveEnd}
       onFindToolCall={findToolCallItem}
       onFindNode={findNodeItem}
       onRevealReady={handleRevealReady}

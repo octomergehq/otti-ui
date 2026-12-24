@@ -15,7 +15,8 @@
  * - **Rendering**: the rows are memoized on what they show (`list-stability.ts` keeps
  *   unchanged sessions, groups and branches the same objects across responses), take it as props, and call the list
  *   through one context that never changes (`useRowActions`); a row's menu mounts only while it shows; rows off
- *   screen skip style and layout (`content-visibility`, list.css), but for the rows that animate.
+ *   screen skip style and layout (`content-visibility`, list.css), but for the rows that animate and those near the
+ *   list's own view, which the phone's sidebar comes back with (near-rows.ts).
  * - **The keyboard**: the list is one stop in the tab order, a tree. Up and Down move through its rows, Home
  *   and End to its ends, Right opens a project or a session's sub-agents (or moves into them), Left closes them (or
  *   moves to the row above them), Enter opens a session, and the menu key opens the row's menu.
@@ -26,7 +27,7 @@
  *   bulk work is the session table's (All sessions, a project's Sessions page).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate } from "@richie-router/react";
+import { useNavigate } from "@richie-router/react";
 import { Plus } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,8 @@ import { derivedOnce, useStableById, useStableCallback } from "./list-stability"
 import { ProjectRow, TeamProjectRow, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
 import { projectOfPath } from "./projects-model";
 import { projectLabels } from "./project-names";
+import { useNearRows } from "./near-rows";
+import { useSidebarPage } from "./sidebar-page";
 import { teamProjectName } from "@/app/teams/sidebar-projects";
 import { TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectOfGroup } from "../../../shared/teams";
 import { BranchHeadingRow, NewProjectRow, QuietRow, SubagentsMoreRow, TagHeadingRow } from "./QuietRows";
@@ -164,7 +167,7 @@ export function SessionList({
   const activeTeamSessionId = activeTeamSession?.sessionId;
   const navigate = useNavigate();
   const openHref = useOpenHref();
-  const location = useLocation();
+  const { pathname, left } = useSidebarPage();
   const phone = useSidebarLayout() === "phone";
   const attention = useChatAttention();
   const chatTags = useChatTags();
@@ -483,8 +486,11 @@ export function SessionList({
   const repositoryKeys = useMemo(() => new Map(stableGroups.flatMap((group) => (group.projectId ? [[group.projectId, group.repositoryKey] as const] : []))), [stableGroups]);
   const slugs = useMemo(() => new Map(projects.map((project) => [project.id, project.slug])), [projects]);
 
-  const preview = useListPreview({ shown: model?.shownOwnRoots ?? [], sessions: ownRows, ready: settled, activeSessionId });
+  const preview = useListPreview({ shown: model?.shownOwnRoots ?? [], sessions: ownRows, ready: settled, activeSessionId: left ? undefined : activeSessionId });
   const openPreview = useStableCallback(preview.open);
+
+  const surface = useRef<HTMLDivElement>(null);
+  useNearRows(surface, model);
 
   // The list's one tab stop: the row the keyboard was last on, else the open session's, else the first.
   const rowByKey = useMemo(() => new Map((model?.rows ?? []).map((row) => [row.key, row])), [model]);
@@ -578,7 +584,7 @@ export function SessionList({
   );
 
   // The project whose page shows (its Branches, its Settings): its row is marked.
-  const currentProject = projectOfPath(location.pathname);
+  const currentProject = projectOfPath(pathname);
   const renderRow = (row: RowEntry, index: number) => {
     const tabStop = tabStopKey === row.key;
     const previous = model?.rows[index - 1];
@@ -632,6 +638,7 @@ export function SessionList({
         const own = session.kind === "own";
         const place = own ? (session.target.type === "project" ? session.target : null) : null;
         const facts = place ? branchFacts(place.projectId, place.branchName) : null;
+        const active = own ? session.id === activeSessionId : session.id === activeTeamSessionId;
         return (
           <SessionRowView
             key={row.key}
@@ -645,7 +652,8 @@ export function SessionList({
             gitNew={row.gitNew}
             rowKey={row.key}
             parentKey={row.parentKey}
-            active={own ? session.id === activeSessionId : session.id === activeTeamSessionId}
+            active={active}
+            onScreen={active && !left}
             unseen={own && !session.parentSessionId && attention.isUnseen(session.id)}
             tabStop={tabStop}
             facts={facts}
@@ -736,6 +744,7 @@ export function SessionList({
         </HeadRow>
         {/* The scrollbar's thumb keeps one colour: one set on hover would restyle every row, as its custom property is inherited. */}
         <div
+          ref={surface}
           data-list-surface
           className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
         >

@@ -1,10 +1,33 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
-import { defaultRangeExtractor, useWindowVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
-import { getDocumentScrollPosition, isElasticScroll, shouldSuspendAutoScroll } from "./auto-scroll-state";
+import { defaultRangeExtractor, measureElement, useWindowVirtualizer, type Range, type Virtualizer } from "@tanstack/react-virtual";
+import { getDocumentScrollPosition, isElasticScroll, maxScrollTop, shouldSuspendAutoScroll } from "./auto-scroll-state";
+import { movePage } from "./move-page";
+import type { LiveEnd } from "./use-chat-auto-scroll";
 
 /** Rows rendered beyond each end of the view. */
 const OVERSCAN = 8;
+/** Rows are laid out for a paint in a few renders, each showing rows the one before made room for. More than this never
+ * settles, and is left to the frames after it. */
+const MAX_LAYOUT_RENDERS = 20;
+/** How long the reader's place is kept while the page is too short for it. */
+const LOST_PLACE_MS = 1000;
+
+/**
+ * A row's place in the list, as its `top`. Not a transform: Safari gives a transformed row a layer of its own as soon as
+ * something in it has one (a spinner, code that scrolls sideways), and on iOS it draws that late (move-page.ts), the
+ * whole message with it. And what sticks in a row (a code block's buttons) is placed without regard to a transform.
+ */
+export const rowTop = (row: { start: number }, scrollMargin: number) => `${row.start - scrollMargin}px`;
+
+/** Moves the rendered rows to their places, without a render. */
+function placeRows(virtualizer: Virtualizer<Window, Element>) {
+  virtualizer.getTotalSize(); // Computes the places anew if a size changed.
+  for (const [key, element] of virtualizer.elementsCache) {
+    const row = element.isConnected ? virtualizer.measurementsCache[virtualizer.indexFromElement(element)] : undefined;
+    if (row?.key === key) (element as HTMLElement).style.top = rowTop(row, virtualizer.options.scrollMargin);
+  }
+}
 
 /**
  * A row held in place (a navigation's target, or a row the reader opened or
@@ -20,10 +43,9 @@ export const ANCHOR_CANCEL_EVENTS = ["wheel", "touchstart", "keydown", "pointerd
 /**
  * Whether rendered rows (the view and the virtualizer's overscan) may still
  * change size: a row shows a placeholder for an item that is loading, or the
- * virtualizer has not measured a row at its current height yet. Rows show
- * their content before the virtualizer measures them (after layout), and a
- * long task can hold that measurement back past the settle time. A held row
- * stays held until neither is the case.
+ * virtualizer has not measured a row at its current height yet (it changed on
+ * its own, and a long task can hold the browser's report back past the settle
+ * time). A held row stays held until neither is the case.
  */
 export function renderedRowsChanging(virtualizer: Virtualizer<Window, Element>): boolean {
   for (const [key, element] of virtualizer.elementsCache) {
@@ -74,6 +96,19 @@ function precedesMeasuredRowInView(index: number, instance: Virtualizer<Window, 
  * as if measured for the first time, and be compensated like content loading
  * above the reader.
  *
+ * No frame shows rows on their way to their places (`liveEnd`: the page's
+ * end, which the reader may follow). After each render, before the browser
+ * paints it, every rendered row is measured, the page goes along with its end,
+ * and the rows that this moves or brings into view are rendered, until nothing
+ * changes. A chat opens this way too: its first render has the rows at its
+ * end, and its first paint shows them measured, at the page's end. What the
+ * browser reports by itself (`ResizeObserver`: a font or a picture arrived, a
+ * row changed on its own) comes between a frame's layout and its paint. The
+ * rows are moved to their places in that frame, ahead of the render that says
+ * the same: at the chat's end those above the changed row move up, so the page
+ * keeps its height and its place. Nothing is rendered in between: that may
+ * change a height, which the browser would report as an error.
+ *
  * `isPlaceholder` says which rows show a placeholder for an item that is not
  * loaded yet. A row keeps its key while its item loads, so every size
  * change goes through the compensation above; content replacing a placeholder
@@ -91,8 +126,22 @@ export function useChatHistoryVirtualizer(
   estimate: (index: number) => number = () => 120,
   isPlaceholder: (index: number) => boolean = () => false,
   keep: string | null = null,
+  liveEnd: LiveEnd | null = null,
 ) {
   const origin = useRef(0);
+  /** The chat opens: until its first paint, nothing it shows has to stay in place. */
+  const opening = useRef(true);
+  /** The browser reports sizes by itself: while it does, and whether one of them changed a row's. */
+  const reporting = useRef<{ changed: boolean } | null>(null);
+  /** Rows were moved ahead of a render. */
+  const movedAhead = useRef(false);
+  const layoutRenders = useRef(0);
+  /** The reader's place, where the page got too short for it: the browser moves the page into its range at once, also
+   * when a finished reply's streamed text only goes a render before its row comes. */
+  const lost = useRef<{ top: number; at: number; before: number; after: number } | null>(null);
+  const pageHeight = useRef(0);
+  /** Rows that came at the chat's end, until they are laid out. */
+  const arrived = useRef(new Set<string | number | bigint>());
   const touching = useRef(false);
   const anchor = useRef<(() => number) | null>(null);
   /** Counts holds and navigations: a hold whose number is no longer current has been replaced. */
@@ -100,6 +149,10 @@ export function useChatHistoryVirtualizer(
   /** Whether a `holdPlace` hold is running (its row may have disappeared, so the anchor is unset). */
   const holding = useRef(false);
   const keysRef = useRef(keys);
+  if (keysRef.current !== keys && keysRef.current.length > 0) {
+    const known = new Set(keysRef.current);
+    for (let index = keys.length - 1; index >= 0 && !known.has(keys[index]!); index--) arrived.current.add(keys[index]!);
+  }
   keysRef.current = keys;
   const placeholderRef = useRef(isPlaceholder);
   placeholderRef.current = isPlaceholder;
@@ -130,6 +183,28 @@ export function useChatHistoryVirtualizer(
     scrollMargin,
     paddingStart: origin.current,
     rangeExtractor,
+    // The first render shows the rows at the chat's end, by their estimates.
+    initialRect: { width: window.innerWidth, height: window.innerHeight },
+    ...(liveEnd ? { initialOffset: () => Math.max(0, keys.reduce((height, _key, index) => height + estimate(index), 0) - window.innerHeight) } : {}),
+    measureElement: (element, entry, instance) => {
+      if (entry && !reporting.current) {
+        const report = { changed: false };
+        reporting.current = report;
+        // Once the frame's reports are all in, and before its paint.
+        queueMicrotask(() => {
+          reporting.current = null;
+          if (!report.changed) return;
+          placeRows(instance);
+          movedAhead.current = true;
+        });
+        // What is below the rows may have changed in this frame too: they are looked at from the page's end.
+        liveEnd?.follow();
+      }
+      return measureElement(element, entry, instance);
+    },
+    onChange: () => {
+      if (reporting.current) reporting.current.changed = true;
+    },
   });
   // The view's rows with the overscan: the rendered rows but a kept row outside them.
   const range = virtualizer.calculateRange();
@@ -146,11 +221,19 @@ export function useChatHistoryVirtualizer(
     const loaded = measuredPlaceholders.current.has(item.key) && !placeholder;
     if (placeholder) measuredPlaceholders.current.add(item.key);
     else measuredPlaceholders.current.delete(item.key);
+    if (opening.current) return false;
     const firstMeasurement = !instance.itemSizeCache.has(item.key) || loaded;
     const anchorIndex = anchor.current?.() ?? -1;
     let aboveViewport: boolean;
     if (anchorIndex >= 0) {
       aboveViewport = item.index < anchorIndex;
+    } else if (arrived.current.has(item.key)) {
+      // A finished reply's row takes the place of its streamed text, which the reader may be in the middle of: it stays
+      // where it starts.
+      aboveViewport = false;
+    } else if (reporting.current && liveEnd?.isShown()) {
+      // The end stays where it is: the row grows upward.
+      aboveViewport = true;
     } else {
       const offset = typeof window === "undefined" ? (instance.scrollOffset ?? 0) : window.scrollY;
       aboveViewport = firstMeasurement
@@ -221,9 +304,10 @@ export function useChatHistoryVirtualizer(
         virtualizer.scrollOffset = nextOffset;
         render();
       });
-      window.scrollTo({ top: nextOffset, behavior: "instant" });
+      // A reader who follows the chat's end went along with it in that render.
+      if (!liveEnd?.isShown()) movePage(nextOffset);
     }, 200);
-  }, [virtualizer]);
+  }, [liveEnd, virtualizer]);
 
   useEffect(() => {
     const start = () => {
@@ -238,7 +322,12 @@ export function useChatHistoryVirtualizer(
     window.addEventListener("touchcancel", end, { passive: true });
     window.addEventListener("scroll", settle, { passive: true });
     document.addEventListener("focusout", settle);
+    const forget = () => {
+      lost.current = null;
+    };
+    for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, forget, { passive: true });
     return () => {
+      for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, forget);
       window.removeEventListener("touchstart", start);
       window.removeEventListener("touchend", end);
       window.removeEventListener("touchcancel", end);
@@ -253,5 +342,74 @@ export function useChatHistoryVirtualizer(
     if (origin.current !== 0) settle();
   });
 
-  return { virtualizer, view, holdPlace, anchorTo };
+  // Every render, before the browser paints it.
+  useLayoutEffect(() => {
+    // A render sets only what differs from the one before it, not from where the rows were moved to meanwhile.
+    if (movedAhead.current) placeRows(virtualizer);
+    movedAhead.current = false;
+    const page = getDocumentScrollPosition();
+    const place = virtualizer.scrollOffset ?? 0;
+    // Only a place the page had: Safari's rubber band goes past it.
+    if (page.height < pageHeight.current && place > maxScrollTop(page) + 1 && place <= pageHeight.current - page.viewport + 1)
+      lost.current ??= { top: place, at: performance.now(), before: pageHeight.current, after: page.height };
+    pageHeight.current = page.height;
+    let changed = false;
+    for (const [key, element] of virtualizer.elementsCache) {
+      if (!element.isConnected) continue;
+      const height = (element as HTMLElement).offsetHeight;
+      if (virtualizer.itemSizeCache.get(key) === height) continue;
+      virtualizer.resizeItem(virtualizer.indexFromElement(element), height);
+      changed = true;
+    }
+    const moved = liveEnd?.follow();
+    if (moved || (opening.current && virtualizer.scrollOffset !== window.scrollY)) {
+      virtualizer.scrollOffset = window.scrollY; // Its scroll event says so only in the next frame.
+      changed = true;
+    }
+    if (changed && layoutRenders.current < MAX_LAYOUT_RENDERS) {
+      layoutRenders.current += 1;
+      render();
+    } else {
+      layoutRenders.current = 0;
+      opening.current = false;
+      arrived.current.clear();
+      const laidOut = getDocumentScrollPosition();
+      pageHeight.current = laidOut.height;
+      const left = lost.current;
+      if (left && (liveEnd?.isShown() || performance.now() - left.at > LOST_PLACE_MS)) lost.current = null;
+      // Long enough for the place again, or for its end: a finished reply can be a little shorter than what streamed.
+      else if (left && (left.top <= maxScrollTop(laidOut) || laidOut.height > (left.before + left.after) / 2)) {
+        lost.current = null;
+        if (movePage(left.top)) virtualizer.scrollOffset = window.scrollY;
+      }
+    }
+  });
+  /** Renders the rows where the page is, which its scroll event would name only in the next frame. */
+  const renderHere = useCallback(() => {
+    virtualizer.scrollOffset = window.scrollY;
+    flushSync(render);
+  }, [virtualizer]);
+  useLayoutEffect(() => {
+    if (!liveEnd) return;
+    liveEnd.render = renderHere;
+    return () => {
+      liveEnd.render = null;
+    };
+  }, [liveEnd, renderHere]);
+
+  /** Moves the page to `top` (a navigation to a row), with the rows there. Returns whether it moved. */
+  const moveTo = useCallback(
+    (top: number) => {
+      const moved = movePage(top);
+      // Before the paint, and outside of the effect that may have called this.
+      if (moved) queueMicrotask(renderHere);
+      return moved;
+    },
+    [renderHere],
+  );
+
+  return { virtualizer, view, holdPlace, anchorTo, moveTo };
 }
+
+/** The transcript's rows, as a navigation to one of them uses them. */
+export type TranscriptRows = Pick<ReturnType<typeof useChatHistoryVirtualizer>, "virtualizer" | "anchorTo" | "moveTo">;

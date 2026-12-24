@@ -22,13 +22,22 @@
   contain-intrinsic-block-size: auto 28px;
 }
 
-/* A row that animates (a spinner, the working dot) is never skipped, and keeps the containment it has on screen. Safari
-   stops the animations of a row it skips (the phone's sidebar closed, the row scrolled away) and doesn't start them
-   again when the row shows: a spinner then turns only when something else redraws the page, a few times a second.
-   Only the running rows are kept, a few among hundreds. */
-.session-list-rows > [data-list-row]:has(.animate-spin, .motion-safe\:animate-pulse) {
+/* A row near the list's own view is never skipped, wherever the list is: the phone's sidebar comes back with its rows
+   there (near-rows.ts). Nor is a row that animates (a spinner, the working dot). Both keep the containment a row has on
+   screen. Safari stops the animations of a row it skips (the phone's sidebar closed, the row scrolled away) and doesn't
+   start them again when the row shows: a spinner then turns only when something else redraws the page, a few times a
+   second. Only the running rows are kept, a few among hundreds. */
+.session-list-rows > [data-list-row]:is([data-near], :has(.animate-spin, .motion-safe\:animate-pulse)) {
   content-visibility: visible;
   contain: layout style paint;
+}
+
+/* The phone's sidebar while it comes or goes, and as the page under it goes (Sidebar.tsx). A list that scrolls has a
+   layer of its own, which Safari on iOS leaves blank for a moment when the page under it jumps, as a chat's page does
+   when it goes; the sidebar's own layer stays. So until it stands alone on the screen, its lists are drawn in that one,
+   where they were scrolled to. */
+[data-still] .overflow-y-auto {
+  overflow: hidden;
 }
 
 /* On a phone a top-level row's chevron takes taps across 44 px, from the screen's edge to its icon's end (docs, "Rows"),

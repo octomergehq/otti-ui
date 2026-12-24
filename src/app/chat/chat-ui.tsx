@@ -17,7 +17,8 @@ import { EnvInputPanel } from "@/app/chat/env-input-panel";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Loader2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useChatHistoryVirtualizer } from "./use-chat-history-virtualizer";
+import type { LiveEnd } from "./use-chat-auto-scroll";
+import { rowTop, useChatHistoryVirtualizer } from "./use-chat-history-virtualizer";
 import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-search";
 import { useChatSearchNavigation } from "./use-chat-search-navigation";
 import { Streamdown } from "@/components/ui/streamdown";
@@ -190,6 +191,8 @@ interface ChatUIProps {
   onShowSearchResult?: (itemId: string, signal: AbortSignal) => Promise<boolean>;
   /** Stop following the live end: the reader navigates (search, the rail, opening something). */
   onSearchStart?: () => void;
+  /** The page's end, which the reader may follow: the transcript keeps to it before each paint (`useChatAutoScroll`). */
+  liveEnd?: LiveEnd;
   /** The item holding a tool call, for one that is not loaded (the transfer banner). */
   onFindToolCall?: (toolCallId: string) => Promise<string | null>;
   /** The item that shows a conversation node: a search match linked by its node (`?match=`). */
@@ -282,6 +285,7 @@ function WindowedChat({
   onSelectBranch,
   onShowSearchResult,
   onSearchStart,
+  liveEnd,
   onFindToolCall,
   onFindNode,
   onRevealReady,
@@ -457,13 +461,8 @@ function WindowedChat({
   // over from the message's text, files and model.
   const editedRow = editingMessageId === null ? undefined : layout.rowOfItem.get(editingMessageId);
   const keepRow = editedRow === undefined ? null : (rows[editedRow]?.key ?? null);
-  const { virtualizer: historyVirtualizer, view: historyView, holdPlace, anchorTo } = useChatHistoryVirtualizer(
-    historyKeys,
-    historyScrollMargin,
-    estimate,
-    isPlaceholder,
-    keepRow,
-  );
+  const transcriptRows = useChatHistoryVirtualizer(historyKeys, historyScrollMargin, estimate, isPlaceholder, keepRow, liveEnd);
+  const { virtualizer: historyVirtualizer, view: historyView, holdPlace } = transcriptRows;
   const virtualItems = historyVirtualizer.getVirtualItems();
   // The rows rendered for the view; the edited message's row is rendered wherever the view is.
   const firstVirtualIndex = historyView?.first ?? -1;
@@ -476,7 +475,7 @@ function WindowedChat({
     const depth = items.findIndex((item) => item.id === searchSelection.id);
     return depth < 0 ? -1 : rows.findIndex((row) => (row.type === "work" || row.type === "part") && row.depth === depth);
   }, [items, layout, rows, searchSelection]);
-  useChatSearchNavigation(searchSelection, searchRowIndex, historyVirtualizer, resolvedContainerRef, anchorTo);
+  useChatSearchNavigation(searchSelection, searchRowIndex, transcriptRows, resolvedContainerRef);
   // A match inside folded work opens the segments that cover it (and the live segment's earlier rows).
   useEffect(() => {
     if (!searchSelection || layout.rowOfItem.has(searchSelection.id)) return;
@@ -492,7 +491,7 @@ function WindowedChat({
     // Only a new search navigation opens anything.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchSelection?.navigation, searchSelection?.id]);
-  useTranscriptJump(jump, historyKeys, historyVirtualizer, resolvedContainerRef, anchorTo, onSearchStart);
+  useTranscriptJump(jump, historyKeys, transcriptRows, resolvedContainerRef, onSearchStart);
 
   // Load the items of rows near the rendered ones, and the results
   // their calls show. Folded segments need none. Loads are throttled and read
@@ -868,9 +867,8 @@ function WindowedChat({
                   onJump={jumpToMark}
                 />
                 {/* Rows not measured yet sit at their estimated places, and a taller one reaches past the list's estimated
-                    end until the virtualizer measures it (after the frame, while the page scrolls). Clipped, it doesn't
-                    lengthen the page: following the chat's end scrolled into it, past the page's own end, and back
-                    again once it was measured, carrying everything beside the transcript off the screen for a moment. */}
+                    end until it is measured (before the paint). Clipped, it doesn't lengthen the page meanwhile, which
+                    would follow the chat's end into it, past its own end. */}
                 <div ref={historyStartRef} className="relative w-full overflow-y-clip" style={{ height: historyVirtualizer.getTotalSize() }}>
                   {virtualItems.map((virtualRow) => {
                     const row = rows[virtualRow.index]!;
@@ -887,8 +885,8 @@ function WindowedChat({
                         // Each row paints over the rows before it. One whose message editor shows its `@` list
                         // paints over the rows after it too, where the list opens when the editor is near the top
                         // of the window (composer.css).
-                        className={cn("absolute left-0 top-0 w-full has-[.prompt-mention-list]:z-10", match && "rounded-lg bg-yellow-500/5 ring-2 ring-yellow-500")}
-                        style={{ transform: `translateY(${virtualRow.start - historyScrollMargin}px)` }}
+                        className={cn("absolute left-0 isolate w-full has-[.prompt-mention-list]:z-10", match && "rounded-lg bg-yellow-500/5 ring-2 ring-yellow-500")}
+                        style={{ top: rowTop(virtualRow, historyScrollMargin) }}
                       >
                         {match && searchSelection ? (
                           <div className="rounded-t-lg bg-yellow-500/10 p-2 text-xs" aria-label="Selected search match">

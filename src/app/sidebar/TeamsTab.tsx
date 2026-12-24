@@ -9,7 +9,7 @@
  * so an idle sidebar makes no extra requests.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation, useRouter } from "@richie-router/react";
+import { useRouter } from "@richie-router/react";
 import { Archive, Check, CreditCard, Loader2, MessagesSquare, MoreHorizontal, PanelLeft, Plus, Search, Users, Webhook, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { teamArchivePath, teamBillingPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
 import { MenuButton, MenuItem, MenuSeparator, RowMenu, useRowMenu } from "./menu";
 import { HOVER_BUTTON, ListCaption, ROW_FRAME, ROW_HEIGHT } from "./row-parts";
+import { useSidebarPage } from "./sidebar-page";
 import { SkeletonRows } from "./SkeletonRows";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { useRowsKeyboard } from "./tree-keyboard";
@@ -66,7 +67,7 @@ async function teamPlanCovers(teamSlug: string): Promise<boolean> {
 }
 
 export function TeamsTab({ active }: { active: boolean }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -95,7 +96,7 @@ export function TeamsTab({ active }: { active: boolean }) {
     return teams.filter((team) => team.name.toLowerCase().includes(trimmedQuery) || team.slug.toLowerCase().includes(trimmedQuery));
   }, [teams, trimmedQuery]);
 
-  const selectedSlug = teamSlugOfPath(location.pathname);
+  const selectedSlug = teamSlugOfPath(pathname);
   const rowKeys = useMemo(() => {
     const keys = filteredTeams.map((team) => `team:${team.id}`);
     if (!trimmedQuery && teams.length > 0) keys.push("create-team");

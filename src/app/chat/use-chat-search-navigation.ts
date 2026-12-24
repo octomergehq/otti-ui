@@ -1,7 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
-import type { Virtualizer } from "@tanstack/react-virtual";
 import type { ChatSearchSelection } from "./chat-search";
-import { ANCHOR_CANCEL_EVENTS, ANCHOR_MAX_MS, ANCHOR_SETTLE_MS, renderedRowsChanging } from "./use-chat-history-virtualizer";
+import { ANCHOR_CANCEL_EVENTS, ANCHOR_MAX_MS, ANCHOR_SETTLE_MS, renderedRowsChanging, type TranscriptRows } from "./use-chat-history-virtualizer";
 import { scrollRowIntoView } from "./use-transcript-jump";
 
 /**
@@ -19,10 +18,10 @@ import { scrollRowIntoView } from "./use-transcript-jump";
 export function useChatSearchNavigation(
   selection: ChatSearchSelection | null,
   index: number,
-  virtualizer: Virtualizer<Window, Element>,
+  transcriptRows: TranscriptRows,
   container: RefObject<HTMLDivElement | null>,
-  anchorTo?: (index: (() => number) | null) => void,
 ) {
+  const { virtualizer, anchorTo, moveTo } = transcriptRows;
   const indexRef = useRef(index);
   indexRef.current = index;
   const present = !!selection && index >= 0;
@@ -37,7 +36,7 @@ export function useChatSearchNavigation(
       if (done) return;
       done = true;
       cancelAnimationFrame(frame);
-      anchorTo?.(null);
+      anchorTo(null);
       for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, finish);
     };
     // Just below the search panel.
@@ -50,11 +49,11 @@ export function useChatSearchNavigation(
       if (placed) {
         const delta = row.getBoundingClientRect().top - top();
         if (Math.abs(delta) > 2) {
-          window.scrollBy({ top: delta, behavior: "instant" });
-          corrected = now;
+          // Near the end, the match cannot always reach the panel: a page that doesn't move has arrived.
+          if (moveTo(window.scrollY + delta)) corrected = now;
         }
       } else {
-        scrollRowIntoView(virtualizer, indexOf(), top());
+        scrollRowIntoView(transcriptRows, indexOf(), top());
         corrected = now;
       }
       if (renderedRowsChanging(virtualizer)) corrected = now;
@@ -62,8 +61,8 @@ export function useChatSearchNavigation(
       if (settled || now - started > ANCHOR_MAX_MS) return finish();
       frame = requestAnimationFrame(align);
     };
-    anchorTo?.(indexOf);
-    scrollRowIntoView(virtualizer, indexOf(), top());
+    anchorTo(indexOf);
+    scrollRowIntoView(transcriptRows, indexOf(), top());
     frame = requestAnimationFrame(align);
     for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, finish, { passive: true });
     return finish;

@@ -720,7 +720,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
   // The owner's queue of two or more rearranges; the card this tab edits has its editor in its place, no handle.
   const reorderable = !props.reader && keys.length > 1;
   return (
-    <div ref={queueRef} className="min-w-0 rounded-lg border border-border bg-background/95 px-3 backdrop-blur-lg mb-2">
+    <div ref={queueRef} className="min-w-0 rounded-lg border border-border bg-background px-3 mb-2">
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <button
           type="button"

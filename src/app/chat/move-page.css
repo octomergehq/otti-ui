@@ -1,0 +1,16 @@
+/* While Safari on iOS catches up with a move of the chat's page (move-page.ts), nothing in the page has a layer of its
+   own, which it would draw a few frames after the rest. A box that scrolls has one; clipped instead, it looks the same,
+   scrolled to where it was. */
+.chat-page[data-catching-up] :is(pre, .overflow-auto, .overflow-x-auto, .overflow-y-auto, .prompt-editor-input) {
+  overflow: hidden;
+}
+
+/* In another part of the chat, or in one that opens, everything is new to the screen. What sticks stands in its own
+   place, and what turns or pulses doesn't yet. */
+.chat-page[data-catching-up="far"] .chat-transcript :is(.sticky, [data-streamdown="table-header"]) {
+  position: static;
+}
+
+.chat-page[data-catching-up="far"] :is(.animate-spin, .animate-pulse) {
+  animation: none;
+}

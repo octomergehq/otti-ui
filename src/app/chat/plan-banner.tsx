@@ -32,15 +32,38 @@ export function PlanBanner({ sessionId, team = null, path, agentRunning }: { ses
   const { query, current, plan, name, notShared, waiting, message } = shown;
   const viewer = <ShownPlanViewer shown={shown} path={path} open={isViewerOpen} onOpenChange={setIsViewerOpen} />;
 
+  if (query.isPending) {
+    // Its first read, in the shape of the plan it brings, so that the chat above stays where it is as the plan arrives.
+    return (
+      <div role="status" className="min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-background px-3 py-2" title={path}>
+        <span className="sr-only">{message}</span>
+        <div aria-hidden="true" className="flex min-w-0 items-start gap-2">
+          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+          <div className="min-w-0 flex-1 space-y-1 text-xs">
+            <div>
+              <div className="flex h-4 min-w-0 items-center gap-1.5 text-muted-foreground">
+                Plan
+                <span className="h-2 w-2/5 rounded-full bg-muted" />
+              </div>
+              {agentRunning ? (
+                <div className="mt-0.5 flex h-4 items-center">
+                  <span className="h-2 w-3/5 rounded-full bg-muted" />
+                </div>
+              ) : null}
+            </div>
+            <div className="h-1 rounded-full bg-muted" />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!plan) {
     // Not renderable (yet): say why, in one line.
     return (
       <div className="min-w-0 max-w-full overflow-hidden rounded-lg border border-border bg-background px-3 py-2">
         {viewer}
         <div className="flex min-w-0 items-center gap-2 text-xs">
-          {query.isPending ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
-          ) : notShared ? (
+          {notShared ? (
             <EyeOff className="h-4 w-4 shrink-0 text-muted-foreground" />
           ) : waiting && !query.isError ? (
             <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -70,6 +93,7 @@ export function PlanBanner({ sessionId, team = null, path, agentRunning }: { ses
   }
 
   const percent = plan.tasks.length ? Math.round((plan.completed / plan.tasks.length) * 100) : 0;
+  // Its lines have the height of the loading ones by themselves (`h-4`): Safari on iOS makes a line in a button lower.
   return (
     <>
       <button
@@ -84,12 +108,12 @@ export function PlanBanner({ sessionId, team = null, path, agentRunning }: { ses
           <span className="min-w-0 flex-1 space-y-1 overflow-hidden">
             <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 text-xs">
               <span className="min-w-0 overflow-hidden">
-                <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
+                <span className="flex h-4 min-w-0 items-center gap-1.5 overflow-hidden">
                   <span className="shrink-0 text-muted-foreground">{agentRunning && plan.current ? "Working on" : "Plan"}</span>
                   <span className="min-w-0 truncate font-semibold text-foreground">{name}</span>
                 </span>
                 {agentRunning && plan.current ? (
-                  <span className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden">
+                  <span className="mt-0.5 flex h-4 min-w-0 items-center gap-1.5 overflow-hidden">
                     <span className="shrink-0 text-muted-foreground">now</span>
                     <span className="min-w-0 truncate font-medium text-foreground">{planTaskPlainText(plan.current.description, 300)}</span>
                   </span>

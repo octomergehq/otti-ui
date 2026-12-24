@@ -13,6 +13,7 @@ import {
   shouldSuspendAutoScroll,
   type ScrollPosition,
 } from "./auto-scroll-state";
+import { movePage } from "./move-page";
 
 /**
  * Why following is paused: the reader's own scrolling (touch, wheel, keys or
@@ -47,6 +48,21 @@ export function composerCollapseHeight(composer: HTMLElement | null): number {
   return collapse;
 }
 
+/**
+ * The chat's live end, as its transcript keeps to it while it renders and measures its rows (`useChatHistoryVirtualizer`):
+ * before the browser paints them, so that no frame shows rows on their way to their places.
+ */
+export type LiveEnd = {
+  /** Whether the reader follows the end and the page shows it. */
+  isShown: () => boolean;
+  /** Brings the page to its end if the reader follows it and nothing else holds the page. Returns whether it moved. */
+  follow: () => boolean;
+  /** Set by the transcript: renders the rows where the page is now, at once, after a jump to the end. */
+  render: (() => void) | null;
+};
+
+const toPageEnd = (how?: { opening: boolean }) => movePage(maxScrollTop(getDocumentScrollPosition()), how);
+
 const isUpwardKey = (event: KeyboardEvent) => ["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey);
 
 /**
@@ -73,6 +89,9 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
   composerCollapseRef.current = composerCollapse;
   const [detached, setDetached] = useState(false);
   const [composerCollapsed, setComposerCollapsed] = useState(false);
+  // A chat opens at its end: its transcript is laid out there before anything here runs (a parent's effects follow its
+  // children's).
+  const [liveEnd] = useState<LiveEnd>(() => ({ isShown: () => false, follow: () => toPageEnd({ opening: true }), render: null }));
   const jumpToLatest = useCallback(() => jumpRef.current(), []);
   const pauseFollowing = useCallback(() => pauseRef.current(), []);
   // A reload shows the conversation's latest window, not older history: a new
@@ -95,6 +114,14 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
     let touchBouncedAtBottom = false;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     let previous = position();
+    // Where the page's end was before it got shorter. Safari on iOS reports
+    // that place once more after the page has left it, for a frame: past the
+    // end, but no rubber band, for which following would wait.
+    let formerEnd = -Infinity;
+    const lookedAt = (now: ScrollPosition) => {
+      if (now.height < previous.height && isAtEnd(previous)) formerEnd = previous.top;
+      previous = now;
+    };
     // The reader's input that can move the page up: a pointer down (the
     // scrollbar, a selection dragged past the edge), an upward wheel or key
     // (touch sets touchScrolling).
@@ -142,25 +169,48 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
       markAway();
     };
     const scrollToBottom = () => {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      const moved = toPageEnd();
       // Record the actual clamped offset, not a one-frame 'programmatic' flag.
       // Its eventual scroll event must not be interpreted as reader navigation.
-      previous = position();
+      lookedAt(position());
+      return moved;
     };
+    // An offset outside the page while no touch or momentum runs is not
+    // Safari's rubber band (that scrolls, which sets touchScrolling):
+    // WebKit left it there when the page shrank under the reader, for
+    // example as a finished reply replaces its streamed text. The write
+    // clamps it.
+    const mayFollow = () => follow && !touchScrolling && !shouldSuspendAutoScroll();
+    const isAway = (now: ScrollPosition) => Math.abs(maxScrollTop(now) - now.top) > 1;
+    // The reader can't leave the live end without input: an upward wheel or
+    // key, a finger, or a pointer on the scrollbar. A move up from the very
+    // bottom without any, in a frame whose page height changed as well, is the
+    // browser clamping the offset to content that shrank before other content
+    // grew (rows measured and loaded together after a reload, say), or keeping
+    // in place what it had in view (Chromium). Not reading back; following goes
+    // on to the new bottom.
+    const layoutCorrection = (next: ScrollPosition) =>
+      !touchScrolling && !pointerDown && performance.now() - upwardInputAt > INPUT_QUIET_MS && isAtEnd(previous) && next.height !== previous.height;
+    // Within the frame that changes the page, before it is painted. A page that
+    // has otherwise moved since the last look, but not to its end, was
+    // scrolled, and the scroll event that says so is still to come: it decides
+    // first.
+    const followNow = () => {
+      if (!mayFollow()) return false;
+      const now = position();
+      if (!isAway(now)) {
+        lookedAt(now);
+        return false;
+      }
+      return (Math.abs(now.top - previous.top) <= 1 || layoutCorrection(now)) && scrollToBottom();
+    };
+    // At the next frame, after its scroll events. Focus and intent may change
+    // until then.
     const schedule = () => {
       if (!follow || frame !== null) return;
       frame = window.requestAnimationFrame(() => {
         frame = null;
-        // Check again at execution time: focus/intent may change before paint.
-        // An offset outside the page while no touch or momentum runs is not
-        // Safari's rubber band (that scrolls, which sets touchScrolling):
-        // WebKit left it there when the page shrank under the reader, for
-        // example as a finished reply replaces its streamed text. The write
-        // clamps it.
-        const next = position();
-        if (follow && !touchScrolling && !shouldSuspendAutoScroll() && Math.abs(maxScrollTop(next) - next.top) > 1) {
-          scrollToBottom();
-        }
+        if (mayFollow() && isAway(position())) scrollToBottom();
       });
     };
     // The reader's scrolling has stopped: writes deferred during touch and
@@ -184,6 +234,12 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
       elasticTop = null;
       touchScrolling = false;
       touchBouncedAtBottom = false;
+      // The page got shorter under a reader, and Safari left it past its end,
+      // where it shows nothing.
+      if (isElasticScroll(now) && !shouldSuspendAutoScroll()) {
+        movePage(now.top);
+        lookedAt(position());
+      }
       markAway();
       if (!follow && pausedBy === "scrolling" && !away) resume();
       schedule();
@@ -194,17 +250,9 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
       if (settleTimer !== null) clearTimeout(settleTimer);
       settleTimer = setTimeout(settle, 200);
     };
-    // The reader can't leave the live end without input: an upward wheel or
-    // key, a finger, or a pointer on the scrollbar. A move up from the very
-    // bottom without any, in a frame whose page height changed as well, is the
-    // browser clamping the offset to content that shrank before other content
-    // grew: rows measured and loaded together after a reload, say. Not reading
-    // back; following goes on to the new bottom.
-    const layoutCorrection = (next: ScrollPosition) =>
-      !touchScrolling && !pointerDown && performance.now() - upwardInputAt > INPUT_QUIET_MS && isAtEnd(previous) && next.height !== previous.height;
     const onScroll = () => {
       const next = position();
-      if (isElasticScroll(next)) touchScrolling = true;
+      if (isElasticScroll(next) && Math.abs(next.top - formerEnd) > 1) touchScrolling = true;
       if (touching && next.top > maxScrollTop(next) + 1) touchBouncedAtBottom = true;
       if (!shouldSuspendAutoScroll()) {
         const following = resolveAutoScrollState({ current: follow, previous, next });
@@ -212,7 +260,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
         else if (!following && follow && !layoutCorrection(next)) pause("scrolling");
         schedule();
       }
-      previous = next;
+      lookedAt(next);
       markAway();
       // A trackpad nudge or a scrollbar drag that stays at the live end
       // settles like touch.
@@ -294,10 +342,13 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
     };
     // Geometry changes do not express a decision to stop following. While
     // following is paused, content arriving below takes the reader away from
-    // the live end.
+    // the live end. They are reported before the frame that shows them is
+    // painted, and followed in that frame.
     const onGeometry = () => {
       markAway();
+      followNow();
       schedule();
+      if (!follow && isElasticScroll(position())) settleLater();
     };
     pauseRef.current = () => {
       pause("navigation");
@@ -308,12 +359,17 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
     };
     jumpRef.current = () => {
       resume();
-      scrollToBottom();
+      if (scrollToBottom()) liveEnd.render?.();
       schedule();
     };
+    liveEnd.isShown = () => {
+      const now = position();
+      return follow && maxScrollTop(now) > 1 && isAtEnd(now);
+    };
+    liveEnd.follow = followNow;
     setDetached(false);
     setComposerCollapsed(false);
-    schedule();
+    onGeometry();
     const observer = new ResizeObserver(onGeometry);
     if (pageRef.current) observer.observe(pageRef.current);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -349,8 +405,10 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
       document.removeEventListener("focusout", schedule);
       jumpRef.current = () => {};
       pauseRef.current = () => {};
+      liveEnd.isShown = () => false;
+      liveEnd.follow = () => false;
     };
-  }, [sessionId]);
+  }, [sessionId, liveEnd]);
 
-  return { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing };
+  return { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd };
 }

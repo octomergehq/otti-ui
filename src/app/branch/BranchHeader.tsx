@@ -213,10 +213,12 @@ export function BranchHeader(props: BranchHeaderProps) {
       className={cn(
         "grid h-12 grid-cols-[minmax(2.25rem,auto)_minmax(0,1fr)_auto] items-center gap-2 border-b border-border/60 px-3",
         // In the app's fixed header, the bar's background reaches the window's
-        // edge and its menu stays beside the page's scrollbar place.
+        // edge and its menu stays beside the page's scrollbar place. It blurs
+        // nothing under it: a blur gives the bar a layer of its own, which
+        // Safari on iOS leaves blank for a moment when a chat's page jumps.
         inDialog
           ? "shrink-0"
-          : "pointer-events-auto absolute inset-x-0 top-0 bg-background/95 pr-[calc(0.75rem+var(--scrollbar-compensation))] shadow-xs backdrop-blur-xl md:hidden",
+          : "pointer-events-auto absolute inset-x-0 top-0 bg-background pr-[calc(0.75rem+var(--scrollbar-compensation))] shadow-xs md:hidden",
       )}
     >
       {leading ?? <div className="size-9 shrink-0" aria-hidden="true" />}

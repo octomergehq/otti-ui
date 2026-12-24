@@ -542,6 +542,24 @@
   background: var(--muted);
 }
 
+/* A code block in a chat is laid out in full from the start. Streamdown skips one that is not in view and gives it a
+   guessed height (`content-visibility`, inline), which moved the messages around it once it was. A chat renders only
+   the messages near its view, and measures them before they show. */
+.chat-transcript [data-streamdown="code-block"] {
+  content-visibility: visible !important;
+}
+
+/* A block's buttons stick while it scrolls past, below the app's header and a notice stuck under it. They cover the code
+   there without blurring it: Safari on iOS shows a blur before what stands in it, so the buttons came up blurred. */
+.chat-transcript [data-streamdown] > .sticky {
+  top: calc(3.5rem + var(--sticky-notice-height));
+}
+
+.chat-transcript [data-streamdown] > .sticky > * {
+  background-color: var(--sidebar);
+  backdrop-filter: none;
+}
+
 /* Rendered Markdown files: a table keeps its words whole and scrolls
    sideways in its own box, instead of squeezing its columns until words break
    between letters (the document wraps anywhere, which lets a column shrink to

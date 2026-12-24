@@ -1,7 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
-import type { Virtualizer } from "@tanstack/react-virtual";
 import { pageCoverEdges } from "./page-covers";
-import { ANCHOR_CANCEL_EVENTS, ANCHOR_MAX_MS, ANCHOR_SETTLE_MS, renderedRowsChanging } from "./use-chat-history-virtualizer";
+import { ANCHOR_CANCEL_EVENTS, ANCHOR_MAX_MS, ANCHOR_SETTLE_MS, renderedRowsChanging, type TranscriptRows } from "./use-chat-history-virtualizer";
 
 /** A row to bring into view; `navigation` changes with every request, so the same row can be requested again. */
 export type TranscriptJump = { key: string; navigation: number; pulse?: boolean };
@@ -14,15 +13,10 @@ export type TranscriptJump = { key: string; navigation: number; pulse?: boolean 
  * seconds whenever measurements change, which would undo a navigation's
  * corrections below the header.
  */
-export function scrollRowIntoView(
-  virtualizer: Virtualizer<Window, Element>,
-  index: number,
-  inset: number,
-  onScrollWrite?: () => void,
-) {
+export function scrollRowIntoView({ virtualizer, moveTo }: TranscriptRows, index: number, inset: number, onScrollWrite?: () => void) {
   const target = index >= 0 ? virtualizer.getOffsetForIndex(index, "start") : undefined;
   if (target) {
-    window.scrollTo({ top: Math.max(0, target[0] - inset), behavior: "instant" });
+    moveTo(target[0] - inset);
     onScrollWrite?.();
   }
 }
@@ -55,11 +49,11 @@ export function transcriptTopInset(container: HTMLDivElement | null): number {
 export function useTranscriptJump(
   jump: TranscriptJump | null,
   keys: readonly string[],
-  virtualizer: Virtualizer<Window, Element>,
+  transcriptRows: TranscriptRows,
   container: RefObject<HTMLDivElement | null>,
-  anchorTo: (index: (() => number) | null) => void,
   onScrollWrite?: () => void,
 ) {
+  const { virtualizer, anchorTo, moveTo } = transcriptRows;
   const keysRef = useRef(keys);
   keysRef.current = keys;
   const onScrollWriteRef = useRef(onScrollWrite);
@@ -82,7 +76,7 @@ export function useTranscriptJump(
       for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, finish);
     };
     const top = () => transcriptTopInset(container.current);
-    const scrollToRow = () => scrollRowIntoView(virtualizer, indexOf(), top(), () => onScrollWriteRef.current?.());
+    const scrollToRow = () => scrollRowIntoView(transcriptRows, indexOf(), top(), () => onScrollWriteRef.current?.());
     const align = () => {
       if (done) return;
       const now = performance.now();
@@ -90,12 +84,11 @@ export function useTranscriptJump(
       if (row) {
         const delta = row.getBoundingClientRect().top - top();
         if (Math.abs(delta) > 2) {
-          const before = window.scrollY;
-          window.scrollBy({ top: delta, behavior: "instant" });
+          const moved = moveTo(window.scrollY + delta);
           onScrollWriteRef.current?.();
           // Near the end, the target cannot always reach the header. A clamped
           // scroll has already arrived; don't hold it for the full timeout.
-          if (window.scrollY !== before) corrected = now;
+          if (moved) corrected = now;
         }
       } else {
         scrollToRow();

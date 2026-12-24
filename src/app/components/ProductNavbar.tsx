@@ -110,10 +110,9 @@ export function ProductNavbar({
     // mention-list-placement.ts). Inside Otti Desktop its bars are the window's
     // title bar on macOS (src/app/desktop/titlebar.css).
     <header data-page-cover="top" data-desktop-titlebar={inDesktop ? "navbar" : undefined} className="fixed top-0 z-40 left-0 right-0 h-12 flex items-center pointer-events-none">
-      <div
-        className="absolute inset-0 border-b border-border/60 bg-background/95 shadow-xs backdrop-blur-xl md:hidden"
-        aria-hidden="true"
-      />
+      {/* Opaque, with no blur: what blurs is a layer of its own, which Safari on iOS leaves blank for a moment when a
+          chat's page jumps, with the bar over it (BranchHeader). */}
+      <div className="absolute inset-0 border-b border-border/60 bg-background shadow-xs md:hidden" aria-hidden="true" />
 
       {!projectId && !isLoggedIn && (
         <div

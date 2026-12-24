@@ -72,8 +72,10 @@ export type SessionRowProps = {
 
 /** What a row shows besides its place in the list: the list works it out for every row and passes it down. */
 export type SessionRowState = {
-  /** The session is the one open (the user's, or a teammate's on its team page). */
+  /** The session is the one open (the user's, or a teammate's on its team page), or the one a phone's sidebar came from. */
   active: boolean;
+  /** Its page is on the screen: not while a phone's sidebar is. */
+  onScreen: boolean;
   /** A main chat of the user's with something they haven't seen. */
   unseen: boolean;
   /** The row takes the list's one tab stop. */
@@ -100,7 +102,7 @@ export function SessionRow(props: SessionRowProps) {
   const queried = useBranchRowState(own ? projectId : null, branchName, { archiving: facts?.archiving, enabled: !listed && props.context !== "flat", listed: facts?.state });
   const active = own ? rows.activeSessionId === props.session.id : rows.activeTeamSessionId === props.session.id;
   const unseen = own && !props.session.parentSessionId && attention.isUnseen(props.session.id);
-  return <SessionRowView {...props} active={active} unseen={unseen} tabStop={rows.tabStopKey === props.rowKey} facts={facts} branch={listed ?? queried} />;
+  return <SessionRowView {...props} active={active} onScreen={active} unseen={unseen} tabStop={rows.tabStopKey === props.rowKey} facts={facts} branch={listed ?? queried} />;
 }
 
 const sameLabel = (left: SessionRowProps["label"], right: SessionRowProps["label"]) => left === right || (!!left && !!right && left.text === right.text && left.width === right.width);
@@ -117,6 +119,7 @@ function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps
     left.rowKey === right.rowKey &&
     left.parentKey === right.parentKey &&
     left.active === right.active &&
+    left.onScreen === right.onScreen &&
     left.unseen === right.unseen &&
     left.tabStop === right.tabStop &&
     left.facts === right.facts &&
@@ -254,7 +257,7 @@ function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePl
   );
 }
 
-function OwnSessionRow({ session, level, ariaLevel, context, label, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
+function OwnSessionRow({ session, level, ariaLevel, context, label, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
   const actions = useRowActions();
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
@@ -319,7 +322,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
         if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) {
           actions.showCard(rowKey, event.currentTarget);
           // The keyboard resting on a chat loads it, as the pointer does (chat-prefetch.ts).
-          if (!active) prefetchChatOnRest(session.id, { projectId, branchName });
+          if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
         }
       }}
       onBlur={() => {
@@ -329,7 +332,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
       onPointerEnter={(event) => {
         if (!mouseEnteredRow(event)) return;
         actions.showCard(rowKey, event.currentTarget);
-        if (!active) prefetchChatOnRest(session.id, { projectId, branchName });
+        if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
       onPointerLeave={(event) => {
         cancelChatPrefetch(session.id);
@@ -351,7 +354,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
         onClick={() => actions.hideCard(rowKey)}
         // Pressed (a touch has no hover): the chat loads from here, before the click opens it.
         onPointerDown={(event) => {
-          if (!active && event.button === 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey) prefetchChat(session.id, { projectId, branchName });
+          if (!onScreen && event.button === 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey) prefetchChat(session.id, { projectId, branchName });
         }}
         className="absolute inset-0 rounded-md"
       />
@@ -397,7 +400,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
           session={session}
           name={name}
           nested={nested}
-          active={active}
+          onScreen={onScreen}
           facts={facts}
           branch={branch}
           open={menu.open}
@@ -420,7 +423,7 @@ function OwnSessionMenu({
   session,
   name,
   nested,
-  active,
+  onScreen,
   facts,
   branch,
   open,
@@ -431,7 +434,7 @@ function OwnSessionMenu({
   session: OwnListSession;
   name: string;
   nested: boolean;
-  active: boolean;
+  onScreen: boolean;
   facts: BranchFacts | null;
   branch: BranchRowState;
   open: boolean;
@@ -459,7 +462,7 @@ function OwnSessionMenu({
     <ChatActionsMenu
       chat={parent ? { ...session, parentName: sessionDisplayName(parent) } : session}
       displayName={name}
-      isOpenChat={active}
+      isOpenChat={onScreen}
       onRename={onRename}
       onPreview={rows.onPreview && !nested ? (opener) => rows.onPreview?.(session.id, opener) : undefined}
       previewDisabled={rows.previewDisabled}

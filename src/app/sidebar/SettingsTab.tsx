@@ -6,13 +6,14 @@
  * Reads only cached `getSettings` (gated on `active`) and `authClient.useSession()`, so it polls nothing.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Link, useLocation, useNavigate } from "@richie-router/react";
+import { Link, useNavigate } from "@richie-router/react";
 import { LayoutGrid, Search, X, type LucideIcon } from "lucide-react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useVisibleSettingsGroups, type SettingsGroup, type SettingsPath } from "@/app/settings/settings-sections";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ListCaption, ROW_FRAME } from "./row-parts";
+import { useSidebarPage } from "./sidebar-page";
 import { SELECTED_ROW, TONE } from "./tones";
 import { useRowsKeyboard } from "./tree-keyboard";
 
@@ -136,7 +137,7 @@ function takesText(element: HTMLElement): boolean {
 const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
 export function SettingsTab({ active }: { active: boolean }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const navigate = useNavigate();
   const groups = useVisibleSettingsGroups(active);
   const [query, setQuery] = useState("");
@@ -144,7 +145,7 @@ export function SettingsTab({ active }: { active: boolean }) {
   const tree = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  const current = location.pathname.replace(/\/+$/, "") || "/";
+  const current = pathname.replace(/\/+$/, "") || "/";
 
   const sections = useMemo<SettingsDisplayGroup[]>(() => filterSettingsSections(groups, query), [groups, query]);
 

@@ -16,7 +16,7 @@
  * beside it (`PhoneSidebarHead`).
  */
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Link, useLocation } from "@richie-router/react";
+import { Link } from "@richie-router/react";
 import {
   Archive,
   BarChart3,
@@ -55,6 +55,7 @@ import { useOnboardingEnabled } from "@/app/onboarding/onboarding-state";
 import { userDocsUrl } from "@/app/user-docs";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
+import { useSidebarPage } from "@/app/sidebar/sidebar-page";
 import { UnseenCountBadge, useChatAttention } from "./chat-attention";
 import { ManageChatTags } from "./chat-tags";
 import { DiscordMark } from "./DiscordMark";
@@ -287,7 +288,7 @@ function moveTab(event: KeyboardEvent<HTMLButtonElement>, id: SidebarTab, onTabC
 
 /** The head of the phone's sidebar: the name of the tab shown, and the first pages at its end. */
 export function PhoneSidebarHead({ tab, onOpenUsage }: { tab: SidebarTab; onOpenUsage?: () => void }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   return (
     <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
       <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight">{TABS.find((item) => item.id === tab)?.label}</h1>
@@ -296,7 +297,7 @@ export function PhoneSidebarHead({ tab, onOpenUsage }: { tab: SidebarTab; onOpen
           <SidebarPageIconButton
             key={item.id}
             item={item}
-            active={item.isActive(location.pathname)}
+            active={item.isActive(pathname)}
             className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             iconClassName="size-5"
             onOpenUsage={onOpenUsage}
@@ -383,7 +384,7 @@ export function SidebarTabBar({
   visiblePageCount: number;
   newChatDisabledReason?: string;
 }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const attention = useChatAttention();
   const invitations = useTeamInvitationCount();
   const promotedPages = SIDEBAR_PAGE_LINKS.slice(0, visiblePageCount);
@@ -452,7 +453,7 @@ export function SidebarTabBar({
               <SidebarPageIconButton
                 key={item.id}
                 item={item}
-                active={item.isActive(location.pathname)}
+                active={item.isActive(pathname)}
                 className={iconButton}
                 iconClassName="size-[18px]"
                 onOpenUsage={onOpenUsage}
@@ -490,7 +491,7 @@ export function SidebarRail({
   onOpenUsage?: () => void;
   newChatDisabledReason?: string;
 }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const attention = useChatAttention();
   const invitations = useTeamInvitationCount();
   const railPages = SIDEBAR_PAGE_LINKS.filter((item) => RAIL_PAGE_IDS.includes(item.id));
@@ -533,7 +534,7 @@ export function SidebarRail({
           <SidebarPageIconButton
             key={item.id}
             item={item}
-            active={item.isActive(location.pathname)}
+            active={item.isActive(pathname)}
             className={iconButton}
             iconClassName="size-5"
             onOpenUsage={onOpenUsage}
@@ -648,7 +649,7 @@ export function SidebarMoreTab({
   visiblePageCount?: number;
   onOpenUsage?: () => void;
 }) {
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const { logOut, pending: loggingOut } = useLogOut();
   // The setup checklist reopens here, where the installation offers it.
   const onboarding = useOnboardingEnabled(!!user);
@@ -672,7 +673,7 @@ export function SidebarMoreTab({
                 key={item.id}
                 to={item.to}
                 icon={<Icon className="size-4" />}
-                active={item.isActive(location.pathname)}
+                active={item.isActive(pathname)}
                 onClickOverride={item.id === "usage" ? onOpenUsage : undefined}
               >
                 {item.label}
@@ -731,7 +732,7 @@ export function SidebarMoreTab({
           <MoreLink
             to={APP_ROUTE_PATHS.wrapped}
             icon={<Gift className="size-4" />}
-            active={location.pathname === APP_ROUTE_PATHS.wrapped}
+            active={pathname === APP_ROUTE_PATHS.wrapped}
           >
             Your {wrappedYear} Wrapped
           </MoreLink>
@@ -739,7 +740,7 @@ export function SidebarMoreTab({
             <MoreLink
               to={APP_ROUTE_PATHS.onboarding}
               icon={<ListChecks className="size-4" />}
-              active={location.pathname === APP_ROUTE_PATHS.onboarding}
+              active={pathname === APP_ROUTE_PATHS.onboarding}
             >
               Set up your workspace
             </MoreLink>

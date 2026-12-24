@@ -114,7 +114,7 @@ export function DraftsBanner({
   const fileWorkers = discarding ? [...new Set(discarding.attachments.map((attachment) => attachment.worker?.label ?? sessionWorkerLabel ?? "its worker"))] : [];
 
   return (
-    <section aria-label="Drafts" className="min-w-0 rounded-lg border border-border bg-background/95 px-2 py-1 backdrop-blur-lg" data-drafts-banner="">
+    <section aria-label="Drafts" className="min-w-0 rounded-lg border border-border bg-background px-2 py-1" data-drafts-banner="">
       <div className="flex min-w-0 items-center">
         <ChipStrip>
           {drafts.map((draft) => {

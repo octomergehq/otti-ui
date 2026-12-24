@@ -16,7 +16,7 @@
  * The browser remembers the order and whether the archived projects are open (`r5d:projects-tab`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useLocation, useNavigate } from "@richie-router/react";
+import { useNavigate } from "@richie-router/react";
 import { ArrowRight, Check, ChevronDown, Search, X } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ import { buildProjectsModel, projectOfPath, type ProjectsOrder, type ProjectsRow
 import { projectLabels } from "./project-names";
 import { ArchivedGroupRow, NewProjectRow, QuietRow } from "./QuietRows";
 import { ListCaption } from "./row-parts";
+import { useSidebarPage } from "./sidebar-page";
 import { SkeletonRows } from "./SkeletonRows";
 import { TONE } from "./tones";
 import { useRowsKeyboard } from "./tree-keyboard";
@@ -126,7 +127,7 @@ function OrderMenu({ order, onOrder }: { order: ProjectsOrder; onOrder: (order: 
 
 export function ProjectsTab({ active }: { active: boolean }) {
   const navigate = useNavigate();
-  const location = useLocation();
+  const { pathname } = useSidebarPage();
   const attention = useChatAttention();
   const pins = useSidebarPins();
   const [settings, setSettings] = useTabSettings();
@@ -158,7 +159,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
     [live, pinnedKey, archived, settings.order, settings.archivedOpen, query, label, now],
   );
 
-  const selectedId = projectOfPath(location.pathname);
+  const selectedId = projectOfPath(pathname);
   const rowKeys = useMemo(() => model.rows.flatMap((row) => (row.kind === "caption" ? [] : [row.key])), [model]);
   const selectedKey = model.rows.find((row) => (row.kind === "project" || row.kind === "archived-project") && row.project.id === selectedId)?.key;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);

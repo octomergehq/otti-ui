@@ -159,7 +159,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const composerRef = useRef<HTMLDivElement>(null);
   useComposerKeyboardInset(composerRef);
   const composerCollapse = useCallback(() => (promptGrant ? composerCollapseHeight(composerRef.current) : 0), [promptGrant]);
-  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing } = useChatAutoScroll(sessionId, { composerCollapse });
+  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd } = useChatAutoScroll(sessionId, { composerCollapse });
   // ⌘⇧F opens Search conversation, as on the owner's chat.
   useSearchConversationShortcut();
   // A teammate reads the branch's Git and Code, never its Shell or Settings, which are its owner's: an address that
@@ -278,6 +278,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       onSelectBranch={chat.selectBranch}
                       onShowSearchResult={chat.showSearchResult}
                       onSearchStart={pauseFollowing}
+                      liveEnd={liveEnd}
                       onFindToolCall={chat.findToolCallItem}
                       onFindNode={chat.findNodeItem}
                       link={link}
