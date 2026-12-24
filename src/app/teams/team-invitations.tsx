@@ -237,8 +237,9 @@ export function Invitations({ team, members, invitations, pending, run, seatPric
   const [role, setRole] = useState<"admin" | "member">("member");
   const field = useRef<HTMLInputElement>(null);
   const preview = useInviteePreview(team, [...members, ...invitations].map(({ id }) => id).join(","), invitee);
-  // What the preview found that the server would refuse: a handle nobody has, a member, someone invited already.
-  const refused = preview.state === "ready" && (preview.preview.kind === "unknown_handle" || preview.preview.member || preview.preview.invited);
+  // What the server would refuse: anything but a whole handle or address, such as one still being typed (`name@`), and what
+  // the preview found: a handle nobody has, a member, someone invited already.
+  const refused = !parseTeamInvitee(invitee) || (preview.state === "ready" && (preview.preview.kind === "unknown_handle" || preview.preview.member || preview.preview.invited));
   const now = useNow(invitations.some((invitation) => invitation.emailDelivery && invitation.emailDelivery.status !== "not_sent" && invitation.emailDelivery.status !== "failed"));
   // The team page's Invite leads here (`#invite`): the field takes the focus.
   useEffect(() => {
@@ -254,7 +255,7 @@ export function Invitations({ team, members, invitations, pending, run, seatPric
         className="flex flex-wrap items-end gap-2 rounded-lg border p-3"
         onSubmit={(event) => {
           event.preventDefault();
-          if (!invitee.trim() || refused) return;
+          if (refused) return;
           void run("invite", () => client.createTeamInvitation({ params: { team }, body: { invitee: invitee.trim(), role } }), () => setInvitee(""));
         }}
       >
@@ -269,7 +270,7 @@ export function Invitations({ team, members, invitations, pending, run, seatPric
             <option value="admin">Admin</option>
           </select>
         </label>
-        <Button type="submit" disabled={!invitee.trim() || pending !== null || refused}>
+        <Button type="submit" disabled={pending !== null || refused}>
           {pending === "invite" ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
           Invite
         </Button>
