@@ -1194,6 +1194,9 @@ export const clientIdentityViewSchema = z.object({
     startedAt: z.string(),
     // False for an adopted keeper of another (older) release than the worker.
     matchesWorker: z.boolean(),
+    // Earlier keepers beside it, newest first: each keeps the processes it runs until they end, while this one runs
+    // every new command. `liveRuns` is null when unknown; `renewing` is false for one that doesn't answer the worker.
+    predecessors: z.array(z.object({ version: z.string(), startedAt: z.string(), liveRuns: z.number().int().nullable(), renewing: z.boolean() })).optional(),
   }).nullable(),
   chromiumVersion: z.string().nullable(),
   updatePolicy: z.object({

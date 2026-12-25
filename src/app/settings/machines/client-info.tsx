@@ -272,15 +272,36 @@ export function CliVersion({ name, version, target }: { name: string; version: s
   );
 }
 
+type EarlierKeeper = { version: string; startedAt: string; liveRuns: number | null; renewing: boolean };
+
+/** What an earlier keeper still does: null once nothing runs in it any more (it only answers for finished commands). */
+function earlierKeeperNote({ liveRuns, renewing }: EarlierKeeper): string | null {
+  if (liveRuns === 0) return null;
+  const runs = liveRuns === null ? "may still run commands" : `still runs ${liveRuns} command${liveRuns === 1 ? "" : "s"}`;
+  return renewing ? `an earlier one, ${runs}` : `an earlier one, ${runs}, but doesn't answer the worker now`;
+}
+
 /** The keeper that owns the worker's shells. An adopted keeper of an
- * earlier release keeps running until the worker replaces it while idle. */
-export function KeeperVersion({ keeper }: { keeper: { version: string; matchesWorker: boolean } | null | undefined }) {
+ * earlier release keeps running until the worker replaces it while idle.
+ * Earlier keepers beside it are named while they still run something. */
+export function KeeperVersion({ keeper }: { keeper: { version: string; matchesWorker: boolean; predecessors?: EarlierKeeper[] } | null | undefined }) {
   if (!keeper) return null;
   return (
-    <p className="flex min-w-0 flex-wrap items-baseline gap-x-1">
-      <CliVersion name="keeper" version={keeper.version} />
-      {keeper.matchesWorker ? null : <span>(from an earlier release; replaced once the worker is idle)</span>}
-    </p>
+    <>
+      <p className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+        <CliVersion name="keeper" version={keeper.version} />
+        {keeper.matchesWorker ? null : <span>(from an earlier release; replaced once the worker is idle)</span>}
+      </p>
+      {keeper.predecessors?.map((earlier) => {
+        const note = earlierKeeperNote(earlier);
+        return note ? (
+          <p key={`${earlier.version} ${earlier.startedAt}`} className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+            <CliVersion name="keeper" version={earlier.version} />
+            <span>({note})</span>
+          </p>
+        ) : null;
+      })}
+    </>
   );
 }
 
