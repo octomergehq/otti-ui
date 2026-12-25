@@ -5,7 +5,7 @@
  * chat reads stored calls and results with it.
  */
 import { z } from "zod";
-import { COMPUTER_LIMITS, COMPUTER_STEP_ACTIONS } from "@ricsam/r5d-api/computer";
+import { COMPUTER_LIMITS, COMPUTER_STEP_ACTIONS, COMPUTER_WITH_USER } from "@ricsam/r5d-api/computer";
 
 export const COMPUTER_TOOL = "computer";
 
@@ -75,6 +75,9 @@ export const ComputerToolResult = z.object({
   type: z.literal("computer"),
   /** The computer's name. */
   computer: z.string().min(1).max(100),
+  /** The user has the screen: nothing was done, and `message` says what to do. Not an error: the agent waits for them. */
+  code: z.literal(COMPUTER_WITH_USER).optional(),
+  message: z.string().optional(),
   /** How many steps ran, from the first; absent from a call without steps. */
   ran: count.optional(),
   /** The step that failed: those after it didn't run. */

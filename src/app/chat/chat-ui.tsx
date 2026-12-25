@@ -23,8 +23,8 @@ import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-sear
 import { useChatSearchNavigation } from "./use-chat-search-navigation";
 import { Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
-import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context";
-import { BrowserTabLink } from "@/app/browser/browser-tab-link";
+import { ChatLinksContext } from "@/components/ui/chat-links-context";
+import { CHAT_LINKS } from "./chat-links";
 import type { ResponseNode } from "../../../shared/conversation";
 import type { StreamingState } from "../../../shared/chat-queue";
 import type { AgentStatus } from "../../../shared/chat-session";
@@ -835,8 +835,8 @@ function WindowedChat({
       agentRunning={agentRunning}
     >
       <TranscriptScope scope={scope}>
-        {/* Tab links bring their tab to the front; read-only, they do nothing. */}
-        <BrowserTabLinkContext.Provider value={BrowserTabLink}>
+        {/* Links to the owner's browser tabs and computers; read-only, they do nothing. */}
+        <ChatLinksContext.Provider value={CHAT_LINKS}>
         <TranscriptContext.Provider value={context}>
           {/* The workers its records name, for the rows that show the platform's text (`withoutWorkerNames`). */}
           <RecordedWorkersContext.Provider value={recordedWorkers}>
@@ -936,7 +936,7 @@ function WindowedChat({
           </TransferCallsContext.Provider>
           </RecordedWorkersContext.Provider>
         </TranscriptContext.Provider>
-        </BrowserTabLinkContext.Provider>
+        </ChatLinksContext.Provider>
       </TranscriptScope>
     </McpAppsProvider>
   );

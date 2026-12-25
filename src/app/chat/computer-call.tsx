@@ -48,7 +48,8 @@ export function ComputerCallInput({ input, output, names }: { input: Record<stri
 
 /** What came back. `image` is the screenshot's preview. */
 export function ComputerResultView({ result, image }: { result: ComputerResult; image: ReactNode }): ReactNode {
-  const { failed, notes, text, lookError, ran } = result;
+  const { failed, notes, text, lookError, ran, message } = result;
+  if (result.code) return <PartNote>{message ?? "The user has the screen: nothing was done."}</PartNote>;
   return (
     <div className="min-w-0 space-y-1.5">
       {failed ? (

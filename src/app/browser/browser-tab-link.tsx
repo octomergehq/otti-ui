@@ -19,7 +19,7 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
-import type { BrowserTabLinkProps } from "@/components/ui/browser-tab-link-context";
+import type { BrowserTabLinkProps } from "@/components/ui/chat-links-context";
 import { cn } from "@/lib/utils";
 import { useChatAccess } from "@/app/chat/chat-access";
 import { QUIET_LINK_CLASS } from "@/app/chat/tool-file-link";

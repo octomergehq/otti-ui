@@ -51,7 +51,7 @@ import {
   type RowMenuItem,
 } from "../settings-ui";
 import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerCommandNames, workerReconnectCommand } from "../machines/client-info";
-import { WorkerBadges, WorkerDetailsSheet, workerLiveStatus, workerStatus, workerVersionSummary, type UserWorker } from "../machines/worker-parts";
+import { WorkerBadges, WorkerDetailsSheet, workerLiveStatus, WorkerScreenButton, workerStatus, workerVersionSummary, type UserWorker } from "../machines/worker-parts";
 import { WorkerProcesses } from "../machines/WorkerProcesses";
 import { CapacitySegments } from "@/app/chat/worker-selector";
 import { agentsSegment, runningAgentsOn, workerUsageSegments } from "@/app/chat/worker-capacity-text";
@@ -238,9 +238,12 @@ function WorkerRow({
         }
         menu={<RowMenu label={`Actions for ${worker.label}`} items={menu} />}
         trailing={
-          <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-foreground" aria-label={`Settings of ${worker.label}`} title={`Settings of ${worker.label}`} onClick={onSettings}>
-            <Settings aria-hidden className="size-4" />
-          </Button>
+          <>
+            <WorkerScreenButton worker={worker} />
+            <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-foreground" aria-label={`Settings of ${worker.label}`} title={`Settings of ${worker.label}`} onClick={onSettings}>
+              <Settings aria-hidden className="size-4" />
+            </Button>
+          </>
         }
       >
         {liveStatus || startupFailed || removal || repair ? (

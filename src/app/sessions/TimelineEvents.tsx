@@ -135,6 +135,7 @@ const NOTICE_VIEWS: Record<NonNullable<SessionTableRunEvent["notice"]>, { icon: 
   worker_disconnected: { icon: Unplug, title: "Worker disconnected", tone: TONE.warn },
   worker_reconnected: { icon: Plug, title: "Worker reconnected" },
   claim_released: { icon: LockOpen, title: "Claim released" },
+  computer_returned: { icon: MousePointerClick, title: "Screen given back" },
   remediation_completed: { icon: Wrench, title: "Workspace remediation" },
   operation_completed: { icon: CircleCheck, title: "Operation completed" },
   queue_turn: { icon: ListOrdered, title: "Its turn in a queue" },

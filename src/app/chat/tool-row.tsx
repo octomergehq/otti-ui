@@ -393,10 +393,18 @@ function describeComputerCall(input: Record<string, unknown>, output: unknown, s
   const parsed = ComputerToolResult.safeParse(output), result = parsed.success ? parsed.data : undefined;
   const computer = namesWorkers ? (result?.computer ?? str(input.computer)) : undefined;
   const unknown = isToolRecord(output) && output.type === "unknown_outcome" ? [muted("outcome unknown")] : [];
+  // The user has the screen, since before the call or since between two of its steps: the agent waits for it, and nothing
+  // went wrong.
+  const failed = result?.failed, held = result?.code !== undefined, takenOver = held || failed?.code === "user_took_over";
   if (!steps.length)
-    return { verb: state.live ? "Looking at" : state.refused ? "Tried to look at" : "Looked at", argument: computer ? `${computer}’s screen` : "a computer’s screen", code: false, outcome: unknown };
-  const failed = result?.failed, ran = failed ? steps.slice(0, result.ran ?? 0) : steps;
-  const nothing = !state.live && (state.refused || !ran.length);
+    return {
+      verb: state.live ? "Looking at" : state.refused || held ? "Tried to look at" : "Looked at",
+      argument: computer ? `${computer}’s screen` : "a computer’s screen",
+      code: false,
+      outcome: held ? [muted("taken over")] : unknown,
+    };
+  const ran = failed ? steps.slice(0, result.ran ?? 0) : steps;
+  const nothing = !state.live && (state.refused || held || !ran.length);
   const [first, ...rest] = nothing ? [steps[0]!] : ran;
   const form = state.live ? "doing" : nothing ? "asked" : "done", hits = computerHits(output);
   const { verb, object } = computerStepPhrase(first!, form, 40, hits.get(1));
@@ -407,9 +415,9 @@ function describeComputerCall(input: Record<string, unknown>, output: unknown, s
     outcome: [
       ...(computer ? [{ ...muted(computer), roomy: true as const }] : []),
       ...unknown,
-      ...(failed ? [failure(steps.length === 1 ? "failed" : `step ${failed.step} failed`)] : []),
+      ...(takenOver ? [muted("screen taken over")] : failed ? [failure(steps.length === 1 ? "failed" : `step ${failed.step} failed`)] : []),
     ],
-    failed: !!failed,
+    failed: !!failed && !takenOver,
   };
 }
 

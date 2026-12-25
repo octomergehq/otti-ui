@@ -6,9 +6,9 @@
  * (src/app/chat/machine-settings-dialog.tsx).
  */
 import type { ReactNode } from "react";
-import { Loader2, Settings } from "lucide-react";
+import { Loader2, MousePointerClick, Settings } from "lucide-react";
 import type { client } from "@/api/client";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
@@ -27,7 +27,8 @@ import {
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
 import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
-import { notTakingWorkExplanation, SCREEN_MARK_TEXT } from "@/app/chat/worker-selection";
+import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
+import { notTakingWorkExplanation } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
   ClientNamesDetail,
@@ -81,8 +82,20 @@ export function workerVersionSummary(worker: UserWorker): string {
   return versionSummary({ version: worker.runningWorkerVersion, target: worker.targetWorkerVersion, updateAvailable: worker.workerUpdateAvailable });
 }
 
-/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts), and whether
- * agents can use its screen. */
+/** The way to the screen a worker reaches, that of the macOS VM it runs in, for its row: it also says that agents can use
+ * the screen. */
+export function WorkerScreenButton({ worker }: { worker: UserWorker }) {
+  const computer = worker.live ? worker.computers?.[0] : undefined;
+  if (!computer) return null;
+  return (
+    <ComputerScreenMark computer={computer.name} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 text-muted-foreground hover:text-foreground max-sm:size-9 max-sm:border-transparent max-sm:bg-transparent max-sm:p-0 max-sm:shadow-none")}>
+      <MousePointerClick aria-hidden className="size-4" />
+      <span className="max-sm:sr-only">Screen</span>
+    </ComputerScreenMark>
+  );
+}
+
+/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts). */
 export function WorkerBadges({ worker }: { worker: UserWorker }) {
   const level = worker.remote ? remoteAccessLevelOf(worker.remote.access) : null;
   return (
@@ -101,7 +114,6 @@ export function WorkerBadges({ worker }: { worker: UserWorker }) {
           {level.badge}
         </StatusBadge>
       ) : null}
-      {worker.computers?.length ? <StatusBadge title={SCREEN_MARK_TEXT}>Screen</StatusBadge> : null}
     </>
   );
 }
@@ -429,6 +441,14 @@ export function WorkerDetailsSheet({
             </span>
           </DetailRow>
           <DetailRow term="Host">{formatHostInfo(worker.hostInfo)}</DetailRow>
+          {worker.computers?.[0] ? (
+            <DetailRow term="Screen">
+              {worker.computers[0].screen.width} × {worker.computers[0].screen.height}, which agents can see and use.{" "}
+              <ComputerScreenMark computer={worker.computers[0].name} className="text-foreground underline underline-offset-2">
+                Watch it, or take it over
+              </ComputerScreenMark>
+            </DetailRow>
+          ) : null}
           {root ? (
             <DetailRow term="Root">
               <span className="font-mono text-xs">{root}</span>

@@ -92,7 +92,7 @@ import { remediationHeadLabel, workspaceIncidentKindProse } from "../../../share
 import { Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { artifactFileUrl } from "@/lib/worker-file";
-import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context";
+import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { storedImageUrl, useImageSources, useSessionMediaBase } from "./stored-images";
 import { getToolInputFilePath } from "./tool-call-display";
 import { ChatExpansionScope, useChatExpansion } from "./chat-expansion-state";
@@ -1295,11 +1295,11 @@ function ClampedContent({ children, long, expansionKey }: { children: ReactNode;
 function WebMarkdown({ children }: { children: string }) {
   return (
     <WorkerFileLinkContext.Provider value={null}>
-      <BrowserTabLinkContext.Provider value={null}>
+      <ChatLinksContext.Provider value={null}>
         <Streamdown mode="static" className="prose prose-sm dark:prose-invert max-w-none">
           {children}
         </Streamdown>
-      </BrowserTabLinkContext.Provider>
+      </ChatLinksContext.Provider>
     </WorkerFileLinkContext.Provider>
   );
 }

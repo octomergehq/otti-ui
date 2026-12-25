@@ -2,18 +2,18 @@
  * The tab a browser tool call or its result names, as a tab link:
  * inside an opened row, the tab ID in the Tool call part and the tab in the Result part (the tab an opened tab's call
  * created included) offer Take over remotely and Bring to front, as an agent's link to the tab in a message does. The
- * chat provides how tab links render (`BrowserTabLinkContext`, `appearance` quiet: the text keeps its colour and
+ * chat provides how tab links render (`ChatLinksContext`, `appearance` quiet: the text keeps its colour and
  * font, as a file's link in a part); a teammate's read of a shared session shows the ID as text, and so does anything
  * outside a chat. Calls and results are untrusted display data: only a value with a tab ID's shape links.
  */
 import { useContext, type ReactNode } from "react";
-import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context";
+import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { BROWSER_TAB_LINK_PATH, isBrowserTabId } from "../../../shared/browser-tab-link";
 import { isToolRecord } from "./invalid-tool";
 
 /** A tab ID in a tool part, as a link to the tab; `children` is what it reads as, the ID by default. */
 export function ToolTabLink({ tabId, children }: { tabId: string; children?: ReactNode }) {
-  const TabLink = useContext(BrowserTabLinkContext);
+  const TabLink = useContext(ChatLinksContext)?.BrowserTab;
   const text = children ?? tabId;
   if (!TabLink) return <>{text}</>;
   return (

@@ -49,6 +49,7 @@ import { NewProjectPage } from "@/app/new-project/NewProjectPage";
 import { PageTools, WebMCPAccountContext } from "@/app/webmcp/page-tools";
 import { useOnboardingLanding } from "@/app/onboarding/onboarding-state";
 import { isBrowserTakeoverPath } from "../../shared/browser-tab-link";
+import { COMPUTER_SCREEN_PATH } from "../../shared/computer-screen-link";
 import { isWorkerFilePagePath } from "@/lib/worker-file";
 import { isWrappedPagePath } from "../../shared/wrapped";
 import { ArchiveDialogsProvider } from "@/app/archive/archive-dialogs";
@@ -256,10 +257,11 @@ export function RootLayout() {
     );
 
   // A remote takeover fills its window, a phone's included: no navigation,
-  // sidebar or app-wide keyboard shortcuts around the tab's picture. So does a
+  // sidebar or app-wide keyboard shortcuts around the picture of a tab or of a
+  // computer's screen. So does a
   // chat's file in a tab of its own, and Wrapped's story, the owner's and
   // a shared one.
-  if (isBrowserTakeoverPath(pathname) || isWorkerFilePagePath(pathname) || isWrappedPagePath(pathname))
+  if (isBrowserTakeoverPath(pathname) || pathname.startsWith(COMPUTER_SCREEN_PATH) || isWorkerFilePagePath(pathname) || isWrappedPagePath(pathname))
     return (
       <>
         {inDesktop ? <DesktopIntegration /> : null}

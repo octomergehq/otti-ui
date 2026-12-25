@@ -1,7 +1,8 @@
 import { WorkerFileBaseContext, WorkerFileHrefContext, WorkerFileLinkContext, WorkerFileOriginContext } from "./worker-file-link-context";
-import { BrowserTabLinkContext } from "./browser-tab-link-context";
+import { ChatLinksContext } from "./chat-links-context";
 import { namesRetiredRoot, TEXT_ONLY, workerMarkdownLink } from "../../../shared/worker-file-reference";
 import { browserTabLinkId } from "../../../shared/browser-tab-link";
+import { computerScreenLinkName } from "../../../shared/computer-screen-link";
 import { WorkerMarkdownImage } from "./worker-markdown-image";
 import { createContext, useContext, type ComponentProps } from "react";
 import { defaultRehypePlugins, Streamdown as StreamdownPrimitive, type LinkSafetyConfig, type StreamdownProps } from "streamdown";
@@ -72,7 +73,7 @@ export function MarkdownLink({ href, children, node: _node, className, ...props 
   );
 }
 
-/** A Markdown link: a tab link brings its tab to the front, a worker
+/** A Markdown link: a tab link brings its tab to the front, a computer's link shows its screen, a worker
  * file opens in the chat's viewer, anything else opens in a new tab (`MarkdownLink`).
  * Relative links name files too, resolved with the message's recorded working directory,
  * and so do an artifact's made-up web address on this origin (`workerFileArtifactAddress`) and a `$OTTI_ROOT/…`
@@ -86,14 +87,16 @@ export function WorkerAwareLink({ href, children, node: _node, ...props }: Compo
   const fileHref = useContext(WorkerFileHrefContext);
   const origin = useContext(WorkerFileOriginContext);
   const base = useContext(WorkerFileBaseContext);
-  const TabLink = useContext(BrowserTabLinkContext);
-  const tabId = TabLink && href ? browserTabLinkId(href, window.location.origin) : null;
-  if (TabLink && href && tabId)
+  const links = useContext(ChatLinksContext);
+  const tabId = links && href ? browserTabLinkId(href, window.location.origin) : null;
+  if (links && href && tabId)
     return (
-      <TabLink tabId={tabId} href={href}>
+      <links.BrowserTab tabId={tabId} href={href}>
         {children}
-      </TabLink>
+      </links.BrowserTab>
     );
+  const computer = links && href ? computerScreenLinkName(href, window.location.origin) : null;
+  if (links && computer) return <links.ComputerScreen computer={computer}>{children}</links.ComputerScreen>;
   const local = openFile ? workerMarkdownLink(href ?? "", base, origin, window.location.origin) : null;
   if (local === TEXT_ONLY) return <span className={cn("wrap-anywhere", props.className)}>{children}</span>;
   if (local && openFile) {
@@ -150,14 +153,14 @@ export function Streamdown({
   ...props
 }: StreamdownProps) {
   const openFile = useContext(WorkerFileLinkContext);
-  // A chat's links: its tab links, and its worker files when it has a viewer.
-  const tabLinks = useContext(BrowserTabLinkContext) !== null;
+  // A chat's links: to browser tabs and computers, and to its worker files when it has a viewer.
+  const chatLinks = useContext(ChatLinksContext) !== null;
   return (
     <StreamdownPrimitive
       linkSafety={linkSafety}
       rehypePlugins={rehypePluginsOverride}
       urlTransform={urlTransform}
-      components={{ a: openFile || tabLinks ? WorkerAwareLink : MarkdownLink, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
+      components={{ a: openFile || chatLinks ? WorkerAwareLink : MarkdownLink, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
       {...props}
     />
   );

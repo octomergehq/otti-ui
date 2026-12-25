@@ -15,7 +15,7 @@
 import { useSyncExternalStore, type ComponentProps } from "react";
 import remarkBreaks from "remark-breaks";
 import { defaultRehypePlugins, defaultRemarkPlugins, defaultUrlTransform, type StreamdownProps } from "streamdown";
-import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context";
+import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { MarkdownLink, Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
 import { cn } from "@/lib/utils";
@@ -179,7 +179,7 @@ export function ContextTextPreview({ partId, text }: { partId: string; text: str
     >
       {/* The prompt's links are web addresses at most, never files on a worker or the user's browser tabs. */}
       <WorkerFileLinkContext.Provider value={null}>
-        <BrowserTabLinkContext.Provider value={null}>
+        <ChatLinksContext.Provider value={null}>
           <Streamdown
             mode="static"
             remarkPlugins={FILE_PARTS.has(partId) ? FILE_TEXT : PLATFORM_TEXT}
@@ -191,7 +191,7 @@ export function ContextTextPreview({ partId, text }: { partId: string; text: str
           >
             {text}
           </Streamdown>
-        </BrowserTabLinkContext.Provider>
+        </ChatLinksContext.Provider>
       </WorkerFileLinkContext.Provider>
     </PreviewBoundary>
   );

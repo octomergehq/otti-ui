@@ -22,6 +22,7 @@ import { Bot, Check, Cpu, HardDrive, MemoryStick, MousePointerClick, Settings, S
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { branchViewHref } from "@/app/branch/branch-views";
+import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
 import { AppLink } from "@/app/teams/team-ui";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
 import { notTakingWorkExplanation, SCREEN_MARK_TEXT, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
@@ -98,7 +99,8 @@ export function RemoteAccessBadge({ access, className }: { access: string | null
   );
 }
 
-/** Marks a worker whose screen agents can see and use: one that runs in a macOS VM. */
+/** Marks a worker whose screen agents can see and use: one that runs in a macOS VM. In a menu the way to that screen
+ * stands for it (`MachineScreenLink`). */
 function ScreenMark() {
   return (
     <span role="img" aria-label={SCREEN_MARK_TEXT} title={SCREEN_MARK_TEXT} className="inline-flex shrink-0 text-muted-foreground">
@@ -214,6 +216,17 @@ export function MachineShellLink({ label, branch, onNavigate }: { label: string;
   );
 }
 
+/** The mark of a worker with a screen as the way to it, for a row's `actions`: it always shows, since it also says that
+ * agents can use the screen. It never selects the row. */
+export function MachineScreenLink({ computer, onNavigate }: { computer: string; onNavigate: () => void }) {
+  return (
+    // Its larger touch target ends where the next action's box starts.
+    <ComputerScreenMark computer={computer} onNavigate={onNavigate} className={cn(MACHINE_ROW_ACTION, "z-10 opacity-100 [@media(pointer:coarse)]:before:right-0")}>
+      <MousePointerClick aria-hidden className="size-3.5" />
+    </ComputerScreenMark>
+  );
+}
+
 /** The cog that opens a machine's settings, for a row's `actions`. It never selects the row. */
 export function MachineSettingsButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -237,9 +250,10 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * without, it only shows the machine (the Add dialog's preview, a remote a
  * chat can't run on, which `note` then explains in the stats' tooltip, or a
  * menu open while its worker can't change). Either way it is checked when
- * `selected`. `actions` (at most two) sit at its end, after the check
+ * `selected`. `actions` (at most three) sit at its end, after the check
  * mark and outside the row's button, so using them never selects the row.
  * `labelNote`: a few muted words after the label, such as "· this computer".
+ * `screenLinked`: one of the actions leads to the worker's screen, so no mark says that it has one.
  * `statusText`: what the row says of a machine that isn't connected instead of
  * "Disconnected", such as why it will be soon.
  * `refusal`: why it can't be picked in this menu though it could be in
@@ -255,6 +269,7 @@ export function WorkerRow({
   actions = [],
   note,
   labelNote,
+  screenLinked = false,
   statusText,
   refusal,
 }: {
@@ -266,6 +281,7 @@ export function WorkerRow({
   actions?: ReactElement[];
   note?: ReactNode;
   labelNote?: ReactNode;
+  screenLinked?: boolean;
   statusText?: string | null;
   refusal?: string | null;
 }) {
@@ -286,7 +302,7 @@ export function WorkerRow({
         {actions.length ? <span className="flex items-center">{actions}</span> : null}
       </span>
     ) : null;
-  const reserve = [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12"][Math.min(actions.length, 2)];
+  const reserve = [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12", checked ? "pr-23" : "pr-18"][Math.min(actions.length, 3)];
   const body = (
     <>
       <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", DOT[state], fade)} />
@@ -296,7 +312,7 @@ export function WorkerRow({
           <span className="truncate text-[12.5px] font-medium leading-4">{worker.label}</span>
           {labelNote ? <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">{labelNote}</span> : null}
           {worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null}
-          {worker.computers?.length ? <ScreenMark /> : null}
+          {worker.computers?.length && !screenLinked ? <ScreenMark /> : null}
         </span>
         {worker.description ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground", fade)}>{worker.description}</span> : null}
         {status ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", status.className)}>{status.text}</span> : null}

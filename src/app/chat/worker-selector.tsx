@@ -39,7 +39,7 @@ import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/a
 import type { PromptWorker } from "./worker-selection";
 import { promptWorkers, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
-import { compareWorkerRows, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type ShellBranch, type WorkerRowState } from "./worker-row";
+import { compareWorkerRows, MachineScreenLink, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type ShellBranch, type WorkerRowState } from "./worker-row";
 import { AddWorkerDialog } from "@/app/components/AddWorker";
 import { MachineSettingsDialog } from "./machine-settings-dialog";
 import { usePopoverRoom } from "./popover-room";
@@ -345,6 +345,8 @@ export function useWorkerMenu(
     // The chat's own worker moves nothing.
     const refusal = pickable && movesFrom !== undefined && worker.label !== movesFrom ? workerMoveRefusal(worker) : null;
     const vm = rowVm(macosVms, worker);
+    // The screen it reaches while it answers: that of the macOS VM it runs in.
+    const screen = worker.live ? worker.computers?.[0]?.name : undefined;
     return (
       <WorkerRow
         key={worker.id}
@@ -363,6 +365,7 @@ export function useWorkerMenu(
         }
         note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
         labelNote={vm ? MACOS_VM_NOTE : thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
+        screenLinked={!!screen}
         statusText={rowVmStatus(vm, worker)}
         refusal={refusal}
         // A selected machine that isn't listed any more has no settings to open.
@@ -371,6 +374,7 @@ export function useWorkerMenu(
             ? undefined
             : [
                 ...(offersVmStart(vm, worker) ? [<StartVmButton key="start-vm" vm={vm} />] : []),
+                ...(screen ? [<MachineScreenLink key="screen" computer={screen} onNavigate={close} />] : []),
                 // Only where a shell would open: not while it is disconnected, takes no work or needs an update.
                 ...(shellBranch && workerSelectable(worker) ? [<MachineShellLink key="shell" label={worker.label} branch={shellBranch} onNavigate={close} />] : []),
                 <MachineSettingsButton key="settings" label={worker.label} onClick={() => openSettings(worker.label)} />,

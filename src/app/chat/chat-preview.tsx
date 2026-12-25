@@ -23,8 +23,8 @@ import { client as apiClient, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Streamdown } from "@/components/ui/streamdown";
-import { BrowserTabLinkContext } from "@/components/ui/browser-tab-link-context";
-import { BrowserTabLink } from "@/app/browser/browser-tab-link";
+import { ChatLinksContext } from "@/components/ui/chat-links-context";
+import { CHAT_LINKS } from "./chat-links";
 import { WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { cn } from "@/lib/utils";
 import { ChatSessionClient, extractMessagesFromConversation, type MessageGroup, type RealNodes, type WindowedChatSession } from "../../../shared";
@@ -493,8 +493,8 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
       <PendingRequestsContext.Provider value={pendingRequests}>
         {/* File links and worker images open read-only, as in the chat, in a dialog over the preview. */}
         <WorkerFileViewer sessionId={sessionId} chatHref={getChatSessionHref(session.target, sessionId)}>
-        {/* Tab links bring their tab to the front, as in the chat. */}
-        <BrowserTabLinkContext.Provider value={BrowserTabLink}>
+        {/* Links to browser tabs and computers, as in the chat. */}
+        <ChatLinksContext.Provider value={CHAT_LINKS}>
         <ChatExpansionScope scope="latest-preview">
           <TranscriptScope scope={scope}>
             <TranscriptContext.Provider value={context}>
@@ -632,7 +632,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
             </TranscriptContext.Provider>
           </TranscriptScope>
         </ChatExpansionScope>
-        </BrowserTabLinkContext.Provider>
+        </ChatLinksContext.Provider>
         </WorkerFileViewer>
       </PendingRequestsContext.Provider>
     </ChatAccessContext.Provider>

@@ -13,6 +13,8 @@ export const SESSION_WAKE_EVENT_REASONS = [
   "worker_disconnected",
   "worker_reconnected",
   "claim_released",
+  // The user, who had taken over a computer's screen, gave it back.
+  "computer_returned",
   "remediation_completed",
   // A workspace operation the agent waited for ran once its condition cleared.
   "operation_completed",
