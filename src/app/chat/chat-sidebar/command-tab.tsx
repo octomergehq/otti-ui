@@ -110,7 +110,7 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
 
   const agentName = processAgentName(current, sessionId);
   const ending = active ? null : runEnding(current);
-  const endedAt = runEndedAt(current);
+  const endedAt = runEndedAt(current, output);
   return (
     <>
       <ChatSidebarHead

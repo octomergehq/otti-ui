@@ -2224,6 +2224,8 @@ const activeProcessRunSchema = z.object({
   cwdLabel: z.string().optional(),
   status: processRunStatusSchema,
   startedAt: z.string(),
+  // When its worker recorded its latest state. `completedAt`: when it ended, which the worker may have recorded later:
+  // a command goes on while its worker is away.
   updatedAt: z.string(),
   completedAt: z.string().optional(),
   // How an ended run ended: 128 + the signal for a run a signal
@@ -2250,6 +2252,9 @@ const processInventoryUnavailableWorkerSchema = z.object({
 const processRunOutputSchema = z.object({
   runId: z.string(),
   status: processRunStatusSchema,
+  // When it ended, as the lists say it: this read may see its end before they do. Absent while it runs, and when its
+  // worker doesn't say.
+  completedAt: z.string().optional(),
   exitCode: z.number().optional(),
   signal: z.string().optional(),
   stdoutChunk: z.string(),

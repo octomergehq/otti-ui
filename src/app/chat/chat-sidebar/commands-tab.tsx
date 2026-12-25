@@ -277,8 +277,7 @@ function CommandRow({
   const stop = onStop && active ? onStop : null;
   const outputId = `command-output-${run.runId}`;
   const label = `${title.text}: ${statusWords(run, stopping)}${agentName ? `, sub-agent ${agentName}` : ""}`;
-  // When it ended: as the lists say, or for one whose output ended before the running list said so, when the read saw it.
-  const endedAt = active ? undefined : isRunActive(listed) ? (shown?.endedAt ?? runEndedAt(run)) : runEndedAt(run);
+  const endedAt = active ? undefined : runEndedAt(run, shown);
   const took = endedAt ? (Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000 : Number.NaN;
   const facts: ReactNode[] = [
     stale ? (

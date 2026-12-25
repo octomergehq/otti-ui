@@ -96,9 +96,10 @@ export function useRecentProcessRuns(sessionId: string, { team = null, enabled =
   return { query, listed: listed !== null, processes: listed ? (listed.processes as ProcessRun[]) : NO_RUNS };
 }
 
-/** When a run ended: its completion, else its last update (a record from before `completedAt`). */
-export function runEndedAt(run: ProcessRun): string | undefined {
-  return run.completedAt ?? run.updatedAt;
+/** When a run ended: its completion as the lists say it, else as the read of its output does (it may see the end before
+ * they do), else its last update (a record from before `completedAt`). */
+export function runEndedAt(run: Pick<ProcessRun, "completedAt" | "updatedAt">, output?: Pick<ProcessOutputState, "endedAt"> | null): string | undefined {
+  return run.completedAt ?? output?.endedAt ?? run.updatedAt;
 }
 
 /** What a command is called in a list: the description its agent gave it, else its command line. */

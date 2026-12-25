@@ -1,3 +1,4 @@
+import { apiErrorMessage } from "@/api/api-error";
 import { client } from "@/api/client";
 import { useEffect, useRef, useState } from "react";
 import { appendProcessOutput, createProcessOutputBuffer, type ProcessOutputBuffer, type ProcessOutputChunk } from "./process-output-buffer";
@@ -18,7 +19,7 @@ export type ProcessOutputState = {
   status: ProcessRunStatus;
   exitCode: number | undefined;
   signal: string | undefined;
-  /** When this read saw the run end, for a run that ended while it was read; else undefined. */
+  /** When the run ended, as its worker says; else, for one that ended while it was read, when this read saw it end. */
   endedAt: string | undefined;
   processError: string | undefined;
   pollingError: string | undefined;
@@ -88,7 +89,9 @@ export function useProcessRunOutput(
   const readNow = useRef<() => void>(() => {});
   useEffect(() => {
     pausedNow.current = paused;
-    if (!paused) resume.current();
+    // What a read failed with before the pause says nothing once it goes on.
+    if (paused) setOutput((current) => (current.pollingError === undefined ? current : { ...current, pollingError: undefined }));
+    else resume.current();
   }, [paused]);
 
   useEffect(() => {
@@ -167,7 +170,7 @@ export function useProcessRunOutput(
             status: snapshot.status,
             exitCode: snapshot.exitCode,
             signal: snapshot.signal,
-            endedAt: ended ? new Date().toISOString() : current.endedAt,
+            endedAt: snapshot.completedAt ?? (ended ? new Date().toISOString() : current.endedAt),
             processError: snapshot.error,
             pollingError: undefined,
             isLoading: false,
@@ -181,11 +184,10 @@ export function useProcessRunOutput(
         }
       } catch (error) {
         if (disposed) return;
-        setOutput((current) => ({
-          ...ofThisRead(current),
-          pollingError: error instanceof Error ? error.message : "Failed to load process output",
-          isLoading: false,
-        }));
+        // The first read is made while paused too: of a worker that isn't reporting it fails, which nobody needs to see
+        // once it is back.
+        const pollingError = pausedNow.current ? undefined : apiErrorMessage(error, "Failed to load process output");
+        setOutput((current) => ({ ...ofThisRead(current), pollingError, isLoading: false }));
         schedulePoll(1_500);
       }
     };

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { MenuItem } from "@/app/sidebar/menu";
 import { ArrowLeft, ChevronRight, Loader2, Square, Terminal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { runEndedAt, runEnding, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./chat-sidebar/commands/process-runs";
+import { effectiveRun, isRunActive, runEndedAt, runEnding, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./chat-sidebar/commands/process-runs";
 import { formatAge, useNow } from "./chat-sidebar/commands/time";
 import type { ActiveProcessRun, ProcessRunStatus } from "./running-processes-banner";
 import { processAgentLabel, processScopeText } from "./process-scope";
@@ -219,13 +219,16 @@ function BackButton({ onClick, children }: { onClick: () => void; children: Reac
  * (no Stop for a teammate, `onRequestStop` absent, who reads it through the team, `reader`). */
 function ProcessDetails({
   process,
+  paused,
   stopping,
   onRequestStop,
   onBack,
   agentLabel,
   reader,
 }: {
-  process: ActiveProcessRun;
+  process: ProcessRun;
+  /** The running list says that its worker isn't reporting: there is nothing to read until it is. */
+  paused: boolean;
   stopping: boolean;
   onRequestStop?: (processes: ActiveProcessRun[]) => void;
   onBack: () => void;
@@ -233,12 +236,13 @@ function ProcessDetails({
   agentLabel: string | null;
   reader: ProcessReader | null;
 }) {
-  // Nothing to read while its worker isn't reporting: the read goes on once it is.
-  const output = useProcessRunOutput(process.runId, process.status, { reader, paused: isStaleRun(process) });
+  const output = useProcessRunOutput(process.runId, process.status, { reader, paused });
   const [wrap, setWrap] = useTerminalWrap();
-  const active = isActiveProcessStatus(output.status);
-  const stale = active && isStaleRun(process);
-  const title = process.description ?? "Shell command";
+  // The lists may say that it ended before the read of its output does, or after it.
+  const run = effectiveRun(process, output);
+  const active = isRunActive(run);
+  const stale = isStaleRun(run);
+  const title = run.description ?? "Shell command";
   return (
     <>
       <DialogHeader className="shrink-0 border-b px-4 pb-4 pt-2 text-left">
@@ -255,33 +259,33 @@ function ProcessDetails({
                   <span aria-hidden="true">·</span>
                 </>
               )}
-              <span className="break-all">{process.workerLabel}</span>
+              <span className="break-all">{run.workerLabel}</span>
               <span aria-hidden="true">·</span>
               {stale ? (
-                <LastReported run={process} />
+                <LastReported run={run} />
               ) : (
                 <>
-                  <ProcessStatusLabel status={output.status} stopping={stopping} />
+                  <ProcessStatusLabel status={run.status} stopping={stopping} />
                   <span aria-hidden="true">·</span>
-                  <ProcessElapsed startedAt={process.startedAt} active={active} endedAt={output.endedAt} />
+                  <ProcessElapsed startedAt={run.startedAt} active={active} endedAt={runEndedAt(run, output)} />
                 </>
               )}
-              {output.exitCode !== undefined && (
+              {run.exitCode !== undefined && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>exit {output.exitCode}{output.signal ? ` (${output.signal})` : ""}</span>
+                  <span>exit {run.exitCode}{run.signal ? ` (${run.signal})` : ""}</span>
                 </>
               )}
             </DialogDescription>
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
             <TerminalWrapToggle wrap={wrap} onChange={setWrap} className="size-8" />
-            <TerminalCopyMenu run={process} output={output} className="size-8" />
-            {active && onRequestStop && <ProcessStopButton stopping={stopping} unavailable={staleStopHint(process)} onClick={() => onRequestStop([process])} />}
+            <TerminalCopyMenu run={run} output={output} className="size-8" />
+            {active && onRequestStop && <ProcessStopButton stopping={stopping} unavailable={staleStopHint(run)} onClick={() => onRequestStop([run])} />}
           </div>
         </div>
       </DialogHeader>
-      <ProcessTerminal run={process} output={output} variant="full" label={title} wrap={wrap} />
+      <ProcessTerminal run={run} output={output} variant="full" label={title} wrap={wrap} />
     </>
   );
 }
@@ -309,14 +313,21 @@ export function RunningProcessesDialog({
   reader?: ProcessReader | null;
 }) {
   // Retain the selected command after it exits so its final output remains readable.
-  const [selected, setSelected] = useState<ActiveProcessRun | null>(initialProcess);
+  const [selected, setSelected] = useState<ProcessRun | null>(initialProcess);
   // The last commands that finished, as the sidebar's Commands lists them (the last 10 of the chat and its sub-agents).
   const recent = useRecentProcessRuns(sessionId ?? "", { team: reader?.team ?? null, enabled: !!sessionId, running: processes });
   const finished = useMemo(() => {
     const running = new Set(processes.map((item) => item.runId));
     return recent.processes.filter((run) => !running.has(run.runId));
   }, [processes, recent.processes]);
-  const process = selected ? (processes.find((item) => item.runId === selected.runId) ?? finished.find((run) => run.runId === selected.runId) ?? selected) : null;
+  const running = selected ? processes.find((item) => item.runId === selected.runId) : undefined;
+  const listed = running ?? (selected ? finished.find((run) => run.runId === selected.runId) : undefined);
+  // While neither list holds it (it has just ended, or others ended after it), it is as they last said, not as it was
+  // when it was selected: with its worker back, a command that ended meanwhile never reads as still running.
+  useEffect(() => {
+    if (listed) setSelected((current) => (current?.runId === listed.runId ? listed : current));
+  }, [listed]);
+  const process = listed ?? selected;
   // What runs, apart from the commands whose worker isn't reporting: those may have ended since, and can't be stopped.
   const current = processes.filter((item) => !isStaleRun(item));
   const stale = staleRunsText(processes);
@@ -332,6 +343,7 @@ export function RunningProcessesDialog({
           <ProcessDetails
             key={process.runId}
             process={process}
+            paused={running !== undefined && isStaleRun(running)}
             stopping={stopping(process)}
             onRequestStop={onRequestStop}
             onBack={() => setSelected(null)}

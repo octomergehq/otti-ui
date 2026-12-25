@@ -16,6 +16,7 @@ import { parseTerminalLines, type TerminalTextSegment, type TerminalTextStyle } 
 import { cn } from "@/lib/utils";
 import { ArrowDown, Check, CircleCheck, CircleStop, CircleX, Copy, SquareTerminal, TextQuote, TriangleAlert, WrapText } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { runEndedAt } from "./chat-sidebar/commands/process-runs";
 import { processOutputTail, processOutputText, type ProcessOutputChunk } from "./process-output-buffer";
 import type { ProcessRunStatus } from "./running-processes-banner";
 import { highlightShellLines, type ShellToken, type ShellTokenKind } from "./shell-highlight";
@@ -94,11 +95,6 @@ function formatRunDuration(milliseconds: number): string {
 
 /** The directory the prompt names: the server's label, else the path itself. */
 const promptDirectory = (run: Pick<TerminalRun, "cwd" | "cwdLabel">) => run.cwdLabel ?? run.cwd ?? "";
-
-/** When an ended run ended: its record's completion, else when its output said so, else its last update. */
-function runEnd(run: TerminalRun, output: ProcessOutputState | null): string | undefined {
-  return run.completedAt ?? output?.endedAt ?? run.updatedAt;
-}
 
 /** The plain text the copy menu copies: the prompt and command, the output as the terminal shows it, or both. */
 export function terminalCopyTexts(run: TerminalRun, output: ProcessOutputState | null): { command: string; output: string; both: string } {
@@ -397,8 +393,7 @@ function TerminalNote({ children }: { children: ReactNode }) {
 
 /** How an ended run ended, as a right prompt says it: ✓ and its duration, ✗ and its exit code, or that it was stopped. */
 function Ending({ run, output }: { run: TerminalRun; output: ProcessOutputState }) {
-  const end = runEnd(run, output);
-  const duration = formatRunDuration(Date.parse(end ?? "") - Date.parse(run.startedAt));
+  const duration = formatRunDuration(Date.parse(runEndedAt(run, output) ?? "") - Date.parse(run.startedAt));
   const status = output.isLoading ? run.status : output.status;
   const exitCode = output.exitCode ?? run.exitCode;
   const signal = output.signal ?? run.signal;
@@ -567,7 +562,7 @@ export function ProcessTerminal({
             // The prompt again, and how it ended at the line's end; where both don't fit, how it ended goes under it.
             <div className={cn("flex flex-wrap items-baseline gap-x-3", !wrap && "whitespace-pre")}>
               <span className="min-w-0">
-                <Prompt run={run} time={runEnd(run, output)} dim />
+                <Prompt run={run} time={runEndedAt(run, output)} dim />
               </span>
               {/* How it ended stays at the visible right edge, also while long lines scroll sideways. */}
               <span className={cn("ml-auto", !wrap && "sticky right-4 bg-[var(--terminal-bg)] pl-3")}>

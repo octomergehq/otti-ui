@@ -547,6 +547,8 @@ export type ShellRunExitSignal = {
   stderrBytes?: number;
   /** The worker label the notice named. */
   worker?: string;
+  /** When the run ended, where the notice says it. */
+  endedAt?: string;
 };
 
 export type UserResponseNodeData =
