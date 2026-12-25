@@ -409,7 +409,7 @@ export function RootLayout() {
         {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
         {isLoggedIn && <TeamProjectDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
-        {inPhoneApp ? <PhoneIntegration /> : null}
+        {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
         {/* "Confirm it's you": the riskiest actions ask for a recent sign-in. */}
         {isLoggedIn && !inDesktop ? <RecentSignInDialog /> : null}
         <Toaster />

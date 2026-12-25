@@ -36,7 +36,11 @@ export type PhoneEvent =
   /** A notification was tapped: show this path of the server (with its search and hash). */
   | { type: "navigate"; path: string }
   /** The sign-in that `signIn` started changed, after it answered `elsewhere`. */
-  | { type: "sign-in"; signIn: PhoneSignIn | { state: "expired" } };
+  | { type: "sign-in"; signIn: PhoneSignIn | { state: "expired" } }
+  /** A swipe from the screen's left edge that the page keeps (`keepEdge`), where it starts beside the page: where the
+   * finger is, in pixels from the page's own left edge (below 0 while it is still beside the page), and when, in
+   * milliseconds. `end`: it let go there. `cancel`: it is no swipe after all. */
+  | { type: "edge"; phase: "move" | "end" | "cancel"; x: number; time: number };
 
 /** How the app signs in: at a sign-in provider in the system's sign-in sheet, which closes by itself signed in (the
  * provider and method the sign-in pages offer; neither: the installation's own choice), or with a code that the person
@@ -61,6 +65,11 @@ export interface OttiPhoneBridge {
   chooseServer(): Promise<void>;
   /** Opens an http(s) address in the phone's browser. */
   openExternal(url: string): Promise<void>;
+  /** Whether the page keeps the swipe from the screen's left edge to itself. Until it says so the swipe is the web view's:
+   * one step back in its history. On a phone held sideways, whose page ends clear of the notch, the swipe starts beside
+   * the page, which gets no touches there: one that it keeps comes as `edge` events. Since bridge version 3; an app before
+   * it does nothing at such a swipe. */
+  keepEdge?(keep: boolean): Promise<void>;
   /** Subscribes to events; returns the unsubscribe function. */
   on(listener: (event: PhoneEvent) => void): () => void;
 }
