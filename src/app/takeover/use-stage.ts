@@ -30,6 +30,16 @@ export type StageOptions = {
   zoomed?(): void;
 };
 
+/** The stage as it will be once the phone's keyboard closes: `before`, its size from before the keyboard, until the phone
+ * is turned. Then it is all the window has below the page's header (`header`), since keyboards lie over the window. A few
+ * make the window smaller instead, by far more than a browser's own bars do: there the phone's old width comes close. */
+function withoutKeyboard(visible: Size, before: Size | null, header: number): Size {
+  if (!before || before.width === visible.width) return before ?? visible;
+  const below = window.innerHeight - header,
+    turned = before.width - header;
+  return { width: visible.width, height: below < (turned * 2) / 3 ? turned : below };
+}
+
 export function useTakeoverStage(options: StageOptions) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -53,7 +63,8 @@ export function useTakeoverStage(options: StageOptions) {
     hand: { view: view ?? now.current.hand.view, picture, stage, fullStage, live: options.live, watches: options.watches === true, pointerMode: options.pointerMode, macHost: options.macHost },
   };
 
-  // The stage's size; while the keyboard is open it shrinks, and `fullStage` keeps the size from before.
+  // The stage's size; while a phone's keyboard is open it shrinks, and `fullStage` is what it has without the keyboard.
+  const measured = useRef<Size | null>(null);
   useLayoutEffect(() => {
     const element = stageRef.current;
     if (!element) return;
@@ -61,8 +72,10 @@ export function useTakeoverStage(options: StageOptions) {
       const rect = element.getBoundingClientRect();
       const next = { width: Math.max(1, Math.round(rect.width)), height: Math.max(1, Math.round(rect.height)) };
       setStage((current) => (current && current.width === next.width && current.height === next.height ? current : next));
-      if (document.activeElement !== fieldRef.current || !coarsePointer())
-        setFullStage((current) => (current && current.width === next.width && Math.abs(current.height - next.height) < 2 ? current : next));
+      const keyboard = document.activeElement === fieldRef.current && coarsePointer();
+      if (!keyboard) measured.current = next;
+      const full = keyboard ? withoutKeyboard(next, measured.current, element.offsetTop) : next;
+      setFullStage((current) => (current && current.width === full.width && Math.abs(current.height - full.height) < 2 ? current : full));
     };
     measure();
     const observer = new ResizeObserver(measure);

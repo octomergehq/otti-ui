@@ -138,6 +138,8 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
   useEffect(() => {
     /** The passkey prompt last reported, so that its end is told. */
     let passkey: string | null = null;
+    /** The JavaScript dialog last reported. */
+    let dialog: string | null = null;
     const connection: Connection = new TakeoverConnection({
       path: () => `/api/user/browser/tabs/${encodeURIComponent(tabId)}/takeover/stream`,
       configuration: configuration(),
@@ -150,7 +152,9 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
         if (frame.type !== "started" && frame.type !== "state") return;
         const { state } = frame;
         setTab(state);
-        if (state.dialog?.defaultValue !== undefined) setPromptText(state.dialog.defaultValue);
+        // Once for each dialog: what the person has typed stays when the tab's state is told again.
+        if (state.dialog && state.dialog.dialogId !== dialog) setPromptText(state.dialog.defaultValue ?? "");
+        dialog = state.dialog?.dialogId ?? null;
         const next = state.passkey?.dialogId ?? null;
         if (passkey && !next) toast.info("The passkey prompt closed", "The tab takes your clicks and typing again.");
         passkey = next;
@@ -442,19 +446,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
               <p className="text-xs uppercase tracking-wide text-neutral-400">{dialog.type === "beforeunload" ? "Leave this page?" : "The page says"}</p>
               <p className="max-h-48 overflow-auto text-sm break-words whitespace-pre-wrap">{dialog.message || "(no message)"}</p>
               {dialog.type === "prompt" ? (
-                <input
-                  className="w-full rounded border border-white/20 bg-neutral-950 px-2 py-1.5 text-base"
-                  value={promptText}
-                  onChange={(event) => setPromptText(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                    // The focus goes back to the tab, which must not get this Return too.
-                    event.preventDefault();
-                    answerDialog(dialog.dialogId, "accept", { promptText });
-                  }}
-                  autoFocus
-                  aria-label="Answer"
-                />
+                <PromptAnswer key={dialog.dialogId} value={promptText} onChange={setPromptText} onEnter={() => answerDialog(dialog.dialogId, "accept", { promptText })} />
               ) : null}
               <div className="flex justify-end gap-2">
                 {dialog.type !== "alert" ? (
@@ -491,6 +483,38 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
       </div>
       <TypingField fieldRef={stage.fieldRef} label="Type into the tab" />
     </div>
+  );
+}
+
+/** The answer to a page's prompt. It takes the focus with its default text selected, as Chrome's own does, so that typing
+ * replaces it. A phone raises its keyboard for a tap only, and that tap would put the caret into the text: the first one
+ * selects it as well. After that the text is the person's, and stays as they left it. */
+function PromptAnswer({ value, onChange, onEnter }: { value: string; onChange: (value: string) => void; onEnter: () => void }) {
+  const untouched = useRef(true);
+  return (
+    <input
+      className="w-full rounded border border-white/20 bg-neutral-950 px-2 py-1.5 text-base"
+      value={value}
+      onChange={(event) => {
+        untouched.current = false;
+        onChange(event.target.value);
+      }}
+      onFocus={(event) => {
+        if (untouched.current) event.target.select();
+      }}
+      onClick={(event) => {
+        if (untouched.current && coarsePointer()) event.currentTarget.select();
+        untouched.current = false;
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        // The focus goes back to the tab, which must not get this Return too.
+        event.preventDefault();
+        onEnter();
+      }}
+      autoFocus
+      aria-label="Answer"
+    />
   );
 }
 
