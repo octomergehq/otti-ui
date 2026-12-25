@@ -407,6 +407,11 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
       pauseRef.current = () => {};
       liveEnd.isShown = () => false;
       liveEnd.follow = () => false;
+      // The chat scrolled the page, and a shorter one may take its place. Safari
+      // can stay where the chat was scrolled to then, past that page's end: it
+      // shows nothing there, or a page that takes no clicks. Put back once the
+      // new page is in the document, before it is painted.
+      queueMicrotask(() => movePage(window.scrollY));
     };
   }, [sessionId, liveEnd]);
 

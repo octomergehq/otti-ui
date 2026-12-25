@@ -6,10 +6,11 @@ export function isTextEntryFocused() {
 
 export function shouldSuspendAutoScroll() {
   if (!isTextEntryFocused()) return false;
-  // Desktop Enter-to-send keeps the sticky composer focused. That must not
-  // disable following. Transcript/other editors still own their scroll anchor,
-  // as do mobile editors while Safari is managing the keyboard and caret.
-  return window.matchMedia("(max-width: 767px), (pointer: coarse)").matches || !document.activeElement?.closest(".chat-composer");
+  // Where Enter sends (`enterSends`), it keeps the sticky composer focused. That
+  // must not disable following, however narrow the window is. Transcript/other
+  // editors still own their scroll anchor, as do a touch device's editors while
+  // Safari is managing the keyboard and caret.
+  return window.matchMedia("(pointer: coarse)").matches || !document.activeElement?.closest(".chat-composer");
 }
 
 export type ScrollPosition = { top: number; height: number; viewport: number };

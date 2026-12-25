@@ -18,7 +18,10 @@
   .chat-page:has(.chat-transcript :is(input, textarea, [contenteditable="true"]):focus) .chat-composer {
     visibility: hidden;
   }
+}
 
+/* Above a phone's keyboard there is no room for the jump button. */
+@media (max-width: 767px) and (pointer: coarse) {
   .chat-page:has(:is(input, textarea, [contenteditable="true"]):focus) .chat-scroll-to-latest {
     visibility: hidden;
   }
