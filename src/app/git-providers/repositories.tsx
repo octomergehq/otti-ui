@@ -73,8 +73,6 @@ export function RepositoryPicker({
   projectId,
   onConnected,
   onError,
-  disabled,
-  disabledReason,
 }: {
   provider: GitProviderDescriptor;
   /** Whether the account connected to the provider (GitHub's repository grant). */
@@ -82,8 +80,6 @@ export function RepositoryPicker({
   projectId: string;
   onConnected: () => void;
   onError: (message: string) => void;
-  disabled: boolean;
-  disabledReason?: string;
 }) {
   const fieldId = useId();
   const [selectedRepoId, setSelectedRepoId] = useState<string>("");
@@ -103,7 +99,7 @@ export function RepositoryPicker({
   const [connecting, setConnecting] = useState<{ retrying: string | null } | null>(null);
 
   const handleConfirm = async () => {
-    if (!effectiveRepoId || disabled || connecting) return;
+    if (!effectiveRepoId || connecting) return;
     setConnecting({ retrying: null });
     try {
       // The repository is imported in the request: the answer is the active connection, or the refusal with its
@@ -191,8 +187,7 @@ export function RepositoryPicker({
       <Button
         type="button"
         onClick={handleConfirm}
-        disabled={disabled || !!connecting || reposQuery.isLoading || reposQuery.isFetching || filtered.length === 0}
-        title={disabledReason}
+        disabled={!!connecting || reposQuery.isLoading || reposQuery.isFetching || filtered.length === 0}
         className={cn(TOUCH_BUTTON, "w-full")}
       >
         {connecting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Check className="mr-2 h-4 w-4" />}
@@ -217,8 +212,6 @@ export function RepositoryNewProjectSource({
   connected,
   takenSlugs,
   slugProblem,
-  disabled,
-  disabledReason,
   busy,
   shouldOpenCreatedProject,
 }: {
@@ -227,8 +220,6 @@ export function RepositoryNewProjectSource({
   connected: boolean;
   takenSlugs: readonly string[];
   slugProblem: SlugProblem;
-  disabled: boolean;
-  disabledReason?: string;
   busy: boolean;
   shouldOpenCreatedProject: () => boolean;
 }) {
@@ -261,7 +252,7 @@ export function RepositoryNewProjectSource({
   const newRepoSlug = newRepoName.trim();
 
   const handleStartExistingRepository = () => {
-    if (!effectiveRepositoryId || disabled || slugProblem(existingSlug)) return;
+    if (!effectiveRepositoryId || busy || slugProblem(existingSlug)) return;
     start(
       { source: "repository", provider: provider.id, repositoryId: effectiveRepositoryId, name: selectedRepository?.fullName ?? "Project", slug: existingSlug.trim() },
       shouldOpenCreatedProject,
@@ -269,7 +260,7 @@ export function RepositoryNewProjectSource({
   };
   const handleCreateRepository = () => {
     const name = newRepoName.trim();
-    if (!name || disabled || slugProblem(newRepoSlug)) return;
+    if (!name || busy || slugProblem(newRepoSlug)) return;
     start(
       { source: "new-repository", provider: provider.id, name, slug: newRepoSlug, description: newRepoDescription.trim() || undefined, visibility: newRepoVisibility },
       shouldOpenCreatedProject,
@@ -386,8 +377,7 @@ export function RepositoryNewProjectSource({
                 <Button
                   type="button"
                   onClick={() => void handleStartExistingRepository()}
-                  disabled={!effectiveRepositoryId || repositoriesQuery.isLoading || disabled || Boolean(slugProblem(existingSlug))}
-                  title={disabledReason}
+                  disabled={!effectiveRepositoryId || repositoriesQuery.isLoading || busy || Boolean(slugProblem(existingSlug))}
                 >
                   <GitBranch className="mr-2 h-4 w-4" />
                   {busy ? "Creating project…" : "Start project"}
@@ -450,8 +440,7 @@ export function RepositoryNewProjectSource({
           <Button
             type="button"
             onClick={() => void handleCreateRepository()}
-            disabled={!newRepoName.trim() || disabled || Boolean(slugProblem(newRepoSlug))}
-            title={disabledReason}
+            disabled={!newRepoName.trim() || busy || Boolean(slugProblem(newRepoSlug))}
           >
             <Plus className="mr-2 h-4 w-4" />
             {busy ? "Creating project…" : `Create ${provider.name} repository`}

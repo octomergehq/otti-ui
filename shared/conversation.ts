@@ -386,6 +386,9 @@ type BrowserToolCall = {
   };
 }[BrowserToolName];
 
+/** A call that sees and uses the screen of one of the user's computers (computer-tool.ts). */
+type ComputerToolCall = { id: string; name: "computer"; input: Record<string, unknown> };
+
 export type ToolCall =
   | { id: string; name: "transfer_poll"; input: { operationId: string; waitMs?: number; resume?: boolean } }
   | { id: string; name: "transfer_cancel"; input: { operationId: string } }
@@ -427,7 +430,8 @@ export type ToolCall =
   | McpCallToolCall
   | BrowserToolsLookupCall
   | BrowserToolCallCall
-  | BrowserToolCall;
+  | BrowserToolCall
+  | ComputerToolCall;
 
 // Error information for a response node
 export interface ResponseError {

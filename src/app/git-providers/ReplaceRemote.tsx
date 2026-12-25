@@ -12,7 +12,6 @@ import { ArrowLeftRight, X } from "lucide-react";
 import { queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { useBackCloses } from "@/app/navigation/use-app-history";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { repositoryViewQueryKey } from "@/app/components/SshRemoteSetup";
 import { importStateOf, type ProjectRepositoryView } from "@/app/components/ssh-remote-helpers";
 import { remoteLocationOf, remoteUrlOver } from "../../../shared/git-remote-identity";
@@ -22,7 +21,6 @@ import { PRODUCT_NAME } from "@/app/product-name";
 
 export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: string; view: ProjectRepositoryView; onReplaced?: (notice?: string) => void }) {
   const providers = useGitProviders();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // What the last switch said, kept here while the remote's setup follows the new remote (a host without a notice
@@ -70,13 +68,11 @@ export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: stri
           <span>Can&apos;t reach {host} over {current}?</span>
           <button
             type="button"
-            className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline disabled:opacity-50 md:min-h-0"
+            className="inline-flex min-h-11 items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline md:min-h-0"
             onClick={() => {
               setError(null);
               setOpen(true);
             }}
-            disabled={canonicalMutationsDisabled}
-            title={disabledReason}
           >
             <ArrowLeftRight aria-hidden className="h-3.5 w-3.5" />
             Use an {otherName} remote instead
@@ -105,8 +101,6 @@ export function ReplaceRemote({ projectId, view, onReplaced }: { projectId: stri
         projectId={projectId}
         initialUrl={initialUrl}
         replace
-        disabled={canonicalMutationsDisabled}
-        disabledReason={disabledReason}
         onError={setError}
         onConnected={(notice) => {
           setOpen(false);

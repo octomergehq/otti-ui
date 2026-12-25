@@ -11,7 +11,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ChatTagDot } from "@/app/components/chat-tags";
 import type { ChatTag } from "../../../shared/chat-tags";
 import { BranchName } from "./BranchName";
@@ -180,11 +179,7 @@ export function ArchivedGroupRow({ open, count, onToggle, className, ...focus }:
 /** New project: the list's last row, or a full-width button where it is all the list shows (nothing listed yet). */
 export function NewProjectRow({ button, className, ...focus }: RowFocus & { button: boolean; className?: string }) {
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const go = () => {
-    if (canonicalMutationsDisabled) return;
-    navigate({ to: APP_ROUTE_PATHS.newProject });
-  };
+  const go = () => navigate({ to: APP_ROUTE_PATHS.newProject });
   if (button)
     return (
       <div className={cn("px-0.5 pt-2", className)}>
@@ -196,8 +191,6 @@ export function NewProjectRow({ button, className, ...focus }: RowFocus & { butt
           tabIndex={focus.tabStop ? 0 : -1}
           onFocus={() => focus.onFocusRow(focus.rowKey)}
           onClick={go}
-          disabled={canonicalMutationsDisabled}
-          title={disabledReason}
         >
           <Plus className="size-4" aria-hidden="true" />
           New project
@@ -205,7 +198,7 @@ export function NewProjectRow({ button, className, ...focus }: RowFocus & { butt
       </div>
     );
   return (
-    <QuietRow {...focus} level={0} className={className} icon={<Plus className={cn("size-3", TONE.dim)} aria-hidden="true" />} onActivate={go} label={canonicalMutationsDisabled ? `New project: ${disabledReason ?? "the workspace is being repaired"}` : undefined}>
+    <QuietRow {...focus} level={0} className={className} icon={<Plus className={cn("size-3", TONE.dim)} aria-hidden="true" />} onActivate={go}>
       New project
     </QuietRow>
   );

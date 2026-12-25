@@ -106,14 +106,17 @@ type QueuedMessagesProps = { state: Pick<ChatSession, "queuedMessages" | "status
   | { reader: QueuedMessagesReader }
 );
 
-/** What holds queued delivery until the user acts: interrupted tool calls
+/** What holds queued delivery. Until the user acts: interrupted tool calls
  * whose replay waits for the user's confirmation, or an explicit Stop or
- * infrastructure stop. Each gate is lifted by resuming the session. */
-export type QueueGate = "replay" | "stopped" | null;
+ * infrastructure stop, each lifted by resuming the session. By itself
+ * (`held`): the chat waits for something outside it, such as its worker or
+ * maintenance, and every queued message waits with it, a forced one too. */
+export type QueueGate = "replay" | "stopped" | "held" | null;
 export function queueGate(state: Pick<ChatSession, "status" | "agentRunning" | "resumeState">): QueueGate {
   const resume = state.resumeState;
   if (!state.agentRunning && resume.resumable && resume.reason === "pending_tool_calls" && resume.requiresConfirmation) return "replay";
-  return state.status.status === "stopped" ? "stopped" : null;
+  if (state.status.status === "stopped") return "stopped";
+  return !state.agentRunning && state.status.status === "synchronizing" ? "held" : null;
 }
 
 export function getPendingDelivery(entry: QueuedMessageEntry): PendingDelivery | "force" {
@@ -142,17 +145,23 @@ export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editing
 export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate: QueueGate): string {
   switch (delivery) {
     case "queue":
-      return gate
+      return gate === "held"
+        ? "Waits until the chat goes on and the agent finishes its current turn."
+        : gate
         ? "Waits until the session is resumed and its current turn finishes."
         : "Waits until the agent finishes its current turn.";
     case "steer":
-      return gate === "replay"
+      return gate === "held"
+        ? "Joins the agent's next model request once the chat goes on."
+        : gate === "replay"
         ? "Joins the next model request after Review and resume has run the interrupted action. Force now continues at once without it."
         : gate
         ? "Session stopped: Resume is required before it can join the next model request. Force now resumes the session at once."
         : "Joins the agent's next model request, after the next tool results.";
     case "force":
-      return gate
+      return gate === "held"
+        ? "Force retained: joins the agent's first model request once the chat goes on."
+        : gate
         ? "Resume delivers urgent messages in order and abandons the interrupted action instead of retrying it."
         : "Force retained across a stop: joins the agent's next model request.";
   }
@@ -160,9 +169,11 @@ export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate
 
 /**
  * What "Force now" does to this item. It is an action, distinct from how the
- * item waits: it never merely joins the next model request like a Steer.
+ * item waits: it never merely joins the next model request like a Steer. A
+ * chat that is `held` offers none: nothing reaches its agent now.
  */
 export function describeForceNow(gate: QueueGate, target: "message" | "response"): string {
+  if (gate === "held") return "Not while the chat waits: nothing reaches the agent before the chat goes on.";
   if (target === "response") {
     return gate === "stopped"
       ? "Resumes the stopped session and applies this response to the pending request at once."
@@ -567,7 +578,7 @@ export function QueuedMessageItem({
               </span>
             )}
             <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{quiet ? null : executionLabel}</span>
-            {quiet || !actions ? null : (
+            {quiet || !actions || gate === "held" ? null : (
               <Button
                 type="button"
                 variant="outline"
@@ -711,7 +722,9 @@ export function QueuedMessages(props: QueuedMessagesProps) {
 
   if (state.queuedMessages.length === 0) return null;
   const gate = queueGate(state);
-  const StateIcon = gate ? CirclePause : state.agentRunning ? Loader2 : Clock;
+  // A held chat's own status says what it waits for.
+  const paused = gate !== null && gate !== "held";
+  const StateIcon = paused ? CirclePause : state.agentRunning ? Loader2 : Clock;
   const stopEditing = () => setEditingQueueId(null);
   // The message this tab edits, while it is queued. The embedded composer needs the room of the whole list while it is open.
   const editingKey = editingQueueId !== null && keys.includes(editingQueueId) ? editingQueueId : null;
@@ -733,14 +746,16 @@ export function QueuedMessages(props: QueuedMessagesProps) {
           <StateIcon className={cn("h-3 w-3 shrink-0", !gate && state.agentRunning && "animate-spin")} aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">
             <span className="font-medium">Queued ({state.queuedMessages.length})</span>
-            {gate && (
+            {paused && (
               <>
                 <span aria-hidden="true"> · </span>
                 {gate === "replay"
                   ? "Waiting for Review and resume, which runs the interrupted action first."
                   : state.resumeState.resumable && state.resumeState.safetyRefusal
                     ? "Session stopped. A message or Resume continues it."
-                    : "Session stopped. Resume delivers Steer and Force."}
+                    : state.resumeState.resumable && state.resumeState.reason === "queued_messages"
+                      ? "Session stopped. Resume delivers them."
+                      : "Session stopped. Resume delivers Steer and Force."}
               </>
             )}
             {holding && (

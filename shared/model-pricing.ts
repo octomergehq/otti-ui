@@ -194,13 +194,14 @@ const PRICING_RULES: readonly PricingRule[] = [
   // --- Anthropic Claude 5.x & 4.5+ / Claude Code aliases ---
   // Anthropic's list prices. A cache write costs 1.25 times the input price when it is kept for five minutes and twice
   // the input price when it is kept for an hour. `cacheWritePerMillion` prices the writes whose lifetime isn't
-  // reported: at the one-hour price from Claude 5 on, and for Claude Code (Anthropic API key connections and Claude
-  // Code write their prompt cache with a one-hour TTL), and at the five-minute price for earlier models. The other
-  // price beside it is for writes reported with that lifetime. Claude Code's `opus` and `sonnet` aliases run Claude
-  // Opus and Sonnet 5.5 or 5.6, which cost the same.
-  { match: /^claude-code-opus(?:$|-)/, rate: { inputPerMillion: 4.0, outputPerMillion: 20.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8.0 } },
-  { match: /^claude-code-sonnet(?:$|-)/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4.0 } },
-  { match: /^claude-code-haiku(?:$|-)/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25 } },
+  // reported: at the one-hour price from Claude 5 on, and for Claude Code's Opus and Sonnet (Anthropic API key
+  // connections write their prompt cache with a one-hour TTL, and so does Claude Code within a Claude plan's included
+  // usage), and at the five-minute price for earlier models and Claude Code's Haiku. The other price beside it is for
+  // writes reported with that lifetime. Claude Code's `opus` and `sonnet` aliases run Claude Opus and Sonnet 5.5 or
+  // 5.6, which cost the same.
+  { match: /^claude-code-opus(?:$|-)/, rate: { inputPerMillion: 4.0, outputPerMillion: 20.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 8.0, cacheWrite5mPerMillion: 5.0 } },
+  { match: /^claude-code-sonnet(?:$|-)/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 4.0, cacheWrite5mPerMillion: 2.5 } },
+  { match: /^claude-code-haiku(?:$|-)/, rate: { inputPerMillion: 1.0, outputPerMillion: 5.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 1.25, cacheWrite1hPerMillion: 2.0 } },
   { match: /^claude-fable-5[-.]2(?:$|[.-])/, rate: { inputPerMillion: 8.0, outputPerMillion: 40.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 16.0, cacheWrite5mPerMillion: 10.0 } },
   { match: /^claude-fable-5[-.]1(?:$|[.-])/, rate: { inputPerMillion: 10.0, outputPerMillion: 50.0, cacheReadPerMillion: 0.25, cacheWritePerMillion: 20.0, cacheWrite5mPerMillion: 12.5 } },
   { match: /^claude-fable(?:-5)?(?:$|[.-])/, rate: { inputPerMillion: 10.0, outputPerMillion: 50.0, cacheReadPerMillion: 1.0, cacheWritePerMillion: 20.0, cacheWrite5mPerMillion: 12.5 } },

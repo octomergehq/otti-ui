@@ -47,7 +47,7 @@ import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
 
-const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", stale: "warn", stalled: "error", update: "error", starting: "muted", offline: "muted" };
+const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", repair: "warn", stale: "warn", stalled: "error", update: "error", starting: "muted", offline: "muted" };
 
 /** "gpu-box.lan · Linux x64 · 16 CPUs · 64Gi memory · v0.0.196", as far as the machine reported it. */
 function hostLine(worker: UserWorker): string {
@@ -121,6 +121,8 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
           ? notTakingWorkStatusText(shown.notTakingWork)
         : state === "update"
           ? `Update required · ${hostLine(worker)}`
+        : state === "repair"
+          ? `Being repaired · ${hostLine(worker)}`
           : hostLine(worker);
   // A remote's sign-in reaches a higher level by a sign-in on the machine: a device sign-in only, never an
   // API key or an enrollment, which never gain access.

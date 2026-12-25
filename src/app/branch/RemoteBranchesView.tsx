@@ -21,7 +21,6 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { MenuCaption, MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 import { AppLink, relativeTime, shortRelativeTime } from "@/app/teams/team-ui";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { Button } from "@/components/ui/button";
 import { DATA_TABLE_QUIET_TEXT_CLASS, DataTable, type DataTableColumn } from "@/components/ui/data-table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -470,8 +469,6 @@ function RemoteBranchMenu({
 }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : busy ? `${branch.name} is being added to ${PRODUCT_NAME}.` : null;
   const teams = new Map<string, { slug: string; name: string; sessionId: string }>();
   for (const session of teammates) for (const team of session.teams.length ? session.teams : [session.team]) if (!teams.has(team.slug)) teams.set(team.slug, { slug: team.slug, name: team.name, sessionId: session.id });
   return (
@@ -489,10 +486,10 @@ function RemoteBranchMenu({
         </button>
       }
     >
-      <MenuItem icon={<GitBranchPlus />} reason={blocked} hint="Under its own name: pushes go to it." onSelect={onAdd}>
+      <MenuItem icon={<GitBranchPlus />} reason={busy ? `${branch.name} is being added to ${PRODUCT_NAME}.` : null} hint="Under its own name: pushes go to it." onSelect={onAdd}>
         Add to {PRODUCT_NAME}
       </MenuItem>
-      <MenuItem icon={<GitBranchPlus />} reason={canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null} hint="Under another name: pushes go there." onSelect={onNewBranch}>
+      <MenuItem icon={<GitBranchPlus />} hint="Under another name: pushes go there." onSelect={onNewBranch}>
         New branch from it…
       </MenuItem>
       <MenuSeparator />

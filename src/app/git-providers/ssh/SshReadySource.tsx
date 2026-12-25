@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { isValidProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey, SshRemoteFields, SshRemoteSetup, useSshRemoteDraft } from "@/app/components/SshRemoteSetup";
 import { STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
@@ -23,7 +22,6 @@ import { PRODUCT_NAME } from "@/app/product-name";
 export function SshReadySource({ takenSlugs, projectId, busy, onCreated, onReady }: ReadySourceProps) {
   const fieldId = useId();
   const draft = useSshRemoteDraft();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [slugInput, setSlugInput] = useState<{ remote: string; value: string } | null>(null);
   const adding = useAddRemoteProject((project) => onCreated(project.id));
   const remote = draft.ready ? draft.remote : null;
@@ -56,7 +54,7 @@ export function SshReadySource({ takenSlugs, projectId, busy, onCreated, onReady
   }, [active, onReady, projectId]);
 
   const add = () => {
-    if (!remote || problem || adding.busy || busy || canonicalMutationsDisabled) return;
+    if (!remote || problem || adding.busy || busy) return;
     void adding.add(slug, { type: "ssh", url: draft.url, key: draft.key });
   };
 
@@ -106,7 +104,7 @@ export function SshReadySource({ takenSlugs, projectId, busy, onCreated, onReady
           {adding.error}
         </p>
       ) : null}
-      <Button type="submit" variant="outline" className={STEP_BUTTON} disabled={!remote || !!problem || adding.busy || busy || canonicalMutationsDisabled} title={canonicalMutationsDisabled ? disabledReason : undefined}>
+      <Button type="submit" variant="outline" className={STEP_BUTTON} disabled={!remote || !!problem || adding.busy || busy}>
         {adding.busy ? <Loader2 aria-hidden className="animate-spin" /> : <KeyRound aria-hidden />}
         Add the project
       </Button>

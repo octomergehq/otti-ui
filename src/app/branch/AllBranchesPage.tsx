@@ -48,7 +48,6 @@ import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 import { projectLabels } from "@/app/sidebar/project-names";
 import { GitMarkView } from "@/app/sidebar/row-parts";
 import { AppLink, relativeTime } from "@/app/teams/team-ui";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { Button } from "@/components/ui/button";
 import {
   DATA_TABLE_QUIET_TEXT_CLASS,
@@ -126,7 +125,6 @@ export function AllBranchesPage() {
 
 function AllBranchesView() {
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
   const projects = useMemo(() => (projectsQuery.data?.status === 200 ? projectsQuery.data.payload : []), [projectsQuery.data]);
   const liveProjects = useMemo(() => projects.filter((project) => !isArchivedProject(project)), [projects]);
@@ -553,8 +551,8 @@ function AllBranchesView() {
                   <Button
                     variant="ghost"
                     size="xs"
-                    disabled={!archivable.length || canonicalMutationsDisabled}
-                    title={canonicalMutationsDisabled ? disabledReason : archivable.length ? undefined : "No selected branch can be archived"}
+                    disabled={!archivable.length}
+                    title={archivable.length ? undefined : "No selected branch can be archived"}
                     onClick={() => archiveRows(archivable)}
                   >
                     <Archive />
@@ -563,8 +561,7 @@ function AllBranchesView() {
                   <Button
                     variant="ghost"
                     size="xs"
-                    disabled={!selectedRows.length || canonicalMutationsDisabled}
-                    title={canonicalMutationsDisabled ? disabledReason : undefined}
+                    disabled={!selectedRows.length}
                     className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
                     onClick={() => setDeleting(selectedRows.map(deletionTarget))}
                   >

@@ -29,6 +29,8 @@ import { useTransfers } from "./transfer-progress";
 import { useNamesWorkers } from "./chat-access";
 import { readLines, ToolFileLink } from "./tool-file-link";
 import { linksBrowserTab, tabIdField } from "./tool-tab-link";
+import { ComputerCallInput } from "./computer-call";
+import { COMPUTER_TOOL } from "../../../shared/computer-tool";
 
 export { CodeBox, type CodeBoxProps } from "./tool-code-box";
 
@@ -101,7 +103,8 @@ function ToolCallInput({ call, partial, result, projectId }: Required<Pick<ToolC
   // A null field is an option left unused (the tools read null as omitted): it does not show.
   const input: Record<string, unknown> = isToolRecord(call.input) ? Object.fromEntries(Object.entries(call.input).filter(([, value]) => value !== null)) : {};
   const output: unknown = isToolRecord(result) ? result.result : undefined;
-  if (!Object.keys(input).length) return partial ? null : <PartNote>No input</PartNote>;
+  // A computer call without input looks at the screen.
+  if (!Object.keys(input).length && name !== COMPUTER_TOOL) return partial ? null : <PartNote>No input</PartNote>;
 
   switch (name) {
     case "shell":
@@ -213,6 +216,8 @@ function ToolCallInput({ call, partial, result, projectId }: Required<Pick<ToolC
     case "transfer_poll":
     case "transfer_cancel":
       return <TransferOperationInput input={input} />;
+    case COMPUTER_TOOL:
+      return <ComputerCallInput input={input} output={output} names={namesWorkers} />;
     case "call_mcp": {
       // The server and tool, then the tool's own arguments as its fields.
       const args = isToolRecord(input.arguments) ? input.arguments : undefined;

@@ -10,8 +10,9 @@
  * short chips do; a menu whose chip goes away as the width crosses 400px, such as a phone turned with it open,
  * closes.
  *
- * While the worker can't change (the composer sends, the chat moves to another worker), the one chip still opens its
- * menu for the browser: the worker section then lists the machines without choosing one, and says so.
+ * While the worker can't change (the composer sends, the chat moves to another worker, its worker is being repaired),
+ * the one chip still opens its menu for the browser: the worker section then lists the machines without choosing one,
+ * and says so, with why where the caller knows it (`lockedReason`).
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { AppWindow, Loader2, Monitor, type LucideIcon } from "lucide-react";
@@ -19,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { BrowserChipIcon, BrowserMenuPopover, useBrowserMenu, type BrowserMenuOptions } from "./browser-selector";
 import { usePopoverRoom } from "./popover-room";
-import { WORKER_LOCKED_TITLE, WorkerChipDot, WorkerMenuPopover, useWorkerMenu, type WorkerMenuOptions } from "./worker-selector";
+import { WORKER_LOCKED_TITLE, WorkerChipDot, WorkerMenuPopover, useWorkerMenu, type WorkerMenuLock, type WorkerMenuOptions } from "./worker-selector";
 
 /** Which menu is open: the worker's or the browser's (two chips), or the one for both (one chip). */
 type OpenMenu = "worker" | "browser" | "both" | null;
@@ -44,7 +45,7 @@ export function WorkerBrowserSelector({
   browser,
   className,
 }: {
-  worker: WorkerMenuOptions & { disabled: boolean };
+  worker: WorkerMenuOptions & WorkerMenuLock;
   browser: BrowserMenuOptions & { disabled?: boolean };
   className?: string;
 }) {
@@ -54,6 +55,7 @@ export function WorkerBrowserSelector({
   const browserMenu = useBrowserMenu(browser, openMenu === "browser" || openMenu === "both", close);
   const room = usePopoverRoom(openMenu === "both");
   const workerDisabled = worker.disabled;
+  const workerLockedReason = workerDisabled ? (worker.lockedReason ?? null) : null;
   const browserDisabled = browser.disabled ?? false;
   /** A menu's open state, as its popover changes it: closing one that isn't open (another chip took over) changes nothing. */
   const toggle = (menu: Exclude<OpenMenu, null>) => (next: boolean) => setOpenMenu((current) => (next ? menu : current === menu ? null : current));
@@ -81,6 +83,7 @@ export function WorkerBrowserSelector({
         open={openMenu === "worker"}
         onOpenChange={toggle("worker")}
         disabled={workerDisabled}
+        lockedReason={workerLockedReason}
         className="min-w-0 max-w-full @max-[400px]/composer:hidden"
       />
       <BrowserMenuPopover menu={browserMenu} open={openMenu === "browser"} onOpenChange={toggle("browser")} disabled={browserDisabled} className="@max-[400px]/composer:hidden" />
@@ -98,7 +101,7 @@ export function WorkerBrowserSelector({
             type="button"
             disabled={workerDisabled && browserDisabled}
             aria-label={`Worker and browser: ${workerChip.ariaLabel}; browser ${browserChip.name ? `${browserChip.name}, ` : ""}${browserChip.statusText}`}
-            title={workerDisabled && browserDisabled ? WORKER_LOCKED_TITLE : `${workerChip.title} · Browser: ${browserChip.title}`}
+            title={workerDisabled && browserDisabled ? (workerLockedReason ?? WORKER_LOCKED_TITLE) : `${workerChip.title} · Browser: ${browserChip.title}`}
             className={cn(
               "hidden h-6 min-w-0 max-w-full items-center gap-1 rounded-md pl-2 text-xs font-medium text-muted-foreground transition-colors @max-[400px]/composer:inline-flex",
               "hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/60 data-[state=open]:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
@@ -119,6 +122,7 @@ export function WorkerBrowserSelector({
           className="flex max-h-[var(--radix-popover-content-available-height)] w-[324px] max-w-[calc(100vw-1rem)] flex-col overflow-y-auto overscroll-contain p-1"
         >
           <MenuSection label="Worker" icon={Monitor} hint={workerDisabled ? "can't change right now" : null}>
+            {workerLockedReason ? <p className="px-2.5 pb-1 text-[11px] leading-[15px] text-muted-foreground">{workerLockedReason}</p> : null}
             {workerMenu.content("section", { readOnly: workerDisabled })}
           </MenuSection>
           <div className="-mx-1 my-1 h-px shrink-0 bg-border" />

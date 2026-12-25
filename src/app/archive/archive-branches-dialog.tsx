@@ -6,7 +6,6 @@ import { client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { AlsoArchiveForTeams, ArchiveFacts, ArchiveOutcomeList, ArchiveProgress, type ArchiveOutcome, type ArchiveStoppedProcess, type TeamArchiveChoice } from "./archive-dialog-parts";
 import {
   ARCHIVES_UNAVAILABLE,
@@ -192,7 +191,6 @@ const countSessions = (count: number) => `${count.toLocaleString()} ${count === 
  * dialog offers "Also archive it for <team>", unticked; the ticked teams archive it once the archive is accepted.
  */
 export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogProps & { branches: ArchiveBranchTarget[] }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const preview = useArchivePreviews(branches);
   const [running, setRunning] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
@@ -309,13 +307,11 @@ export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogPr
     : several
       ? `Archive ${countBranches(branches.length)}?`
       : `Archive ${first?.branchName}?`;
-  const confirmBlocked = canonicalMutationsDisabled
-    ? disabledReason
-    : preview.loading
-      ? "Checking what archiving would do…"
-      : preview.unavailable
-        ? ARCHIVES_UNAVAILABLE_MESSAGE
-        : (preview.error ?? (archivable.length ? undefined : several ? "None of these branches can be archived now" : "This branch can't be archived now"));
+  const confirmBlocked = preview.loading
+    ? "Checking what archiving would do…"
+    : preview.unavailable
+      ? ARCHIVES_UNAVAILABLE_MESSAGE
+      : (preview.error ?? (archivable.length ? undefined : several ? "None of these branches can be archived now" : "This branch can't be archived now"));
 
   return (
     <Dialog open={open} onOpenChange={(next) => !running && onOpenChange(next)}>
@@ -410,7 +406,7 @@ export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogPr
               {failedOutcomes.length ? (
                 <Button
                   variant="outline"
-                  disabled={running || canonicalMutationsDisabled}
+                  disabled={running}
                   onClick={() => void run(branches.filter((branch) => failedOutcomes.some((outcome) => outcome.key === branch.branchId)))}
                 >
                   Archive again
@@ -444,7 +440,6 @@ export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogPr
  * conversation, by name), and the project stays live.
  */
 export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProps & { project: ProjectTarget }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const list = useProjectBranchList(project.id);
   const primaryBranch = usePrimaryBranch(project.id);
   const live = useMemo(
@@ -501,13 +496,11 @@ export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProp
   };
 
   const archived = outcomes !== null && !error && outcomes.every((outcome) => outcome.status === "done");
-  const confirmBlocked = canonicalMutationsDisabled
-    ? disabledReason
-    : loading
-      ? "Checking what archiving would do…"
-      : preview.unavailable
-        ? ARCHIVES_UNAVAILABLE_MESSAGE
-        : (listError ?? preview.error ?? (blocked.length ? "Something in the project is still in use" : undefined));
+  const confirmBlocked = loading
+    ? "Checking what archiving would do…"
+    : preview.unavailable
+      ? ARCHIVES_UNAVAILABLE_MESSAGE
+      : (listError ?? preview.error ?? (blocked.length ? "Something in the project is still in use" : undefined));
 
   return (
     <Dialog open={open} onOpenChange={(next) => !running && onOpenChange(next)}>
@@ -588,7 +581,7 @@ export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProp
           {outcomes ? (
             <>
               {!archived ? (
-                <Button variant="outline" disabled={running || canonicalMutationsDisabled} onClick={() => void run()}>
+                <Button variant="outline" disabled={running} onClick={() => void run()}>
                   Archive again
                 </Button>
               ) : null}

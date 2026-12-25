@@ -116,6 +116,7 @@ import {
   type TransferFile,
 } from "./transfer-display";
 import { TransferDetails, TransferFilesView, useTransferCallOf } from "./saved-file-preview";
+import { computerResult, ComputerResultView } from "./computer-call";
 import { browserDownloadResultView } from "./browser-download-results";
 import { TextWithFileLink, ToolFileLink, toolListingRows, type ToolListing } from "./tool-file-link";
 import { linksBrowserTab, tabIdField } from "./tool-tab-link";
@@ -339,6 +340,21 @@ export function ToolResultView({
       return <ArtifactTransferResultView result={toolResult.result} started={isTransferToolName(toolName)} />;
     case "browser":
       return <BrowserResultView result={toolResult.result} toolInput={toolInput} toolName={toolName} />;
+    case "computer": {
+      const computer = computerResult(toolResult.result);
+      if (!computer) return <InvalidTool kind="result" value={toolResult} />;
+      const { modelImage, width, height, fileSizeBytes, file } = computer;
+      const image = modelImage && width && height ? (
+        <ReadImageResultView
+          result={{ type: "read", kind: "image", file: file ?? modelImage.path, snapshotPath: file ? `artifacts/${modelImage.path}` : "", mediaType: "image/png", fileSizeBytes: fileSizeBytes ?? 0, width, height, modelImage }}
+          projectId={projectId}
+          branchName={branchName}
+          sessionId={sessionId}
+          whole
+        />
+      ) : null;
+      return <ComputerResultView result={computer} image={image} />;
+    }
     case "cli_tool":
       return <CliToolResultView result={toolResult.result} />;
     default:
@@ -1017,6 +1033,7 @@ function ReadImageResultView({
   branchName,
   sessionId,
   worker,
+  whole = false,
 }: {
   result: ReadImageResult;
   projectId?: string;
@@ -1024,6 +1041,9 @@ function ReadImageResultView({
   sessionId?: string;
   /** The worker the call named: its file opens only when it is the step's own. */
   worker?: unknown;
+  /** Shows the whole image in its own proportions, and its file by its name, as for a computer's screen: its edges
+   * matter, and the platform named its file. */
+  whole?: boolean;
 }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   // Artifact images are read from the worker the message's tools ran on.
@@ -1073,7 +1093,7 @@ function ReadImageResultView({
           disabled={!canPreview}
           aria-label={canPreview ? `Open ${fileName}` : unavailable}
         >
-          <div className="relative aspect-[4/3] overflow-hidden bg-muted/45">
+          <div className={cn("relative overflow-hidden bg-muted/45", !whole && "aspect-[4/3]")} style={whole ? { aspectRatio: `${result.width} / ${result.height}` } : undefined}>
             {imageUrl ? (
               <img src={imageUrl} alt={fileName} className="h-full w-full object-cover" loading="lazy" onLoad={onLoad} onError={() => image.failed(imageUrl)} />
             ) : (
@@ -1086,7 +1106,7 @@ function ReadImageResultView({
         </button>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
           <span className="min-w-0 truncate font-mono text-[11.5px] text-slate-700 dark:text-slate-200" title={result.file}>
-            <ToolFileLink path={result.file} worker={worker} />
+            <ToolFileLink path={result.file} worker={worker}>{whole ? fileName : undefined}</ToolFileLink>
           </span>
           <span>{result.mediaType.replace("image/", "").toUpperCase()}</span>
           {Number.isFinite(result.width) && Number.isFinite(result.height) ? (

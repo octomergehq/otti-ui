@@ -12,7 +12,6 @@ import { Archive, ArchiveRestore, EllipsisVertical, RotateCcw, Trash2 } from "lu
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { archivedBranchTarget, type ArchivedBranchRow } from "@/app/archive/archive-model";
 import { ShareDialog } from "@/app/teams/share-dialog";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { branchArchiveReason, branchDeletionReason, DeleteBranchDialog, useBranchMenu, type BranchMenuFacts, type BranchMenuTarget } from "@/app/sidebar/BranchMenu";
 import type { BranchRowState } from "@/app/sidebar/branch-state";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
@@ -20,8 +19,7 @@ import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 /** An archived branch's items: Unarchive… and Delete branch…, each unavailable while the branch is busy. */
 function ArchivedBranchItems({ project, archived }: { project: { id: string; slug: string }; archived: ArchivedBranchRow }) {
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const reason = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : archived.restoring ? "It is being unarchived." : archived.deleting ? "It is being deleted." : null;
+  const reason = archived.restoring ? "It is being unarchived." : archived.deleting ? "It is being deleted." : null;
   const target = archivedBranchTarget(project, archived);
   return (
     <>
@@ -110,16 +108,14 @@ export function useBranchPageActions({
   facts: BranchMenuFacts;
 }): { share: (() => void) | null; actions: BranchPageAction[]; dialogs: ReactNode } {
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const remediation = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : undefined;
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const actions: BranchPageAction[] = [];
   if (archived) {
     const busy = archived.restoring ? "It is being unarchived." : archived.deleting ? "It is being deleted." : null;
     const project = { id: target.projectId, slug: target.projectSlug };
     actions.push(
-      { key: "unarchive", label: "Unarchive…", icon: <ArchiveRestore />, reason: remediation ?? busy, onSelect: () => openArchiveDialog({ kind: "unarchive", branches: [archivedBranchTarget(project, archived)] }) },
-      { key: "delete", label: "Delete branch…", icon: <Trash2 />, destructive: true, reason: remediation ?? busy, onSelect: () => openArchiveDialog({ kind: "delete", branches: [archivedBranchTarget(project, archived)] }) },
+      { key: "unarchive", label: "Unarchive…", icon: <ArchiveRestore />, reason: busy, onSelect: () => openArchiveDialog({ kind: "unarchive", branches: [archivedBranchTarget(project, archived)] }) },
+      { key: "delete", label: "Delete branch…", icon: <Trash2 />, destructive: true, reason: busy, onSelect: () => openArchiveDialog({ kind: "delete", branches: [archivedBranchTarget(project, archived)] }) },
     );
   } else if (state.known && state.branchId !== null && !state.primary) {
     const failed = state.lifecycle === "deletion-failed";
@@ -128,7 +124,7 @@ export function useBranchPageActions({
         key: "archive",
         label: "Archive branch…",
         icon: <Archive />,
-        reason: branchArchiveReason(state, remediation),
+        reason: branchArchiveReason(state),
         onSelect: () => state.branchId && openArchiveDialog({ kind: "archive", branches: [{ projectId: target.projectId, projectSlug: target.projectSlug, branchName: target.branchName, branchId: state.branchId }] }),
       },
       {
@@ -136,7 +132,7 @@ export function useBranchPageActions({
         label: failed ? "Retry deletion…" : "Delete branch…",
         icon: failed ? <RotateCcw /> : <Trash2 />,
         destructive: true,
-        reason: failed ? (remediation ?? null) : branchDeletionReason(state, facts, remediation),
+        reason: failed ? null : branchDeletionReason(state, facts),
         onSelect: () => setDialog("delete"),
       },
     );

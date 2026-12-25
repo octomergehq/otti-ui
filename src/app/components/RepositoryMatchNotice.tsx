@@ -21,7 +21,6 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { relativeTime } from "@/app/teams/team-ui";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { gitProviderDescriptor, useGitProviders } from "@/app/git-providers/git-providers";
 import type { ProjectRepositoryView } from "./ssh-remote-helpers";
 
@@ -53,7 +52,6 @@ function ChoiceCard({
   icon: Icon,
   busy,
   disabled,
-  disabledReason,
   onChoose,
 }: {
   title: string;
@@ -62,7 +60,6 @@ function ChoiceCard({
   icon: typeof Repeat;
   busy: boolean;
   disabled: boolean;
-  disabledReason?: string | undefined;
   onChoose: () => void;
 }) {
   return (
@@ -73,7 +70,7 @@ function ChoiceCard({
       </p>
       <p className="flex-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</p>
       {/* As wide as its card, whatever the window: the settings column can be narrow beside the sidebar. */}
-      <Button type="button" size="sm" variant="outline" className={cn(TOUCH_BUTTON, "w-full min-w-0")} disabled={busy || disabled} title={disabledReason ?? action} onClick={onChoose}>
+      <Button type="button" size="sm" variant="outline" className={cn(TOUCH_BUTTON, "w-full min-w-0")} disabled={busy || disabled} title={action} onClick={onChoose}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : null}
         <span className="min-w-0 truncate">{action}</span>
       </Button>
@@ -87,7 +84,6 @@ function ChoiceCard({
  * (the repository with the ID, while GitHub shows it) and switch to the repository at the URL (while there is one).
  */
 export function RepositoryMatchNotice({ projectId, connection, onSynced }: { projectId: string; connection: Connection; onSynced?: (message: string) => void }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [busy, setBusy] = useState<"id" | "url" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const match = connection.repositoryMatch;
@@ -162,8 +158,7 @@ export function RepositoryMatchNotice({ projectId, connection, onSynced }: { pro
             description={`Keep ${match.byId.fullName}, the repository this project was connected to (ID ${match.byId.id}). The project's URL, its name and every checkout's origin move to ${urlWords(match.byId.url)}.`}
             action={`Use ${match.byId.fullName}`}
             busy={busy === "id"}
-            disabled={!!busy || canonicalMutationsDisabled}
-            disabledReason={disabledReason}
+            disabled={!!busy}
             onChoose={() => void choose("id")}
           />
         ) : null}
@@ -174,8 +169,7 @@ export function RepositoryMatchNotice({ projectId, connection, onSynced }: { pro
             description={`Use ${match.atUrl.fullName} (ID ${match.atUrl.id}), now at ${at}, where the checkouts push. The project keeps its branches, history and conversations, and the checkouts keep their origin.`}
             action={`Switch to ${match.atUrl.fullName}`}
             busy={busy === "url"}
-            disabled={!!busy || canonicalMutationsDisabled}
-            disabledReason={disabledReason}
+            disabled={!!busy}
             onChoose={() => void choose("url")}
           />
         ) : null}
@@ -219,7 +213,6 @@ function RepositorySplitBanner({ projectId, url, match, className }: { projectId
  * A sync that finds that has happened since answers with the split, which the banner then shows.
  */
 function RepositoryRenamedBanner({ projectId, url, provider, match, className }: { projectId: string; url: string; provider: string; match: RepositoryMatch; className?: string | undefined }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const providers = useGitProviders();
   const name = gitProviderDescriptor(providers, provider)?.name ?? provider;
   const [syncing, setSyncing] = useState(false);
@@ -254,7 +247,7 @@ function RepositoryRenamedBanner({ projectId, url, provider, match, className }:
           </p>
         ) : null}
       </div>
-      <Button type="button" size="sm" variant="outline" className={cn(TOUCH_BUTTON, "shrink-0")} disabled={syncing || canonicalMutationsDisabled} title={disabledReason} onClick={() => void sync()}>
+      <Button type="button" size="sm" variant="outline" className={cn(TOUCH_BUTTON, "shrink-0")} disabled={syncing} onClick={() => void sync()}>
         {syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
         Sync with {name}
       </Button>

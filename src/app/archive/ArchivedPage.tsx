@@ -23,7 +23,6 @@ import { Onboarding } from "@/app/chat/onboarding";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { addressWith, replaceAddress } from "@/app/replace-address";
 import { userDocsUrl } from "@/app/user-docs";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { Button } from "@/components/ui/button";
 import {
   DATA_TABLE_QUIET_TEXT_CLASS,
@@ -107,7 +106,6 @@ export function ArchivedPage() {
 
 function ArchivedView({ userId }: { userId: string }) {
   const openDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const { searchStr } = useLocation();
   const address = useMemo(() => new URLSearchParams(searchStr), [searchStr]);
   const tab: ArchivedTab = address.get("tab") === "branches" ? "branches" : address.get("tab") === "projects" ? "projects" : "sessions";
@@ -206,7 +204,6 @@ function ArchivedView({ userId }: { userId: string }) {
     [openDialog],
   );
 
-  const mutationTitle = canonicalMutationsDisabled ? disabledReason : undefined;
   const sessionsPayload = sessionsQuery.data?.status === 200 ? sessionsQuery.data.payload : null;
   const counts: Record<ArchivedTab, number | null> = {
     sessions: sessionsPayload ? archivedSessionCount(sessionsPayload, projectFilter, whose) : null,
@@ -343,7 +340,7 @@ function ArchivedView({ userId }: { userId: string }) {
                   Open
                 </Link>
               </Button>
-              <Button variant="outline" size="xs" disabled={!!busy || canonicalMutationsDisabled} title={mutationTitle} onClick={() => unarchive([entry])}>
+              <Button variant="outline" size="xs" disabled={!!busy} onClick={() => unarchive([entry])}>
                 <ArchiveRestore />
                 <span className="sr-only @min-[36rem]/table:not-sr-only">Unarchive</span>
               </Button>
@@ -351,8 +348,8 @@ function ArchivedView({ userId }: { userId: string }) {
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Delete archived branch ${branch.branchName}`}
-                title={mutationTitle ?? `Delete archived branch ${branch.branchName}`}
-                disabled={!!busy || canonicalMutationsDisabled}
+                title={`Delete archived branch ${branch.branchName}`}
+                disabled={!!busy}
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => remove([entry])}
               >
@@ -363,7 +360,7 @@ function ArchivedView({ userId }: { userId: string }) {
         },
       },
     ],
-    [userId, canonicalMutationsDisabled, mutationTitle, unarchive, remove],
+    [userId, unarchive, remove],
   );
 
   const archivedBranchFilters = useMemo<readonly DataTableFilterField<ArchivedEntry>[]>(() => {
@@ -505,7 +502,7 @@ function ArchivedView({ userId }: { userId: string }) {
                   Open
                 </Link>
               </Button>
-              <Button variant="outline" size="xs" disabled={canonicalMutationsDisabled} title={mutationTitle} onClick={() => archive([entry])}>
+              <Button variant="outline" size="xs" onClick={() => archive([entry])}>
                 <Archive />
                 <span className="sr-only @min-[36rem]/table:not-sr-only">Archive…</span>
               </Button>
@@ -514,7 +511,7 @@ function ArchivedView({ userId }: { userId: string }) {
         },
       },
     ],
-    [canonicalMutationsDisabled, mutationTitle, archive],
+    [archive],
   );
 
   const suggestionQuickFilters = useMemo<readonly DataTableQuickFilter<SuggestionEntry>[]>(
@@ -699,8 +696,6 @@ function ArchivedView({ userId }: { userId: string }) {
               <Button
                 variant="outline"
                 size="xs"
-                disabled={canonicalMutationsDisabled}
-                title={mutationTitle}
                 onClick={() => openDialog({ kind: "unarchive-project", project: { id: project.id, slug: project.slug } })}
               >
                 <ArchiveRestore />
@@ -710,8 +705,7 @@ function ArchivedView({ userId }: { userId: string }) {
                 variant="ghost"
                 size="icon-xs"
                 aria-label={`Delete project ${project.slug}`}
-                title={mutationTitle ?? `Delete project ${project.slug}`}
-                disabled={canonicalMutationsDisabled}
+                title={`Delete project ${project.slug}`}
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => openDialog({ kind: "delete-project", project: { id: project.id, slug: project.slug } })}
               >
@@ -722,7 +716,7 @@ function ArchivedView({ userId }: { userId: string }) {
         },
       },
     ],
-    [primaries, userId, canonicalMutationsDisabled, mutationTitle, openDialog],
+    [primaries, userId, openDialog],
   );
 
   return (
@@ -868,21 +862,13 @@ function ArchivedView({ userId }: { userId: string }) {
                       selectionLabel="Selected archived branches"
                       selectionActions={({ selectedRows }) => (
                         <>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            disabled={canonicalMutationsDisabled}
-                            title={mutationTitle}
-                            onClick={() => unarchive(selectedRows)}
-                          >
+                          <Button variant="ghost" size="xs" onClick={() => unarchive(selectedRows)}>
                             <ArchiveRestore />
                             Unarchive{selectedRows.length > 1 ? ` ${selectedRows.length}` : ""}
                           </Button>
                           <Button
                             variant="ghost"
                             size="xs"
-                            disabled={canonicalMutationsDisabled}
-                            title={mutationTitle}
                             className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
                             onClick={() => remove(selectedRows)}
                           >
@@ -916,13 +902,7 @@ function ArchivedView({ userId }: { userId: string }) {
                         getRowSelectLabel={(entry) => `Select ${entry.branch.branchName} of ${entry.project.slug}`}
                         selectionLabel="Selected suggested branches"
                         selectionActions={({ selectedRows }) => (
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            disabled={canonicalMutationsDisabled}
-                            title={mutationTitle}
-                            onClick={() => archive(selectedRows)}
-                          >
+                          <Button variant="ghost" size="xs" onClick={() => archive(selectedRows)}>
                             <Archive />
                             Archive{selectedRows.length > 1 ? ` ${countBranches(selectedRows.length)}` : ""}…
                           </Button>

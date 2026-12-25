@@ -18,7 +18,6 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { ShareDialog } from "@/app/teams/share-dialog";
@@ -65,8 +64,6 @@ export function useProjectMenu({
   const pins = useSidebarPins();
   const attention = useChatAttention();
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const localShown = useLocalFoldersShown();
   const target = { id: project.id, slug: project.slug };
@@ -91,10 +88,10 @@ export function useProjectMenu({
   );
   const archiveDelete = archived ? (
     <>
-      <MenuItem icon={<ArchiveRestore />} reason={blocked} onSelect={() => openArchiveDialog({ kind: "unarchive-project", project: target })}>
+      <MenuItem icon={<ArchiveRestore />} onSelect={() => openArchiveDialog({ kind: "unarchive-project", project: target })}>
         Unarchive project…
       </MenuItem>
-      <MenuItem icon={<Trash2 />} destructive reason={blocked} onSelect={() => openArchiveDialog({ kind: "delete-project", project: target })}>
+      <MenuItem icon={<Trash2 />} destructive onSelect={() => openArchiveDialog({ kind: "delete-project", project: target })}>
         Delete project…
       </MenuItem>
     </>
@@ -102,12 +99,12 @@ export function useProjectMenu({
     <>
       <MenuItem
         icon={<Archive />}
-        reason={blocked ?? (project.archive?.status === "pending" ? "Its branches are being archived." : null)}
+        reason={project.archive?.status === "pending" ? "Its branches are being archived." : null}
         onSelect={() => openArchiveDialog({ kind: "archive-project", project: target })}
       >
         Archive project…
       </MenuItem>
-      <MenuItem icon={<Trash2 />} destructive reason={blocked} onSelect={() => setDialog("delete")}>
+      <MenuItem icon={<Trash2 />} destructive onSelect={() => setDialog("delete")}>
         Delete project…
       </MenuItem>
     </>
@@ -140,12 +137,11 @@ export function DeleteProjectDialog({ project, label, onClose }: { project: { id
   const location = useLocation();
   const pins = useSidebarPins();
   const mutation = api.deleteProject.useMutation();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
   const remove = async () => {
-    if (pending || canonicalMutationsDisabled) return;
+    if (pending) return;
     setError(null);
     setPending(true);
     try {
@@ -194,7 +190,7 @@ export function DeleteProjectDialog({ project, label, onClose }: { project: { id
           <Button variant="outline" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => void remove()} disabled={pending || canonicalMutationsDisabled} title={disabledReason}>
+          <Button variant="destructive" onClick={() => void remove()} disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
             Delete project
           </Button>

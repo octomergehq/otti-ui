@@ -281,7 +281,7 @@ function Outcome({ pieces }: { pieces: ToolRowOutcome[] }) {
   return (
     <>
       {groups.map((group, index) => (
-        <span key={index} className="flex min-w-0 items-center gap-2">
+        <span key={index} className={cn("flex min-w-0 items-center gap-2", group[0]!.roomy && "max-sm:hidden")}>
           <Separator />
           <span className="flex min-w-0 items-center gap-1 tabular-nums">
             {group.map((piece, pieceIndex) => (

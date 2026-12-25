@@ -6,7 +6,6 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { requestOutcomeUnknown } from "@/api/request-outcome";
 import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS } from "./route-paths";
-import { useWorkspaceRemediation } from "./workspace-remediation";
 import { createProjectInBackground, type ProjectCreationBody, type ProjectCreationInput, type ProjectCreationJob } from "./project-creation-workflow";
 import { providerRepositoriesQueryKey } from "./git-providers/git-providers";
 import { useImportProgressText } from "./components/use-import-progress";
@@ -49,7 +48,6 @@ export const projectCreationRequests = {
 
 export function ProjectCreationProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled } = useWorkspaceRemediation();
   const jobsRef = useRef<ProjectCreationJob[]>([]);
   const [jobs, setJobs] = useState<ProjectCreationJob[]>([]);
   const active = useRef(true);
@@ -97,14 +95,14 @@ export function ProjectCreationProvider({ children }: { children: ReactNode }) {
     }
   };
   const start: CreationContext["start"] = (input, shouldOpen) => {
-    if (canonicalMutationsDisabled || jobsRef.current.some(job => job.status === "creating")) return;
+    if (jobsRef.current.some(job => job.status === "creating")) return;
     const job: ProjectCreationJob = { id: crypto.randomUUID(), input, name: input.name, status: "creating", message: "Creating project…" };
     jobsRef.current.push(job);
     void run(job, shouldOpen);
   };
   const retry = (id: string) => {
     const job = jobsRef.current.find(job => job.id === id);
-    if (canonicalMutationsDisabled || job?.status !== "error" || jobsRef.current.some(item => item.status === "creating")) return;
+    if (job?.status !== "error" || jobsRef.current.some(item => item.status === "creating")) return;
     void run(job, () => false);
   };
   return <Context.Provider value={{ jobs, start, retry, dismiss, open }}>{children}</Context.Provider>;
@@ -126,7 +124,6 @@ export function ImportProgressLine({ job }: { job: ProjectCreationJob }) {
 
 export function ProjectCreationStatus({ inline = false }: { inline?: boolean }) {
   const { jobs, retry, dismiss, open } = useProjectCreation();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   if (!jobs.length) return null;
   return (
     <div className={inline ? "mt-5 space-y-2" : "fixed bottom-4 right-[calc(1rem+var(--scrollbar-compensation))] z-50 w-80 max-w-[calc(100vw-2rem)] max-h-[50vh] overflow-y-auto space-y-2"} aria-live="polite">
@@ -141,7 +138,7 @@ export function ProjectCreationStatus({ inline = false }: { inline?: boolean }) 
           {job.status === "creating" ? <ImportProgressLine job={job} /> : null}
           {job.status === "creating" && <p className="mt-1 text-xs text-muted-foreground">You can keep using the app while we set this up.</p>}
           {job.status === "ready" && <Button size="sm" className="mt-2" onClick={() => void open(job).catch(console.error)}>Open project</Button>}
-          {job.status === "error" && <Button size="sm" variant="outline" className="mt-2" disabled={canonicalMutationsDisabled || jobs.some(item => item.status === "creating")} title={disabledReason} onClick={() => retry(job.id)}>Retry</Button>}
+          {job.status === "error" && <Button size="sm" variant="outline" className="mt-2" disabled={jobs.some(item => item.status === "creating")} onClick={() => retry(job.id)}>Retry</Button>}
         </div>
       ))}
     </div>

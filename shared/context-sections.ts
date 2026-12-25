@@ -80,6 +80,10 @@ export const MCP_TOOLS_INFO: ContextSectionInfo = {
     "The lookup and call tools (lookup_mcp, call_mcp), through which the agent finds your MCP servers' tools and calls them, with the rules for their third-party content. A server's tools are looked up when needed, not sent with every request.",
 };
 
+/** The `computer` tool's entry: a tool group of its own, which an account's
+ * conversations have once one of its workers ever reached a screen. */
+export const COMPUTER_TOOLS_ID = "computer";
+
 /** The core tools' entry in a composition. */
 export const CORE_TOOLS_ID = "tools";
 /** The workspace remediation tools' entry: offered only to an automatic

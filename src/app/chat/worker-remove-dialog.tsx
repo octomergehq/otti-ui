@@ -32,7 +32,7 @@
  * couldn't publish; otherwise the form.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Check, Circle, CircleAlert, CirclePause, HardDrive, Info, KeyRound, ListX, Loader2, Lock, Power, RotateCcw, SquareTerminal, Trash2 } from "lucide-react";
+import { Check, Circle, CircleAlert, CircleCheck, CirclePause, HardDrive, Info, KeyRound, ListX, Loader2, Lock, Power, RotateCcw, SquareTerminal, Trash2 } from "lucide-react";
 import { CREDENTIAL_CLIENT_LABELS, describeCredentialScopes, isCredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { LOSS_TEXT, type MachineUse } from "@ricsam/r5d-api/credential-uses";
 import type { WorkerRemoval } from "../../../contract";
@@ -57,6 +57,7 @@ import { FormSectionTitle, MachineActionChoice, type MachineAction } from "@/app
 import { Consequence, SignInChoices, signInIntro, useSignInChoice } from "@/app/components/machine-settings/SignInChoices";
 import { hostInfoString } from "@/app/settings/machines/client-info";
 import { CopyCommand, TOUCH_BUTTON } from "@/app/settings/settings-ui";
+import { remediationChatHref, useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { runningAgentsOn } from "./worker-capacity-text";
 import { promptWorkers } from "./worker-selection";
 
@@ -238,8 +239,9 @@ export function WorkerRemoveDialog({ label, onOpenChange, onRemoved }: { label: 
 /**
  * Which view the dialog shows for `label`: the removal it follows
  * (`removal`), else the machine's own while it goes on or paused, else the
- * confirmation. A removal that had ended when the dialog opened (a paused one
- * excepted) isn't shown again, nor one you moved on from.
+ * confirmation. A removal that had ended when the dialog opened isn't shown
+ * again, except a paused one that the worker list still names (it drops one
+ * whose worker was repaired since), nor one you moved on from.
  */
 function RemoveBody({
   label,
@@ -263,7 +265,10 @@ function RemoveBody({
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
   const row = promptWorkers(payload ?? undefined, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).find((candidate) => candidate.label === label) ?? null;
   const facts = worker ? factsOf(worker) : followedFacts;
-  const [passed, setPassed] = useState<ReadonlySet<string>>(() => new Set(removal && !removalOngoing(removal) && !removalPaused(removal) ? [removal.id] : []));
+  const [passed, setPassed] = useState<ReadonlySet<string>>(() => {
+    const review = removalPaused(removal) && (!worker || worker.removal?.id === removal.id);
+    return new Set(removal && !removalOngoing(removal) && !review ? [removal.id] : []);
+  });
   const pass = (id: string) => setPassed((current) => new Set(current).add(id));
   // Back to the confirmation from a pause, to remove it and keep its files.
   const [keepFiles, setKeepFiles] = useState(false);
@@ -286,7 +291,7 @@ function RemoveBody({
           label={label}
           removal={current}
           starting={starting}
-          onRemoveAnyway={() => onStart({ action: "remove", signIn: current.signIn, deleteFiles: current.deleteFiles, force: true }, facts)}
+          onRemove={(force) => onStart({ action: "remove", signIn: current.signIn, deleteFiles: current.deleteFiles, ...(force ? { force } : {}) }, facts)}
           onChooseAgain={
             worker
               ? () => {
@@ -761,36 +766,71 @@ function UnpublishedList({ removal }: { removal: WorkerRemoval }) {
  * A removal that paused: the worker has changes it couldn't publish, and
  * nothing changed. Remove anyway starts it again with the same choices and
  * `force`; Cancel keeps the worker as it is; choosing again goes back to the
- * confirmation, to remove it and keep its files (which never pauses).
+ * confirmation, to remove it and keep its files (which never pauses). Once an
+ * agent has repaired it while this shows, removing it again takes no force.
  */
 function PausedView({
   label,
   removal,
   starting,
-  onRemoveAnyway,
+  onRemove,
   onChooseAgain,
 }: {
   label: string;
   removal: WorkerRemoval;
   starting: boolean;
-  onRemoveAnyway: () => Promise<string | null>;
+  onRemove: (force: boolean) => Promise<string | null>;
   onChooseAgain: (() => void) | null;
 }) {
   const [error, setError] = useState<string | null>(null);
-  const removeAnyway = async () => {
+  // Its workspace is being repaired for that: once it is, the removal loses nothing.
+  const repair = useWorkspaceRemediations().ofWorker(label);
+  const [repairSeen, setRepairSeen] = useState(false);
+  if (repair && !repairSeen) setRepairSeen(true);
+  const remove = async (force: boolean) => {
     if (starting) return;
     setError(null);
-    const failure = await onRemoveAnyway();
+    const failure = await onRemove(force);
     if (failure) setError(failure);
   };
+  if (repairSeen && !repair)
+    return (
+      <>
+        <Header title={`${label} is repaired`} icon={<CircleCheck aria-hidden className="mt-1 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}>
+          An agent repaired what kept it from publishing. Remove it again: it publishes what it holds first, so nothing is lost.
+        </Header>
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <AlertDialogFooter>
+          <AlertDialogCancel autoFocus disabled={starting}>
+            Cancel
+          </AlertDialogCancel>
+          <Button type="button" variant="destructive" disabled={starting} onClick={() => void remove(false)}>
+            {starting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+            Remove {label}
+          </Button>
+        </AlertDialogFooter>
+      </>
+    );
   return (
     <>
       <Header title={`${label} has changes it couldn't publish`} icon={<CirclePause aria-hidden className="mt-1 size-4 shrink-0 text-amber-600 dark:text-amber-400" />}>
         So its removal paused, and nothing changed: it keeps running. Remove anyway deletes them with its files.
       </Header>
       <UnpublishedList removal={removal} />
+      {repair ? (
+        <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">
+          An agent on {label} is repairing that now, so that nothing is lost. Remove it again once that is done.{" "}
+          <a href={remediationChatHref(repair)} className="font-medium underline underline-offset-2">
+            Open remediation chat
+          </a>
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        Cancel keeps it as it is, so that you can deal with them first.
+        {repair ? "Cancel keeps it as it is until then." : "Cancel keeps it as it is, so that you can deal with them first."}
         {onChooseAgain ? (
           <>
             {" "}
@@ -811,7 +851,7 @@ function PausedView({
         <AlertDialogCancel autoFocus disabled={starting}>
           Cancel
         </AlertDialogCancel>
-        <Button type="button" variant="destructive" disabled={starting} onClick={() => void removeAnyway()}>
+        <Button type="button" variant="destructive" disabled={starting} onClick={() => void remove(true)}>
           {starting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           Remove anyway
         </Button>

@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { Textarea } from "@/components/ui/textarea";
 import { useBackCloses } from "@/app/navigation/use-app-history";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
+import { useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { remoteSummaryWords, useBranchRowState } from "@/app/sidebar/branch-state";
 import { relativeTime } from "@/app/teams/team-ui";
 import { useElementWidth } from "@/platform-hooks/use-element-width";
@@ -80,7 +80,8 @@ export function isRepositoryCommitReady(input: {
   filesChanged: number;
   hasMessage: boolean;
   mutationPending: boolean;
-  canonicalMutationsDisabled: boolean;
+  /** The worker it would commit on is being repaired. */
+  workerRepaired: boolean;
   operationsUnavailable: boolean;
   queryError: boolean;
   reviewAcknowledgementRequired: boolean;
@@ -92,7 +93,7 @@ export function isRepositoryCommitReady(input: {
     input.filesChanged > 0 &&
     input.hasMessage &&
     !input.mutationPending &&
-    !input.canonicalMutationsDisabled &&
+    !input.workerRepaired &&
     !input.operationsUnavailable &&
     !input.queryError &&
     (!input.reviewAcknowledgementRequired || input.reviewAcknowledged)
@@ -327,14 +328,11 @@ function RepositoryDiffPanelContent({
   const [limitedPreviewSnapshotKey, setLimitedPreviewSnapshotKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acknowledgedDiffKey, setAcknowledgedDiffKey] = useState<string | null>(null);
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
+  const { ofWorker } = useWorkspaceRemediations();
   // The remote line reads the branch's stored state, as the header over the page does;
   // Push still reads the remote's head live. A team's reader has it from its facts (`branchState`), never the
   // project's branch list.
   const branchRow = useBranchRowState(owner?.projectId, branchName, owner ? undefined : { enabled: false, listed: branchState });
-  const commitBlockedReason = canonicalMutationsDisabled
-    ? (disabledReason ?? "Canonical repository changes are temporarily paused.")
-    : null;
 
   const stateQuery = useQuery({ ...reads.state(), refetchInterval: 30_000 });
   const diffQuery = useQuery({ ...reads.diff(), refetchInterval: 10_000 });
@@ -404,6 +402,12 @@ function RepositoryDiffPanelContent({
   const pullState = pullQuery.data?.status === 200 ? pullQuery.data.payload : undefined;
   const pullOperation = pullState?.operation;
   const pullPending = pullMutation.isPending || repositoryPullIsPending(pullOperation);
+  // The worker a commit, a push or a pull runs on: being repaired, it takes none of them until that is done.
+  const actionWorker = gitState?.target.workerLabel ?? pullState?.target.workerLabel ?? null;
+  const workerRepaired = ofWorker(actionWorker) !== null;
+  const commitBlockedReason = workerRepaired
+    ? `Worker ${actionWorker}, where this would run, is being repaired: you can commit, push and pull there again once that is done.`
+    : null;
   useRepositoryPullOutcome(pullOperation);
   const lastPullRefresh = useRef<string | null>(null);
   useEffect(() => {
@@ -510,20 +514,20 @@ function RepositoryDiffPanelContent({
     filesChanged: state?.filesChanged ?? 0,
     hasMessage: Boolean(message.trim()),
     mutationPending: gitBusy || pullPending,
-    canonicalMutationsDisabled,
+    workerRepaired,
     operationsUnavailable: Boolean(gitUnavailableReason),
     queryError: Boolean(queryError || fileDiffError),
     reviewAcknowledgementRequired,
     reviewAcknowledged,
   });
-  const commitFormDisabled = !state || state.filesChanged === 0 || gitBusy || pullPending || canonicalMutationsDisabled;
+  const commitFormDisabled = !state || state.filesChanged === 0 || gitBusy || pullPending || workerRepaired;
   const pushDisabled =
     !state ||
     !state.remote.connectionId ||
     Boolean(queryError) ||
     gitBusy ||
     pullPending ||
-    canonicalMutationsDisabled ||
+    workerRepaired ||
     Boolean(pushUnavailableReason);
   // Why Push is unavailable, in its tooltip and a tap on it (UnavailableReason).
   const pushDisabledReason = !pushDisabled
@@ -652,7 +656,7 @@ function RepositoryDiffPanelContent({
   };
 
   const retryPush = async () => {
-    if (!gitState || gitBusy || pullPending || canonicalMutationsDisabled) return;
+    if (!gitState || gitBusy || pullPending || workerRepaired) return;
     setActionError(null);
     const refreshed = await stateQuery.refetch();
     if (refreshed.error) {
@@ -860,7 +864,7 @@ function RepositoryDiffPanelContent({
           <Checkbox
             checked={reviewAcknowledged}
             onCheckedChange={(checked) => setAcknowledgedDiffKey(checked === true ? reviewAcknowledgementKey : null)}
-            disabled={gitBusy || canonicalMutationsDisabled}
+            disabled={gitBusy || workerRepaired}
             aria-describedby="repository-limited-preview-reason"
           />
           <span>I understand that this commit may include changes not fully shown in the preview.</span>
@@ -906,7 +910,7 @@ function RepositoryDiffPanelContent({
           <Checkbox
             checked={push}
             onCheckedChange={(checked) => setPush(checked === true)}
-            disabled={gitBusy || canonicalMutationsDisabled}
+            disabled={gitBusy || workerRepaired}
             aria-describedby={commitBlockedReason ? "repository-commit-disabled-reason" : undefined}
           />
           <Upload className="size-3.5" />

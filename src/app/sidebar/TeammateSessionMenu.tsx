@@ -27,7 +27,6 @@ import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { archivedBranchTarget } from "@/app/archive/archive-model";
 import { archiveForMe, unarchiveForMe, type ReaderChoiceSubject } from "@/app/teams/reader-choices";
 import { copyTeamSessionLink, TeamMenuDialogs, TeamSessionMenuGroup, type TeamMenuDialog } from "@/app/teams/team-session-actions";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { personFirstName } from "../../../shared/session-execution";
 import { useProjectBranches } from "./branch-state";
 import type { TeammateListSession } from "./list-data";
@@ -96,7 +95,6 @@ export function TeammateSessionMenuItems({
   const rows = useRows();
   const navigate = useNavigate();
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   // The reader's own branch of that name, read while the menu is open: an archived one is offered to unarchive.
   const projectId = session.readerProjectId;
   const branches = useProjectBranches(projectId, open && !!projectId);
@@ -166,7 +164,6 @@ export function TeammateSessionMenuItems({
       {projectId && slug && !mine && archivedBranch ? (
         <MenuItem
           icon={<ArchiveRestore />}
-          reason={canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null}
           hint={
             <>
               Your <span className="font-mono">{session.branchName}</span> is archived.

@@ -14,6 +14,11 @@ import { sessionTargetEquals } from "./session-target";
 export type { AnsweredQuestion, Message, MessageGroup, MessageMeta, RealNodes } from "./chat-messages";
 export { extractMessagesFromConversation } from "./chat-messages";
 
+/** The statuses of a chat that waits for something outside it: an agent slot, its worker, a release, maintenance. The
+ * server reads what it waits for anew for every snapshot, and that changes without the conversation's `statusVersion`
+ * moving (its worker disconnects while it waits). */
+const waitsOutside = (status: AgentStatus) => status.status === "starting" || status.status === "synchronizing";
+
 export type HeroChatAction =
   | { type: "SYNC_SERVER"; payload: ChatSession }
   | {
@@ -170,7 +175,10 @@ export function chatReducer(state: ChatSession, action: HeroChatAction): ChatSes
       const queuedMessages = shouldAdoptQueue ? session.queuedMessages : state.queuedMessages;
       const queueVersion = shouldAdoptQueue ? session.queueVersion : state.queueVersion;
       const streaming = mergeStreamingState(state.streaming, session.streaming, shouldAdoptConversation);
-      const shouldAdoptStatus = session.statusVersion > state.statusVersion;
+      // Never another status of the same version: a snapshot read before the user's Stop was accepted would undo the
+      // status that Stop set here.
+      const shouldAdoptStatus = session.statusVersion > state.statusVersion ||
+        (session.statusVersion === state.statusVersion && waitsOutside(state.status) && waitsOutside(session.status));
       const status = shouldAdoptStatus ? session.status : state.status;
       const statusVersion = shouldAdoptStatus ? session.statusVersion : state.statusVersion;
       // Ordered independently of the conversation: a snapshot read before a

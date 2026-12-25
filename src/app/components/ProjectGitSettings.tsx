@@ -11,7 +11,6 @@ import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { SettingsCard, TOUCH_BUTTON } from "@/app/settings/settings-ui";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { checkGitIdentity, formatGitIdentity, GitIdentityFields, type GitIdentityView } from "./GitIdentitySettings";
 import type { GitIdentityInput } from "../../../shared/git-attribution";
 
@@ -74,7 +73,6 @@ function Choices<T extends string>({
 
 export function ProjectGitSettings({ project }: { project: ProjectGit }) {
   const id = useId();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const payload = settings.data?.status === 200 ? settings.data.payload : null;
   const accountIdentity = payload?.gitIdentity ? (payload.gitIdentity.custom ?? payload.gitIdentity.signIn) : null;
@@ -96,7 +94,7 @@ export function ProjectGitSettings({ project }: { project: ProjectGit }) {
     setError(null);
   }, [project.id, savedName, savedEmail]);
 
-  const disabled = update.isPending || canonicalMutationsDisabled;
+  const disabled = update.isPending;
   /** Saves a change; false when it failed, which the panel then says. */
   const save = async (body: { gitIdentity?: GitIdentityInput | null; gitCoAuthorEnabled?: boolean | null }, message: string, description: string) => {
     setError(null);
@@ -152,7 +150,6 @@ export function ProjectGitSettings({ project }: { project: ProjectGit }) {
               ]}
               onChoose={chooseMode}
               disabled={disabled}
-              title={disabledReason}
             />
             {update.isPending ? <Loader2 role="img" aria-label="Saving" className="size-4 animate-spin text-muted-foreground" /> : null}
           </div>
@@ -191,7 +188,7 @@ export function ProjectGitSettings({ project }: { project: ProjectGit }) {
                 ? "Only this project's commits use it: in agents' and your shells, and the Commit button on its Git page."
                 : "Save to use it for this project's commits instead of your account's identity."}
             </p>
-            <Button type="submit" className={TOUCH_BUTTON} disabled={!changed || disabled} title={disabledReason}>
+            <Button type="submit" className={TOUCH_BUTTON} disabled={!changed || disabled}>
               Save
             </Button>
           </form>
@@ -225,7 +222,6 @@ export function ProjectGitSettings({ project }: { project: ProjectGit }) {
                   )
                 }
                 disabled={disabled}
-                title={disabledReason}
               />
             </div>
           </div>

@@ -20,7 +20,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import type { SshRemote } from "../../../shared/git-remote-identity";
 import type { GitHostKind } from "../../../shared/git-host-kinds";
 import { offersProvider, useGitProviders } from "@/app/git-providers/git-providers";
@@ -406,12 +405,11 @@ export function ImportProblem({ view, retrying, disabled, disabledReason, onRetr
 /** A failed or interrupted import with Retry import, on its own: a provider's remote in project settings and a
  * launch link's dialog, whose `view` comes from their own query of the repository view, which the retry updates. */
 export function RetryImportPanel({ projectId, view }: { projectId: string; view: ProjectRepositoryView }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [retrying, setRetrying] = useState(false);
   const [retriedAt, setRetriedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const retry = async () => {
-    if (retrying || canonicalMutationsDisabled) return;
+    if (retrying) return;
     setRetrying(true);
     setError(null);
     try {
@@ -432,8 +430,7 @@ export function RetryImportPanel({ projectId, view }: { projectId: string; view:
       <ImportProblem
         view={view}
         retrying={retrying}
-        disabled={retrying || canonicalMutationsDisabled}
-        disabledReason={disabledReason}
+        disabled={retrying}
         onRetry={() => void retry()}
         retriedAt={retriedAt}
       />
@@ -506,11 +503,10 @@ export function ImportStep({ view, busy, disabled, disabledReason, onImport, onR
  * for a project without history and a launch link's dialog, whose `view` comes from their own query of the repository
  * view, which the import updates; its progress and outcome then show there as the view follows. */
 export function ImportRepositoryPanel({ projectId, view }: { projectId: string; view: ProjectRepositoryView }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const start = async () => {
-    if (importing || canonicalMutationsDisabled) return;
+    if (importing) return;
     setImporting(true);
     setError(null);
     try {
@@ -528,7 +524,7 @@ export function ImportRepositoryPanel({ projectId, view }: { projectId: string; 
   const records = view.initialized;
   return (
     <div className="space-y-2">
-      <Button type="button" size="sm" onClick={() => void start()} disabled={importing || canonicalMutationsDisabled} title={disabledReason}>
+      <Button type="button" size="sm" onClick={() => void start()} disabled={importing}>
         {importing ? <Loader2 className="h-4 w-4 animate-spin" /> : records ? <Link2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}
         {importing ? (records ? "Connecting…" : "Importing…") : records ? "Connect remote" : "Import repository"}
       </Button>
@@ -559,7 +555,7 @@ export const sshConnectLabel = (connect: { host: string; port: number }) => {
 
 /** A remote's URL in its setup panel, with Edit URL while its import hasn't started: a mistyped host, port, user or
  * path is changed in place (setProjectRepositoryUrl), keeping the project's key or token. */
-export function RemoteUrl({ url, onEdit, disabled, disabledReason }: { url: string; onEdit?: () => void; disabled?: boolean; disabledReason?: string }) {
+export function RemoteUrl({ url, onEdit, disabled }: { url: string; onEdit?: () => void; disabled?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-2">
       <p className="min-w-0 break-all font-mono text-sm">{url}</p>
@@ -571,7 +567,7 @@ export function RemoteUrl({ url, onEdit, disabled, disabledReason }: { url: stri
           className="shrink-0 bg-background"
           onClick={onEdit}
           disabled={disabled}
-          title={disabledReason ?? "Change the URL, for example a mistyped host or path"}
+          title="Change the URL, for example a mistyped host or path"
         >
           <Pencil className="h-4 w-4" />
           Edit URL
@@ -583,7 +579,7 @@ export function RemoteUrl({ url, onEdit, disabled, disabledReason }: { url: stri
 
 /** The form that changes a remote's URL in place: the transport's URL field and what changing it does (`children`),
  * why the last save was refused (`error`), then Save and Cancel (also Escape, and Back on a phone). */
-export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabel, error, disabled, disabledReason, onSave, onCancel }: {
+export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabel, error, disabled, onSave, onCancel }: {
   children: ReactNode;
   canSave: boolean;
   saving: boolean;
@@ -591,7 +587,6 @@ export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabe
   savingLabel: string;
   error: string | null;
   disabled: boolean;
-  disabledReason?: string;
   onSave: () => void;
   onCancel: () => void;
 }) {
@@ -620,7 +615,7 @@ export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabe
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={disabled || !canSave} title={disabledReason}>
+        <Button type="submit" size="sm" disabled={disabled || !canSave}>
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
           {saving ? savingLabel : saveLabel}
         </Button>
@@ -658,7 +653,6 @@ type Busy = "check" | "import" | "deploy" | "account" | "cancel" | "retry" | "ur
  * has started, its URL can be changed in place.
  */
 export function SshRemoteSetup({ projectId }: { projectId: string }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const pollUntil = useRef(0);
   const [busy, setBusy] = useState<Busy>(null);
   const busyRef = useRef(false);
@@ -689,7 +683,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
   };
 
   const run = async (action: Exclude<Busy, null>, request: () => Promise<ProjectRepositoryView>, success?: (next: ProjectRepositoryView) => string | null) => {
-    if (busyRef.current || canonicalMutationsDisabled) return false;
+    if (busyRef.current) return false;
     busyRef.current = true;
     const previous = ssh;
     setBusy(action);
@@ -761,7 +755,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
   // An import has started: it runs, or stopped before it finished and waits for Retry import.
   const importing = state === "running" || state === "interrupted";
   const settingUp = connection.status !== "active";
-  const actionsDisabled = canonicalMutationsDisabled || busy !== null;
+  const actionsDisabled = busy !== null;
   const accountKey = ssh.accountKey;
   const check = ssh.accessCheck;
   const previousPending = ssh.pendingDeployKey;
@@ -840,7 +834,6 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
             savingLabel="Saving…"
             error={feedback?.kind === "error" ? feedback.text : null}
             disabled={actionsDisabled}
-            disabledReason={disabledReason}
             onSave={() => void saveUrl()}
             onCancel={cancelUrl}
           >
@@ -849,7 +842,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
           </RemoteUrlForm>
         ) : (
           <>
-            <RemoteUrl url={connection.url} onEdit={urlEditable ? editUrl : undefined} disabled={actionsDisabled} disabledReason={disabledReason} />
+            <RemoteUrl url={connection.url} onEdit={urlEditable ? editUrl : undefined} disabled={actionsDisabled} />
             <p className="text-xs text-muted-foreground">
               Host <span className="font-mono text-foreground">{host}</span> · repository <span className="font-mono text-foreground">{ssh.path}</span>
               {connection.status === "active" ? <> · default branch <span className="font-mono text-foreground">{connection.defaultBranch}</span></> : null}
@@ -926,12 +919,12 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
           <div className="space-y-2 text-xs">
             <p>This remote has no key, so {PRODUCT_NAME} cannot reach it. Choose one:</p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => void setKey("deploy")} disabled={actionsDisabled} title={disabledReason}>
+              <Button type="button" size="sm" onClick={() => void setKey("deploy")} disabled={actionsDisabled}>
                 {spinner("deploy") ?? <KeyRound className="h-4 w-4" />}
                 Generate a deploy key
               </Button>
               {accountKey ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled} title={disabledReason}>
+                <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled}>
                   {spinner("account")}
                   Use account key
                 </Button>
@@ -952,7 +945,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
             <p className="text-xs text-muted-foreground">
               {PRODUCT_NAME} switches to this key once Check access succeeds with it. The old key keeps working on the host until you remove it there.
             </p>
-            <Button type="button" size="sm" variant="outline" onClick={() => void cancelReplacement()} disabled={actionsDisabled} title={disabledReason}>
+            <Button type="button" size="sm" variant="outline" onClick={() => void cancelReplacement()} disabled={actionsDisabled}>
               {spinner("cancel") ?? <X className="h-4 w-4" />}
               Cancel replacement
             </Button>
@@ -962,19 +955,19 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
         {ssh.keyKind !== null ? (
           <div className="flex flex-wrap gap-2">
             {ssh.keyKind === "deploy" && !ssh.pendingDeployKey ? (
-              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("deploy")} disabled={actionsDisabled} title={disabledReason}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("deploy")} disabled={actionsDisabled}>
                 {spinner("deploy") ?? <RefreshCw className="h-4 w-4" />}
                 Replace key
               </Button>
             ) : null}
             {accountKey && ssh.keyKind !== "account" ? (
-              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled} title={disabledReason}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled}>
                 {spinner("account") ?? <KeyRound className="h-4 w-4" />}
                 Use account key
               </Button>
             ) : null}
             {ssh.keyKind === "account" && !ssh.pendingDeployKey ? (
-              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("deploy")} disabled={actionsDisabled} title={disabledReason}>
+              <Button type="button" size="sm" variant="outline" onClick={() => void setKey("deploy")} disabled={actionsDisabled}>
                 {spinner("deploy") ?? <KeyRound className="h-4 w-4" />}
                 Use a deploy key instead
               </Button>
@@ -1000,14 +993,13 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
               onClick={() => void checkAccess()}
               disabled={actionsDisabled || importing || showUrlForm || (ssh.keyKind === null && !ssh.pendingDeployKey)}
               title={
-                disabledReason ??
-                (state === "interrupted"
+                state === "interrupted"
                   ? "The import stopped before it finished: Retry import starts it again"
                   : importing
                     ? "The import is running"
                     : showUrlForm
                       ? "Save or cancel the URL first"
-                      : undefined)
+                      : undefined
               }
             >
               {spinner("check") ?? <RefreshCw className="h-4 w-4" />}
@@ -1043,7 +1035,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
         view={view}
         busy={busy === "import" || busy === "retry" ? busy : null}
         disabled={actionsDisabled || showUrlForm}
-        disabledReason={disabledReason ?? (showUrlForm ? "Save or cancel the URL first" : undefined)}
+        disabledReason={showUrlForm ? "Save or cancel the URL first" : undefined}
         onImport={() => void importRepository()}
         onRetry={() => void retryImport()}
         retriedAt={retriedAt}

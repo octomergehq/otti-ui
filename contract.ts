@@ -1750,6 +1750,10 @@ const userWorkerSchema = z.object({
   // Its removal or shutdown in progress, or one that ended without doing it
   // in the last 10 minutes (paused or failed); null otherwise (expand-only).
   removal: workerRemovalSchema.nullable().optional(),
+  // The screens it reaches now, which agents see and use with their computer
+  // tool: that of the macOS VM it runs in. "name" is what the tool calls it,
+  // the worker's label for a VM (expand-only, older servers omit it).
+  computers: z.array(z.object({ name: z.string(), kind: z.string(), screen: z.object({ width: z.number().int().positive(), height: z.number().int().positive() }) })).optional(),
   aheadOfOriginBranches: z.array(
     z.object({
       projectId: z.string(),
@@ -2040,21 +2044,24 @@ const workspaceSyncResultSchema = z.object({
   error: z.string().optional(),
 });
 
-const workspaceIncidentSchema = z
-  .object({
-    id: z.string(),
-    kind: z.enum(["large_diff", "unsafe_content", "sync_conflict"]),
-    originWorkerLabel: z.string(),
-    originProjectId: z.string().nullable(),
-    originBranchName: z.string().nullable(),
-    remediationSessionId: z.string(),
-    status: z.enum(["remediating", "waiting_for_worker", "resolved", "confirmed", "reset"]),
-    // What the publisher refused: its code and a one-line account of
-    // the paths and rules; older incidents may carry neither.
-    error: z.string().nullable().optional(),
-    summary: z.string().nullable().optional(),
-  })
-  .nullable();
+// An active workspace remediation: a worker has at most one, and it holds that
+// worker alone.
+const workspaceIncidentSchema = z.object({
+  id: z.string(),
+  kind: z.enum(["large_diff", "unsafe_content", "sync_conflict"]),
+  originWorkerLabel: z.string(),
+  originProjectId: z.string().nullable(),
+  originBranchName: z.string().nullable(),
+  remediationSessionId: z.string(),
+  status: z.enum(["remediating", "waiting_for_worker"]),
+  // Whether that worker is connected. While it is away its remediation waits
+  // for it: it goes on once the worker is back, and ends once it is removed.
+  workerConnected: z.boolean(),
+  // What the publisher refused: its code and a one-line account of
+  // the paths and rules; older incidents may carry neither.
+  error: z.string().nullable().optional(),
+  summary: z.string().nullable().optional(),
+});
 
 // Durable per-worker operations: workspace sync, reset and hydration
 // recovery, and CLI updates. `status` is the lifecycle, `phase` the current step
@@ -4354,6 +4361,12 @@ const sessionPromptAccessSchema = z.object({
   teams: z.array(z.object({ slug: z.string(), name: z.string(), everyone: z.boolean(), members: z.array(teamPersonSchema) })),
 });
 export type SessionPromptAccess = z.infer<typeof sessionPromptAccessSchema>;
+/** Who may prompt a conversation now with its owner's prompt access: a team or one member, until when (null: until
+ * revoked). */
+const prompterSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("team"), team: z.object({ slug: z.string(), name: z.string() }), expiresAt: z.string().nullable() }),
+  z.object({ kind: z.literal("member"), person: teamPersonSchema, expiresAt: z.string().nullable() }),
+]);
 /** A reader's prompt access to a teammate's conversation: their grant (the model by its ID and effort, never the
  * owner's connection), else their pending request, and who may prompt it now. */
 const readerPromptAccessSchema = z.object({
@@ -4366,10 +4379,7 @@ const readerPromptAccessSchema = z.object({
     via: z.discriminatedUnion("kind", [z.object({ kind: z.literal("team"), team: z.object({ slug: z.string(), name: z.string() }) }), z.object({ kind: z.literal("member") })]),
   }).nullable(),
   request: z.object({ id: z.string(), note: z.string().nullable(), createdAt: z.string() }).nullable(),
-  prompters: z.array(z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("team"), team: z.object({ slug: z.string(), name: z.string() }), expiresAt: z.string().nullable() }),
-    z.object({ kind: z.literal("member"), person: teamPersonSchema, expiresAt: z.string().nullable() }),
-  ])),
+  prompters: z.array(prompterSchema),
 });
 export type ReaderPromptAccess = z.infer<typeof readerPromptAccessSchema>;
 /** One of a shared session's commands as a teammate reads it: the owner's
@@ -5342,6 +5352,9 @@ export const contract = defineContract({
         // A session's: the members of the caller's teams it is shared with instead, nearest share first. None for a
         // branch or project.
         members: z.array(sharedMemberSchema),
+        // A session's: who of its readers may prompt it now (they also stop its agent and answer its questions). None for
+        // a branch or project.
+        prompters: z.array(prompterSchema),
         // The branch's page on each team the shares name, for a pull request
         // description to link; none without a branch.
         branchPages: z.array(z.object({ team: z.object({ id: z.string(), slug: z.string(), name: z.string() }), url: z.string() })),
@@ -9060,12 +9073,13 @@ export const contract = defineContract({
       [Status.NotFound]: z.object({ error: z.string() }),
     },
   },
+  // The account's active workspace remediations, newest first.
   getWorkspaceRemediationStatus: {
     type: "standard",
     method: "GET",
     path: "/workspace/remediation",
     responses: {
-      [Status.OK]: z.object({ incident: workspaceIncidentSchema }),
+      [Status.OK]: z.object({ incidents: z.array(workspaceIncidentSchema) }),
     },
     errorResponses: {
       [Status.Unauthorized]: z.object({ error: z.string() }),
@@ -9773,7 +9787,10 @@ export const contract = defineContract({
             workspaceUpdateRequired: z.boolean(),
           }),
         ),
-        incident: workspaceIncidentSchema,
+        // Every active remediation, newest first; `incident` is the first of
+        // them, for clients that know one.
+        incident: workspaceIncidentSchema.nullable(),
+        incidents: z.array(workspaceIncidentSchema),
         // Active worker operations.
         operations: z.array(workerOperationSchema),
       }),

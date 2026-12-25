@@ -56,7 +56,7 @@ import { AgentMessageRow } from "./agent-message-row";
 import { SessionMentionMarkdown, UserMessageContent } from "./user-message-content";
 import { McpAppsProvider, type McpAppsToolState } from "./mcp-apps/context";
 import { McpAppsLayer } from "./mcp-apps/layer";
-import { ownerMessageLabel, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
+import { ownerMessageLabel, readsQuestionsOnly, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
 import { autoMountToolCallId, isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
 import {
   getAgentCompactionStatusLabel,
@@ -1291,6 +1291,7 @@ function ItemMessage({
             dismissed={message.dismissed === true}
             quiet={message.quiet === true}
             answeredBy={message.answeredBy}
+            sentBy={message.sentBy}
             workerMove={message.workerMove}
             attachments={message.attachments}
             sessionId={sessionId}
@@ -1645,8 +1646,8 @@ function ToolResultsPanels({
   msg: Message;
   handleSubmitEnvValues: ChatUIProps["handleSubmitEnvValues"];
 }) {
-  // A team member reads questions and requests; only the owner answers.
-  // The owner's preview from Latest answers nothing either: the chat does.
+  // A team member reads questions and requests; the owner answers them, and a teammate with the owner's prompt access
+  // answers the questions. The owner's preview from Latest answers nothing either: the chat does.
   // An archived branch's chat answers once the branch is unarchived, an archived conversation once it is.
   const access = useChatAccess();
   const readOnly = access.readOnly;
@@ -1658,11 +1659,12 @@ function ToolResultsPanels({
   // itself. A closed one shows what was asked.
   const requests = usePendingRequests();
   const state = msg.type === "questions" || msg.type === "env_input" ? requestState(requests, msg.toolCallId) : "closed";
-  const answerable = !readOnly && !preview && !archived && state !== "closed";
+  const reads = msg.type === "questions" ? readsQuestionsOnly(access) : readOnly;
+  const answerable = !reads && !preview && !archived && state !== "closed";
   // A team member's page has the open questions too, read-only (shared-session-page.tsx): here, the card that shows
   // them, as in the owner's chat.
   const openQuestions = useContext(OpenQuestionsContext);
-  const shownToReader = readOnly && msg.type === "questions" && !!msg.toolCallId && state === "open" && !!openQuestions?.ids.has(msg.toolCallId);
+  const shownToReader = reads && msg.type === "questions" && !!msg.toolCallId && state === "open" && !!openQuestions?.ids.has(msg.toolCallId);
   const replied = state === "replied" ? "reply" : state === "quiet" ? "quiet" : false;
   // A reply removed from the queue opens its request again: its form starts over.
   const reopened = useReopenedRequest(!!replied);

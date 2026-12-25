@@ -7,10 +7,11 @@
  * the composer's worker-and-browser chip, which in a narrow composer opens one
  * menu for both, as a section of that menu (worker-browser-selector.tsx).
  *
- * Rows you can pick come first, then not responding, not taking work,
- * starting, update required and disconnected (worker-row.tsx says how each
- * shows). Above them,
- * only near a limit, an amber notice says that a new agent would wait (there
+ * Rows you can pick come first, then being repaired, not responding, not
+ * taking work, starting, update required and disconnected (worker-row.tsx says
+ * how each shows). Where a choice moves a chat (`movesFrom`), a worker being
+ * repaired can't be picked: the server moves no chat there until that is done.
+ * Above them, only near a limit, an amber notice says that a new agent would wait (there
  * is no header otherwise). Remotes get a section of their own
  * under the workers: where a chat picks its worker they are only shown, since
  * agents reach them by naming them but a chat can't run on one, and the
@@ -36,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
 import type { PromptWorker } from "./worker-selection";
-import { promptWorkers, workerSelectable, workerStatusText } from "./worker-selection";
+import { promptWorkers, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
 import { compareWorkerRows, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type ShellBranch, type WorkerRowState } from "./worker-row";
 import { AddWorkerDialog } from "@/app/components/AddWorker";
@@ -105,6 +106,7 @@ function useRemotesOpen(shell: boolean): [boolean, (open: boolean) => void] {
 
 const SUMMARY_DOT: Record<WorkerRowState, string> = {
   ready: "bg-emerald-500",
+  repair: "bg-amber-500",
   stale: "bg-amber-500",
   stalled: "bg-destructive",
   update: "bg-destructive",
@@ -195,12 +197,23 @@ export interface WorkerMenuOptions {
   /** The branch whose Shell page the rows open on their machine. None in a
    * workspace chat, which has no branch, and on the Shell page itself. */
   shellBranch?: ShellBranch | null;
+  /** Where a choice moves a chat that exists: the worker the chat is on (null
+   * while it has none). Absent where a choice moves nothing: New Chat, prompt
+   * access and the Shell page. */
+  movesFrom?: string | null;
+}
+
+/** Whether the chip can be used, and why not. */
+export interface WorkerMenuLock {
+  disabled: boolean;
+  /** Why the worker can't change; `WORKER_LOCKED_TITLE` without one. */
+  lockedReason?: string | null;
 }
 
 /**
  * The chosen worker as its chip shows it: its name (or what stands in for one), its machine's icon (null while the
  * workers load: a spinner), a dot after its name for what makes it not simply ready, and what the chip's accessible
- * name and title say of it (`WORKER_LOCKED_TITLE` instead while it can't be changed). */
+ * name and title say of it (why it can't be changed instead, while it can't: `WorkerMenuLock`). */
 export interface SelectedWorkerChip {
   worker: PromptWorker | undefined;
   label: string;
@@ -220,15 +233,15 @@ export interface WorkerMenu {
   refresh: () => void;
 }
 
-/** What the chip says while its worker can't be changed. */
-export const WORKER_LOCKED_TITLE = "The worker can only be changed while the agent is stopped";
+/** What the chip says while its worker can't be changed for a moment (a message is being sent, the workers load). */
+export const WORKER_LOCKED_TITLE = "The worker can't be changed right now";
 
 /**
  * The worker menu's state and parts, for the chip that opens it: `open` is whether its menu shows (it then reads
  * the agents per worker every 5 s), `close` hides it (a row chosen, a dialog or Settings opened).
  */
 export function useWorkerMenu(
-  { workers, selectedLabel, loading, onSelect, slots = "commands", remotes = false, useLabel, shellBranch = null }: WorkerMenuOptions,
+  { workers, selectedLabel, loading, onSelect, slots = "commands", remotes = false, useLabel, shellBranch = null, movesFrom }: WorkerMenuOptions,
   open: boolean,
   close: () => void,
 ): WorkerMenu {
@@ -262,6 +275,8 @@ export function useWorkerMenu(
   const selectedUpdateRequired = selectedWorker?.live === true && !!selectedWorker.updateRequired;
   // Connected but taking no work: its conversation waits for it.
   const selectedNotTakingWork = selectedWorker?.live === true && !selectedUpdateRequired && !!selectedWorker.notTakingWork;
+  // Being repaired: the chats on it wait until that is done.
+  const selectedRepaired = !!selectedWorker && workerRowState(selectedWorker) === "repair";
   // Every slot of this kind in use: a command (or terminal) started now is refused until one ends.
   const selectedSlots = selectedWorker?.live && !selectedUpdateRequired ? (selectedWorker.capacity?.[slots] ?? null) : null;
   const selectedFullText = selectedSlots && freeSlots(selectedSlots) === 0 ? freeSlotsText(slots, selectedSlots).toLowerCase() : null;
@@ -275,13 +290,15 @@ export function useWorkerMenu(
         ? { className: "bg-destructive", label: "Selected worker is not taking work" }
         : selectedStale
           ? { className: "bg-amber-500", label: "Selected worker is not responding" }
-          : selectedFullText
-            ? { className: "bg-amber-500", label: `Selected worker: ${selectedFullText}` }
-            : null,
-    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
+          : selectedRepaired
+            ? { className: "bg-amber-500", label: "Selected worker is being repaired" }
+            : selectedFullText
+              ? { className: "bg-amber-500", label: `Selected worker: ${selectedFullText}` }
+              : null,
+    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : selectedRepaired ? ", being repaired" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
     title: selectedUpdateRequired
       ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
-      : selectedNotTakingWork || selectedStale
+      : selectedNotTakingWork || selectedStale || selectedRepaired
         ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
         : selectedFullText
           ? `Select worker (${selectedLabel}: ${selectedFullText})`
@@ -325,6 +342,8 @@ export function useWorkerMenu(
   };
   const row = (readOnly: boolean) => (worker: PromptWorker) => {
     const pickable = (!worker.remote || remotes) && !readOnly;
+    // The chat's own worker moves nothing.
+    const refusal = pickable && movesFrom !== undefined && worker.label !== movesFrom ? workerMoveRefusal(worker) : null;
     const vm = rowVm(macosVms, worker);
     return (
       <WorkerRow
@@ -345,6 +364,7 @@ export function useWorkerMenu(
         note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
         labelNote={vm ? MACOS_VM_NOTE : thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
         statusText={rowVmStatus(vm, worker)}
+        refusal={refusal}
         // A selected machine that isn't listed any more has no settings to open.
         actions={
           worker.id.startsWith("missing:")
@@ -461,13 +481,13 @@ export function WorkerMenuPopover({
   open,
   onOpenChange,
   disabled,
+  lockedReason,
   className,
   side = "top",
-}: {
+}: WorkerMenuLock & {
   menu: WorkerMenu;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  disabled: boolean;
   className?: string;
   side?: "top" | "bottom";
 }) {
@@ -492,7 +512,7 @@ export function WorkerMenuPopover({
             "hover:bg-muted/50 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50",
             className,
           )}
-          title={disabled ? WORKER_LOCKED_TITLE : chip.title}
+          title={disabled ? (lockedReason ?? WORKER_LOCKED_TITLE) : chip.title}
         >
           {/* In a narrow composer (a phone's) the chip is the worker's name alone: no machine icon or chevron. */}
           {Icon ? <Icon className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" /> : <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
@@ -519,6 +539,7 @@ export function WorkerSelector({
   workers,
   selectedLabel,
   disabled,
+  lockedReason,
   loading,
   onSelect,
   className,
@@ -527,16 +548,16 @@ export function WorkerSelector({
   remotes = false,
   useLabel,
   shellBranch,
-}: WorkerMenuOptions & {
-  disabled: boolean;
+  movesFrom,
+}: WorkerMenuOptions & WorkerMenuLock & {
   className?: string;
   side?: "top" | "bottom";
 }) {
   const [open, setOpen] = useState(false);
-  const menu = useWorkerMenu({ workers, selectedLabel, loading, onSelect, slots, remotes, useLabel, shellBranch }, open, () => setOpen(false));
+  const menu = useWorkerMenu({ workers, selectedLabel, loading, onSelect, slots, remotes, useLabel, shellBranch, movesFrom }, open, () => setOpen(false));
   return (
     <>
-      <WorkerMenuPopover menu={menu} open={open} onOpenChange={setOpen} disabled={disabled} className={className} side={side} />
+      <WorkerMenuPopover menu={menu} open={open} onOpenChange={setOpen} disabled={disabled} lockedReason={lockedReason} className={className} side={side} />
       {menu.dialogs}
     </>
   );

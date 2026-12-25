@@ -13,7 +13,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
 import { api } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Composer, NAME_CHIP_CLASS } from "@/app/chat/composer";
@@ -28,7 +27,7 @@ import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
 import { choiceRefusalOf } from "../../../shared/chat-session-client";
 import { useQuery } from "@tanstack/react-query";
-import { useArtifactUpload, type UploadedFiles } from "@/app/chat/use-artifact-upload";
+import { sendFailure, useArtifactUpload, type SendFailure, type UploadedFiles } from "@/app/chat/use-artifact-upload";
 import { useArtifactPreview } from "@/app/chat/worker-file-viewer";
 import { attachmentReferenceText, enterSends } from "@/app/chat/composer-handle";
 import { removeArtifactReferences } from "@/app/chat/artifact-reference";
@@ -85,7 +84,7 @@ export function SharedSessionComposer({
   const { pendingFiles, addFiles, removeFile, clearFiles, uploadFiles, isUploading, hasPendingFiles } = upload;
   const previewArtifact = useArtifactPreview();
   const [sending, setSending] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadFailure, setUploadFailure] = useState<SendFailure | null>(null);
   const [delivery, setDelivery] = useState<MessageDelivery>("queue");
   const status = chat.state.status.status;
   const running = chat.agentRunning || isAgentStartupStatus(chat.state.status);
@@ -156,13 +155,13 @@ export function SharedSessionComposer({
       return;
     }
     setSending(true);
-    setUploadError(null);
+    setUploadFailure(null);
     let uploaded: UploadedFiles;
     try {
       // Sent again after a failure, a file resumes from what its worker acknowledged instead of uploading twice.
       uploaded = await uploadFiles(sessionId);
     } catch (error) {
-      setUploadError(apiErrorMessage(error, "The files couldn't be uploaded."));
+      setUploadFailure(sendFailure(error, "sent", "The files couldn't be uploaded."));
       setSending(false);
       return;
     }
@@ -200,7 +199,7 @@ export function SharedSessionComposer({
           see that you wrote your messages.
         </p>
       </div>
-      {uploadError ? <ChatBanner type="error" message={uploadError} onDismiss={() => setUploadError(null)} /> : null}
+      {uploadFailure ? <ChatBanner type={uploadFailure.cancelled ? "info" : "error"} message={uploadFailure.text} onDismiss={() => setUploadFailure(null)} /> : null}
       <Composer
         label="Message composer"
         collapsible

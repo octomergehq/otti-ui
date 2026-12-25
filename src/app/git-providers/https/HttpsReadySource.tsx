@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { isValidProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey } from "@/app/components/SshRemoteSetup";
 import { continuing } from "@/app/components/ssh-remote-helpers";
@@ -26,7 +25,6 @@ import { PRODUCT_NAME } from "@/app/product-name";
 export function HttpsReadySource({ takenSlugs, projectId, busy, onCreated, onReady }: ReadySourceProps) {
   const fieldId = useId();
   const draft = useHttpsRemoteDraft();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [slugInput, setSlugInput] = useState<{ remote: string; value: string } | null>(null);
   const adding = useAddRemoteProject((project) => onCreated(project.id));
   const remote = draft.remote && !draft.problem ? draft.remote : null;
@@ -61,7 +59,7 @@ export function HttpsReadySource({ takenSlugs, projectId, busy, onCreated, onRea
   }, [active, onReady, projectId]);
 
   const add = () => {
-    if (!draft.ready || problem || adding.busy || busy || canonicalMutationsDisabled) return;
+    if (!draft.ready || problem || adding.busy || busy) return;
     void adding.add(slug, draft.input());
   };
 
@@ -113,8 +111,7 @@ export function HttpsReadySource({ takenSlugs, projectId, busy, onCreated, onRea
         type="submit"
         variant="outline"
         className={STEP_BUTTON}
-        disabled={!draft.ready || !!problem || adding.busy || busy || canonicalMutationsDisabled}
-        title={canonicalMutationsDisabled ? disabledReason : undefined}
+        disabled={!draft.ready || !!problem || adding.busy || busy}
       >
         {adding.busy ? <Loader2 aria-hidden className="animate-spin" /> : <Globe aria-hidden />}
         {adding.busy ? "Adding the project and reading the repository…" : "Add the project"}

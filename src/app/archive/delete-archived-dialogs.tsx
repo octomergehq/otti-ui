@@ -4,7 +4,6 @@ import { client, isErrorResponse } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, summarizeDeletionFailures } from "@/app/components/projects-sidebar-deletion";
 import { countBranches, countConversations, refreshAfterArchiveChange, requestsByProject, type ArchivedBranchTarget, type ProjectTarget } from "./archive-model";
@@ -27,7 +26,6 @@ export function DeleteArchivedBranchesDialog({
   onOpenChange,
   onDeleted,
 }: DialogProps & { branches: ArchivedBranchTarget[]; onDeleted: (deleted: ArchivedBranchesDeleted) => void }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [pending, setPending] = useState(branches);
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
@@ -124,7 +122,7 @@ export function DeleteArchivedBranchesDialog({
           <Button variant="outline" disabled={deleting} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" disabled={deleting || canonicalMutationsDisabled} title={disabledReason} onClick={() => void run()}>
+          <Button variant="destructive" disabled={deleting} onClick={() => void run()}>
             {deleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
             {several ? `Delete ${countBranches(pending.length)}` : "Delete branch"}
           </Button>
@@ -140,7 +138,6 @@ export function DeleteArchivedBranchesDialog({
  * answer asks again; a project that is gone by then was deleted.
  */
 export function DeleteProjectDialog({ project, open, onOpenChange, onDeleted }: DialogProps & { project: ProjectTarget; onDeleted: (projectId: string) => void }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [deleting, setDeleting] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -190,7 +187,7 @@ export function DeleteProjectDialog({ project, open, onOpenChange, onDeleted }: 
           <Button variant="outline" disabled={deleting} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" onClick={() => void run()} disabled={deleting || canonicalMutationsDisabled} title={disabledReason}>
+          <Button variant="destructive" onClick={() => void run()} disabled={deleting}>
             {deleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
             Delete
           </Button>

@@ -13,7 +13,9 @@
  * A prompt that names another worker moves the chat: first when the
  * chat isn't running (idle or stopped), when the agent reads it while it
  * runs. A chat that waits for its disconnected worker moves only once it has
- * stopped. `workerMoveNote` says which, next to the selectors.
+ * stopped. `workerMoveNote` says which, next to the selectors. While its
+ * worker is being repaired the chat can't move at all (`chatMoveLock`): it
+ * waits there, and every worker chip says so.
  *
  * The models are the composer's: only those the chat's conversation may run
  * on (cli-availability.ts), with the note that says why others aren't there.
@@ -37,9 +39,9 @@ export type PromptTarget = { selection: ModelSelection | null; workerLabel: stri
 /**
  * The composer's providers and current choice, as it reports them to the chat. The providers are those the chat's
  * conversation may run on (`scopeProvidersToBinding`), and `note` says why models the account has aren't among them
- * (`cliModelNote`), or is null.
+ * (`cliModelNote`), or is null. `moveLock`: why the chat can't move to another worker now (`chatMoveLock`), or null.
  */
-export type ComposerChoice = { providers: ModelProviders; selection: ModelSelection | null; workerLabel: string | null; note: string | null };
+export type ComposerChoice = { providers: ModelProviders; selection: ModelSelection | null; workerLabel: string | null; note: string | null; moveLock: string | null };
 
 /** What prompts outside the composer start from, and what the chat is doing. */
 export type PromptTargetDefaults = {
@@ -55,6 +57,8 @@ export type PromptTargetDefaults = {
   chatSettled: boolean;
   /** A workspace remediation chat's prompts can't choose a worker. */
   workerFixed: boolean;
+  /** Why the chat can't move to another worker now (`chatMoveLock`): its prompts stay on its own. Null while it can. */
+  moveLock: string | null;
   /** The chat's branch, whose Shell page the worker menus open; null in a workspace chat. */
   shellBranch: ShellBranch | null;
 };
@@ -94,7 +98,8 @@ export function usePromptTargetChoice(explicit?: PromptTargetDefaults | null) {
     return {
       // A model chosen here, as these providers offer it now.
       selection: chosenSelection ? resolveModelSelection(defaults.providers, chosenSelection) : defaults.composer.selection,
-      workerLabel: defaults.workerFixed ? null : (chosenWorker ?? defaults.composer.workerLabel),
+      // A worker chosen here waits while the chat can't move: the composer's is the chat's own then.
+      workerLabel: defaults.workerFixed ? null : ((defaults.moveLock ? null : chosenWorker) ?? defaults.composer.workerLabel),
     };
   }, [defaults, chosenSelection, chosenWorker]);
   const chooseModel = useCallback((selection: ModelSelection) => setChosen((current) => ({ ...current, selection })), []);
@@ -138,6 +143,20 @@ export function chatWorkerAway(workers: readonly PromptWorker[], loaded: boolean
   const worker = workers.find((candidate) => candidate.label === chatWorker);
   if (worker?.live !== true) return "disconnected";
   return worker.notTakingWork ? "not_taking_work" : null;
+}
+
+/**
+ * Why the chat can't move to another worker now, as its worker chips say it:
+ * its worker is being repaired and publishes nothing until that is done, so
+ * the server refuses the move. What the chat is sent meanwhile waits there.
+ * Null while it can move, also from a worker that is away: the move then
+ * starts from what that worker last published.
+ */
+export function chatMoveLock(workers: readonly PromptWorker[], loaded: boolean, chatWorker: string | null): string | null {
+  if (!chatWorker || !loaded || chatWorkerAway(workers, loaded, chatWorker)) return null;
+  return workers.find((candidate) => candidate.label === chatWorker)?.remediation
+    ? `Worker '${chatWorker}' is being repaired: this chat waits for it, and can move to another worker once that is done`
+    : null;
 }
 
 /**
@@ -197,7 +216,9 @@ export function PromptTargetSelectors({
           <WorkerSelector
             workers={workers}
             selectedLabel={target.workerLabel}
-            disabled={disabled}
+            disabled={disabled || !!defaults.moveLock}
+            lockedReason={defaults.moveLock}
+            movesFrom={defaults.chatWorkerLabel}
             loading={workersQuery.isPending}
             onSelect={choice.chooseWorker}
             side={side}

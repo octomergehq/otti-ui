@@ -24,17 +24,18 @@ import { RequestMarkdown } from "./request-markdown";
 import { TypedText } from "./user-message-content";
 
 /**
- * How the questions were closed, when the user didn't answer them: what the
- * answers card and the dialog say. `count`: how many questions were asked,
- * when known (one reads "the agent's question").
+ * Who closed the questions and how, when it wasn't the reader answering them:
+ * what the answers card and the dialog say. `by`: the person's name, null for
+ * the reader's own reply (`replierName`). `count`: how many questions were
+ * asked, when known (one reads "the agent's question").
  */
-export function replyNote({ dismissed, quiet, answeredBy, count, workers = true }: { dismissed: boolean; quiet: boolean; answeredBy?: RequestAnswerer; count?: number; workers?: boolean }): string | null {
+export function replyNote({ dismissed, quiet, answeredBy, by = null, count, workers = true }: { dismissed: boolean; quiet: boolean; answeredBy?: RequestAnswerer; by?: string | null; count?: number; workers?: boolean }): string | null {
   if (answeredBy) {
     return `${dismissed ? "Dismissed" : "Answered"} by ${describeRequestAnswerer(answeredBy, { workers })} with otti, not by you${dismissed && quiet ? ", without telling the agent that asked" : ""}.`;
   }
-  if (!dismissed) return null;
+  if (!dismissed) return by ? `Answered by ${by}.` : null;
   const what = count === 1 ? "the agent's question without answering it" : "the agent's questions without answering them";
-  return quiet ? `You dismissed ${what}. The agent wasn't told.` : `You dismissed ${what}.`;
+  return `${by ?? "You"} dismissed ${what}.${quiet ? " The agent wasn't told." : ""}`;
 }
 
 /** The recorded answer to the question at `index`: the answer at its place, else the one that names it. */
@@ -62,18 +63,20 @@ export interface AskedQuestionsDialogProps {
   dismissed?: boolean;
   quiet?: boolean;
   answeredBy?: RequestAnswerer;
+  /** Whose reply it is, by name; null for the reader's own. */
+  by?: string | null;
   /** The files the reply carries: its words' references to them are chips. */
   attachments?: readonly MessageAttachment[];
   sessionId?: string;
 }
 
 /** **View questions**, and the dialog it opens. */
-export function AskedQuestionsDialog({ questions, answers, notes, dismissed = false, quiet = false, answeredBy, attachments, sessionId }: AskedQuestionsDialogProps) {
+export function AskedQuestionsDialog({ questions, answers, notes, dismissed = false, quiet = false, answeredBy, by = null, attachments, sessionId }: AskedQuestionsDialogProps) {
   // Agent-chosen question ids may hold anything: the dialog's own ids name its elements.
   const id = useId();
   const one = questions.length === 1;
   // A teammate's read names no worker.
-  const note = replyNote({ dismissed, quiet, answeredBy, count: questions.length, workers: useNamesWorkers() });
+  const note = replyNote({ dismissed, quiet, answeredBy, by, count: questions.length, workers: useNamesWorkers() });
   const trimmedNotes = notes?.trim();
   return (
     <Dialog>

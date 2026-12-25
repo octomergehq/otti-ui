@@ -75,7 +75,6 @@ import { GitMarkView } from "@/app/sidebar/row-parts";
 import { TeamBranchDialogs, teamArchiveLabel, useTeamBranchUnarchive, type TeamBranchDialog } from "@/app/teams/team-branch-actions";
 import { archiveForMe, unarchiveForMe, type ReaderChoiceSubject } from "@/app/teams/reader-choices";
 import { AppLink, relativeTime } from "@/app/teams/team-ui";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { Button } from "@/components/ui/button";
 import {
   DATA_TABLE_QUIET_TEXT_CLASS,
@@ -169,7 +168,6 @@ function ProjectBranches({ projectId }: { projectId: string }) {
   const remote = useBranchRemote(projectId);
   const location = useLocation();
   const openArchiveDialog = useArchiveDialogs();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const branchesQuery = useProjectBranches(projectId);
   const chatsQuery = api.getProjectChats.useQuery({ queryKey: ["getProjectChats", projectId], queryData: { params: { id: projectId } } });
   const teammates = useTeammateSessions(projectId, true);
@@ -664,8 +662,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                       <Button
                         variant="outline"
                         size="xs"
-                        disabled={canonicalMutationsDisabled || newBranchBusy}
-                        title={canonicalMutationsDisabled ? disabledReason : undefined}
+                        disabled={newBranchBusy}
                         onClick={() => setNewBranchOpen(true)}
                       >
                         <GitBranchPlus />
@@ -685,8 +682,8 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                         <Button
                           variant="ghost"
                           size="xs"
-                          disabled={!archivable.length || canonicalMutationsDisabled}
-                          title={canonicalMutationsDisabled ? disabledReason : archivable.length ? undefined : "No selected branch can be archived"}
+                          disabled={!archivable.length}
+                          title={archivable.length ? undefined : "No selected branch can be archived"}
                           onClick={() => archiveRows(archivable)}
                         >
                           <Archive />
@@ -695,8 +692,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                         <Button
                           variant="ghost"
                           size="xs"
-                          disabled={!selectedRows.length || canonicalMutationsDisabled}
-                          title={canonicalMutationsDisabled ? disabledReason : undefined}
+                          disabled={!selectedRows.length}
                           className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
                           onClick={() => setDeleting(selectedRows.map(deletionTarget))}
                         >
@@ -966,7 +962,6 @@ function PutAwayHeading({ title, description }: { title: string; description: st
 function ArchivedBranches({ project, branches, projectArchived }: { project: { id: string; slug: string }; branches: readonly ArchivedBranchRow[]; projectArchived: boolean }) {
   const openDialog = useArchiveDialogs();
   const userId = useCurrentUserId();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
 
   const columns = useMemo<readonly DataTableColumn<ArchivedBranchRow>[]>(
     () => [
@@ -1047,12 +1042,11 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
               align: "right" as const,
               className: "flex w-[124px] shrink-0 items-center justify-end gap-1",
               render: (branch: ArchivedBranchRow) => {
-                const busy = branch.restoring ? "Unarchiving…" : branch.deleting ? "Deleting…" : null;
+                const busy = branch.restoring ? "Unarchiving…" : branch.deleting ? "Deleting…" : undefined;
                 const target = archivedBranchTarget(project, branch);
-                const blocked = canonicalMutationsDisabled ? disabledReason : busy ?? undefined;
                 return (
                   <>
-                    <Button variant="outline" size="xs" disabled={!!blocked} title={blocked} onClick={() => openDialog({ kind: "unarchive", branches: [target] })}>
+                    <Button variant="outline" size="xs" disabled={!!busy} title={busy} onClick={() => openDialog({ kind: "unarchive", branches: [target] })}>
                       <ArchiveRestore />
                       Unarchive
                     </Button>
@@ -1060,8 +1054,8 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
                       variant="ghost"
                       size="icon-xs"
                       aria-label={`Delete archived branch ${branch.branchName}`}
-                      title={blocked ?? `Delete archived branch ${branch.branchName}`}
-                      disabled={!!blocked}
+                      title={busy ?? `Delete archived branch ${branch.branchName}`}
+                      disabled={!!busy}
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => openDialog({ kind: "delete", branches: [target] })}
                     >
@@ -1073,7 +1067,7 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
             },
           ]),
     ],
-    [project, projectArchived, userId, canonicalMutationsDisabled, disabledReason, openDialog],
+    [project, projectArchived, userId, openDialog],
   );
 
   const filters = useMemo<readonly DataTableFilterField<ArchivedBranchRow>[]>(
@@ -1128,21 +1122,13 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
                 const targets = selectedRows.map((branch) => archivedBranchTarget(project, branch));
                 return (
                   <>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={canonicalMutationsDisabled}
-                      title={canonicalMutationsDisabled ? disabledReason : undefined}
-                      onClick={() => openDialog({ kind: "unarchive", branches: targets })}
-                    >
+                    <Button variant="ghost" size="xs" onClick={() => openDialog({ kind: "unarchive", branches: targets })}>
                       <ArchiveRestore />
                       Unarchive{targets.length > 1 ? ` ${targets.length}` : ""}
                     </Button>
                     <Button
                       variant="ghost"
                       size="xs"
-                      disabled={canonicalMutationsDisabled}
-                      title={canonicalMutationsDisabled ? disabledReason : undefined}
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
                       onClick={() => openDialog({ kind: "delete", branches: targets })}
                     >

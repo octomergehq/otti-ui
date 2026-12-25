@@ -42,7 +42,6 @@ import { resolveNewChatBranch } from "@/app/chat/new-chat-selection";
 import { enqueueNewChat, newChatQueueSnapshot, subscribeNewChatQueue, type NewChatDestination, type NewChatSubmission } from "@/app/chat/new-chat-queue";
 import { NewChatQueueList } from "@/app/chat/new-chat-queue-view";
 import { isValidProjectSlug, suggestProjectSlug } from "@/app/project-creation-workflow";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { gitProviderPieces, ProviderMark, showsPiece, surfaceOrder } from "@/app/git-providers/registry";
 import { RepositoryReadySource, useProviderRepositories, type RepositoryChoice } from "@/app/git-providers/repositories";
 import { GIT_PROVIDER_IDS, type GitProviderDescriptor, type GitProviderId } from "../../../../shared/git-providers";
@@ -239,7 +238,6 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const fieldId = useId();
   const navigate = useNavigate();
   const phone = useSidebarLayout() === "phone";
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const composer = useRef<ChatComposerHandle>(null);
   const [draft, setDraft] = useState<Draft>(readDraft);
   // The composer is handing a message to the queue (or asking first).
@@ -608,7 +606,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
             ref={composer}
             target={sessionTarget}
             composer={{
-              ready: !!target.destination && !busy && !canonicalMutationsDisabled,
+              ready: !!target.destination && !busy,
               draftOwner: COMPOSER_DRAFT,
               workerLabel: draft.workerLabel,
               onWorkerChange: (label) => update({ workerLabel: label }),
@@ -618,7 +616,6 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
               enqueue,
             }}
           />
-          {canonicalMutationsDisabled ? <p className="text-sm text-muted-foreground">{disabledReason}</p> : null}
           <NewChatQueueList ids={draft.entryIds} />
         </div>
 

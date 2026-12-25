@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { apiErrorMessage } from "@/api/api-error";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { renameArtifactReferences } from "./artifact-reference";
@@ -78,6 +79,24 @@ export type ArtifactUploadProgress = {
  * the page doesn't always know: `inText` gives the message's text with the names they have. */
 export type UploadedFiles = { attachments: MessageAttachment[]; inText: (text: string) => string };
 
+/** The person cancelled the upload. A request that is cut off fails with the browser's own words ("signal is aborted
+ * without reason"), which nobody should read: this takes their place. */
+export class UploadCancelledError extends Error {
+  constructor() {
+    super("The upload was cancelled.");
+    this.name = "UploadCancelledError";
+  }
+}
+
+/** What a composer says when a message wasn't sent or saved. `cancelled`: its person cancelled the upload, which is no
+ * error and doesn't look like one. */
+export type SendFailure = { text: string; cancelled: boolean };
+/** Every composer says a failed send or save with this, since its files upload first. */
+export function sendFailure(error: unknown, outcome: "sent" | "saved", fallback: string): SendFailure {
+  if (error instanceof UploadCancelledError) return { text: `The upload was cancelled, and nothing was ${outcome}.`, cancelled: true };
+  return { text: apiErrorMessage(error, fallback), cancelled: false };
+}
+
 /** The chat's artifacts folder on a worker, as the page has listed it and it still is. A file whose name it doesn't hold
  * uploads there without the server looking the name up on the worker first, which takes a moment for each file. */
 export type ListedArtifactsFolder = { workerLabel: string; filenames: readonly string[] };
@@ -96,7 +115,8 @@ export const ListedArtifactsFolderContext = createContext<ListedArtifactsFolder 
  * instead of uploading a second copy; on another worker it starts again. Used
  * by the composers and by New Chat's first-message queue; `team`: a
  * teammate's, with the owner's prompt access. `kept`: the names of files the
- * message has already. `folder`: the folder as the page knows it.
+ * message has already. `folder`: the folder as the page knows it. Aborting
+ * `signal` rejects with `UploadCancelledError`.
  */
 export async function uploadArtifactFiles(
   sessionId: string,
@@ -163,6 +183,8 @@ export async function uploadArtifactFiles(
       current = undefined;
     }
     return { attachments: uploaded, inText: (text) => renameArtifactReferences(text, renamed) };
+  } catch (error) {
+    throw signal?.aborted ? new UploadCancelledError() : error;
   } finally {
     if (signal?.aborted && current) {
       // Do not abort the cancellation itself. An unavailable owner may retain a partial file.

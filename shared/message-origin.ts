@@ -261,9 +261,19 @@ export function sentByName(sentBy: MessageSentBy): string {
   return sanitizeInline(sentBy.name, TITLE_LIMIT) || `@${sanitizeIdentifier(sentBy.handle)}`;
 }
 
-/** A teammate as the agent reads them: `teammate "Priya Shah" (@priya), who has prompt access to this chat`. */
+/** A teammate as the agent reads their name: `teammate "Priya Shah" (@priya)`. */
+export function describeTeammate(person: { name: string; handle: string }): string {
+  return `teammate ${quoteTitle(person.name || person.handle)} (@${sanitizeIdentifier(person.handle)})`;
+}
+
+/** The members of a team as the agent reads them: `anyone in team "Acme"`. */
+export function describeTeamMembers(team: { name: string }): string {
+  return `anyone in team ${quoteTitle(team.name)}`;
+}
+
+/** Who wrote a message with prompt access, as the agent reads them: `teammate "Priya Shah" (@priya), who has prompt access to this chat`. */
 export function describeSentBy(sentBy: MessageSentBy): string {
-  return `teammate ${quoteTitle(sentBy.name || sentBy.handle)} (@${sanitizeIdentifier(sentBy.handle)}), who has prompt access to this chat`;
+  return `${describeTeammate(sentBy)}, who has prompt access to this chat`;
 }
 
 /** Whether a message came from a person rather than another agent, a worker shell, or the platform. */

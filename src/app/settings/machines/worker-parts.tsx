@@ -27,7 +27,7 @@ import {
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
 import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
-import { notTakingWorkExplanation } from "@/app/chat/worker-selection";
+import { notTakingWorkExplanation, SCREEN_MARK_TEXT } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
   ClientNamesDetail,
@@ -58,12 +58,12 @@ const RECENT_OPERATION_MS = 10 * 60_000;
 
 const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
-/** Ready, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
+/** Ready, Being repaired, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
 export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { label: string; tone: StatusTone } {
   const activity = worker.activity;
   // Connected but its keeper doesn't answer: nothing sent to it starts.
   if (liveness !== "disconnected" && worker.notTakingWork) return { label: "Not taking work", tone: "error" };
-  if (liveness === "connected") return { label: "Ready", tone: "ok" };
+  if (liveness === "connected") return worker.remediation ? { label: "Being repaired", tone: "warn" } : { label: "Ready", tone: "ok" };
   if (liveness === "stale") return { label: "Not responding", tone: "warn" };
   if (worker.socketConnected && activity) {
     if (activity.phase === "failed") return { label: "Attention needed", tone: "error" };
@@ -81,7 +81,8 @@ export function workerVersionSummary(worker: UserWorker): string {
   return versionSummary({ version: worker.runningWorkerVersion, target: worker.targetWorkerVersion, updateAvailable: worker.workerUpdateAvailable });
 }
 
-/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts). */
+/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts), and whether
+ * agents can use its screen. */
 export function WorkerBadges({ worker }: { worker: UserWorker }) {
   const level = worker.remote ? remoteAccessLevelOf(worker.remote.access) : null;
   return (
@@ -100,6 +101,7 @@ export function WorkerBadges({ worker }: { worker: UserWorker }) {
           {level.badge}
         </StatusBadge>
       ) : null}
+      {worker.computers?.length ? <StatusBadge title={SCREEN_MARK_TEXT}>Screen</StatusBadge> : null}
     </>
   );
 }

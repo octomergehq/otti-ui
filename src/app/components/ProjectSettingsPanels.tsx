@@ -6,7 +6,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ModelSelector } from "@/app/chat/model-selector";
 import { offeredSelection, resolveModelSelection } from "@/app/chat/model-selection";
 import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
@@ -56,7 +55,6 @@ function AddRemotePanel({
   initialized: boolean;
   onConnected: (notice?: string) => void;
 }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const view = useGitProviders();
   const options = surfaceOrder(view.providers ?? []).filter((provider) => showsPiece(provider, "source") && (provider.repositories || gitProviderPieces(provider.id).AddRemote));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -99,7 +97,7 @@ function AddRemotePanel({
           Loading…
         </div>
       ) : OwnForm ? (
-        <OwnForm projectId={projectId} onConnected={onConnected} onError={setError} disabled={canonicalMutationsDisabled} disabledReason={disabledReason} />
+        <OwnForm projectId={projectId} onConnected={onConnected} onError={setError} />
       ) : (
         <RepositoryPicker
           provider={kind}
@@ -107,8 +105,6 @@ function AddRemotePanel({
           projectId={projectId}
           onConnected={() => onConnected()}
           onError={setError}
-          disabled={canonicalMutationsDisabled}
-          disabledReason={disabledReason}
         />
       )}
       {error ? (
@@ -126,11 +122,10 @@ type RemovedRemote = { url: string | null; host: string | null; deployKeyFingerp
  * imported has no history, and waits for the next remote to import its repository. This gives it the initial commit
  * a project created without a remote gets (startProjectWithoutRemote); a remote added later is then only recorded. */
 function StartWithoutRemote({ projectId, onStarted }: { projectId: string; onStarted: (message: string) => void }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const start = async () => {
-    if (busy || canonicalMutationsDisabled) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -150,7 +145,7 @@ function StartWithoutRemote({ projectId, onStarted }: { projectId: string; onSta
         {PRODUCT_NAME} gives the project a first commit, a README on main, as it does a project created without a remote. A remote you add later is then
         only recorded: the project keeps that history instead of importing the repository&apos;s.
       </p>
-      <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={() => void start()} disabled={busy || canonicalMutationsDisabled} title={disabledReason}>
+      <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={() => void start()} disabled={busy}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         {busy ? "Making the first commit…" : "Start without a remote"}
       </Button>
@@ -176,7 +171,6 @@ function RemoveRemoteDialog({
   onOpenChange: (open: boolean) => void;
   onRemoved: (removed: RemovedRemote) => void;
 }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const connection = view.connection;
@@ -186,7 +180,7 @@ function RemoveRemoteDialog({
   const deployKey = ssh?.deployKey ?? null;
 
   const remove = async () => {
-    if (busy || canonicalMutationsDisabled) return;
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -249,8 +243,7 @@ function RemoveRemoteDialog({
             className={TOUCH_BUTTON}
             variant="destructive"
             onClick={() => void remove()}
-            disabled={busy || canonicalMutationsDisabled}
-            title={disabledReason}
+            disabled={busy}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
             Remove remote
@@ -265,7 +258,6 @@ function RemoveRemoteDialog({
  * provider with a setup of its own (SSH's keys, host key and Check access) shows it in every state; a provider's
  * repository whose import failed or stopped before it finished has Retry import. */
 function RepositorySettings({ projectId, view, loadError }: { projectId: string; view: ProjectRepositoryView | null; loadError: unknown }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const providers = useGitProviders();
   const [info, setInfo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -338,8 +330,8 @@ function RepositorySettings({ projectId, view, loadError }: { projectId: string;
         size="sm"
         className={cn(TOUCH_BUTTON, "w-full sm:w-auto")}
         onClick={() => void syncRepository()}
-        disabled={syncing || canonicalMutationsDisabled || importing}
-        title={disabledReason ?? (importing ? "Wait for the repository import to finish before syncing" : undefined)}
+        disabled={syncing || importing}
+        title={importing ? "Wait for the repository import to finish before syncing" : undefined}
       >
         {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
         Sync with {provider?.name ?? connection.provider}
@@ -352,14 +344,13 @@ function RepositorySettings({ projectId, view, loadError }: { projectId: string;
       size="sm"
       className={cn(TOUCH_BUTTON, "w-full text-destructive sm:w-auto")}
       onClick={() => setRemoveOpen(true)}
-      disabled={canonicalMutationsDisabled || importing}
+      disabled={importing}
       title={
-        disabledReason ??
-        (state === "interrupted"
+        state === "interrupted"
           ? "Retry the import first: the remote can be removed once the import has ended"
           : importing
             ? "Wait for the repository import to finish before removing the remote"
-            : undefined)
+            : undefined
       }
     >
       <Trash2 className="h-4 w-4" />
@@ -519,7 +510,6 @@ export function RepositorySettingsPanel({ projectId }: { projectId: string }) {
 }
 
 export function ProjectRenameSettings({ project }: { project: { id: string; slug: string; name: string } }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [slug, setSlug] = useState(project.slug);
   const [busy, setBusy] = useState(false);
   const [statusNote, setStatusNote] = useState<string | null>(null);
@@ -539,7 +529,7 @@ export function ProjectRenameSettings({ project }: { project: { id: string; slug
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (unchanged || busy || canonicalMutationsDisabled) return;
+    if (unchanged || busy) return;
     setBusy(true);
     setError(null);
     setStatusNote(null);
@@ -580,14 +570,13 @@ export function ProjectRenameSettings({ project }: { project: { id: string; slug
             placeholder="my-project"
             autoComplete="off"
             spellCheck={false}
-            disabled={busy || canonicalMutationsDisabled}
+            disabled={busy}
             className="font-mono"
           />
           <Button
             type="submit"
             className={cn(TOUCH_BUTTON, "shrink-0")}
-            disabled={unchanged || busy || canonicalMutationsDisabled}
-            title={disabledReason}
+            disabled={unchanged || busy}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Rename project
@@ -629,7 +618,6 @@ export function LaunchDefaultsSettings({
 }: {
   project: { id: string; launchModel?: ModelSelection | null; launchWorkerLabel?: string | null };
 }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const updateProjectMutation = api.updateProject.useMutation();
   const [error, setError] = useState<string | null>(null);
   // The models the project offers: those of the account's enabled connections and the project's default.
@@ -692,10 +680,8 @@ export function LaunchDefaultsSettings({
   // "A model" starts with what a new chat in the project starts with.
   const startSelection = providers ? resolveModelSelection(providers, providers.initial ?? {}) : null;
   const mode: "last" | "model" = launchModel ? "model" : "last";
-  const disabled = updateProjectMutation.isPending || canonicalMutationsDisabled;
-  const modelDisabled = canonicalMutationsDisabled;
   const chooseMode = (next: "last" | "model") => {
-    if (next === mode || modelDisabled) return;
+    if (next === mode) return;
     if (next === "last") chooseModel(null);
     else if (startSelection) chooseModel(startSelection);
   };
@@ -720,7 +706,6 @@ export function LaunchDefaultsSettings({
             aria-labelledby="launch-default-model-label"
             onKeyDown={onModeKeyDown}
             className="inline-flex shrink-0 rounded-md border bg-background p-0.5"
-            title={disabledReason}
           >
             {(["last", "model"] as const).map((option) => (
               <button
@@ -730,7 +715,7 @@ export function LaunchDefaultsSettings({
                 data-mode={option}
                 aria-checked={mode === option}
                 tabIndex={mode === option ? 0 : -1}
-                disabled={modelDisabled || (option === "model" && mode !== "model" && !startSelection)}
+                disabled={option === "model" && mode !== "model" && !startSelection}
                 onClick={() => chooseMode(option)}
                 className={cn(
                   "min-h-10 rounded px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50 md:min-h-8 md:px-2.5 md:text-xs",
@@ -746,7 +731,6 @@ export function LaunchDefaultsSettings({
               providers={providers}
               selection={offered}
               onSelect={(selection) => chooseModel(selection, LAUNCH_MODEL_SAVE_DELAY_MS)}
-              disabled={modelDisabled}
               side="bottom"
               label="Launch model"
               popoverLabel="Model and effort launched sessions start with"
@@ -767,7 +751,7 @@ export function LaunchDefaultsSettings({
               </span>
             </p>
             {startSelection ? (
-              <Button type="button" variant="outline" size="sm" className="min-h-10 md:min-h-7" disabled={modelDisabled} onClick={() => chooseModel(startSelection)}>
+              <Button type="button" variant="outline" size="sm" className="min-h-10 md:min-h-7" onClick={() => chooseModel(startSelection)}>
                 Choose another model
               </Button>
             ) : null}
@@ -789,8 +773,7 @@ export function LaunchDefaultsSettings({
           id="launch-default-worker"
           className="h-11 w-full min-w-0 max-w-full rounded-md border bg-background px-2 text-base md:h-9 md:text-sm"
           value={project.launchWorkerLabel ?? ""}
-          disabled={disabled}
-          title={disabledReason}
+          disabled={updateProjectMutation.isPending}
           onChange={(event) => void save({ launchWorkerLabel: event.target.value || null })}
         >
           <option value="">Your last choice</option>

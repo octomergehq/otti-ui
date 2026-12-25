@@ -11,7 +11,6 @@ import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ImportProgressLine, useProjectCreation } from "@/app/project-creation";
 import { isValidProjectSlug, suggestProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey, SshRemoteFields, useSshRemoteDraft } from "@/app/components/SshRemoteSetup";
@@ -57,7 +56,6 @@ export function AddCandidateProject({ candidate, idPrefix, ...props }: AddProps 
  * whose status also shows outside the form. */
 function AddRepositoryProject({ candidate, takenSlugs, afterwards, onAdded }: AddProps & { candidate: Extract<RemoteCandidate, { type: "repository" }> }) {
   const { jobs, start } = useProjectCreation();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const provider = gitProviderDescriptor(useGitProviders(), candidate.provider);
   const [slug, setSlug] = useState(() => suggestProjectSlug(candidate, takenSlugs));
   const job = jobs.find((item) => item.input.source === "repository" && item.input.provider === candidate.provider && item.input.repositoryId === candidate.repositoryId);
@@ -75,7 +73,7 @@ function AddRepositoryProject({ candidate, takenSlugs, afterwards, onAdded }: Ad
       <div className="flex flex-wrap items-start gap-2">
         <Input aria-label="Project name" value={slug} onChange={(event) => setSlug(event.target.value)} disabled={Boolean(job)} className="h-8 max-w-60 font-mono text-sm" />
         <Button size="sm" onClick={() => start({ source: "repository", provider: candidate.provider, repositoryId: candidate.repositoryId, name: candidate.fullName, slug: slug.trim() }, () => false)}
-          disabled={Boolean(problem) || canonicalMutationsDisabled || (Boolean(job) && job?.status !== "error")} title={disabledReason}>
+          disabled={Boolean(problem) || (Boolean(job) && job?.status !== "error")}>
           {job?.status === "creating" ? <Loader2 className="mr-1 size-4 animate-spin" /> : <FolderPlus className="mr-1 size-4" />}
           {job?.status === "error" ? "Retry" : "Add project"}
         </Button>
@@ -164,7 +162,6 @@ function useCandidateSlug(adding: ReturnType<typeof useAddRemoteProject>, url: s
 function SshCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: CandidateFormProps) {
   const draft = useSshRemoteDraft();
   const { setUrl } = draft;
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   useEffect(() => setUrl(url), [setUrl, url]);
   const adding = useAddRemoteProject(onCreated);
   useEffect(() => onBusy("ssh", adding.busy), [adding.busy, onBusy]);
@@ -176,7 +173,7 @@ function SshCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Cand
       {remote ? <Input aria-label="Project name" value={slug} onChange={(event) => setSlug(event.target.value)} disabled={adding.busy} className="h-8 max-w-60 font-mono text-sm" /> : null}
       {problem ? <p className="text-xs text-destructive">{problem}</p> : null}
       {adding.error ? <p role="alert" className="text-xs text-destructive">{adding.error}</p> : null}
-      <Button size="sm" disabled={!remote || Boolean(problem) || adding.busy || canonicalMutationsDisabled} title={disabledReason}
+      <Button size="sm" disabled={!remote || Boolean(problem) || adding.busy}
         onClick={() => void adding.add(slug, { type: "ssh", url: draft.url, key: draft.key })}>
         {adding.busy ? <Loader2 className="mr-1 size-4 animate-spin" /> : <FolderPlus className="mr-1 size-4" />}
         Add project
@@ -198,7 +195,6 @@ function SshCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Cand
 function HttpsCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: CandidateFormProps) {
   const draft = useHttpsRemoteDraft();
   const { setUrl } = draft;
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   useEffect(() => setUrl(url), [setUrl, url]);
   const adding = useAddRemoteProject(onCreated);
   useEffect(() => onBusy("https", adding.busy), [adding.busy, onBusy]);
@@ -207,7 +203,7 @@ function HttpsCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Ca
   // While the request checks access and imports, where its import is.
   const importStep = useImportProgressText({ slug: held?.slug, remoteUrl: held?.url, enabled: adding.busy && Boolean(held) });
   const submit = () => {
-    if (!draft.ready || problem || adding.busy || canonicalMutationsDisabled) return;
+    if (!draft.ready || problem || adding.busy) return;
     void adding.add(slug, draft.input());
   };
   return (
@@ -222,7 +218,7 @@ function HttpsCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Ca
       {remote ? <Input aria-label="Project name" value={slug} onChange={(event) => setSlug(event.target.value)} disabled={adding.busy} className="h-8 max-w-60 font-mono text-sm" /> : null}
       {problem ? <p className="text-xs text-destructive">{problem}</p> : null}
       {adding.error ? <p role="alert" className="text-xs text-destructive">{adding.error}</p> : null}
-      <Button type="submit" size="sm" disabled={!draft.ready || Boolean(problem) || adding.busy || canonicalMutationsDisabled} title={disabledReason}>
+      <Button type="submit" size="sm" disabled={!draft.ready || Boolean(problem) || adding.busy}>
         {adding.busy ? <Loader2 className="mr-1 size-4 animate-spin" /> : <FolderPlus className="mr-1 size-4" />}
         {adding.busy ? "Adding the project and reading the repository…" : "Add project"}
       </Button>

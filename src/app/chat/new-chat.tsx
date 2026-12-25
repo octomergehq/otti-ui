@@ -10,7 +10,6 @@ import { TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import { NewBranchDialog, type NewBranchChoice } from "@/app/components/new-branch-dialog";
 import { LoadingLine, NewChatTargetPicker, type LeadingTargetChoice, type TargetChoice, type TargetChoiceGroup } from "./new-chat-target-picker";
 import { promptBranchName } from "../branch-name";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { APP_ROUTE_PATHS } from "../route-paths";
 import { NewConversationPrompt } from "./prompt";
 import { rememberModelSelection } from "./last-model-selection";
@@ -165,7 +164,6 @@ export function NewChatPage() {
   ), [projects.data]);
   const projectId = workspace ? "" : availableProjects.some((project) => project.id === selectedProjectId) ? selectedProjectId : availableProjects[0]?.id ?? "";
   const project = availableProjects.find((candidate) => candidate.id === projectId);
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const branches = api.getProjectBranches.useQuery({
     queryKey: ["getProjectBranches", projectId],
     queryData: { params: { projectId } },
@@ -195,7 +193,7 @@ export function NewChatPage() {
   useEffect(() => {
     if (historyArrived) void refetchBranches();
   }, [historyArrived, refetchBranches]);
-  const selectionDisabled = sending || !!branchDialog || canonicalMutationsDisabled;
+  const selectionDisabled = sending || !!branchDialog;
   const selectedBranch = selection.workspace ? "" : resolveNewChatBranch(selection.branchName, availableBranches, branches.data?.payload.primaryBranch);
   const chosenNewBranch = newBranch?.projectId === projectId ? newBranch.choice : null;
   const chosenLaunch = launch?.projectId === projectId ? launch.launch : null;
@@ -213,10 +211,9 @@ export function NewChatPage() {
     ...(branches.data.payload.archived ?? []).map((branch) => branch.branchName),
     ...reservedNames,
   ]) ?? undefined, [branchMenuOpen, branches.data, draft, reservedNames]);
-  // A workspace chat needs no project or branch: only that nothing else holds the composer back.
+  // A workspace chat needs no project or branch.
   const targetReady =
-    !canonicalMutationsDisabled &&
-    (workspace || (!branchDialog && !projects.isError && !!project && !branches.isError && !branches.isLoading && !awaitingHistory && (!!chosenNewBranch || !!selectedBranch)));
+    workspace || (!branchDialog && !projects.isError && !!project && !branches.isError && !branches.isLoading && !awaitingHistory && (!!chosenNewBranch || !!selectedBranch));
   // The composer's models and context preview are those of the branch the chat starts from.
   const composerBranch = chosenNewBranch?.source.type === "worktree" ? chosenNewBranch.source.branchName : selectedBranch;
   // Where the composer's draft goes, which the draft remembers (new-chat-drafts.ts); null until the project's
@@ -723,7 +720,6 @@ export function NewChatPage() {
             </p>
           ) : null}
         </div>
-        {canonicalMutationsDisabled && <p className="text-sm text-muted-foreground">{disabledReason}</p>}
         <NewChatQueueList onMoveToDrafts={(entry, id) => openMovedDraft({ id, message: entry.message, workerLabel: entry.workerLabel, ...(entry.browserId ? { browserId: entry.browserId } : {}) })} />
       </div>
     </main>

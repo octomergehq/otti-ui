@@ -16,7 +16,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
  * this page: the key and host key, Check access, then Import repository once the check reads the repository, with
  * Retry import when the import fails or stops. An Add project whose answer was lost goes on with the project it
  * made (`useAddRemoteProject`). */
-export function SshNewProjectSource({ takenSlugs, slugProblem, disabled, disabledReason }: SourceProps) {
+export function SshNewProjectSource({ takenSlugs, slugProblem, disabled }: SourceProps) {
   const navigate = useNavigate();
   const draft = useSshRemoteDraft();
   const [slugInput, setSlugInput] = useState<{ remote: string; value: string } | null>(null);
@@ -132,7 +132,7 @@ export function SshNewProjectSource({ takenSlugs, slugProblem, disabled, disable
         </p>
       ) : null}
       <div className="space-y-2">
-        <Button type="submit" disabled={!remote || adding.busy || disabled || Boolean(problem)} title={disabledReason}>
+        <Button type="submit" disabled={!remote || adding.busy || disabled || Boolean(problem)}>
           {adding.busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
           Add project
         </Button>

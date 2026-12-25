@@ -18,7 +18,7 @@
 
 import { useMemo } from "react";
 import type { AnsweredQuestion } from "@/app/chat/chat-state";
-import { useNamesWorkers } from "@/app/chat/chat-access";
+import { replierName, useChatAccess, useNamesWorkers } from "@/app/chat/chat-access";
 import { AskedQuestionsDialog, replyNote } from "@/app/chat/asked-questions-dialog";
 import { CappedPreview } from "@/app/chat/capped-preview";
 import { RequestMarkdown } from "@/app/chat/request-markdown";
@@ -27,7 +27,7 @@ import type { AIQuestion } from "../../shared/conversation";
 import type { RequestAnswerer } from "../../shared/agent-tool-results";
 import { markdownPlainText } from "../../shared/markdown-text";
 import type { MessageAttachment } from "../../shared/message-attachments";
-import { describeMessageWorkerMove } from "../../shared/message-origin";
+import { describeMessageWorkerMove, type MessageSentBy } from "../../shared/message-origin";
 
 export interface AnswersPanelProps {
   answers: AnsweredQuestion[];
@@ -37,6 +37,8 @@ export interface AnswersPanelProps {
   quiet?: boolean;
   /** The agent that answered with r5dctl; absent when the user answered. */
   answeredBy?: RequestAnswerer;
+  /** The teammate who replied with the owner's prompt access; absent for the owner's own reply. */
+  sentBy?: MessageSentBy;
   /** The move to another worker the reply made first; persisted display data. */
   workerMove?: unknown;
   /** The files the reply carries: its references to them preview them from the worker holding them. */
@@ -50,11 +52,13 @@ export interface AnswersPanelProps {
   expansionKey: string;
 }
 
-export function AnswersPanel({ answers, additionalNotes, dismissed = false, quiet = false, answeredBy, workerMove, attachments, sessionId, questions, expansionKey }: AnswersPanelProps) {
+export function AnswersPanel({ answers, additionalNotes, dismissed = false, quiet = false, answeredBy, sentBy, workerMove, attachments, sessionId, questions, expansionKey }: AnswersPanelProps) {
   // A teammate's read names no worker.
   const workers = useNamesWorkers();
   const move = describeMessageWorkerMove(workerMove, { workers });
-  const note = replyNote({ dismissed, quiet, answeredBy, count: questions?.length, workers });
+  // Whose reply it is, unless it is the reader's own.
+  const by = replierName(sentBy, useChatAccess());
+  const note = replyNote({ dismissed, quiet, answeredBy, by, count: questions?.length, workers });
   return (
     <div className="space-y-2">
       {move && <p className="text-xs font-medium text-muted-foreground">{move}</p>}
@@ -108,6 +112,7 @@ export function AnswersPanel({ answers, additionalNotes, dismissed = false, quie
           dismissed={dismissed}
           quiet={quiet}
           answeredBy={answeredBy}
+          by={by}
           attachments={attachments}
           sessionId={sessionId}
         />

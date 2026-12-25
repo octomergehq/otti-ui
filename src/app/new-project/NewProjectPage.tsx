@@ -16,7 +16,6 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ProjectCreationStatus, useProjectCreation } from "@/app/project-creation";
 import { isValidProjectSlug } from "@/app/project-creation-workflow";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { useGitProviders } from "@/app/git-providers/git-providers";
 import { gitProviderPieces, ProviderMark, showsPiece, surfaceOrder } from "@/app/git-providers/registry";
 import { RepositoryNewProjectSource } from "@/app/git-providers/repositories";
@@ -65,14 +64,10 @@ function ProjectSourcePicker({ value, onChange, disabled, sources }: { value: st
 /** A project without a remote: an initial commit in r5d, created in the background like an import. */
 function NoRemoteProjectStarter({
   slugProblem,
-  disabled,
-  disabledReason,
   busy,
   onCreate,
 }: {
   slugProblem: SlugProblem;
-  disabled: boolean;
-  disabledReason?: string;
   busy: boolean;
   onCreate: (slug: string) => void;
 }) {
@@ -83,7 +78,7 @@ function NoRemoteProjectStarter({
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (slug.trim() && !problem && !disabled) onCreate(slug.trim());
+        if (slug.trim() && !problem && !busy) onCreate(slug.trim());
       }}
     >
       <fieldset disabled={busy} className="grid min-w-0 gap-2">
@@ -108,7 +103,7 @@ function NoRemoteProjectStarter({
         {PRODUCT_NAME} creates the project with an initial commit on <code>main</code>. Agents work on it and on new branches as usual. Pull, Push and reviews
         need a remote, which you can add later in the project's settings.
       </p>
-      <Button type="submit" disabled={!slug.trim() || busy || disabled || Boolean(problem)} title={disabledReason}>
+      <Button type="submit" disabled={!slug.trim() || busy || Boolean(problem)}>
         <FolderPlus className="mr-2 h-4 w-4" />
         {busy ? "Creating project…" : "Create project"}
       </Button>
@@ -118,7 +113,6 @@ function NoRemoteProjectStarter({
 
 export function NewProjectPage() {
   useDocumentTitle("New project");
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const { providers, connected } = useGitProviders();
   const sources = useMemo<Source[] | undefined>(
     () =>
@@ -164,10 +158,9 @@ export function NewProjectPage() {
           : null;
 
   const busy = Boolean(pendingJob);
-  const projectCreationDisabled = busy || canonicalMutationsDisabled;
 
   const handleCreateWithoutRemote = (slug: string) => {
-    if (projectCreationDisabled || slugProblem(slug)) return;
+    if (busy || slugProblem(slug)) return;
     start({ source: "none", name: slug, slug }, shouldOpenCreatedProject);
   };
 
@@ -191,23 +184,15 @@ export function NewProjectPage() {
             return (
               <div key={entry.id} hidden={entry.id !== source.id}>
                 {!provider ? (
-                  <NoRemoteProjectStarter
-                    slugProblem={slugProblem}
-                    disabled={projectCreationDisabled}
-                    disabledReason={disabledReason}
-                    busy={busy}
-                    onCreate={handleCreateWithoutRemote}
-                  />
+                  <NoRemoteProjectStarter slugProblem={slugProblem} busy={busy} onCreate={handleCreateWithoutRemote} />
                 ) : Own ? (
-                  <Own takenSlugs={takenSlugs} slugProblem={slugProblem} disabled={projectCreationDisabled} disabledReason={disabledReason} />
+                  <Own takenSlugs={takenSlugs} slugProblem={slugProblem} disabled={busy} />
                 ) : (
                   <RepositoryNewProjectSource
                     provider={provider}
                     connected={connected(provider.id)}
                     takenSlugs={takenSlugs}
                     slugProblem={slugProblem}
-                    disabled={projectCreationDisabled}
-                    disabledReason={disabledReason}
                     busy={busy}
                     shouldOpenCreatedProject={shouldOpenCreatedProject}
                   />

@@ -368,6 +368,7 @@ export function Chat({
             chatWorkerLabel: state.workerLabel,
             chatSettled,
             workerFixed,
+            moveLock: composerChoice.moveLock,
             shellBranch: projectId && branchName ? { projectId, branchName } : null,
           }
         : null,

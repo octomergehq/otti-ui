@@ -68,6 +68,24 @@ export function workspaceRemediationAgentLabel(kind: unknown): string {
   return isWorkspaceIncidentKind(kind) ? KIND_AGENT[kind] : "Workspace Remediation";
 }
 
+/** Why a remediation's worker is gone for good, which ends the remediation:
+ * the worker `left` the account (it was removed, or its sign-in revoked), it
+ * was `replaced` (another installation runs under its name, with a copy of the
+ * workspace of its own), or it runs as a `remote` now, which holds no
+ * workspace. A worker that is only offline is not gone. */
+export type RemediationWorkerGone = "left" | "replaced" | "remote";
+const GONE: readonly string[] = ["left", "replaced", "remote"] satisfies RemediationWorkerGone[];
+
+/** Why such a remediation is over, as one sentence for people and agents. */
+export function remediationWorkerGoneText(workerLabel: string, gone: RemediationWorkerGone): string {
+  const why = gone === "replaced"
+    ? `Another installation runs as worker '${workerLabel}' now, with a new copy of the workspace`
+    : gone === "remote"
+      ? `Worker '${workerLabel}' runs as a remote now, which holds no workspace`
+      : `Worker '${workerLabel}' is no longer one of your workers`;
+  return `${why}, so there is nothing left to repair.`;
+}
+
 /** The `reason` of the `runtime-paused` node a run records when it stops at a
  * step boundary because its worker's workspace is under remediation. */
 export const WORKSPACE_REMEDIATION_PAUSE_REASON = "workspace_unavailable";
@@ -100,6 +118,8 @@ export type WorkspaceRemediationNoticeRef = {
   workerLabel?: string;
   originProjectId?: string | null;
   originBranchName?: string | null;
+  /** `resumed`: nobody finished the remediation, its worker is gone. */
+  ended?: RemediationWorkerGone;
 };
 
 const text = (value: unknown, max = 200) => (typeof value === "string" && value.length > 0 && value.length <= max ? value : undefined);
@@ -148,6 +168,7 @@ function noticeRef(state: WorkspaceRemediationNoticeRef["state"], notice: unknow
     ...(text(value.workerLabel) ? { workerLabel: value.workerLabel as string } : {}),
     ...(text(value.originProjectId) ? { originProjectId: value.originProjectId as string } : {}),
     ...(text(value.originBranchName, 300) ? { originBranchName: value.originBranchName as string } : {}),
+    ...(GONE.includes(String(value.ended)) ? { ended: value.ended as RemediationWorkerGone } : {}),
   };
 }
 
@@ -163,13 +184,13 @@ export function workspaceRemediationPauseText(payload: WorkspaceRemediationPause
     "Every agent on that worker waits until the remediation agent finishes; this task then continues by itself where it stopped.";
 }
 
-/** The `reason` of the `runtime-resumed` marker the confirmation of an
- * incident records in each conversation it resumes. */
+/** The `reason` of the `runtime-resumed` marker the end of an incident
+ * records in each conversation it resumes. */
 export const WORKSPACE_REMEDIATION_RESUME_REASON = "workspace_remediation";
 
 /** What that marker records: the incident and its remediation chat, as the
- * pause notice it follows names them, and when the confirmation resumed the
- * conversation. */
+ * pause notice it follows names them, when the incident's end resumed the
+ * conversation, and why its worker is gone when that ended it. */
 export type WorkspaceRemediationResumeNotice = {
   reason: typeof WORKSPACE_REMEDIATION_RESUME_REASON;
   incidentId: string;
@@ -179,6 +200,7 @@ export type WorkspaceRemediationResumeNotice = {
   originProjectId?: string | null;
   originBranchName?: string | null;
   resumedAt?: string;
+  ended?: RemediationWorkerGone;
 };
 
 export function isWorkspaceRemediationResume(payload: unknown): payload is WorkspaceRemediationResumeNotice {
@@ -193,6 +215,9 @@ export function workspaceRemediationResumeRef(payload: WorkspaceRemediationResum
 /** The Resumed marker's text in the transcript. Only the user reads it. */
 export function workspaceRemediationResumeText(payload: WorkspaceRemediationResumeNotice): string {
   const worker = text(payload.workerLabel);
+  if (worker && GONE.includes(String(payload.ended)))
+    return `${remediationWorkerGoneText(worker, payload.ended!)} The workspace remediation this task was paused for is over (${workspaceIncidentKindProse(payload.kind)}, incident ${payload.incidentId})` +
+      `${payload.ended === "replaced" ? ", and the task continues where it stopped" : ": the task needs another worker to go on"}. The agent reads neither this nor the pause.`;
   return `Resumed: the workspace remediation${worker ? ` on worker '${worker}'` : ""} finished (${workspaceIncidentKindProse(payload.kind)}, incident ${payload.incidentId}), and this task continues where it stopped. ` +
     "The agent reads neither this nor the pause, only a message the remediation agent chose to send it.";
 }

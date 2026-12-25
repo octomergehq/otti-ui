@@ -23,7 +23,6 @@ import { api, queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { PRODUCT_NAME } from "@/app/product-name";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { NewBranchDialog } from "@/app/components/new-branch-dialog";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { useProjectMenu } from "@/app/project/project-actions";
@@ -234,8 +233,6 @@ function ProjectLineMenu({
   now: Date;
 }) {
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
   const archiving = project.archive?.status === "pending" ? "Its branches are being archived." : null;
   const [branchDialog, setBranchDialog] = useState(false);
   // New branch… keeps its dialog mounted while it creates, also once closed (new-branch-dialog.tsx).
@@ -312,7 +309,6 @@ function ProjectLineMenu({
                 <MenuItem
                   key={branch.id}
                   icon={<GitBranch className={TONE.dim} />}
-                  reason={blocked}
                   onSelect={() => openNewChat({ projectId: project.id, branchName: branch.branchName })}
                 >
                   <span className="flex min-w-0 items-center gap-3">
@@ -333,7 +329,7 @@ function ProjectLineMenu({
                       <MenuItem
                         key={`remote:${branch.name}`}
                         icon={<GitBranch className={TONE.dim} />}
-                        reason={blocked ?? adding}
+                        reason={adding}
                         onSelect={() => void flow.start({ projectId: project.id, branchName: branch.name, source: { type: "remote", branchName: branch.name } }, { session: true, announce: true })}
                       >
                         <span className="flex min-w-0 items-center gap-3">
@@ -365,12 +361,12 @@ function ProjectLineMenu({
             <MenuItem icon={<GitBranch />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
               {branches && branches.length > 1 ? `All ${branches.length} branches…` : "All branches…"}
             </MenuItem>
-            <MenuItem icon={<GitBranchPlus />} reason={blocked} onSelect={() => setBranchDialog(true)}>
+            <MenuItem icon={<GitBranchPlus />} onSelect={() => setBranchDialog(true)}>
               On a new branch…
             </MenuItem>
           </MenuSub>
         )}
-        <MenuItem icon={<GitBranchPlus />} reason={blocked ?? archiving} onSelect={() => setBranchDialog(true)}>
+        <MenuItem icon={<GitBranchPlus />} reason={archiving} onSelect={() => setBranchDialog(true)}>
           New branch…
         </MenuItem>
         <MenuSeparator />

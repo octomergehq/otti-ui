@@ -35,6 +35,8 @@ export type PromptWorker = {
    * (`remote.access`): its badge comes from the levels' table
    * (components/machine-settings/remote-access.ts). Null for a worker. */
   remoteAccess?: string | null;
+  /** The screens it reaches now, which agents can see and use: that of the macOS VM it runs in. */
+  computers?: Array<{ name: string }>;
   /** Its command and terminal slots in use and the owner's choice of command
    * slots; absent from older servers. */
   capacity?: WorkerCapacityView | null;
@@ -47,10 +49,19 @@ export type PromptWorker = {
    * requests are refused and the conversations on it wait until it takes work
    * again. `reasonText` says why in words. Null or absent while it takes work. */
   notTakingWork?: WorkerNotTakingWork | null;
+  /** A workspace remediation repairs its copy of the workspace: it
+   * synchronizes nothing until that is done, so the conversations on it wait
+   * and then continue by themselves, and none moves to or from it meanwhile.
+   * A new conversation may start on it: it waits as they do. Null or absent
+   * otherwise. */
+  remediation?: WorkerRemediation | null;
 };
 
 /** Why and since when a worker takes no work, as `GET /user/workers` reports it. */
 export type WorkerNotTakingWork = { since: string; reasonText: string };
+
+/** The remediation that holds a worker, as `GET /user/workers` reports it. */
+export type WorkerRemediation = { incidentId: string; kind: string; since: string };
 
 /** A stall's start in the reader's time: "05:00" today, "Dec 18, 23:10" before. */
 function stallStart(since: string, now: number): string {
@@ -67,13 +78,16 @@ export function notTakingWorkStatusText(stall: WorkerNotTakingWork, now = Date.n
   return `Not taking work${start ? ` since ${start}` : ""} · ${stall.reasonText}`;
 }
 
+/** What the mark on a worker with a screen means. */
+export const SCREEN_MARK_TEXT = "Agents can see and use this VM's screen";
+
 /** The state and what it means, for a worker's details and notices. */
 export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWork, now = Date.now()): string {
   const start = stallStart(stall.since, now);
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the conversations on it wait and continue by themselves once it takes work again.`;
 }
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork"> & {
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
   heartbeatAt?: string | null;
@@ -81,6 +95,7 @@ type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" 
   lastSeenAt?: string | null;
   compatibility?: { state: "current" | "behind" | "update_required"; reasons: Array<{ message: string }> } | null;
   notTakingWork?: WorkerNotTakingWork | null;
+  remediation?: WorkerRemediation | null;
 };
 
 /**
@@ -115,26 +130,36 @@ export function promptWorkers(
       remote: !!worker.remote,
       restricted: worker.remote?.access === "restricted",
       remoteAccess: worker.remote?.access ?? null,
+      computers: worker.computers ?? [],
       capacity: worker.capacity ?? null,
       load: worker.load ?? null,
       reportAge: reportAge(worker.capacity, worker.load, now),
       // Only a connected worker can be one that takes no work: a disconnected one is offline.
       notTakingWork: liveness !== "disconnected" && worker.notTakingWork ? { since: worker.notTakingWork.since, reasonText: worker.notTakingWork.reasonText } : null,
+      remediation: worker.remediation ?? null,
     };
   });
 }
 
 /** A worker new work can be sent to: connected (a stale one still is), not
  * below the server's declared minimum, and taking work: one whose keeper
- * doesn't answer refuses it, a conversation's move there included. */
+ * doesn't answer refuses it, a conversation's move there included. One that
+ * is being repaired takes it, and it waits there; only a move is refused
+ * (`workerMoveRefusal`). */
 export function workerSelectable(worker: PromptWorker): boolean {
   return worker.live && !worker.updateRequired && !worker.notTakingWork;
+}
+
+/** Why no conversation moves to this worker now, though a new one may start
+ * on it: null while one can. */
+export function workerMoveRefusal(worker: PromptWorker): string | null {
+  return worker.live && worker.remediation ? "Being repaired: a chat can move here once that is done" : null;
 }
 
 export function workerStatusText(worker: PromptWorker): string {
   if (worker.live && worker.updateRequired) return "Update required";
   if (worker.live && worker.notTakingWork) return notTakingWorkStatusText(worker.notTakingWork);
-  if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : "Ready";
+  if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : worker.remediation ? "Being repaired" : "Ready";
   if (worker.socketConnected) return worker.activity?.detail ?? worker.activity?.phase ?? "Starting";
   return worker.lastSeen ? `Disconnected · ${worker.lastSeen}` : "Disconnected";
 }
@@ -150,6 +175,20 @@ export function staleWorkerNotice(worker: PromptWorker | null | undefined): stri
 export function notTakingWorkWorkerNotice(worker: PromptWorker | null | undefined): string | null {
   if (!worker?.live || !worker.notTakingWork) return null;
   return notTakingWorkExplanation(worker.label, worker.notTakingWork);
+}
+
+/**
+ * What sending does while the worker it goes to is being repaired; null while
+ * that worker isn't. `new`: a new chat starts there, and `elsewhere` says
+ * whether another worker could start it now; `here`: a message to a chat on
+ * that worker; `move`: one that would move its chat there.
+ */
+export function repairedWorkerNotice(worker: PromptWorker | null | undefined, sending: "new" | "here" | "move", elsewhere = false): string | null {
+  if (!worker?.live || !worker.remediation) return null;
+  const repaired = `Worker '${worker.label}' is being repaired`;
+  if (sending === "move") return `${repaired}: this chat can move there once that is done.`;
+  if (sending === "here") return `${repaired}. What you send waits for it and is answered once that is done, usually within minutes.`;
+  return `${repaired}. This chat waits for it and starts by itself once that is done, usually within minutes.${elsewhere ? " To start it now, choose another worker." : ""}`;
 }
 
 /** A worker below the declared minimum stays bound to its conversations, but

@@ -16,7 +16,6 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { offersProvider, useGitProviders } from "@/app/git-providers/git-providers";
 import { httpsRemoteOf, sshRemoteOf, type HttpsRemote } from "../../../shared/git-remote-identity";
 import type { GitHostKind } from "../../../shared/git-host-kinds";
@@ -381,7 +380,6 @@ function httpsUrlSavedNotice(next: ProjectRepositoryView): string {
  * when it failed or stopped before it finished. Until the import has started, its URL can be changed in place.
  */
 export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const pollUntil = useRef(0);
   const [busy, setBusy] = useState<Busy>(null);
   const busyRef = useRef(false);
@@ -417,7 +415,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
 
   const refetch = () => query.refetch();
   const run = async (action: Exclude<Busy, null>, request: () => Promise<ProjectRepositoryView>, success?: (next: ProjectRepositoryView) => string | null) => {
-    if (busyRef.current || canonicalMutationsDisabled) return false;
+    if (busyRef.current) return false;
     busyRef.current = true;
     setBusy(action);
     setFeedback(null);
@@ -473,7 +471,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
   // An import has started: it runs, or stopped before it finished and waits for Retry import.
   const importing = state === "running" || state === "interrupted";
   const settingUp = connection.status !== "active";
-  const actionsDisabled = canonicalMutationsDisabled || busy !== null;
+  const actionsDisabled = busy !== null;
   const check = https.accessCheck;
   const own = https.credential?.source === "project" ? https.credential : null;
   const account = https.accountCredential;
@@ -562,7 +560,6 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
             savingLabel="Checking access…"
             error={feedback?.kind === "error" ? feedback.text : null}
             disabled={actionsDisabled}
-            disabledReason={disabledReason}
             onSave={() => void saveUrl()}
             onCancel={cancelUrl}
           >
@@ -571,7 +568,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
           </RemoteUrlForm>
         ) : (
           <>
-            <RemoteUrl url={connection.url} onEdit={urlEditable ? editUrl : undefined} disabled={actionsDisabled} disabledReason={disabledReason} />
+            <RemoteUrl url={connection.url} onEdit={urlEditable ? editUrl : undefined} disabled={actionsDisabled} />
             <p className="text-xs text-muted-foreground">
               Host <span className="font-mono text-foreground">{host}</span> · repository <span className="font-mono text-foreground">{https.path}</span>
               {connection.status === "active" ? (
@@ -648,7 +645,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
                 : `${PRODUCT_NAME} switches to them once they read the repository; until then the project keeps its current credentials.`}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={actionsDisabled || Boolean(credentialProblem)} title={disabledReason}>
+              <Button type="submit" size="sm" disabled={actionsDisabled || Boolean(credentialProblem)}>
                 {spinner("credential") ?? <KeyRound className="h-4 w-4" />}
                 {token ? "Save credentials" : own ? "Remove this project's credentials" : "Use no credentials"}
               </Button>
@@ -672,7 +669,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
               variant="outline"
               onClick={() => setReplacing(true)}
               disabled={actionsDisabled || importing || showUrlForm}
-              title={disabledReason ?? (showUrlForm ? "Save or cancel the URL first" : undefined)}
+              title={showUrlForm ? "Save or cancel the URL first" : undefined}
             >
               <RefreshCw className="h-4 w-4" />
               {own ? "Replace credentials" : https.credential ? "Use credentials for this project" : "Add credentials"}
@@ -684,7 +681,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
                 variant="outline"
                 onClick={() => void saveCredential({})}
                 disabled={actionsDisabled || importing || showUrlForm}
-                title={disabledReason ?? (showUrlForm ? "Save or cancel the URL first" : undefined)}
+                title={showUrlForm ? "Save or cancel the URL first" : undefined}
               >
                 {spinner("credential") ?? <KeyRound className="h-4 w-4" />}
                 Use account credential instead
@@ -710,14 +707,13 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
               onClick={() => void checkAccess()}
               disabled={actionsDisabled || importing || showUrlForm}
               title={
-                disabledReason ??
-                (state === "interrupted"
+                state === "interrupted"
                   ? "The import stopped before it finished: Retry import starts it again"
                   : importing
                     ? "The import is running"
                     : showUrlForm
                       ? "Save or cancel the URL first"
-                      : undefined)
+                      : undefined
               }
             >
               {spinner("check") ?? <RefreshCw className="h-4 w-4" />}
@@ -745,7 +741,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
         view={view}
         busy={busy === "import" || busy === "retry" ? busy : null}
         disabled={actionsDisabled || showUrlForm}
-        disabledReason={disabledReason ?? (showUrlForm ? "Save or cancel the URL first" : undefined)}
+        disabledReason={showUrlForm ? "Save or cancel the URL first" : undefined}
         onImport={() => void importRepository()}
         onRetry={() => void retryImport()}
         retriedAt={retriedAt}

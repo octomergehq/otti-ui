@@ -12,7 +12,7 @@ import type { AddRemoteProps } from "../registry";
 /** The `ssh` provider's way to add a remote to a project without one: its URL and key. Its setup (the key,
  * the host key, Check access, then Import repository) follows in the project's remote panel. With `replace`, the remote replaces the
  * project's remote being set up (ReplaceRemote.tsx). */
-export function SshAddRemote({ projectId, onConnected, onError, disabled, disabledReason, initialUrl, replace }: AddRemoteProps) {
+export function SshAddRemote({ projectId, onConnected, onError, initialUrl, replace }: AddRemoteProps) {
   const draft = useSshRemoteDraft();
   const { setUrl } = draft;
   const [busy, setBusy] = useState(false);
@@ -21,7 +21,7 @@ export function SshAddRemote({ projectId, onConnected, onError, disabled, disabl
   }, [initialUrl, setUrl]);
 
   const connect = async () => {
-    if (!draft.ready || busy || disabled) return;
+    if (!draft.ready || busy) return;
     setBusy(true);
     try {
       const { payload } = await client.connectProjectRepository({
@@ -46,7 +46,7 @@ export function SshAddRemote({ projectId, onConnected, onError, disabled, disabl
       }}
     >
       <SshRemoteFields draft={draft} idPrefix={replace ? `${projectId}-replace` : "project-settings"} disabled={busy} />
-      <Button type="submit" disabled={!draft.ready || busy || disabled} title={disabledReason} className={cn(TOUCH_BUTTON, "w-full")}>
+      <Button type="submit" disabled={!draft.ready || busy} className={cn(TOUCH_BUTTON, "w-full")}>
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
         {replace ? "Use this SSH remote" : "Add remote"}
       </Button>

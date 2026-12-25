@@ -36,7 +36,6 @@ import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { countBranches, countFiles, formatSize, isIdleBranch, IDLE_SUGGESTION_DAYS } from "@/app/archive/archive-model";
 import { usePrimaryBranch, useProjectBranchList } from "@/app/archive/use-archive";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { deleteChat } from "@/app/chat/deleted-chats";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
@@ -494,7 +493,6 @@ function ProjectBranches({ project, limits, updatedAt }: { project: UsageByProje
   const branchList = useProjectBranchList(projectId);
   const openDialog = useArchiveDialogs();
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const [expanded, setExpanded] = useState(false);
   const view: ProjectUsageView | null = query.data?.status === 200 ? query.data.payload : null;
   if (!view)
@@ -555,7 +553,7 @@ function ProjectBranches({ project, limits, updatedAt }: { project: UsageByProje
                   {
                     label: isPrimary ? "Archive… (only with its project)" : "Archive…",
                     icon: Archive,
-                    disabled: isPrimary || primary === undefined || canonicalMutationsDisabled,
+                    disabled: isPrimary || primary === undefined,
                     onSelect: () =>
                       openDialog({ kind: "archive", branches: [{ projectId, projectSlug: view.slug, branchName: branch.branchName, branchId: branch.branchId }] }),
                   },
@@ -565,7 +563,6 @@ function ProjectBranches({ project, limits, updatedAt }: { project: UsageByProje
           );
         })}
       </ul>
-      {canonicalMutationsDisabled && disabledReason ? <p className="px-3 pt-2 text-xs text-muted-foreground">{disabledReason}</p> : null}
       {view.branches.length > BRANCHES_SHOWN ? (
         <Button type="button" variant="ghost" className={cn("mt-1 w-full text-muted-foreground", TOUCH_BUTTON)} onClick={() => setExpanded((value) => !value)}>
           {expanded ? "Show fewer" : `Show all (${view.branches.length})`}

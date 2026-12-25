@@ -29,6 +29,9 @@ export type ChatAccess =
       ownerName: string | null;
       /** The signed-in reader: the messages they wrote with the owner's prompt access read "You". */
       viewerId?: string | null;
+      /** The reader has the owner's prompt access: they answer the agent's questions, though not its requests for
+       * environment values. */
+      prompts?: boolean;
     };
 
 const OWNER: ChatAccess = { readOnly: false };
@@ -40,6 +43,12 @@ export const ChatAccessContext = createContext<ChatAccess>(OWNER);
 
 export function useChatAccess(): ChatAccess {
   return useContext(ChatAccessContext);
+}
+
+/** Whether the person at the transcript on screen reads the agent's questions without answering them: a team member
+ * without the owner's prompt access, and anyone reading a published conversation. */
+export function readsQuestionsOnly(access: ChatAccess): boolean {
+  return access.readOnly && !access.prompts;
 }
 
 /**
@@ -81,6 +90,13 @@ export function useSessionHref(): (sessionId: string, ownerPath: string) => stri
 export function ownerMessageLabel(ownerName: string, message: MessageAttributionInput): string {
   const parts = describeMessageOriginParts(message);
   return parts.kind === "user" && parts.subject ? `${ownerName} · ${parts.subject}` : ownerName;
+}
+
+/** Who gave a reply to the agent's questions, by name, as the chat on screen says it: the teammate who gave it with the
+ * owner's prompt access (`sentBy`), or in a teammate's read the owner; null for the reader's own. */
+export function replierName(sentBy: MessageSentBy | undefined, access: ChatAccess): string | null {
+  if (sentBy) return access.readOnly && access.viewerId === sentBy.userId ? null : sentByName(sentBy);
+  return access.readOnly ? access.ownerName : null;
 }
 
 /** Who wrote a message a teammate sent with the owner's prompt access: their name,

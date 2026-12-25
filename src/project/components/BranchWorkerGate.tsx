@@ -107,6 +107,8 @@ export function BranchWorkerGate({
   // One that is connected but takes no work (its keeper doesn't answer) refuses new shells meanwhile.
   const stalledNotice = ready && !updateNotice ? notTakingWorkWorkerNotice(selectedWorker) : null;
   const staleNotice = ready ? updateNotice ?? stalledNotice ?? staleWorkerNotice(selectedWorker) : null;
+  // One being repaired opens shells as usual, but synchronizes no file meanwhile.
+  const repairNotice = ready && !staleNotice && selectedWorker.remediation ? `Using ${selectedWorker.label} · being repaired: files changed there synchronize once that is done` : null;
   // A restricted remote's shells get none of your credentials: said first, so a narrow line keeps it.
   const remoteNotice = ready && selectedWorker.remote
     ? selectedWorker.restricted
@@ -119,7 +121,7 @@ export function BranchWorkerGate({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-2">
         <div className="min-w-0">
           <p className="text-sm font-medium">{feature}</p>
-          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? remoteNotice ?? undefined}>
+          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice || repairNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? repairNotice ?? remoteNotice ?? undefined}>
             {ready
               ? updateNotice
                 ? `Using ${selectedWorker.label} · update required: new shells are refused until it updates`
@@ -127,7 +129,7 @@ export function BranchWorkerGate({
                 ? `Using ${selectedWorker.label} · not taking work (${selectedWorker.notTakingWork.reasonText}): new shells are refused until it takes work again`
                 : staleNotice
                 ? `Using ${selectedWorker.label} · not responding, ${selectedWorker.lastSeen ?? "last seen unknown"}`
-                : remoteNotice ?? `Using ${selectedWorker.label}`
+                : repairNotice ?? remoteNotice ?? `Using ${selectedWorker.label}`
               : `Select a connected worker to use ${feature.toLowerCase()}.`}
           </p>
         </div>

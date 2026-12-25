@@ -131,6 +131,10 @@ export interface ComposerWorker {
   useLabel?: string;
   /** The branch whose Shell page the menu's rows open on their machine, if any. */
   shellBranch?: ShellBranch | null;
+  /** The worker of the chat a choice moves (`WorkerMenuOptions.movesFrom`); absent where it moves none. */
+  movesFrom?: string | null;
+  /** Why the worker can't change while `disabled` (`WorkerMenuLock`). */
+  lockedReason?: string | null;
 }
 
 /** The browser chip: the chat's browser (`sessionId`), else New Chat's choice (`newChat`), else the account's default. */
@@ -530,6 +534,8 @@ export function Composer({
                   onSelect: worker.onSelect,
                   useLabel: worker.useLabel,
                   shellBranch: worker.shellBranch,
+                  movesFrom: worker.movesFrom,
+                  lockedReason: worker.lockedReason,
                 }}
                 browser={browser}
                 className={NAME_CHIP_CLASS}
@@ -546,6 +552,8 @@ export function Composer({
                     onSelect={worker.onSelect}
                     useLabel={worker.useLabel}
                     shellBranch={worker.shellBranch}
+                    movesFrom={worker.movesFrom}
+                    lockedReason={worker.lockedReason}
                   />
                 ) : null}
                 {browser ? <BrowserSelector sessionId={browser.sessionId} newChat={browser.newChat} disabled={browser.disabled} /> : null}

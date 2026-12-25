@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { NewConversationPrompt } from "@/app/chat/prompt";
 import { launchDraftOwner } from "@/app/chat/draft-storage";
 import { SHARE_SCOPE_LABELS, type ChatLaunch } from "@/app/chat/chat-launch";
@@ -378,7 +377,6 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   const payload = link.payload;
   const { kindOf } = useGitProviders();
   const items = useMemo(() => relabelLaunchItems(payload.workItems ?? [], kindOf), [payload, kindOf]);
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
 
   const branchesQuery = api.getProjectBranches.useQuery({ queryKey: ["getProjectBranches", project.id], queryData: { params: { projectId: project.id } } });
   // Whether this installation's storage keeps any name the rule takes yet (branch-name-storage.ts).
@@ -546,7 +544,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   // The line names the repository branch taken away, else the one the link names, and shows with the source switch.
   const noteBranch = remoteNote?.branch ?? unreadRemote;
   const noteShown = Boolean(remoteStatus) && plan?.type === "new" && (Boolean(remoteNote) || Boolean(unreadRemote));
-  const ready = !entry && !canonicalMutationsDisabled && Boolean(plan) && !branchError && sharesKnown;
+  const ready = !entry && Boolean(plan) && !branchError && sharesKnown;
   // The branch whose AGENTS.md and skills the session starts with, for the
   // composer's context panel: an existing branch, or a new branch's r5d
   // source; the default branch for a new branch from the remote.
@@ -738,7 +736,6 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
           {notices.map((notice) => <li key={notice} className="flex gap-1.5"><AlertTriangle className="mt-0.5 size-3 shrink-0 text-amber-600" aria-hidden="true" />{notice}</li>)}
         </ul>
       ) : null}
-      {disabledReason && !entry ? <p className="text-sm text-muted-foreground">{disabledReason}</p> : null}
       {/* Once the message is queued, its entry says where it goes and how far it got (a failed entry has no session). */}
       {entry ? null : (
         <p className="text-[11px] text-muted-foreground">

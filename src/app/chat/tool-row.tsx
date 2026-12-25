@@ -26,6 +26,7 @@ import {
   Image as ImageIcon,
   Layers,
   Mail,
+  Monitor,
   PencilLine,
   Search,
   Settings,
@@ -50,6 +51,7 @@ import { modelWithEffort } from "./model-selection";
 import { useStartedTransfer, useTransfers } from "./transfer-progress";
 import { useTransferCallOf } from "./saved-file-preview";
 import { useNamesWorkers } from "./chat-access";
+import { COMPUTER_TOOL, computerHits, computerStepPhrase, computerStepWords, ComputerToolResult, readComputerCall } from "../../../shared/computer-tool";
 import {
   downloadFilename,
   formatTransferAmount,
@@ -88,6 +90,8 @@ export type ToolRowOutcome = {
    * separator: the "−3" of "+12 −3".
    */
   joined?: true;
+  /** Left out where the row has no room for it, on a phone: the opened parts say it. */
+  roomy?: true;
   /**
    * The model the piece names (a subagent's), by its ID, the name of its connection and its effort as recorded:
    * the row names it as the composer's chip does, by the display name its reader's providers or the shared
@@ -151,6 +155,7 @@ export const TOOL_ICONS: Record<ToolDisplayIcon, LucideIcon> = {
   image: ImageIcon,
   layers: Layers,
   mail: Mail,
+  monitor: Monitor,
   pencil: PencilLine,
   search: Search,
   settings: Settings,
@@ -216,7 +221,9 @@ export function toolRowSummary(
     };
   }
   const icon = TOOL_ICONS[meta.icon] ?? Terminal;
-  const described = describeCall(name, input, output, tense, transfer, operationName, polled, namesWorkers);
+  const described = name === COMPUTER_TOOL
+    ? describeComputerCall(input, output, { live, refused: typeof entry?.toolError === "string" }, namesWorkers)
+    : describeCall(name, input, output, tense, transfer, operationName, polled, namesWorkers);
   let outcome: ToolRowOutcome[] = [];
   let failed = false;
   let files: TransferFile[] = [];
@@ -374,6 +381,36 @@ function transferStarterOutcome(name: string, input: Record<string, unknown>, ou
 
 function browserFailed(output: unknown): boolean {
   return isToolRecord(output) && (typeof output.error === "string" || output.status === "Error");
+}
+
+/**
+ * A call that used a computer, as a sentence: "Clicked “Continue”, typed “hello”, pressed return", with the computer's
+ * name after it. Of a call that stopped at a step, it says the steps that ran and which one failed; of one that did
+ * nothing, what it tried first.
+ */
+function describeComputerCall(input: Record<string, unknown>, output: unknown, state: { live: boolean; refused: boolean }, namesWorkers: boolean): Described {
+  const steps = readComputerCall(input)?.steps ?? [];
+  const parsed = ComputerToolResult.safeParse(output), result = parsed.success ? parsed.data : undefined;
+  const computer = namesWorkers ? (result?.computer ?? str(input.computer)) : undefined;
+  const unknown = isToolRecord(output) && output.type === "unknown_outcome" ? [muted("outcome unknown")] : [];
+  if (!steps.length)
+    return { verb: state.live ? "Looking at" : state.refused ? "Tried to look at" : "Looked at", argument: computer ? `${computer}’s screen` : "a computer’s screen", code: false, outcome: unknown };
+  const failed = result?.failed, ran = failed ? steps.slice(0, result.ran ?? 0) : steps;
+  const nothing = !state.live && (state.refused || !ran.length);
+  const [first, ...rest] = nothing ? [steps[0]!] : ran;
+  const form = state.live ? "doing" : nothing ? "asked" : "done", hits = computerHits(output);
+  const { verb, object } = computerStepPhrase(first!, form, 40, hits.get(1));
+  return {
+    verb: nothing ? `Tried to ${verb}` : `${verb[0]!.toUpperCase()}${verb.slice(1)}`,
+    argument: [object, ...rest.map((step, index) => computerStepWords(step, form, 40, hits.get(index + 2)))].join(", "),
+    code: false,
+    outcome: [
+      ...(computer ? [{ ...muted(computer), roomy: true as const }] : []),
+      ...unknown,
+      ...(failed ? [failure(steps.length === 1 ? "failed" : `step ${failed.step} failed`)] : []),
+    ],
+    failed: !!failed,
+  };
 }
 
 function describeCall(

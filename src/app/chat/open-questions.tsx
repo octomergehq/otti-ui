@@ -22,7 +22,8 @@
  * (`readOnly`, the shared session's page): the same steps and bar without
  * anything to choose, write or send (read-only-questions-panel.tsx), a banner
  * whose Show shows them, and a card whose View does; both say whose answer the
- * questions wait for.
+ * questions wait for. One with the owner's prompt access answers them, and gets
+ * the panel, the banner and the card as the owner does.
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -35,7 +36,7 @@ import type { AIQuestion, ResponseNode } from "../../../shared/conversation";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { isQuestionToolCall, toolEntries } from "../../../shared/tool-display-data";
 import type { UserRequestSummary } from "../../../shared/user-requests";
-import { useChatAccess } from "./chat-access";
+import { readsQuestionsOnly, useChatAccess } from "./chat-access";
 import { useChatSidebar, useOptionalChatSidePanel } from "./chat-side-panel";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
 import type { QuestionsBadge } from "./chat-sidebar/types";
@@ -469,22 +470,24 @@ export function OpenQuestions(props: OpenQuestionsProps) {
 /**
  * Where the agent asked, in the transcript: a card with how many questions it asked, how far the answers are, and
  * Answer, which shows them in the Questions tab (\"Answering in the sidebar\" while the sidebar's tab shows them). A
- * team member's card says whose answer they wait for, with View.
+ * team member's card says whose answer they wait for, with View, unless they answer with the owner's prompt access.
  */
 export function AskedQuestionsCard({ toolCallId, questions, replied }: { toolCallId: string; questions: AIQuestion[]; replied: false | "reply" | "quiet" }) {
   const open = useContext(OpenQuestionsContext);
   const access = useChatAccess();
+  const readOnly = readsQuestionsOnly(access);
+  const ownerName = access.readOnly ? access.ownerName : null;
   const count = questions.length;
   const progress = open?.progress.get(toolCallId);
   const answered = progress?.answered.filter(Boolean).length ?? 0;
   const waiting = !!open && open.ids.has(toolCallId);
   const inSidebar = waiting && open.inSidebar && open.showing && open.shownId === toolCallId;
-  const status = access.readOnly
-    ? `waiting for ${access.ownerName ? `${access.ownerName}'s` : "your"} answer`
+  const status = readOnly
+    ? `waiting for ${ownerName ? `${ownerName}'s` : "your"} answer`
     : replied === "quiet"
       ? "dismissed without telling the agent"
       : replied
-        ? "your reply is on its way to the agent"
+        ? `${access.readOnly ? "a" : "your"} reply is on its way to the agent`
         : count > 1 && answered > 0
           ? `${answered} of ${count} answered`
           : null;
@@ -513,14 +516,14 @@ export function AskedQuestionsCard({ toolCallId, questions, replied }: { toolCal
             type="button"
             onClick={() => open.show(toolCallId)}
             className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-violet-700 transition-colors hover:bg-violet-500/10 dark:text-violet-300"
-            title={access.readOnly ? "The questions show in the sidebar's Questions tab, read-only" : "The questions are in the sidebar's Questions tab"}
+            title={readOnly ? "The questions show in the sidebar's Questions tab, read-only" : "The questions are in the sidebar's Questions tab"}
           >
-            {access.readOnly ? "Showing in the sidebar" : "Answering in the sidebar"}
+            {readOnly ? "Showing in the sidebar" : "Answering in the sidebar"}
             <ArrowRight aria-hidden="true" className="size-3.5" />
           </button>
         ) : (
           <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 cursor-pointer px-2.5 text-xs" onClick={() => open.show(toolCallId)}>
-            {access.readOnly ? "View" : "Answer"}
+            {readOnly ? "View" : "Answer"}
           </Button>
         )
       ) : null}

@@ -38,6 +38,8 @@ export function getResumeBannerMessage(resumeState: SessionResumeState, status: 
       return "Agent was interrupted after completing an action";
     case "unprocessed_input":
       return "Message was not processed";
+    case "queued_messages":
+      return "Stopped before the agent read what was sent to it";
   }
 
   if (status.status === "stopped") return status.message ?? "Agent stopped before finishing";
@@ -49,7 +51,5 @@ export function getResumeBannerMessage(resumeState: SessionResumeState, status: 
       return "Agent stopped before finishing";
     case "interrupted":
       return "Agent run was interrupted";
-    case "queued_messages":
-      return "Queued work was interrupted";
   }
 }

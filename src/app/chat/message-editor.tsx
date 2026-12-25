@@ -37,7 +37,7 @@ import type { MessageAttachment } from "../../../shared/message-attachments";
 import { contextSelectionOf, type ModelSelection } from "../../../shared/model-selection";
 import type { SessionTarget } from "../../../shared/session-target";
 import { deleteArtifactFile } from "@/lib/worker-file";
-import { useArtifactUpload } from "./use-artifact-upload";
+import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { attachmentReferenceText } from "./composer-handle";
 import { removeArtifactReferences } from "./artifact-reference";
 import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
@@ -161,7 +161,8 @@ export function MessageEditor({
   const [modelChosen, setModelChosen] = useState(() => !!contextSelectionOf(initialContext).connection);
   const [workerLabel, setWorkerLabel] = useState<string | null>(initialWorkerLabel);
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
+  const setError = (text: string | null) => setFailure(text === null ? null : { text, cancelled: false });
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
   const previewArtifact = useArtifactPreview();
 
@@ -183,12 +184,14 @@ export function MessageEditor({
   const noAllowedModel = !!providers && !providers.providers.length && !!modelNote;
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
   const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
-  const shownWorker = resolvePromptWorkerSelection(workers, workerLabel ?? sessionWorkerLabel, null);
   // What sending it to another worker does to the chat: a sent draft or
   // edit moves a chat that isn't running there first; a queued message moves
   // it when the agent reads it.
   const chat = useContext(PromptTargetContext);
-  const moveNote = workerFixed ? null : workerMoveNote({
+  // While the chat can't move (`chatMoveLock`), a sent draft or edit goes to its own worker, whatever it named.
+  const moveLock = mode === "queued" ? null : (chat?.moveLock ?? null);
+  const shownWorker = resolvePromptWorkerSelection(workers, (moveLock ? null : workerLabel) ?? sessionWorkerLabel, null);
+  const moveNote = workerFixed || moveLock ? null : workerMoveNote({
     subject: mode === "queued" ? "This message" : "Sending it",
     target: workerLabel,
     chatWorker: sessionWorkerLabel,
@@ -295,7 +298,7 @@ export function MessageEditor({
     try {
       let message = text;
       let attachments = kept;
-      const messageWorker = workerFixed ? null : workerLabel;
+      const messageWorker = workerFixed || (moveLock && kind === "send") ? null : workerLabel;
       if (pendingFiles.length) {
         // New files upload to the conversation first, on the worker the message is for; from then on they are
         // uploaded files of this message, also when saving fails.
@@ -312,7 +315,7 @@ export function MessageEditor({
       // A choice that appeared meanwhile: Send asks it.
       const refusal = choiceRefusalOf(submitError);
       if (refusal && !("workingSubagents" in refusal.choices)) setChoicePlan(refusal.choices);
-      else setError(apiErrorMessage(submitError, kind === "save" ? "The message was not saved. Try again." : "The message was not sent. Try again."));
+      else setFailure(kind === "save" ? sendFailure(submitError, "saved", "The message was not saved. Try again.") : sendFailure(submitError, "sent", "The message was not sent. Try again."));
     } finally {
       setBusy(null);
     }
@@ -388,7 +391,16 @@ export function MessageEditor({
         worker={
           workerFixed
             ? null
-            : { workers, selectedLabel: shownWorker.label, onSelect: (label) => setWorkerLabel(label), disabled, loading: workersQuery.isPending, useLabel: "Use for this message" }
+            : {
+                workers,
+                selectedLabel: shownWorker.label,
+                onSelect: (label) => setWorkerLabel(label),
+                disabled: disabled || !!moveLock,
+                lockedReason: moveLock,
+                movesFrom: sessionWorkerLabel,
+                loading: workersQuery.isPending,
+                useLabel: "Use for this message",
+              }
         }
         chips={
           workerFixed && fixedWorker ? (
@@ -449,9 +461,9 @@ export function MessageEditor({
           </>
         }
       />
-      {error && (
-        <p role="alert" className="px-1 text-xs text-destructive [overflow-wrap:anywhere]">
-          {error}
+      {failure && (
+        <p role="alert" className={cn("px-1 text-xs [overflow-wrap:anywhere]", failure.cancelled ? "text-muted-foreground" : "text-destructive")}>
+          {failure.text}
         </p>
       )}
       {moveNote ? (

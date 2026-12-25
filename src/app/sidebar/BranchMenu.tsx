@@ -18,7 +18,6 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
@@ -47,8 +46,7 @@ export type BranchMenuFacts = { sessions: number | null; busy: number; ownBusy?:
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Why the branch can't be deleted now, as the menu says it; null when it can. */
-export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFacts, remediation: string | undefined): string | null {
-  if (remediation) return remediation;
+export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFacts): string | null {
   if (!state.known) return "Loading the branch…";
   if (state.primary) return "The primary branch is deleted only with its project.";
   if (state.branchId === null) return `This branch no longer exists on ${PRODUCT_NAME}.`;
@@ -61,8 +59,7 @@ export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFac
 }
 
 /** Why the branch can't be archived now; null when it can. The archive dialog explains anything else in the way. */
-export function branchArchiveReason(state: BranchRowState, remediation: string | undefined): string | null {
-  if (remediation) return remediation;
+export function branchArchiveReason(state: BranchRowState): string | null {
   if (!state.known) return "Loading the branch…";
   if (state.primary) return "The primary branch is archived only with its project: Archive project… in the project's menu.";
   if (state.branchId === null) return `This branch no longer exists on ${PRODUCT_NAME}.`;
@@ -108,14 +105,12 @@ export function useBranchMenu({
   views?: boolean;
 }): { items: ReactNode; dialogs: ReactNode; active: boolean } {
   const navigate = useNavigate();
-  const { disabledReason, canonicalMutationsDisabled } = useWorkspaceRemediation();
-  const remediation = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : undefined;
   const openArchiveDialog = useArchiveDialogs();
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const params = { projectId: target.projectId, branchName: target.branchName };
   const openView = (to: typeof APP_ROUTE_PATHS.branchCode | typeof APP_ROUTE_PATHS.branchGit | typeof APP_ROUTE_PATHS.branchShell | typeof APP_ROUTE_PATHS.branchSettings) => void navigate({ to, params });
-  const archiveReason = branchArchiveReason(state, remediation);
-  const deleteReason = state.lifecycle === "deletion-failed" ? remediation ?? null : branchDeletionReason(state, facts, remediation);
+  const archiveReason = branchArchiveReason(state);
+  const deleteReason = state.lifecycle === "deletion-failed" ? null : branchDeletionReason(state, facts);
   const shareTarget: ShareTarget = share ?? { kind: "branch", projectId: target.projectId, branchName: target.branchName };
   // The branch's review (Open pull request), on its host: the stored record's noun and label, with its title.
   const review = branchReviewOf(state.git);

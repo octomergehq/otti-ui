@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { openNewChat, refreshNewChatBranches } from "@/app/chat/new-chat-selection";
 import { projectDisplayName } from "@/app/sidebar/project-names";
 import { isProjectWorktreeWorkingTreeMode, type ProjectWorktreeWorkingTreeMode } from "../../../shared/project-worktree";
@@ -92,7 +91,6 @@ export interface NewBranchDialogProps {
 
 /** Keep mounted and project fixed while creating, even when the dialog is closed. */
 export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBranch, initialBranchName, initialRemoteBranch, mode = "create", onBranchCreated, onChoose, reservedNames = [], onBusyChange }: NewBranchDialogProps) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const navigate = useNavigate();
   const id = useId();
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: open });
@@ -252,7 +250,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const storageRefusal = validName && !duplicateName && !conflictReason ? storageNameRefusal(trimmedName, storageTakesAnyName) : null;
   const unassignedNote = validName && !duplicateName && !conflictReason && !storageRefusal ? unassignedCodePointsProblem(trimmedName) : null;
   const selectedSource = sourceShown === "remote" ? { type: "remote" as const, branchName: remoteBranchName.trim() } : { type: "worktree" as const, branchName: worktreeBranchName };
-  const canCreate = !busy && !canonicalMutationsDisabled && validName && !duplicateName && !conflictReason && !storageRefusal && Boolean(selectedSource.branchName)
+  const canCreate = !busy && validName && !duplicateName && !conflictReason && !storageRefusal && Boolean(selectedSource.branchName)
     && (sourceShown === "remote" || (sourceShown === "worktree" && !managedBranchesQuery.isLoading && !managedBranchesQuery.isError && managedBranches.includes(worktreeBranchName)));
   const choosing = mode === "choose";
   const handleCreate = async (startSession: boolean) => {
@@ -457,17 +455,17 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           <div className={choosing ? "flex justify-end gap-2" : "flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end"}>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{busy ? "Continue in background" : "Cancel"}</Button>
             {choosing ? (
-              <Button type="submit" disabled={!canCreate} title={disabledReason}>
+              <Button type="submit" disabled={!canCreate}>
                 <GitBranch className="h-4 w-4 mr-2" />
                 Use this branch
               </Button>
             ) : (
               <>
-                <Button type="button" variant="outline" disabled={!canCreate} title={disabledReason} onClick={() => void handleCreate(false)}>
+                <Button type="button" variant="outline" disabled={!canCreate} onClick={() => void handleCreate(false)}>
                   {busy && !startsSession ? <Loader2 className="h-4 w-4 animate-spin" /> : <GitBranch className="h-4 w-4" />}
                   {busy && !startsSession ? "Creating branch…" : "Create branch"}
                 </Button>
-                <Button type="submit" disabled={!canCreate} title={disabledReason}>
+                <Button type="submit" disabled={!canCreate}>
                   {busy && startsSession ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquarePlus className="h-4 w-4" />}
                   {busy && startsSession ? "Creating branch…" : "Create and start a session"}
                 </Button>

@@ -140,8 +140,9 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   promptAccess?: ReaderPromptAccess | null;
 }) {
   const ownerName = ownChatHref ? null : info.session.owner.name;
-  const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId }), [team, ownerName, viewerId]);
   const promptGrant = promptAccess?.grant ?? null;
+  const prompts = !!promptGrant;
+  const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId, prompts }), [team, ownerName, viewerId, prompts]);
   const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
   const chat = useChat({ sessionId, session, team });
   const { activePanel, request, closePanel, sidebar, modal, room, setBranchless } = useChatSidePanel();

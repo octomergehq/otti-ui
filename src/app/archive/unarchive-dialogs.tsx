@@ -4,7 +4,6 @@ import { api, client } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { ArchiveOutcomeList, ArchiveProgress, type ArchiveOutcome } from "./archive-dialog-parts";
 import {
   archiveErrorMessage,
@@ -71,7 +70,6 @@ function returnsLine(branches: ReadonlyArray<Pick<ArchivedBranchTarget, "files" 
  * with the numbers, or when something is at a checkout's place.
  */
 export function UnarchiveBranchesDialog({ branches, open, onOpenChange }: DialogProps & { branches: ArchivedBranchTarget[] }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const once = useCountedOnce();
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
   const [running, setRunning] = useState(false);
@@ -188,7 +186,7 @@ export function UnarchiveBranchesDialog({ branches, open, onOpenChange }: Dialog
               {failed.length ? (
                 <Button
                   variant="outline"
-                  disabled={running || canonicalMutationsDisabled}
+                  disabled={running}
                   onClick={() => void run(branches.filter((branch) => failed.some((outcome) => outcome.key === branch.archivedId)))}
                 >
                   Unarchive again
@@ -203,7 +201,7 @@ export function UnarchiveBranchesDialog({ branches, open, onOpenChange }: Dialog
               <Button variant="outline" disabled={running} onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button disabled={running || canonicalMutationsDisabled} title={disabledReason} onClick={() => void run(branches)}>
+              <Button disabled={running} onClick={() => void run(branches)}>
                 {running ? <Loader2 className="size-4 animate-spin" /> : <ArchiveRestore className="size-4" />}
                 {several ? `Unarchive ${countBranches(branches.length)}` : "Unarchive branch"}
               </Button>
@@ -222,7 +220,6 @@ export function UnarchiveBranchesDialog({ branches, open, onOpenChange }: Dialog
  * once its primary branch is.
  */
 export function UnarchiveProjectDialog({ project, open, onOpenChange }: DialogProps & { project: ProjectTarget }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
   const once = useCountedOnce();
   const list = useProjectBranchList(project.id);
   const primary = usePrimaryBranch(project.id);
@@ -273,7 +270,7 @@ export function UnarchiveProjectDialog({ project, open, onOpenChange }: DialogPr
   };
 
   const restored = outcomes !== null && !error && outcomes.every((outcome) => outcome.status === "done");
-  const confirmBlocked = canonicalMutationsDisabled ? disabledReason : loading ? "Loading the archived branches…" : (listError ?? undefined);
+  const confirmBlocked = loading ? "Loading the archived branches…" : (listError ?? undefined);
 
   return (
     <Dialog open={open} onOpenChange={(next) => !running && onOpenChange(next)}>
@@ -355,7 +352,7 @@ export function UnarchiveProjectDialog({ project, open, onOpenChange }: DialogPr
           {outcomes ? (
             <>
               {!restored ? (
-                <Button variant="outline" disabled={running || canonicalMutationsDisabled} onClick={() => void run()}>
+                <Button variant="outline" disabled={running} onClick={() => void run()}>
                   Unarchive again
                 </Button>
               ) : null}

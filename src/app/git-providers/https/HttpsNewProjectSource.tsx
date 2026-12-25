@@ -19,7 +19,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
  * can read it; otherwise its setup stays on this page, where Import repository follows a Check access that reads it,
  * with Retry import when the import fails or stops. An Add project whose answer was lost goes on with the
  * project it made (`useAddRemoteProject`). */
-export function HttpsNewProjectSource({ takenSlugs, slugProblem, disabled, disabledReason }: SourceProps) {
+export function HttpsNewProjectSource({ takenSlugs, slugProblem, disabled }: SourceProps) {
   const navigate = useNavigate();
   const draft = useHttpsRemoteDraft();
   const [slugInput, setSlugInput] = useState<{ remote: string; value: string } | null>(null);
@@ -138,7 +138,7 @@ export function HttpsNewProjectSource({ takenSlugs, slugProblem, disabled, disab
         </p>
       ) : null}
       <div className="space-y-2">
-        <Button type="submit" disabled={!draft.ready || adding.busy || disabled || Boolean(problem)} title={disabledReason}>
+        <Button type="submit" disabled={!draft.ready || adding.busy || disabled || Boolean(problem)}>
           {adding.busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
           {adding.busy ? "Adding the project and reading the repository…" : "Add project"}
         </Button>

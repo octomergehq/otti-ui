@@ -1,9 +1,10 @@
-import { CirclePause, CirclePlay, ExternalLink, MessageSquareText, ShieldCheck } from "lucide-react";
+import { CirclePause, CirclePlay, CircleSlash, ExternalLink, MessageSquareText, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   workspaceIncidentKindProse,
   workspaceRemediationAgentLabel,
   workspaceRemediationChatPath,
+  type RemediationWorkerGone,
   type WorkspaceRemediationNoticeRef,
 } from "../../../shared/workspace-remediation";
 import { CodeBox, DetailList, ToolDisclosureRow } from "./tool-code-box";
@@ -21,9 +22,19 @@ const CARDS: Record<WorkspaceRemediationNoticeRef["state"], { title: string; Ico
   outcome: { title: "Workspace remediation finished", Icon: ShieldCheck, status: "resumed", lines: 24 },
 };
 
+/** The Resumed marker of a remediation that nobody finished, since its worker
+ * is gone: the task goes on where another installation runs under the worker's
+ * name, and needs another worker otherwise. */
+const endedCard = (ended: RemediationWorkerGone) => ({
+  title: "Workspace remediation ended",
+  Icon: CircleSlash,
+  status: ended === "replaced" ? "continues where it stopped" : "needs another worker",
+  lines: 6,
+});
+
 /** A platform notice about the workspace remediation of this conversation's
- * worker: its run paused for it, the remediation's confirmation
- * resumed it, or the remediation agent told it what changed. A card of its own
+ * worker: its run paused for it, the remediation's end resumed it, or the
+ * remediation agent told it what changed. A card of its own
  * in the conversation, never folded into the tool work around it, with the
  * remediation chat a click away. */
 export function WorkspaceRemediationCard({ remediation, content }: { remediation: WorkspaceRemediationNoticeRef; content: string }) {
@@ -32,7 +43,7 @@ export function WorkspaceRemediationCard({ remediation, content }: { remediation
   const namesWorkers = useNamesWorkers();
   const workerLabel = namesWorkers ? remediation.workerLabel : undefined;
   const text = namesWorkers ? content : withoutWorkerNames(content, [remediation.workerLabel]);
-  const card = CARDS[remediation.state] ?? CARDS.paused;
+  const card = remediation.state === "resumed" && remediation.ended ? endedCard(remediation.ended) : (CARDS[remediation.state] ?? CARDS.paused);
   const { Icon } = card;
   const kind = workspaceIncidentKindProse(remediation.kind);
   return (

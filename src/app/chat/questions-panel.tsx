@@ -102,7 +102,7 @@ import { removeArtifactReferences } from "./artifact-reference";
 import { attachmentReferenceText, enterSends } from "./composer-handle";
 import { clearDraftFiles } from "./draft-storage";
 import { toStoredDraftFileMeta, type PendingFile } from "./pending-files";
-import { useArtifactUpload } from "./use-artifact-upload";
+import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
 
 /**
@@ -298,12 +298,6 @@ function answerSummary(question: AIQuestion, responses: QuestionResponses): stri
   const [answer] = buildUserAnswers([question], responses);
   const labels = (answer?.selectedLabels ?? []).map(markdownPlainText);
   return [...labels, ...(answer?.customAnswer ? [`“${answer.customAnswer}”`] : [])].join(", ");
-}
-
-/** What a failed reply says: a cancelled upload sent nothing. */
-function replyFailure(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.name === "AbortError") return "The upload was cancelled, and nothing was sent.";
-  return apiErrorMessage(error, fallback);
 }
 
 /** The step a draft remembers, within this request's steps: a question, or the review (the number of questions). */
@@ -503,7 +497,8 @@ export function QuestionsPanel({
   const [pendingSubmission, setPendingSubmission] = useState<PendingQuestionSubmission | undefined>(storedDraft?.pendingSubmission);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitFailure, setSubmitFailure] = useState<SendFailure | null>(null);
+  const setSubmitError = (text: string | null) => setSubmitFailure(text === null ? null : { text, cancelled: false });
   // The reply's own model and worker: the composer's until the user picks another for it (prompt-target.tsx). A
   // teammate's runs on what the owner chose (`replyChips`), with no choice of its own.
   const targetChoice = usePromptTargetChoice();
@@ -769,7 +764,7 @@ export function QuestionsPanel({
       await onSubmit({ ...content, attachments, optimisticResponseId, target: targetChoice.target });
       finishReply();
     } catch (error) {
-      setSubmitError(replyFailure(error, "Failed to submit answers. Please try again."));
+      setSubmitFailure(sendFailure(error, "sent", "Failed to submit answers. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -1004,14 +999,14 @@ export function QuestionsPanel({
   const status =
     accepted === "quiet" ? "Dismissed without telling the agent." : accepted ? "Your reply is on its way to the agent." : null;
   const statusNote =
-    status || submitError ? (
+    status || submitFailure ? (
       <div className="px-3 pt-2 text-xs">
         {status ? (
           <p role="status" className="text-muted-foreground">
             {status}
           </p>
         ) : null}
-        {submitError ? <p className="text-destructive">{submitError}</p> : null}
+        {submitFailure ? <p className={submitFailure.cancelled ? "text-muted-foreground" : "text-destructive"}>{submitFailure.text}</p> : null}
       </div>
     ) : null;
 
@@ -1072,7 +1067,9 @@ export function QuestionsPanel({
                 workers,
                 selectedLabel: replyTarget.workerLabel,
                 onSelect: targetChoice.chooseWorker,
-                disabled: panelDisabled,
+                disabled: panelDisabled || !!replyDefaults.moveLock,
+                lockedReason: replyDefaults.moveLock,
+                movesFrom: replyDefaults.chatWorkerLabel,
                 loading: workersQuery.isPending,
                 useLabel: "Use for this reply",
               }

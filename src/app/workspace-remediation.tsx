@@ -1,8 +1,15 @@
+/**
+ * The account's active workspace remediations. Each repairs one worker's copy of the workspace and holds that worker
+ * alone: its chats wait until it is done, everything else goes on. So what a page offers goes by the worker it is
+ * about, never by the account. The provider reads them for every page, and the banner names them.
+ */
 import { api } from "@/api/client";
-import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { cn } from "@/lib/utils";
+import { Link } from "@richie-router/react";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { workspaceRemediationChatPath } from "../../shared/workspace-remediation";
+import { APP_ROUTE_PATHS } from "./route-paths";
 
 export type ActiveWorkspaceRemediation = {
   id: string;
@@ -11,84 +18,39 @@ export type ActiveWorkspaceRemediation = {
   originProjectId?: string | null;
   originBranchName?: string | null;
   remediationSessionId: string;
-  status: "remediating" | "waiting_for_worker" | "resolved" | "confirmed" | "reset";
+  /** Whether that worker is connected: its remediation, and its chats, wait for it otherwise. */
+  workerConnected: boolean;
   /** What the publisher refused, in one line. */
   summary?: string | null;
 };
 
-type WorkspaceRemediationContextValue = {
-  incident: ActiveWorkspaceRemediation | null;
-  canonicalMutationsDisabled: boolean;
-  disabledReason: string | undefined;
+type WorkspaceRemediations = {
+  /** Newest first, at most one per worker. */
+  incidents: readonly ActiveWorkspaceRemediation[];
+  /** The one that repairs this worker, or null. */
+  ofWorker: (label: string | null | undefined) => ActiveWorkspaceRemediation | null;
 };
 
-const WorkspaceRemediationContext = createContext<WorkspaceRemediationContextValue>({
-  incident: null,
-  canonicalMutationsDisabled: false,
-  disabledReason: undefined,
-});
+const NONE: WorkspaceRemediations = { incidents: [], ofWorker: () => null };
+const WorkspaceRemediationContext = createContext<WorkspaceRemediations>(NONE);
 
-export const WORKSPACE_REMEDIATION_STATUS_QUERY_KEY = ["getWorkspaceRemediationStatus"] as const;
-export const WORKSPACE_REMEDIATION_DISABLED_REASON =
-  "Canonical workspace changes are paused while the large-diff remediation task runs.";
-export const WORKSPACE_REMEDIATION_RECOVERY_DISABLED_REASON =
-  "Canonical workspace changes remain paused while sessions recover from large-diff remediation.";
-export const WORKSPACE_UNSAFE_CONTENT_DISABLED_REASON =
-  "Canonical workspace changes are paused while the unsafe-file remediation task runs.";
-export const WORKSPACE_UNSAFE_CONTENT_RECOVERY_DISABLED_REASON =
-  "Canonical workspace changes remain paused while sessions recover from unsafe-file remediation.";
-export const WORKSPACE_SYNC_CONFLICT_DISABLED_REASON =
-  "Canonical workspace changes are paused while a synchronization conflict remediation task runs.";
-export const WORKSPACE_SYNC_CONFLICT_RECOVERY_DISABLED_REASON =
-  "Canonical workspace changes remain paused while sessions recover from synchronization conflict remediation.";
+const WORKSPACE_REMEDIATION_STATUS_QUERY_KEY = ["getWorkspaceRemediationStatus"] as const;
 
-function workspaceRemediationDisabledReason(incident: ActiveWorkspaceRemediation | null): string | undefined {
-  if (!incident) return undefined;
-  const recovering = incident.status !== "remediating" && incident.status !== "waiting_for_worker";
-  if (incident.kind === "sync_conflict") {
-    return recovering ? WORKSPACE_SYNC_CONFLICT_RECOVERY_DISABLED_REASON : WORKSPACE_SYNC_CONFLICT_DISABLED_REASON;
+/** Why a worker is being repaired, completing "Worker x is being repaired: …". */
+export function remediationCauseText(incident: Pick<ActiveWorkspaceRemediation, "kind">): string {
+  switch (incident.kind) {
+    case "sync_conflict":
+      return "its copy of your files conflicts with another worker's";
+    case "unsafe_content":
+      return "it holds files that can't be synchronized";
+    default:
+      return "it holds a lot of new data that no project tracks";
   }
-  if (incident.kind === "unsafe_content") {
-    return recovering ? WORKSPACE_UNSAFE_CONTENT_RECOVERY_DISABLED_REASON : WORKSPACE_UNSAFE_CONTENT_DISABLED_REASON;
-  }
-  return recovering ? WORKSPACE_REMEDIATION_RECOVERY_DISABLED_REASON : WORKSPACE_REMEDIATION_DISABLED_REASON;
 }
 
-export function isInitialWorkspaceRemediationStatusFailure(readFailed: boolean, hasCachedData: boolean): boolean {
-  return readFailed && !hasCachedData;
-}
-
-export function getWorkspaceRemediationUiState(
-  incident: ActiveWorkspaceRemediation | null | undefined,
-  initialStatusReadFailed = false,
-): WorkspaceRemediationContextValue {
-  const activeIncident = initialStatusReadFailed ? null : (incident ?? null);
-  return {
-    incident: activeIncident,
-    canonicalMutationsDisabled: activeIncident !== null,
-    disabledReason: workspaceRemediationDisabledReason(activeIncident),
-  };
-}
-
-export function workspaceRemediationTaskHref(
-  remediationSessionId: string,
-  originProjectId?: string | null,
-  originBranchName?: string | null,
-): string {
-  if (originProjectId && originBranchName) {
-    return (
-      resolveRoutePath(APP_ROUTE_PATHS.branchChat, {
-        projectId: originProjectId,
-        branchName: originBranchName,
-        sessionId: remediationSessionId,
-      }) ??
-      `/b/${encodeURIComponent(originProjectId)}/${encodeURIComponent(originBranchName)}/chat/${encodeURIComponent(remediationSessionId)}`
-    );
-  }
-  return (
-    resolveRoutePath(APP_ROUTE_PATHS.workspaceChat, { sessionId: remediationSessionId }) ??
-    `/workspace/chat/${encodeURIComponent(remediationSessionId)}`
-  );
+/** The remediation's chat, where its agent works and asks. */
+export function remediationChatHref(incident: Pick<ActiveWorkspaceRemediation, "remediationSessionId" | "originProjectId" | "originBranchName">): string {
+  return workspaceRemediationChatPath(incident);
 }
 
 export function WorkspaceRemediationProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
@@ -98,75 +60,68 @@ export function WorkspaceRemediationProvider({ enabled, children }: { enabled: b
     enabled,
     retry: false,
     // The change feed (useUserEvents, mounted with the signed-in sidebar)
-    // invalidates this when an incident starts or settles. The slow poll is a
-    // safety net for the gate on canonical workspace changes.
+    // invalidates this when an incident starts or ends. The slow poll is a
+    // safety net.
     refetchInterval: enabled ? 60_000 : false,
     refetchOnWindowFocus: true,
   });
-  const incident = statusQuery.data?.status === 200 ? statusQuery.data.payload.incident : null;
-  const initialStatusReadFailed = isInitialWorkspaceRemediationStatusFailure(statusQuery.isError, statusQuery.data !== undefined);
-  const value = useMemo<WorkspaceRemediationContextValue>(
-    () => getWorkspaceRemediationUiState(incident, initialStatusReadFailed),
-    [incident, initialStatusReadFailed],
+  const incidents = statusQuery.data?.status === 200 ? statusQuery.data.payload.incidents : null;
+  const value = useMemo<WorkspaceRemediations>(
+    () => (incidents?.length ? { incidents, ofWorker: (label) => incidents.find((incident) => incident.originWorkerLabel === label) ?? null } : NONE),
+    [incidents],
   );
 
   return <WorkspaceRemediationContext.Provider value={value}>{children}</WorkspaceRemediationContext.Provider>;
 }
 
-export function useWorkspaceRemediation(): WorkspaceRemediationContextValue {
+export function useWorkspaceRemediations(): WorkspaceRemediations {
   return useContext(WorkspaceRemediationContext);
 }
 
 /**
- * The active incident's banner over every page, except over that incident's own remediation chat: there its one
- * action, Open remediation task, would only open the page on screen, and the chat holds the incident's evidence itself
- * (its first message). Every other chat shows it, an earlier incident's remediation chat included. `openChatId` is the
- * chat on screen, if any.
+ * The workers being repaired, over every page: which ones, that only their chats wait, and each remediation's chat (on
+ * a phone under the text, whose width it would take). One that is disconnected is repaired once it is back: that, and
+ * that removing it ends the repair. A remediation isn't named over its own chat: there the link would only open the page on screen,
+ * and the chat holds what the remediation is about itself (its first message). `openChatId` is the chat on screen, if
+ * any.
  */
 export function WorkspaceRemediationBanner({ openChatId, mobileHeaderOffsetReserved = false }: { openChatId?: string; mobileHeaderOffsetReserved?: boolean }) {
-  const { incident } = useWorkspaceRemediation();
-  const ownChat = !!incident && !!openChatId && incident.remediationSessionId === openChatId;
-  return <WorkspaceRemediationNotice incident={ownChat ? null : incident} mobileHeaderOffsetReserved={mobileHeaderOffsetReserved} />;
-}
-
-export function WorkspaceRemediationNotice({
-  incident,
-  mobileHeaderOffsetReserved = false,
-}: {
-  incident: ActiveWorkspaceRemediation | null;
-  mobileHeaderOffsetReserved?: boolean;
-}) {
-  if (!incident) return null;
-  const recovering = incident.status === "resolved" || incident.status === "confirmed" || incident.status === "reset";
-  const incidentDescription =
-    incident.kind === "sync_conflict"
-      ? "synchronization conflict remediation"
-      : incident.kind === "unsafe_content"
-        ? "unsafe-file remediation"
-        : "large-diff remediation";
-
+  const { incidents } = useWorkspaceRemediations();
+  const shown = incidents.filter((incident) => incident.remediationSessionId !== openChatId);
+  if (!shown.length) return null;
   return (
-    <div
-      role="status"
-      className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-900 dark:text-amber-200",
-        !mobileHeaderOffsetReserved && "mt-12 md:mt-0",
-      )}
-    >
-      <AlertTriangle className="h-4 w-4 shrink-0" />
-      <span className="min-w-0 flex-1">
-        {recovering
-          ? `Canonical workspace changes remain paused while sessions recover from ${incidentDescription}. Chats and messages remain available.`
-          : `Canonical workspace changes are paused while ${incident.kind === "unsafe_content" ? "an" : "a"} ${incidentDescription} task runs on worker ${incident.originWorkerLabel}. Chats and messages remain available.`}
-        {incident.summary ? <span className="block truncate font-mono text-[11px]" title={incident.summary}>Refused: {incident.summary}</span> : null}
-      </span>
-      <a
-        href={workspaceRemediationTaskHref(incident.remediationSessionId, incident.originProjectId, incident.originBranchName)}
-        className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-4 hover:underline"
-      >
-        Open remediation task
-        <ArrowRight className="h-3.5 w-3.5" />
-      </a>
+    <div role="status" className={cn("border-b border-amber-500/30 bg-amber-500/10 text-xs text-amber-900 dark:text-amber-200", !mobileHeaderOffsetReserved && "mt-12 md:mt-0")}>
+      {shown.map((incident) => (
+        <div key={incident.id} className="flex items-start gap-3 px-4 py-2 not-first:pt-0 md:items-center">
+          <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
+          <div className="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-1 md:flex-row md:items-center">
+            <span className="min-w-0 flex-1">
+              Worker <b className="font-medium">{incident.originWorkerLabel}</b>{" "}
+              {incident.workerConnected ? (
+                <>is being repaired: {remediationCauseText(incident)}. Only its chats wait, and they continue by themselves.</>
+              ) : (
+                <>
+                  is disconnected and needs a repair: {remediationCauseText(incident)}. Only its chats wait, until it is back and repaired. If it won&apos;t come
+                  back, remove it in{" "}
+                  <Link to={APP_ROUTE_PATHS.settingsWorkers} className="font-medium underline underline-offset-4">
+                    Settings → Workers
+                  </Link>
+                  .
+                </>
+              )}
+              {incident.summary ? (
+                <span className="hidden truncate font-mono text-[11px] md:block" title={incident.summary}>
+                  Refused: {incident.summary}
+                </span>
+              ) : null}
+            </span>
+            <a href={remediationChatHref(incident)} className="inline-flex shrink-0 items-center gap-1 self-start font-medium underline-offset-4 hover:underline md:self-auto">
+              Open remediation chat
+              <ArrowRight aria-hidden className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

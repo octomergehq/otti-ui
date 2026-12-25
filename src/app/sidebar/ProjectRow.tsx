@@ -39,7 +39,6 @@ import {
 import { queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
 import { NewBranchDialog } from "@/app/components/new-branch-dialog";
 import { sidebarDragProps, sidebarReorderClass, type SidebarReorderControls } from "@/app/components/SidebarOrdering";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
@@ -229,8 +228,6 @@ function ProjectMenu({
   onNewChat: () => void;
 }) {
   const navigate = useNavigate();
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
-  const blocked = canonicalMutationsDisabled ? (disabledReason ?? "The workspace is being repaired.") : null;
   const [branchDialog, setBranchDialog] = useState(false);
   // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
@@ -268,7 +265,7 @@ function ProjectMenu({
         <MenuItem icon={<Plus />} onSelect={onNewChat}>
           New chat
         </MenuItem>
-        <MenuItem icon={<GitBranchPlus />} reason={blocked} onSelect={() => setBranchDialog(true)}>
+        <MenuItem icon={<GitBranchPlus />} onSelect={() => setBranchDialog(true)}>
           New branch…
         </MenuItem>
         <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>

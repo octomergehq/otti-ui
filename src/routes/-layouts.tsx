@@ -30,9 +30,6 @@ export function BranchOutletLayout() {
 
   return (
     <section className={isChatRoute ? "flex-1 flex flex-col h-full" : "flex h-full min-h-0 flex-1 flex-col overflow-hidden"}>
-      {/* The branch header is fixed over every page of a branch. The root layout keeps
-          room for it on phones and on a chat; on wide screens a branch's other pages keep it here. */}
-      {isChatRoute ? null : <div className="hidden h-12 shrink-0 md:block" aria-hidden="true" />}
       {/* Every page of an archived branch says so, with Unarchive, under the header. */}
       <ArchivedBranchBanner projectId={params.projectId} branchName={params.branchName} />
       <Outlet />

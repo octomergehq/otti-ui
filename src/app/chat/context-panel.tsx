@@ -47,6 +47,7 @@ import {
   CONTEXT_SECTION_IDS,
   CONTEXT_SECTIONS,
   CORE_TOOLS_ID,
+  COMPUTER_TOOLS_ID,
   REMEDIATION_TOOLS_ID,
   estimateContextTokens,
   estimateTokensOf,
@@ -77,6 +78,7 @@ const INSTRUCTION_SECTIONS: ReadonlySet<string> = new Set<ContextSectionId>(["ac
 /** What r5d's own tool groups hold. They are listed under Tools; the MCP tools under MCP. */
 const TOOL_GROUP_DESCRIPTIONS: Readonly<Record<string, string>> = {
   [CORE_TOOLS_ID]: "File, shell, browser, web, plan and delegation tools.",
+  [COMPUTER_TOOLS_ID]: "See and use the screens of your macOS VMs.",
   [REMEDIATION_TOOLS_ID]: "Recheck the workspace and confirm the remediation. Only in workspace remediation chats.",
 };
 /** Only the runner knows them: a new conversation's preview has no sizes for them. */

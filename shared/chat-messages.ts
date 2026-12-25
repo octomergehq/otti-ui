@@ -3,7 +3,7 @@
  * Used by both the CLI and frontend to extract and display messages.
  */
 
-import { toolEntries, isToolRecord, isQuestionToolCall, isQuestionReplyResult, isEnvToolCall, requestAnswerer } from "./tool-display-data";
+import { toolEntries, isToolRecord, isQuestionToolCall, isQuestionReplyResult, isEnvToolCall, replySentBy, requestAnswerer } from "./tool-display-data";
 import type { RequestAnswerer, ToolResultNode } from "./agent-tool-results";
 import type {
   AIQuestion,
@@ -17,7 +17,7 @@ import type {
 import { parseRequestedEnvVariables, type RequestedEnvVariable } from "./env-requests";
 import { isWindowedConversation, loadedPathItems } from "./chat-window";
 import { messageAttachmentsSchema, type MessageAttachment } from "./message-attachments";
-import type { MessageOrigin, MessageWorkerMove } from "./message-origin";
+import type { MessageOrigin, MessageSentBy, MessageWorkerMove } from "./message-origin";
 import { normalizeMessageWorkerMove } from "./message-origin";
 import { normalizeAgentMessageKind, type AgentMessageKind } from "@ricsam/r5d-api/message-kind";
 import { contextSelectionOf } from "./model-selection";
@@ -151,6 +151,8 @@ interface Answers extends SharedNodeProps {
   quiet?: boolean;
   /** Another agent answered them with r5dctl, not the user. */
   answeredBy?: RequestAnswerer;
+  /** The teammate who answered them with the user's prompt access. */
+  sentBy?: MessageSentBy;
   /** The reply moved the chat to another worker first. */
   workerMove?: MessageWorkerMove;
   /** The files the reply carries, as its message's attachments. */
@@ -311,6 +313,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
           // The questions as the agent asked them, when the step that asked them is loaded.
           const questions = askedQuestions.get(answersResult.toolCallId);
           const answeredBy = requestAnswerer((answersResult as { answeredBy?: unknown }).answeredBy);
+          const sentBy = replySentBy((answersResult as { sentBy?: unknown }).sentBy);
           const workerMove = normalizeMessageWorkerMove((answersResult as { workerMove?: unknown }).workerMove);
           // Persisted display data: files that are not a valid attachment list show none.
           const attachments = messageAttachmentsSchema.safeParse((answersResult as { attachments?: unknown }).attachments);
@@ -321,6 +324,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
             ...(answersResult.dismissed === true ? { dismissed: true } : {}),
             ...(answersResult.dismissed === true && (answersResult as { quiet?: unknown }).quiet === true ? { quiet: true } : {}),
             ...(answeredBy ? { answeredBy } : {}),
+            ...(sentBy ? { sentBy } : {}),
             ...(workerMove ? { workerMove } : {}),
             ...(attachments.success && attachments.data.length ? { attachments: attachments.data } : {}),
             ...(questions ? { questions } : {}),

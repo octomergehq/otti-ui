@@ -1,6 +1,7 @@
 import type { AskUserQuestionsToolCall, RequestEnvVariablesToolCall } from "./conversation";
 import type { RequestAnswerer } from "./agent-tool-results";
 import { parseRequestedEnvVariables } from "./env-requests";
+import { messageSentBy, normalizeMessageOrigin, type MessageSentBy } from "./message-origin";
 import { userRequestAgentDismissal } from "./user-requests";
 
 export function isToolRecord(value: unknown): value is Record<string, unknown> {
@@ -59,6 +60,12 @@ export function isQuestionReplyResult<T>(value: T): value is T & DisplayAnswers 
 export function requestAnswerer(value: unknown): RequestAnswerer | undefined {
   if (!isToolRecord(value) || typeof value.sessionId !== "string" || !value.sessionId || typeof value.workerLabel !== "string") return undefined;
   return { sessionId: value.sessionId, workerLabel: value.workerLabel, ...(typeof value.sessionName === "string" && value.sessionName ? { sessionName: value.sessionName } : {}) };
+}
+
+/** A reply's `sentBy`: the teammate who answered or dismissed the agent's questions with the user's prompt access;
+ * anything else, absent or malformed, reads as the user's own reply. */
+export function replySentBy(value: unknown): MessageSentBy | undefined {
+  return messageSentBy({ origin: normalizeMessageOrigin({ kind: "user", sentBy: value }) });
 }
 
 /** One line of at most `limit` characters: stored display data never opens

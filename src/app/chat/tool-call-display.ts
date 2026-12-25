@@ -7,6 +7,7 @@ import type { StreamingToolCall } from "./use-chat";
 import { isToolRecord, isQuestionToolCall, isEnvToolCall } from "../../../shared/tool-display-data";
 import { isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
 import { cliToolMeta, isCliToolName } from "./cli-tool-display";
+import { COMPUTER_TOOL, computerStepWords, readComputerCall } from "../../../shared/computer-tool";
 
 type ToolCallLike = { name: string; input: unknown };
 
@@ -27,6 +28,7 @@ export type ToolDisplayIcon =
   | "image"
   | "layers"
   | "mail"
+  | "monitor"
   | "pencil"
   | "search"
   | "settings"
@@ -262,6 +264,19 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
     if (partialInput ? description !== undefined && typeof description !== "string" : !ShellDescription.safeParse(description).success) return invalidMeta;
   }
   const isStreaming = state === "streaming";
+  if (toolCall.name === COMPUTER_TOOL) {
+    // Steps still being written are no steps yet; a recorded call has them whole.
+    const call = readComputerCall(toolCall.input);
+    if (!call && !partialInput) return invalidMeta;
+    if (!error)
+      return {
+        variant: "inline",
+        icon: "monitor",
+        label: isStreaming ? "Using a computer" : "Used a computer",
+        detail: call?.steps.map((step) => computerStepWords(step, isStreaming ? "doing" : "done")).join(", ") || undefined,
+        animateIcon: isStreaming,
+      };
+  }
   const filePath = getToolInputFilePath(toolCall.input);
   if (isMcpCallName(toolCall.name)) {
     const label = mcpCallLabel(toolCall.input, result);

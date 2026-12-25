@@ -114,6 +114,8 @@ export type AskUserQuestionsResult = {
   quiet?: boolean;
   /** The agent that answered with r5dctl instead of the user. */
   answeredBy?: RequestAnswerer;
+  /** The teammate who wrote the reply with the user's prompt access. Persisted display data: read through `replySentBy`. */
+  sentBy?: unknown;
   /** The agent that asked dismissed them itself, with this reason; `dismissed` is set too. Persisted display data: read through `userRequestAgentDismissal`. */
   agentDismissal?: unknown;
   /** The reply moved the chat to another worker first. Persisted display data: read through `normalizeMessageWorkerMove`. */
@@ -582,6 +584,7 @@ export type ToolResult =
   | SendNotificationResult
   | NameSessionResult
   | BrowserResult
+  | import("./computer-tool").ComputerToolResult
   | CliToolResult
   | ({ type: "artifact_transfer"; message?: string } & import("./artifact-transfer-progress").TransferProgress)
   | WorkspaceToolResult;

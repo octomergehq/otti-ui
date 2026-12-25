@@ -25,7 +25,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { useWorkspaceRemediation } from "@/app/workspace-remediation";
+import { remediationCauseText, remediationChatHref, useWorkspaceRemediations, type ActiveWorkspaceRemediation } from "@/app/workspace-remediation";
 import { DefaultWorkerSetting } from "@/app/components/DefaultWorkerSetting";
 import {
   describeCliUpdate,
@@ -110,7 +110,8 @@ function WorkerRow({
   /** Opens its Shut down or remove form, or the removal or shutdown that goes on or paused. */
   onRemove: () => void;
 }) {
-  const { canonicalMutationsDisabled, disabledReason } = useWorkspaceRemediation();
+  // The remediation that repairs its copy of the workspace, which synchronizes nothing until that is done.
+  const repair = useWorkspaceRemediations().ofWorker(worker.label);
   // Liveness is evaluated at read time and aged at the estimated server clock.
   const liveness = observedLiveness(worker, now);
   const status = workerStatus(worker, liveness);
@@ -133,7 +134,7 @@ function WorkerRow({
 
   const sync = () => {
     if (!worker.live) return notConnected();
-    if (canonicalMutationsDisabled) return toast.error("Workspace sync is paused", disabledReason ?? undefined);
+    if (repair) return toast.error("Workspace sync is paused", `${worker.label} is being repaired: it synchronizes again once that is done.`);
     onSync(worker);
   };
   const updateClis = async () => {
@@ -199,7 +200,7 @@ function WorkerRow({
           variant="outline"
           className={TOUCH_BUTTON}
           disabled={workspaceOperationActive || syncStarting}
-          title={canonicalMutationsDisabled ? (disabledReason ?? undefined) : "Synchronize this worker through the per-user workspace Git remote"}
+          title={repair ? `${worker.label} is being repaired: it synchronizes again once that is done` : "Publish this worker's changes and take in the other workers' now"}
           onClick={sync}
         >
           {workspaceOperationActive || syncStarting ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <RefreshCw aria-hidden className="size-4" />}
@@ -242,9 +243,10 @@ function WorkerRow({
           </Button>
         }
       >
-        {liveStatus || startupFailed || removal ? (
+        {liveStatus || startupFailed || removal || repair ? (
           <div className="space-y-2">
             {removal}
+            {repair ? <WorkerRepairLine worker={worker} repair={repair} /> : null}
             {startupFailed}
             {liveStatus}
           </div>
@@ -267,6 +269,21 @@ function WorkerRow({
         actions={sheetActions}
       />
     </>
+  );
+}
+
+/** A worker being repaired, under its row: why, what waits for it, and the chat that repairs it. One that is away
+ * keeps its repair waiting, which removing it ends. */
+function WorkerRepairLine({ worker, repair }: { worker: UserWorker; repair: ActiveWorkspaceRemediation }) {
+  return (
+    <p role="status" className="-mt-1 text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">
+      {worker.live
+        ? `Being repaired: ${remediationCauseText(repair)}. The chats on it wait and continue by themselves once that is done.`
+        : "Its repair waits until it reconnects, and so do the chats on it. If it won't come back, remove it, which ends the repair."}{" "}
+      <a href={remediationChatHref(repair)} className="font-medium underline underline-offset-4">
+        Open remediation chat
+      </a>
+    </p>
   );
 }
 
@@ -305,7 +322,6 @@ export function WorkersPage() {
   const operations = useWorkerOperations(true);
   const syncStart = useStartWorkerSync();
   const cliUpdateStart = useStartWorkerCliUpdate();
-  const { canonicalMutationsDisabled } = useWorkspaceRemediation();
   const { confirm, dialog } = useConfirm();
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
@@ -334,13 +350,13 @@ export function WorkersPage() {
 
   const handleSync = async (worker: UserWorker) => {
     // A second request while the start is in flight or the sync runs joins nothing new.
-    if (canonicalMutationsDisabled || syncStart.isBlocked(worker.label)) return;
+    if (syncStart.isBlocked(worker.label)) return;
     const confirmed = await confirm({
       title: `Sync the workspace on ${worker.label}?`,
       description: (
         <p>
-          This commits, rebases and pushes Git-eligible files and plans from {worker.label} now. If another worker changed the same files and Git cannot
-          rebase them automatically, ordinary sessions pause and a global conflict-remediation task preserves and reconciles both sides.
+          This publishes the changes {worker.label} holds now, and takes in those of your other workers. If another worker changed the same lines, the
+          chats on {worker.label} pause while an agent there reconciles both versions; your other workers go on as usual.
         </p>
       ),
       confirmLabel: "Sync workspace",
