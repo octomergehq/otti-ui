@@ -49,7 +49,8 @@ interface ProductNavbarProps {
   /** The phone's way back (`BackButton`). */
   onBack?: () => void;
   /** Whether it offers signing in while signed out: not on /waitlist,
-   * whose page offers it itself wherever signing in leads somewhere. */
+   * whose page offers it itself wherever signing in leads somewhere, nor on the
+   * sign-in page, where the button would lead to the page it stands on. */
   showSignIn?: boolean;
 }
 

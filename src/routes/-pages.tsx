@@ -72,6 +72,11 @@ import { useSearchShortcut } from "@/app/search/search-shortcut";
  * (RootLayout's footer): there the build folds it, and leaves the footer out of an edition without legal pages. */
 declare const __R5D_LEGAL_PAGES__: boolean | undefined;
 
+/** Where the product is built, the place the server's edition names, which the server's build compiles in the same
+ * way: the footer names it after the copyright ("Built in Stockholm"). An edition that names no place, and a build
+ * without the constant, say the copyright alone. */
+declare const __R5D_BUILT_IN__: string | null | undefined;
+
 /**
  * The route on screen, its params and its path, both from the router's matches. A navigation names its location at
  * once (`useLocation`) and its matches only once it has resolved them, so for a render the location is the next
@@ -317,8 +322,9 @@ export function RootLayout() {
               publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
               showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
               onBack={goBack}
-              // The waitlist offers signing in itself where it leads somewhere: not while the person waits.
-              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist}
+              // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
+              // page (/signin, and / signed out) is where the button leads, so it has none either.
+              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
             />
           </div>
 
@@ -385,7 +391,10 @@ export function RootLayout() {
                         <div className="flex flex-col md:flex-row items-center justify-between gap-4">
                           <div className="flex items-center gap-3">
                             <Logo className="h-6 w-auto" />
-                            <p className="text-sm text-muted-foreground">&copy; 2026 {PRODUCT_NAME}. All rights reserved.</p>
+                            <p className="text-sm text-muted-foreground">
+                              &copy; 2026 {PRODUCT_NAME}
+                              {typeof __R5D_BUILT_IN__ === "string" ? ` · Built in ${__R5D_BUILT_IN__}` : null}
+                            </p>
                           </div>
                           <div className="flex items-center gap-6">
                             <div className="flex gap-4 text-sm text-muted-foreground">

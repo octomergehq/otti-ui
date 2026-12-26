@@ -6,10 +6,10 @@
        content-hashed ones, and checks the link preview's tags against src/landing/link-preview.ts. -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Octomerge — An agent workspace for your machines, your tools and your choice of model</title>
-  <meta name="description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
-  <meta property="og:title" content="Octomerge — An agent workspace for your machines, your tools and your choice of model">
-  <meta property="og:description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
+  <title>Octomerge — A cloud workspace for coding agents on your machines</title>
+  <meta name="description" content="A laptop was never made for hundreds of parallel branches. Octomerge is a workspace in the cloud: coding agents on machines you connect, with any model.">
+  <meta property="og:title" content="Octomerge — A cloud workspace for coding agents on your machines">
+  <meta property="og:description" content="A laptop was never made for hundreds of parallel branches. Octomerge is a workspace in the cloud: coding agents on machines you connect, with any model.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://octomerge.dev">
   <meta property="og:image" content="https://octomerge.dev/landing/assets/link-preview.jpg">
@@ -19,8 +19,8 @@
   <meta property="og:image:alt" content="The octomerge wordmark and “Your agents work on more than one machine.” over Otti, Octomerge's octopus, with an arm on each machine around it: servers at AWS, Google Cloud and Hetzner, a desktop, two laptops and a phone.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:site" content="@octomergehq">
-  <meta name="twitter:title" content="Octomerge — An agent workspace for your machines, your tools and your choice of model">
-  <meta name="twitter:description" content="Octomerge is an agent workspace in the cloud. Configure your agents once and run them on any machine you connect, with the models you already pay for, mixing providers in one conversation. Follow and steer every session from a phone, another laptop or the terminal.">
+  <meta name="twitter:title" content="Octomerge — A cloud workspace for coding agents on your machines">
+  <meta name="twitter:description" content="A laptop was never made for hundreds of parallel branches. Octomerge is a workspace in the cloud: coding agents on machines you connect, with any model.">
   <meta name="twitter:image" content="https://octomerge.dev/landing/assets/link-preview.jpg">
   <meta name="twitter:image:alt" content="The octomerge wordmark and “Your agents work on more than one machine.” over Otti, Octomerge's octopus, with an arm on each machine around it: servers at AWS, Google Cloud and Hetzner, a desktop, two laptops and a phone.">
   <meta name="color-scheme" content="light dark">
@@ -48,8 +48,8 @@
       </a>
       <nav class="nav__links" aria-label="Main">
         <a href="#machines">Machines</a>
-        <a href="#agents">Your agents</a>
         <a href="#models">Models</a>
+        <a href="#agents">Your agents</a>
         <a href="#subagents">Sub-agents</a>
         <a href="#memory">Memory</a>
         <a href="#teams">Teams</a>
@@ -67,8 +67,8 @@
     <div class="nav__sheet" id="nav-sheet" hidden>
       <nav class="wrap" aria-label="Sections">
         <a href="#machines">Machines</a>
-        <a href="#agents">Your agents</a>
         <a href="#models">Models</a>
+        <a href="#agents">Your agents</a>
         <a href="#subagents">Sub-agents</a>
         <a href="#memory">Memory</a>
         <a href="#teams">Teams</a>
@@ -83,10 +83,13 @@
     <!-- ============================================================ HERO -->
     <section class="hero" aria-labelledby="hero-title">
       <div class="wrap hero__wrap">
+        <!-- The headline is three lines from 640 px (from 1280 px the film's cover beside it is as tall as three),
+             each of at most 36 characters so the cover keeps its place. Its first two lines are one sentence, which
+             wraps as it falls on a phone; the muted line (.hero__s) starts a line of its own there. -->
         <h1 class="hero__title" id="hero-title">
-          <span class="hero__line">An agent workspace for your machines,</span>
-          <span class="hero__line">your tools and your choice of model.</span>
-          <span class="hero__line hero__line--muted">Continued from anywhere.</span>
+          <span class="hero__line">A laptop was never made for</span>
+          <span class="hero__line">hundreds of parallel branches.</span>
+          <span class="hero__line hero__line--muted"><span class="hero__s">Your workspace needs a cloud.</span></span>
         </h1>
         <!-- The film's cover beside the headline, from 1280 px: its picture and a play button, no words (FILM). -->
         <button type="button" class="film-cover" data-film-open="picture" aria-haspopup="dialog" aria-controls="film" aria-label="Watch the film with sound, 1 minute 10 seconds">
@@ -97,7 +100,7 @@
           <span class="film-play" aria-hidden="true"><svg class="i" focusable="false"><use href="/landing/assets/icons.svg#i-play"/></svg></span>
         </button>
         <div class="hero__row">
-          <p class="hero__lede">Agents run on machines you connect, with the model accounts you already have. Follow and steer every one of them from your phone, another laptop or a terminal.</p>
+          <p class="hero__lede">It takes a cloud workspace to use today's models to the fullest. Octomerge is one: every branch on every machine you connect, any model per message.</p>
           <div class="hero__cta">
             <!-- The coding-agent prompt as a composer: the prompt is the message, the bar says where to paste it and
                  its copy button sits where Send does. A click anywhere on it copies (app.js, data-agent-cta). -->
@@ -499,14 +502,131 @@ running · hetzner-vps · 2 sub-agents
       </div>
     </section>
 
+    <!-- PROBLEMS SECTION · HTML (start). One block, with the PROBLEMS SECTION block of styles.css. The page sells
+         answers to problems: nine of them in the reader's own words, each a link to the section that answers it,
+         then a note Octomerge's maker signs, which carries the pace with his own numbers.
+         The sections below repeat each problem above their heading (.pain), so a row here and the line it leads to
+         say the same words: change both together. Nothing here moves. -->
+    <section class="sec sec--band problems" id="problems" aria-labelledby="problems-title">
+      <div class="wrap">
+        <div class="lead2">
+          <h2 class="h2" id="problems-title">Coding agents got good. <span>What surrounds them didn't keep up.</span></h2>
+          <p class="body">If you work with a coding agent every day, you have said some of these. Each one links to what Octomerge does about it.</p>
+        </div>
+
+        <ol class="pains" aria-label="Nine problems, and what Octomerge does about each">
+          <li>
+            <a class="painrow" href="#machines">
+              <span class="pain"><span class="pain__q">“My agents only work while I'm at the keyboard.”</span></span>
+              <span class="painrow__a">They keep going on a machine you leave&nbsp;on. Steer from your phone.</span>
+              <span class="painrow__to"><span>Machines</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#models">
+              <span class="pain"><span class="pain__q">“I run Codex and Claude Code in the same project, and they can't talk to each other.”</span></span>
+              <span class="painrow__a">Here they message each other: one proposes, the other pushes back.</span>
+              <span class="painrow__to"><span>Models</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#agents">
+              <span class="pain"><span class="pain__q">“I hit my limit in Claude Code, but I can't continue the work in Codex.”</span></span>
+              <span class="painrow__a">Start a new chat with Codex and point it at the old one. It reads what was said and done.</span>
+              <span class="painrow__to"><span>Your agents</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#subagents">
+              <span class="pain"><span class="pain__q">“My laptop can't run twenty agents at once.”</span></span>
+              <span class="painrow__a">Connect more machines. Every sub-agent gets its own branch on any of them.</span>
+              <span class="painrow__to"><span>Sub-agents</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#memory">
+              <span class="pain"><span class="pain__q">“What I did on my laptop isn't on my other computer.”</span></span>
+              <span class="painrow__a">Every machine you connect has the same files within seconds. Every conversation opens anywhere.</span>
+              <span class="painrow__to"><span>Memory</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#teams">
+              <span class="pain"><span class="pain__q">“I can't see the thinking behind a colleague's pull request.”</span></span>
+              <span class="painrow__a">Teammates share their sessions read-only, and the pull request links to them.</span>
+              <span class="painrow__to"><span>Teams</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#record">
+              <span class="pain"><span class="pain__q">“Every session costs money, and nothing ties it to the work it did.”</span></span>
+              <span class="painrow__a">Each session is kept with its estimated cost, under its branch and pull request.</span>
+              <span class="painrow__to"><span>The record</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#browser">
+              <span class="pain"><span class="pain__q">“Sites block the cloud browser my agent uses.”</span></span>
+              <span class="painrow__a">Agents use your own browser, on your own connection.</span>
+              <span class="painrow__to"><span>Browser</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+          <li>
+            <a class="painrow" href="#browser">
+              <span class="pain"><span class="pain__q">“My agent hits a login and I'm not at my desk.”</span></span>
+              <span class="painrow__a">Take over its tab from your phone, sign in and hand it back.</span>
+              <span class="painrow__to"><span>Browser</span><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></span>
+            </a>
+          </li>
+        </ol>
+
+        <!-- The maker's note: the one place on the page where he says "I". The numbers are November 2026's across all
+             his projects in Octomerge, in this form: 3,000+ commits, 950+ merged pull requests, 22 projects,
+             1 developer. Never round them up further. His initials stand in for his photo, as the page draws every
+             person. /about is the manifesto's page, and /blog is where the guide to working at this pace will be.
+             The releases are production's release count, 126 on 15 October and 324 on 3 December 2026: about 28 a
+             week. They are Octomerge's own while the figures cover all his projects, so the sentence says
+             "Octomerge itself ships". An agent's turn runs on through a release, but storage and database changes
+             still pause the service for a minute or two, so the words are "without stopping running agents" and
+             never "zero downtime". -->
+        <div class="note" role="group" aria-label="A note from Richard Samuelson, who makes Octomerge">
+          <div class="note__main">
+            <blockquote class="note__text">
+              <p>These were my problems first. As the sole developer, I am building Octomerge using Octomerge: agents on my own servers, several models in one conversation, a branch for every sub-agent, and my phone when I'm away from my desk.</p>
+            </blockquote>
+            <p class="note__by">
+              <span class="note__av" aria-hidden="true">RS</span>
+              <span class="note__who"><b>Richard Samuelson</b><span>makes Octomerge</span></span>
+              <a class="note__more" href="/about">Why I built Octomerge<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
+            </p>
+          </div>
+          <div class="note__proof">
+            <p class="note__when">One month of working this way, November 2026:</p>
+            <dl class="note__stats">
+              <div><dt>commits</dt><dd>3,000+</dd></div>
+              <div><dt>merged pull requests</dt><dd>950+</dd></div>
+              <div><dt>projects</dt><dd>22</dd></div>
+              <div><dt>developer</dt><dd>1</dd></div>
+            </dl>
+            <p class="note__ships">Octomerge itself ships <b>about 28 production releases a week</b>, without stopping running agents.</p>
+            <a class="note__more note__pace" href="/blog">How to work at this pace<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- PROBLEMS SECTION · HTML (end) -->
+
     <!-- ============================================================ MACHINES: configure once, any machine -->
     <section class="sec" id="machines" aria-labelledby="machines-title">
       <div class="wrap">
         <div class="lead2">
-          <h2 class="h2" id="machines-title">Configure your agents once. <span>Then run them on whichever machine the job needs.</span></h2>
+          <div class="lead2__head">
+            <p class="pain"><span class="pain__q">“My agents only work while I'm at the keyboard.”</span></p>
+            <h2 class="h2" id="machines-title">Your laptop steers. A machine you leave on does the work. <span>Step away and more gets done.</span></h2>
+          </div>
           <div>
-            <p class="body">Harnesses that run on one host, or remote into one, need every host set up on its own, and each drifts into its own configuration. Octomerge keeps the setup in your account, and every worker you connect gets all of it.</p>
-            <p class="body">So swap or upgrade machines whenever you like. A new one is ready the moment it connects.</p>
+            <p class="body">A worker is any machine you connect with two commands: a VPS, a desktop, a build server, a Mac mini. Agents run their commands there and the conversation lives in Octomerge, so you follow and steer it from your phone, another computer or a terminal.</p>
+            <p class="body">Machines set up by hand drift apart. Your setup lives in your account instead, so every worker gets all of it: instructions, skills, models, secrets and git access. A new machine is ready the moment it connects.</p>
           </div>
         </div>
 
@@ -681,7 +801,7 @@ running · hetzner-vps · 2 sub-agents
 
         <div class="swap__foot">
           <div>
-            <p class="body">Nothing has to run on your own computer, so it stays free of development dependencies; a browser is enough to follow and steer. Commands run with the permissions of the worker's host account, so use a dedicated account or VM when you want a separate environment.</p>
+            <p class="body">Nothing has to run on your own computer, so it stays free of development dependencies; a browser is enough to follow and steer. Commands run with the permissions of the worker's host account, so use a dedicated account or VM when you want a separate environment. A laptop can be a worker too; its sessions pause while it sleeps or is offline.</p>
             <p class="body">Secret values reach agents as variables and files, never in instructions or the chat. Deploys go wherever a worker's tools and credentials reach: your VPS, Docker hosts, Kubernetes, Vercel or Cloudflare.</p>
           </div>
           <div class="cmd" aria-label="Connect a machine">
@@ -698,123 +818,17 @@ running · hetzner-vps · 2 sub-agents
       </div>
     </section>
 
-    <!-- AGENTS SECTION · HTML (start). One block, with the AGENTS SECTION block of styles.css.
-         Bring your own agents: Otti Connect, the open-source connector built by Octomerge and the community, runs the
-         coding agents people already use on their own computer, signed in as them, and the model menu offers them as
-         Your agents. Otti Connect in a terminal, its mark, the model menu, then three facts, the small print and the call
-         to action. The agents' logos stand next to their names only, never with Octomerge's or Otti Connect's marks, and
-         the small print says whose trademarks they are. Nothing in it moves; its Copy button is initDisclosures'. It
-         links to octomergehq/otti-connect, so it ships once that repository is public. -->
-    <section class="sec sec--band agents" id="agents" aria-labelledby="agents-title">
-      <!-- The gradients of brands.svg#b-gemini (Antigravity's mark) again: WebKit looks up the gradients of a sprite's
-           symbol in the page that uses it, not in the sprite, and draws only the sparkle's blue without them. Keep the
-           two copies the same. -->
-      <svg class="agents__defs" aria-hidden="true" focusable="false"><defs><linearGradient id="b-gemini-green" x1="7" y1="15.5" x2="11" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-red" x1="8" y1="5.5" x2="11.5" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-yellow" x1="3.5" y1="13.5" x2="17.5" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FABC12"/><stop offset=".46" stop-color="#FABC12" stop-opacity="0"/></linearGradient></defs></svg>
-      <div class="wrap">
-        <div class="lead2">
-          <h2 class="h2" id="agents-title">Bring your own agents. <span>The coding agents you already use, in every chat.</span></h2>
-          <div>
-            <p class="body">Octomerge offers an open connector protocol. A connector on your computer runs your own coding agents there, signed in as you, and brings them into your chats: next to every other model, on any machine you connect, and on your phone.</p>
-            <p class="body"><strong>Otti&nbsp;Connect</strong> is the open-source connector, built by Octomerge and the community. It runs Claude Code, Codex and Antigravity's CLI. Or build your own: the protocol is open.</p>
-            <div class="agents__works">
-              <p class="agents__works-label" id="agents-works">Works with</p>
-              <ul class="agents__chips" aria-labelledby="agents-works">
-                <li class="agents__chip"><svg class="b b--claude" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code</li>
-                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-openai"/></svg>Codex</li>
-                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-gemini"/></svg>Antigravity</li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        <div class="agents__stage">
-          <div class="agents__col agents__col--term">
-            <div class="term agents__term">
-              <div class="term__bar" aria-hidden="true"><span class="win__dots"><i></i><i></i><i></i></span><span class="term__title">macbook-pro · zsh</span></div>
-<pre class="term__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span>
-<span class="t-v">Otti Connect on <span class="nobr">darwin arm64,</span> for <span class="nobr">https://octomerge.dev</span></span>
-<span class="t-d">Approve this computer in your browser:</span> <span class="t-v nobr">KQ7M-42XD</span> <span class="t-ok">approved</span>
-<span class="t-d">Agents on <span class="nobr">macbook-pro,</span> at the versions Octomerge tests</span>
-  <span class="t-ok">✓</span> Claude Code   <span class="t-d">2.1.354</span>   <span class="t-ok">signed in</span>
-  <span class="t-ok">✓</span> Codex         <span class="t-d">0.177.3</span>   <span class="t-ok">signed in</span>
-  <span class="t-ok">✓</span> Antigravity   <span class="t-d">1.5.16</span>    <span class="t-ok">signed in</span>
-<span class="t-ok">connected</span> <span class="t-d">· your agents are in Octomerge</span></pre>
-            </div>
-            <p class="agents__cap"><span class="agents__n" aria-hidden="true">1</span>Run it on your computer, where your agents are signed in</p>
-          </div>
-
-          <!-- Otti Connect's mark (packages/r5d-connector/assets/otti-connect-mark.svg): Otti, whose arms end in sockets. -->
-          <div class="agents__otti">
-            <svg class="agents__mark" viewBox="-1 2 66 64" aria-hidden="true" focusable="false">
-              <path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/>
-              <circle cx="32" cy="20" r="16" fill="#06b6d4"/>
-              <path d="M23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#fff"/>
-              <circle cx="8" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="8" cy="44.5" r="2.3" fill="#8b5cf6"/>
-              <circle cx="22" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="22" cy="55" r="2.3" fill="#8b5cf6"/>
-              <circle cx="42" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="42" cy="55" r="2.3" fill="#8b5cf6"/>
-              <circle cx="56" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="56" cy="44.5" r="2.3" fill="#8b5cf6"/>
-            </svg>
-            <p class="agents__otti-text"><span class="agents__name">Otti Connect</span><span class="agents__sub">Open source, built with the community</span></p>
-          </div>
-
-          <div class="agents__col agents__col--menu">
-            <!-- A picture of the composer's model menu: one description for assistive technology (role=img). -->
-            <div class="panel agents__menu" role="img" aria-label="The model menu in a chat. Your agents, from Otti Connect on macbook-pro: Claude Code with Sonnet, chosen, or with Opus, on your Claude sign-in; Codex, on your ChatGPT sign-in; Antigravity with gemini-3.8-pro, on your Google sign-in. Then OpenAI's GPT Astra 6, billed to your API key. The composer sends with Claude Code, Sonnet, at High effort on hetzner-vps.">
-              <p class="agents__group"><b>Your agents</b><span>Otti Connect · macbook-pro</span></p>
-              <div class="agents__opt is-on"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Sonnet</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span><svg class="i agents__check"><use href="/landing/assets/icons.svg#i-check"/></svg></div>
-              <div class="agents__opt"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Opus</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span></div>
-              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>Codex</b><small>Your ChatGPT sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
-              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-gemini"/></svg><span><b>Antigravity · gemini-3.8-pro</b><small>Your Google sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
-              <p class="agents__group"><b>OpenAI</b><span>API key</span></p>
-              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>GPT Astra 6</b><small>Billed to your API key</small></span><span class="agents__eff">minimal–xhigh</span></div>
-              <div class="agents__composer">
-                <span><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code · Sonnet · High<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
-                <span><svg class="i"><use href="/landing/assets/icons.svg#i-monitor"/></svg>hetzner-vps<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
-              </div>
-            </div>
-            <p class="agents__cap"><span class="agents__n" aria-hidden="true">2</span>Pick one in any chat; it works on the chat's worker</p>
-          </div>
-        </div>
-
-        <ul class="agents__facts">
-          <li class="agents__fact">
-            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-shield-check"/></svg>Your sign-ins stay put</h3>
-            <p class="body body--sm">Each agent uses the sign-in it already has on your computer. Otti&nbsp;Connect never reads, stores or relays one, and nothing is pooled or shared.</p>
-          </li>
-          <li class="agents__fact">
-            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-refresh-cw"/></svg>Versions we test</h3>
-            <p class="body body--sm">Otti&nbsp;Connect brings the agent versions it is tested with and updates them with itself, so an agent's update can't break your chats. Your own installs stay as they are.</p>
-          </li>
-          <li class="agents__fact">
-            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-plug"/></svg>Open source, open protocol</h3>
-            <p class="body body--sm">Read every line that runs on your computer, or write a connector for another agent: <a href="https://github.com/octomergehq/otti-connect">github.com/<wbr>octomergehq/<wbr>otti-connect</a></p>
-          </li>
-        </ul>
-        <p class="agents__note">Claude Code, Codex and Antigravity are trademarks of Anthropic, OpenAI and Google, which aren't affiliated with Octomerge.</p>
-
-        <div class="agents__cta">
-          <a class="btn btn--primary agents__start" href="/signin?returnTo=%2Fsettings%2Fagents" data-from="landing-agents">Connect your agents<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
-          <div class="cmd agents__cmd" role="group" aria-label="Run Otti Connect">
-            <div class="cmd__head"><span>Or run it now</span>
-              <button type="button" class="copybtn" data-copy="npx --registry https://npm.octomerge.dev @octomerge/otti-connect@latest">
-                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg><span>Copy</span>
-              </button>
-            </div>
-<pre class="cmd__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span></pre>
-          </div>
-        </div>
-      </div>
-    </section>
-    <!-- AGENTS SECTION · HTML (end) -->
-
     <!-- ============================================================ MODELS: providers in one conversation -->
     <section class="sec sec--band" id="models" aria-labelledby="models-title">
       <div class="wrap">
         <div class="lead2">
-          <h2 class="h2" id="models-title">Mix providers in one conversation. <span>Each message picks a model and an effort.</span></h2>
+          <div class="lead2__head">
+            <p class="pain"><span class="pain__q">“I run Codex and Claude Code in the same project, and they can't talk to each other.”</span></p>
+            <h2 class="h2" id="models-title">One model proposes. Another pushes back. <span>With API models, every message picks its model.</span></h2>
+          </div>
           <div>
-            <p class="body">Octomerge runs no models of its own. Connect an API key or an OpenAI-compatible endpoint, then let Claude propose and GPT Astra push back, in the same chat.</p>
-            <p class="body">Your provider bills your usage.</p>
+            <p class="body">Codex and Claude Code can work in the same project and never talk to each other: what one finds, you carry to the other. Here they message each other, and each can read what the other said and did. An agent starts sub-agents on other models or on your other coding agents. With API models, you pick the model for every message: Claude writes the plan, GPT reviews it, an open model does the bulk work, all in the same chat.</p>
+            <p class="body">Octomerge runs no models of its own. Connect an API key, AWS Bedrock or an OpenAI-compatible endpoint, or <a href="#agents">bring the coding agents you already pay for</a>. Your provider bills your usage.</p>
           </div>
         </div>
 
@@ -909,14 +923,131 @@ gpt-oss-120b         LiteLLM    low <span class="t-v">medium*</span> high</pre>
       </div>
     </section>
 
+    <!-- AGENTS SECTION · HTML (start). One block, with the AGENTS SECTION block of styles.css.
+         Bring your own agents: Otti Connect, the open-source connector built by Octomerge and the community, runs the
+         coding agents people already use on their own computer, signed in as them, and the model menu offers them as
+         Your agents. Otti Connect in a terminal, its mark, the model menu, then three facts, the small print and the call
+         to action. The agents' logos stand next to their names only, never with Octomerge's or Otti Connect's marks, and
+         the small print says whose trademarks they are. Nothing in it moves; its Copy button is initDisclosures'. It
+         links to octomergehq/otti-connect, so it ships once that repository is public. -->
+    <section class="sec sec--band agents" id="agents" aria-labelledby="agents-title">
+      <!-- The gradients of brands.svg#b-gemini (Antigravity's mark) again: WebKit looks up the gradients of a sprite's
+           symbol in the page that uses it, not in the sprite, and draws only the sparkle's blue without them. Keep the
+           two copies the same. -->
+      <svg class="agents__defs" aria-hidden="true" focusable="false"><defs><linearGradient id="b-gemini-green" x1="7" y1="15.5" x2="11" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-red" x1="8" y1="5.5" x2="11.5" y2="11" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient><linearGradient id="b-gemini-yellow" x1="3.5" y1="13.5" x2="17.5" y2="12" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FABC12"/><stop offset=".46" stop-color="#FABC12" stop-opacity="0"/></linearGradient></defs></svg>
+      <div class="wrap">
+        <div class="lead2">
+          <div class="lead2__head">
+            <div class="pains-pair">
+              <p class="pain"><span class="pain__q">“I already pay for Claude Code and Codex.”</span></p>
+              <p class="pain"><span class="pain__q">“I hit my limit in Claude Code, but I can't continue the work in Codex.”</span></p>
+            </div>
+            <h2 class="h2" id="agents-title">Bring your own agents. <span>The coding agents you already use, in every chat.</span></h2>
+          </div>
+          <div>
+            <p class="body">Keep the agents you like. A connector on your computer runs them there, signed in as you and on the plans you already have, and brings them into your chats: next to every other model, on any machine you connect, and on your phone.</p>
+            <p class="body">A chat stays with the agent that started it. When that agent hits its limit, start a new chat with another and point it at the old one. It reads what was said and done, and carries on. Or continue the same chat with an API model. Any of them can read your other Octomerge sessions, whichever agent ran them.</p>
+            <p class="body"><strong>Otti&nbsp;Connect</strong> is the open-source connector, built by Octomerge and the community. It runs Claude Code, Codex and Antigravity's CLI. Or build your own: the protocol is open.</p>
+            <div class="agents__works">
+              <p class="agents__works-label" id="agents-works">Works with</p>
+              <ul class="agents__chips" aria-labelledby="agents-works">
+                <li class="agents__chip"><svg class="b b--claude" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code</li>
+                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-openai"/></svg>Codex</li>
+                <li class="agents__chip"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-gemini"/></svg>Antigravity</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="agents__stage">
+          <div class="agents__col agents__col--term">
+            <div class="term agents__term">
+              <div class="term__bar" aria-hidden="true"><span class="win__dots"><i></i><i></i><i></i></span><span class="term__title">macbook-pro · zsh</span></div>
+<pre class="term__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span>
+<span class="t-v">Otti Connect on <span class="nobr">darwin arm64,</span> for <span class="nobr">https://octomerge.dev</span></span>
+<span class="t-d">Approve this computer in your browser:</span> <span class="t-v nobr">KQ7M-42XD</span> <span class="t-ok">approved</span>
+<span class="t-d">Agents on <span class="nobr">macbook-pro,</span> at the versions Octomerge tests</span>
+  <span class="t-ok">✓</span> Claude Code   <span class="t-d">2.1.354</span>   <span class="t-ok">signed in</span>
+  <span class="t-ok">✓</span> Codex         <span class="t-d">0.177.3</span>   <span class="t-ok">signed in</span>
+  <span class="t-ok">✓</span> Antigravity   <span class="t-d">1.5.16</span>    <span class="t-ok">signed in</span>
+<span class="t-ok">connected</span> <span class="t-d">· your agents are in Octomerge</span></pre>
+            </div>
+            <p class="agents__cap"><span class="agents__n" aria-hidden="true">1</span>Run it where your agents are signed in: your computer, or one that stays on</p>
+          </div>
+
+          <!-- Otti Connect's mark (packages/r5d-connector/assets/otti-connect-mark.svg): Otti, whose arms end in sockets. -->
+          <div class="agents__otti">
+            <svg class="agents__mark" viewBox="-1 2 66 64" aria-hidden="true" focusable="false">
+              <path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/>
+              <circle cx="32" cy="20" r="16" fill="#06b6d4"/>
+              <path d="M23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#fff"/>
+              <circle cx="8" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="8" cy="44.5" r="2.3" fill="#8b5cf6"/>
+              <circle cx="22" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="22" cy="55" r="2.3" fill="#8b5cf6"/>
+              <circle cx="42" cy="55" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="42" cy="55" r="2.3" fill="#8b5cf6"/>
+              <circle cx="56" cy="44.5" r="6.6" fill="#fff" stroke="#06b6d4" stroke-width="2.6"/><circle cx="56" cy="44.5" r="2.3" fill="#8b5cf6"/>
+            </svg>
+            <p class="agents__otti-text"><span class="agents__name">Otti Connect</span><span class="agents__sub">Open source, built with the community</span></p>
+          </div>
+
+          <div class="agents__col agents__col--menu">
+            <!-- A picture of the composer's model menu: one description for assistive technology (role=img). -->
+            <div class="panel agents__menu" role="img" aria-label="The model menu in a new chat. Your agents, from Otti Connect on macbook-pro: Claude Code with Sonnet, chosen, or with Opus, on your Claude sign-in; Codex, on your ChatGPT sign-in; Antigravity with gemini-3.8-pro, on your Google sign-in. Then OpenAI's GPT Astra 6, billed to your API key. The composer sends with Claude Code, Sonnet, at High effort on hetzner-vps.">
+              <p class="agents__group"><b>Your agents</b><span>Otti Connect · macbook-pro</span></p>
+              <div class="agents__opt is-on"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Sonnet</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span><svg class="i agents__check"><use href="/landing/assets/icons.svg#i-check"/></svg></div>
+              <div class="agents__opt"><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg><span><b>Claude Code · Opus</b><small>Your Claude sign-in</small></span><span class="agents__eff">low–max</span></div>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>Codex</b><small>Your ChatGPT sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-gemini"/></svg><span><b>Antigravity · gemini-3.8-pro</b><small>Your Google sign-in</small></span><span class="agents__eff">low–xhigh</span></div>
+              <p class="agents__group"><b>OpenAI</b><span>API key</span></p>
+              <div class="agents__opt"><svg class="b"><use href="/landing/assets/brands.svg#b-openai"/></svg><span><b>GPT Astra 6</b><small>Billed to your API key</small></span><span class="agents__eff">minimal–xhigh</span></div>
+              <div class="agents__composer">
+                <span><svg class="b b--claude"><use href="/landing/assets/brands.svg#b-claude"/></svg>Claude Code · Sonnet · High<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
+                <span><svg class="i"><use href="/landing/assets/icons.svg#i-monitor"/></svg>hetzner-vps<svg class="i i--sm"><use href="/landing/assets/icons.svg#i-chevron-down"/></svg></span>
+              </div>
+            </div>
+            <p class="agents__cap"><span class="agents__n" aria-hidden="true">2</span>Pick one for a new chat; it works on the chat's worker</p>
+          </div>
+        </div>
+
+        <ul class="agents__facts">
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-shield-check"/></svg>Your sign-ins stay put</h3>
+            <p class="body body--sm">Each agent uses the sign-in it already has on your computer. Otti&nbsp;Connect never reads, stores or relays one, and nothing is pooled or shared. An agent works where Otti&nbsp;Connect runs, so put it on a computer that stays on if it should work while your laptop sleeps.</p>
+          </li>
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-refresh-cw"/></svg>Tested versions</h3>
+            <p class="body body--sm">Otti&nbsp;Connect brings the agent versions it is tested with and updates them with itself, so an agent's update can't break your chats. Your own installs stay as they are.</p>
+          </li>
+          <li class="agents__fact">
+            <h3 class="h3"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-plug"/></svg>Open source, open protocol</h3>
+            <p class="body body--sm">Read every line that runs on your computer, or write a connector for another agent: <a href="https://github.com/octomergehq/otti-connect">github.com/<wbr>octomergehq/<wbr>otti-connect</a></p>
+          </li>
+        </ul>
+        <p class="agents__note">Claude Code, Codex and Antigravity are trademarks of Anthropic, OpenAI and Google, which aren't affiliated with Octomerge.</p>
+
+        <div class="agents__cta">
+          <a class="btn btn--primary agents__start" href="/signin?returnTo=%2Fsettings%2Fagents" data-from="landing-agents">Connect your agents<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-arrow-right"/></svg></a>
+          <div class="cmd agents__cmd" role="group" aria-label="Run Otti Connect">
+            <div class="cmd__head"><span>Or run it now</span>
+              <button type="button" class="copybtn" data-copy="npx --registry https://npm.octomerge.dev @octomerge/otti-connect@latest">
+                <svg class="i" aria-hidden="true"><use href="/landing/assets/icons.svg#i-copy"/></svg><span>Copy</span>
+              </button>
+            </div>
+<pre class="cmd__body"><span class="t-cmd"><span class="t-p">$</span> npx <span class="nobr">--registry</span> <span class="nobr">https://</span><span class="nobr">npm.octomerge.dev</span> <span class="nobr">@octomerge/otti-connect@latest</span></span></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- AGENTS SECTION · HTML (end) -->
+
     <!-- ============================================================ SUB-AGENTS: branches, synced worktrees, issues -->
     <section class="sec" id="subagents" aria-labelledby="subagents-title">
       <div class="wrap">
-        <h2 class="h2" id="subagents-title">Sub-agents work on their own branches, on any worker. <span>Their parent merges them with ordinary git.</span></h2>
+        <p class="pain"><span class="pain__q">“My laptop can't run twenty agents at once.”</span></p>
+        <h2 class="h2" id="subagents-title">More agents than your laptop has memory for. <span>Each on its own branch, on any machine you connect.</span></h2>
         <div class="split split--rev">
         <div class="split__text">
-          <p class="body">Hand a review, a load test or a second approach to a sub-agent. Each one gets its own branch and, when you want, another worker or another model. When it finishes, the agent on the target branch is notified and merges the branch, or discards it. Several run at once, each under its parent in the sidebar, where you can open and steer it.</p>
-          <p class="body">Worktrees sync to every worker, so every worker has the same branches. The load test runs on <code>build-01</code> while the parent merges on <code>hetzner-vps</code>: the branch is already there.</p>
+          <p class="body">Hand a review, a load test or a second approach to a sub-agent. Each one gets its own branch and, when you want, another machine or another model: the build host does the Docker work, and your laptop does none. Several run at once, each under its parent in the sidebar, where you can open and steer it.</p>
+          <p class="body">When a sub-agent finishes, its parent merges the branch with ordinary git, or discards it. Worktrees sync to every worker, so the branch is already there: the load test runs on <code>build-01</code> while the parent merges on <code>hetzner-vps</code>. Connect as many machines as you like; <a href="#pricing">your plan</a> sets how many agents run at once.</p>
           <div class="wt">
             <table class="wt__table">
               <caption>Branches of <code>storefront</code> on each worker</caption>
@@ -1095,12 +1226,13 @@ gpt-oss-120b         LiteLLM    low <span class="t-v">medium*</span> high</pre>
     <!-- ============================================================ MEMORY: earlier work, readable on any machine -->
     <section class="sec sec--band" id="memory" aria-labelledby="memory-title">
       <div class="wrap">
-        <h2 class="h2" id="memory-title">Agents can read the work that came before. <span>Memory notes, worktrees and every conversation sync to your workspace.</span></h2>
+        <p class="pain"><span class="pain__q">“What I did on my laptop isn't on my other computer.”</span></p>
+        <h2 class="h2" id="memory-title">Leave it on one machine. Find it on the next. <span>Every branch, your uncommitted edits and every conversation are already there.</span></h2>
         <div class="split split--wide">
         <div class="split__text">
-          <p class="body">Each session keeps memory notes in your workspace, and the workspace syncs: the notes, every worktree and every conversation are in one place, whichever worker did the work.</p>
+          <p class="body">Every worker you connect keeps the same workspace: a checkout of every branch with its uncommitted edits, your instructions and skills, and the notes agents keep as they work. A change on one machine reaches the others within seconds. Conversations live in Octomerge, so any browser, your phone and <code>otti</code> show all of them.</p>
           <p class="body">So a new session on another machine can find out what was done, why and on which branch. <code>otti get sessions</code>, <code>conversation --last</code> and <code>conversation overview --skeleton</code> read earlier sessions without waking them.</p>
-          <p class="body body--sm body--muted">Sync is git-backed and is not a general backup: ignored files, databases and caches are not included.</p>
+          <p class="body body--sm body--muted">Sync is git-backed and is not a general backup: ignored files, databases and caches are not included, and running processes stay on their machine.</p>
         </div>
 
         <div class="split__media">
@@ -1177,10 +1309,13 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
     <section class="sec" id="teams" aria-labelledby="teams-title">
       <div class="wrap">
         <div class="lead2">
-          <h2 class="h2" id="teams-title">Your team's sessions, next to yours. <span>Follow them live and point your agent at them.</span></h2>
+          <div class="lead2__head">
+            <p class="pain"><span class="pain__q">“I can't see the thinking behind a colleague's pull request.”</span></p>
+            <h2 class="h2" id="teams-title">Read the session behind the pull request. <span>Your team's sessions sit next to yours, live and read-only.</span></h2>
+          </div>
           <div>
-            <p class="body">Share a session, a branch or a whole project with your team. Teammates find it in their own project, under its branch and pull request, and read it as it runs.</p>
-            <p class="body">Each session has one driver. Everyone else follows it, and copies its link into a session of their own to point their agent at it.</p>
+            <p class="body">The diff shows what changed. The session shows why: what was asked, what the agent tried and what it decided. Share a session, a branch or a whole project with your team, and teammates find it in their own project, under its branch and pull request.</p>
+            <p class="body">Each session has one driver. Everyone else follows it live, and copies its link into a session of their own to point their agent at it.</p>
           </div>
         </div>
 
@@ -1399,6 +1534,43 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
               </div>
               <p class="cmd__body tm__lurl">https://octomerge.dev/<wbr>t/<wbr>acme/<wbr>github.com/<wbr>samrivera/<wbr>storefront/<wbr>tree/<wbr>issue/<wbr>412-retry-failed-webhooks</p>
             </div>
+            <p class="body body--sm body--muted">With Octomerge's GitHub App connected to the team, a pull request opened from a shared branch gets this link as a comment.</p>
+          </div>
+        </div>
+
+        <!-- The record ("Every session costs money, and nothing ties it to the work it did"): Octomerge keeps every
+             session with its cost, and how sessions show up beside the code is the reader's choice, through the
+             GitHub App or a read-only team API key. The terminal shows the team API as the manual documents it
+             (GET /api/v1/teams/:team/sessions, filter branch; each session's status, name and links.session), with
+             the Teams demo's three sessions. Cost is an estimate, and it is the session's owner's to see: the team API
+             carries none. -->
+        <div class="launch record" id="record">
+          <div class="launch__text">
+            <p class="pain"><span class="pain__q">“Every session costs money, and nothing ties it to the work it did.”</span></p>
+            <h3 class="h3 h3--lead">Every session is kept, with its tokens and estimated cost. <span>Under its branch and pull request, in the app and through an API.</span></h3>
+            <p class="body">Octomerge keeps every session until you delete it, under its project, its branch and the branch's pull request. Its menu shows what it used: tokens and an estimated cost, for the session and each of its sub-agents. The Usage page adds them up by model, project and day.</p>
+            <p class="body">How sessions appear next to your code is your choice. Octomerge's GitHub App comments on the issue and the pull request with links to their sessions. For anything else, a read-only team API key lists the team's shared sessions with their status, branch and links.</p>
+          </div>
+          <div class="record__demo">
+            <!-- The session menu's Usage & cost… item as the app draws it (SessionUsageMenuItem in
+                 src/app/usage/SessionUsageDialog.tsx): the tree's estimated cost and its tokens. Illustrative figures. -->
+            <div class="record__menu" role="img" aria-label="A session's menu in Octomerge, with the item Usage and cost: an estimated 4 dollars 18, 2.1 million tokens, including 2 sub-agents (illustrative).">
+              <span class="record__ic"><svg class="i"><use href="/landing/assets/icons.svg#i-chart-column"/></svg></span>
+              <span class="record__label"><b>Usage &amp; cost…</b><small>2.1M tokens · incl. 2 sub-agents</small></span>
+              <span class="record__cost">$4.18</span>
+            </div>
+            <div class="term term--card record__term">
+              <div class="term__bar" aria-hidden="true">
+                <span class="win__dots"><i></i><i></i><i></i></span>
+                <span class="term__title">the team API · read-only</span>
+              </div>
+<pre class="term__body term__body--wide" tabindex="0" aria-label="The team API, read with a team key: the sessions shared on a branch, with their status and links (illustrative)"><span class="t-p">$</span> curl -s -H "Authorization: Bearer $OCTOMERGE_TEAM_KEY" \
+  "https://octomerge.dev/api/v1/teams/acme/sessions?branch=issue/412-retry-failed-webhooks" \
+  | jq -r '.sessions[] | "\(.status)  \(.name)  \(.links.session)"'
+<span class="t-ok">completed</span>  Retry failed webhook deliveries  <span class="t-d">https://octomerge.dev/t/acme/s/2b6f0aa</span>
+<span class="t-v">running</span>    Dead-letter queue                <span class="t-d">https://octomerge.dev/t/acme/s/7c1e2d0</span>
+<span class="t-v">running</span>    Load-test the retry queue        <span class="t-d">https://octomerge.dev/t/acme/s/9e41c07</span></pre>
+            </div>
           </div>
         </div>
         <p class="sr-only" aria-live="polite" data-team-live></p>
@@ -1413,8 +1585,14 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
     <section class="sec sec--ink" id="browser" aria-labelledby="gallery-title">
       <div class="wrap">
         <div class="lead2">
-          <h2 class="h2" id="gallery-title">Your own browser for every agent. <span>Signed in to your sites, on your own connection.</span></h2>
-          <p class="body">Connect <code>otti-browser</code>, and agents on every worker open what they build, work in the sites you're signed in to and hand you the tab when they need you. Your mouse and keyboard stay yours.</p>
+          <div class="lead2__head">
+            <div class="pains-pair">
+              <p class="pain"><span class="pain__q">“Sites block the cloud browser my agent uses.”</span></p>
+              <p class="pain"><span class="pain__q">“My agent hits a login and I'm not at my desk.”</span></p>
+            </div>
+            <h2 class="h2" id="gallery-title">Your own browser for every agent. <span>Signed in to your sites, on your own connection.</span></h2>
+          </div>
+          <p class="body">A browser in a data centre is refused where yours just loads, and it isn't signed in to anything. Connect <code>otti-browser</code>, and agents on every worker use a Chrome on your own computer, in the sites you're signed in to. When a login needs you, take the tab over from your phone, sign in and hand it back. Your mouse and keyboard stay yours.</p>
         </div>
         <div class="gal" data-gallery>
           <div class="gal__screen" id="gal-panel" role="tabpanel" aria-labelledby="gal-tab-0" aria-describedby="gal-caption">
@@ -1500,6 +1678,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
             <dl>
               <div><dt>The workspace</dt><dd>Conversations, plans and task state, in any browser, on your phone and through <code>otti</code>.</dd></div>
               <div><dt>Coordination</dt><dd>Sub-agents on branches, a model and an effort for each message and sub-agent, sessions started from issues, and shared read-only sessions for teams.</dd></div>
+              <div><dt>Usage</dt><dd>Tokens and an estimated cost for every session and sub-agent, by model, project and day.</dd></div>
               <div><dt>Worker connection</dt><dd>Authentication, connection status and command execution on the machines you connect.</dd></div>
               <div><dt>Workspace sync</dt><dd>Worktrees, account instructions, skills and the agents' memory notes on every worker, and every conversation in one place. Git-backed and not a general backup: ignored files, databases and caches need your own.</dd></div>
               <div><dt>The clients</dt><dd><code>otti-worker</code>, <code>otti-browser</code>, <code>otti-macos-vm</code> and <code>otti</code>.</dd></div>
@@ -1524,7 +1703,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
              build serves the worker under a content-hashed path and rewrites this one. -->
         <div class="close__otti" aria-hidden="true" data-otti3d data-otti3d-worker="/landing/otti3d/worker.js"><img class="close__otti-poster" src="./assets/otti-close.webp" alt="" width="176" height="176" decoding="async" loading="lazy"></div>
         <h2 class="close__title" id="close-title">Start with one machine.</h2>
-        <p class="close__body">Sign in, connect your models and a machine (the laptop you're on, a VPS or a build host) and give an agent its first task. Swap or add machines whenever a job needs one.</p>
+        <p class="close__body">The laptop you're on is enough to begin. Sign in, connect your models and that machine, and give an agent its first task. Add one that stays on when the work should continue without you.</p>
         <div class="close__cta">
           <a class="cta" href="/signin" data-from="landing-close">
             <span class="cta__marks" aria-hidden="true">
@@ -1557,6 +1736,11 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
         <svg class="brand__mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg>
         <span class="brand__word">octo<span>merge</span></span>
       </a>
+      <!-- About is the manifesto's page and Blog the posts' (both come with the branch site/about-blog). -->
+      <nav class="foot__links" aria-label="Octomerge">
+        <a href="/about">About</a>
+        <a href="/blog">Blog</a>
+      </nav>
       <nav class="foot__links" aria-label="Help">
         <!-- The film's link: without the page's module it opens the 16:9 H.264 file itself (FILM_SOURCES in film.ts). -->
         <a class="foot__film" href="https://media.octomerge.dev/films/octomerge-tour-16x9-1080p-avc-2f8187c71ae7.mp4" data-film-open="footer" aria-haspopup="dialog" aria-controls="film"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-play"/></svg>Watch the film <span class="foot__film-time"><span aria-hidden="true">1:10</span><span class="sr-only">, 1 minute 10 seconds</span></span></a>
@@ -1580,7 +1764,9 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
         <!-- The community's server, through this site's own /discord. -->
         <a href="/discord" aria-label="Octomerge on Discord"><svg class="b" aria-hidden="true" focusable="false"><use href="/landing/assets/brands.svg#b-discord"/></svg></a>
       </nav>
-      <p class="foot__copy">© 2026 Octomerge</p>
+      <!-- Where Octomerge is built, said once, in the footer of every public page: the place the server's edition names,
+           which the server's build checks this line against. No sentence of the page names the place. -->
+      <p class="foot__copy">© 2026 Octomerge · Built in Stockholm</p>
     </div>
   </footer>
 

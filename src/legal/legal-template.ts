@@ -150,7 +150,7 @@ const STYLES = `
       .foot__copy { margin-left: 0; width: 100%; }
     }`;
 
-function getHtmlTemplate(page: LegalPage, content: string, product: LegalBrand, linkPreview: string | null): string {
+function getHtmlTemplate(page: LegalPage, content: string, product: LegalBrand, linkPreview: string | null, builtIn: string | null): string {
   const { title, description } = PAGES[page];
   // Link previews show the page's title and description, with the landing page's picture where web serves it.
   const preview = [
@@ -203,7 +203,7 @@ ${content}
       <nav aria-label="Footer">
         ${footerLinks}
       </nav>
-      <p class="foot__copy">© ${new Date().getFullYear()} ${escapeHtml(product.name)}</p>
+      <p class="foot__copy">© ${new Date().getFullYear()} ${escapeHtml(product.name)}${builtIn ? ` · Built in ${escapeHtml(builtIn)}` : ""}</p>
     </div>
   </footer>
 </body>
@@ -226,8 +226,12 @@ export function legalVariant(markdown: string, billing: boolean): string {
 }
 
 /** A legal page, branded with `product`: the edition's name and wordmark. `linkPreview` is the landing page's link
- * preview picture at its absolute address (src/landing/link-preview.ts), or null for none. */
-export async function serveLegalPage(page: LegalPage, options: { billing: boolean; product: LegalBrand; linkPreview: string | null }): Promise<Response> {
+ * preview picture at its absolute address (src/landing/link-preview.ts), or null for none. `builtIn` is where the
+ * product is built, which the footer names after the copyright, or null for no place. */
+export async function serveLegalPage(
+  page: LegalPage,
+  options: { billing: boolean; product: LegalBrand; linkPreview: string | null; builtIn: string | null },
+): Promise<Response> {
   const pageInfo = PAGES[page];
   if (!pageInfo) {
     return new Response("Not found", { status: 404 });
@@ -237,7 +241,7 @@ export async function serveLegalPage(page: LegalPage, options: { billing: boolea
     const mdPath = new URL(pageInfo.file, import.meta.url).pathname;
     const mdContent = legalVariant(await Bun.file(mdPath).text(), options.billing);
     const htmlContent = await marked(mdContent);
-    const fullHtml = getHtmlTemplate(page, htmlContent, options.product, options.linkPreview);
+    const fullHtml = getHtmlTemplate(page, htmlContent, options.product, options.linkPreview, options.builtIn);
 
     return new Response(fullHtml, {
       headers: {

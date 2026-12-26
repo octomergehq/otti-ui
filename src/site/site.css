@@ -1,0 +1,255 @@
+/*
+ * The look of the about page and the blog. Every page carries this stylesheet inline, without its comments;
+ * templates.ts is their markup. The palette's roles and the type follow the landing page's, and light and dark follow
+ * the system (prefers-color-scheme).
+ *
+ * Name files relative to this stylesheet: web serves each under a content-hashed address and points the stylesheet at
+ * it, and the first font named here is preloaded with every page. The pages' policy allows inline styles and the
+ * site's own pictures and fonts, nothing else: no scripts and nothing from another origin.
+ *
+ * Code is coloured on the server by Shiki: each token's span carries its colours in the light and the dark theme as
+ * the custom properties --shiki-light and --shiki-dark; text without them takes the block's own colour.
+ */
+
+@font-face {
+  font-family: "r5d Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../landing/fonts/inter-latin-opsz-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "r5d Fira Code";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("../landing/fonts/fira-code-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+:root {
+  color-scheme: light dark;
+  --sans: "r5d Inter", "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: "r5d Fira Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --page: 1120px;
+  --gutter: clamp(20px, 4vw, 48px);
+  /* About 68 characters a line of the articles' text. */
+  --measure: 68ch;
+
+  /* The landing page's palette roles. */
+  --ground: #ffffff;
+  --band: #f8fafc;
+  --line: #e2e8f0;
+  --heading: oklch(0.1371 0.036 258.5258);
+  --body: #475569;
+  --muted: #64748b;
+  --decoration: #94a3b8;
+  --link: #0e7490;
+  --link-hover: #155e75;
+  --focus: #0891b2;
+  --accent: #0891b2;
+  --violet: #8b5cf6;
+  --draft: #7c3aed;
+  --draft-tint: #f5f3ff;
+  --code-bg: #f8fafc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: oklch(0.1296 0.0274 261.6924);
+    --band: oklch(0.155 0.03 262);
+    --line: oklch(0.2885 0.0422 261.2323);
+    --heading: oklch(0.985 0.003 248);
+    --body: oklch(0.84 0.018 252);
+    --muted: oklch(0.7391 0.0231 250.2845);
+    --decoration: oklch(0.55 0.03 255);
+    --link: oklch(0.82 0.13 209);
+    --link-hover: oklch(0.88 0.1 205);
+    --focus: oklch(0.789 0.154 211.53);
+    --accent: #06b6d4;
+    --violet: #a78bfa;
+    --draft: oklch(0.8 0.12 293);
+    --draft-tint: oklch(0.24 0.05 292);
+    --code-bg: oklch(0.155 0.03 262);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; accent-color: var(--accent); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+  color: var(--body);
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.6;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-wrap: break-word;
+}
+::selection { background: color-mix(in oklab, #06b6d4 30%, transparent); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: var(--link-hover); text-decoration-thickness: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.wrap { width: 100%; max-width: var(--page); margin-inline: auto; padding-inline: var(--gutter); }
+.skip { position: absolute; left: 12px; top: -48px; z-index: 1; padding: 8px 12px; border-radius: 8px; background: var(--ground); color: var(--heading); font-weight: 600; }
+.skip:focus { top: 12px; }
+
+/* The header: the wordmark home, About and Blog. */
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--heading); text-decoration: none; border-radius: 8px; }
+.brand:hover { color: var(--heading); }
+.brand__mark { width: 28px; height: 28px; flex: none; }
+.brand__word { font-weight: 600; font-size: 16px; letter-spacing: -0.01em; }
+.brand__word span { color: var(--accent); }
+.site-header { border-bottom: 1px solid var(--line); }
+.site-header .wrap { height: 60px; display: flex; align-items: center; gap: 24px; }
+.site-header nav { margin-left: auto; display: flex; gap: 4px; }
+.site-header nav a { padding: 6px 10px; border-radius: 6px; color: var(--body); font-size: 14.5px; font-weight: 500; text-decoration: none; transition: color 150ms ease, background-color 150ms ease; }
+.site-header nav a:hover { color: var(--heading); background: color-mix(in oklab, var(--heading) 5%, transparent); }
+.site-header nav a[aria-current="page"] { color: var(--heading); font-weight: 600; }
+
+main { flex: 1; padding-block: clamp(40px, 7vw, 88px) clamp(56px, 8vw, 104px); }
+
+/* An article (the about page, a post) and the blog's index: one column of about 68 characters. */
+.article, .index {
+  width: 100%;
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  font-size: clamp(17px, 16px + 0.25vw, 18px);
+}
+.article__head, .index__head { margin-bottom: clamp(32px, 5vw, 48px); }
+h1 {
+  margin: 0;
+  color: var(--heading);
+  font-size: clamp(2.125rem, 1.6rem + 2vw, 3rem);
+  line-height: 1.08;
+  font-weight: 620;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
+.lede { margin: 16px 0 0; color: var(--body); font-size: 1.1em; line-height: 1.6; text-wrap: pretty; }
+.kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 14.5px; font-weight: 600; }
+.kicker a { color: var(--muted); text-decoration: none; }
+.kicker a:hover { color: var(--heading); }
+.byline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 18px 0 0; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.byline a { color: var(--heading); font-weight: 600; text-decoration: none; }
+.byline a:hover { text-decoration: underline; }
+.sep { color: var(--decoration); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
+.tags li { padding: 1px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.badge { display: inline-flex; padding: 1px 9px; border-radius: 999px; background: var(--draft-tint); color: var(--draft); font-size: 12.5px; font-weight: 600; line-height: 1.6; }
+.cover { margin: 0 0 clamp(32px, 5vw, 48px); }
+.cover img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; }
+.article__foot { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 500; }
+
+/* The about page: a letter from its author. The title and the name stand beside the portrait, which is upright
+   (4 : 5) and starts level with the title's first line. Without a portrait its place holds the author's initials
+   (templates.ts), so the page is laid out the same before the photo arrives. On a phone the portrait comes under the
+   title, smaller, with the name beside it. */
+.about__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; grid-template-areas: "title portrait" "name portrait"; column-gap: clamp(24px, 4vw, 40px); }
+/* Beside the portrait the title takes two lines, so the two are about as tall, and the name stands on the
+   portrait's foot. */
+.about__head h1 { grid-area: title; max-width: 11ch; font-size: clamp(2.5rem, 1.7rem + 2.4vw, 3.375rem); }
+.about__name { grid-area: name; align-self: end; margin: 20px 0 0; color: var(--heading); font-size: 17px; line-height: 1.3; font-weight: 600; }
+.about__portrait { grid-area: portrait; display: block; width: 184px; height: 230px; border-radius: 16px; object-fit: cover; box-shadow: 0 0 0 1px var(--line); }
+.about__portrait--none { display: grid; place-items: center; background: var(--band); color: var(--decoration); font-size: 44px; font-weight: 600; letter-spacing: 0.02em; }
+/* Its first paragraph is the lede, its one quote the letter's claim, and its last paragraph the sign-off: the name
+   in bold, the month under it. */
+.article--about .prose > p:first-child { color: var(--heading); font-size: 1.15em; line-height: 1.6; text-wrap: pretty; }
+.article--about .prose blockquote { margin-block: 2em; font-size: 1.35em; line-height: 1.35; font-weight: 600; letter-spacing: -0.015em; text-wrap: balance; }
+.article--about .prose > p:last-child { margin: 2.4em 0 0; color: var(--muted); }
+
+/* The text of the Markdown. */
+.prose { line-height: 1.7; }
+.prose > :first-child { margin-top: 0; }
+.prose p, .prose ul, .prose ol, .prose blockquote, .prose figure, .prose .code, .prose .table { margin: 0 0 1.25em; }
+.prose :is(h2, h3, h4) { color: var(--heading); line-height: 1.25; font-weight: 620; letter-spacing: -0.02em; text-wrap: balance; scroll-margin-top: 24px; }
+.prose h2 { margin: 2.2em 0 0.7em; font-size: 1.5em; }
+.prose h3 { margin: 1.9em 0 0.6em; font-size: 1.2em; }
+.prose h4 { margin: 1.6em 0 0.5em; font-size: 1em; }
+.prose .anchor { color: inherit; text-decoration: none; }
+.prose .anchor:hover::after, .prose .anchor:focus-visible::after { content: "#" / ""; margin-left: 0.3em; color: var(--decoration); }
+.prose strong { color: var(--heading); font-weight: 600; }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose li { margin: 0.4em 0; }
+.prose li::marker { color: var(--decoration); }
+.prose blockquote { padding: 0.15em 0 0.15em 1.1em; border-left: 3px solid var(--accent); color: var(--heading); }
+.prose blockquote > :last-child { margin-bottom: 0; }
+.prose hr { margin: 2.5em 0; border: 0; border-top: 1px solid var(--line); }
+.prose img { max-width: 100%; height: auto; border-radius: 12px; }
+.prose figure { margin-inline: 0; }
+.prose figure img { display: block; margin-inline: auto; }
+.prose figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.5; text-align: center; text-wrap: balance; }
+.prose code { font-family: var(--mono); font-size: 0.875em; font-variant-ligatures: none; }
+.prose :not(pre) > code { padding: 0.1em 0.35em; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); color: var(--heading); overflow-wrap: anywhere; }
+
+/* Code blocks: GitHub's colours for the scheme, on the band. */
+.code { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--code-bg); }
+.code[data-lang]::before { content: attr(data-lang); display: block; padding: 10px 18px 0; color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 1.4; }
+.code pre { margin: 0; padding: 14px 18px 16px; overflow-x: auto; color: var(--heading); font-family: var(--mono); font-size: 14px; line-height: 1.65; tab-size: 2; }
+.code pre code { font-size: inherit; }
+.shiki span { color: var(--shiki-light); font-style: var(--shiki-light-font-style); font-weight: var(--shiki-light-font-weight); text-decoration: var(--shiki-light-text-decoration); }
+@media (prefers-color-scheme: dark) {
+  .shiki span { color: var(--shiki-dark); font-style: var(--shiki-dark-font-style); font-weight: var(--shiki-dark-font-weight); text-decoration: var(--shiki-dark-text-decoration); }
+}
+
+/* Tables scroll sideways in their own box on narrow screens. */
+.table { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.table table { width: 100%; border-collapse: collapse; font-size: 0.9375em; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table th { background: var(--band); color: var(--heading); font-weight: 600; }
+.table th:not([align]) { text-align: left; }
+.table tbody tr:last-child td { border-bottom: 0; }
+
+/* The blog's index. */
+.posts { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.posts > li { border-bottom: 1px solid var(--line); }
+.post-card { display: flex; flex-direction: column; gap: 8px; padding-block: 28px; }
+.post-card h2 { order: 1; margin: 0; font-size: 1.35em; line-height: 1.3; font-weight: 620; letter-spacing: -0.02em; text-wrap: balance; }
+.post-card h2 a { color: var(--heading); text-decoration: none; }
+.post-card h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.post-card .byline { order: 0; margin: 0; }
+.post-card__description { order: 2; margin: 0; }
+.post-card .tags { order: 3; margin-top: 4px; }
+/* The index while it lists no post: the brand's picture (a git octopus merge, in the page's own colours), what the
+   blog says about that (blog.md's `empty`), and the way on to the about page. */
+.empty { padding-block: clamp(32px, 6vw, 56px); border-block: 1px solid var(--line); }
+.merge { display: block; width: min(100%, 340px); height: auto; margin: 0 0 24px -6px; }
+.merge__main { stroke: var(--accent); }
+.merge__branch { stroke: var(--violet); }
+.merge__commit { fill: var(--ground); stroke-width: 4; }
+.merge__done { fill: var(--accent); }
+.merge__ring { fill: none; stroke: var(--accent); stroke-width: 3; opacity: 0.35; }
+.empty__text { margin: 0; text-wrap: pretty; }
+.empty__on { margin: 18px 0 0; font-weight: 500; }
+.empty__on a::after { content: " →" / ""; }
+.index__feed { margin: 28px 0 0; font-size: 15px; font-weight: 500; }
+.not-found__links { display: flex; gap: 24px; margin-top: 28px; font-weight: 500; }
+
+/* The footer, as the legal pages have it. */
+.site-footer { border-top: 1px solid var(--line); font-size: 13.5px; }
+.site-footer .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding-block: 28px; }
+.brand--foot .brand__mark { width: 22px; height: 22px; }
+.brand--foot .brand__word { font-size: 14px; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.site-footer nav a { color: var(--muted); text-decoration: none; }
+.site-footer nav a:hover { color: var(--heading); text-decoration: underline; }
+.site-footer__copy { margin: 0 0 0 auto; color: var(--muted); }
+
+@media (max-width: 40rem) {
+  .about__head { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; grid-template-areas: "title title" "portrait name"; gap: 22px 16px; align-items: center; }
+  .about__head h1 { max-width: none; font-size: clamp(2.125rem, 1.6rem + 2vw, 3rem); }
+  .about__name { align-self: center; margin: 0; }
+  .about__portrait { width: 96px; height: 120px; border-radius: 12px; }
+  .about__portrait--none { font-size: 26px; }
+  .site-footer__copy { margin-left: 0; width: 100%; }
+  .code pre { padding-inline: 14px; font-size: 13px; }
+  .code[data-lang]::before { padding-inline: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

@@ -45,13 +45,13 @@ const ENTERPRISE = {
   summary: "Octomerge on your own servers. The data in it is yours.",
   includes: [
     "Runs on your servers, in your Kubernetes cluster",
-    "Installation support from our team, and help with upgrades",
+    "Installation support from Octomerge, and help with upgrades",
     "Sign-in through your identity provider (OpenID Connect)",
     "Your git host and your model gateway",
     "No analytics; nothing reports to Octomerge",
   ],
   /** The fine print's sentence about it. */
-  terms: "Enterprise licences are agreed and invoiced yearly: you run the servers, and we help you install and upgrade.",
+  terms: "Enterprise licences are agreed and invoiced yearly: you run the servers, and Octomerge helps you install and upgrade.",
 } as const;
 
 /** Every plan has these, Enterprise too: its edition serves `otti` and `otti-browser`, not `otti-macos-vm`.
@@ -172,7 +172,7 @@ function enterpriseCard(wide: boolean): string {
   ].join("");
   const offer = [
     `<ul class="tier__limits">${ENTERPRISE.includes.map((text) => item("i-check", text)).join("")}</ul>`,
-    cta(CTA.enterprise, "Talk to us", " tier__cta--ink"),
+    cta(CTA.enterprise, "Get in touch", " tier__cta--ink"),
   ].join("");
   return [
     `<article class="tier tier--ink${wide ? " tier--wide" : ""}" aria-labelledby="${id}">`,
@@ -209,7 +209,7 @@ export function renderLandingPricing(hosted: HostedPlans | null): LandingPricing
     `</div>`,
     `<div class="plans__foot">`,
     `<div class="plans__includes"><p class="plans__includes-title">Every plan includes</p><ul>${includes}</ul></div>`,
-    `<p class="plans__fine">Prices in US dollars. VAT is included where it applies; US, Canadian and Indian sales tax is added at checkout. Payments, receipts and invoices by Polar, our merchant of record. ${escape(trialTerms)}14-day money-back guarantee. ${escape(ENTERPRISE.terms)}</p>`,
+    `<p class="plans__fine">Prices in US dollars. VAT is included where it applies; US, Canadian and Indian sales tax is added at checkout. Payments, receipts and invoices by Polar, the merchant of record. ${escape(trialTerms)}14-day money-back guarantee. ${escape(ENTERPRISE.terms)}</p>`,
     `</div>`,
     `</div>`,
   ].join("");

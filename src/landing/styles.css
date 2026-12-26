@@ -751,8 +751,35 @@ time,
   width: 14px;
   height: 14px;
 }
-@media (min-width: 67.5rem) {
+/* From 641 px the prompt and the film's button stay on one line and the prompt is at most 640 px wide: a long
+   origin wraps inside the prompt, so it neither takes the subline's room nor pushes the film's button under it. */
+@media (min-width: 40.0625rem) {
+  .hero__cta {
+    flex-wrap: nowrap;
+  }
+  .agent-cta {
+    max-width: 40rem;
+  }
+}
+/* From 1280 px the subline shares its row with the prompt alone, and takes two lines at its full measure (39.5rem).
+   The page is at most 80rem wide, so a prompt of at most 38.5rem leaves the subline that measure (80rem, less the
+   row's 2rem gap and the subline's 39.5rem): a long origin wraps inside the prompt instead of pushing the subline to
+   a third line. octomerge.dev's prompt is narrower than that and doesn't change. */
+@media (min-width: 80rem) {
+  .agent-cta {
+    max-width: 38.5rem;
+  }
+}
+/* The headline's three lines are at most 36 characters each, so from 640 px each takes a line of its own (the film's
+   cover beside them is as tall as three, from 1280 px). On a phone the first two, one sentence, wrap as they fall,
+   and a sentence marked .hero__s (the muted line) starts a line of its own. */
+@media (min-width: 40rem) {
   .hero__line {
+    display: block;
+  }
+}
+@media (max-width: 39.99rem) {
+  .hero__s {
     display: block;
   }
 }
@@ -6902,8 +6929,9 @@ html.film-open {
    landing.html. The agents' logos keep their own colours (OpenAI's is the page's ink, black or white); nothing here
    moves but the button's arrow on hover, which stays put with reduced motion. */
 
-/* The Models band follows: its hairline is the one between the two bands. */
-.agents {
+/* Models comes first and this band follows it: Models gives up its bottom hairline, so this band's top one is the
+   one between the two. */
+#models {
   border-bottom: 0;
 }
 /* Antigravity's gradients for WebKit (landing.html says why): zero-sized, since display: none would drop them. */
@@ -7243,3 +7271,351 @@ html.film-open {
   }
 }
 /* ================================================================== AGENTS SECTION · CSS (end) */
+
+/* ================================================================== PROBLEMS SECTION · CSS (start)
+   The page sells answers to problems. A problem line (.pain) is what the reader says, drawn as the app draws a
+   person's message: a bubble, here with the corner of whoever speaks first. One stands above every section's
+   heading. The index under the hero (#problems) lists eight of them, each a row that links to its answer, and ends
+   with the note Octomerge's maker signs. One block, with the PROBLEMS SECTION block of
+   landing.html. Nothing here moves but a row's arrow on hover, which stays put with reduced motion. */
+.pain {
+  display: flex;
+  margin-bottom: 14px;
+}
+.pain__q {
+  max-width: 100%;
+  padding: 7px 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px 16px 16px 5px;
+  background: var(--bg-band);
+  color: var(--fg);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: -0.006em;
+  text-wrap: balance;
+}
+.sec--band .pain__q {
+  background: var(--surface);
+}
+.sec--ink .pain__q {
+  border-color: var(--ink-line-2);
+  background: rgb(255 255 255 / 0.06);
+  color: var(--ink-fg);
+}
+/* Beside a section's lead (.lead2) the line stands on its heading, in the heading's column. */
+.lead2__head {
+  min-width: 0;
+}
+/* Browser and Bring your own agents answer two problems each: their lines side by side, wrapping where they don't
+   fit. */
+.pains-pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-bottom: 14px;
+}
+.pains-pair .pain {
+  margin-bottom: 0;
+}
+
+/* The index: what the reader says, what Octomerge does about it, and where the page shows it. */
+.pains {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  border-top: 1px solid var(--line);
+}
+.painrow {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 7rem;
+  gap: 8px clamp(20px, 3vw, 40px);
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+.painrow .pain {
+  margin-bottom: 0;
+}
+.painrow__a {
+  color: var(--fg-2);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+  transition: color 150ms ease;
+}
+.painrow__to {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--link);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.painrow__to .i {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  transition: transform 150ms var(--ease-out);
+}
+.painrow:hover .painrow__a {
+  color: var(--fg);
+}
+.painrow:hover .pain__q {
+  border-color: var(--line-2);
+}
+.painrow:hover .painrow__to .i {
+  transform: translateX(3px);
+}
+.painrow:focus-visible {
+  border-radius: var(--r-sm);
+}
+
+/* The maker's note: the section's one elevated object. His words and his name beside one month's numbers. */
+.note {
+  margin-top: clamp(28px, 3.2vw, 44px);
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 24px clamp(32px, 5vw, 72px);
+  align-items: center;
+  padding: clamp(20px, 2.6vw, 30px) clamp(20px, 2.8vw, 34px);
+  border: 1px solid var(--line);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 22px 44px -28px rgb(15 23 42 / 0.3);
+}
+.note__text {
+  margin: 0;
+}
+.note__text p {
+  max-width: 40rem;
+  color: var(--fg);
+  font-size: clamp(1.0625rem, 0.99rem + 0.3vw, 1.1875rem);
+  line-height: 1.55;
+  letter-spacing: -0.008em;
+  text-wrap: pretty;
+}
+.note__by {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+.note__av {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--app-muted);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.note__who {
+  display: grid;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: var(--fg-3);
+}
+.note__who b {
+  color: var(--fg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.note__more {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.note__more:hover {
+  text-decoration: underline;
+}
+.note__more .i {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  transition: transform 150ms var(--ease-out);
+}
+.note__more:hover .i {
+  transform: translateX(3px);
+}
+.note__proof {
+  padding-left: clamp(20px, 2.8vw, 34px);
+  border-left: 1px solid var(--line);
+}
+.note__when {
+  color: var(--fg-3);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+/* Four figures. Beside the words (two columns) and on a phone they stand two by two, in reading order; in one wide
+   column, between the two, they stand in a row. */
+.note__stats {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  justify-content: start;
+  gap: 14px clamp(18px, 2.4vw, 32px);
+}
+.note__stats div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+.note__stats dd {
+  color: var(--fg);
+  font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.5rem);
+  line-height: 1.05;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.note__stats dt {
+  margin-top: 6px;
+  max-width: 7.5rem;
+  color: var(--fg-3);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+/* A fourth fact, told as a sentence because its second half is part of the claim. */
+.note__ships {
+  margin-top: 14px;
+  max-width: 26rem;
+  color: var(--fg-3);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.note__ships b {
+  color: var(--fg);
+  font-weight: 600;
+}
+/* The note's second link, under the figures: where to learn to work at that pace. */
+.note__pace {
+  display: flex;
+  width: fit-content;
+  margin: 14px 0 0;
+}
+
+/* The record (#record, at the foot of Teams): the session menu's Usage & cost item, and the team API in a terminal.
+   It shares the issue launch's two columns (.launch). */
+.record .pain {
+  margin-bottom: 14px;
+}
+.record .h3--lead {
+  max-width: 32rem;
+}
+.record__demo {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  min-width: 0;
+}
+.record__menu {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 21rem;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.record__ic .i {
+  width: 16px;
+  height: 16px;
+  color: var(--fg-3);
+}
+.record__label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+.record__label b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.record__label small {
+  color: var(--fg-3);
+  font-size: 11.5px;
+}
+.record__cost {
+  flex: none;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-band);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.record__term {
+  margin-top: 0;
+  min-width: 0;
+}
+
+@media (max-width: 60rem) {
+  .painrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    padding: 14px 0;
+  }
+  .painrow .pain {
+    grid-column: 1 / -1;
+  }
+  .note {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .note__proof {
+    padding: 20px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .note__stats {
+    grid-template-columns: repeat(4, auto);
+  }
+}
+@media (max-width: 40rem) {
+  /* On a phone a row is the line, its answer and an arrow: the section's name is the link's, not shown. */
+  .painrow__to span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .painrow__a {
+    font-size: 0.96875rem;
+  }
+  .note__more {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .note__stats {
+    grid-template-columns: repeat(2, auto);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .painrow:hover .painrow__to .i,
+  .note__more:hover .i {
+    transform: none;
+  }
+}
+/* ================================================================== PROBLEMS SECTION · CSS (end) */

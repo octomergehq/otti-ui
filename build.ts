@@ -16,6 +16,10 @@
  *   OTTI_UI_ISSUES_URL      where "Report a problem" goes (Octomerge's issues; empty: no such item)
  *   OTTI_UI_COMMUNITY_PATH  the community link's path on the server (/discord; empty: none)
  *   OTTI_UI_LEGAL_PAGES     whether the server has legal pages to link, true or false (true)
+ *   OTTI_UI_BUILT_IN        where the product is built, which the signed-out footer names after the copyright
+ *                           (Stockholm; with another product name, none; empty: none)
+ *   OTTI_UI_LANDING_PAGE    whether the sign-in card shows the product's selling points, one line at a time, in the
+ *                           server's landing page's words, true or false (true; false: the card's tagline alone)
  *
  * The build compiles no release label, so the app never reloads itself to follow the server's own web app.
  */
@@ -32,7 +36,7 @@ const outdir = path.resolve(values.outdir ?? path.join(ROOT, "dist"));
 
 /** A setting from the environment: unset gives the default; empty gives null where the setting allows none. */
 const setting = (name: string, fallback: string) => process.env[name] ?? fallback;
-const optional = (name: string, fallback: string) => {
+const optional = (name: string, fallback: string | null) => {
   const value = process.env[name];
   return value === undefined ? fallback : value.trim() || null;
 };
@@ -44,6 +48,10 @@ const docsOrigin = setting("OTTI_UI_DOCS_ORIGIN", "https://docs.octomerge.dev");
 const issuesUrl = optional("OTTI_UI_ISSUES_URL", "https://github.com/octomergehq/octomerge/issues/new/choose");
 const communityPath = optional("OTTI_UI_COMMUNITY_PATH", "/discord");
 const legalPages = setting("OTTI_UI_LEGAL_PAGES", "true") !== "false";
+// Octomerge's place by default, as the wordmark is Octomerge's: a build with another product name names none unless
+// it sets one.
+const builtIn = optional("OTTI_UI_BUILT_IN", process.env.OTTI_UI_PRODUCT_NAME ? null : "Stockholm");
+const landingPage = setting("OTTI_UI_LANDING_PAGE", "true") !== "false";
 
 /** Runs a command in the tree, failing the build when it fails. */
 function run(argv: string[]) {
@@ -126,6 +134,8 @@ const result = await Bun.build({
     __R5D_ISSUES_URL__: JSON.stringify(issuesUrl),
     __R5D_COMMUNITY_PATH__: JSON.stringify(communityPath),
     __R5D_LEGAL_PAGES__: JSON.stringify(legalPages),
+    __R5D_BUILT_IN__: JSON.stringify(builtIn),
+    __R5D_LANDING_PAGE__: JSON.stringify(landingPage),
     __R5D_DIFF_WORKERS__: JSON.stringify(diffWorkers.addresses),
   },
 });

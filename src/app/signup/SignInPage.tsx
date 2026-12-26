@@ -4,9 +4,12 @@
  * one per other provider. /api/auth/login sends a sign-in here when there are
  * several ways and the sign-in named none (the navbar's, the device page's, an
  * admission email's); each button signs in that way and returns to
- * `returnTo`. Works without a session. The look is one centred card. The landing
- * page's links name where the visit came from (`from`, `ref` and campaign tags):
- * the buttons pass them on to the sign-in, and
+ * `returnTo`. Works without a session. The look is one centred card, and in it
+ * one centred column: the mark, the heading, a line under it and the buttons.
+ * Where the edition has the landing page, that line is the product's selling
+ * points, one at a time, and elsewhere the tagline (SignInPoints.tsx). The
+ * landing page's links name where the visit came from (`from`, `ref` and
+ * campaign tags): the buttons pass them on to the sign-in, and
  * the address bar drops them once the page has loaded.
  */
 import { useEffect, useState } from "react";
@@ -20,7 +23,9 @@ import { SignInButtons, useSignInProviders } from "@/app/sign-in";
 import { signInChoices } from "../../../shared/signup";
 import { ATTRIBUTION_PARAMS, attributionOf, type Attribution } from "../../../shared/analytics";
 import { SignUpLoading } from "./signup-ui";
+import { SignInPoints } from "./SignInPoints";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { cn } from "@/lib/utils";
 
 /** Where to return after signing in: a path of this origin, `/` otherwise (the server checks it again). */
 function returnDestination(): string {
@@ -33,6 +38,15 @@ function returnDestination(): string {
     return "/";
   }
 }
+
+/**
+ * Where the card stands from a tablet up: in the middle of the first screen, a little above centre. The layout around
+ * the page (RootLayout's first fold, src/routes/-pages.tsx) is one screen tall and keeps 8rem of it as padding, and
+ * below `md` another 3rem for the top bar, which takes room there. On a phone, and in a window too low for it, the
+ * card starts under the top bar. The screen is measured with the browser's bars showing (`svh`), so the card doesn't
+ * move when a tablet's browser hides them on scroll.
+ */
+const FIRST_SCREEN = "sm:min-h-[calc(100svh-11rem)] md:min-h-[calc(100svh-8rem)]";
 
 export function SignInPage() {
   const session = authClient.useSession();
@@ -57,34 +71,27 @@ export function SignInPage() {
 
   useDocumentTitle("Sign in");
 
-  if (session.isPending || signedIn || providers.isPending) return <SignUpLoading label="Loading sign-in" />;
+  if (session.isPending || signedIn || providers.isPending) return <SignUpLoading label="Loading sign-in" className={FIRST_SCREEN} />;
 
   const choices = providers.data ? signInChoices(providers.data) : [];
   return (
-    <section className="flex flex-1 items-start justify-center py-6 sm:items-center sm:py-16">
-      <div className="w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-        <Logo className="mb-5 h-10 w-auto" />
+    <section className={cn("flex flex-1 items-start justify-center py-6 sm:items-center sm:py-16", FIRST_SCREEN)}>
+      <div className="w-full max-w-[400px] rounded-2xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
+        <Logo className="mx-auto mb-5 h-10 w-auto" />
         <h1 className="text-balance text-2xl font-semibold leading-8 tracking-tight">Sign in to {PRODUCT_NAME}</h1>
-        <p className="mt-1.5 text-muted-foreground">Agents on your machines, with your models.</p>
+        <SignInPoints />
         {!choices.length ? (
-          <div className="mt-6 space-y-4">
+          <div className="mt-6 space-y-2.5 text-left">
             <Callout tone="error" title="Couldn't load how to sign in">
               {providers.error instanceof Error ? providers.error.message : "Please try again."}
             </Callout>
-            <Button type="button" variant="outline" className="min-h-11 md:min-h-9" onClick={() => void providers.refetch()}>
+            {/* In the buttons' place, in their shape. */}
+            <Button type="button" variant="outline" className="h-12 w-full cursor-pointer rounded-xl text-[15px]" onClick={() => void providers.refetch()}>
               Try again
             </Button>
           </div>
         ) : (
-          <>
-            <SignInButtons returnTo={returnTo} attribution={attribution} className="mt-6 gap-2.5" />
-            <p className="mt-5 text-[13px] leading-[19px] text-muted-foreground">
-              Signing in the first time creates your account.
-              {choices.some((choice) => choice.mark === "github")
-                ? " Signing in with GitHub only identifies you: repository access is a separate grant you can add later."
-                : null}
-            </p>
-          </>
+          <SignInButtons returnTo={returnTo} attribution={attribution} className="mt-6 gap-2.5" />
         )}
       </div>
     </section>

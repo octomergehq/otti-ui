@@ -24,10 +24,10 @@ export function SignUpFrame({ eyebrow, title, lead, children }: { eyebrow: strin
   );
 }
 
-/** A spinner while a page reads what it shows. */
-export function SignUpLoading({ label }: { label: string }) {
+/** A spinner while a page reads what it shows; `className` where the page places what it shows itself. */
+export function SignUpLoading({ label, className }: { label: string; className?: string }) {
   return (
-    <section className="flex flex-1 items-center justify-center py-24" aria-busy="true" aria-label={label}>
+    <section className={cn("flex flex-1 items-center justify-center py-24", className)} aria-busy="true" aria-label={label}>
       <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
     </section>
   );

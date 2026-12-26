@@ -43,8 +43,8 @@ refuse: serve them with their own policy, `default-src 'none'; script-src 'self'
 dev` does), or with none. Served with the pages' policy, diffs are computed with JavaScript and colored by the page
 itself, slower.
 
-`bun run build` names the product Octomerge and links Octomerge's manual, issues and community. Your own build names
-its own (see [License and trademarks](#license-and-trademarks)):
+`bun run build` names the product Octomerge, links Octomerge's manual, issues and community, and says where
+Octomerge is built. Your own build names its own (see [License and trademarks](#license-and-trademarks)):
 
 | Variable | Default | What it sets |
 | --- | --- | --- |
@@ -55,6 +55,8 @@ its own (see [License and trademarks](#license-and-trademarks)):
 | `OTTI_UI_ISSUES_URL` | Octomerge's issues | Where "Report a problem" goes; empty: no such item |
 | `OTTI_UI_COMMUNITY_PATH` | `/discord` | The community link's path on the server; empty: none |
 | `OTTI_UI_LEGAL_PAGES` | `true` | Whether the server has legal pages for the app to link |
+| `OTTI_UI_BUILT_IN` | `Stockholm` | Where the product is built, which the signed-out footer names after the copyright; with another product name, none; empty: none |
+| `OTTI_UI_LANDING_PAGE` | `true` | Whether the sign-in card shows the product's selling points, one line at a time; `false`: its tagline alone |
 
 ## Run your build in Otti Desktop
 

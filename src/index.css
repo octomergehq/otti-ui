@@ -3,6 +3,7 @@
 @import "./app/chat/move-page.css";
 @import "./app/sidebar/list.css";
 @import "./app/wrapped/wrapped.css";
+@import "./app/signup/sign-in-points.css";
 
 @layer base {
   :root {

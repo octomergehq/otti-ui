@@ -4,7 +4,8 @@ Trademarks belong to their owners; the marks identify the services the page name
 
 - `icons.svg`: Lucide icons (https://lucide.dev), ISC licence, generated from `lucide-static` 1.61.0; the pricing
   section's `building-2`, `user-round-plus`, `receipt`, `network` and `database`, and the Browser section's
-  `waypoints`, `shield-check`, `bug`, `mail`, `pause` and `play`, are from the same release.
+  `waypoints`, `shield-check`, `bug`, `mail`, `pause` and `play`, are from the same release. The record's
+  `chart-column` (the app's icon for Usage & cost) has the paths of `lucide-react` 0.574.0, the release the app uses.
 - `brands.svg`: brand marks from `@lobehub/icons-static-svg` (MIT): claude, google, googlecloud, openai, ollama,
   vllm, lmstudio, openrouter, aws, qwen and gemini-color (1.104.0; `b-gemini`, Gemini's sparkle, as the web app
   draws it for Google's models, marks Antigravity in Bring your own agents); and `simple-icons` (CC0-1.0): apple,

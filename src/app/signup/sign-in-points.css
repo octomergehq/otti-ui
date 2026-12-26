@@ -1,0 +1,70 @@
+/* The sign-in card's selling points (SignInPoints.tsx): which line shows, how it arrives and leaves, and the clock
+   that times it. Layout and type are the component's own classes.
+
+   The tagline and the six lines share one cell, so the block is as tall as its tallest line from the start and the
+   buttons under it never move. All of them stay in the page for screen readers: what doesn't show is transparent,
+   never hidden, and takes no pointer and no selection. */
+.signin-points [data-part="tagline"],
+.signin-points li {
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.signin-points li[data-shown],
+.signin-points[data-rest] [data-part="tagline"] {
+  opacity: 1;
+  pointer-events: auto;
+  user-select: text;
+}
+
+/* A line arrives. The first one waits until the card has painted. Nothing holds an arrival, so a line always arrives
+   whole. */
+.signin-points[data-opening] {
+  --signin-points-delay: 400ms;
+}
+.signin-points li[data-shown] {
+  --signin-points-rise: 6px;
+  animation: signin-points-in 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--signin-points-delay, 0ms) backwards;
+}
+
+/* The clock is the current dot's fill: 3.6 s, then the line leaves over 0.4 s, and the component shows the next (its
+   animationend handler). So what holds the clock holds the sequence: the pointer on the block, and a page nobody is
+   looking at. With reduced motion no animation runs (src/index.css), so nothing arrives, leaves or advances: the
+   line that shows stands still. */
+.signin-points[data-playing] [data-part="clock"] {
+  animation: signin-points-clock 3600ms linear var(--signin-points-delay, 0ms) both;
+}
+@media (hover: hover) {
+  .signin-points:hover [data-part="clock"] {
+    animation-play-state: paused;
+  }
+}
+.signin-points[data-away] [data-part="clock"] {
+  animation-play-state: paused;
+}
+.signin-points li[data-shown][data-leaving] {
+  animation: signin-points-out 400ms ease-in forwards;
+}
+
+/* Once the six have played, the card rests on its tagline. */
+.signin-points[data-rest] [data-part="tagline"] {
+  animation: signin-points-in 320ms ease-out backwards;
+}
+
+@keyframes signin-points-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--signin-points-rise, 0px));
+  }
+}
+@keyframes signin-points-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes signin-points-clock {
+  from {
+    transform: scaleX(0);
+  }
+}
