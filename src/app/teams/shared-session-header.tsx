@@ -26,6 +26,7 @@ import { BranchName } from "@/app/sidebar/BranchName";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 import { TeammateSessionMenuItems, type TeammateMenuSession } from "@/app/sidebar/TeammateSessionMenu";
 import { SessionUsageDialog, SessionUsageMenuItem } from "@/app/usage/SessionUsageDialog";
+import { coarsePointer } from "@/app/takeover/device";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { copyTeamSessionLink, TeamMenuDialogs, type TeamMenuDialog } from "./team-session-actions";
@@ -195,7 +196,7 @@ function SharedChatMenu({
   const [expandAll, setExpandAll] = useExpandAllToolWork();
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const searchOpening = useRef(false);
+  // What an item opened (a dialog, the search's field) takes the focus the closing menu would return to its trigger.
   const dialogOpening = useRef(false);
   const own = !!ownChatHref;
   // A published conversation's reader is anyone: nothing of theirs or of a team is read.
@@ -237,6 +238,7 @@ function SharedChatMenu({
       open={open}
       onOpenChange={setOpen}
       sheet={false}
+      focusBack={coarsePointer() ? "always" : "keyboard"}
       label={`Actions for ${info.session.owner.name}'s session ${name}`}
       trigger={
         <Button ref={trigger} variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Shared chat actions">
@@ -245,20 +247,8 @@ function SharedChatMenu({
       }
       contentClassName={cn("max-h-[var(--radix-dropdown-menu-content-available-height)] w-80 overflow-y-auto", compact ? "max-w-[calc(100vw-1rem)]" : "max-w-none")}
       onCloseAutoFocus={(event) => {
-        if (searchOpening.current) {
-          event.preventDefault();
-          searchOpening.current = false;
-          search.openSearch(trigger.current);
-          return;
-        }
-        if (dialogOpening.current) {
-          event.preventDefault();
-          dialogOpening.current = false;
-          return;
-        }
-        // What the menu opened took the focus (Git or Code, beside the chat or over it): it keeps it.
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && active !== document.body && !active.closest('[role="menu"]')) event.preventDefault();
+        if (dialogOpening.current) event.preventDefault();
+        dialogOpening.current = false;
       }}
     >
       {ownChatHref ? (
@@ -347,7 +337,10 @@ function SharedChatMenu({
         icon={<Search />}
         keys={searchConversationShortcut()}
         onSelect={() => {
-          searchOpening.current = true;
+          // As in the owner's menu: closed first, the menu lets the search's field take the focus, and the keys typed next.
+          setOpen(false);
+          dialogOpening.current = true;
+          search.openSearch(trigger.current);
         }}
       >
         Search conversation

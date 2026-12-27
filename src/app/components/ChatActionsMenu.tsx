@@ -100,6 +100,7 @@ import { HOVER_BUTTON } from "@/app/sidebar/row-parts";
 import { subagentsSummary } from "@/app/sidebar/subagent-tree";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSessionArchive } from "@/app/archive/session-archive";
+import { coarsePointer } from "@/app/takeover/device";
 import type { SessionArchiveView } from "@/app/archive/session-archive-model";
 
 export type ChatMenuChat = {
@@ -261,7 +262,6 @@ export function ChatActionsMenu({
   const open = controlledOpen ?? uncontrolledOpen;
   const search = useChatSearchControl();
   const trigger = useRef<HTMLButtonElement>(null);
-  const searchOpening = useRef(false);
   const navigating = useRef(false);
   const [dialog, setDialogState] = useState<"rename" | "tags" | "share" | "usage" | "commands" | "files" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
   // A dialog opened from an item takes the focus the closing menu would return to its trigger.
@@ -423,8 +423,11 @@ export function ChatActionsMenu({
         icon={<Search />}
         keys={searchKeys}
         onSelect={() => {
-          // Open after the menu's focus trap unmounts.
-          searchOpening.current = true;
+          // The search's field takes the focus at once, and the keys typed next. The menu closes first: open, it would
+          // keep the focus to itself.
+          setOpen(false);
+          dialogOpening.current = true;
+          search.openSearch(trigger.current);
         }}
       >
         Search conversation
@@ -641,13 +644,12 @@ export function ChatActionsMenu({
         label={`Actions for ${displayName}`}
         modal={variant !== "preview"}
         sheet={row ? undefined : false}
+        // After a mouse choice the button takes none of the keys typed next: a space would open the menu again, whose E
+        // archives. On a touch screen it has the focus back, from which a screen reader goes on, and in the preview,
+        // whose arrow keys go through the chats.
+        focusBack={variant === "header" && !coarsePointer() ? "keyboard" : "always"}
         contentClassName={cn(phone && "max-w-[calc(100vw-1rem)]")}
         onCloseAutoFocus={(event) => {
-          if (searchOpening.current) {
-            event.preventDefault();
-            searchOpening.current = false;
-            search.openSearch(trigger.current);
-          }
           if (dialogOpening.current || navigating.current) event.preventDefault();
           dialogOpening.current = false;
         }}

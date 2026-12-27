@@ -29,9 +29,26 @@ function DropdownMenuTrigger({
   )
 }
 
+/**
+ * A menu keeps the focus until it has animated out, so the keys typed right after a choice still reach it: an item's
+ * letter key, its typeahead, Enter on the item that has the focus. A closing menu takes none of them, and they go
+ * nowhere, unless what the chosen item opened has the focus by then. Not Escape, whose press may be the one closing it,
+ * nor a shortcut (with Ctrl, ⌘ or Alt), which is the page's or the browser's; Enter and Space choose an item whatever is
+ * held with them. Returns whether it dropped the key.
+ */
+function dropKeyWhileClosing(event: React.KeyboardEvent<HTMLElement>): boolean {
+  if (event.currentTarget.getAttribute("data-state") !== "closed" || event.key === "Escape") return false
+  const shortcut = event.ctrlKey || event.metaKey || event.altKey
+  if (shortcut && event.key !== "Enter" && event.key !== " ") return false
+  event.preventDefault()
+  event.stopPropagation()
+  return true
+}
+
 function DropdownMenuContent({
   className,
   sideOffset = 4,
+  onKeyDownCapture,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -39,6 +56,10 @@ function DropdownMenuContent({
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
+        // Before anything in the menu sees the key, its submenus' items included.
+        onKeyDownCapture={(event) => {
+          if (!dropKeyWhileClosing(event)) onKeyDownCapture?.(event)
+        }}
         className={cn(
           "bg-popover text-popover-foreground data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-md",
           className
@@ -263,4 +284,5 @@ export {
   DropdownMenuSub,
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
+  dropKeyWhileClosing,
 }
