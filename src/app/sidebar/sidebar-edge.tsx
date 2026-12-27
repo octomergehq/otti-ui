@@ -4,30 +4,33 @@
  * (navigation/app-history.ts), and it takes the same finger, so there is none of this there: nor on a first page that has
  * another site or document beneath it in a browser, whose gesture leads to that.
  *
- * In an app's web view an earlier document (the sign-in's, before this one) is no place to go back to. There the strip
- * keeps the touch to itself, which the web view's gesture then leaves alone, over the page as over the sidebar.
+ * Nothing lies over the page there: a tap clicks what it meets, and a finger that moves up or down scrolls it, as
+ * everywhere. The page only watches a finger that comes down at the edge, and keeps its moves once it goes sideways
+ * (`preventDefault`), so that nothing scrolls along with the sidebar.
  *
- * A strip as wide as the pages' margin, so that no control lies under it, takes the touches that start there: the page
- * scrolls up and down under them as everywhere (`touch-action: pan-y`) unless they are kept, and nothing else on the page
- * waits for a script to look at a touch. A tap on it goes to what lies under it.
+ * In an app's web view an earlier document (the sign-in's, before this one) is no place to go back to, and the web view's
+ * gesture starts as soon as the finger moves. There the page keeps the finger as it comes down, over the page as over the
+ * sidebar, and so has to pass its tap on; nothing scrolls under it.
  *
  * On a phone held sideways the page ends clear of the notch, and the screen's edge lies beside it, where the page gets no
  * touches. Inside the iPhone app the first page keeps that swipe too (phone/integration.tsx), and the app says where the
  * finger is: the sidebar follows it from where it comes into the page.
  */
-import { useEffect, useRef, type PointerEvent, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { showSidebar, SIDEBAR_SLIDE_MS } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
 import { inPhoneApp, phone } from "@/app/phone/bridge";
 import { cn } from "@/lib/utils";
 
+/** A swipe starts this close to the edge (the mark's `w-4`). */
+const EDGE_PX = 16;
 /** A move this long says which way the finger goes. */
 const DECIDE_PX = 6;
 /** Pulled past this share of its width, or let go faster than this towards it (px/ms), the sidebar opens. */
 const OPEN_SHARE = 0.35;
 const OPEN_SPEED = 0.35;
 
-/** `id`: the touch on the strip, or `app` for one beside the page. */
+/** `id`: the finger's touch, or `app` for one beside the page. */
 type Pull = { id: number | "app"; x: number; y: number; pulling: boolean; lastX: number; lastTime: number; speed: number };
 
 /** `shown`: the sidebar is the screen, and there is nothing to pull in. */
@@ -35,7 +38,7 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
   const { step, alone } = useEntryMark();
   const keeps = inPhoneApp && step === 0 && !alone;
   const pulls = !shown && step === 0 && (alone || keeps);
-  const strip = useRef<HTMLDivElement>(null);
+  const mark = useRef<HTMLDivElement>(null);
   const pull = useRef<Pull | null>(null);
 
   const place = (offset: number, animated: boolean) => {
@@ -82,13 +85,83 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
     pull.current = null;
   };
 
+  // A finger on the page. What this needs lives in refs, so the functions of any render serve.
   useEffect(() => {
-    const element = strip.current;
-    if (!keeps || !element) return;
+    const element = mark.current;
+    if (!element) return;
+    /** It went sideways, and its moves are the page's. */
+    let kept = false;
+    let unwatch = () => {};
+    const drop = () => {
+      unwatch();
+      if (pull.current?.id !== "app") cancel();
+    };
+    const fingerOf = (event: TouchEvent) => [...event.changedTouches].find(({ identifier }) => identifier === pull.current?.id);
+    const move = (event: TouchEvent) => {
+      const current = pull.current;
+      const finger = fingerOf(event);
+      if (!current || !finger) return;
+      if (!kept) {
+        const inwards = finger.clientX - current.x;
+        const along = Math.abs(finger.clientY - current.y);
+        if (Math.max(inwards, along) < DECIDE_PX) return;
+        if (inwards < along) return drop();
+        kept = true;
+      }
+      event.preventDefault();
+      if (!pulls) return;
+      current.pulling = true;
+      follow(current, finger.clientX, event.timeStamp);
+    };
+    const end = (event: TouchEvent) => {
+      const current = pull.current;
+      const finger = fingerOf(event);
+      if (!current || !finger) return;
+      unwatch();
+      pull.current = null;
+      if (current.pulling) return finish(current, finger.clientX, event.timeStamp);
+      if (!keeps || kept || Math.hypot(finger.clientX - current.x, finger.clientY - current.y) > DECIDE_PX) return;
+      let under: Element | null | undefined = document.elementsFromPoint(finger.clientX, finger.clientY).find((other) => other !== element);
+      // An icon has no click of its own.
+      while (under && !(under instanceof HTMLElement)) under = under.parentElement;
+      under?.click();
+    };
+    const start = (event: TouchEvent) => {
+      // Two fingers are a pinch, unless the sidebar follows the first already.
+      if (event.touches.length > 1 && pull.current?.pulling) return;
+      drop();
+      const finger = event.changedTouches[0];
+      if (!finger || event.touches.length > 1 || pull.current) return;
+      // Menus and dialogs lie outside the page (portals), over its edge.
+      if (finger.clientX >= EDGE_PX || !element.parentElement?.contains(event.target as Node)) return;
+      kept = false;
+      pull.current = { id: finger.identifier, x: finger.clientX, y: finger.clientY, pulling: false, lastX: finger.clientX, lastTime: event.timeStamp, speed: 0 };
+      const watch = new AbortController();
+      unwatch = () => watch.abort();
+      const options = { capture: true, passive: false, signal: watch.signal };
+      // A finger's events go to what it came down on, by way of the window. That may leave the page meanwhile, as a message
+      // that is still being written does, and then they go to it alone.
+      for (const target of [window, event.composedPath()[0] ?? window]) {
+        target.addEventListener("touchmove", move as EventListener, options);
+        target.addEventListener("touchend", end as EventListener, options);
+        target.addEventListener("touchcancel", drop, options);
+      }
+    };
+    // Where a listener may keep a finger's moves, the browser asks the page before it scrolls. So that only a finger at the
+    // edge waits for that, the listener comes with it. Safari has to know as the finger comes down, from what lies there and
+    // listens, also if it takes no touches: that is what the mark is for.
+    const listens = () => {};
     const keep = (event: TouchEvent) => event.preventDefault();
-    element.addEventListener("touchstart", keep, { passive: false });
-    return () => element.removeEventListener("touchstart", keep);
-  }, [keeps, pulls]);
+    element.addEventListener("touchmove", listens, { passive: false });
+    if (keeps) element.addEventListener("touchstart", keep, { passive: false });
+    window.addEventListener("touchstart", start, { capture: true, passive: true });
+    return () => {
+      element.removeEventListener("touchmove", listens);
+      element.removeEventListener("touchstart", keep);
+      window.removeEventListener("touchstart", start, { capture: true });
+      drop();
+    };
+  }, [pulls, keeps]);
   // A swipe that starts beside the page. What it needs lives in refs, so the functions of any render serve.
   useEffect(() => {
     if (!pulls || !phone) return;
@@ -107,45 +180,13 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
   }, [pulls]);
   if (!pulls && !keeps) return null;
 
-  const down = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "mouse" || pull.current) return;
-    pull.current = { id: event.pointerId, x: event.clientX, y: event.clientY, pulling: false, lastX: event.clientX, lastTime: event.timeStamp, speed: 0 };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const move = (event: PointerEvent<HTMLDivElement>) => {
-    const current = pull.current;
-    if (!pulls || !current || current.id !== event.pointerId || !sidebar.current?.offsetWidth) return;
-    if (!current.pulling) {
-      const moved = event.clientX - current.x;
-      if (moved < DECIDE_PX || moved < Math.abs(event.clientY - current.y)) return;
-      current.pulling = true;
-    }
-    follow(current, event.clientX, event.timeStamp);
-  };
-  const up = (event: PointerEvent<HTMLDivElement>) => {
-    const current = pull.current;
-    if (!current || current.id !== event.pointerId) return;
-    pull.current = null;
-    if (current.pulling) return finish(current, event.clientX, event.timeStamp);
-    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > DECIDE_PX) return;
-    const strip = event.currentTarget;
-    strip.style.pointerEvents = "none";
-    const under = document.elementFromPoint(event.clientX, event.clientY);
-    strip.style.pointerEvents = "";
-    if (under instanceof HTMLElement) under.click();
-  };
-
   return (
     <div
-      ref={strip}
+      ref={mark}
       aria-hidden="true"
       data-sidebar-edge=""
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={cancel}
-      // Under the header, whose way back is at this edge; over the page, under its dialogs, or over the sidebar.
-      className={cn("fixed bottom-0 left-0 top-12 w-4 touch-pan-y select-none [-webkit-touch-callout:none]", shown ? "z-[51]" : "z-[45]")}
+      // Where it keeps the finger as it comes down: over the page, under its menus and dialogs, or over the sidebar.
+      className={cn("fixed inset-y-0 left-0 w-4", keeps ? cn("select-none [-webkit-touch-callout:none]", shown ? "z-[51]" : "z-[45]") : "pointer-events-none")}
     />
   );
 }
