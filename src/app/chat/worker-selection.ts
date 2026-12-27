@@ -1,5 +1,6 @@
 import type { WorkerCapacityView, WorkerLoadView } from "../../../contract";
 import { estimatedServerNow, lastSeenText, observedLiveness, type ResourceLiveness } from "../../../shared/external-freshness";
+import { remediationNeedsYouText, type RemediationNeed } from "../../../shared/workspace-remediation";
 import { reportAge } from "./worker-capacity-text";
 
 export type PromptWorker = {
@@ -60,8 +61,14 @@ export type PromptWorker = {
 /** Why and since when a worker takes no work, as `GET /user/workers` reports it. */
 export type WorkerNotTakingWork = { since: string; reasonText: string };
 
-/** The remediation that holds a worker, as `GET /user/workers` reports it. */
-export type WorkerRemediation = { incidentId: string; kind: string; since: string };
+/** The remediation that holds a worker, as `GET /user/workers` reports it. `needsUser`: what it needs you for while no
+ * agent works on it, until when it stands still; null or absent otherwise. */
+export type WorkerRemediation = { incidentId: string; kind: string; since: string; needsUser?: RemediationNeed | null };
+
+/** Where a worker's repair stands, in the words of a status. */
+export function repairStatusText(remediation: Pick<WorkerRemediation, "needsUser">): string {
+  return remediation.needsUser ? "Repair needs you" : "Being repaired";
+}
 
 /** A stall's start in the reader's time: "05:00" today, "Dec 18, 23:10" before. */
 function stallStart(since: string, now: number): string {
@@ -153,13 +160,13 @@ export function workerSelectable(worker: PromptWorker): boolean {
 /** Why no conversation moves to this worker now, though a new one may start
  * on it: null while one can. */
 export function workerMoveRefusal(worker: PromptWorker): string | null {
-  return worker.live && worker.remediation ? "Being repaired: a chat can move here once that is done" : null;
+  return worker.live && worker.remediation ? `${repairStatusText(worker.remediation)}: a chat can move here once that is done` : null;
 }
 
 export function workerStatusText(worker: PromptWorker): string {
   if (worker.live && worker.updateRequired) return "Update required";
   if (worker.live && worker.notTakingWork) return notTakingWorkStatusText(worker.notTakingWork);
-  if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : worker.remediation ? "Being repaired" : "Ready";
+  if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : worker.remediation ? repairStatusText(worker.remediation) : "Ready";
   if (worker.socketConnected) return worker.activity?.detail ?? worker.activity?.phase ?? "Starting";
   return worker.lastSeen ? `Disconnected · ${worker.lastSeen}` : "Disconnected";
 }
@@ -181,14 +188,22 @@ export function notTakingWorkWorkerNotice(worker: PromptWorker | null | undefine
  * What sending does while the worker it goes to is being repaired; null while
  * that worker isn't. `new`: a new chat starts there, and `elsewhere` says
  * whether another worker could start it now; `here`: a message to a chat on
- * that worker; `move`: one that would move its chat there.
+ * that worker; `move`: one that would move its chat there. A repair that needs
+ * you says that instead of when it is done.
  */
 export function repairedWorkerNotice(worker: PromptWorker | null | undefined, sending: "new" | "here" | "move", elsewhere = false): string | null {
   if (!worker?.live || !worker.remediation) return null;
+  const another = elsewhere ? " To start it now, choose another worker." : "";
+  const { needsUser } = worker.remediation;
+  if (needsUser) {
+    const needs = remediationNeedsYouText(`'${worker.label}'`, needsUser);
+    if (sending === "move") return `${needs} This chat can move there once it is done.`;
+    return sending === "here" ? `${needs} What you send waits until it is done.` : `${needs} This chat starts by itself once it is done.${another}`;
+  }
   const repaired = `Worker '${worker.label}' is being repaired`;
   if (sending === "move") return `${repaired}: this chat can move there once that is done.`;
   if (sending === "here") return `${repaired}. What you send waits for it and is answered once that is done, usually within minutes.`;
-  return `${repaired}. This chat waits for it and starts by itself once that is done, usually within minutes.${elsewhere ? " To start it now, choose another worker." : ""}`;
+  return `${repaired}. This chat waits for it and starts by itself once that is done, usually within minutes.${another}`;
 }
 
 /** A worker below the declared minimum stays bound to its conversations, but

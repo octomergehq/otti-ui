@@ -154,9 +154,9 @@ export function chatWorkerAway(workers: readonly PromptWorker[], loaded: boolean
  */
 export function chatMoveLock(workers: readonly PromptWorker[], loaded: boolean, chatWorker: string | null): string | null {
   if (!chatWorker || !loaded || chatWorkerAway(workers, loaded, chatWorker)) return null;
-  return workers.find((candidate) => candidate.label === chatWorker)?.remediation
-    ? `Worker '${chatWorker}' is being repaired: this chat waits for it, and can move to another worker once that is done`
-    : null;
+  const remediation = workers.find((candidate) => candidate.label === chatWorker)?.remediation;
+  if (!remediation) return null;
+  return `${remediation.needsUser ? `The repair of worker '${chatWorker}' needs you` : `Worker '${chatWorker}' is being repaired`}: this chat waits for it, and can move to another worker once that is done`;
 }
 
 /**

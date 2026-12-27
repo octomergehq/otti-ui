@@ -63,6 +63,7 @@ export function liveStateOf(kind: SessionIndicatorKind): LiveState {
     case "provider":
     case "offline":
     case "held":
+    case "heldForUser":
     case "updating":
     case "maintenance":
       return "waiting";

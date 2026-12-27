@@ -33,7 +33,8 @@
  *   agent's requests and MCP App messages start from it (prompt-target.tsx).
  * - A worker being repaired (its workspace remediation): what a chat on it is
  *   sent waits there until that is done, and so does a new chat started on it;
- *   the composer says so. A chat on it can't move meanwhile (`chatMoveLock`),
+ *   the composer says so, and leads to the remediation's chat while no agent
+ *   works on that. A chat on it can't move meanwhile (`chatMoveLock`),
  *   and none moves to it. The remediation's own chat runs only on that worker,
  *   and is over once the worker is no longer the user's.
  * - Models: an existing chat's menus offer only the models its conversation
@@ -130,7 +131,7 @@ import { choiceRefusalOf } from "../../../shared/chat-session-client";
 import { ContinueChoicePopover } from "./session-choices-ui";
 import { useQuery } from "@tanstack/react-query";
 import { isAgentStartupStatus } from "./agent-start-status";
-import { useWorkspaceRemediations } from "@/app/workspace-remediation";
+import { RemediationChatLink, useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { RunningProcessesBanner, type ActiveProcessRun } from "./running-processes-banner";
 import { TransfersBanner } from "./transfer-banner";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
@@ -1601,6 +1602,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       : workerSelection.label !== state.workerLabel
         ? repairedWorkerNotice(workerSelection.worker, "move")
         : agentRunning ? null : repairedWorkerNotice(workerSelection.worker, "here");
+  // One that no agent works on needs you: the notice leads to its chat.
+  const repairNeedingUser = repairNotice ? incidents.find((incident) => incident.originWorkerLabel === workerSelection.label && incident.needsUser) : undefined;
   // What the next message does to the chat's worker when it names another one.
   const nextMessageMoveNote = !newConversation && wantedWorkerLabel && !moveLock
     ? workerMoveNote({ subject: "Your next message", target: wantedWorkerLabel, chatWorker: state.workerLabel, chatSettled, chatWorkerAway: boundWorkerAway })
@@ -1713,7 +1716,20 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           {!connectionError && workerAvailabilityMessage && (
             <ChatBanner type="warning" message={workerAvailabilityMessage === NO_WORKER_NOTICE ? <NoWorkerNotice /> : workerAvailabilityMessage} />
           )}
-          {!connectionError && !workerAvailabilityMessage && repairNotice && <ChatBanner type="info" message={repairNotice} />}
+          {!connectionError && !workerAvailabilityMessage && repairNotice && (
+            <ChatBanner
+              type={repairNeedingUser ? "warning" : "info"}
+              message={
+                repairNeedingUser ? (
+                  <>
+                    {repairNotice} <RemediationChatLink remediation={repairNeedingUser} />
+                  </>
+                ) : (
+                  repairNotice
+                )
+              }
+            />
+          )}
           {!showResumeBanner && state.status.status === "stopped" && state.status.message && (
             <ChatBanner type="warning" message={state.status.message} />
           )}

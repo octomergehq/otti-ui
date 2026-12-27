@@ -291,11 +291,11 @@ export function useWorkerMenu(
         : selectedStale
           ? { className: "bg-amber-500", label: "Selected worker is not responding" }
           : selectedRepaired
-            ? { className: "bg-amber-500", label: "Selected worker is being repaired" }
+            ? { className: "bg-amber-500", label: selectedWorker.remediation?.needsUser ? "The selected worker's repair needs you" : "Selected worker is being repaired" }
             : selectedFullText
               ? { className: "bg-amber-500", label: `Selected worker: ${selectedFullText}` }
               : null,
-    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : selectedRepaired ? ", being repaired" : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
+    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : selectedRepaired ? `, ${workerStatusText(selectedWorker).toLowerCase()}` : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
     title: selectedUpdateRequired
       ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
       : selectedNotTakingWork || selectedStale || selectedRepaired

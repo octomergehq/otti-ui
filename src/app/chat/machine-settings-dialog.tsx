@@ -40,7 +40,7 @@ import { levelsAbove, remoteAccessLevel, remoteAccessLevelOf } from "@/app/compo
 import { useGrantableScopes } from "@/app/components/CredentialAccessChoices";
 import { hostInfoString, installCommandNames, shortVersion, signInCommand, systemText } from "@/app/settings/machines/client-info";
 import { formatBytes } from "./worker-capacity-text";
-import { notTakingWorkStatusText, promptWorkers } from "./worker-selection";
+import { notTakingWorkStatusText, promptWorkers, workerStatusText } from "./worker-selection";
 import { workerRowState, type WorkerRowState } from "./worker-row";
 import { isShutdown, removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
 import { WorkerReconnect } from "./worker-reconnect";
@@ -122,7 +122,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
         : state === "update"
           ? `Update required · ${hostLine(worker)}`
         : state === "repair"
-          ? `Being repaired · ${hostLine(worker)}`
+          ? `${workerStatusText(shown)} · ${hostLine(worker)}`
           : hostLine(worker);
   // A remote's sign-in reaches a higher level by a sign-in on the machine: a device sign-in only, never an
   // API key or an enrollment, which never gain access.

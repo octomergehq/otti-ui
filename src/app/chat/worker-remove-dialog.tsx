@@ -57,7 +57,8 @@ import { FormSectionTitle, MachineActionChoice, type MachineAction } from "@/app
 import { Consequence, SignInChoices, signInIntro, useSignInChoice } from "@/app/components/machine-settings/SignInChoices";
 import { hostInfoString } from "@/app/settings/machines/client-info";
 import { CopyCommand, TOUCH_BUTTON } from "@/app/settings/settings-ui";
-import { remediationChatHref, useWorkspaceRemediations } from "@/app/workspace-remediation";
+import { RemediationChatLink, useWorkspaceRemediations } from "@/app/workspace-remediation";
+import { remediationNeedsYouText } from "../../../shared/workspace-remediation";
 import { runningAgentsOn } from "./worker-capacity-text";
 import { promptWorkers } from "./worker-selection";
 
@@ -823,10 +824,10 @@ function PausedView({
       <UnpublishedList removal={removal} />
       {repair ? (
         <p role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 [overflow-wrap:anywhere] dark:text-amber-200">
-          An agent on {label} is repairing that now, so that nothing is lost. Remove it again once that is done.{" "}
-          <a href={remediationChatHref(repair)} className="font-medium underline underline-offset-2">
-            Open remediation chat
-          </a>
+          {repair.needsUser
+            ? `${remediationNeedsYouText(label, repair.needsUser)} Once it is done, remove ${label} again, and nothing is lost.`
+            : `An agent on ${label} is repairing that now, so that nothing is lost. Remove it again once that is done.`}{" "}
+          <RemediationChatLink remediation={repair} className="underline-offset-2" />
         </p>
       ) : null}
       <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">

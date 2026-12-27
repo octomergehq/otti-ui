@@ -1,7 +1,7 @@
 import { api } from "@/api/client";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { WorkerSelector } from "@/app/chat/worker-selector";
-import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
+import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, workerStatusText, type PromptWorker } from "@/app/chat/worker-selection";
 import { initialShellWorker, linkedShellWorker, withoutLinkedShellWorker } from "@/project/components/shell-worker-choice";
 import { cn } from "@/lib/utils";
 import { Loader2, Monitor } from "lucide-react";
@@ -108,7 +108,7 @@ export function BranchWorkerGate({
   const stalledNotice = ready && !updateNotice ? notTakingWorkWorkerNotice(selectedWorker) : null;
   const staleNotice = ready ? updateNotice ?? stalledNotice ?? staleWorkerNotice(selectedWorker) : null;
   // One being repaired opens shells as usual, but synchronizes no file meanwhile.
-  const repairNotice = ready && !staleNotice && selectedWorker.remediation ? `Using ${selectedWorker.label} · being repaired: files changed there synchronize once that is done` : null;
+  const repairNotice = ready && !staleNotice && selectedWorker.remediation ? `Using ${selectedWorker.label} · ${workerStatusText(selectedWorker).toLowerCase()}: files changed there synchronize once that is done` : null;
   // A restricted remote's shells get none of your credentials: said first, so a narrow line keeps it.
   const remoteNotice = ready && selectedWorker.remote
     ? selectedWorker.restricted

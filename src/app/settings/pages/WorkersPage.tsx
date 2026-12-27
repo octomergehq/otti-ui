@@ -25,7 +25,8 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { remediationCauseText, remediationChatHref, useWorkspaceRemediations, type ActiveWorkspaceRemediation } from "@/app/workspace-remediation";
+import { RemediationChatLink, remediationCauseText, useWorkspaceRemediations, type ActiveWorkspaceRemediation } from "@/app/workspace-remediation";
+import { remediationNeedsYouText } from "../../../../shared/workspace-remediation";
 import { DefaultWorkerSetting } from "@/app/components/DefaultWorkerSetting";
 import {
   describeCliUpdate,
@@ -275,17 +276,17 @@ function WorkerRow({
   );
 }
 
-/** A worker being repaired, under its row: why, what waits for it, and the chat that repairs it. One that is away
- * keeps its repair waiting, which removing it ends. */
+/** A worker being repaired, under its row: why, what waits for it, and the chat that repairs it; or, while no agent
+ * works on that, that it needs you. One that is away keeps its repair waiting, which removing it ends. */
 function WorkerRepairLine({ worker, repair }: { worker: UserWorker; repair: ActiveWorkspaceRemediation }) {
   return (
     <p role="status" className="-mt-1 text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-400">
-      {worker.live
-        ? `Being repaired: ${remediationCauseText(repair)}. The chats on it wait and continue by themselves once that is done.`
-        : "Its repair waits until it reconnects, and so do the chats on it. If it won't come back, remove it, which ends the repair."}{" "}
-      <a href={remediationChatHref(repair)} className="font-medium underline underline-offset-4">
-        Open remediation chat
-      </a>
+      {!worker.live
+        ? "Its repair waits until it reconnects, and so do the chats on it. If it won't come back, remove it, which ends the repair."
+        : repair.needsUser
+          ? `${remediationNeedsYouText(worker.label, repair.needsUser)} The chats on ${worker.label} wait until it is done.`
+          : `Being repaired: ${remediationCauseText(repair)}. The chats on it wait and continue by themselves once that is done.`}{" "}
+      <RemediationChatLink remediation={repair} />
     </p>
   );
 }

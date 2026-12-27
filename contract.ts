@@ -75,6 +75,7 @@ import { CONVERSATION_SEARCH_KINDS, CONVERSATION_SEARCH_MAX_LIMIT, CONVERSATION_
 import { CONVERSATION_FILE_KINDS, CONVERSATION_FILE_SCOPES, CONVERSATION_FILE_SHARING, CONVERSATION_FILE_STATES } from "./shared/conversation-files";
 import { STOP_REASON_MAX_CHARS } from "./shared/session-stop";
 import { restoreNoticeViewSchema } from "./shared/restore-notice";
+import { REMEDIATION_NEEDS } from "./shared/workspace-remediation";
 import { USER_REQUEST_KINDS } from "./shared/user-requests";
 import { pushDeviceSchema, pushDeviceSettingsSchema } from "./shared/push-devices";
 import { AGENT_KINDS, type AgentKind } from "./shared/agent-hosts";
@@ -1675,7 +1676,11 @@ const userWorkerSchema = z.object({
   current: z.boolean().optional(),
   // A workspace remediation that holds the worker: switch_worker to it
   // is refused until it finishes (expand-only, older servers omit it).
-  remediation: z.object({ incidentId: z.string(), kind: z.string(), since: z.string(), resuming: z.boolean() }).nullable().optional(),
+  // `needsUser`: what it needs the user for (workspaceIncidentSchema).
+  remediation: z
+    .object({ incidentId: z.string(), kind: z.string(), since: z.string(), resuming: z.boolean(), needsUser: z.enum(REMEDIATION_NEEDS).nullable().optional() })
+    .nullable()
+    .optional(),
   // Older bundles: `status` and `live` stay binary; a stale worker is still "connected" and live.
   status: z.enum(["connected", "disconnected"]),
   live: z.boolean(),
@@ -2060,6 +2065,12 @@ const workspaceIncidentSchema = z.object({
   // Whether that worker is connected. While it is away its remediation waits
   // for it: it goes on once the worker is back, and ends once it is removed.
   workerConnected: z.boolean(),
+  // What it needs the user for while no agent works on it: its agent asks
+  // something (`question`), it still waits for the answer to a question that
+  // was dismissed without telling it (`unanswered`), it stopped (`stopped`), or
+  // it ended its turn and left the remediation open (`ended`). Null while an
+  // agent works on it or it goes on by itself, and while its worker is away.
+  needsUser: z.enum(REMEDIATION_NEEDS).nullable().optional(),
   // What the publisher refused: its code and a one-line account of
   // the paths and rules; older incidents may carry neither.
   error: z.string().nullable().optional(),
@@ -2347,10 +2358,12 @@ const workspaceMutationConflictSchema = z.union([
 // session that holds one of its owner's drafts (saved by the owner or by an
 // agent), whatever its status: the sidebar shows the draft icon. Only the
 // owner's catalog lists (chats, projects) set it, never team views.
+// `needsUser`: paused for a workspace remediation that waits for the user.
 const sessionExecutionSchema = z.object({
   status: z.string(),
   waitKind: z.string().optional(),
   pauseReason: z.string().optional(),
+  needsUser: z.boolean().optional(),
   busy: z.boolean().optional(),
   requests: z.number().int().nonnegative().optional(),
   draft: z.boolean().optional(),
@@ -2560,6 +2573,16 @@ const agentStatusSchema = z.union([
     message: z.string(),
     acceptedAt: z.string(),
     phaseStartedAt: z.string(),
+    // `workspace_remediation`, while the remediation needs the session's owner: what for, and its chat. Only the owner
+    // reads it.
+    remediation: z
+      .object({
+        needsUser: z.enum(REMEDIATION_NEEDS),
+        remediationSessionId: z.string(),
+        originProjectId: z.string().nullable().optional(),
+        originBranchName: z.string().nullable().optional(),
+      })
+      .optional(),
   }),
   z.object({
     status: z.literal("starting"),
@@ -3374,7 +3397,7 @@ const sessionMessageBlockerSchema = z.discriminatedUnion("reason", [
   z.object({ reason: z.literal("worker_recovery") }),
   z.object({ reason: z.literal("interactive_input"), questionIds: z.array(z.string()), environmentRequest: z.boolean() }),
   z.object({ reason: z.literal("explicit_continuation_required") }),
-  z.object({ reason: z.literal("workspace_remediation") }),
+  z.object({ reason: z.literal("workspace_remediation"), needsUser: z.enum(REMEDIATION_NEEDS).nullable().optional() }),
   z.object({ reason: z.literal("superseded_message") }),
 ]);
 

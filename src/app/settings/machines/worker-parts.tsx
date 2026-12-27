@@ -28,7 +28,7 @@ import { formatAge, type ResourceLiveness } from "../../../../shared/external-fr
 import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
-import { notTakingWorkExplanation } from "@/app/chat/worker-selection";
+import { notTakingWorkExplanation, repairStatusText } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
   ClientNamesDetail,
@@ -59,12 +59,12 @@ const RECENT_OPERATION_MS = 10 * 60_000;
 
 const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
-/** Ready, Being repaired, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
+/** Ready, Being repaired, Repair needs you, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
 export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { label: string; tone: StatusTone } {
   const activity = worker.activity;
   // Connected but its keeper doesn't answer: nothing sent to it starts.
   if (liveness !== "disconnected" && worker.notTakingWork) return { label: "Not taking work", tone: "error" };
-  if (liveness === "connected") return worker.remediation ? { label: "Being repaired", tone: "warn" } : { label: "Ready", tone: "ok" };
+  if (liveness === "connected") return worker.remediation ? { label: repairStatusText(worker.remediation), tone: "warn" } : { label: "Ready", tone: "ok" };
   if (liveness === "stale") return { label: "Not responding", tone: "warn" };
   if (worker.socketConnected && activity) {
     if (activity.phase === "failed") return { label: "Attention needed", tone: "error" };

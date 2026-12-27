@@ -21,7 +21,8 @@ import { useOwnChatRows } from "./own-chat-rows";
 
 /** An agent at work, as the Agents tab counts "working": it runs, starts, recovers or stops, waits (a timer, its
  * sub-agents, the model provider), or is paused and goes on by itself (an update, maintenance, its worker offline, a
- * workspace remediation). Not recovery that waits for its owner (`paused`), nor a question. */
+ * workspace remediation). Not what waits for its owner: a recovery (`paused`), a remediation no agent works on
+ * (`heldForUser`) or a question. */
 const AT_WORK: ReadonlySet<SessionIndicatorKind> = new Set<SessionIndicatorKind>([
   "running",
   "pausing",
@@ -39,14 +40,15 @@ const AT_WORK: ReadonlySet<SessionIndicatorKind> = new Set<SessionIndicatorKind>
 
 /**
  * What a chat's tab says of it. Its owner is needed while it asks them something (a question, an environment value,
- * an MCP server's request), also while its agent goes on working, and while its recovery stopped and waits for them
- * ("Paused — action needed"); otherwise its agent may be at work. Idle, finished and stopped chats say nothing. A
- * reader who isn't its owner is never needed (only the owner answers): their tab says only that the agent works.
+ * an MCP server's request), also while its agent goes on working, while its recovery stopped and waits for them
+ * ("Paused — action needed"), and while it waits for a remediation of its worker that needs them; otherwise its agent
+ * may be at work. Idle, finished and stopped chats say nothing. A reader who isn't its owner is never needed (only the
+ * owner answers): their tab says only that the agent works.
  */
 export function chatTabState(row: SessionExecutionRow, reader = false): ChatTabState | null {
   const execution = sessionExecutionOf(row);
   const kind = executionIndicatorKind(execution);
-  if (!reader && (execution.requests || kind === "question" || kind === "paused")) return "needsYou";
+  if (!reader && (execution.requests || kind === "question" || kind === "paused" || kind === "heldForUser")) return "needsYou";
   return AT_WORK.has(kind) ? "running" : null;
 }
 

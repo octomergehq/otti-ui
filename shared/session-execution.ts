@@ -42,7 +42,8 @@ export type ExecutionStatus = (typeof EXECUTION_STATUSES)[number];
 export const EXECUTION_WAIT_KINDS = ["durable", "interactive", "provider"] as const;
 export type ExecutionWaitKind = (typeof EXECUTION_WAIT_KINDS)[number];
 /** recovery: an interrupted operation needs reconciliation (runtime `blocked`);
- * remediation: a workspace incident holds the session's worker;
+ * remediation: a workspace incident holds the session's worker (`needsUser`
+ * says when its remediation waits for the user);
  * worker_update: the session's worker is switching to a new release;
  * maintenance: a maintenance pause covers the session;
  * worker_offline: the session's worker is offline, or connected but takes no
@@ -57,6 +58,9 @@ export type SessionExecution = {
   status: ExecutionStatus;
   waitKind?: ExecutionWaitKind;
   pauseReason?: ExecutionPauseReason;
+  /** Paused for a workspace remediation that no agent works on: it waits for
+   * the user, and the session with it. */
+  needsUser?: boolean;
   /** The runtime still holds execution (an active run or a non-idle runtime
    * state). The server refuses branch and project deletion while this is true. */
   busy: boolean;
@@ -70,7 +74,7 @@ export type SessionExecution = {
 
 /** Wire shape (contract `sessionExecutionSchema`): strings, so that a client
  * never rejects a response carrying a status added by a newer server. */
-export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; busy?: boolean; requests?: number; draft?: boolean };
+export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; needsUser?: boolean; busy?: boolean; requests?: number; draft?: boolean };
 
 /** A wire count of open requests: a positive integer, or nothing. */
 function requestCount(value: unknown): number | undefined {
@@ -98,7 +102,16 @@ export function normalizeSessionExecution(value: SessionExecutionWire | null | u
       (status === "waiting" && waitKind !== "interactive") ||
       (status === "paused" && (pauseReason === "recovery" || pauseReason === "worker_update" || pauseReason === "maintenance" || pauseReason === "worker_offline")));
   const requests = requestCount(value.requests);
-  return { status, ...(waitKind ? { waitKind } : {}), ...(pauseReason ? { pauseReason } : {}), busy, ...(requests ? { requests } : {}), ...(value.draft === true ? { draft: true } : {}) };
+  const needsUser = pauseReason === "remediation" && value.needsUser === true;
+  return {
+    status,
+    ...(waitKind ? { waitKind } : {}),
+    ...(pauseReason ? { pauseReason } : {}),
+    ...(needsUser ? { needsUser } : {}),
+    busy,
+    ...(requests ? { requests } : {}),
+    ...(value.draft === true ? { draft: true } : {}),
+  };
 }
 
 /** The execution of a catalog row: the unified status when the server sent one,
@@ -126,6 +139,7 @@ export type SessionIndicatorKind =
   | "recovering"
   | "paused"
   | "held"
+  | "heldForUser"
   | "updating"
   | "offline"
   | "maintenance"
@@ -163,6 +177,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   recovering: { kind: "recovering", icon: "recovering", tone: "attention", animated: true, label: "Recovering interrupted work", description: "Checking saved results before continuing automatically." },
   paused: { kind: "paused", icon: "pause", tone: "attention", animated: false, label: "Paused — action needed", description: "Automatic recovery stopped. Open the chat to reconcile and resume." },
   held: { kind: "held", icon: "pause", tone: "muted", animated: false, label: "Paused for workspace remediation", description: "The chat's worker is being repaired. The task continues automatically once that is done." },
+  heldForUser: { kind: "heldForUser", icon: "pause", tone: "attention", animated: false, label: "Paused: its worker's repair needs you", description: "The repair of the chat's worker waits for you. The task continues automatically once it is done." },
   updating: { kind: "updating", icon: "pause", tone: "muted", animated: false, label: "Paused for worker update", description: "The worker is switching to a new release. The task continues automatically once it is back; running processes keep running." },
   offline: { kind: "offline", icon: "pause", tone: "muted", animated: false, label: "Waiting for its worker", description: "The chat's worker is offline, or connected but taking no work. The task continues automatically once the worker is back." },
   maintenance: { kind: "maintenance", icon: "pause", tone: "muted", animated: false, label: "Paused for maintenance", description: "Maintenance is in progress. The task continues automatically when it ends; running processes keep running." },
@@ -195,7 +210,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   idle: { kind: "idle", icon: "none", tone: "none", animated: false, label: "Idle", description: "No agent work is in progress." },
 };
 
-type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReason"> & Partial<Pick<SessionExecution, "requests" | "draft">>;
+type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser"> & Partial<Pick<SessionExecution, "requests" | "draft">>;
 
 /**
  * Who reads a status, and how a finished task shows.
@@ -227,6 +242,8 @@ function readerIndicator(kind: SessionIndicatorKind, ownerName: string): Session
       return { ...indicator, label: `Waiting for ${first}, agent working`, description: `The agent asked ${ownerName} for input and goes on with work that doesn't need it. Only ${first} can answer.` };
     case "paused":
       return { ...indicator, label: `Paused until ${first} acts`, description: `Automatic recovery stopped. ${first} reconciles and resumes it in the chat.` };
+    case "heldForUser":
+      return { ...indicator, label: `Paused until ${first} acts`, description: `The repair of the chat's worker waits for ${first}. The task continues automatically once it is done.` };
     case "stopped":
       return { ...indicator, description: "The agent stopped before finishing." };
     default:
@@ -254,7 +271,7 @@ export function sessionIndicatorKind(execution: IndicatorFacts, options: Indicat
 /** The indicator of the execution alone, without its open requests or draft:
  * what the deletion guard explains, and the status the tooltip of an asking
  * session or of a draft adds. A finished task is `done` only with `done`. */
-export function executionIndicatorKind(execution: Pick<SessionExecution, "status" | "waitKind" | "pauseReason">, options: Pick<IndicatorOptions, "done"> = {}): SessionIndicatorKind {
+export function executionIndicatorKind(execution: Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser">, options: Pick<IndicatorOptions, "done"> = {}): SessionIndicatorKind {
   switch (execution.status) {
     case "running":
       return execution.pauseReason === "worker_update" ? "pausing" : execution.pauseReason === "maintenance" ? "maintenancePausing" : "running";
@@ -263,7 +280,7 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
     case "recovering":
       return "recovering";
     case "paused":
-      return execution.pauseReason === "remediation" ? "held" : execution.pauseReason === "worker_update" ? "updating" : execution.pauseReason === "maintenance" ? "maintenance"
+      return execution.pauseReason === "remediation" ? (execution.needsUser ? "heldForUser" : "held") : execution.pauseReason === "worker_update" ? "updating" : execution.pauseReason === "maintenance" ? "maintenance"
         : execution.pauseReason === "worker_offline" ? "offline" : "paused";
     case "stopping":
       return "stopping";
@@ -321,6 +338,7 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
       return "recovering";
     case "paused":
     case "held":
+    case "heldForUser":
     case "updating":
     case "maintenance":
       return "paused";
@@ -358,6 +376,7 @@ export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
   "question",
   "questionRunning",
   "paused",
+  "heldForUser",
   "recovering",
   "running",
   "pausing",
@@ -426,6 +445,7 @@ export function sessionDeletionBlockedReason(executions: Iterable<SessionExecuti
   const kind = GROUP_INDICATOR_PRIORITY.find((candidate) => kinds.includes(candidate)) ?? kinds[0]!;
   if (kind === "paused") return `Resolve the paused agent in its chat before deleting ${subject}`;
   if (kind === "held") return `Wait for the workspace remediation to release the agent, or stop it, before deleting ${subject}`;
+  if (kind === "heldForUser") return `Finish the repair of the agent's worker, or stop the agent, before deleting ${subject}`;
   if (kind === "updating" || kind === "pausing") return `Wait for the worker update to finish, or stop the agent, before deleting ${subject}`;
   if (kind === "offline") return `Wait for the agent's worker to be back, or stop the agent, before deleting ${subject}`;
   if (kind === "maintenance" || kind === "maintenancePausing") return `Wait for the maintenance to end, or stop the agent, before deleting ${subject}`;
@@ -436,7 +456,7 @@ export function sessionDeletionBlockedReason(executions: Iterable<SessionExecuti
 /** The subset of the chat snapshot the chat page renders its status from. */
 export type ChatExecutionSnapshot = {
   agentRunning: boolean;
-  status: { status: string; message?: string; phase?: string };
+  status: { status: string; message?: string; phase?: string; remediation?: { needsUser?: unknown } };
   resumeState: SessionResumeState;
   /** Requests to the user open on the selected path. */
   pendingRequests?: readonly UserRequestSummary[];
@@ -482,7 +502,8 @@ export function chatSessionExecution(snapshot: ChatExecutionSnapshot): SessionEx
   if (status === "thinking" || status === "compacting" || status === "processing" || status === "running" || snapshot.agentRunning) return { status: "running", busy: true };
   if (reason === "model_failure") return { status: "stopped", busy: false };
   if ((status === "idle" || status === "waiting") && chatAwaitsUserInput(snapshot)) return { status: "waiting", waitKind: "interactive", busy: status === "waiting" };
-  if (status === "synchronizing" && snapshot.status.phase === "workspace_remediation") return { status: "paused", pauseReason: "remediation", busy: true };
+  if (status === "synchronizing" && snapshot.status.phase === "workspace_remediation")
+    return { status: "paused", pauseReason: "remediation", ...(snapshot.status.remediation?.needsUser ? { needsUser: true } : {}), busy: true };
   if (status === "starting" || status === "synchronizing") return { status: "queued", busy: true };
   if (status === "waiting") {
     const head = snapshot.conversation.responses[snapshot.conversation.head];

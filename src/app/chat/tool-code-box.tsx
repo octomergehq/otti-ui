@@ -256,8 +256,11 @@ export function ToolDisclosureRow({ label, icon, summary, action, expansionKey, 
         >
           {expanded ? <ChevronDown aria-hidden className="size-3 shrink-0" /> : <ChevronRight aria-hidden className="size-3 shrink-0" />}
           {icon}
-          <span className="shrink-0 font-medium text-foreground">{label}</span>
-          {summary ? <span className="min-w-0 truncate text-muted-foreground">{summary}</span> : null}
+          {/* The summary gives way first; a label that is wider than the row ends before the action, not under it. */}
+          <span className="flex min-w-0 flex-1 items-center gap-1">
+            <span className="max-w-full shrink-0 truncate font-medium text-foreground">{label}</span>
+            {summary ? <span className="min-w-0 truncate text-muted-foreground">{summary}</span> : null}
+          </span>
         </PartLinkButton>
         {action}
       </div>

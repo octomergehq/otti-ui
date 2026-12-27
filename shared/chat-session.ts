@@ -2,6 +2,7 @@ import type { AIProvider, AIProviderSource } from "./ai-provider";
 import type { ChatMode, Conversation } from "./conversation";
 import type { QueueVersion, QueuedMessages, StreamingState } from "./chat-queue";
 import type { SessionTarget } from "./session-target";
+import type { RemediationNeed, RemediationNeedingUser } from "./workspace-remediation";
 
 export type SessionResumeState =
   | { resumable: false }
@@ -25,7 +26,7 @@ export type SessionMessageBlocker =
   | { reason: "worker_recovery" }
   | { reason: "interactive_input"; questionIds: string[]; environmentRequest: boolean }
   | { reason: "explicit_continuation_required" }
-  | { reason: "workspace_remediation" }
+  | { reason: "workspace_remediation"; needsUser?: RemediationNeed | null }
   | { reason: "superseded_message" };
 
 export type SessionMessageDelivery = {
@@ -155,6 +156,9 @@ export type AgentStatus =
       acceptedAt: string;
       /** Wall-clock time when workspace synchronization began. */
       phaseStartedAt: string;
+      /** `workspace_remediation`: what that remediation needs the session's owner for, with its chat, while no agent
+       * works on it. Only the owner reads it: `message` says the wait to everyone. */
+      remediation?: RemediationNeedingUser;
     }
   | {
       status: "starting";

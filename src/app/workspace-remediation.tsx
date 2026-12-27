@@ -1,14 +1,15 @@
 /**
  * The account's active workspace remediations. Each repairs one worker's copy of the workspace and holds that worker
  * alone: its chats wait until it is done, everything else goes on. So what a page offers goes by the worker it is
- * about, never by the account. The provider reads them for every page, and the banner names them.
+ * about, never by the account. The provider reads them for every page, and the banner names them. One that no agent
+ * works on needs you (`needsUser`): every place that names it says so, and leads to its chat.
  */
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { Link } from "@richie-router/react";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { workspaceRemediationChatPath } from "../../shared/workspace-remediation";
+import { remediationNeedText, workspaceRemediationChatPath, type RemediationNeed, type RemediationNeedingUser } from "../../shared/workspace-remediation";
 import { APP_ROUTE_PATHS } from "./route-paths";
 
 export type ActiveWorkspaceRemediation = {
@@ -20,6 +21,8 @@ export type ActiveWorkspaceRemediation = {
   remediationSessionId: string;
   /** Whether that worker is connected: its remediation, and its chats, wait for it otherwise. */
   workerConnected: boolean;
+  /** What it needs you for while no agent works on it: until then it stands still, and its worker's chats with it. */
+  needsUser?: RemediationNeed | null;
   /** What the publisher refused, in one line. */
   summary?: string | null;
 };
@@ -49,8 +52,12 @@ export function remediationCauseText(incident: Pick<ActiveWorkspaceRemediation, 
 }
 
 /** The remediation's chat, where its agent works and asks. */
-export function remediationChatHref(incident: Pick<ActiveWorkspaceRemediation, "remediationSessionId" | "originProjectId" | "originBranchName">): string {
-  return workspaceRemediationChatPath(incident);
+export function RemediationChatLink({ remediation, className }: { remediation: Omit<RemediationNeedingUser, "needsUser">; className?: string }) {
+  return (
+    <a href={workspaceRemediationChatPath(remediation)} className={cn("font-medium whitespace-nowrap underline underline-offset-4", className)}>
+      Open remediation chat
+    </a>
+  );
 }
 
 export function WorkspaceRemediationProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
@@ -80,10 +87,10 @@ export function useWorkspaceRemediations(): WorkspaceRemediations {
 
 /**
  * The workers being repaired, over every page: which ones, that only their chats wait, and each remediation's chat (on
- * a phone under the text, whose width it would take). One that is disconnected is repaired once it is back: that, and
- * that removing it ends the repair. A remediation isn't named over its own chat: there the link would only open the page on screen,
- * and the chat holds what the remediation is about itself (its first message). `openChatId` is the chat on screen, if
- * any.
+ * a phone under the text, whose width it would take). One that no agent works on needs you, and why. One that is
+ * disconnected is repaired once it is back: that, and that removing it ends the repair. A remediation isn't named over
+ * its own chat: there the link would only open the page on screen, and the chat holds what the remediation is about
+ * itself (its first message). `openChatId` is the chat on screen, if any.
  */
 export function WorkspaceRemediationBanner({ openChatId, mobileHeaderOffsetReserved = false }: { openChatId?: string; mobileHeaderOffsetReserved?: boolean }) {
   const { incidents } = useWorkspaceRemediations();
@@ -96,17 +103,26 @@ export function WorkspaceRemediationBanner({ openChatId, mobileHeaderOffsetReser
           <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
           <div className="flex min-w-0 flex-1 flex-col gap-x-3 gap-y-1 md:flex-row md:items-center">
             <span className="min-w-0 flex-1">
-              Worker <b className="font-medium">{incident.originWorkerLabel}</b>{" "}
-              {incident.workerConnected ? (
-                <>is being repaired: {remediationCauseText(incident)}. Only its chats wait, and they continue by themselves.</>
+              {incident.needsUser ? (
+                <>
+                  The repair of worker <b className="font-medium">{incident.originWorkerLabel}</b> needs you: {remediationNeedText(incident.needsUser)}. The chats on{" "}
+                  {incident.originWorkerLabel} wait until it is done.
+                </>
               ) : (
                 <>
-                  is disconnected and needs a repair: {remediationCauseText(incident)}. Only its chats wait, until it is back and repaired. If it won&apos;t come
-                  back, remove it in{" "}
-                  <Link to={APP_ROUTE_PATHS.settingsWorkers} className="font-medium underline underline-offset-4">
-                    Settings → Workers
-                  </Link>
-                  .
+                  Worker <b className="font-medium">{incident.originWorkerLabel}</b>{" "}
+                  {incident.workerConnected ? (
+                    <>is being repaired: {remediationCauseText(incident)}. Only its chats wait, and they continue by themselves.</>
+                  ) : (
+                    <>
+                      is disconnected and needs a repair: {remediationCauseText(incident)}. Only its chats wait, until it is back and repaired. If it won&apos;t
+                      come back, remove it in{" "}
+                      <Link to={APP_ROUTE_PATHS.settingsWorkers} className="font-medium underline underline-offset-4">
+                        Settings → Workers
+                      </Link>
+                      .
+                    </>
+                  )}
                 </>
               )}
               {incident.summary ? (
@@ -115,7 +131,7 @@ export function WorkspaceRemediationBanner({ openChatId, mobileHeaderOffsetReser
                 </span>
               ) : null}
             </span>
-            <a href={remediationChatHref(incident)} className="inline-flex shrink-0 items-center gap-1 self-start font-medium underline-offset-4 hover:underline md:self-auto">
+            <a href={workspaceRemediationChatPath(incident)} className="inline-flex shrink-0 items-center gap-1 self-start font-medium underline-offset-4 hover:underline md:self-auto">
               Open remediation chat
               <ArrowRight aria-hidden className="h-3.5 w-3.5" />
             </a>

@@ -15,7 +15,7 @@ import { AskedQuestionsCard, OpenQuestionsContext } from "@/app/chat/open-questi
 import { RequestMarkdown } from "@/app/chat/request-markdown";
 import { EnvInputPanel } from "@/app/chat/env-input-panel";
 import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, CirclePause, CornerUpLeft, Loader2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LiveEnd } from "./use-chat-auto-scroll";
 import { rowTop, useChatHistoryVirtualizer } from "./use-chat-history-virtualizer";
@@ -44,6 +44,8 @@ import { ToolResults } from "./tool-results";
 import { isToolRecord, toolEntries } from "./invalid-tool";
 import { SubagentFinishedCard } from "./subagent-finished-card";
 import { WorkspaceRemediationCard } from "./workspace-remediation-card";
+import { RemediationChatLink } from "@/app/workspace-remediation";
+import { remediationNeedText, type RemediationNeedingUser } from "../../../shared/workspace-remediation";
 import { ModelFailureCard, ProviderUnavailableCard } from "./provider-unavailable-card";
 import type { ChatHistoryRow, StreamingToolCall } from "./use-chat";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
@@ -978,6 +980,7 @@ export function AgentStatusLine({ status, isConnecting, agentRunning, quiet }: {
     case "aborted":
       return <p className="pt-2 text-[13px] text-red-600 dark:text-red-400">Aborted</p>;
     default:
+      if (status.status === "synchronizing" && status.remediation) return <RemediationNeedsYou message={status.message} remediation={status.remediation} />;
       if (isAgentStartupStatus(status)) return <AgentStartupStatus status={status} />;
       return agentRunning && status.status === "idle" && !quiet ? <LiveStatus text="Working" /> : null;
   }
@@ -991,6 +994,19 @@ function LiveStatus({ text, detail }: { text: string; detail?: string | null }) 
         <span className="min-w-0 truncate">{text}</span>
       </div>
       {detail ? <div className="pl-[22px] text-xs text-muted-foreground">{detail}</div> : null}
+    </div>
+  );
+}
+
+/** A chat that waits for the remediation of its worker while no agent works on that: nothing moves until you go on with
+ * it in its chat. */
+function RemediationNeedsYou({ message, remediation }: { message: string; remediation: RemediationNeedingUser }) {
+  return (
+    <div role="status" className="flex items-start gap-2 pt-2 text-[13px] text-amber-700 dark:text-amber-400">
+      <CirclePause aria-hidden className="mt-[3px] size-3.5 shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {message}. The repair needs you: {remediationNeedText(remediation.needsUser)}. <RemediationChatLink remediation={remediation} />
+      </span>
     </div>
   );
 }

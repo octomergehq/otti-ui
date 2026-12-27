@@ -86,6 +86,48 @@ export function remediationWorkerGoneText(workerLabel: string, gone: Remediation
   return `${why}, so there is nothing left to repair.`;
 }
 
+/** What an active remediation that no agent works on needs its owner for: its
+ * agent asks them something (`question`), it still waits for the answer to a
+ * question they dismissed without telling it (`unanswered`), it stopped
+ * (`stopped`: a Stop, a model that failed, a recovery that waits for them), or
+ * it ended its turn and left the remediation open (`ended`). Until they act,
+ * the remediation stands still, and the chats on its worker with it. */
+export const REMEDIATION_NEEDS = ["question", "unanswered", "stopped", "ended"] as const;
+export type RemediationNeed = (typeof REMEDIATION_NEEDS)[number];
+
+/** Why it needs them, completing "… needs you: ". `asked` is whom the text
+ * addresses: its owner, or an agent of theirs, which reads "the user". */
+export function remediationNeedText(need: RemediationNeed, asked: "you" | "the user" = "you"): string {
+  switch (need) {
+    case "question":
+      return `its agent asks ${asked} something`;
+    case "unanswered":
+      return `its agent still waits for ${asked === "you" ? "your" : "the user's"} answer`;
+    case "stopped":
+      return "its agent has stopped";
+    default:
+      return "its agent ended without finishing it";
+  }
+}
+
+/** What a remediation that needs you says in every place that names it,
+ * before what waits for it there. */
+export const remediationNeedsYouText = (workerLabel: string, need: RemediationNeed): string => `The repair of worker ${workerLabel} needs you: ${remediationNeedText(need)}.`;
+
+/** Why the chat of a remediation that isn't done can't be deleted: only that
+ * chat finishes it, and the chats on its worker wait for it. */
+export const remediationChatDeletionRefusal = (workerLabel: string): string => `This chat repairs worker ${workerLabel}. Finish the repair first, or remove the worker.`;
+
+/** The remediation a chat waits for, as the chat's status names it while it
+ * needs the chat's owner: what for, and its own chat. */
+export type RemediationNeedingUser = {
+  needsUser: RemediationNeed;
+  remediationSessionId: string;
+  /** The remediation chat's project and branch: a per-project incident's chat is a branch chat. */
+  originProjectId?: string | null;
+  originBranchName?: string | null;
+};
+
 /** The `reason` of the `runtime-paused` node a run records when it stops at a
  * step boundary because its worker's workspace is under remediation. */
 export const WORKSPACE_REMEDIATION_PAUSE_REASON = "workspace_unavailable";

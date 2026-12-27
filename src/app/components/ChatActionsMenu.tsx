@@ -88,7 +88,8 @@ import type { SessionExecutionRow } from "./SessionExecutionIndicator";
 import type { SubagentLocation } from "./session-family";
 import { SubagentsMenuSub } from "./subagent-list";
 import { sessionFamilyHref } from "@/app/sessions/table-link";
-import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
+import { isWorkspaceRemediationMode, remediationChatDeletionRefusal } from "../../../shared/workspace-remediation";
+import { useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { searchConversationShortcut } from "@/app/chat/chat-sidebar/shortcuts";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 import { leavePage } from "@/app/navigation/app-history";
@@ -279,6 +280,9 @@ export function ChatActionsMenu({
   const sessionArchive = useSessionArchive();
   // An archived conversation is read-only: its menu offers nothing that would change it.
   const archived = !!chat.archive;
+  // A chat that repairs a worker stays until that is done: nothing else could finish it.
+  const { incidents } = useWorkspaceRemediations();
+  const repairs = incidents.find((incident) => incident.remediationSessionId === chat.id);
 
   const projectTarget = chat.target.type === "project" ? chat.target : null;
   const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
@@ -600,6 +604,7 @@ export function ChatActionsMenu({
       <MenuSeparator />
       <MenuItem
         icon={<Trash2 />}
+        reason={repairs ? remediationChatDeletionRefusal(repairs.originWorkerLabel) : undefined}
         destructive
         onSelect={() => {
           setError(null);

@@ -404,9 +404,10 @@ function RepositoryDiffPanelContent({
   const pullPending = pullMutation.isPending || repositoryPullIsPending(pullOperation);
   // The worker a commit, a push or a pull runs on: being repaired, it takes none of them until that is done.
   const actionWorker = gitState?.target.workerLabel ?? pullState?.target.workerLabel ?? null;
-  const workerRepaired = ofWorker(actionWorker) !== null;
-  const commitBlockedReason = workerRepaired
-    ? `Worker ${actionWorker}, where this would run, is being repaired: you can commit, push and pull there again once that is done.`
+  const repair = ofWorker(actionWorker);
+  const workerRepaired = repair !== null;
+  const commitBlockedReason = repair
+    ? `${repair.needsUser ? `The repair of worker ${actionWorker}, where this would run, needs you` : `Worker ${actionWorker}, where this would run, is being repaired`}: you can commit, push and pull there again once that is done.`
     : null;
   useRepositoryPullOutcome(pullOperation);
   const lastPullRefresh = useRef<string | null>(null);

@@ -9,6 +9,7 @@ import {
 } from "../../../shared/workspace-remediation";
 import { CodeBox, DetailList, ToolDisclosureRow } from "./tool-code-box";
 import { withoutWorkerNames } from "../../../shared/message-origin";
+import { useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { useNamesWorkers, useSessionHref } from "./chat-access";
 
 /** How each kind of remediation notice shows: the pause and the Resumed
@@ -44,6 +45,9 @@ export function WorkspaceRemediationCard({ remediation, content }: { remediation
   const workerLabel = namesWorkers ? remediation.workerLabel : undefined;
   const text = namesWorkers ? content : withoutWorkerNames(content, [remediation.workerLabel]);
   const card = remediation.state === "resumed" && remediation.ended ? endedCard(remediation.ended) : (CARDS[remediation.state] ?? CARDS.paused);
+  // The owner's own remediations: the one a pause names, while no agent works on it.
+  const { incidents } = useWorkspaceRemediations();
+  const needsYou = remediation.state === "paused" && incidents.some((incident) => incident.id === remediation.incidentId && incident.needsUser);
   const { Icon } = card;
   const kind = workspaceIncidentKindProse(remediation.kind);
   return (
@@ -53,7 +57,7 @@ export function WorkspaceRemediationCard({ remediation, content }: { remediation
         icon={<Icon aria-hidden className="size-3.5 shrink-0" />}
         summary={
           <span>
-            {workerLabel ? `· worker ${workerLabel} ` : ""}· {kind} · {card.status}
+            {workerLabel ? `· worker ${workerLabel} ` : ""}· {kind} · {needsYou ? "needs you" : card.status}
           </span>
         }
         expansionKey={`workspace-remediation:${remediation.state}:${remediation.incidentId}`}
