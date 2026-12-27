@@ -1,23 +1,23 @@
 /**
  * The chat's sidebar on a large desktop: one sidebar, full height beside the top bar, with a
  * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the agent's open questions
- * (Questions, there only while the agent asks), the conversation's (Plan, Commands, Agents, Files, Usage), its branch's
- * (today's Git, Shell, Code and Settings views, unchanged) and two closable ones (a file opened from the chat, a command
- * expanded from Commands).
+ * (Questions, there only while the agent asks), the conversation's (Plan, Commands, Agents, Files, Usage, and Pinned,
+ * there only while a message is pinned), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
+ * closable ones (a file opened from the chat, a command expanded from Commands).
  */
 import type { BranchPanelView } from "../chat-side-panel";
 
 /** The agent's open questions: in the strip only while the agent asks (open-questions.tsx). */
 export type QuestionsTab = "questions";
-/** The conversation's tabs. */
-export type ConversationTab = "plan" | "commands" | "agents" | "files" | "usage";
+/** The conversation's tabs. Pinned is in the strip only while the conversation has pinned messages. */
+export type ConversationTab = "plan" | "commands" | "agents" | "files" | "usage" | "pinned";
 /** The branch's tabs: today's views of the branch. */
 export type BranchTab = BranchPanelView;
 /** Opened from the chat or from Commands, and closed with their ×. */
 export type ClosableTab = "file" | "command";
 export type ChatSidebarTab = QuestionsTab | ConversationTab | BranchTab | ClosableTab;
 
-export const CONVERSATION_TABS: readonly ConversationTab[] = ["plan", "commands", "agents", "files", "usage"];
+export const CONVERSATION_TABS: readonly ConversationTab[] = ["plan", "commands", "agents", "files", "usage", "pinned"];
 export const CLOSABLE_TABS: readonly ClosableTab[] = ["file", "command"];
 
 export function isConversationTab(tab: string): tab is ConversationTab {
@@ -36,6 +36,7 @@ export const CHAT_SIDEBAR_TAB_NAMES: Record<ChatSidebarTab, string> = {
   agents: "Agents",
   files: "Files",
   usage: "Usage",
+  pinned: "Pinned",
   git: "Git",
   shell: "Shell",
   code: "Code",

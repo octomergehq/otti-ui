@@ -66,10 +66,11 @@ export type StreamingToolCall = PartialInput<ToolCall>;
 /**
  * What the conversation's error banner shows. `messageId` is the
  * `optimisticResponseId` of a message whose send failed and which r5d has not
- * answered: r5d accepting it ends the banner. A banner of any other
+ * answered: r5d accepting it ends the banner. `pinning` marks a message that
+ * couldn't be pinned or unpinned: trying again ends it. A banner of any other
  * failure stays until it is dismissed or replaced.
  */
-type ErrorBanner = { message: string; messageId?: string };
+type ErrorBanner = { message: string; messageId?: string; pinning?: true };
 
 export function useChat({
   sessionId,
@@ -465,6 +466,19 @@ export function useChat({
     [submitChatMessage],
   );
 
+  // Pin a message, or unpin it: shown in this event. A failure shows in the error banner until the next try.
+  const setMessagePinned = useCallback(
+    (itemId: string, pinned: boolean) => {
+      setErrorBanner((banner) => (banner?.pinning ? null : banner));
+      client.setPinned(itemId, pinned).catch((error: unknown) => {
+        setErrorBanner({ message: error instanceof Error ? error.message : String(error), pinning: true });
+        setErrorEventCount((count) => count + 1);
+      });
+      setState(client.getState());
+    },
+    [client],
+  );
+
   // What continuing this chat and a Stop of it ask, for the controls that ask them.
   const readContinueChoices = useCallback((input: ContinueInput, node?: string | null) => client.continueChoices(input, node), [client]);
   const readStopChoices = useCallback(() => client.stopChoices(), [client]);
@@ -681,6 +695,9 @@ export function useChat({
     pathLeafId: windowView.path.leaf,
     pathPinned: windowView.path.through !== null,
     pathActive: windowView.path.active,
+    // The transcript shows another branch than the one the chat goes on from: an alternative the reader chose, or what a
+    // search result, a link or a pinned message led to.
+    showsOtherBranch: windowView.path.through !== null && windowView.path.active < windowView.path.length,
     // The outline of the displayed path and the loaded items as recorded.
     outline: windowView.outline,
     responses: state.conversation.responses,
@@ -701,5 +718,6 @@ export function useChat({
     saveDraft,
     discardDraft,
     sendDraft,
+    setMessagePinned,
   };
 }

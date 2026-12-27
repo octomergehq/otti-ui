@@ -19,6 +19,8 @@ import {
   Loader2,
   Monitor,
   Pencil,
+  Pin,
+  PinOff,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -40,6 +42,7 @@ import { toolEntries, isToolRecord } from "../../../shared/tool-display-data";
 import { withoutWorkerNames } from "../../../shared/message-origin";
 import { contextSelectionOf } from "../../../shared/model-selection";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
+import { useChatPins } from "./chat-pins";
 import { ChatExpansionLoader, ChatExpansionScope, useTranscriptOpen } from "./chat-expansion-state";
 import { ToolRenderBoundary } from "./invalid-tool";
 import { isMcpCallName } from "./mcp-apps/tool-names";
@@ -388,6 +391,8 @@ export function ItemMenu({
 }) {
   const { onMoveHead, onFork, headId, agentRunning, branchActionPending, readOnly, headMoveRefusal, projectId, branchName, sessionId } = useTranscript();
   const access = useChatAccess();
+  const { pinned, setPinned } = useChatPins();
+  const isPinned = pinned.has(itemId);
   const isHead = headId === itemId;
   const reasonId = useId();
   const showsEdit = !!onEdit && !readOnly;
@@ -444,6 +449,13 @@ export function ItemMenu({
           <DropdownMenuItem disabled={branchActionPending} onSelect={() => onFork(itemId)}>
             <GitBranch />
             Fork conversation from here
+          </DropdownMenuItem>
+        ) : null}
+        {/* A person's message, another agent's or the agent's own: not a call, a result or a notice of the platform's. */}
+        {kind === "message" && setPinned ? (
+          <DropdownMenuItem onSelect={() => setPinned(itemId, !isPinned)}>
+            {isPinned ? <PinOff /> : <Pin />}
+            {isPinned ? "Unpin message" : "Pin message"}
           </DropdownMenuItem>
         ) : null}
         {text ? (

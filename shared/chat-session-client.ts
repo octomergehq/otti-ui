@@ -4,6 +4,7 @@ import type { UserMessagePayload } from "./user-message";
 import type { SendChatSessionMessageAck } from "./chat-send";
 import type { QueuedMessageUpdate, SaveSessionDraft, SendSessionDraft, SessionDraft } from "./session-draft";
 import type { QueuedMessageHold } from "./queued-message-hold";
+import { isPinned, type ChatPin, type ChatPins } from "./chat-pins";
 import { chatReducer, initialState, type HeroChatAction } from "./chat-state";
 import { runtimeJson } from "@ricsam/r5d-api/runtime";
 import { readJsonResponse } from "./http-response";
@@ -227,6 +228,10 @@ export class ChatSessionClient {
   /** Counts this client's draft saves, discards and sends: a poll
    * that was in flight across one keeps the drafts the command left. */
   private draftChanges = 0;
+  /** Messages being pinned (true) or unpinned (false): the chat shows them so until the server answers. */
+  private pinning = new Map<string, boolean>();
+  /** Counts this client's pins and unpins as they start and end: a poll that was in flight across one keeps the pins it left. */
+  private pinChanges = 0;
   private notification: OptimisticPreference<boolean>;
   private notificationListeners = new Set<(view: PreferenceView<boolean>) => void>();
   /** Revision of the last server conversation applied to the view. */
@@ -466,22 +471,30 @@ export class ChatSessionClient {
     this.refreshFullItems(view);
     return { next: { ...next, conversation: view }, applied: true };
   }
-  /** Apply a complete or windowed session from outside the poll loop (cached queries, command results). */
+  /** Apply a complete or windowed session from outside the poll loop (cached queries, command results). Its drafts and
+   * pins carry no version: a connected transport keeps its own, which its polls and commands brought, since a session
+   * cached earlier would bring back what has changed since. */
   syncSession(state: ChatSession) {
-    this.publish(this.applyServerSession(state, null).next, state);
+    const { next } = this.applyServerSession(state, null);
+    this.publish(this.connected ? { ...next, drafts: this.state.drafts, pins: this.state.pins } : next, state);
   }
   private publish(next: WindowedChatSession, source: ChatSession) {
     if (!this.stopRequest && !next.agentRunning && ["idle", "stopped", "aborted", "error", "paused"].includes(next.status?.status ?? "")) this.stopRequested = false;
     // Confirmed state follows the snapshot only if it is not older; pending intent keeps overlaying it.
     this.notification.observe({ value: source.sendEmailNotification, revision: source.notificationRevision ?? 0 });
     const preference = this.notification.view();
-    const visible = { ...next, sendEmailNotification: preference.value, notificationRevision: preference.revision, queuedMessages: this.queuedView(next.queuedMessages) };
+    const visible = { ...next, sendEmailNotification: preference.value, notificationRevision: preference.revision, queuedMessages: this.queuedView(next.queuedMessages), pins: this.pinsView(next.pins) };
     this.set(this.stopRequested ? { ...visible, status: { status: "stopping" } } : visible);
   }
   /** The queue as this tab shows it: an edit being saved shows its new value, a move being saved its new order. */
   private queuedView(queue: ChatSession["queuedMessages"]): ChatSession["queuedMessages"] {
     const edited = queue.map(entry => this.queueEdits.has(entry.key) ? { ...entry, value: this.queueEdits.get(entry.key)! } : entry);
     return this.queueMove ? withQueuedMove(edited, this.queueMove.id, this.queueMove.before) : edited;
+  }
+  /** The pins as this tab shows them: with the messages it is pinning, without those it is unpinning. */
+  private pinsView(pins: readonly ChatPin[] | undefined): ChatPin[] {
+    const kept = (pins ?? []).filter((pin) => this.pinning.get(pin.itemId) !== false);
+    return [...kept, ...[...this.pinning].flatMap(([itemId, pinned]) => (pinned && !isPinned(kept, itemId) ? [{ itemId }] : []))];
   }
   subscribe(listener: (state: WindowedChatSession) => void) {
     this.listeners.add(listener);
@@ -629,13 +642,18 @@ export class ChatSessionClient {
       const basis = this.basis();
       const before = this.changeMark();
       const draftChanges = this.draftChanges;
+      const pinChanges = this.pinChanges;
       const data = await this.request(this.windowQuery(basis));
       if (epoch !== this.epoch) return;
       received = true;
       if (data.conversation?.id !== this.sessionId) throw new Error("Conversation identity changed");
       const next = this.applyServerSession(data, basis).next;
-      // A draft command answered meanwhile is newer than this poll's drafts.
-      this.publish(draftChanges === this.draftChanges ? next : { ...next, drafts: this.state.drafts }, data);
+      // A draft command, or a pin, answered meanwhile is newer than what this poll read.
+      this.publish({
+        ...next,
+        ...(draftChanges === this.draftChanges ? {} : { drafts: this.state.drafts }),
+        ...(pinChanges === this.pinChanges ? {} : { pins: this.state.pins }),
+      }, data);
       this.quietPolls = this.changeMark() === before ? this.quietPolls + 1 : 0;
       for (const listener of this.pollingErrors) listener(null);
       // A message without r5d's answer goes again, unless a send of it still
@@ -673,7 +691,7 @@ export class ChatSessionClient {
   /** What a poll can change: the view's revision and the versioned session facts. */
   private changeMark() {
     const state = this.state;
-    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.notificationRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${(state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",")}`;
+    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.notificationRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${(state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",")}:${(state.pins ?? []).map((pin) => pin.itemId).join(",")}`;
   }
   /**
    * Show the branch through `itemId` (a branch alternative), keeping the shared
@@ -1090,6 +1108,29 @@ export class ChatSessionClient {
     } finally {
       this.draftChanges += 1;
     }
+  }
+  /** Pins a message of the chat, or unpins it: shown at once. Refused, it shows as it was again, and the failure is
+   * thrown. */
+  async setPinned(itemId: string, pinned: boolean): Promise<void> {
+    if (this.pinning.has(itemId) || isPinned(this.state.pins, itemId) === pinned) return;
+    const same = (pin: ChatPin) => pin.itemId === itemId;
+    let own = (this.state.pins ?? []).filter(same);
+    let failure: Error | undefined;
+    this.pinning.set(itemId, pinned);
+    this.pinChanges += 1;
+    this.set({ ...this.state, pins: this.pinsView(this.state.pins) });
+    try {
+      own = ((await this.request(`/pins/${encodeURIComponent(itemId)}`, pinned ? "PUT" : "DELETE")) as ChatPins).pins.filter(same);
+    } catch (error) {
+      // The server says why it refuses; without an answer, the browser's words name neither what failed nor what to do.
+      failure = error instanceof ChatSessionHttpError && error.fromServer ? error : new Error(`The message couldn't be ${pinned ? "pinned" : "unpinned"}. Check your connection and try again.`);
+    }
+    // Only this message's pin is taken from the answer: another one's may have been answered later and arrived before.
+    this.pinning.delete(itemId);
+    this.pinChanges += 1;
+    this.set({ ...this.state, pins: this.pinsView([...(this.state.pins ?? []).filter((pin) => !same(pin)), ...own]) });
+    this.repoll();
+    if (failure) throw failure;
   }
   /** What a Stop of this chat asks: its working subagents and the agent that started it. */
   stopChoices(): Promise<StopChoicePlan> {

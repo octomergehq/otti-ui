@@ -21,6 +21,9 @@
  * modal and this menu: its menu (`phone`) also holds the bar's details and says under Share… who can read the chat, and
  * leaves out what the modal's tabs hold (`modal`: Commands…, Usage & cost…, Files…, Sub-agents (n)).
  *
+ * While the chat has pinned messages, its header's menu has Pinned messages… before Search conversation (`pinned`): on a
+ * phone too, where it opens the modal at them, and not beside the sidebar, whose Pinned they are.
+ *
  * On a large desktop the header's menu (`sidebar`) keeps the verbs and
  * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
  * cost… to Usage, Files… to Files, Commands… to Commands) and New session in same branch is the header's New chat.
@@ -76,6 +79,8 @@ import { ConversationFilesDialog } from "@/app/chat/conversation-files";
 import { SessionUsageDialog, SessionUsageMenuItem } from "@/app/usage/SessionUsageDialog";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
 import { ChatCommandsDialog, CommandsMenuItem } from "@/app/chat/running-processes-dialog";
+import { PinnedDialog, PinnedMenuItem, type PinnedTabProps } from "@/app/chat/chat-sidebar/pinned-tab";
+import { showTranscriptItem } from "@/app/chat/transcript-link";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import type { SessionTarget } from "../../../shared/session-target";
 import { useChatAttention } from "./chat-attention";
@@ -204,6 +209,7 @@ export function ChatActionsMenu({
   subagents,
   sidebar = false,
   modal = false,
+  pinned,
   open: controlledOpen,
   onOpenChange,
   onActiveChange,
@@ -245,6 +251,9 @@ export function ChatActionsMenu({
   sidebar?: boolean;
   /** The header's menu on a phone, where the chat's modal has the sidebar's tabs: without what the modal holds. */
   modal?: boolean;
+  /** The chat's pinned messages, on its page's header. `open` shows them in the chat's modal on a phone; without it, the
+   * menu's own dialog does. */
+  pinned?: Pick<PinnedTabProps, "pins" | "hrefOf"> & { open?: () => void };
   /** Controlled: the list opens a row's menu with the menu key. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -264,7 +273,7 @@ export function ChatActionsMenu({
   const search = useChatSearchControl();
   const trigger = useRef<HTMLButtonElement>(null);
   const navigating = useRef(false);
-  const [dialog, setDialogState] = useState<"rename" | "tags" | "share" | "usage" | "commands" | "files" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
+  const [dialog, setDialogState] = useState<"rename" | "tags" | "share" | "usage" | "commands" | "files" | "pinned" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
   // A dialog opened from an item takes the focus the closing menu would return to its trigger.
   const dialogOpening = useRef(false);
   const setDialog = (next: typeof dialog) => {
@@ -423,6 +432,17 @@ export function ChatActionsMenu({
   );
   const transcriptItems = (
     <>
+      {pinned?.pins.length && !besideSidebar ? (
+        <PinnedMenuItem
+          pins={pinned.pins}
+          onSelect={() => {
+            if (!pinned.open) return setDialog("pinned");
+            // The modal takes the focus.
+            dialogOpening.current = true;
+            pinned.open();
+          }}
+        />
+      ) : null}
       <MenuItem
         icon={<Search />}
         keys={searchKeys}
@@ -701,6 +721,9 @@ export function ChatActionsMenu({
           onClose={() => setDialog(null)}
           returnFocus={() => trigger.current?.focus()}
         />
+      ) : null}
+      {dialog === "pinned" && pinned ? (
+        <PinnedDialog sessionId={chat.id} pins={pinned.pins} hrefOf={pinned.hrefOf} onShow={showTranscriptItem} onClose={() => setDialog(null)} returnFocus={() => trigger.current?.focus({ preventScroll: true })} />
       ) : null}
       {dialog === "commands" ? <ChatCommandsDialog sessionId={chat.id} onClose={() => setDialog(null)} returnFocus={() => trigger.current?.focus()} /> : null}
       {dialog === "rename" ? <RenameChatDialog chat={chat} onClose={() => setDialog(null)} /> : null}

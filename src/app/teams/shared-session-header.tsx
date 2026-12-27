@@ -10,6 +10,10 @@ import { useOptionalChatSidePanel, type BranchPanelView } from "@/app/chat/chat-
 import { ChatModalButton } from "@/app/chat/chat-sidebar/chat-modal-button";
 import { searchConversationShortcut } from "@/app/chat/chat-sidebar/shortcuts";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
+import { PinnedDialog, PinnedMenuItem } from "@/app/chat/chat-sidebar/pinned-tab";
+import { ChatAccessContext, type ChatAccess } from "@/app/chat/chat-access";
+import { showTranscriptItem, transcriptItemHref } from "@/app/chat/transcript-link";
+import type { ChatPin } from "../../../shared/chat-pins";
 import { useChatSubagents, type ChatSubagent } from "@/app/chat/chat-sidebar/tabs/use-chat-subagents";
 import { ConversationFilesDialog } from "@/app/chat/conversation-files";
 import { ChatCommandsDialog, CommandsMenuItem } from "@/app/chat/running-processes-dialog";
@@ -34,7 +38,7 @@ import { isTeamBranchView, useTeamSessionGitButton } from "./team-branch-view-pa
 import { AppLink, PersonAvatar } from "./team-ui";
 import { readerSessionName, useReaderSessionInfo, type ReaderSessionInfo, type SharedSessionInfo } from "./shared-session-info";
 import { useReaderSessionNavigation } from "./reader-navigation";
-import { teamChatSessionQueryKey } from "@/app/chat/chat-session-registry";
+import { teamChatSessionQueryKey, teamSessionsBasePath } from "@/app/chat/chat-session-registry";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { useSignedInUserId } from "@/app/public/signed-in-user";
 import { readerFileSource } from "@/lib/worker-file-cache";
@@ -57,6 +61,7 @@ function PublishedMark({ published }: { published: string | null }) {
 
 /** A teammate's views of the session's branch: Shell and Settings are its owner's. */
 const READER_BRANCH_VIEWS: readonly BranchPanelView[] = ["git", "code"];
+const NO_PINS: readonly ChatPin[] = [];
 /** The Git button while the team's read of the branch's state hasn't come. */
 const UNKNOWN_GIT: GitButtonState = { ahead: 0, behind: 0, newCommits: false, changes: null, dot: false, words: "Git", parts: [] };
 
@@ -149,7 +154,8 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
  * Open source session for the owner reading their own session through the team; the Read-only note; the branch's team
  * page; the header's details where it has no room for them (with the branch's Git and Code, which open beside the chat,
  * or over it where the page has no room); below a large desktop Sub-agents (n) where the header is compact, Commands…,
- * Usage & cost… and Files… (on a large desktop they are the sidebar's tabs, as on the owner's chat); Search conversation
+ * Usage & cost… and Files… (on a large desktop they are the sidebar's tabs, as on the owner's chat); Pinned messages…
+ * while some are, where the page has no sidebar; Search conversation
  * and Expand all tool work; then what the session's menu in the reader's sidebar has (`TeammateSessionMenuItems`: Copy
  * link, Archive for me, and for everyone in the team), read while the menu shows (`getTeamSessionReaderMenu`); a
  * published conversation's reader has Copy link and View text (its text, `/p/<id>.txt`) there instead. Each bar
@@ -166,11 +172,13 @@ function SharedChatMenu({
   compact,
   sidebar,
   subagents,
+  pins,
   onOpenSubagent,
   onAgents,
   onCommands,
   onUsage,
   onFiles,
+  onPinned,
   onTeamDialog,
 }: {
   team: string;
@@ -185,11 +193,14 @@ function SharedChatMenu({
   sidebar: boolean;
   /** The session's sub-agents the team reads, for Sub-agents (n) where the header is compact; null without any. */
   subagents: { entries: SubagentEntry[]; summary: string } | null;
+  /** The chat's pinned messages where the page has no sidebar; else none. */
+  pins: readonly ChatPin[];
   onOpenSubagent: (sessionId: string) => void;
   onAgents: (trigger: HTMLButtonElement | null) => void;
   onCommands: (trigger: HTMLButtonElement | null) => void;
   onUsage: (trigger: HTMLButtonElement | null) => void;
   onFiles: (trigger: HTMLButtonElement | null) => void;
+  onPinned: (trigger: HTMLButtonElement | null) => void;
   onTeamDialog: (dialog: TeamMenuDialog) => void;
 }) {
   const search = useChatSearchControl();
@@ -333,6 +344,15 @@ function SharedChatMenu({
           <DropdownMenuSeparator />
         </>
       )}
+      {pins.length ? (
+        <PinnedMenuItem
+          pins={pins}
+          onSelect={() => {
+            dialogOpening.current = true;
+            onPinned(trigger.current);
+          }}
+        />
+      ) : null}
       <MenuItem
         icon={<Search />}
         keys={searchConversationShortcut()}
@@ -448,6 +468,10 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
   const ownChatHref = publicRead
     ? info && viewerId !== null && viewerId === info.session.owner.id && publishedTarget ? getChatSessionHref(publishedTarget, sessionId) : null
     : (info?.sourceSessionPath ?? null);
+  // The chat's pinned messages, and how this reader reads the chat, for the dialog that lists them.
+  const pins = panels?.pins ?? NO_PINS;
+  const readerOwnerName = ownChatHref ? null : (info?.session.owner.name ?? null);
+  const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName: readerOwnerName, viewerId }), [readerOwnerName, team, viewerId]);
   // Below a large desktop (once the page is measured, so that a large desktop's header never shows them for a frame),
   // the header has what the sidebar has there.
   const belowSidebar = !!info && !!panels && !besideSidebar && !hasModal && panels.room !== null;
@@ -479,7 +503,7 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
     () => (subagentEntries.length ? subagentActivity(subagentEntries, family.ownerName ? { ownerName: family.ownerName } : {}) : null),
     [subagentEntries, family.ownerName],
   );
-  const [dialog, setDialog] = useState<null | "files" | "usage" | "agents" | "commands">(null);
+  const [dialog, setDialog] = useState<null | "files" | "usage" | "agents" | "commands" | "pinned">(null);
   // The menu's button that opened a dialog, which gets the focus back unless the dialog navigated away.
   const dialogReturn = useRef<HTMLButtonElement | null>(null);
   const navigating = useRef(false);
@@ -610,6 +634,7 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
             compact={compact}
             sidebar={besideSidebar || hasModal}
             subagents={subagentStatus ? { entries: subagentEntries, summary: subagentStatus.summary } : null}
+            pins={besideSidebar ? NO_PINS : pins}
             onOpenSubagent={(subagentId) => onNavigateToSession?.(subagentId)}
             onAgents={(trigger) => {
               navigating.current = false;
@@ -630,6 +655,13 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
               navigating.current = false;
               dialogReturn.current = trigger;
               setDialog("files");
+            }}
+            onPinned={(trigger) => {
+              // On a phone the chat's modal has them, as it has its other tabs.
+              if (hasModal) return panels?.openPanel("pinned");
+              navigating.current = false;
+              dialogReturn.current = trigger;
+              setDialog("pinned");
             }}
             onTeamDialog={setTeamDialog}
           />
@@ -657,6 +689,20 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
       ) : null}
       {dialog === "commands" && info ? (
         <ChatCommandsDialog key={`${team}:${sessionId}`} sessionId={sessionId} team={team} onClose={() => setDialog(null)} returnFocus={() => dialogReturn.current?.focus()} />
+      ) : null}
+      {dialog === "pinned" ? (
+        // Its rows name who wrote each message as the transcript does for this reader.
+        <ChatAccessContext.Provider value={access}>
+          <PinnedDialog
+            key={`${team}:${sessionId}`}
+            sessionId={sessionId}
+            pins={pins}
+            hrefOf={(itemId) => transcriptItemHref(window.location.origin, access, { sessionId }, itemId)}
+            onShow={showTranscriptItem}
+            onClose={() => setDialog(null)}
+            returnFocus={() => dialogReturn.current?.focus({ preventScroll: true })}
+          />
+        </ChatAccessContext.Provider>
       ) : null}
       <TeamMenuDialogs dialog={teamDialog} onClose={() => setTeamDialog(null)} />
       {dialog === "files" && info ? (

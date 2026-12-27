@@ -43,6 +43,7 @@ import { useContinueWithChoices, type ContinueTrigger } from "./session-choices-
 import { cliHeadMoveRefusal } from "../../../shared/cli-binding";
 import { useSearchConversationShortcut } from "./chat-search-state";
 import { ChatSidebarTabs } from "./chat-sidebar/chat-sidebar-tabs";
+import { ChatPinsContext, useChatPinsValue, useReportedPins } from "./chat-pins";
 import { PromptAccessBanner } from "@/app/teams/prompt-access-banner";
 
 export function Chat({
@@ -94,6 +95,7 @@ export function Chat({
     pathLeafId,
     pathActive,
     pathPinned,
+    showsOtherBranch,
     outline,
     responses,
     loadHistoryRange,
@@ -114,6 +116,7 @@ export function Chat({
     saveDraft,
     discardDraft,
     sendDraft,
+    setMessagePinned,
   } = useChat({
     sessionId,
     session,
@@ -143,6 +146,9 @@ export function Chat({
   // Unarchive, which brings the composer back with its draft.
   const sessionArchive = sessionData.data.status === 200 ? (sessionData.data.payload.archive ?? null) : null;
   const readOnly = archived || !!sessionArchive;
+  // Its pinned messages, which the transcript marks and the Pinned list leads to. Archived, it keeps them as they are.
+  const pins = useChatPinsValue(state.pins, readOnly ? undefined : setMessagePinned);
+  useReportedPins(state.pins);
 
   // A phone's keyboard must not cover the composer while the transcript scrolls.
   const composerRef = useRef<HTMLDivElement>(null);
@@ -483,6 +489,7 @@ export function Chat({
             }
           >
               <PendingRequestsContext.Provider value={pendingRequests}>
+              <ChatPinsContext.Provider value={pins}>
               {archived ? (
                 <ChatAccessContext.Provider value={ARCHIVED_OWNER}>{transcript}</ChatAccessContext.Provider>
               ) : sessionArchive ? (
@@ -490,13 +497,15 @@ export function Chat({
               ) : (
                 transcript
               )}
+              </ChatPinsContext.Provider>
               </PendingRequestsContext.Provider>
           </Suspense>
         </section>
 
         {/* It covers the page's bottom: a message editor's `@` list keeps clear of it (data-page-cover, mention-list-placement.ts). */}
         <div ref={composerRef} className="chat-composer" data-page-cover="bottom" data-collapsed={composerCollapsed ? "" : undefined}>
-          {detached && (
+          {/* Also from another branch, which may be too short to scroll away from. */}
+          {(detached || showsOtherBranch) && (
             <div className="chat-scroll-to-latest absolute inset-x-0 bottom-full flex justify-center pb-4">
               <Button
                 type="button"

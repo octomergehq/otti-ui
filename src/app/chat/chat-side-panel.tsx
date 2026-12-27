@@ -5,6 +5,7 @@ import { entryMark, keepOwnPlace, leavePanel, pushPanelAddress, stepBack } from 
 import { useEntryMark } from "@/app/navigation/use-app-history";
 import { readableQuery, replaceAddress } from "@/app/replace-address";
 import { cn } from "@/lib/utils";
+import type { ChatPin } from "../../../shared/chat-pins";
 import { foldSidebarShortcut, isTypingTarget } from "./chat-sidebar/shortcuts";
 import { isClosableTab, isConversationTab, type ChatSidebarTab, type ClosableTab } from "./chat-sidebar/types";
 
@@ -12,7 +13,8 @@ import { isClosableTab, isConversationTab, type ChatSidebarTab, type ClosableTab
  * The chat's side panel (the sidebar design, section 6): the branch's views that open beside a chat from its
  * header, Git, Shell, Code and Settings, and a previewed file, opened from the chat's messages. On a large
  * desktop the chat's sidebar takes its place: the same views and the file as tabs of one
- * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage), a command's, and
+ * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage, and Pinned while a
+ * message is pinned), a command's, and
  * the agent's open questions while it asks (Questions). On a phone, which has no room beside the chat, the same tabs are a
  * modal over it (`ChatModalControl`).
  */
@@ -64,6 +66,7 @@ const PLACE_PARAMS: Record<ChatSidebarTab, readonly string[]> = {
   agents: [],
   files: [],
   usage: [],
+  pinned: [],
   git: [],
   shell: [],
   code: ["path", "lines", "section"],
@@ -151,6 +154,9 @@ export type ChatSidebarControl = {
   command: string | null;
   /** The agent asks: Questions is in the strip, at its top (`reportQuestions`). */
   questions: boolean;
+  /** The chat's pinned messages, how many Pinned's place in the strip says; none, and the strip has no Pinned
+   * (`reportPins`). */
+  pins: readonly ChatPin[];
   /** A closable tab's ×: it leaves the strip, and when it showed, the sidebar returns to the tab it showed before. */
   closeTab: (tab: ClosableTab) => void;
   /** The panel's body while it shows one of the conversation's tabs or a command's: `Chat` renders it there. */
@@ -224,6 +230,11 @@ type ChatSidePanelContextValue = {
    * doesn't know or has gone: Questions is in the sidebar's strip while one is, a new one opens it over the
    * conversation's tabs, and when the last one closes the sidebar returns to the tab it showed before. */
   reportQuestions: (ids: readonly string[] | null) => void;
+  /** The pinned messages of the chat shown (`reportPins`): its header's menu leads to them where the page has no sidebar. */
+  pins: readonly ChatPin[];
+  /** The chat shown says which of its messages are pinned, or null once it has gone: Pinned is among the tabs while one
+   * is, and when the last one is unpinned the sidebar returns to the tab it showed before. */
+  reportPins: (pins: readonly ChatPin[] | null) => void;
 };
 
 const ChatSidePanelContext = createContext<ChatSidePanelContextValue | null>(null);
@@ -248,14 +259,20 @@ function writeStored(key: string, value: string) {
   }
 }
 
-/** A tab the sidebar can open by itself on another chat: any but the closable ones, whose file or command is this
- * chat's, and Questions, which is there only while this chat's agent asks. */
+/** Whether a tab is this chat's alone: the closable ones, whose file or command is its, Questions, there only while its
+ * agent asks, and Pinned, there only while one of its messages is pinned. */
+const ofThisChat = (tab: ChatSidebarTab) => isClosableTab(tab) || tab === "questions" || tab === "pinned";
+
+/** A tab the sidebar can open by itself on another chat. */
 function rememberedTab(value: string | null): ChatSidebarTab | null {
-  return isChatView(value) && !isClosableTab(value) && value !== "questions" ? value : null;
+  return isChatView(value) && !ofThisChat(value) ? value : null;
 }
 
 /** The question requests the chat at `path` reports open (`reportQuestions`). */
 type ReportedQuestions = { path: string; ids: readonly string[] };
+/** The pinned messages the chat at `path` reports (`reportPins`). */
+type ReportedPins = { path: string; pins: readonly ChatPin[] };
+const NO_PINS: readonly ChatPin[] = [];
 
 const sameIds = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((id, index) => id === right[index]);
 
@@ -279,7 +296,8 @@ const NO_PLACE: PanelPlace = {};
  * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A request the sidebar
  * hasn't seen opens it by itself while the sidebar shows one of the conversation's tabs, unfolded: never over a
  * branch's tab, a file or a command, and never unfolding the sidebar. When the last open request closes, the address
- * returns to the tab shown before it.
+ * returns to the tab shown before it. So it does from Pinned (`?view=pinned`), there while a message of the chat is
+ * pinned (`reportPins`), once none is.
  *
  * On a phone the chat has the tabs in a modal instead (`modal`), open while the address names one of them. What opens in
  * it adds a history entry, so that Back takes it back; its tabs change in place. Questions keep their own dialog there.
@@ -327,7 +345,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
   const [lastTab, setLastTab] = useState(() => rememberedTab(readStored(TAB_KEY)));
   const rememberTab = useCallback((tab: ChatSidebarTab) => {
-    if (isClosableTab(tab) || tab === "questions") return;
+    if (ofThisChat(tab)) return;
     setLastTab(tab);
     writeStored(TAB_KEY, tab);
   }, []);
@@ -370,13 +388,24 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     });
   }, []);
 
+  // The pinned messages the chat shown reports, the same way.
+  const [reportedPins, setReportedPins] = useState<ReportedPins | null>(null);
+  const knownPins = reportedPins && reportedPins.path === pathname ? reportedPins.pins : null;
+  const pins = knownPins ?? NO_PINS;
+  const hasPins = pins.length > 0;
+  const reportPins = useCallback((next: readonly ChatPin[] | null) => {
+    const path = window.location.pathname;
+    setReportedPins((previous) => (next === null ? (previous?.path === path ? null : previous) : { path, pins: next }));
+  }, []);
+
   // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
-  // session only Git and Code, a command needs its run, Questions an open request), else the last tab used in this
-  // browser, else Plan. Questions the agent no longer asks gives way to the tab shown before it.
+  // session only Git and Code, a command needs its run, Questions an open request, Pinned a pinned message), else the
+  // last tab used in this browser, else Plan. Questions the agent no longer asks gives way to the tab shown before it,
+  // and so does Pinned once nothing is pinned.
   const available = useCallback(
     (tab: ChatSidebarTab, run: string | null) =>
-      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : true,
-    [branchTabs, inModal, questionsOpen],
+      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : tab === "pinned" ? hasPins : true,
+    [branchTabs, hasPins, inModal, questionsOpen],
   );
   // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
   // return to the one before it.
@@ -395,7 +424,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   let shown: PanelRequest | null = null;
   if (sidebarShown) {
     if (request && available(request.view, commandRun)) shown = request;
-    else if (request?.view === "questions" && questionIds) shown = tabBefore("questions", (tab) => available(tab, commandRun));
+    else if ((request?.view === "questions" && questionIds) || (request?.view === "pinned" && knownPins)) shown = tabBefore(request.view, (tab) => available(tab, commandRun));
     shown ??= { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
   }
   // The modal is open while the address names one of its tabs; closed, it is at the tab it opens at.
@@ -551,6 +580,13 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     write(sidebarShownRef.current ? tabBefore("questions", (tab) => available(tab, commandRunRef.current)) : null);
   }, [available, questionIds, request, tabBefore, write]);
 
+  // So does Pinned, once the chat has no pinned message left. A phone's modal goes back past what it showed.
+  useEffect(() => {
+    if (!knownPins || knownPins.length || request?.view !== "pinned") return;
+    if (inModalRef.current && leavePanel()) return;
+    write(sidebarShownRef.current ? tabBefore("pinned", (tab) => available(tab, commandRunRef.current)) : null);
+  }, [available, knownPins, request, tabBefore, write]);
+
   // The room goes (the window narrows, the sidebar widens): a view of the branch that is open closes. A previewed
   // file stays: its viewer shows it in a dialog meanwhile. The sidebar's own tabs stay in the address, unseen, for when
   // the window is a large desktop's again. A teammate's Git and Code have no pages: without the room they cover the
@@ -596,9 +632,9 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   const tabs = useMemo<Omit<ChatSidebarControl, "folded" | "toggleFolded" | "questions" | "closeTab"> | null>(
     () =>
       shownTab && shownPlace
-        ? { tab: shownTab, place: shownPlace, branchTabs, selectTab, file: fileTab, command: commandRun, tabPanel, setTabPanel, strip, setStrip }
+        ? { tab: shownTab, place: shownPlace, branchTabs, selectTab, file: fileTab, command: commandRun, pins, tabPanel, setTabPanel, strip, setStrip }
         : null,
-    [shownTab, shownPlace, branchTabs, selectTab, fileTab, commandRun, tabPanel, strip],
+    [shownTab, shownPlace, branchTabs, selectTab, fileTab, commandRun, pins, tabPanel, strip],
   );
   const sidebar = useMemo<ChatSidebarControl | null>(
     () => (tabs && sidebarShown ? { ...tabs, folded, toggleFolded, questions: questionsOpen, closeTab } : null),
@@ -645,8 +681,10 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       mainColumn,
       setBranchless,
       reportQuestions,
+      pins,
+      reportPins,
     }),
-    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions],
+    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions, pins, reportPins],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }

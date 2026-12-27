@@ -175,8 +175,8 @@ function PromptAccessRequest({ team, sessionId, ownerName, request }: { team: st
       <PopoverContent align="end" side="top" className="w-80 space-y-2 p-3 text-sm">
         <p className="font-medium">Ask {ownerName} for prompt access</p>
         <p className="text-xs text-muted-foreground">
-          With it you send this chat messages, stop its agent and answer its questions, as {ownerName}, on the model and worker they choose. They see your
-          request in the chat.
+          With it you send this chat messages, stop its agent and answer its questions, as {ownerName}, on the model and worker they choose, and pin messages in
+          it. They see your request in the chat.
         </p>
         <Textarea
           value={note}

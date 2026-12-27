@@ -1,7 +1,8 @@
 /**
  * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (Plan, Commands, Agents, Files,
- * Usage), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a teammate's shared session
- * Git and Code), and the closable tabs while they are open (a file, a command), each with × when pointed at. Each is an
+ * Usage, and Pinned while a message is pinned), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat
+ * has none, a teammate's shared session Git and Code), and the closable tabs while they are open (a file, a command),
+ * each with × when pointed at. Each is an
  * icon with its name as its tooltip, the open one marked; while the sidebar is folded none is. The badges say what each
  * tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
  *
@@ -11,6 +12,7 @@
  *   a worker that isn't reporting, in amber (`useCommandsBadge`).
  * - Agents: how many sub-agents, cyan while one works, violet while one asks (`useAgentsBadge`).
  * - Usage: the context's fill in percent, amber over 80% as the composer's meter (`useUsageBadge`).
+ * - Pinned: how many messages are pinned.
  * - Git: what the header's Git button said (`gitButtonState`): ↑ the commits not pushed (↓ the remote's), else a dot
  *   for changes not committed or a state that may be out of date.
  *
@@ -24,7 +26,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
-import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, ListChecks, MessageCircleQuestion, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, ListChecks, MessageCircleQuestion, Pin, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
@@ -40,7 +42,7 @@ import { usePlanBadge } from "./plan-tab";
 import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type QuestionsBadge, type UsageBadge } from "./types";
 import { useUsageBadge } from "./usage-tab";
 
-const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge };
+const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge, pinned: Pin };
 /** The Command tab's: one command, of the list Commands draws. */
 const COMMAND_ICON = SquareChevronRight;
 /** How many running commands Commands' card names; the rest it counts. */
@@ -373,7 +375,7 @@ function TabBar({ children }: { children: ReactNode }) {
 }
 
 /** The bar's order on a phone: what the chat's links open first. */
-const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "plan", "commands", "agents", "files", "usage", "settings"];
+const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "plan", "commands", "agents", "files", "usage", "pinned", "settings"];
 
 /** The arrow keys, Home and End move between the tabs; the tab to open is chosen with Enter or Space. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -569,6 +571,21 @@ export function ChatSidebarStrip({
         </>
       ),
     },
+    ...(sidebar.pins.length
+      ? [
+          {
+            tab: "pinned" as const,
+            name: CHAT_SIDEBAR_TAB_NAMES.pinned,
+            label: `Pinned: ${plural(sidebar.pins.length, "message")}`,
+            face: (
+              <>
+                <CONVERSATION_ICONS.pinned className="size-4" aria-hidden="true" />
+                <Badge tone="neutral">{sidebar.pins.length}</Badge>
+              </>
+            ),
+          },
+        ]
+      : []),
     ...sidebar.branchTabs.map((view) => {
       const Icon = BRANCH_VIEW_ICONS[view];
       const name = CHAT_SIDEBAR_TAB_NAMES[view];

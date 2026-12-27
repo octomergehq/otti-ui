@@ -2839,6 +2839,8 @@ const chatSessionSchema = z.object({
   cliBinding: cliBindingSchema.optional(),
   // The drafts saved in it instead of sent, by its owner or by an agent with otti, newest first; never a team member's.
   drafts: z.array(sessionDraftSchema).optional(),
+  // The messages pinned in it, for everyone who reads it (shared/chat-pins.ts).
+  pins: z.array(z.object({ itemId: z.string(), detached: z.literal(true).optional() })).optional(),
   // Its conversation's archive: read-only, out of its owner's lists, quiet.
   archive: sessionArchiveViewSchema.nullish(),
 });

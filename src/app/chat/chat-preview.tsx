@@ -33,6 +33,7 @@ import type { UserRequestSummary } from "../../../shared/user-requests";
 import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth, type WindowedConversation } from "../../../shared/chat-window";
 import { ChatAccessContext, type ChatAccess } from "./chat-access";
 import { ChatExpansionScope, TranscriptScope, isTranscriptOpen, setTranscriptOpen, useTranscriptDisclosureVersion } from "./chat-expansion-state";
+import { ChatPinsContext, useChatPinsValue } from "./chat-pins";
 import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-search";
 import { useChatSearchControl } from "./chat-search-state";
 import { isChatNotFoundError } from "./chat-session-registry";
@@ -229,6 +230,8 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
     readyRef.current?.();
   }, []);
 
+  // It marks the pinned messages; pinning one is the chat's.
+  const pins = useChatPinsValue(state.pins);
   const conversation = state.conversation;
   const windowView = conversation.window;
   const target = state.target;
@@ -498,6 +501,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
         <ChatExpansionScope scope="latest-preview">
           <TranscriptScope scope={scope}>
             <TranscriptContext.Provider value={context}>
+            <ChatPinsContext.Provider value={pins}>
             <TransferCallsContext.Provider value={transferCalls}>
             <LiveModelStatusContext.Provider value={liveModelStatus}>
             <TranscriptModelProvidersContext.Provider value={modelProviders}>
@@ -629,6 +633,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
             </TranscriptModelProvidersContext.Provider>
             </LiveModelStatusContext.Provider>
             </TransferCallsContext.Provider>
+            </ChatPinsContext.Provider>
             </TranscriptContext.Provider>
           </TranscriptScope>
         </ChatExpansionScope>

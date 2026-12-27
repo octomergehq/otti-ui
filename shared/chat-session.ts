@@ -109,6 +109,11 @@ export type ChatSession = {
    */
   drafts?: import("./session-draft").SessionDraft[];
   /**
+   * The messages pinned in the conversation (shared/chat-pins.ts), in the order they were pinned: the transcript marks
+   * them and the Pinned list leads to them, for everyone who reads the conversation.
+   */
+  pins?: import("./chat-pins").ChatPin[];
+  /**
    * Its conversation's archive: the conversation's main session, when and by whom. An
    * archived conversation is read-only and out of its owner's lists until it is unarchived. Null while it is live.
    */

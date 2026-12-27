@@ -510,6 +510,8 @@ export type MessageOriginParts = {
    * title for a person, the worker label for a shell.
    */
   subject: string;
+  /** An agent's session by its name alone, or by the start of its ID when it has none. */
+  name?: string;
   verified: boolean;
   /** A person's message a teammate wrote with the owner's prompt access: their name, where the owner's reads "You". */
   writer?: string;
@@ -531,7 +533,7 @@ export function describeMessageOriginParts(input: MessageAttributionInput, namin
     case "agent": {
       const shortId = sanitizeIdentifier(origin.sessionId).slice(0, 8);
       const name = isNonEmptyString(origin.sessionName) ? sanitizeInline(origin.sessionName, TITLE_LIMIT) : undefined;
-      return { kind: "agent", subject: `${name ? `${name} (${shortId})` : shortId}${workers ? ` · ${sanitizeIdentifier(origin.workerLabel)}` : ""}`, verified: true };
+      return { kind: "agent", subject: `${name ? `${name} (${shortId})` : shortId}${workers ? ` · ${sanitizeIdentifier(origin.workerLabel)}` : ""}`, name: name ?? shortId, verified: true };
     }
     case "worker":
       return {

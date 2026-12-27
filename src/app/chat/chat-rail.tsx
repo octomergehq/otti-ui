@@ -10,14 +10,13 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
 import type { ResponseNode } from "../../../shared/conversation";
-import { describeMessageOrigin, isHumanMessageOrigin, messageSentBy, type MessageOrigin } from "../../../shared/message-origin";
+import { describeMessageOrigin, type MessageOrigin } from "../../../shared/message-origin";
 import { readJsonResponse } from "../../../shared/http-response";
 import { NO_REPLY_NOTE } from "../../../shared/chat-outline";
 import type { ChatItemBody } from "../../../shared/chat-window";
 import { isToolRecord, toolEntries } from "../../../shared/tool-display-data";
-import { markdownPlainLines } from "../../../shared/markdown-text";
-import { ownerMessageLabel, teammateMessageLabel, useChatAccess, type ChatAccess } from "./chat-access";
-import { linkArtifactReferences } from "./user-message-content";
+import { useChatAccess, type ChatAccess } from "./chat-access";
+import { AGENT_LABEL, agentMessageText, messageSenderLabel, sentMessageText } from "./message-preview";
 import { formatConversationTimestamp } from "./utils";
 import { transcriptTopInset } from "./use-transcript-jump";
 
@@ -35,39 +34,13 @@ export type RailMark = {
 
 const KIND_LABEL: Record<RailMark["kind"], string> = { user: "Message", answer: "Final answer", question: "Question" };
 
-/** The start of an item that its preview reads: four lines show far less, and reading a long message whole would hold up the card. */
-const PREVIEW_SOURCE = 4000;
-const previewSource = (markdown: string) => {
-  if (markdown.length <= PREVIEW_SOURCE) return markdown;
-  const end = markdown.lastIndexOf("\n", PREVIEW_SOURCE);
-  return markdown.slice(0, end > 0 ? end : PREVIEW_SOURCE);
-};
-
 /**
- * An item's text for the preview, and who sent it. The text reads as the chat
- * shows the item: its Markdown as plain text, one line per block, so a
- * paragraph or a list item starts a line of the card's four. The person's
- * messages keep their single line breaks (the chat renders them with
- * remark-breaks), and their references to the conversation's files read as
- * the files' names, as their chips do. A teammate reading a shared session
- * reads the owner's name where the owner reads "You" (`ownerName`), and
- * no worker (`workers` false).
+ * An item's text for the preview, and who sent it (message-preview.ts): the
+ * text's paragraphs and list items each start a line of the card's four.
  */
-function preview(node: ResponseNode | undefined, kind: RailMark["kind"], access: ChatAccess, sessionId: string | undefined, workers: boolean): { sender: string; text: string } | null {
+function preview(node: ResponseNode | undefined, kind: RailMark["kind"], access: ChatAccess, sessionId: string | undefined): { sender: string; text: string } | null {
   if (!node) return null;
-  const ownerName = access.readOnly ? access.ownerName : null;
-  if (node.type === "user_message") {
-    const origin = node.origin;
-    // A teammate's message with the owner's prompt access names them.
-    const sentBy = messageSentBy({ origin });
-    const sender = sentBy
-      ? teammateMessageLabel(sentBy, access, { origin, sender: node.sender })
-      : ownerName && isHumanMessageOrigin({ origin, sender: node.sender })
-        ? ownerMessageLabel(ownerName, { origin, sender: node.sender })
-        : node.sender || (origin && origin.kind !== "user") ? describeMessageOrigin({ origin, sender: node.sender }, { workers }).label : "You";
-    const text = typeof node.content === "string" ? markdownPlainLines(linkArtifactReferences(previewSource(node.content), sessionId), { breaks: true }) : "";
-    return { sender, text };
-  }
+  if (node.type === "user_message") return { sender: messageSenderLabel(node, access), text: typeof node.content === "string" ? sentMessageText(node.content, sessionId) : "" };
   if (node.type === "assistant_message") {
     const question = toolEntries(node.toolCalls).find((call) => isToolRecord(call) && call.name === "ask_user_questions");
     const questions = isToolRecord(question) && isToolRecord(question.input) && Array.isArray(question.input.questions) ? question.input.questions : [];
@@ -75,21 +48,19 @@ function preview(node: ResponseNode | undefined, kind: RailMark["kind"], access:
     const content = typeof node.content === "string" ? node.content.trim() : "";
     // A question's mark previews what it asks, each question from a line of its own; an answer's its text, or that there is none.
     const markdown = kind === "question" && asked.length ? asked : content ? [content] : node.noReply ? [NO_REPLY_NOTE] : asked;
-    return { sender: "Agent", text: markdown.map((text) => markdownPlainLines(previewSource(text))).filter(Boolean).join("\n") };
+    return { sender: AGENT_LABEL, text: markdown.map(agentMessageText).filter(Boolean).join("\n") };
   }
-  return { sender: kind === "user" ? (ownerName ?? "You") : "Agent", text: "" };
+  return { sender: kind === "user" ? messageSenderLabel({}, access) : AGENT_LABEL, text: "" };
 }
 
 /** The card's sender and text. Made only while the card shows, and once each time it opens: reading Markdown takes a moment. */
 function RailPreview({ mark, node, sessionId, stamp }: { mark: RailMark; node: ResponseNode | undefined; sessionId?: string; stamp: string | null }) {
   const access = useChatAccess();
-  // A teammate's read names no worker.
-  const workers = !access.readOnly;
-  const content = useMemo(() => preview(node, mark.kind, access, sessionId, workers), [node, mark.kind, access, sessionId, workers]);
+  const content = useMemo(() => preview(node, mark.kind, access, sessionId), [node, mark.kind, access, sessionId]);
   return (
     <>
       <div className="mb-1.5 flex items-center justify-between gap-3 text-[11px] leading-4 text-muted-foreground">
-        <span className="min-w-0 truncate">{content?.sender ?? (mark.kind === "user" ? describeMessageOrigin(mark, { workers }).label : "Agent")}</span>
+        <span className="min-w-0 truncate">{content?.sender ?? (mark.kind === "user" ? describeMessageOrigin(mark, { workers: !access.readOnly }).label : AGENT_LABEL)}</span>
         {stamp ? <span className="shrink-0 tabular-nums">{stamp}</span> : null}
       </div>
       <p className="line-clamp-4 whitespace-pre-line text-[13px] leading-[21px] text-foreground/90 [overflow-wrap:anywhere]">{content?.text || (node ? KIND_LABEL[mark.kind] : "Loading…")}</p>

@@ -27,6 +27,7 @@ import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/cha
 import { QueuedMessages } from "@/app/chat/queued-messages";
 import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
 import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
+import { ChatPinsContext, useChatPinsValue, useReportedPins } from "@/app/chat/chat-pins";
 import { readerFileSource } from "@/lib/worker-file-cache";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
@@ -180,6 +181,10 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     if (chat.error && chat.error !== lastError.current && /not found/i.test(chat.error)) onUnavailable();
     lastError.current = chat.error;
   }, [chat.error, onUnavailable]);
+  // Its pinned messages, as its owner's chat has them. A teammate with prompt access pins and unpins too, until it is
+  // archived.
+  const pins = useChatPinsValue(chat.state.pins, prompts && !info.session.archived ? chat.setMessagePinned : undefined);
+  useReportedPins(chat.state.pins);
   const target = chat.state.target;
   const projectId = target.type === "project" ? target.projectId : undefined;
   const branchName = target.type === "project" ? target.branchName : undefined;
@@ -249,6 +254,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               <SessionContextMeterProvider value={contextMeter}>
               <OpenQuestionsContext.Provider value={openQuestions.value}>
               <PendingRequestsContext.Provider value={pendingRequests}>
+              <ChatPinsContext.Provider value={pins}>
               <div ref={pageRef} className="chat-page flex h-full min-w-0 flex-1 flex-col">
                 <div className="chat-transcript flex-1 pb-2">
                   <Suspense fallback={<div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>}>
@@ -291,7 +297,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                 ) : null}
                 {/* It covers the page's bottom: a message editor's `@` list keeps clear of it (mention-list-placement.ts). */}
                 <div ref={composerRef} className="chat-composer" data-page-cover="bottom" data-collapsed={promptGrant && composerCollapsed ? "" : undefined}>
-                  {detached && (
+                  {(detached || chat.showsOtherBranch) && (
                     <div className="chat-scroll-to-latest absolute inset-x-0 bottom-full flex justify-center pb-4">
                       <Button
                         type="button"
@@ -371,6 +377,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               {/* On a large desktop, the sidebar's strip and its conversation's tabs, read through the team, inside the
                   context meter's provider and the file viewer, as the owner's chat renders them. */}
               <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={chat.agentRunning} questions={openQuestions.badge} reader={sidebarReader} />
+              </ChatPinsContext.Provider>
               </PendingRequestsContext.Provider>
               </OpenQuestionsContext.Provider>
               </SessionContextMeterProvider>

@@ -1,7 +1,8 @@
 /**
  * Prompt access to a conversation (https://docs.octomerge.dev/platform/teams#prompt-access): its owner lets a team
  * that reads it, or one member of such a team, send it messages as the owner, stop its agent and answer its questions,
- * on a model and worker the owner chose, for a while the owner chose. Shared by the server and the app.
+ * on a model and worker the owner chose, and pin its messages, for a while the owner chose. Shared by the server and the
+ * app.
  */
 
 /** How long prompt access lasts, as the owner chooses it each time (one day

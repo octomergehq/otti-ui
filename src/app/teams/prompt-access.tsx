@@ -1,9 +1,10 @@
 /**
  * Prompt access to a chat: its owner lets a team that reads the chat, or one member who does (of such a team, or one the
  * chat is shared with), prompt it as the owner (send messages, with files, stop the agent, answer its questions) on a
- * model and worker the owner chooses, for 1 hour, 8 hours, 1 day, 7 days or until revoked. The owner gives it in the
- * Share dialog (`PromptAccessSection`), also from a reader's request (the chat's banner, prompt-access-banner.tsx); the
- * reader asks for it and prompts on the shared chat's page (shared-session-driver-bar.tsx, shared-session-composer.tsx).
+ * model and worker the owner chooses, and pin its messages, for 1 hour, 8 hours, 1 day, 7 days or until revoked. The
+ * owner gives it in the Share dialog (`PromptAccessSection`), also from a reader's request (the chat's banner,
+ * prompt-access-banner.tsx); the reader asks for it and prompts on the shared chat's page
+ * (shared-session-driver-bar.tsx, shared-session-composer.tsx).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, MessageSquarePlus, Pencil, Users, X } from "lucide-react";
@@ -253,9 +254,9 @@ export function PromptAccessSection({
         <h3 className="flex items-center gap-2 text-sm font-medium"><MessageSquarePlus className="h-4 w-4" />Prompt access</h3>
         {/* What it allows, behind an info button: the paragraph crowded the dialog. */}
         <InfoPopover label="What prompt access allows">
-          Let a teammate who reads this chat prompt it: send messages and files, stop its agent and answer its questions. They prompt as you: the agent
-          works with your account, secrets, worker and model provider, and runs on your plan. It knows who wrote each message, and so does everyone who
-          reads the chat. Their files go into this chat's files, on the worker it runs on.
+          Let a teammate who reads this chat prompt it: send messages and files, stop its agent, answer its questions and pin messages. They prompt as
+          you: the agent works with your account, secrets, worker and model provider, and runs on your plan. It knows who wrote each message, and so does
+          everyone who reads the chat. Their files go into this chat's files, on the worker it runs on.
         </InfoPopover>
       </div>
       {query.isLoading ? (

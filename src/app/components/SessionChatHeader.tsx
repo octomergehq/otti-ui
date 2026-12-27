@@ -1,8 +1,9 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { chatPreviewQueryOptions } from "@/app/chat/chat-preview";
+import { transcriptItemHref } from "@/app/chat/transcript-link";
 import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
 import { useChatGone } from "@/app/chat/deleted-chats";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
@@ -191,6 +192,13 @@ function OwnChatHeader({
   });
   const review = navigation ? git.review : null;
   const links = useMemo(() => headerLinks(chat?.workItems ?? [], review), [chat?.workItems, review]);
+  // The page's chat's pinned messages, which its menu leads to: in the modal on a phone, else in a dialog.
+  const { openPanel } = panels;
+  const itemPlace = target?.type === "project" ? target : null;
+  const pinnedHref = useCallback(
+    (itemId: string) => transcriptItemHref(window.location.origin, { readOnly: false }, { sessionId, projectId: itemPlace?.projectId, branchName: itemPlace?.branchName }, itemId),
+    [itemPlace?.branchName, itemPlace?.projectId, sessionId],
+  );
   // New chat on the branch, as the branch's pages have it: the header's on a large desktop.
   const openNewChat = useOpenNewChat();
   const locationOf = (row: HeaderSummary) => (target ? subagentLocation(target, row.target, (id) => projectNames.get(id)) : undefined);
@@ -319,6 +327,7 @@ function OwnChatHeader({
                   // On a large desktop what the sidebar and the header hold leaves the menu.
                   sidebar={besideSidebar}
                   modal={hasModal}
+                  pinned={preview ? undefined : { pins: panels.pins, hrefOf: pinnedHref, ...(hasModal ? { open: () => openPanel("pinned") } : {}) }}
                   // The branch's group, for a live branch on the chat's page; a preview opens no branch's pages.
                   // The header has the branch's views, so the group leaves them out.
                   branch={

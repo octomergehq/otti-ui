@@ -55,6 +55,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Message } from "../../../shared/chat-messages";
 import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin } from "../../../shared/message-origin";
 import { AgentMessageRow } from "./agent-message-row";
+import { PinnedMark } from "./chat-pins";
 import { SessionMentionMarkdown, UserMessageContent } from "./user-message-content";
 import { McpAppsProvider, type McpAppsToolState } from "./mcp-apps/context";
 import { McpAppsLayer } from "./mcp-apps/layer";
@@ -1200,14 +1201,18 @@ function ItemMessage({
         // Platform notices fold into tool work; a message shows here.
         if (message.origin?.kind === "platform" || !message.content.trim()) return null;
         if (!isHumanMessageOrigin(message)) return (
-          <div className="relative pr-7">
-            <AgentMessageRow content={message.content} origin={message.origin} sender={message.sender} workerMove={message.workerMove} messageKind={message.messageKind} />
-            <MessageActions itemId={message.id} depth={depth} time={time} text={message.content} className="right-0 top-1" />
-          </div>
+          <>
+            <PinnedMark itemId={message.id} className="pt-2" />
+            <div className="relative pr-7">
+              <AgentMessageRow content={message.content} origin={message.origin} sender={message.sender} workerMove={message.workerMove} messageKind={message.messageKind} />
+              <MessageActions itemId={message.id} depth={depth} time={time} text={message.content} className="right-0 top-1" />
+            </div>
+          </>
         );
         return (
           <div className="relative pb-3">
             <UserMessageBubble
+              mark={<PinnedMark itemId={message.id} />}
               content={message.content}
               expansionKey={message.id}
               sender={message.sender}
@@ -1257,6 +1262,7 @@ function ItemMessage({
           {message.content.trim() ? (
             <div className="relative flex justify-start py-2.5">
               <div className="chat-assistant-message relative text-left">
+                <PinnedMark itemId={message.id} className="pb-1.5" />
                 {/* Sessions it names read as chips, as in the person's messages. */}
                 <SessionMentionMarkdown content={message.content} className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p:last-child]:mb-0 word-break-break-all" />
               </div>
@@ -1439,6 +1445,7 @@ function PlainChat({ messageGroups, streamingText, isConnecting }: ChatUIProps) 
 // Messages
 
 export function UserMessageBubble({
+  mark,
   content,
   expansionKey,
   sender,
@@ -1449,6 +1456,8 @@ export function UserMessageBubble({
   editor,
   actions,
 }: {
+  /** What is said over the bubble, beside who wrote it: that the message is pinned. */
+  mark?: ReactNode;
   content: string;
   /** Names the message, so that it stays expanded when its row remounts (`UserMessageContent`). */
   expansionKey: string;
@@ -1486,16 +1495,21 @@ export function UserMessageBubble({
   const label = attribution && move ? `${attribution.label} · ${move}` : (attribution?.label ?? move);
   // The owner's name alone needs no attribution header.
   const header = label && (!ownerName || sender || move || sentBy) ? formatMessageAttribution({ origin, sender, workerMove }, naming) : undefined;
-  const senderTitle = label ? (
-    <p className="chat-max-width px-1 text-right text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]" title={header}>
-      {label}
-    </p>
-  ) : null;
+  const title = (
+    <div className="chat-max-width flex flex-wrap items-center justify-end gap-x-3 gap-y-1 px-1 empty:hidden">
+      {mark}
+      {label ? (
+        <p className="min-w-0 text-right text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]" title={header}>
+          {label}
+        </p>
+      ) : null}
+    </div>
+  );
 
   if (editor) {
     return (
       <div className="flex flex-col items-end gap-1.5">
-        {senderTitle}
+        {title}
         {editor}
       </div>
     );
@@ -1504,7 +1518,7 @@ export function UserMessageBubble({
   return (
     // Reserve the adjacent menu's gutter inside the pane, even for wide content.
     <div className={cn("flex flex-col items-end gap-1.5", actions && "pl-8")}>
-      {senderTitle}
+      {title}
       {/* Bound the right-aligned wrapper, not just its bubble, so the bubble
           and its adjacent actions share the same right edge at every width. */}
       <div className="relative min-w-0 max-w-[min(100%,calc(100dvw-64px))] md:max-w-[min(100%,40rem)]">

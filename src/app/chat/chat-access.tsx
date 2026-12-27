@@ -30,7 +30,7 @@ export type ChatAccess =
       /** The signed-in reader: the messages they wrote with the owner's prompt access read "You". */
       viewerId?: string | null;
       /** The reader has the owner's prompt access: they answer the agent's questions, though not its requests for
-       * environment values. */
+       * environment values, and pin messages. */
       prompts?: boolean;
     };
 

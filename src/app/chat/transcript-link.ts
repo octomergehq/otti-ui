@@ -31,6 +31,13 @@ export function useTranscriptLink(): TranscriptLinkRequest | null {
   return request;
 }
 
+/** Shows an item of the chat on this page, as following its link does: brought into view with the rail's pulse, what
+ * folds it opened, and loaded first where it isn't. The chat reads it from the address, so a dialog of the page's header
+ * asks for it as its sidebar does. */
+export function showTranscriptItem(itemId: string) {
+  replaceAddress(addressWith({ ...NO_LINK, ...transcriptLinkSearch({ kind: "item", id: itemId }) }));
+}
+
 /**
  * The link of one item of a transcript, which a message's Copy reference copies: its chat's address as its reader
  * opens the chat (its owner's chat in a branch or in Chats, a team's page of a shared session, a published
