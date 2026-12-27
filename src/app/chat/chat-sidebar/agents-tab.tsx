@@ -64,7 +64,7 @@ const COMMANDS_REFRESH_MS = 10_000;
 /** How often a teammate's working sub-agent's plan is read again: the change feed that refreshes the owner's doesn't
  * reach teammates (as for the plan banner). */
 const TEAM_PLAN_REFRESH_MS = 10_000;
-/** The All sessions link's title. */
+/** The All chats link's title. */
 const TABLE_TITLE = "This chat and its sub-agents in the session table: search, filter, sort and select them";
 
 export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: AgentsTabProps) {
@@ -138,7 +138,7 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
         actions={
           tableHref ? (
             <Button asChild variant="ghost" size="icon" className={PANEL_HEAD_BUTTON}>
-              <AppLink href={tableHref} aria-label="Open in All sessions" title={TABLE_TITLE} onClick={() => onOpened?.()}>
+              <AppLink href={tableHref} aria-label="Open in All chats" title={TABLE_TITLE} onClick={() => onOpened?.()}>
                 <ListTree aria-hidden="true" />
               </AppLink>
             </Button>
@@ -197,7 +197,7 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
               <Button asChild variant="outline" size="xs">
                 <AppLink href={tableHref} title={TABLE_TITLE} onClick={() => onOpened?.()}>
                   <ListTree aria-hidden="true" />
-                  All sessions
+                  All chats
                 </AppLink>
               </Button>
             ) : null}
@@ -210,7 +210,7 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
 
 /**
  * The Agents tab where the chat's sidebar isn't: the same list in a dialog, the whole screen on a phone, with Close in
- * its head. Opening a sub-agent's chat (or All sessions) closes it, and the focus stays with the page that opens;
+ * its head. Opening a sub-agent's chat (or All chats) closes it, and the focus stays with the page that opens;
  * closed otherwise, it gives the focus back (`returnFocus`) to the menu it was opened from.
  */
 export function AgentsDialog({

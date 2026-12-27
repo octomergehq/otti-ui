@@ -19,7 +19,7 @@ Trademarks belong to their owners; the marks identify the services the page name
   is its simplified Note, which TikTok gives in black for light grounds and in white for dark ones
   (https://www.tiktokbrandhub.com/visual-identity/logo/). Discord's mark may be black, white or Discord's Blurple
   (https://discord.com/branding): the footer draws it in the ink, and the community block above the footer white on a
-  Blurple tile. The contact form and the app's More tab draw the same path inline (the server's contact page,
+  Blurple tile. The contact form and the app's sidebar draw the same path inline (the server's contact page,
   `src/app/components/DiscordMark.tsx`).
   The web app draws the marks of the models' makers next to model names (`src/app/components/ModelMakerMark.tsx`),
   from `@lobehub/icons-static-svg` 1.104.0 (MIT): claude-color, openai, qwen-color, deepseek-color, kimi-color, zai,

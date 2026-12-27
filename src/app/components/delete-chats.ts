@@ -47,7 +47,6 @@ export async function deleteChatsInOrder<T extends ChatToDelete>(
     queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] }),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
     queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getChatTags"] }),
   ]);
   return { deleted, failed, error };
 }

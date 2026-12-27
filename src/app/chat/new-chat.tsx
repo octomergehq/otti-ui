@@ -522,8 +522,8 @@ export function NewChatPage() {
                   variant="ghost"
                   size="icon"
                   className="size-8 shrink-0 cursor-pointer text-muted-foreground"
-                  aria-label="No project: start a chat in Chats"
-                  title="No project: start a chat in Chats"
+                  aria-label="Start without a project"
+                  title="Start without a project"
                   disabled={selectionDisabled}
                   onClick={() => select({ workspace: true })}
                 >
@@ -561,7 +561,7 @@ export function NewChatPage() {
           </div>
           {workspace ? (
             <p className="px-2 text-xs text-muted-foreground">
-              No project: this starts a chat in Chats, whose agent works in your account&apos;s workspace rather than in a project&apos;s branch.
+              The agent works in your account&apos;s workspace instead of a project&apos;s branch.
             </p>
           ) : null}
           {projects.isError && (

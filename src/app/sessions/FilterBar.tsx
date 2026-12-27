@@ -2,7 +2,7 @@
  * The session table's filter (shared/session-table.ts): its conditions as chips in one row, "A or C or D", each
  * opening its editor, the way they combine as a switch after them (`and` | `or`), and Filter, which adds one.
  *
- * A chip says its condition in words ("Status is Running or Asking", "Tag is not bug", "Active in the last 7 days").
+ * A chip says its condition in words ("Status is Running or Asking", "Project is not web", "Active in the last 7 days").
  * Its editor chooses the condition's values, turns it around (is, is not) and removes it; it is a popover, a sheet on
  * a phone. Filter lists the fields; choosing one adds its chip and shows its editor in the same popover, and a chip
  * left without values when it closes goes away. The word between two chips switches the combination too.
@@ -26,7 +26,6 @@ import {
   ListTree,
   LoaderCircle,
   MessageCircleQuestion,
-  Tag,
   Trash2,
   Watch,
   X,
@@ -36,7 +35,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useProjects } from "@/app/branch/use-branch-data";
-import { ChatTagDot, useChatTags } from "@/app/components/chat-tags";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useKeyboardFocusBack } from "@/app/sidebar/menu";
 import { projectLabels } from "@/app/sidebar/project-names";
@@ -52,7 +50,6 @@ export const FIELD: Record<SessionTableField, { label: string; icon: LucideIcon 
   unseen: { label: "Unseen", icon: Circle },
   draft: { label: "Draft", icon: FilePen },
   archived: { label: "Archived", icon: Archive },
-  tag: { label: "Tag", icon: Tag },
   project: { label: "Project", icon: FolderGit2 },
   branch: { label: "Branch", icon: GitBranch },
   parent: { label: "Sub-agent of", icon: Bot },
@@ -90,10 +87,8 @@ export function chipWords(chip: ChipCondition, context: Pick<FilterContext, "nam
       return { lead: "", values: not ? "No draft of yours" : "Has your draft" };
     case "archived":
       return { lead: "", values: not ? "Not archived" : "Archived" };
-    case "tag":
-      return { lead: not ? "Tag is not" : "Tag is", values: listWords(chip.values, "or") };
     case "project":
-      return { lead: not ? "Project is not" : "Project is", values: listWords(chip.values.map((id) => (id === WORKSPACE_PROJECT ? "Chats" : context.projectLabel(id))), "or") };
+      return { lead: not ? "Project is not" : "Project is", values: listWords(chip.values.map((id) => (id === WORKSPACE_PROJECT ? "No project" : context.projectLabel(id))), "or") };
     case "branch":
       return { lead: not ? "Branch doesn't contain" : "Branch contains", values: listWords(chip.values.map((value) => `“${value}”`), "or") };
     case "parent":
@@ -201,7 +196,6 @@ const NOT_WORDS: Record<SessionTableField, readonly [string, string]> = {
   unseen: ["Unseen", "Seen"],
   draft: ["Has your draft", "No draft"],
   archived: ["Archived", "Live"],
-  tag: ["is", "is not"],
   project: ["is", "is not"],
   branch: ["contains", "doesn't contain"],
   parent: ["is", "is not"],
@@ -210,7 +204,7 @@ const NOT_WORDS: Record<SessionTableField, readonly [string, string]> = {
   created: ["in", "before"],
 };
 
-/** A field filter for long lists (tags, projects): what is typed narrows the choices. */
+/** A field filter for long lists (projects): what is typed narrows the choices. */
 function useNarrowing<T>(items: readonly T[], text: (item: T) => string) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
@@ -235,20 +229,6 @@ function useNarrowing<T>(items: readonly T[], text: (item: T) => string) {
 
 const toggled = <T,>(list: readonly T[], item: T) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
 
-function TagChoices({ values, onChange }: { values: readonly string[]; onChange: (values: string[]) => void }) {
-  const tags = useChatTags();
-  const { shown, field } = useNarrowing(tags.tags, (tag) => tag.name);
-  if (!tags.tags.length) return <p className="px-2 py-1.5 text-xs text-muted-foreground">No tags yet. Tag sessions from their menu, or select them and choose Tags….</p>;
-  return (
-    <>
-      {field}
-      {shown.map((tag) => (
-        <CheckOption key={tag.id} checked={values.includes(tag.name)} onToggle={() => onChange(toggled(values, tag.name))} icon={<ChatTagDot color={tag.color} />} label={tag.name} count={tag.chatCount} />
-      ))}
-    </>
-  );
-}
-
 function ProjectChoices({ values, onChange, label }: { values: readonly string[]; onChange: (values: string[]) => void; label: (projectId: string | null) => string }) {
   const projects = useProjects();
   const choices = useMemo(
@@ -257,7 +237,7 @@ function ProjectChoices({ values, onChange, label }: { values: readonly string[]
         .filter((project) => project.archive?.status !== "archived")
         .map((project) => ({ id: project.id, name: label(project.id) }))
         .sort((left, right) => left.name.localeCompare(right.name, undefined, { numeric: true, sensitivity: "base" })),
-      { id: WORKSPACE_PROJECT, name: "Chats" },
+      { id: WORKSPACE_PROJECT, name: "No project" },
     ],
     [projects, label],
   );
@@ -271,7 +251,7 @@ function ProjectChoices({ values, onChange, label }: { values: readonly string[]
           checked={values.includes(choice.id)}
           onToggle={() => onChange(toggled(values, choice.id))}
           icon={<FolderGit2 className="text-muted-foreground" />}
-          label={choice.id === WORKSPACE_PROJECT ? <span className="text-muted-foreground">Chats</span> : choice.name}
+          label={choice.id === WORKSPACE_PROJECT ? <span className="text-muted-foreground">No project</span> : choice.name}
         />
       ))}
     </>
@@ -357,8 +337,6 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
             Sessions archived for you, with their sub-agents: your own you archived, and teammates' you or your teams archived. Without this filter the table leaves them out.
           </p>
         );
-      case "tag":
-        return <TagChoices values={chip.values} onChange={(values) => onChange({ ...chip, values })} />;
       case "project":
         return <ProjectChoices values={chip.values} onChange={(values) => onChange({ ...chip, values })} label={context.projectLabel} />;
       case "branch":
@@ -381,7 +359,7 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
         ) : (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
             {chip.field === "family"
-              ? "Choose Open in All sessions in a chat's sub-agents menu to list it with its sub-agents."
+              ? "Choose Open in All chats in a chat's sub-agents menu to list it with its sub-agents."
               : "Select a session's sub-agents count in the table to list its sub-agents."}
           </p>
         );
@@ -477,7 +455,7 @@ function FilterChip({
 }
 
 /** The fields Filter offers, in this order. A project's page has no Project: it shows that project alone. */
-const ADDABLE: readonly SessionTableField[] = ["status", "unseen", "draft", "archived", "tag", "project", "branch", "active", "created"];
+const ADDABLE: readonly SessionTableField[] = ["status", "unseen", "draft", "archived", "project", "branch", "active", "created"];
 
 /**
  * Filter: the fields, then the chosen field's editor in the same popover. A field without values (Unseen, Draft)

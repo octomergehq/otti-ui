@@ -857,7 +857,6 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
       onClose();
       await Promise.all([
         refreshChatLists(conversation.target),
-        queryClient.invalidateQueries({ queryKey: ["getChatTags"] }),
         queryClient.invalidateQueries({ queryKey: ["getUsage"] }),
         queryClient.invalidateQueries({ queryKey: ["getUsageConversations"] }),
         queryClient.invalidateQueries({ queryKey: ["getStorage"] }),

@@ -17,7 +17,7 @@ import { MenuCaption } from "@/app/sidebar/menu";
 
 /** A chat's subagents for its header: every one at any depth, depth first in launch order, each `depth` levels under
  * the ones the chat started itself (0), with their activity (`subagentActivity`), the link that lists the chat with
- * them in All sessions (`tableHref`; the owner's) and Show details… (`onShowDetails`), which opens the Agents dialog. */
+ * them in All chats (`tableHref`; the owner's) and Show details… (`onShowDetails`), which opens the Agents dialog. */
 export type HeaderSubagents = { sessions: SubagentEntry[]; activity: SubagentActivity; tableHref?: string; onShowDetails?: () => void };
 
 /** "↰ Subagent of <parent>": the start of a subagent's context line, a way back to the chat that started it. Where the

@@ -1,7 +1,7 @@
 /**
  * The public product manual: the public repository octomergehq/octomerge
  * (its `docs/`), which Mintlify publishes. Settings explains each page in one
- * sentence and links here for the rest, and the More tab's Manual opens
+ * sentence and links here for the rest, and Manual in the sidebar's Help opens
  * its home page. Page slugs follow the manual's `docs/docs.json`, by hand;
  * anchors are the slugs Mintlify gives headings ("Choose a default worker" ->
  * `choose-a-default-worker`), so a manual change that renames a linked page or

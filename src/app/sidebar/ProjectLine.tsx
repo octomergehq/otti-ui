@@ -1,8 +1,8 @@
 /**
- * A project's line in the Projects tab: 32 px (44 on a phone), its name in 12.5 px, when it was last active and, in its
- * last place, what it holds of the user's own work: a question, then work, then something unseen. A project not active
- * this week has the lighter name. A click opens the project's page at Sessions; the line is marked while a page of the
- * project shows.
+ * A project's line in All projects (ProjectsTab.tsx): 32 px (44 on a phone), its tile, as the sidebar's list has it, its
+ * name in 12.5 px, when it was last active and, in its last place, what it holds of the user's own work: a question, then
+ * work, then something unseen. A project not active this week has the lighter name. A click opens the project's page at
+ * Sessions; the line is marked while a page of the project shows.
  *
  * On hover (and while the keyboard is on it or its menu is open) `+`, New chat in the project, and `⋯`, its menu, take
  * the line's end: the time gives way and the mark steps aside past them, as an open project's team chip does in the
@@ -12,7 +12,7 @@
  * The menu: New chat; New session on ▸ (the project's five latest branches, each opening New Chat with the project and
  * that branch chosen; the five newest branches only on its remote and not merged, each started: added to r5d under its
  * name, then New Chat opens on it; All n branches…, On a new branch…); New branch…; Sessions, Manage in All
- * sessions (All sessions with the project's chip), Branches, Settings; then the project's own actions
+ * sessions (All chats with the project's chip), Branches, Settings; then the project's own actions
  * (project-actions.tsx: Mark all as seen while one of its sessions is unseen, Pin or Unpin, Share…; Archive project…,
  * Delete project…). No manual order: the tab orders projects by itself.
  */
@@ -30,7 +30,8 @@ import { projectTableHref } from "@/app/sessions/table-link";
 import { BranchName } from "./BranchName";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
 import { projectAge, projectAgeWords, projectMark, type Found, type Hit, type TabProject } from "./projects-model";
-import { HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowName, roomStyle } from "./row-parts";
+import { ProjectTile } from "./ProjectTile";
+import { Cell, HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowName, roomStyle } from "./row-parts";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { useRemoteBranchAdd, useRemoteBranchRead, useRemoteBranches } from "@/app/branch/remote-branches-data";
 
@@ -48,7 +49,7 @@ const LATEST_BRANCHES = 5;
 
 const MARK_WORDS = {
   archiving: "its branches are being archived",
-  asking: "a session asks for your answer",
+  asking: "a chat asks for your answer",
   working: "work in progress",
   unseen: "something you haven't seen",
 } as const;
@@ -172,6 +173,9 @@ export function ProjectLine({
         aria-current={selected ? "page" : undefined}
         className="absolute inset-0 rounded-md"
       />
+      <Cell className="mr-1.5">
+        <ProjectTile project={project} />
+      </Cell>
       <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
         {found ? <FoundName label={label} found={found} /> : label}
       </RowName>
@@ -374,7 +378,7 @@ function ProjectLineMenu({
           Sessions
         </MenuItem>
         <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
-          Manage in All sessions
+          Manage in All chats
         </MenuItem>
         <MenuItem icon={<GitBranch />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
           <span className="flex items-center gap-3">

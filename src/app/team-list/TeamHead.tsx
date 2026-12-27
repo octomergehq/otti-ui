@@ -1,7 +1,7 @@
 /**
  * The team page's head, made of the sidebar head's parts (ListHead.tsx): Asking and
- * Running with their counts, a member in Whose's place, More (Waiting, Stopped, Done and a name; not Draft or tags,
- * which are their owners'), and the grouping: by repository, member, branch or status. There is no Unseen: what is
+ * Running with their counts, a member in Whose's place, More (Waiting, Stopped, Done and a name; not Draft,
+ * which is its owner's), and the grouping: by repository, member, branch or status. There is no Unseen: what is
  * unseen is each member's own. Asking is the filter a lead acts on: sessions that wait for their owner.
  *
  * One row, as the sidebar's head: where it is too narrow for the grouping's words beside the other parts (a
@@ -25,7 +25,7 @@ const TEAM_GROUPINGS: ReadonlyArray<{ id: TeamGrouping; label: string; caption: 
   { id: "status", label: "Status", caption: "By status" },
 ];
 
-/** How to write a filter on a team page: by name and what the agents do, never a tag, unseen or a draft. */
+/** How to write a filter on a team page: by name and what the agents do, never unseen or a draft. */
 const TEAM_FILTER_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["retry queue", "the name contains both words"],
   ['"fix the bug"', "the name contains the phrase"],
@@ -90,9 +90,8 @@ export function MemberMenu({ value, onChange, members, viewerId }: { value: stri
 }
 
 /**
- * Whether the grouping shows as its icon: the room the head's other parts leave is less than its words need. The
- * sidebar's `HeadRow` measures the same, inside the sidebar's own frame; GroupingMenu reads it from the toolbar's
- * `data-compact`.
+ * Whether the grouping shows as its icon: the room the head's other parts leave is less than its words need.
+ * GroupingMenu reads it from the toolbar's `data-compact`.
  */
 function useCompactGrouping(toolbar: RefObject<HTMLDivElement | null>): boolean {
   const [compact, setCompact] = useState(false);
@@ -158,12 +157,11 @@ export function TeamHead({
       />
       <MemberMenu value={head.member} onChange={(member) => onChange({ member })} members={members} viewerId={viewerId} />
       <MoreFilters
-        value={{ statuses: head.statuses, tags: [], text: head.text }}
+        value={{ statuses: head.statuses, text: head.text }}
         onChange={onMore}
         count={moreCount}
         error={error}
         statuses={TEAM_MORE_STATUSES}
-        tags={false}
         examples={TEAM_FILTER_EXAMPLES}
         writeExample="webhook and not stopped"
       />

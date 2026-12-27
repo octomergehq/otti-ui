@@ -1,6 +1,6 @@
 /**
- * The Settings sidebar tab: Settings' navigation lives here, not in a sidebar of SettingsLayout's own, so Settings
- * never renders double sidebars. Lists Overview (`/settings`) and every visible Settings group (`Agents`, `Machines`,
+ * Settings' navigation, in the sidebar: in the chats' place while a settings page shows on a wide window, a tab of its own
+ * on a phone. Settings has no sidebar of its own beside it. Lists Overview (`/settings`) and every visible Settings group (`Agents`, `Machines`,
  * `Account`, `Developer`) with `/` search filtering and keyboard navigation matching ProjectsTab and TeamsTab.
  *
  * Reads only cached `getSettings` (gated on `active`) and `authClient.useSession()`, so it polls nothing.
@@ -154,7 +154,7 @@ export function SettingsTab({ active }: { active: boolean }) {
   const selectedKey = flatItems.find((item) => item.match(current))?.id;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);
 
-  // `/` focuses the search box while the Settings tab is active.
+  // `/` focuses the search box while it shows.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {

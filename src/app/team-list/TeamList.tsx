@@ -15,9 +15,9 @@ import { Button } from "@/components/ui/button";
 import { buildSessionFamilies } from "@/app/components/session-family";
 import { PAGE_SUBAGENTS_KEY, useSubagentGroups } from "@/app/sidebar/subagent-groups";
 import { useConversationFacts } from "@/app/sidebar/subagent-tree";
-import { listFilter, moreCount, writtenFilter } from "@/app/sidebar/head-state";
+import { filterCount, statusFilter, writtenFilter } from "@/app/sidebar/head-state";
 import { AppLink } from "@/app/teams/team-ui";
-import { formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
+import { allOfChatFilters, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
 import { teamArchivePath } from "../../../shared/teams";
 import { useTeamHeadState } from "./team-head-state";
 import { conversationRoots, teamItem, TEAM_FILTERED_PAGE, TEAM_FLAT_PAGE, TEAM_GROUP_PAGE, useTeamWorkQuery, type TeamItem, type TeamWorkResponse } from "./team-list-data";
@@ -56,7 +56,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
   const lastWritten = useRef<ChatFilter | null>(null);
   if (!written.error) lastWritten.current = written.filter;
   const appliedWritten = written.error ? lastWritten.current : written.filter;
-  const filter = useMemo(() => listFilter({ quick: head.quick, statuses: head.statuses, tags: [] }, appliedWritten), [head.quick, head.statuses, appliedWritten]);
+  const filter = useMemo(() => allOfChatFilters([statusFilter(head.quick), statusFilter(head.statuses), appliedWritten]), [head.quick, head.statuses, appliedWritten]);
   const filterText = formatChatFilter(filter);
   const filtered = !!filter;
   const flat = head.grouping === "status";
@@ -122,7 +122,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
   const chosen = member ? data.members.find((candidate) => candidate.id === member) : undefined;
   const body = (
     <div className="space-y-3" aria-busy={query.isFetching && query.isPlaceholderData ? true : undefined}>
-      <TeamHead head={head} onChange={setHead} counts={data.counts} members={data.members} viewerId={viewerId} moreCount={moreCount({ statuses: head.statuses, tags: [] }, appliedWritten)} error={written.error} />
+      <TeamHead head={head} onChange={setHead} counts={data.counts} members={data.members} viewerId={viewerId} moreCount={filterCount(head.statuses, appliedWritten)} error={written.error} />
       {model?.empty === "none" ? (
         <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
           {chosen ? (

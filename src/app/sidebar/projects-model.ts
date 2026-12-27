@@ -1,5 +1,5 @@
 /**
- * The Projects tab's lines: what `getProjects` returned, laid out as one flat sequence, which the tab renders in order
+ * All projects' lines (ProjectsTab.tsx): what `getProjects` returned, laid out as one flat sequence, which the tab renders in order
  * and the keyboard walks.
  *
  * - **Recent** (the default): the pinned projects in the pin order, under "Pinned"; then the others by their latest

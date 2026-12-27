@@ -1,6 +1,6 @@
 /**
  * The session table: every session one row, a sub-agent as much as a main session, each filed under its own project.
- * A project's Sessions page lists the project's sessions, All sessions every project's and the workspace chats.
+ * A project's Sessions page lists the project's sessions, All chats every project's and the workspace chats.
  *
  * The rows are a tree (`kind` all): a session's row is under its parent's (the session that started it) when that
  * session is in the table's scope, else it is a top-level row. Sub-agents (`kind` sub) is the flat list of every
@@ -10,8 +10,7 @@
  * What narrows it:
  *
  * - the scope, always: the project (a project's page), which sessions (`kind`), whose (everyone, mine, a team's other
- *   members') and the search, whose words must all be found in a session's name, its branch, its project or one of
- *   its tags;
+ *   members') and the search, whose words must all be found in a session's name, its branch or its project;
  * - the filter: conditions on a session's own facts (chips on the page), all of which must match (`and`) or any of
  *   which (`or`). Each condition has its values, any of which matches, or with `not` none of which.
  *
@@ -139,12 +138,11 @@ const not = z.boolean().optional();
  * - `status`: what the session's agent does, any of `values`;
  * - `unseen`: a main chat whose result or question the user hasn't seen (a sub-agent never is);
  * - `draft`: the user saved a draft in it;
- * - `tag`: it carries one of the user's tags named in `values`;
  * - `project`: it works in one of the projects (IDs; `workspace` for the workspace chats);
  * - `branch`: its branch's name contains one of `values`, ignoring case;
  * - `parent`: a sub-agent, at any depth, of one of the sessions in `values` (a main session's sub-agents count shows it);
  * - `family`: one of the sessions in `values` or a sub-agent of it at any depth, a session with its sub-agents (the
- *   sub-agents menus' Open in All sessions shows it);
+ *   sub-agents menus' Open in All chats shows it);
  * - `active`, `created`: last active, or created, within the last `within`;
  * - `archived`: in a conversation the user archived. The table leaves archived
  *   conversations out unless a condition names this field: then they are in its scope, and this one matches them.
@@ -156,7 +154,6 @@ export const sessionTableConditionSchema = z.discriminatedUnion("field", [
   z.object({ field: z.literal("unseen"), not }),
   z.object({ field: z.literal("draft"), not }),
   z.object({ field: z.literal("archived"), not }),
-  z.object({ field: z.literal("tag"), not, values: z.array(value).min(1).max(50) }),
   z.object({ field: z.literal("project"), not, values: z.array(value).min(1).max(100) }),
   z.object({ field: z.literal("branch"), not, values: z.array(value).min(1).max(10) }),
   z.object({ field: z.literal("parent"), not, values: z.array(value).min(1).max(20) }),
@@ -218,9 +215,6 @@ export function sessionTableSearchWords(search: string | undefined): string[] {
   return [...new Set(words)].slice(0, SEARCH_MAX_WORDS).map((word) => word.slice(0, SESSION_TABLE_SEARCH_MAX_LENGTH));
 }
 
-/** A word as found in a tag's name, which has dashes for spaces and underscores (as the sidebar's filter finds tags). */
-export const tagSearchWord = (word: string) => word.replace(/[\s_]+/g, "-");
-
 /** What the filter and the search read of a session outside SQL: a teammate's, which the server evaluates here. */
 export type SessionTableFacts = {
   id: string;
@@ -232,8 +226,6 @@ export type SessionTableFacts = {
   draft: boolean;
   /** In a conversation the user archived (a teammate's never is: its owner's archive is the owner's own). */
   archived: boolean;
-  /** The user's tags on it, by name. */
-  tags: readonly string[];
   /** Its project in the user's projects; null for a workspace chat. */
   projectId: string | null;
   branchName: string | null;
@@ -252,8 +244,6 @@ function conditionMatches(condition: SessionTableCondition, facts: SessionTableF
       return facts.draft;
     case "archived":
       return facts.archived;
-    case "tag":
-      return condition.values.some((name) => facts.tags.includes(name));
     case "project":
       return condition.values.includes(facts.projectId ?? WORKSPACE_PROJECT);
     case "branch": {
@@ -278,11 +268,10 @@ export function sessionTableMatches(filter: SessionTableFilter | null, facts: Se
   return filter.join === "and" ? filter.conditions.every(matches) : filter.conditions.some(matches);
 }
 
-/** Whether every word of a search is found in one of `texts` (name, branch, project) or in a tag's name. */
-export function sessionTableSearchMatches(words: readonly string[], texts: ReadonlyArray<string | null | undefined>, tags: readonly string[]): boolean {
+/** Whether every word of a search is found in one of `texts` (name, branch, project). */
+export function sessionTableSearchMatches(words: readonly string[], texts: ReadonlyArray<string | null | undefined>): boolean {
   const haystacks = texts.flatMap((text) => (text ? [text.toLowerCase()] : []));
-  const tagNames = tags.map((tag) => tag.toLowerCase());
-  return words.every((word) => haystacks.some((text) => text.includes(word)) || tagNames.some((tag) => tag.includes(tagSearchWord(word))));
+  return words.every((word) => haystacks.some((text) => text.includes(word)));
 }
 
 /** The order of statuses in the Status column: what needs the user first, then what works, then what rests. A session

@@ -11,10 +11,11 @@ import { Chat } from "@/app/chat/chat";
 import { Onboarding } from "@/app/chat/onboarding";
 import { ProductNavbar } from "@/app/components/ProductNavbar";
 import { ProjectCreationProvider, ProjectCreationStatus } from "@/app/project-creation";
+import { NeedsYouProvider } from "@/app/sidebar/NeedsYou";
 import { Sidebar } from "@/app/sidebar/Sidebar";
-import { SidebarControlsProvider, type OpenSidebarTabOptions } from "@/app/sidebar/sidebar-context";
-import { useSidebarTab, type SidebarTab } from "@/app/components/SidebarTabs";
-import { useSidebarWidth } from "@/app/components/use-sidebar-width";
+import { SidebarControlsProvider, type SidebarControls } from "@/app/sidebar/sidebar-context";
+import { useSidebarTab } from "@/app/components/SidebarTabs";
+import { useSidebarShown, useSidebarWidth } from "@/app/components/use-sidebar-width";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { entryMark, goBack, showSidebar } from "@/app/navigation/app-history";
 import { useSidebarScreen } from "@/app/navigation/use-app-history";
@@ -103,24 +104,22 @@ export function RootLayout() {
   const navigate = useNavigate();
   const sidebarWidth = useSidebarWidth();
   // One sidebar for the current layout. On a phone it is a screen of its own, one step back from the first page
-  // (navigation/app-history.ts): what is opened from it is a page over it. On wide windows it is a column, which starts
-  // expanded.
+  // (navigation/app-history.ts): what is opened from it is a page over it. On wide windows it is a column.
   const phone = useSidebarLayout() === "phone";
   const sidebarScreen = useSidebarScreen() && phone;
   const [sidebarTab, setSidebarTab] = useSidebarTab();
-  const [desktopSidebarExpanded, setDesktopSidebarExpanded] = useState(true);
-  const sidebarExpanded = phone ? sidebarScreen : desktopSidebarExpanded;
-  const toggleSidebar = () => setDesktopSidebarExpanded((expanded) => !expanded);
-  const openSidebarTab = useCallback(
-    (next: SidebarTab, options?: OpenSidebarTabOptions) => {
-      setSidebarTab(next);
-      if (phone) return showSidebar({ gone: options?.leave });
-      setDesktopSidebarExpanded(true);
-      if (options?.leave) void navigate({ to: APP_ROUTE_PATHS.newChat, replace: true });
-    },
-    [navigate, phone, setSidebarTab],
-  );
-  const sidebarControls = useMemo(() => ({ tab: sidebarTab, setTab: setSidebarTab, openTab: openSidebarTab }), [sidebarTab, setSidebarTab, openSidebarTab]);
+  const [sidebarShown, toggleSidebar] = useSidebarShown();
+  const sidebarExpanded = phone ? sidebarScreen : sidebarShown;
+  const sidebarControls = useMemo<SidebarControls>(() => {
+    const openPhoneTab: SidebarControls["openPhoneTab"] = (tab, options) => {
+      setSidebarTab(tab);
+      showSidebar({ gone: options?.leave });
+    };
+    return {
+      openPhoneTab,
+      openTeams: (options) => (phone ? openPhoneTab("teams", options) : void navigate({ to: APP_ROUTE_PATHS.teams, replace: options?.leave })),
+    };
+  }, [navigate, phone, setSidebarTab]);
   const pageVisible = usePageVisible();
 
   const currentUser = currentUserQuery.data?.status === 200 ? currentUserQuery.data.payload : null;
@@ -165,9 +164,8 @@ export function RootLayout() {
 
   const isSettingsRoute = pathname === APP_ROUTE_PATHS.settings || pathname.startsWith(`${APP_ROUTE_PATHS.settings}/`);
 
-  // Entering Settings from another area (or loading a `/settings/*` URL directly) switches the sidebar to Settings
-  // so its navigation appears right beside the page without blocking switching to other sidebar tabs afterwards. On a
-  // phone only for a settings page opened first: from any other, the way back leads where the person was.
+  // A settings page opened first on a phone (a link, an email) has the sidebar's Settings behind it; from any other page
+  // the way back leads where the person was. Beside a wide window's settings pages the sidebar shows their list by itself.
   const wasSettingsRouteRef = useRef<boolean | null>(null);
   useEffect(() => {
     if (!isLoggedIn) {
@@ -176,7 +174,7 @@ export function RootLayout() {
     }
     const previous = wasSettingsRouteRef.current;
     wasSettingsRouteRef.current = isSettingsRoute;
-    if (isSettingsRoute && previous !== true && !(phone && entryMark().step > 0)) {
+    if (phone && isSettingsRoute && previous !== true && entryMark().step === 0) {
       setSidebarTab("settings");
     }
   }, [isLoggedIn, isSettingsRoute, phone, setSidebarTab]);
@@ -298,6 +296,8 @@ export function RootLayout() {
         openChatId={isChatRoute ? sessionId : undefined}
         chatOnScreen={pageVisible && !sidebarScreen}
       >
+      {/* How many chats need the user: the sidebar's list counts them, its buttons and the phone's way back say it. */}
+      <NeedsYouProvider>
       {/* A click on a session chip in a prompt editor previews that session over the page. */}
       <SessionMentionPreviewProvider activeSessionId={isChatRoute ? sessionId : undefined}>
       <SidebarControlsProvider value={sidebarControls}>
@@ -358,7 +358,7 @@ export function RootLayout() {
               <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <Outlet />
               </main>
-            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
+            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.projects || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
               /* Most branch routes use a fixed viewport; chat keeps body scrolling for mobile. */
               <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
                 <Outlet />
@@ -428,6 +428,7 @@ export function RootLayout() {
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>
+      </NeedsYouProvider>
       </ChatAttentionProvider>
       </ArchiveDialogsProvider>
       </OwnSharesProvider>

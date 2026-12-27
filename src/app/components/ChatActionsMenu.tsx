@@ -1,6 +1,6 @@
 /**
  * The one chat menu: on every session row of the sidebar's list, in the chat's
- * header and in Latest's preview. Rename, Pin, Tags…, Mark as unread/read, Archive session (E; a main session's,
+ * header and in Latest's preview. Rename, Pin, Mark as unread/read, Archive session (E; a main session's,
  * with its sub-agents), Preview, Sub-agents (n) (a wide
  * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork conversation, New session in same
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
@@ -9,7 +9,7 @@
  * text, Files… (the conversation's files and the images its model saw) and completion notifications; on a row of the list also its branch's group (`useBranchMenu`:
  * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete session…. A row's menu is a sheet on a phone
  * (`RowMenu`). A workspace chat has no branch, so no branch's group; its Share… shares the session alone. It acts on its one session:
- * several at once are the session table's (All sessions). It is the menu of the user's own sessions: a teammate's
+ * several at once are the session table's (All chats). It is the menu of the user's own sessions: a teammate's
  * shared session has its own (`TeammateSessionMenu`), without what would prompt or change it.
  *
  * An archived session's menu has Unarchive session in Archive session's place, on the same key, and leaves
@@ -56,7 +56,6 @@ import {
   ScanEye,
   Search,
   Share2,
-  Tag,
   Trash2,
   Unlink,
   X,
@@ -86,7 +85,6 @@ import type { SessionTarget } from "../../../shared/session-target";
 import { useChatAttention } from "./chat-attention";
 import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
 import { useChatSearchControl } from "@/app/chat/chat-search-state";
-import { ChatTagsDialog } from "./chat-tags";
 import { ChatNotificationMenuItem } from "./ChatNotificationMenuItem";
 import { useSidebarPins } from "./sidebar-pins";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
@@ -197,7 +195,6 @@ export function ChatActionsMenu({
   onRename,
   onPreview,
   previewDisabled = false,
-  onOpenTags,
   onDeleted,
   onOpenChat,
   onNavigateToSession,
@@ -225,9 +222,6 @@ export function ChatActionsMenu({
   onPreview?: (opener: HTMLElement | null) => void;
   /** Preview shows but can't open yet: the list still shows the previous filter's chats. */
   previewDisabled?: boolean;
-  /** Tags… in the list's own dialog, which outlives the row (a tag changed under a tag filter can take the row out of
-   * the list); without it, the menu hosts the dialog. */
-  onOpenTags?: (sessionIds: string[], description: string) => void;
   /** After Delete removed the chat (Latest's preview leaves it out). */
   onDeleted?: () => void;
   /** Preview's Go to session: closes the preview and opens this chat. */
@@ -273,7 +267,7 @@ export function ChatActionsMenu({
   const search = useChatSearchControl();
   const trigger = useRef<HTMLButtonElement>(null);
   const navigating = useRef(false);
-  const [dialog, setDialogState] = useState<"rename" | "tags" | "share" | "usage" | "commands" | "files" | "pinned" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
+  const [dialog, setDialogState] = useState<"rename" | "share" | "usage" | "commands" | "files" | "pinned" | "subagents" | "compact" | "detach" | "delete" | "error" | null>(null);
   // A dialog opened from an item takes the focus the closing menu would return to its trigger.
   const dialogOpening = useRef(false);
   const setDialog = (next: typeof dialog) => {
@@ -297,7 +291,7 @@ export function ChatActionsMenu({
   const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
   const allPinned = pinTargets.length > 0 && pinTargets.every((item) => pins?.isSessionPinned(item.sessionId));
   const isMain = !chat.parentSessionId;
-  // What Tags… and Mark as read act on: a main chat. Subagents carry no tags and are never unseen.
+  // What Mark as read acts on: a main chat. Subagents are never unseen.
   const mainTargets = isMain ? [chat.id] : [];
   const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
   const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
@@ -323,7 +317,6 @@ export function ChatActionsMenu({
     setUncontrolledOpen(next);
     onOpenChange?.(next);
   };
-  const openTags = () => (onOpenTags ? onOpenTags(mainTargets, displayName) : setDialog("tags"));
 
   const openSession = (target: SessionTarget, sessionId: string) => {
     navigating.current = true;
@@ -332,7 +325,7 @@ export function ChatActionsMenu({
   };
 
   // Sub-agents (n): each one a link to its chat in the wide submenu, which ends with Show details… (the Agents dialog)
-  // and the session with them in All sessions; on a phone it opens the Agents dialog itself.
+  // and the session with them in All chats; on a phone it opens the Agents dialog itself.
   const subagentEntries = subagents?.length ? subagents.map((subagent) => ({ ...subagent, href: getChatSessionHref(subagent.target, subagent.id) })) : [];
   const subagentSummary = subagentEntries.length ? subagentsSummary(subagentEntries) : "";
   const subagentsTableHref = sessionFamilyHref(chat.id);
@@ -384,7 +377,6 @@ export function ChatActionsMenu({
       // The storage it held is free at once: a composer waiting for space reads it again.
       await Promise.all([
         refreshChatLists(chat.target),
-        queryClient.invalidateQueries({ queryKey: ["getChatTags"] }),
         queryClient.invalidateQueries({ queryKey: ["getStorage"] }),
         queryClient.invalidateQueries({ queryKey: ["getUsage"] }),
       ]);
@@ -499,19 +491,6 @@ export function ChatActionsMenu({
           {allPinned ? "Unpin" : "Pin"}
         </MenuItem>
       ) : null}
-      {/* Main chats only: the list filters conversations by their main chat's tags. */}
-      {mainTargets.length ? (
-        <MenuItem
-          icon={<Tag />}
-          onSelect={() => {
-            // The dialog takes the focus.
-            dialogOpening.current = true;
-            openTags();
-          }}
-        >
-          Tags…
-        </MenuItem>
-      ) : null}
       {mainTargets.length && !archived ? (
         <MenuItem icon={anyUnseen ? <MailOpen /> : <Mail />} onSelect={() => (anyUnseen ? attention.markSeen(mainTargets) : attention.markUnseen(mainTargets))}>
           {anyUnseen ? "Mark as read" : "Mark as unread"}
@@ -554,7 +533,7 @@ export function ChatActionsMenu({
             setOpen(false);
           }}
           onTable={() => {
-            // All sessions takes the focus.
+            // All chats takes the focus.
             navigating.current = true;
             setOpen(false);
           }}
@@ -683,7 +662,6 @@ export function ChatActionsMenu({
       </RowMenu>
 
       {branch ? branchMenu.dialogs : null}
-      {dialog === "tags" ? <ChatTagsDialog sessionIds={[chat.id]} description={displayName} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog target={shareTarget} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
       {dialog === "usage" ? (
         <SessionUsageDialog

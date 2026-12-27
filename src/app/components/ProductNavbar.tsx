@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { BackButton } from "@/app/components/MobileChatHeader";
 import { SessionChatHeader } from "@/app/components/SessionChatHeader";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
-import { useChatAttention } from "@/app/components/chat-attention";
+import { useNeedsYou } from "@/app/sidebar/NeedsYou";
 import logoPath from "../../../styles/logos/logo.svg";
 import { SharedSessionHeader } from "@/app/teams/shared-session-header";
 import { AppLink } from "@/app/teams/team-ui";
@@ -66,7 +66,7 @@ export function ProductNavbar({
   onBack,
   showSignIn = true,
 }: ProductNavbarProps) {
-  const attention = useChatAttention();
+  const { others } = useNeedsYou();
   const [isScrolled, setIsScrolled] = useState(false);
   const showChatHeader = showAppContextHeader && Boolean(sessionId);
   // Every page of a branch has the branch header: a chat's, or the branch's own on
@@ -81,8 +81,8 @@ export function ProductNavbar({
   // button; several (Google, Apple and GitHub on r5d.dev) open the /signin chooser.
   const providers = useSignInProviders(signInShown);
   const onlyChoice = onlySignInChoice(providers.data);
-  // The phone's way back counts the other chats not seen yet.
-  const unseen = isLoggedIn ? attention.countOther(sessionId) : 0;
+  // The phone's way back counts the other chats that need the user.
+  const needsYou = isLoggedIn ? others : 0;
 
   useEffect(() => {
     const handleScroll = () => {
@@ -125,7 +125,7 @@ export function ProductNavbar({
       )}
 
       {isLoggedIn && sharedSession ? (
-        <SharedSessionHeader key={`${sharedSession.team}:${sharedSession.sessionId}`} {...sharedSession} onBack={onBack} unseen={unseen} />
+        <SharedSessionHeader key={`${sharedSession.team}:${sharedSession.sessionId}`} {...sharedSession} onBack={onBack} needsYou={needsYou} />
       ) : null}
 
       {/* A published chat's header: anyone's page, signed in or not, read as a teammate reads a
@@ -136,10 +136,10 @@ export function ProductNavbar({
           team={PUBLIC_READ_TEAM}
           sessionId={publicSessionId}
           onBack={onBack}
-          unseen={unseen}
+          needsYou={needsYou}
           leading={
             isLoggedIn ? (
-              <BackButton onBack={onBack} unseen={unseen} />
+              <BackButton onBack={onBack} needsYou={needsYou} />
             ) : (
               <a href="/" aria-label={HOME_LABEL} className="flex shrink-0 items-center gap-1.5 rounded-lg px-1.5 py-1 hover:bg-muted/80">
                 <img src={logoPath} alt={PRODUCT_NAME} className="h-5 w-auto" />
@@ -164,7 +164,7 @@ export function ProductNavbar({
           sessionId={sessionId}
           projectId={projectId}
           branchName={branchName}
-          leading={<BackButton onBack={onBack} unseen={unseen} />}
+          leading={<BackButton onBack={onBack} needsYou={needsYou} />}
         />
       ) : null}
 
@@ -174,13 +174,13 @@ export function ProductNavbar({
           key={`${projectId}:${branchName}`}
           projectId={projectId}
           branchName={branchName}
-          leading={<BackButton onBack={onBack} unseen={unseen} />}
+          leading={<BackButton onBack={onBack} needsYou={needsYou} />}
         />
       ) : null}
 
       {/* A PROJECT'S OWN PAGES: Sessions, Branches and Settings */}
       {isLoggedIn && showProjectHeader && projectId ? (
-        <ProjectPageHeader key={projectId} projectId={projectId} leading={<BackButton onBack={onBack} unseen={unseen} />} />
+        <ProjectPageHeader key={projectId} projectId={projectId} leading={<BackButton onBack={onBack} needsYou={needsYou} />} />
       ) : null}
 
       {/* MOBILE PROJECT HEADER - shown on a project's pages while signed out */}
@@ -188,7 +188,7 @@ export function ProductNavbar({
         <div className="md:hidden absolute inset-x-0 top-0 h-12 flex items-center justify-between px-3 pointer-events-auto">
           {/* Left: the way back + Logo */}
           <div className="flex items-center gap-1">
-            <BackButton onBack={onBack} unseen={unseen} className="bg-background/80 backdrop-blur-sm" />
+            <BackButton onBack={onBack} needsYou={needsYou} className="bg-background/80 backdrop-blur-sm" />
             <div className="bg-background/80 backdrop-blur-sm border border-border/50 rounded-full p-2 flex items-center justify-center">
               <a href="/" aria-label={HOME_LABEL} className="flex items-center">
                 <img src={logoPath} alt="Logo" className="h-5 w-auto" />
@@ -203,7 +203,7 @@ export function ProductNavbar({
         <div className="pointer-events-auto absolute inset-x-0 top-0 flex h-12 items-center justify-between px-3 pr-[calc(0.75rem+var(--scrollbar-compensation))] md:hidden">
           {/* Left: the way back (logged-in only) + Logo */}
           <div className="flex items-center gap-2">
-            {isLoggedIn && <BackButton onBack={onBack} unseen={unseen} />}
+            {isLoggedIn && <BackButton onBack={onBack} needsYou={needsYou} />}
             {/* Signed in, home is the app's own: a page in place, which Back takes back. */}
             <HomeLink inApp={isLoggedIn}>
               <img src={logoPath} alt={PRODUCT_NAME} className="h-5 w-auto" />

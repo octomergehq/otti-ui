@@ -1,7 +1,7 @@
 /**
  * The session table's state (shared/session-table.ts): which sessions it shows, whose, its filter's chips and how
  * they combine, its order, its view (Table, Tree, Timeline), the groups opened and the timeline's range, remembered on
- * the device for each page (`r5d:session-table:<project>`, or `:all` for All sessions). The search is not remembered:
+ * the device for each page (`r5d:session-table:<project>`, or `:all` for All chats). The search is not remembered:
  * it is what is typed now. A remembered `kind: "main"` (the switch's Main before the tree) reads as All.
  *
  * A chip is a condition being made until it has what it needs (a value, a period): it shows, and the filter leaves it
@@ -42,7 +42,7 @@ import type { TableLink } from "./table-link";
 export type ChipCondition =
   | { id: string; field: "status"; not?: boolean; values: SessionTableStatus[] }
   | { id: string; field: "unseen" | "draft" | "archived"; not?: boolean }
-  | { id: string; field: "tag" | "project" | "branch" | "parent" | "family"; not?: boolean; values: string[] }
+  | { id: string; field: "project" | "branch" | "parent" | "family"; not?: boolean; values: string[] }
   | { id: string; field: "active" | "created"; not?: boolean; within: SessionTablePeriod | null };
 
 export type TableState = {
@@ -105,7 +105,6 @@ export function emptyChip(field: SessionTableField): ChipCondition {
     case "draft":
     case "archived":
       return { id, field };
-    case "tag":
     case "project":
     case "branch":
     case "parent":

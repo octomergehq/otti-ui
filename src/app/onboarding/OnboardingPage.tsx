@@ -296,7 +296,7 @@ export function OnboardingPage() {
     setClosing(true);
     try {
       await save({ dismissed: true });
-      toast("Setup closed", { description: "It won't open by itself again. Reopen it any time from More → Set up your workspace." });
+      toast("Setup closed", { description: `It won't open by itself again. Reopen it any time ${phone ? "under More" : "from the menu under your name"}.` });
       // On a phone New Chat takes the checklist's place, whose way back would lead to it again.
       void navigate({ to: APP_ROUTE_PATHS.newChat, replace: phone });
     } catch {

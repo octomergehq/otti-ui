@@ -1,5 +1,5 @@
 /**
- * All branches (`/branches`): a global DataTable of live branches across every live project, parallel to All sessions
+ * All branches (`/branches`): a global DataTable of live branches across every live project, parallel to All chats
  * (`/sessions`) and each project's Branches page (`/project/$projectId/branches`).
  *
  * Reads `getProjects` + `getProjectBranches` per live project (the exact queries kept current by the change feed and

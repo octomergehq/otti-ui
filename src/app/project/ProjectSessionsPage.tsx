@@ -4,7 +4,7 @@
  * (src/app/sessions/SessionTable.tsx) of the project. Every session that works in the project is a row, the user's and
  * teammates' shared ones on its repository, sub-agents included whichever project's session started them; it is
  * searched, filtered and ordered as the table is, and its state is remembered on the device for the project
- * (`r5d:session-table:<project>`). All sessions (`/sessions`) is the same table across projects.
+ * (`r5d:session-table:<project>`). All chats (`/sessions`) is the same table across projects.
  */
 import { useDocumentTitle } from "@/app/document-title";
 import { useParams } from "@richie-router/react";
@@ -50,11 +50,11 @@ function ProjectSessions({ projectId }: { projectId: string }) {
             toolbarEnd={
               <AppLink
                 href={APP_ROUTE_PATHS.sessions}
-                title="All sessions, in every project"
+                title="The chats of every project"
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs text-slate-600 hover:bg-muted hover:text-foreground max-md:h-8 dark:text-slate-300"
               >
                 <ListTree className="size-3.5" aria-hidden="true" />
-                All sessions
+                All chats
               </AppLink>
             }
           />

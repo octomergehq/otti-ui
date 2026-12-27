@@ -51,9 +51,6 @@ export type RowsContext = {
   /** Latest's preview through the list's rows; absent where there is none. */
   onPreview?: (sessionId: string, opener: HTMLElement | null) => void;
   previewDisabled?: boolean;
-  /** Tags… of a row's menu, in a dialog the list hosts outside its rows: a tag changed under a tag filter can take the
-   * row out of the list, its menu with it, while the dialog stays. Absent: the menu hosts its own. */
-  openTags?: (sessionIds: string[], description: string) => void;
   /** The row's card: the list shows one, for the row pointed at or focused, and knows its content by the row's key; absent: no card. */
   card?: { show: (key: string, element: HTMLElement) => void; hide: (key: string) => void };
   /** The row that takes the list's one tab stop. */
@@ -80,7 +77,7 @@ const EMPTY_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, st
 const NO_FAMILIES = buildSessionFamilies<never>([]);
 
 const DEFAULT: RowsContext = {
-  projectLabel: (projectId) => (projectId === null ? "Chats" : "Project"),
+  projectLabel: (projectId) => (projectId === null ? "No project" : "Project"),
   projectSlug: () => undefined,
   ownFamilies: NO_FAMILIES as unknown as SessionFamilies<OwnListSession>,
   teammateFamilies: NO_FAMILIES as unknown as SessionFamilies<TeammateListSession>,

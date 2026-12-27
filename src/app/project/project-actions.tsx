@@ -1,6 +1,6 @@
 /**
  * A project's own actions, written once for every menu that has them: the project's header,
- * the Projects tab's lines and the session list's project rows.
+ * All projects' lines and the session list's project rows.
  *
  * `useProjectMenu` returns the items, for a `RowMenu` (a dropdown, or a phone's sheet) or a `DropdownMenuContent`, and
  * the dialogs, which the caller renders outside the menu, since a menu's content leaves when it closes (as the

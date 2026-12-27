@@ -149,7 +149,7 @@ export function BranchSessionList({
   const { setGroups, showMore } = groups;
   const value = useMemo<Partial<RowsContext>>(
     () => ({
-      projectLabel: (projectId) => (projectId === project.id ? project.label : projectId === null ? "Chats" : "Project"),
+      projectLabel: (projectId) => (projectId === project.id ? project.label : projectId === null ? "No project" : "Project"),
       projectSlug: (projectId) => (projectId === project.id ? project.slug : undefined),
       ownFamilies,
       teammateFamilies: teammates,

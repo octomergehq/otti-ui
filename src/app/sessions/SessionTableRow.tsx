@@ -4,18 +4,17 @@
  *
  * | Column | What it shows |
  * | --- | --- |
- * | Select | its checkbox: the user's own sessions that match; a teammate's can't be marked or tagged by the reader, and a context row (the way to matches) has none |
+ * | Select | its checkbox: the user's own sessions that match; a teammate's can't be marked by the reader, and a context row (the way to matches) has none |
  * | Name | its chevron (its group open or closed; an empty column for a row without one, so that icons align), its status icon (the unseen dot before it, or on its corner beside a chevron), its name and its sub-agents' count, which opens and closes its group too; under it, only for a top-level sub-agent, "↳" and the session that started it, and where the table is narrow its branch (and project) |
  * | Status | its status in words; a teammate's with whose it is |
- * | Project | All sessions only: the project it works in, or Workspace |
+ * | Project | All chats only: the project it works in, or No project |
  * | Branch | its branch, which opens the branch's page (a teammate's in their team) |
  * | Review | its branch's git mark: the review, what isn't pushed, the merge (a teammate's: the review alone) |
- * | Tags | the user's tags on it: as many as fit whole, a long one shortened so that the next fit, then "+n"; pointing at them, or keyboard focus resting on the row, shows them all where some don't show whole (chat-tag-badges.tsx) |
  * | Created, Active | when it was created, and when it or a session under it was last active (its own in the title where that is another) |
  * | Menu | its menu, mounted while it shows: the user's own session's (`ChatActionsMenu`), a teammate's (`TeammateSessionMenu`) |
  *
  * A sub-agent's project, branch and review that are its parent's are quiet; where they differ, they show as any other.
- * Columns give way as the table narrows (container queries on the table): Created, Tags, the branch (under the name),
+ * Columns give way as the table narrows (container queries on the table): Created, the branch (under the name),
  * the project (under the name), Status, Review. The row opens its session; it is focusable for the keyboard (Up and
  * Down move, Right opens its group or moves into it, Left closes it or moves to the row above, Enter opens, Space
  * checks it, the menu key opens its menu).
@@ -23,15 +22,13 @@
 import { memo, type KeyboardEvent } from "react";
 import { DATA_TABLE_ROW_CLASS, DataTableCheckbox } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
-import { useChatTags } from "@/app/components/chat-tags";
-import { ChatTagBadges, taggedWords } from "@/app/components/chat-tag-badges";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { GitMarkView, OwnerInitial } from "@/app/sidebar/row-parts";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { shortRelativeTime } from "@/app/teams/team-ui";
-import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, RowLink, RowMenu, RowStatusIcon, SessionLink, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
+import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
 
 const NO_WORDS: readonly string[] = [];
 import type { TableRow } from "./table-tree";
@@ -44,7 +41,6 @@ export const COLUMN = {
   project: "hidden w-[130px] shrink-0 items-center @min-[50rem]/table:flex",
   branch: "hidden w-[190px] shrink-0 items-center @min-[56rem]/table:flex",
   review: "hidden w-[56px] shrink-0 items-center @min-[36rem]/table:flex",
-  tags: "hidden w-[124px] shrink-0 items-center @min-[68rem]/table:flex",
   created: "hidden w-[72px] shrink-0 items-center justify-end @min-[76rem]/table:flex",
   active: "flex w-[64px] shrink-0 items-center justify-end",
   menu: "relative flex w-6 shrink-0 items-center self-stretch",
@@ -79,7 +75,7 @@ export type SessionTableRowProps = {
   open: boolean;
   position: number;
   setSize: number;
-  /** All sessions: the Project column shows. */
+  /** All chats: the Project column shows. */
   showProject: boolean;
   /** The search's words, marked in a matching row's name. */
   words: readonly string[];
@@ -113,7 +109,6 @@ export const SessionTableRow = memo(function SessionTableRow({
   onToggleGroup,
 }: SessionTableRowProps) {
   const attention = useChatAttention();
-  const tags = useChatTags();
   const { session, subagents, parent, key } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
@@ -121,7 +116,6 @@ export const SessionTableRow = memo(function SessionTableRow({
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
-  const sessionTags = own ? tags.tagsOf(session.id) : [];
   const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
   // What a sub-agent shares with the row it is under is quiet.
   const above = parentRow ? sessionPlace(parentRow.session) : null;
@@ -139,7 +133,6 @@ export const SessionTableRow = memo(function SessionTableRow({
     place.branchName,
     git?.label ?? null,
     familyLabel,
-    taggedWords(sessionTags),
   ]
     .filter(Boolean)
     .join(", ");
@@ -185,8 +178,8 @@ export const SessionTableRow = memo(function SessionTableRow({
             tabIndex={-1}
             checked={selected}
             disabled={!own}
-            ariaLabel={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark or tag it`}
-            title={own ? undefined : "A teammate's session: only its owner can mark or tag it"}
+            ariaLabel={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
+            title={own ? undefined : "A teammate's session: only its owner can mark it"}
             onToggle={(range) => onToggle(key, range)}
           />
         )}
@@ -247,12 +240,6 @@ export const SessionTableRow = memo(function SessionTableRow({
       </div>
       <div role="gridcell" className={cn(COLUMN.review, quietCell, sameBranch && git && "opacity-55 group-hover/row:opacity-100")} title={git?.label}>
         {git ? <GitMarkView mark={git} /> : null}
-      </div>
-      <div role="gridcell" className={cn(COLUMN.tags, quietCell)}>
-        {/* The session's link too, over the row's: pointing at the tags can show them all, and a click opens the session. */}
-        {sessionTags.length ? (
-          <ChatTagBadges tags={sessionTags} reveal className="relative z-[1]" box={(box) => <SessionLink session={session} tabIndex={-1} draggable={false} {...box} />} />
-        ) : null}
       </div>
       <div role="gridcell" className={cn(COLUMN.created, "text-[10.5px] tabular-nums", QUIET_TEXT)}>
         {session.createdAt ? (

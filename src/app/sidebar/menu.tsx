@@ -431,7 +431,7 @@ export function MenuItem({
 /** A caption over a group of items: "Branch …/806-teammates-sh", "For everyone in Acme". */
 export function MenuCaption({ children, className }: { children: ReactNode; className?: string }) {
   const surface = useContext(SurfaceContext);
-  const classes = cn("flex min-w-0 items-baseline gap-1.5 px-2 pt-1.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground", className);
+  const classes = cn("flex min-w-0 items-baseline gap-1.5 px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground", className);
   if (surface.kind === "sheet") return <div className={cn(classes, "px-3 pt-2")}>{children}</div>;
   return <DropdownMenuLabel className={classes}>{children}</DropdownMenuLabel>;
 }

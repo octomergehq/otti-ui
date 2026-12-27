@@ -112,7 +112,7 @@ export const teamProjectOfGroup = (groupKey: string): string | null =>
  * for an owner's account workspace. */
 export function teamRepositoryLabel(key: string): string {
   if (!key.startsWith("~")) return key;
-  // A member's chats without a project, as the app names them ("Chats").
+  // A member's chats without a project.
   if (isTeamWorkspaceKey(key)) return `${key.slice(1)}'s chats`;
   const [owner, ...project] = key.slice(1).split("/");
   return `${owner} / ${project.join("/")}`;

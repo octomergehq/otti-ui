@@ -142,7 +142,7 @@ function TeamsSection({ view }: { view: BillingView }) {
           {sidebar ? (
             <button
               type="button"
-              onClick={() => sidebar.openTab("teams")}
+              onClick={() => sidebar.openTeams()}
               className="cursor-pointer font-medium text-primary underline-offset-4 hover:underline"
             >
               Create one

@@ -211,7 +211,7 @@ export function ArchivedSessionsTab({
       for (const session of sessions) {
         if (!ownInProject(session, project)) continue;
         const loc =
-          session.target.type === "project" ? `${session.target.projectSlug} / ${session.target.branchName}` : "Chats";
+          session.target.type === "project" ? `${session.target.projectSlug} / ${session.target.branchName}` : "No project";
         out.push({
           kind: "own",
           key: ownKey(session.sessionId),
@@ -314,7 +314,7 @@ export function ArchivedSessionsTab({
     ]);
     if (project) listed.add(project);
     return [...listed]
-      .map((id) => ({ id, label: id === WORKSPACE_FILTER ? "Chats" : (slugs.get(id) ?? projectSlugOf(sessions, teammates, id) ?? "A project") }))
+      .map((id) => ({ id, label: id === WORKSPACE_FILTER ? "No project" : (slugs.get(id) ?? projectSlugOf(sessions, teammates, id) ?? "A project") }))
       .sort((left, right) => left.label.localeCompare(right.label));
   }, [sessions, teammates, slugs, project]);
 
@@ -394,7 +394,7 @@ export function ArchivedSessionsTab({
         render: (row) => {
           if (row.kind === "own") {
             const { target } = row.session;
-            if (target.type !== "project") return <span className={cn("truncate text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)}>Chats</span>;
+            if (target.type !== "project") return <span className={cn("truncate text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)}>No project</span>;
             return (
               <span className={cn("truncate text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)} title={row.locationText}>
                 {target.projectSlug} / <span className="font-mono text-foreground/80">{target.branchName}</span>
@@ -598,7 +598,7 @@ export function ArchivedSessionsTab({
           <Archive className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
           <h2 className="font-medium">No archived sessions</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Archive a session from its row in the sidebar, its menu (E), or a selection in All sessions. It leaves your list, keeps everything, and comes back here when you
+            Archive a session from its row in the sidebar, its menu (E), or a selection in All chats. It leaves your list, keeps everything, and comes back here when you
             unarchive it.
             {teams.length ? " Teammates' sessions archived for you, by you or by a team of yours, come here too." : ""}
           </p>
@@ -693,7 +693,7 @@ export function ArchivedSessionsTab({
           items={suggestions.sessions.map((suggestion) => ({
             id: suggestion.sessionId,
             name: sessionName(suggestion),
-            detail: `${suggestion.target.type === "project" ? `${projectLabel(suggestion.target.projectId)} · ${suggestion.target.branchName}` : "Chats"} · last active ${formatDay(suggestion.lastActiveAt)}`,
+            detail: `${suggestion.target.type === "project" ? `${projectLabel(suggestion.target.projectId)} · ${suggestion.target.branchName}` : "No project"} · last active ${formatDay(suggestion.lastActiveAt)}`,
           }))}
           checkLabel={(name) => `Archive ${name}`}
           confirm={(count) => `Archive ${count ? count.toLocaleString() : ""}`}

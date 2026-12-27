@@ -25,10 +25,8 @@ export type ChatAttention = {
   isUnseen: (sessionId: string) => boolean;
   /** Whether one of a project's chats shows as unseen (of the 500 newest unseen, which the app holds). */
   hasUnseenIn: (projectId: string) => boolean;
-  /** Unseen chats as the Latest tab counts them. */
+  /** How many chats show as unseen. */
   count: number;
-  /** Unseen chats other than this one, for the phone's way back. */
-  countOther: (sessionId: string | undefined) => number;
   markSeen: (sessionIds: readonly string[]) => void;
   markUnseen: (sessionIds: readonly string[]) => void;
   /** Mark all as seen: every unseen chat of the user's, or every one of a project's. */
@@ -174,7 +172,6 @@ export function ChatAttentionProvider({
       isUnseen: (sessionId) => unseenIds.has(sessionId) && !hidden(sessionId),
       hasUnseenIn: (projectId) => !!payload?.sessions.some((session) => session.projectId === projectId && !hidden(session.id)),
       count: Math.max(0, shownTotal),
-      countOther: (sessionId) => Math.max(0, total - (sessionId && unseenIds.has(sessionId) ? 1 : 0)),
       markSeen: (sessionIds) => {
         setKeptUnread((previous) => (sessionIds.some((id) => previous.has(id)) ? new Set([...previous].filter((id) => !sessionIds.includes(id))) : previous));
         void send(sessionIds, true).catch(() => undefined);
@@ -197,7 +194,6 @@ const NO_ATTENTION: ChatAttention = {
   isUnseen: () => false,
   hasUnseenIn: () => false,
   count: 0,
-  countOther: () => 0,
   markSeen: () => {},
   markUnseen: () => {},
   markAllSeen: () => {},
@@ -213,21 +209,5 @@ export function useChatAttention(): ChatAttention {
 export function UnseenDot({ className }: { className?: string }) {
   return (
     <span className={cn("size-2 shrink-0 rounded-full bg-sky-500 dark:bg-sky-400", className)} role="img" aria-label="Unseen" title="Unseen: the agent finished or asked you something since you last looked" />
-  );
-}
-
-/** The count on the Latest tab's bell. */
-export function UnseenCountBadge({ count, className }: { count: number; className?: string }) {
-  if (count <= 0) return null;
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "pointer-events-none absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-sky-500 px-1 text-[10px] font-semibold leading-none text-white tabular-nums ring-2 ring-background dark:bg-sky-400 dark:text-sky-950",
-        className,
-      )}
-    >
-      {count > 99 ? "99+" : count}
-    </span>
   );
 }

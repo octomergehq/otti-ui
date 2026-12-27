@@ -1,22 +1,19 @@
 /**
- * The list's head: one row over the list, and no field, which would read as a search.
- * Unseen, Asking and Running, each the rows' own mark with how many sessions it matches (so the head is also the
- * list's legend), toggled any-of; Whose, for someone in a team; More, the other statuses, tags and a name, where a
- * filter can still be written; and how the list is grouped and sorted, in words where they fit and as an icon where
- * the row is narrow. On a phone the chips are 32 px and More and the menus open as sheets.
- *
- * It is built from parts (`HeadChip`, `WhoseMenu`, `MoreFilters`, `GroupingMenu`) so that the team page can make its
- * own head of them: Asking and Running, a member in Whose's place, More and its own groupings.
+ * The parts that filter and group a list of sessions, from which the team page's head (TeamHead.tsx) and the session
+ * table's toolbar (SessionTable.tsx) are made: Unseen, Asking and Running, each the rows' own mark with how many
+ * sessions it matches, toggled any-of; Whose, for someone in a team; More, the other statuses and a name, where a filter
+ * can still be written; Mark all as seen; and how a list is grouped and sorted, in words where they fit and as an icon
+ * where the row is narrow. On a phone the chips are 32 px, and More and the menus open as sheets. The sidebar's own head
+ * (ChatsHead.tsx) has one menu in words instead, with the filter's help from here (`FilterHelp`).
  */
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleStop, FilePen, Layers, ListFilter, LoaderCircle, MessageCircleQuestion, UserRound, Users, Watch } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
-import { ChatTagDot, useChatTags } from "@/app/components/chat-tags";
-import type { ListGrouping, ListOrder, MoreStatus } from "./head-state";
+import type { ListOrder, MoreStatus } from "./head-state";
 import { MenuCaption, MenuItem, MenuSeparator, RowMenu, useKeyboardFocusBack } from "./menu";
 import { TONE } from "./tones";
 
@@ -173,7 +170,7 @@ const MORE_STATUSES: Array<{ id: MoreStatus; label: string; icon: ReactNode }> =
   { id: "draft", label: "Draft", icon: <FilePen className={TONE.t3} /> },
 ];
 
-/** A toggle of More: a status or a tag. */
+/** A toggle of More: a status. */
 function FacetChip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
@@ -191,28 +188,21 @@ function FacetChip({ pressed, onClick, children }: { pressed: boolean; onClick: 
   );
 }
 
-export type MoreFiltersValue = { statuses: readonly MoreStatus[]; tags: readonly string[]; text: string };
-
-const ALL_STATUSES: readonly MoreStatus[] = ["waiting", "stopped", "done", "draft"];
+export type MoreFiltersValue = { statuses: readonly MoreStatus[]; text: string };
 
 /**
- * More: the other statuses (Waiting, Stopped, Done, Draft), the user's tags, and a name to contain, where a
- * filter in the list's language (`#ui and not stopped`) can be written too. A popover; a sheet on a phone. Its chip
- * is filled, with a count, while any of its filters is on.
- *
- * A page that lists other people's sessions (the team page) offers what applies there: `statuses` it lists (no
- * Draft: drafts are their owners'), no tags (`tags={false}`: tags are their owners'), and its own help
- * (`examples`, `writeExample`).
+ * More: the statuses a page offers besides its chips (`statuses`) and a name to contain, where a filter in the list's
+ * language (`writeExample`) can be written too, with the page's own help (`examples`). A popover; a sheet on a phone. Its
+ * chip is filled, with a count, while any of its filters is on.
  */
 export function MoreFilters({
   value,
   onChange,
   count,
   error,
-  statuses = ALL_STATUSES,
-  tags: withTags = true,
-  examples = EXAMPLES,
-  writeExample = "#ui and not stopped",
+  statuses,
+  examples,
+  writeExample,
 }: {
   value: MoreFiltersValue;
   onChange: (value: Partial<MoreFiltersValue>) => void;
@@ -220,20 +210,17 @@ export function MoreFilters({
   count: number;
   /** What is wrong with the written filter. */
   error: string | null;
-  /** The statuses it offers, in this order; none leaves the row out. */
-  statuses?: readonly MoreStatus[];
-  /** The user's tags; false where the sessions listed aren't the user's. */
-  tags?: boolean;
+  /** The statuses it offers, in this order. */
+  statuses: readonly MoreStatus[];
   /** The help's examples: what to write, and what it finds. */
-  examples?: ReadonlyArray<readonly [string, string]>;
+  examples: ReadonlyArray<readonly [string, string]>;
   /** The filter shown under the field as one that can be written. */
-  writeExample?: string;
+  writeExample: string;
 }) {
   const phone = useSidebarLayout() === "phone";
   const [open, setOpen] = useState(false);
   // The ring on the trigger is the keyboard's: a pointer's close doesn't give the trigger the focus back.
   const focusBack = useKeyboardFocusBack();
-  const tags = useChatTags(withTags);
   const shownStatuses = MORE_STATUSES.filter((status) => statuses.includes(status.id)).sort((left, right) => statuses.indexOf(left.id) - statuses.indexOf(right.id));
   const fieldId = useId();
   const errorId = useId();
@@ -252,39 +239,24 @@ export function MoreFilters({
         <b className="font-semibold">More filters</b>
         <span className="flex-1" />
         {count ? (
-          <button type="button" className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground" onClick={() => onChange({ statuses: [], tags: [], text: "" })}>
+          <button type="button" className="cursor-pointer text-[11px] text-muted-foreground hover:text-foreground" onClick={() => onChange({ statuses: [], text: "" })}>
             Clear
           </button>
         ) : null}
       </div>
-      {shownStatuses.length ? (
-        <div className="flex items-start gap-2">
-          <span className="w-12 shrink-0 pt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">Status</span>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Status">
-            {shownStatuses.map((status) => (
-              <FacetChip key={status.id} pressed={value.statuses.includes(status.id)} onClick={() => onChange({ statuses: toggle(value.statuses, status.id) })}>
-                {status.icon}
-                {status.label}
-              </FacetChip>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      {withTags && tags.tags.length ? (
-        <div className="flex items-start gap-2">
-          <span className="w-12 shrink-0 pt-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">Tags</span>
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Tags">
-            {tags.tags.map((tag) => (
-              <FacetChip key={tag.id} pressed={value.tags.includes(tag.name)} onClick={() => onChange({ tags: toggle(value.tags, tag.name) })}>
-                <ChatTagDot color={tag.color} />
-                {tag.name}
-              </FacetChip>
-            ))}
-          </div>
-        </div>
-      ) : null}
       <div className="flex items-start gap-2">
-        <label htmlFor={fieldId} className="w-12 shrink-0 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">
+        <span className="w-12 shrink-0 pt-1 text-muted-foreground">Status</span>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Status">
+          {shownStatuses.map((status) => (
+            <FacetChip key={status.id} pressed={value.statuses.includes(status.id)} onClick={() => onChange({ statuses: toggle(value.statuses, status.id) })}>
+              {status.icon}
+              {status.label}
+            </FacetChip>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <label htmlFor={fieldId} className="w-12 shrink-0 pt-1.5 text-muted-foreground">
           Name
         </label>
         <div className="min-w-0 flex-1">
@@ -316,7 +288,7 @@ export function MoreFilters({
         <span>
           Or write it: <code className="font-mono">{writeExample}</code>
         </span>
-        <FilterHelp examples={examples} owner={withTags} />
+        <FilterHelp examples={examples} />
       </div>
     </div>
   );
@@ -336,7 +308,7 @@ export function MoreFilters({
         <DrawerTrigger asChild>{chip}</DrawerTrigger>
         <DrawerContent>
           <DrawerTitle className="sr-only">More filters</DrawerTitle>
-          <DrawerDescription className="sr-only">{withTags ? "Statuses, tags and a name the list's sessions match" : "Statuses and a name the list's sessions match"}</DrawerDescription>
+          <DrawerDescription className="sr-only">Statuses and a name the list's sessions match</DrawerDescription>
           <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
         </DrawerContent>
       </Drawer>
@@ -357,11 +329,10 @@ export function MoreFilters({
   );
 }
 
-const EXAMPLES: ReadonlyArray<readonly [string, string]> = [
-  ["sidebar bug", "the name or a tag contains both words"],
-  ['"fix the bug"', "the name or a tag contains the phrase"],
-  ["#done", "tagged done"],
-  ["not #done", "not tagged done (also -#done)"],
+const OWN_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
+  ["sidebar bug", "the name contains both words"],
+  ['"fix the bug"', "the name contains the phrase"],
+  ["needs-you", "it asks you something, has a result you haven't seen, or waits for you to resume it"],
   ["unseen", "unseen; seen for the others"],
   ["draft", "you saved a draft"],
   ["asking", "an agent asked you something"],
@@ -369,22 +340,24 @@ const EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["waiting", "an agent waits for a timer, its sub-agents or the model provider"],
   ["stopped", "an agent stopped before finishing"],
   ["done", "the main agent finished its task"],
+  ["not done", "the main agent hasn't finished its task (also -done)"],
   ["asking or stopped", "either"],
-  ["(#ios or #android) not #done", "grouped with parentheses"],
+  ["(ios or android) not done", "grouped with parentheses"],
 ];
 
-/** How to write a filter: with `owner`, of the user's own sessions (names, tags, unseen, drafts and statuses); else of
- * others' (names and statuses). */
-function FilterHelp({ examples, owner }: { examples: ReadonlyArray<readonly [string, string]>; owner: boolean }) {
+/** How to write a filter: of a list with the user's own sessions (names, unseen, drafts and statuses), or, with a page's
+ * own `examples`, of others' (names and statuses). */
+export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [string, string]> }) {
+  const owner = !examples;
   return (
     <Popover>
       <PopoverTrigger className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" aria-label="How to write a filter" title="How to write a filter">
         <CircleHelp className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] space-y-2 p-3 text-xs">
-        <p className="font-medium">{owner ? "Filter by name, tag, unseen, your drafts and what the agents do" : "Filter by name and what the agents do"}</p>
+        <p className="font-medium">{owner ? "Filter by name, unseen, your drafts and what the agents do" : "Filter by name and what the agents do"}</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          {examples.map(([example, meaning]) => (
+          {(examples ?? OWN_EXAMPLES).map(([example, meaning]) => (
             <div key={example} className="contents">
               <dt>
                 <code className="font-mono text-[11px]">{example}</code>
@@ -395,7 +368,7 @@ function FilterHelp({ examples, owner }: { examples: ReadonlyArray<readonly [str
         </dl>
         {owner ? (
           <p className="text-muted-foreground">
-            Words match anywhere in a session's name or its tags' names. To search for a keyword (unseen, seen, draft, asking, running, waiting, stopped, done, and,
+            Words match anywhere in a session's name. To search for a keyword (needs-you, unseen, seen, draft, asking, running, waiting, stopped, done, and,
             or, not), put it in quotes. not binds tightest, then and, then or. A teammate's session matches by its name and what its agents do.
           </p>
         ) : (
@@ -409,11 +382,9 @@ function FilterHelp({ examples, owner }: { examples: ReadonlyArray<readonly [str
   );
 }
 
-export const GROUPING_LABEL: Record<ListGrouping, string> = { project: "By project", none: "Not grouped", branch: "By branch", tag: "By tag", status: "By status" };
-
 /**
- * How the list is grouped (Project, None, Branch, Tag, Status) and sorted (Latest activity, Created, Name): words where
- * they fit, an icon where the head is narrow. `groupings` lets a team page offer its own.
+ * How a list is grouped (`groupings`) and sorted (Latest activity, Created, Name): words where they fit, an icon where
+ * the head is narrow (`data-compact` on the toolbar around it).
  */
 export function GroupingMenu<G extends string>({
   grouping,
@@ -450,7 +421,7 @@ export function GroupingMenu<G extends string>({
           title="Group and sort"
           className="relative ml-auto inline-flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-full pr-0.5 pl-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-8 max-md:text-xs dark:text-slate-300"
         >
-          {/* The words, unseen, for HeadRow to measure whether they fit. */}
+          {/* The words, unseen, for the head to measure whether they fit. */}
           <span data-grouping-words="" aria-hidden="true" className="invisible absolute whitespace-nowrap">
             {caption}
           </span>
@@ -477,85 +448,37 @@ export function GroupingMenu<G extends string>({
   );
 }
 
-/**
- * The head's row: its parts side by side, the grouping at its end. Where the row is too narrow for the grouping's
- * words beside the other parts (at 240 px, or with long counts at 288 px), the grouping shows as an icon: the
- * row measures the room its other parts leave when it or one of them changes size, and when a part comes or goes
- * (Whose, once the user's teams are known), never on a render of its own. `below` is a line under the row, while the
- * list needs one (Mark all as seen while Unseen is on).
- */
-export function HeadRow({ children, below }: { children: ReactNode; below?: ReactNode }) {
-  const toolbar = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
-  useLayoutEffect(() => {
-    const row = toolbar.current;
-    if (!row) return;
-    const measure = () => {
-      const grouping = row.querySelector<HTMLElement>("[data-part=group]");
-      const words = row.querySelector<HTMLElement>("[data-grouping-words]");
-      if (!grouping || !words) return setCompact(false);
-      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const others = [...row.children].filter((child) => child !== grouping) as HTMLElement[];
-      const taken = others.reduce((sum, child) => sum + child.getBoundingClientRect().width + gap, 0);
-      // The words, the chevron and the button's padding.
-      const needed = words.getBoundingClientRect().width + 18;
-      setCompact(row.clientWidth - taken < needed);
-    };
-    measure();
-    const resizes = new ResizeObserver(measure);
-    const observe = () => {
-      resizes.disconnect();
-      resizes.observe(row);
-      for (const child of row.children) resizes.observe(child);
-      // The grouping's words, unseen: another grouping's are longer or shorter while its button shows the icon.
-      const words = row.querySelector("[data-grouping-words]");
-      if (words) resizes.observe(words);
-    };
-    observe();
-    // A part that comes or goes is observed (or no longer), and the room measured again.
-    const parts = new MutationObserver(() => {
-      observe();
-      measure();
-    });
-    parts.observe(row, { childList: true });
-    return () => {
-      resizes.disconnect();
-      parts.disconnect();
-    };
-  }, []);
+/** What Mark all as seen is about: how many are unseen, whether other filters are on too, and the change under way. */
+export type MarkAllSeenProps = { count: number; narrowed: boolean; pending: boolean; onMarkAll: () => void };
+
+/** Mark all as seen: it sees every unseen session, also those other filters leave out of the list (its title says so). */
+export function MarkAllSeen({ count, narrowed, pending, onMarkAll }: MarkAllSeenProps) {
   return (
-    <div className="shrink-0 border-b border-border px-2 pt-2 pb-[7px]">
-      <div ref={toolbar} data-compact={compact} className="group/toolbar flex min-w-0 items-center gap-1" role="toolbar" aria-label="Filter and group the list">
-        {children}
-      </div>
-      {below}
-    </div>
+    <button
+      type="button"
+      onClick={onMarkAll}
+      disabled={pending}
+      title={narrowed ? `Mark all ${count} unseen as seen, also those the other filters hide` : `Mark all ${count} unseen as seen`}
+      className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default disabled:opacity-50 max-md:h-8 max-md:px-2.5 max-md:text-xs dark:text-slate-300 [&_svg]:size-3.5"
+    >
+      <CheckCheck aria-hidden="true" />
+      Mark all as seen
+    </button>
   );
 }
 
 /**
- * Mark all as seen, under the head while the Unseen filter is on and something is unseen: how many, and the
- * button, which sees every one of them, also those other filters leave out of the list (its title says so then). The
- * list and the session table show it the same way.
+ * How many are unseen, with Mark all as seen, under a list's head while the list is narrowed to what is unseen (or, in
+ * the sidebar, to what needs the user) and something is.
  */
-export function MarkAllSeenLine({ count, narrowed, pending, onMarkAll, className }: { count: number; narrowed: boolean; pending: boolean; onMarkAll: () => void; className?: string }) {
-  const what = `${count} unseen ${count === 1 ? "session" : "sessions"}`;
+export function MarkAllSeenLine({ className, ...unseen }: MarkAllSeenProps & { className?: string }) {
   return (
     <div className={cn("flex min-h-7 items-center gap-2 text-[11px] text-muted-foreground max-md:min-h-9 max-md:text-xs", className)}>
       <span className="flex min-w-0 flex-1 items-center gap-1.5 tabular-nums" role="status">
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-cyan-600 dark:bg-cyan-400" />
-        <span className="truncate">{what}</span>
+        <span className="truncate">{unseen.count} unseen</span>
       </span>
-      <button
-        type="button"
-        onClick={onMarkAll}
-        disabled={pending}
-        title={narrowed ? `Mark all ${what} as seen, also those the other filters hide` : `Mark all ${what} as seen`}
-        className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default disabled:opacity-50 max-md:h-8 max-md:px-2.5 max-md:text-xs dark:text-slate-300 [&_svg]:size-3.5"
-      >
-        <CheckCheck aria-hidden="true" />
-        Mark all as seen
-      </button>
+      <MarkAllSeen {...unseen} />
     </div>
   );
 }

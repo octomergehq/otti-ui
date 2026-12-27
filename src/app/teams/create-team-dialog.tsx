@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { isValidTeamSlug, suggestTeamSlug, TEAM_NAME_MAX_LENGTH, TEAM_SLUG_HINT, teamPath } from "../../../shared/teams";
 import { TEAMS_QUERY_KEY } from "./team-ui";
 
-/** Dialog for creating a team from the Teams sidebar tab (or any empty-state prompt). */
+/** Dialog for creating a team, from Teams (or any empty-state prompt). */
 export function CreateTeamDialog({
   open,
   onOpenChange,

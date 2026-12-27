@@ -1,6 +1,6 @@
 /**
  * The session table: a project's Sessions page (`projectId`) and
- * All sessions. Every session is a row, filed under its own project, as a tree: a sub-agent's row under the row of the
+ * All chats. Every session is a row, filed under its own project, as a tree: a sub-agent's row under the row of the
  * session that started it, where that session is in the table's scope. Three views:
  *
  * - **Table** (SessionTableRow.tsx): every column, sub-agents' rows indented under their parents'; a column's header
@@ -14,9 +14,9 @@
  *
  * No view shows a row's card (the sidebar's, RowCard.tsx): a row says what it is in its cells.
  *
- * - **Toolbar**: the page's heading, where the page gives one (`heading`: All sessions' stands first in the row on a
+ * - **Toolbar**: the page's heading, where the page gives one (`heading`: All chats' stands first in the row on a
  *   desktop and on a line of its own above the search on a phone); the search (each word found in a session's name,
- *   its branch, its tags or, on All sessions, its project); Unseen, Asking and Running with the scope's counts, the
+ *   its branch or, on All chats, its project); Unseen, Asking and Running with the scope's counts, the
  *   list's quick filters, which put their chips on (Asking and Running as values of one Status chip) or take them
  *   off; the view; the Table's kind; Whose (for someone in a team); the order (Tree, Timeline); Filter; the
  *   timeline's range; and how many there are, or match.
@@ -27,7 +27,7 @@
  *   or a sub-agents' count opens or closes its group; Alt-click every level under it too. A group lists its first
  *   rows and "Show n more". A group opened since the page was read is read alone (`useTableGroups`), at once.
  * - **Selection**: the user's own rows that match have a checkbox (Shift checks a range of the rows shown, the
- *   header's checks every own match shown); the bar under the table marks them seen or unread, tags them (Tags…) or
+ *   header's checks every own match shown); the bar under the table marks them seen or unread, or
  *   deletes them. A deleted session's sub-agents become sessions of their own.
  * - Its page's address can be a link to it (table-link.ts): what it shows in `getSessionTable`'s parameters, applied
  *   and then taken out of the address, by its own page's table only. The sub-agents menus link a session with its
@@ -39,7 +39,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Loader2, SquareCheck, Tag, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Loader2, SquareCheck, Trash2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,7 +56,6 @@ import { cn } from "@/lib/utils";
 import { useProjects } from "@/app/branch/use-branch-data";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { useChatAttention } from "@/app/components/chat-attention";
-import { ChatTagsDialog } from "@/app/components/chat-tags";
 import { deleteChatsInOrder } from "@/app/components/delete-chats";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
@@ -374,10 +373,6 @@ export function SessionTable({
   const allChecked = selection.allSelected;
   const someChecked = selection.someSelected;
 
-  const [tagging, setTagging] = useState<{ sessionIds: string[]; description: string } | null>(null);
-  // Tags… of a row's menu opens this dialog too, which the rows don't hold: a tag changed under a tag filter can take
-  // the row out of the table, its menu with it, while the dialog stays (as the sidebar's list does).
-  const openRowTags = useCallback((sessionIds: string[], description: string) => setTagging({ sessionIds, description }), []);
   const [deleting, setDeleting] = useState<DeleteState | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -488,12 +483,11 @@ export function SessionTable({
       projectLabel,
       projectSlug: (id) => slugs.get(id),
       branchFacts,
-      openTags: openRowTags,
       tabStopKey: keyboard.tabStopKey,
       onRowFocus: keyboard.onRowFocus,
       teams,
     }),
-    [projectLabel, slugs, branchFacts, openRowTags, keyboard.tabStopKey, keyboard.onRowFocus, teams],
+    [projectLabel, slugs, branchFacts, keyboard.tabStopKey, keyboard.onRowFocus, teams],
   );
   // The same function while the projects' primary branches don't change, so that the rows, memoized, render only when
   // what they show does.
@@ -544,11 +538,6 @@ export function SessionTable({
       setDeleting((current) => (current ? { ...current, deleting: false, progress: null, error: apiErrorMessage(cause, "Could not delete the sessions. Try again.") } : current));
     }
   };
-  const openTags = () =>
-    setTagging({
-      sessionIds: selectedRows.map((row) => row.session.id),
-      description: selectedRows.length === 1 ? sessionDisplayName(selectedRows[0]!.session) : `${selectedRows.length} sessions`,
-    });
   const openDelete = () =>
     setDeleting({
       items: selectedRows.map((row) => ({ sessionId: row.session.id, projectId: sessionPlace(row.session).projectId, name: sessionDisplayName(row.session) })),
@@ -651,7 +640,6 @@ export function SessionTable({
           {allSessions ? <DataTableSortHeader column="project" label="Project" sort={state.sort} direction={state.direction} onSort={sortBy} className={COLUMN.project} /> : null}
           <DataTableSortHeader column="branch" label="Branch" sort={state.sort} direction={state.direction} onSort={sortBy} className={COLUMN.branch} />
           <DataTableHeaderCell className={COLUMN.review}>Review</DataTableHeaderCell>
-          <DataTableHeaderCell className={COLUMN.tags}>Tags</DataTableHeaderCell>
           <DataTableSortHeader column="created" label="Created" sort={state.sort} direction={state.direction} onSort={sortBy} className={COLUMN.created} />
           <DataTableSortHeader column="activity" label="Active" sort={state.sort} direction={state.direction} onSort={sortBy} className={COLUMN.active} />
           <Header className={COLUMN.menu}>
@@ -866,7 +854,7 @@ export function SessionTable({
   const addFilter = (
     <AddFilter project={!allSessions} chips={state.chips} context={filterContext} onAdd={(chip) => setState((current) => ({ chips: [...current.chips, chip] }))} onChange={updateChip} onRemove={removeChip} compact={phone} />
   );
-  const searchLabel = allSessions ? "Search names, branches, tags and projects" : "Search names, branches and tags";
+  const searchLabel = allSessions ? "Search names, branches and projects" : "Search names and branches";
   const busy = query.isFetching && query.isPlaceholderData ? true : undefined;
 
   return (
@@ -968,10 +956,6 @@ export function SessionTable({
             <EyeOff />
             Mark as unread
           </Button>
-          <Button variant="ghost" size="xs" onClick={openTags}>
-            <Tag />
-            Tags…
-          </Button>
           <Button variant="ghost" size="xs" disabled={!selectedMains.length} title={archiveTitle} onClick={unarchiveSelection ? unarchiveSelected : archiveSelected}>
             {unarchiveSelection ? <ArchiveRestore /> : <Archive />}
             {unarchiveSelection ? "Unarchive" : "Archive"}
@@ -995,7 +979,6 @@ export function SessionTable({
             [
               { label: "Seen", icon: <Eye />, title: "Mark the main sessions as seen", disabled: !selectedMains.length, onClick: () => attention.markSeen(selectedMains.map((row) => row.session.id)) },
               { label: "Unread", icon: <EyeOff />, title: "Mark the main sessions as unread", disabled: !selectedMains.length, onClick: () => attention.markUnseen(selectedMains.map((row) => row.session.id)) },
-              { label: "Tags", icon: <Tag />, title: "Tags…", disabled: !selectedRows.length, onClick: openTags },
               unarchiveSelection
                 ? { label: "Unarchive", icon: <ArchiveRestore />, title: archiveTitle, disabled: false, onClick: unarchiveSelected }
                 : { label: "Archive", icon: <Archive />, title: archiveTitle, disabled: !selectedMains.length, onClick: archiveSelected },
@@ -1009,7 +992,7 @@ export function SessionTable({
               disabled={action.disabled}
               onClick={action.onClick}
               className={cn(
-                // Five actions fit a phone's bar beside the count: 52 px each.
+                // The actions fit a phone's bar beside the count: 52 px each.
                 "flex h-12 w-[52px] cursor-pointer flex-col items-center justify-center gap-[3px] rounded-[10px] text-[10.5px] font-medium disabled:cursor-default disabled:opacity-40 [&_svg]:size-[17px]",
                 "danger" in action ? "text-destructive" : "text-slate-600 dark:text-slate-300",
               )}
@@ -1031,7 +1014,6 @@ export function SessionTable({
           </button>
         </div>
       ) : null}
-      {tagging ? <ChatTagsDialog sessionIds={tagging.sessionIds} description={tagging.description} open onOpenChange={(open) => !open && setTagging(null)} /> : null}
       <Dialog
         open={!!deleting}
         onOpenChange={(open) => {

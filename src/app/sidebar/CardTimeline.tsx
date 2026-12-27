@@ -3,8 +3,8 @@
  * sub-agents (subagent-tree.ts's order: the latest activity in their subtree first) as the session table's Timeline
  * draws them (`TimelineBar`: runs solid, waits amber, colour strongest on what goes on now, a dashed now), over the
  * last 24 h, 2 d or 7 d, or Fit (the default: from the earliest of them to now, as the Timeline's Fit), remembered on
- * the device; and, where All sessions can show the session (the user's own, or a teammate's on a repository the user
- * has a project for), Open in Timeline: All sessions in the Timeline view with the session's "Session and sub-agents"
+ * the device; and, where All chats can show the session (the user's own, or a teammate's on a repository the user
+ * has a project for), Open in Timeline: All chats in the Timeline view with the session's "Session and sub-agents"
  * chip.
  *
  * Its runs are read when the card opens (the card mounts while it shows): the Timeline's endpoint for the sessions it
@@ -98,7 +98,7 @@ export function CardTimeline({ session, families, onOpen, team, openInTable }: {
     <div className="flex flex-col gap-1.5" aria-busy={query.isPending || undefined}>
       <div className="h-px bg-border" />
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground">{span}</span>
+        <span className="text-[11px] font-medium text-muted-foreground">{span}</span>
         <RangeSwitch value={range} onChange={choose} ranges={RANGES} compact />
       </div>
       <div className="relative" role="group" aria-label={`${sessionDisplayName(session)} and its latest sub-agents, ${span.toLowerCase()}`}>

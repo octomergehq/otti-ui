@@ -7,6 +7,7 @@
 import { ChevronLeft } from "lucide-react";
 import { goBack } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
+import { shownCount } from "@/app/sidebar/NeedsYou";
 import { useSidebarLayout } from "./use-sidebar-layout";
 import { cn } from "@/lib/utils";
 import { getDisplayChatSessionName, type ChatSessionDisplayInput } from "../../../shared/chat-session-display";
@@ -51,7 +52,7 @@ export const TOP_BAR_ICON_BUTTON =
  * The way back, at the start of every page's top bar on a phone: one step back, to the page before, and from the first
  * page to the sidebar (navigation/app-history.ts). It counts the chats not seen yet, which the sidebar lists.
  */
-export function BackButton({ onBack, unseen = 0, className }: { onBack?: () => void; unseen?: number; className?: string }) {
+export function BackButton({ onBack, needsYou = 0, className }: { onBack?: () => void; /** How many other chats need the user. */ needsYou?: number; className?: string }) {
   const { step, fromSidebar } = useEntryMark();
   const name = step === 0 || fromSidebar ? "Back to the sidebar" : "Back";
   return (
@@ -60,15 +61,15 @@ export function BackButton({ onBack, unseen = 0, className }: { onBack?: () => v
       onClick={() => onBack?.()}
       className={cn(
         "-ml-1.5 flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-full pr-1 text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-        unseen ? "pr-2.5" : null,
+        needsYou ? "pr-2.5" : null,
         className,
       )}
-      aria-label={unseen ? `${name}, ${unseen} unseen ${unseen === 1 ? "chat" : "chats"}` : name}
+      aria-label={needsYou ? `${name}, ${needsYou} ${needsYou === 1 ? "chat needs" : "chats need"} you` : name}
     >
       <ChevronLeft className="size-6" aria-hidden="true" />
-      {unseen ? (
+      {needsYou ? (
         <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
-          {unseen > 99 ? "99+" : unseen}
+          {shownCount(needsYou)}
         </span>
       ) : null}
     </button>

@@ -49,9 +49,8 @@ export const CATALOG_QUERY_FAMILIES = [
   // Shares of the user's work with teams.
   "listOwnShares",
   "listShares",
-  // Unseen chats and chat tags.
+  // Unseen chats.
   "getUnseenChats",
-  "getChatTags",
   // What the model menus offer and Settings → Models lists, Your agents' included.
   "getModelProviders",
   "getAiProviderSettings",

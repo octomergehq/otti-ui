@@ -1,23 +1,20 @@
 /**
- * Shared sidebar tab & open controls for the signed-in shell (`RootLayout`).
- * Lets in-app links and buttons (for example "Create a team" in ShareDialog or Billing,
- * leaving/deleting a team, or `/teams` redirects)
- * switch to a sidebar tab and reveal the sidebar without needing standalone index pages.
+ * What the signed-in shell (`RootLayout`) lets pages do with the sidebar: lead to the user's teams (Create a team in the
+ * share dialog or Billing, a team left or deleted), and, on a phone, open one of the sidebar's tabs.
  */
 import { createContext, useContext } from "react";
 import type { SidebarTab } from "@/app/components/SidebarTabs";
 
-export interface OpenSidebarTabOptions {
-  /** The page shown is no page to stay on (`/teams`, a team that was left): a wide window goes to New chat beside the tab.
-   * On a phone the sidebar is a screen of its own, and takes its place. */
+export interface OpenSidebarOptions {
+  /** The page shown is no page to stay on (`/teams` on a phone, a team that was left): what opens takes its place. */
   leave?: boolean;
 }
 
 export interface SidebarControls {
-  tab: SidebarTab;
-  setTab: (tab: SidebarTab) => void;
-  /** Switch to `tab` and ensure the sidebar is visible (expanded on desktop, the screen on a phone). */
-  openTab: (tab: SidebarTab, options?: OpenSidebarTabOptions) => void;
+  /** The user's teams: their page beside the chats, or the sidebar's Teams tab on a phone. */
+  openTeams: (options?: OpenSidebarOptions) => void;
+  /** A phone: the sidebar's screen, at `tab`. */
+  openPhoneTab: (tab: SidebarTab, options?: OpenSidebarOptions) => void;
 }
 
 const SidebarControlsContext = createContext<SidebarControls | null>(null);

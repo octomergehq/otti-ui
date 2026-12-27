@@ -1,8 +1,8 @@
 /**
  * The list's other rows: the quiet rows in the list's muted tone, with nothing on hover ("10 more", "Start a new chat",
- * and in the Projects tab the archived projects' group, "All archived work…" and "New project"), the heading of a
+ * and in All projects the archived projects' group, "All archived work…" and "New project"), and the heading of a
  * branch in the grouping by branch, the one place in the list where a branch's name is, with its git mark, New session
- * and the branch's menu, and the heading of a tag in the grouping by tag.
+ * and the branch's menu.
  */
 import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -11,8 +11,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
-import { ChatTagDot } from "@/app/components/chat-tags";
-import type { ChatTag } from "../../../shared/chat-tags";
 import { BranchName } from "./BranchName";
 import { useBranchMenu } from "./BranchMenu";
 import { branchGitMark, type BranchRowState } from "./branch-state";
@@ -158,7 +156,7 @@ export const SubagentsMoreRow = memo(function SubagentsMoreRow({
   );
 });
 
-/** The archived projects' group (the Projects tab's last group): closed by default. */
+/** The archived projects' group (All projects' last group): closed by default. */
 export function ArchivedGroupRow({ open, count, onToggle, className, ...focus }: RowFocus & { open: boolean; count: number; onToggle: () => void; className?: string }) {
   return (
     <QuietRow
@@ -344,52 +342,3 @@ function BranchHeadingMenu({
     </>
   );
 }
-
-/**
- * A tag's heading in the grouping by tag: the tag's colour as a dot in the icon's place, its name, and how
- * many of the group's conversations carry it in the last place; "Untagged" heads the conversations with none of the
- * user's tags, with an empty ring in the dot's place. A conversation with several tags is under each of their
- * headings. The heading has no buttons and takes no hover: there is nothing to do to a tag here, as the tag's
- * conversations are its rows.
- */
-export const TagHeadingRow = memo(function TagHeadingRow({
-  rowKey,
-  parentKey,
-  tabStop,
-  tag,
-  total,
-}: {
-  rowKey: string;
-  parentKey: string;
-  tabStop: boolean;
-  /** The tag; null: the conversations with none of the user's tags. */
-  tag: ChatTag | null;
-  total: number;
-}) {
-  const actions = useRowActions();
-  const name = tag?.name ?? "Untagged";
-  const sessions = `${total} ${total === 1 ? "session" : "sessions"}`;
-  return (
-    <div
-      role="treeitem"
-      aria-level={2}
-      aria-label={tag ? `Tag ${tag.name}, ${sessions}` : `Sessions without a tag, ${sessions}`}
-      tabIndex={tabStop ? 0 : -1}
-      data-list-row=""
-      data-row-key={rowKey}
-      data-parent-key={parentKey}
-      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "mt-1 first:mt-0 hover:bg-transparent")}
-      style={roomStyle(28, 28)}
-      onFocus={() => actions.onRowFocus(rowKey)}
-    >
-      <Indent level={1} />
-      <Cell>{tag ? <ChatTagDot color={tag.color} /> : <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-muted-foreground/60" />}</Cell>
-      <RowName title={name} className={cn("text-[11.5px] leading-4 font-medium", tag ? TONE.t2 : QUIET_TEXT)}>
-        {name}
-      </RowName>
-      <Mark place={PLACE.status} align="center">
-        <span className={cn("list-caps text-[10.5px] tabular-nums", QUIET_TEXT)}>{total}</span>
-      </Mark>
-    </div>
-  );
-});

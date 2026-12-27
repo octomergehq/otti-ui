@@ -145,7 +145,7 @@ function SkillGroups({ groups, gridClassName, onOpen }: { groups: AgentFileGroup
   </>;
 }
 
-/** Skills (the sidebar's More tab): account skills and every project's default-branch skills. */
+/** Skills (`/skills`): account skills and every project's default-branch skills. */
 export function AgentFilesBrowser() {
   const { groups, error, loading, refresh } = useAgentFileGroups();
   const [selected, setSelected] = useState<SkillRef | null>(null);

@@ -5,29 +5,23 @@
  * app on macOS (`html.otti-desktop-darwin`, set by integration.tsx) and only to the elements marked here:
  *
  * - `[data-desktop-titlebar="navbar"]`: the top bar (ProductNavbar), whose bars are the pages' headers;
- * - `[data-desktop-sidebar]`: the open sidebar's column, "inline" when its tab bar starts after the traffic lights,
- *   "strip" when a strip of its own above the tab bar holds them (`[data-desktop-titlebar-strip]`);
- * - `[data-desktop-rail]`: the collapsed sidebar (the rail), with its strip `[data-desktop-titlebar-strip="rail"]`.
+ * - `[data-desktop-sidebar]`: the open sidebar, "strip" where a strip of its own on top holds the traffic lights and the
+ *   button that hides it (`[data-desktop-titlebar-strip]`), "inline" in a phone's layout, whose head starts after them;
+ * - `[data-desktop-rail]`: the hidden sidebar (the rail), with its strip `[data-desktop-titlebar-strip="rail"]`.
  */
 
 html.otti-desktop-darwin {
-  /* Where a header's content starts: after the traffic lights (16 + 52 px) and a little room. Keep in step with
-     TRAFFIC_LIGHTS_INSET in titlebar.tsx. */
+  /* Where a header's content starts: after the traffic lights (16 + 52 px) and a little room. */
   --desktop-traffic-lights: 80px;
-  /* The collapsed sidebar is as wide as the traffic lights need, so that no page's content goes under them. */
+  /* The hidden sidebar's rail is as wide as the traffic lights need, so that no page's content goes under them. */
   --desktop-rail-width: 80px;
 }
 
 /* ── Room for the traffic lights ───────────────────────────────────────────── */
 
-/* The open sidebar's tab bar, beside them. */
+/* The head of a phone's sidebar, beside them. */
 html.otti-desktop-darwin [data-desktop-sidebar="inline"] > :first-child {
   padding-inline-start: var(--desktop-traffic-lights);
-}
-
-/* Its strip above the tab bar, where the column is too narrow for both. */
-html.otti-desktop-darwin [data-desktop-sidebar] > [data-desktop-titlebar-strip] {
-  display: block;
 }
 
 /* The rail: wider (its room in the page's row and the fixed column), its buttons under the title bar's row. */
@@ -65,9 +59,7 @@ html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
 /* ── Moving the window ─────────────────────────────────────────────────────── */
 
 html.otti-desktop-darwin [data-desktop-titlebar="navbar"] > *,
-html.otti-desktop-darwin [data-desktop-sidebar] > [data-desktop-titlebar-strip],
-html.otti-desktop-darwin [data-desktop-sidebar] > :first-child:not([data-desktop-titlebar-strip]),
-html.otti-desktop-darwin [data-desktop-sidebar] > [data-desktop-titlebar-strip] + *,
+html.otti-desktop-darwin [data-desktop-sidebar] > :first-child,
 html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
   -webkit-app-region: drag;
   app-region: drag;
@@ -75,8 +67,7 @@ html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
 
 /* What you click in those strips doesn't move the window. */
 html.otti-desktop-darwin [data-desktop-titlebar="navbar"] > * :is(a, button, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="link"], [role="menuitem"], [role="combobox"], [role="switch"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
-html.otti-desktop-darwin [data-desktop-sidebar] > :first-child:not([data-desktop-titlebar-strip]) :is(a, button, input, [role="button"], [role="tab"], [role="link"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
-html.otti-desktop-darwin [data-desktop-sidebar] > [data-desktop-titlebar-strip] + * :is(a, button, input, [role="button"], [role="tab"], [role="link"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
+html.otti-desktop-darwin [data-desktop-sidebar] > :first-child :is(a, button, input, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
 html.otti-desktop-darwin [data-sidebar-desktop] [role="separator"] {
   -webkit-app-region: no-drag;
   app-region: no-drag;

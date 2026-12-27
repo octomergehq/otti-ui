@@ -30,7 +30,7 @@ export function TeamNotFound({ message }: { message?: string }) {
           {message ?? "This team page doesn't exist, or you aren't a member of the team. Shared work is visible only to the team's members."}
         </p>
         {sidebar ? (
-          <Button variant="outline" onClick={() => sidebar.openTab("teams")}>
+          <Button variant="outline" onClick={() => sidebar.openTeams()}>
             Your teams
           </Button>
         ) : (

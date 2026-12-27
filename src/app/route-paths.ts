@@ -49,7 +49,9 @@ export const APP_ROUTE_PATHS = {
   queues: "/queues" as const,
   // Archived projects and branches.
   archived: "/archived" as const,
-  // All sessions: the session table across every project and the workspace chats.
+  // All projects: every project, the archived ones too, found by name.
+  projects: "/projects" as const,
+  // All chats: the session table across every project and the workspace chats.
   sessions: "/sessions" as const,
   // Search: the sessions whose conversations hold a text, a result page
   // of them, `?q=` the search and the other parameters its filters and page (src/app/search/search-state.ts).

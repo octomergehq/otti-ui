@@ -211,7 +211,7 @@ function ArchivedView({ userId }: { userId: string }) {
     projects: loading ? null : archivedProjects.length,
   };
   const filteredName =
-    projectFilter === WORKSPACE_FILTER ? "Chats" : projectFilter ? (projects.find((project) => project.id === projectFilter)?.slug ?? "one project") : null;
+    projectFilter === WORKSPACE_FILTER ? "No project" : projectFilter ? (projects.find((project) => project.id === projectFilter)?.slug ?? "one project") : null;
 
   // --- Archived Branches table definition ---
   const archivedBranchColumns = useMemo<readonly DataTableColumn<ArchivedEntry>[]>(

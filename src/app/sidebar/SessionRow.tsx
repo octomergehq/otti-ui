@@ -7,8 +7,10 @@
  * team archive mark.
  *
  * `context` says what the row's heading already says, and so what it adds: under a project its branch's git mark
- * (`project`), under a branch heading nothing (`branch`), and without project rows its project's name in a last
- * column (`flat`). A sub-agent adds a git mark only where it works on another branch than its parent (`gitNew`).
+ * (`project`), under a branch heading nothing (`branch`), and without a project row above it the git mark and its
+ * project's tile (`flat`). A sub-agent adds a git mark only where it works on another branch than its parent (`gitNew`).
+ * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
+ * don't give it.
  *
  * The rows are a tree (subagent-tree.ts): a session with sub-agents has a chevron in the column before its icon,
  * which opens one level (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines
@@ -39,12 +41,16 @@ import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, typ
 import { namesInWords, sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
 import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
+import { ProjectTile, type TileProject } from "./ProjectTile";
 import { Cell, COLUMN, GitMarkView, gitMarkWidth, Indent, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
 import { useRowActions, useRows, type BranchFacts } from "./rows-context";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { sameTreePlace, sameWork, subagentTree, type RowSubagents, type TreePlace } from "./subagent-tree";
 import { TeammateSessionMenu, toggleArchiveForMe } from "./TeammateSessionMenu";
 import { openCloseKeys } from "./tree-keyboard";
+
+/** The project of a row that no project row above it names. */
+export type RowProject = { tile: TileProject; label: string };
 
 export type SessionRowProps = {
   session: ListSession;
@@ -54,8 +60,12 @@ export type SessionRowProps = {
    * indented a column for their chevrons, without a project row above them. */
   ariaLevel?: number;
   context: "project" | "branch" | "flat";
-  /** `flat`: the project's name, in a column as wide as the list's longest (at most 72 px). */
-  label?: { text: string; width: number };
+  /** `flat`: its project, shown as its tile; absent for one without a project. */
+  project?: RowProject;
+  /** When it was last active, or was made where the list is sorted by that: `2h`, and in words. Empty for a sub-agent,
+   * whose other marks stand where its session's do; absent on a page whose rows end with their git mark. */
+  age?: string;
+  ageWords?: string;
   /** A sub-agent listed under its parent. */
   nested?: boolean;
   /** Its place in its conversation's tree: its depth, its lines, its sub-agents and whether their group is open. */
@@ -105,7 +115,7 @@ export function SessionRow(props: SessionRowProps) {
   return <SessionRowView {...props} active={active} onScreen={active} unseen={unseen} tabStop={rows.tabStopKey === props.rowKey} facts={facts} branch={listed ?? queried} />;
 }
 
-const sameLabel = (left: SessionRowProps["label"], right: SessionRowProps["label"]) => left === right || (!!left && !!right && left.text === right.text && left.width === right.width);
+const sameProject = (left: RowProject | undefined, right: RowProject | undefined) => left === right || (!!left && !!right && left.label === right.label && left.tile.id === right.tile.id);
 
 /** Whether a row shows the same: its session object (the list keeps it while it is unchanged), its place, its state. */
 function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps & SessionRowState): boolean {
@@ -124,7 +134,9 @@ function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps
     left.tabStop === right.tabStop &&
     left.facts === right.facts &&
     left.branch === right.branch &&
-    sameLabel(left.label, right.label) &&
+    left.age === right.age &&
+    left.ageWords === right.ageWords &&
+    sameProject(left.project, right.project) &&
     sameTreePlace(left.tree, right.tree) &&
     sameWork(left.work, right.work)
   );
@@ -153,68 +165,58 @@ function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement |
 }
 
 /**
- * The places a row's marks take, and the room its name keeps. Its one button is the menu button (Archive session is
- * in its menu). Under a project or a branch heading the last place shows the row's git mark, or what stands in
- * its place (`git`: how wide it is, null for nothing), and gives way to the menu button while that shows; before its
- * cell, which a row without one keeps, so that they stand where they do on the other rows, come the owner's initial
- * and the sub-agents at work (`subagents`: how wide their mark is, null for none), a control the button never covers.
- * `team`: a teammate's row carries the team archive mark, in the git mark's place, or where a row has none (a list
- * without project rows) as its icon alone before the owner's initial.
+ * The places a row's marks take, from its end, and the room its name keeps: when it was last active (`age`), its
+ * project's tile (`project`), then its branch's git mark, or what stands in its place (`git`: how wide it is, null for
+ * nothing), and before the git mark's cell, which a row without one keeps, so that they stand where they do on the
+ * other rows, the owner's initial and the sub-agents at work (`subagents`: how wide their mark is, null for none). The
+ * last of them gives way to the row's one button, its menu's, while that shows (Archive session is in the menu); a row
+ * without an age or a tile ends with its git mark. The sub-agents' mark is a control, which the button never covers.
+ * `team`: a teammate's row carries the team archive mark in the git mark's place, as its icon alone beside a tile.
  */
-function places({
-  context,
-  label,
-  initial,
-  git,
-  subagents,
-  team = false,
-}: {
-  context: SessionRowProps["context"];
-  label?: SessionRowProps["label"];
-  initial: boolean;
-  git: number | null;
-  subagents: number | null;
-  team?: boolean;
-}) {
-  if (context === "flat" && label) {
-    const project = { right: 4, width: label.width };
-    const subs = { right: label.width + 10, width: subagents ?? PLACE.subs.width };
-    const people = { right: label.width + 38, width: PLACE.people.width };
-    const teamMark = team ? { right: label.width + 56, width: TEAM_MARK_ICON } : null;
-    // The menu button shows over the end of the project's name, which ends before it then (`ProjectLabel`).
-    return { project, subs, people, git: null, team: teamMark, room: nameRoom([project, subagents !== null && subs, initial && people, teamMark]) };
-  }
-  const shown = team ? TEAM_MARK_WIDTH : git;
-  const gitPlace = shown === null ? null : { right: PLACE.git.right, width: shown };
+function places({ age, project, initial, git, subagents, team = false }: { age: string | undefined; project: boolean; initial: boolean; git: number | null; subagents: number | null; team?: boolean }) {
+  const agePlace = age ? PLACE.age : null;
+  const beforeAge = age === undefined ? PLACE.git.right : PLACE.age.right + PLACE.age.width + MARK_GAP;
+  const tile = project ? { right: beforeAge, width: PLACE.tile.width } : null;
+  const gitRight = tile ? tile.right + tile.width + MARK_GAP : beforeAge;
+  const shown = team ? (project ? TEAM_MARK_ICON : TEAM_MARK_WIDTH) : git;
+  const gitPlace = shown === null ? null : { right: gitRight, width: shown };
   // The git mark's cell, wider where its mark is (`↑12`): what comes before it starts past it.
-  const cell = PLACE.git.right + Math.max(PLACE.git.width, shown ?? 0);
+  const cell = gitRight + Math.max(PLACE.git.width, shown ?? 0);
   const people = { right: cell + MARK_GAP, width: PLACE.people.width };
   const subs = { right: (initial ? people.right + people.width : cell) + MARK_GAP, width: subagents ?? PLACE.subs.width };
-  return { project: null, subs, people, git: gitPlace, team: team ? gitPlace : null, room: nameRoom([gitPlace, initial && people, subagents !== null && subs]) };
+  return {
+    age: agePlace,
+    tile,
+    git: gitPlace,
+    gitLast: age === undefined && !tile,
+    people,
+    subs,
+    room: nameRoom([agePlace, tile, gitPlace, initial && people, subagents !== null && subs]),
+  };
 }
 
-/** The team archive mark's icon alone (a list without project rows): its 10 px icon in its chip. */
+/** The team archive mark's icon alone (beside a tile): its 10 px icon in its chip. */
 const TEAM_MARK_ICON = 16;
 /** The team archive mark with its team's name, cut where it is long (`TeamArchiveChip`). */
 const TEAM_MARK_WIDTH = 48;
 /** "Archived" in the git mark's place: 44 px at 10.5 px in Inter, and a little to spare. */
 const ARCHIVED_WIDTH = 46;
-/** While the menu button shows on a desktop, the project's name in the last place (4 px from the row's edge) ends 2 px
- * before the button (2 to 22 px): 20 px in. */
-const LABEL_BESIDE_MENU = "md:group-hover/row:pr-[20px] md:group-focus-visible/row:pr-[20px] md:group-data-[menu=open]/row:pr-[20px]";
 
-/**
- * A list without project rows ends a row with its project's name, in the last place, where the menu button
- * shows over its end. The button is a quiet icon on the row's own background, which the name showed
- * through: while it shows, the name ends before it, cut where it is long. On a phone the button always shows and the
- * name stands past it (`--row-menu`).
- */
-function ProjectLabel({ place, text }: { place: { right: number; width: number }; text: string }) {
+/** The end of a row in the sidebar's list: its project's tile, where no row above it names the project, and its age. */
+function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; project: RowProject | undefined; age: string | undefined }) {
   return (
-    <Mark place={place}>
-      {/* Smaller than the name, so centring alone sits it above the name's baseline: one pixel down lines them up. */}
-      <span className={cn("min-w-0 translate-y-px truncate text-[10.5px]", QUIET_TEXT, LABEL_BESIDE_MENU)}>{text}</span>
-    </Mark>
+    <>
+      {marks.tile && project ? (
+        <Mark place={marks.tile} last={age === undefined}>
+          <ProjectTile project={project.tile} size={14} />
+        </Mark>
+      ) : null}
+      {marks.age && age ? (
+        <Mark place={marks.age} align="end" last>
+          <span className={cn("list-caps shrink-0 text-[10.5px] tabular-nums", QUIET_TEXT)}>{age}</span>
+        </Mark>
+      ) : null}
+    </>
   );
 }
 
@@ -257,7 +259,7 @@ function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePl
   );
 }
 
-function OwnSessionRow({ session, level, ariaLevel, context, label, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
+function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
   const actions = useRowActions();
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
@@ -275,8 +277,9 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
   const calm = !unseen && CALM_KINDS.has(indicator.kind);
   const appearance = getChatSessionAppearance(session);
   const AppearanceIcon = appearance.icon;
-  // Under a project a main session's git mark; a sub-agent's only where it works on another branch than its parent.
-  const git = archived ? null : (nested ? gitNew : context === "project") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
+  // A main session's git mark, but under its branch's heading; a sub-agent's only where it works on another branch than
+  // its parent.
+  const git = archived ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
   // The mark of a closed group: what it hides of the sub-agents at work below it.
   const mark = !tree.open && work ? work : undefined;
   // E archives the user's own top-level sessions (a sub-agent archives with its main session), and unarchives an
@@ -286,7 +289,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
     actions.hideCard(rowKey);
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
-  const marks = places({ context, label, initial: false, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
+  const marks = places({ age, project: !!project, initial: false, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
   const destination =
     session.target.type === "project"
       ? { to: APP_ROUTE_PATHS.branchChat, params: { projectId: session.target.projectId, branchName: session.target.branchName, sessionId: session.id } }
@@ -306,7 +309,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
       aria-level={ariaLevel ?? level + 1}
       aria-selected={active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark) : null, label ? `in ${label.text}` : null].filter(Boolean).join(", ")}
+      aria-label={[name, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={archivable ? "E" : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
@@ -378,12 +381,12 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
         {name}
       </RowName>
       {archived && marks.git ? (
-        <Mark place={marks.git} align="end" last>
+        <Mark place={marks.git} align="end" last={marks.gitLast}>
           <span className={cn("min-w-0 truncate text-[10.5px]", QUIET_TEXT)}>Archived</span>
         </Mark>
       ) : null}
       {git && marks.git ? (
-        <Mark place={marks.git} align="end" last>
+        <Mark place={marks.git} align="end" last={marks.gitLast}>
           <span title={git.label} className="flex shrink-0">
             <GitMarkView mark={git} />
           </span>
@@ -394,7 +397,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, label, nested = fal
           <SubagentsMarkButton active={mark.active} running={mark.running} asking={mark.asking} grey={false} onToggle={() => actions.openWork(session)} label={`Show ${subagentsWords(mark)}`} />
         </Mark>
       ) : null}
-      {marks.project && label ? <ProjectLabel place={marks.project} text={label.text} /> : null}
+      <EndMarks marks={marks} project={project} age={age} />
       {menu.mounted ? (
         <OwnSessionMenu
           session={session}
@@ -466,7 +469,6 @@ function OwnSessionMenu({
       onRename={onRename}
       onPreview={rows.onPreview && !nested ? (opener) => rows.onPreview?.(session.id, opener) : undefined}
       previewDisabled={rows.previewDisabled}
-      onOpenTags={rows.openTags}
       open={open}
       onOpenChange={onOpenChange}
       onActiveChange={onActiveChange}
@@ -484,7 +486,7 @@ function OwnSessionMenu({
   );
 }
 
-function TeammateRow({ session, level, ariaLevel, context, label, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, tabStop }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
+function TeammateRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, tabStop }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
   const actions = useRowActions();
   const viewerId = useViewerId();
   const link = useRef<HTMLAnchorElement>(null);
@@ -500,9 +502,9 @@ function TeammateRow({ session, level, ariaLevel, context, label, nested = false
   // A teammate's git mark is their branch's review alone: no dot, `↑n` or merge mark, since what they haven't
   // pushed or merged is about their checkout, not the user's. A sub-agent's only where it is on another branch.
   // The team archive mark takes its place; the card says the review.
-  const git = !team && (nested ? gitNew : context === "project") ? teammateGitMark(session.review) : null;
+  const git = !team && (nested ? gitNew : context !== "branch") ? teammateGitMark(session.review) : null;
   const mark = !tree.open && work ? work : undefined;
-  const marks = places({ context, label, initial: !nested, git: git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null, team: !!team });
+  const marks = places({ age, project: !!project, initial: !nested, git: git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null, team: !!team });
   useCardHide(rowKey);
   // One of them asks the teammate, not the reader.
   const subagentWords = mark ? subagentsWords(mark, `${session.owner.name}'s answer`) : "";
@@ -521,7 +523,7 @@ function TeammateRow({ session, level, ariaLevel, context, label, nested = false
       aria-level={ariaLevel ?? level + 1}
       aria-selected={active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, `${session.owner.name}'s session`, frozen ? "archived" : status.words, team?.words, git ? git.label : null, mark ? subagentWords : null, label ? `in ${label.text}` : null].filter(Boolean).join(", ")}
+      aria-label={[name, `${session.owner.name}'s session`, frozen ? "archived" : status.words, team?.words, git ? git.label : null, mark ? subagentWords : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={toggleForMe ? "E" : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
@@ -571,14 +573,14 @@ function TeammateRow({ session, level, ariaLevel, context, label, nested = false
           <OwnerInitial name={session.owner.name} />
         </Mark>
       ) : null}
-      {team && marks.team ? (
-        // In the git mark's place, the last, where the row has one; without project rows, its icon before the initial.
-        <Mark place={marks.team} align="end" last={!!marks.git}>
-          <TeamArchiveChip label={marks.git ? team.label : null} />
+      {team && marks.git ? (
+        // In the git mark's place; beside a project's tile its icon alone.
+        <Mark place={marks.git} align="end" last={marks.gitLast}>
+          <TeamArchiveChip label={project ? null : team.label} />
         </Mark>
       ) : null}
       {git && marks.git ? (
-        <Mark place={marks.git} align="end" last>
+        <Mark place={marks.git} align="end" last={marks.gitLast}>
           <span title={git.label} className="flex shrink-0">
             <GitMarkView mark={git} />
           </span>
@@ -589,7 +591,7 @@ function TeammateRow({ session, level, ariaLevel, context, label, nested = false
           <SubagentsMarkButton active={mark.active} running={mark.running} asking={mark.asking} grey onToggle={() => actions.openWork(session)} label={`Show ${subagentWords}`} />
         </Mark>
       ) : null}
-      {marks.project && label ? <ProjectLabel place={marks.project} text={label.text} /> : null}
+      <EndMarks marks={marks} project={project} age={age} />
       {menu.mounted ? (
         <TeammateSessionMenu session={session} displayName={name} nested={nested} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
       ) : (
@@ -611,9 +613,8 @@ function teamArchiveMark(place: ReaderPlace): { label: string; words: string } |
   return { label: names.length === 1 ? names[0]! : `${names.length} teams`, words: place.kept ? `archived for ${teams}, kept in your list` : `archived for ${teams}` };
 }
 
-/** The team archive mark: the archive's icon and the team's name, in the list's quiet tones, small enough
- * for the git mark's place, the name cut where it is long; the icon alone without a label (a list without project
- * rows has no git place). */
+/** The team archive mark: the archive's icon and the team's name, in the list's quiet tones, small enough for the git
+ * mark's place, the name cut where it is long; the icon alone without a label (beside a project's tile). */
 function TeamArchiveChip({ label }: { label: string | null }) {
   return (
     <span

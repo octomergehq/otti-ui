@@ -97,7 +97,7 @@ export function ArchivedSessionRow({
       {session.target.projectSlug} / <span className="font-mono text-[11.5px] text-foreground/80">{session.target.branchName}</span>
     </>
   ) : (
-    "Chats"
+    "No project"
   );
   const extra = <RowExtra review={session.review} subagents={session.subagents} asks={session.asks} />;
   return (

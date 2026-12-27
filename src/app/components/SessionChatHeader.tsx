@@ -75,11 +75,11 @@ export function SessionChatHeader(props: SessionChatHeaderProps) {
 }
 
 /** A deleted chat's header: the way back, and where the chat was (its project and branch, as the address names
- * them; Chats for a chat without a project), with nothing that reads or changes the chat. */
+ * them; No project for one without), with nothing that reads or changes the chat. */
 function DeletedChatHeader({ projectId, branchName, leading }: { projectId?: string; branchName?: string; leading: ReactNode }) {
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: !!projectId });
   const project = projectId ? projectsQuery.data?.payload.find((candidate) => candidate.id === projectId) : undefined;
-  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "Chats";
+  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "No project";
   return (
     <BranchHeader
       placement="page"
@@ -236,7 +236,7 @@ function OwnChatHeader({
   } : null;
   // An archived conversation: the Archived chip beside its name.
   const sessionArchive = session?.archive ?? null;
-  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "Chats";
+  const projectName = project ? projectDisplayName(project) : projectId ? "Project" : "No project";
   const workerName = session ? session.workerLabel ?? "No worker" : undefined;
   const onNavigateToSession = (id: string) => {
     const destination = familyRows.find((row) => row.id === id)?.target;

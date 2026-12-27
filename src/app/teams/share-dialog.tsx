@@ -364,7 +364,7 @@ export function ShareDialog({
                   className="cursor-pointer font-medium text-foreground underline"
                   onClick={() => {
                     onOpenChange(false);
-                    sidebar.openTab("teams");
+                    sidebar.openTeams();
                   }}
                 >
                   Create a team

@@ -3,7 +3,7 @@
  * leaves out: the whole name and the status in words with how long; the branch's whole name, its project, and who
  * it is shared with; its review (label, state and title), what isn't pushed and what the remote has that the branch
  * doesn't, a remote that couldn't be read, and the merge (the branch's stored state);
- * sub-agents; links, the first three with their titles; tags; processes; and on a teammate's session whose it is,
+ * sub-agents; links, the first three with their titles; processes; and on a teammate's session whose it is,
  * worded for the reader. It takes the place of the row's tooltip. A phone has no card: a row opens its session,
  * whose header has the same.
  *
@@ -22,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/app/archive/archive-model";
 import { useSessionArchive } from "@/app/archive/session-archive";
-import { useChatTags, ChatTagDot } from "@/app/components/chat-tags";
 import { useRelabelledWorkItems, WorkItemIcon } from "@/app/components/WorkItemLinks";
 import { archiveForMe, unarchiveForMe } from "@/app/teams/reader-choices";
 import { readingWords, relativeTime, useViewerId } from "@/app/teams/team-ui";
@@ -330,7 +329,6 @@ function OwnTeamArchives({ session, readers, viewerId, onClose }: { session: Own
 export function SessionCard({ session, onClose }: { session: ListSession; onClose?: () => void }) {
   const rows = useRows();
   const viewerId = useViewerId();
-  const tags = useChatTags();
   const { projectId, branchName } = sessionPlace(session);
   const own = session.kind === "own";
   const facts = projectId && branchName ? rows.branchFacts(projectId, branchName) : null;
@@ -368,14 +366,13 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
   // What runs, apart from what is on a worker that isn't reporting: that may have ended since.
   const staleProcesses = own ? (processCounts.staleBySession[session.id] ?? 0) : 0;
   const processes = own ? (processCounts.bySession[session.id] ?? 0) - staleProcesses : 0;
-  const sessionTags = own && !session.parentSessionId ? tags.tagsOf(session.id) : [];
   // A teammate's session in a team project names the team project.
   const project = projectId
     ? rows.projectLabel(projectId)
     : session.kind === "teammate" && session.group
       ? rows.projectLabel(session.group)
       : session.kind === "own" && session.target.type === "workspace"
-        ? "Chats"
+        ? "No project"
         : null;
   return (
     <div className="flex flex-col gap-2">
@@ -444,17 +441,12 @@ export function SessionCard({ session, onClose }: { session: ListSession; onClos
         </Line>
       ) : null}
       {links.length ? <Links items={links} /> : null}
-      {sessionTags.length ? (
-        <Line icon={<span className="flex gap-0.5">{sessionTags.slice(0, 2).map((tag) => <ChatTagDot key={tag.id} color={tag.color} />)}</span>}>
-          {sessionTags.map((tag) => tag.name).join(", ")}
-        </Line>
-      ) : null}
       {families.childrenOf(session.id).length ? (
         <CardTimeline
           session={session}
           families={families as SessionFamilies<ListSession>}
           onOpen={onClose}
-          // A teammate's runs are read through the team that reads the session; All sessions shows a teammate's only
+          // A teammate's runs are read through the team that reads the session; All chats shows a teammate's only
           // on a repository the user has a project for.
           team={session.kind === "teammate" ? session.team.slug : undefined}
           openInTable={session.kind !== "teammate" || !!session.readerProjectId}

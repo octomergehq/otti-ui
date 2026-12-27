@@ -3,7 +3,7 @@
  * while the project's remote is connected, and on Refresh (what the read finds comes through the change feed's
  * `remoteBranches` family: nothing polls), what a pasted link names, and adding a remote branch to r5d under its own
  * name (a fork's pull request under the name r5d proposes), with New Chat opening on it where a new chat is asked for.
- * The Only on <remote> view (Add to <the product's name>) and the Projects tab's New session on ▸ share the add
+ * The Only on <remote> view (Add to <the product's name>) and All projects' New session on ▸ share the add
  * (`addRemoteBranch`), so a row says "Adding to <the product's name>…" whichever of them started it. Its texts name the
  * product by `PRODUCT_NAME`.
  */
@@ -142,7 +142,7 @@ export function useRemoteBranchLookup(projectId: string | undefined, name: strin
 
 // ---------------------------------------------------------------- Adding a remote branch
 
-/** What Add to r5d (and New session on ▸ in the Projects tab) adds: a branch of r5d named `branchName`, from the
+/** What Add to r5d (and New session on ▸ in All projects) adds: a branch of r5d named `branchName`, from the
  * remote's branch of that name (or a review's head, `source.pullRequest`), in project `projectId`. `trust`: the person
  * confirmed a fork's pull request (ForkTrustDialog), which the server asks for; `existing`: r5d has the branch
  * already, so New Chat only opens on it. `row`: the remote list's row it was added from, which the list keeps showing
@@ -186,7 +186,7 @@ type Navigate = ReturnType<typeof useNavigate>;
 /**
  * Adds a remote branch: `createProjectBranch` from the remote's branch of the same name, clean (a fork's
  * pull request: from its head, under the name r5d proposes, with the person's `trust`), then, with `session` (New
- * session on ▸ in the Projects tab, a link card's New session), New Chat opens with the project and the branch chosen
+ * session on ▸ in All projects, a link card's New session), New Chat opens with the project and the branch chosen
  * (`openNewChat`), where the chat's first message starts it. A branch r5d has already (`existing`) only opens New
  * Chat. A branch of the remote's name r5d has by then (`branch_exists`: added meanwhile, from another tab) is used as
  * it is; one of another name (a fork's `pr/<n>-…`) may be an unrelated branch, so that refusal stands. A lost answer

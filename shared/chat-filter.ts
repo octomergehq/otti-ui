@@ -1,14 +1,17 @@
 /**
  * The list's filter: which conversations the sidebar lists, by their main
- * chat's title and tags, whether it is unseen, whether the user saved a draft
+ * chat's title, whether it is unseen, whether the user saved a draft
  * in it, and what their agents do. A small query language shared by the
  * sidebar, whose head and More build it and where it can be written, and the
  * API, which compiles it to SQL (and evaluates it for teammates' sessions,
  * `chatFilterMatches`).
  *
- *   bug, "fix the bug"   the main chat's title or one of its tags' names
- *                        contains the text, ignoring case
- *   #done                tagged done (exactly)
+ *   bug, "fix the bug"   the main chat's title contains the text, ignoring
+ *                        case
+ *   needs-you            the user's own conversation that is theirs to act
+ *                        on: an agent of it asked them something, its main
+ *                        chat is unseen, or its recovery waits for them (also
+ *                        is:needs-you); never a teammate's
  *   unseen, seen         unseen or seen chats (also is:unseen, is:seen,
  *                        is:unread, is:read)
  *   draft                a chat of the conversation, the main chat or a
@@ -34,11 +37,10 @@
  *   x or y, x | y        either
  *   ( … )                grouping
  *
- * `not` binds tightest, then `and`, then `or`: `#a or #b not #c` means
- * `#a or (#b and not #c)`. Keywords are case-insensitive; to search for a
+ * `not` binds tightest, then `and`, then `or`: `a or b not c` means
+ * `a or (b and not c)`. Keywords are case-insensitive; to search for a
  * keyword, quote it, as in `"running"`.
  */
-import { isValidChatTagName } from "./chat-tags";
 
 /** What a conversation's agents do, as the list filters by it. `done` is the main chat's alone. */
 export const CHAT_STATUSES = ["asking", "running", "waiting", "stopped", "done"] as const;
@@ -46,7 +48,7 @@ export type ChatStatus = (typeof CHAT_STATUSES)[number];
 
 export type ChatFilter =
   | { type: "text"; text: string }
-  | { type: "tag"; name: string }
+  | { type: "needs-you" }
   | { type: "unseen" }
   | { type: "draft" }
   | { type: "status"; status: ChatStatus }
@@ -69,6 +71,8 @@ class FilterSyntaxError extends Error {}
 const WORD = /^[^\s()&|"]+/;
 const OPERATORS = new Set(["and", "or", "not"]);
 const STATES = new Map<string, ChatFilter>([
+  ["needs-you", { type: "needs-you" }],
+  ["is:needs-you", { type: "needs-you" }],
   ["unseen", { type: "unseen" }],
   ["is:unseen", { type: "unseen" }],
   ["is:unread", { type: "unseen" }],
@@ -83,20 +87,13 @@ const STATES = new Map<string, ChatFilter>([
   ]),
 ]);
 
-function tagTerm(raw: string): ChatFilter {
-  const name = raw.toLowerCase();
-  if (!name) throw new FilterSyntaxError("Type a tag name after #");
-  if (!isValidChatTagName(name)) throw new FilterSyntaxError(`"${raw}" is not a tag name: use letters, digits and single dashes`);
-  return { type: "tag", name };
-}
-
 function wordToken(raw: string): Token {
   const word = raw.toLowerCase();
   if (OPERATORS.has(word)) return { kind: word as "and" | "or" | "not", text: raw };
   const state = STATES.get(word);
   if (state) return { kind: "term", filter: state };
   if (word.startsWith("is:"))
-    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:unseen, is:seen, is:draft, is:asking, is:running, is:waiting, is:stopped or is:done, or quote it to search for it`);
+    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:needs-you, is:unseen, is:seen, is:draft, is:asking, is:running, is:waiting, is:stopped or is:done, or quote it to search for it`);
   return { kind: "term", filter: { type: "text", text: raw } };
 }
 
@@ -116,10 +113,6 @@ function tokenize(input: string): Token[] {
       // A leading ! or - negates; inside a word it is part of the word.
       tokens.push({ kind: "not", text: char });
       rest = rest.slice(1);
-    } else if (char === "#") {
-      const name = WORD.exec(rest.slice(1))?.[0] ?? "";
-      tokens.push({ kind: "term", filter: tagTerm(name) });
-      rest = rest.slice(1 + name.length);
     } else if (char === '"') {
       const end = rest.indexOf('"', 1);
       if (end === -1) throw new FilterSyntaxError('A " is missing its closing "');
@@ -210,7 +203,7 @@ export function parseChatFilter(input: string): ChatFilterParse {
     const tokens = tokenize(input);
     if (!tokens.length) return { ok: true, filter: null };
     const filter = parseTokens(tokens);
-    if (countTerms(filter) > CHAT_FILTER_MAX_TERMS) return { ok: false, error: `Use at most ${CHAT_FILTER_MAX_TERMS} words, tags and states` };
+    if (countTerms(filter) > CHAT_FILTER_MAX_TERMS) return { ok: false, error: `Use at most ${CHAT_FILTER_MAX_TERMS} words and states` };
     return { ok: true, filter };
   } catch (error) {
     if (error instanceof FilterSyntaxError) return { ok: false, error: error.message };
@@ -218,13 +211,14 @@ export function parseChatFilter(input: string): ChatFilterParse {
   }
 }
 
-/** Text that reads back as the same search word; anything else is quoted. */
+/** Text that reads back as the same search word; anything else is quoted. A word that starts with `#` is too: a server
+ * from before `#` was an ordinary character reads a bare one another way. */
 function isPlainWord(text: string): boolean {
   const word = text.toLowerCase();
   return /^[^\s()&|"!#-][^\s()&|"]*$/.test(text) && !OPERATORS.has(word) && !STATES.has(word) && !word.startsWith("is:");
 }
 
-const PRECEDENCE = { or: 1, and: 2, not: 3, text: 4, tag: 4, unseen: 4, draft: 4, status: 4 } as const;
+const PRECEDENCE = { or: 1, and: 2, not: 3, text: 4, "needs-you": 4, unseen: 4, draft: 4, status: 4 } as const;
 
 /** The filter as text that parses back to it, with parentheses only where they are needed. */
 export function formatChatFilter(filter: ChatFilter | null): string {
@@ -235,24 +229,22 @@ export function formatChatFilter(filter: ChatFilter | null): string {
         ? isPlainWord(node.text)
           ? node.text
           : `"${node.text}"`
-        : node.type === "tag"
-          ? `#${node.name}`
-          : node.type === "unseen" || node.type === "draft"
-            ? node.type
-            : node.type === "status"
-              ? node.status
-              : node.type === "not"
-                ? node.operand.type === "unseen"
-                  ? "seen"
-                  : `not ${format(node.operand, PRECEDENCE.not)}`
-                : node.operands.map((operand) => format(operand, PRECEDENCE[node.type])).join(node.type === "and" ? " " : " or ");
+        : node.type === "needs-you" || node.type === "unseen" || node.type === "draft"
+          ? node.type
+          : node.type === "status"
+            ? node.status
+            : node.type === "not"
+              ? node.operand.type === "unseen"
+                ? "seen"
+                : `not ${format(node.operand, PRECEDENCE.not)}`
+              : node.operands.map((operand) => format(operand, PRECEDENCE[node.type])).join(node.type === "and" ? " " : " or ");
     const own = node.type === "not" && node.operand.type === "unseen" ? PRECEDENCE.unseen : PRECEDENCE[node.type];
     return own < outer ? `(${text})` : text;
   };
   return format(filter, 0);
 }
 
-function mentions(filter: ChatFilter | null, type: "text" | "tag" | "unseen" | "draft"): boolean {
+function mentions(filter: ChatFilter | null, type: "text" | "needs-you" | "unseen" | "draft"): boolean {
   if (!filter) return false;
   if (filter.type === "not") return mentions(filter.operand, type);
   if (filter.type === "and" || filter.type === "or") return filter.operands.some((operand) => mentions(operand, type));
@@ -261,7 +253,7 @@ function mentions(filter: ChatFilter | null, type: "text" | "tag" | "unseen" | "
 
 /** Whether the filter depends on what the user has seen. */
 export function chatFilterUsesSeen(filter: ChatFilter | null): boolean {
-  return mentions(filter, "unseen");
+  return mentions(filter, "unseen") || mentions(filter, "needs-you");
 }
 
 /** Whether the filter depends on the user's drafts. */
@@ -269,11 +261,12 @@ export function chatFilterUsesDraft(filter: ChatFilter | null): boolean {
   return mentions(filter, "draft");
 }
 
-/** The agent statuses the filter mentions. */
+/** The agent statuses the filter depends on. */
 export function chatFilterStatuses(filter: ChatFilter | null): Set<ChatStatus> {
   const statuses = new Set<ChatStatus>();
   const visit = (node: ChatFilter) => {
     if (node.type === "status") statuses.add(node.status);
+    else if (node.type === "needs-you") statuses.add("asking").add("stopped");
     else if (node.type === "not") visit(node.operand);
     else if (node.type === "and" || node.type === "or") node.operands.forEach(visit);
   };
@@ -284,15 +277,6 @@ export function chatFilterStatuses(filter: ChatFilter | null): Set<ChatStatus> {
 /** Whether the filter depends on what the agents do. */
 export function chatFilterUsesStatus(filter: ChatFilter | null): boolean {
   return chatFilterStatuses(filter).size > 0;
-}
-
-/** The tag names the filter mentions with #. */
-export function chatFilterTagNames(filter: ChatFilter | null): string[] {
-  if (!filter) return [];
-  if (filter.type === "tag") return [filter.name];
-  if (filter.type === "not") return chatFilterTagNames(filter.operand);
-  if (filter.type === "and" || filter.type === "or") return [...new Set(filter.operands.flatMap(chatFilterTagNames))];
-  return [];
 }
 
 /** Filters that all must match (`and`), leaving out the absent ones; null when none is left. */
@@ -310,34 +294,27 @@ export function anyOfChatFilters(filters: ReadonlyArray<ChatFilter | null | unde
 /**
  * What the filter can know of a conversation outside SQL: a teammate's (the
  * server evaluates them, getSessionList) and one subagent of the user's (the
- * sidebar shows the subagents a filter matches through). `name` and `tags` are
+ * sidebar shows the subagents a filter matches through). `name` is
  * its main chat's for a conversation, the session's own name for a subagent;
  * `statuses` are what its agents do (`executionChatStatuses`).
  */
 export type ChatFilterFacts = {
   name: string | null;
-  tags: readonly string[];
+  /** The user's to act on (`needs-you`): never a teammate's. */
+  needsYou: boolean;
   unseen: boolean;
   draft: boolean;
   statuses: ReadonlySet<ChatStatus>;
 };
-
-/** A text term as the SQL compiles it: in the name, or in a tag's name with dashes for spaces and underscores. */
-function textMatches(text: string, facts: ChatFilterFacts): boolean {
-  const needle = text.toLowerCase();
-  if (facts.name?.toLowerCase().includes(needle)) return true;
-  const tagNeedle = needle.replace(/[\s_]+/g, "-");
-  return facts.tags.some((tag) => tag.toLowerCase().includes(tagNeedle));
-}
 
 /** Whether a conversation (or one session, see ChatFilterFacts) matches the filter. No filter matches everything. */
 export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFacts): boolean {
   if (!filter) return true;
   switch (filter.type) {
     case "text":
-      return textMatches(filter.text, facts);
-    case "tag":
-      return facts.tags.includes(filter.name);
+      return !!facts.name?.toLowerCase().includes(filter.text.toLowerCase());
+    case "needs-you":
+      return facts.needsYou;
     case "unseen":
       return facts.unseen;
     case "draft":
@@ -356,6 +333,13 @@ export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFa
 /** The execution facts the statuses read (shared/session-execution.ts `SessionExecution`). */
 type StatusFacts = { status: string; waitKind?: string; pauseReason?: string; requests?: number };
 
+const asks = (execution: StatusFacts) => (execution.requests ?? 0) > 0 || (execution.status === "waiting" && execution.waitKind === "interactive");
+
+/** Whether one session's agent waits for its owner: it asked them something, or its recovery is theirs to start. */
+export function executionNeedsOwner(execution: StatusFacts): boolean {
+  return asks(execution) || (execution.status === "paused" && execution.pauseReason === "recovery");
+}
+
 /**
  * The statuses one session's execution counts for, as the server's SQL
  * (`STATUS_SQL`) reads them from runtime facts:
@@ -367,7 +351,7 @@ type StatusFacts = { status: string; waitKind?: string; pauseReason?: string; re
  */
 export function executionChatStatuses(execution: StatusFacts, { root }: { root: boolean }): Set<ChatStatus> {
   const statuses = new Set<ChatStatus>();
-  const asking = (execution.requests ?? 0) > 0 || (execution.status === "waiting" && execution.waitKind === "interactive");
+  const asking = asks(execution);
   if (asking) statuses.add("asking");
   if (execution.status === "running" || execution.status === "queued" || execution.status === "recovering" || execution.status === "stopping") statuses.add("running");
   if (execution.status === "waiting" && execution.waitKind !== "interactive") statuses.add("waiting");

@@ -592,7 +592,7 @@ export function SessionUsageDialog({
                   ) : data ? (
                     <>
                       <span>·</span>
-                      <span>Chats</span>
+                      <span>No project</span>
                     </>
                   ) : null}
                   {ownerName ? (

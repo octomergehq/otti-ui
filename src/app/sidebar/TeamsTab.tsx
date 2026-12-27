@@ -1,9 +1,9 @@
 /**
- * The Teams sidebar tab: pending team invitations (accept/decline in place), the user's teams with quick navigation
- * to `/t/<slug>` and per-team row actions (Active, Archive, Members, Integrations, Billing, and In my sidebar…: the
- * member's own choice of the team's projects in their sidebar), plus Create
- * team in a modal dialog. Accepting an invitation asks which of the team's projects show in the sidebar
- * (`JoinTeamProjectsDialog`), where the team has any yet.
+ * The user's teams: a tab of the phone's sidebar, and the page Teams on a wide window (SidebarPanelPage.tsx). Pending team
+ * invitations (accept/decline in place), the teams with quick navigation to `/t/<slug>` and per-team row actions
+ * (Active, Archive, Members, Integrations, Billing, and In my sidebar…: the member's own choice of the team's projects
+ * in their sidebar), plus Create team in a modal dialog. Accepting an invitation asks which of the team's projects show
+ * in the sidebar (`JoinTeamProjectsDialog`), where the team has any yet.
  *
  * Uses `listTeams` without polling (refreshed by the `teams` change-feed family) and only reads billing while active,
  * so an idle sidebar makes no extra requests.
@@ -105,7 +105,7 @@ export function TeamsTab({ active }: { active: boolean }) {
   const selectedKey = filteredTeams.find((team) => team.slug === selectedSlug) ? `team:${filteredTeams.find((team) => team.slug === selectedSlug)!.id}` : undefined;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);
 
-  // `/` focuses the search input while the tab is open, matching ProjectsTab.
+  // `/` focuses the search input while it shows, matching ProjectsTab.
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
@@ -548,7 +548,7 @@ function TeamRowMenu({
         </MenuItem>
       ) : null}
       <MenuSeparator />
-      <MenuItem icon={<PanelLeft />} hint="Which of its projects your Sessions tab lists" onSelect={onOpenProjects}>
+      <MenuItem icon={<PanelLeft />} hint="Which of its projects your sidebar lists" onSelect={onOpenProjects}>
         In my sidebar…
       </MenuItem>
     </RowMenu>

@@ -64,7 +64,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
       setPending(null);
     }
   };
-  const goToTeams = () => sidebar?.openTab("teams", { leave: true });
+  const goToTeams = () => sidebar?.openTeams({ leave: true });
 
   return (
     <TeamPageFrame team={view} members={members} tabs={tabs} current="members">

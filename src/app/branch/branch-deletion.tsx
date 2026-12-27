@@ -117,7 +117,6 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
     ]),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
     queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getChatTags"] }),
     // A deleted branch's sessions that were archived on their own leave the Archived page.
     queryClient.invalidateQueries({ queryKey: ["getArchivedSessions"] }),
   ]);

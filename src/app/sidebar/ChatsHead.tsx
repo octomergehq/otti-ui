@@ -1,0 +1,303 @@
+/**
+ * The head of the sidebar's chats, one line over them: what the list holds ("Chats", or how many of them show while
+ * something narrows it, with Clear), and **View**, a menu in words with everything that changes the list: how it is
+ * grouped and sorted, whose chats it holds (for someone in a team), what their agents do, and a name, where a filter can
+ * be written too. View says how many of its filters are on. On a phone, where nothing stands over the list, Needs you is
+ * here too, what the list holds has a line of its own while something narrows it, and View opens as a sheet.
+ */
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { ChevronDown, CircleCheck, CircleStop, FilePen, LoaderCircle, MessageCircleQuestion, Watch } from "lucide-react";
+import { DIALOG_BODY } from "@/components/ui/dialog";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
+import type { HeadState, ListGrouping, ListOrder, ListStatus } from "./head-state";
+import { FilterHelp, MarkAllSeen, MarkAllSeenLine, type MarkAllSeenProps } from "./ListHead";
+import { useKeyboardFocusBack } from "./menu";
+import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
+import { TONE } from "./tones";
+
+const GROUPINGS: ReadonlyArray<Option<ListGrouping>> = [
+  { value: "project", label: "Project" },
+  { value: "branch", label: "Branch" },
+  { value: "status", label: "Status" },
+  { value: "none", label: "None" },
+];
+const ORDERS: ReadonlyArray<Option<ListOrder>> = [
+  { value: "activity", label: "Latest activity" },
+  { value: "created", label: "Created" },
+  { value: "name", label: "Name" },
+];
+/** Each with the mark the rows show for it, so that View is also the list's legend. */
+const STATUSES: ReadonlyArray<Option<ListStatus>> = [
+  { value: "unseen", label: "Unseen", icon: <span aria-hidden="true" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" /> },
+  { value: "asking", label: "Asking", icon: <MessageCircleQuestion className={TONE.ask} aria-hidden="true" /> },
+  { value: "running", label: "Running", icon: <LoaderCircle className={TONE.live} aria-hidden="true" /> },
+  { value: "waiting", label: "Waiting", icon: <Watch className={TONE.warn} aria-hidden="true" /> },
+  { value: "stopped", label: "Stopped", icon: <CircleStop className={TONE.dim} aria-hidden="true" /> },
+  { value: "done", label: "Done", icon: <CircleCheck className={TONE.ok} aria-hidden="true" /> },
+  { value: "draft", label: "Draft", icon: <FilePen className={TONE.t3} aria-hidden="true" /> },
+];
+
+type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
+
+const HEAD_BUTTON =
+  "inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11.5px] font-medium text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-9 max-md:px-2.5 max-md:text-[13px] dark:text-slate-300";
+
+export function ChatsHead({
+  phone,
+  head,
+  onChange,
+  onClear,
+  teams,
+  filtersOn,
+  error,
+  shown,
+  loading,
+  unseen,
+}: {
+  phone: boolean;
+  head: HeadState;
+  /** Keeps its identity, so that a name being typed applies after its pause however often the list refreshes. */
+  onChange: (change: Partial<HeadState>) => void;
+  /** Shows every chat again: Needs you and View's filters off. */
+  onClear: () => void;
+  /** The user's teams: with none there is no choice of whose chats to list. */
+  teams: ReadonlyArray<{ slug: string; name: string }>;
+  /** How many of View's filters are on. */
+  filtersOn: number;
+  /** What is wrong with the written filter. */
+  error: string | null;
+  /** What shows while something narrows the list ("3 of 120 chats"); null while it holds every chat. */
+  shown: string | null;
+  /** The rows under it are still those from before the last choice, whose answer takes a while. */
+  loading: boolean;
+  /** What Mark all as seen would mark, while the list is of what is unseen or needs the user. */
+  unseen: MarkAllSeenProps | null;
+}) {
+  const holds = (
+    <span role="status" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
+      {loading ? "Loading…" : (shown ?? (phone ? null : "Chats"))}
+    </span>
+  );
+  return (
+    <div className="shrink-0 px-2 pt-1.5 pb-0.5">
+      <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 pl-0.5 max-md:h-10 max-md:gap-1">
+        {phone ? (
+          <>
+            <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
+            <span className="flex-1" />
+          </>
+        ) : (
+          holds
+        )}
+        {head.needsYou || filtersOn > 0 ? (
+          <button type="button" aria-label="Clear filters" onClick={onClear} className={HEAD_BUTTON}>
+            Clear
+          </button>
+        ) : null}
+        <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />
+      </div>
+      {phone ? (
+        loading || shown ? (
+          <div className="flex min-h-9 items-center gap-2 pl-1.5">
+            {holds}
+            {unseen ? <MarkAllSeen {...unseen} /> : null}
+          </div>
+        ) : null
+      ) : unseen ? (
+        <MarkAllSeenLine {...unseen} className="pl-0.5" />
+      ) : null}
+    </div>
+  );
+}
+
+function PhoneNeedsYou({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const { count } = useNeedsYou();
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={needsYouLabel(count)}
+      title={NEEDS_YOU_TITLE}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        on ? "border-cyan-600/50 bg-cyan-600/10 dark:border-cyan-400/50 dark:bg-cyan-400/10" : "border-border hover:bg-muted",
+      )}
+    >
+      Needs you
+      <NeedsYouCount count={count} />
+    </button>
+  );
+}
+
+function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: boolean; head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; filtersOn: number; error: string | null }) {
+  const [open, setOpen] = useState(false);
+  // The ring on the trigger is the keyboard's: a pointer's close doesn't give the trigger the focus back.
+  const focusBack = useKeyboardFocusBack();
+  const trigger = (
+    <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={cn(HEAD_BUTTON, "data-[state=open]:bg-muted")}>
+      View
+      {/* One place for the arrow and, with filters on, their number (at most 9): the open popover hangs on this button, so
+          a button that grew with the number moved it from under the pointer. */}
+      <span aria-hidden="true" className={cn("flex size-4 items-center justify-center", filtersOn > 0 && "rounded-full bg-cyan-600/15 text-[10px] font-semibold text-cyan-700 tabular-nums dark:bg-cyan-400/15 dark:text-cyan-400")}>
+        {filtersOn > 0 ? filtersOn : <ChevronDown className="size-3" />}
+      </span>
+    </button>
+  );
+  const body = <ViewBody head={head} onChange={onChange} teams={teams} error={error} />;
+  if (phone)
+    return (
+      <Drawer open={open} onOpenChange={setOpen}>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent>
+          <DrawerTitle className="sr-only">View</DrawerTitle>
+          <DrawerDescription className="sr-only">How the chats are grouped and sorted, and which show</DrawerDescription>
+          <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
+        </DrawerContent>
+      </Drawer>
+    );
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) focusBack.opened();
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        align="start"
+        aria-label="View"
+        className="w-[22rem] max-w-[calc(100vw-1rem)] p-3"
+        collisionPadding={8}
+        {...focusBack.content}
+        // The first group's own choice, as Tab reaches it: by itself the first of its choices would have the focus.
+        onOpenAutoFocus={(event) => {
+          const chosen = event.target instanceof HTMLElement ? event.target.querySelector<HTMLInputElement>("input:checked") : null;
+          if (!chosen) return;
+          event.preventDefault();
+          chosen.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={focusBack.onCloseAutoFocus}
+      >
+        {body}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function ViewBody({ head, onChange, teams, error }: { head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; error: string | null }) {
+  const whose: Array<Option<string>> = [{ value: "all", label: "Everyone" }, { value: "mine", label: "Mine" }, ...teams.map((team) => ({ value: `team:${team.slug}`, label: team.name }))];
+  return (
+    <div className="flex flex-col gap-3 text-xs max-md:gap-4 max-md:text-sm">
+      <ViewRow label="Group by" role="radiogroup">
+        {(name) => <Choices type="radio" name={name} options={GROUPINGS} isOn={(value) => value === head.grouping} onPick={(grouping) => onChange({ grouping })} />}
+      </ViewRow>
+      <ViewRow label="Sort by" role="radiogroup">
+        {(name) => <Choices type="radio" name={name} options={ORDERS} isOn={(value) => value === head.order} onPick={(order) => onChange({ order })} />}
+      </ViewRow>
+      <div aria-hidden="true" className="h-px bg-border" />
+      {teams.length ? (
+        <ViewRow label="Whose" role="radiogroup">
+          {(name) => <Choices type="radio" name={name} options={whose} isOn={(value) => value === head.whose} onPick={(value) => onChange({ whose: value })} />}
+        </ViewRow>
+      ) : null}
+      <ViewRow label="Status" role="group">
+        {(name) => (
+          <Choices
+            type="checkbox"
+            name={name}
+            options={STATUSES}
+            isOn={(value) => head.statuses.includes(value)}
+            onPick={(value) => onChange({ statuses: head.statuses.includes(value) ? head.statuses.filter((other) => other !== value) : [...head.statuses, value] })}
+          />
+        )}
+      </ViewRow>
+      <NameFilter text={head.text} onText={(text) => onChange({ text })} error={error} />
+    </div>
+  );
+}
+
+const ROW_LABEL = "w-14 shrink-0 pt-1.5 whitespace-nowrap text-muted-foreground max-md:w-16 max-md:pt-2.5";
+
+function ViewRow({ label, role, children }: { label: string; role: "radiogroup" | "group"; children: (name: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2">
+      <span id={id} className={ROW_LABEL}>
+        {label}
+      </span>
+      <div role={role} aria-labelledby={id} className="flex min-w-0 flex-1 flex-wrap gap-1 max-md:gap-1.5">
+        {children(id)}
+      </div>
+    </div>
+  );
+}
+
+function Choices<T extends string>({ type, name, options, isOn, onPick }: { type: "radio" | "checkbox"; name: string; options: ReadonlyArray<Option<T>>; isOn: (value: T) => boolean; onPick: (value: T) => void }) {
+  return options.map(({ value, label, icon }) => (
+    <label
+      key={value}
+      className={cn(
+        "relative inline-flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-2 transition-colors max-md:h-10 max-md:px-2.5 [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring/60",
+        isOn(value) ? "border-cyan-600/50 bg-cyan-600/10 text-foreground dark:border-cyan-400/50 dark:bg-cyan-400/10" : "border-border text-slate-600 hover:bg-muted dark:text-slate-300",
+      )}
+    >
+      <input type={type} name={name} value={value} checked={isOn(value)} onChange={() => onPick(value)} className="sr-only" />
+      {icon}
+      <span className="min-w-0 truncate">{label}</span>
+    </label>
+  ));
+}
+
+/** A name to contain, which applies after a pause, or on Enter; a filter in the list's language can be written too. */
+function NameFilter({ text: applied, onText, error }: { text: string; onText: (text: string) => void; error: string | null }) {
+  const fieldId = useId();
+  const errorId = useId();
+  const [text, setText] = useState(applied);
+  // The field follows a Clear made elsewhere.
+  useEffect(() => setText(applied), [applied]);
+  useEffect(() => {
+    if (text === applied) return;
+    const timer = window.setTimeout(() => onText(text), 400);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, applied]);
+  return (
+    <div className="flex items-start gap-2">
+      <label htmlFor={fieldId} className={ROW_LABEL}>
+        Name
+      </label>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1">
+          <input
+            id={fieldId}
+            type="text"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") onText(text);
+            }}
+            placeholder="contains…"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            className="h-7 w-full min-w-0 rounded-md border border-input bg-transparent px-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive max-md:h-10 max-md:px-3 md:text-xs dark:bg-input/30"
+          />
+          <FilterHelp />
+        </div>
+        {error ? (
+          <p id={errorId} role="alert" className="mt-1 text-[11px] leading-tight text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -253,7 +253,7 @@ function FileSharePanel({ sessionId, fileRef, listed, onClose }: { sessionId: st
                 className="cursor-pointer font-medium text-foreground underline"
                 onClick={() => {
                   onClose();
-                  sidebar.openTab("teams");
+                  sidebar.openTeams();
                 }}
               >
                 Create a team

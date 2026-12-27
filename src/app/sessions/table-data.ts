@@ -16,7 +16,7 @@
  *   chat shows it.
  *
  * Every query is keyed under the sidebar's list (`["getRecentChats", "seen", "list", "table", …]`), so everything that
- * refreshes the list refreshes them too: the change feed's families (sessions, what the user has seen, tags, drafts,
+ * refreshes the list refreshes them too: the change feed's families (sessions, what the user has seen, drafts,
  * teammates' sessions, branches, projects) and the app's own invalidations after a rename, a deletion or a new chat.
  * Nothing polls. The page stays on screen while another page, order or filter loads (`keepPreviousData`).
  */
@@ -38,7 +38,7 @@ export type { SessionTableGroupResponse, SessionTableResponse, SessionTableRunEv
 
 /** What decides the table's rows, but its page's size and its open groups. */
 export type SessionTableScope = {
-  /** A project's sessions; undefined: All sessions. */
+  /** A project's sessions; undefined: All chats. */
   project?: string;
   whose: string;
   search: string;

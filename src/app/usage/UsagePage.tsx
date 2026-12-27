@@ -119,7 +119,7 @@ export function UsagePage() {
 
   const activeProjectName = useMemo(() => {
     if (!projectId) return "All projects";
-    if (projectId === "workspace") return "Chats";
+    if (projectId === "workspace") return "No project";
     return data?.filterOptions.projects.find((p) => p.id === projectId)?.name ?? "Selected project";
   }, [projectId, data]);
 

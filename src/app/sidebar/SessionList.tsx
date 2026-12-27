@@ -1,17 +1,17 @@
 /**
- * The sidebar's one list: the head over the user's sessions and their teammates' shared ones, in one tree grouped by
- * project (or not, by branch, by tag, or by status), with pinned sessions and projects first.
+ * The sidebar's one list: its head (ChatsHead.tsx) over the user's sessions and their teammates' shared ones, in one tree
+ * grouped by project (or not, by branch, or by status), with pinned sessions and projects first. What narrows, groups and
+ * sorts it is the sidebar's (`head`), whose Needs you stands over it; how many need the user is counted here (NeedsYou.tsx).
  *
  * - **One query.** `getSessionList` holds the rows, the head's counts, each project's marks, how much it has archived
  *   (which the empty list uses to say where the sessions are) and what the rows show of their branches; the change
  *   feed refreshes it (list-data.ts). No row asks the server anything of its own; a row's menu, mounted while it
  *   shows, reads what it needs (the branch's processes) as it opens.
  * - **Paging** per group: five conversations, then ten more per "n more"; by branch, per branch heading, five
- *   branches a project, then ten more; by tag the same, per tag heading, five tags a group, then ten more. Fifty, then
- *   fifty more, without project rows. While a filter is on, every group with matches is open with up to a hundred of
- *   them, and the list ends by saying how many match.
- * - **Open and closed** groups are remembered on the device; every group starts closed, and the open session's
- *   group opens for it.
+ *   branches a project, then ten more. Fifty, then fifty more, without project rows. While a filter is on, every group
+ *   with matches is open with up to a hundred of them, and the head says how many match.
+ * - **Open and closed** groups are remembered on the device; a group starts closed, but for the first ones on a device
+ *   that remembers none, and the open session's group opens for it.
  * - **Rendering**: the rows are memoized on what they show (`list-stability.ts` keeps
  *   unchanged sessions, groups and branches the same objects across responses), take it as props, and call the list
  *   through one context that never changes (`useRowActions`); a row's menu mounts only while it shows; rows off
@@ -24,9 +24,9 @@
  *   and "n more", remembered on the device (subagent-groups.ts); everything it needs is in the response, so opening a
  *   group, "n more" and the mark answer at once.
  * - Latest's preview goes through the user's own conversations the list shows. The list has no selection:
- *   bulk work is the session table's (All sessions, a project's Sessions page).
+ *   bulk work is the session table's (All chats, a project's Sessions page).
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@richie-router/react";
 import { Plus } from "lucide-react";
 import { api } from "@/api/client";
@@ -39,48 +39,45 @@ import { isArchivedProject } from "@/app/archive/archive-model";
 import { archivedSessionsHref, useOpenHref } from "@/app/archive/session-archive-model";
 import { useSharedSessionInfo } from "@/app/teams/shared-session-info";
 import { useChatAttention } from "@/app/components/chat-attention";
-import { ChatTagsDialog, useChatTags } from "@/app/components/chat-tags";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { sidebarOrderScope, useSidebarOrder } from "@/app/components/SidebarOrdering";
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { chatFilterUsesDraft, chatFilterUsesSeen, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
 import { listedBranchRow, UNKNOWN_BRANCH_ROW, type BranchRowState } from "./branch-state";
-import { listFilter, moreCount, useHeadState, writtenFilter, type HeadState, type ListGrouping } from "./head-state";
-import { GroupingMenu, HeadRow, MarkAllSeenLine, MoreFilters, QuickChips, WhoseMenu, type MoreFiltersValue } from "./ListHead";
-import { ownSession, teammateSession, useSessionListQuery, type ListSession, type OwnListSession, type SessionListResponse } from "./list-data";
-import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, FLAT_PAGE, GROUP_FIRST, GROUP_MORE, isTeamProject, TAGS_FIRST, TAGS_MORE, WORKSPACE_GROUP, type ListAsked, type PageTarget, type RowEntry } from "./list-model";
+import { ChatsHead } from "./ChatsHead";
+import { filterCount, listFilter, NOTHING_NARROWS, writtenFilter, type HeadChange, type HeadState } from "./head-state";
+import { ownSession, sessionActiveAt, teammateSession, useSessionListQuery, type ListSession, type OwnListSession, type SessionListResponse } from "./list-data";
+import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, FLAT_PAGE, GROUP_FIRST, GROUP_MORE, isTeamProject, statusBucket, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
 import { useListPreview } from "./list-preview";
 import { derivedOnce, useStableById, useStableCallback } from "./list-stability";
-import { ProjectRow, TeamProjectRow, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
+import { ProjectRow, TeamProjectRow, teamProjectTile, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
 import { projectOfPath } from "./projects-model";
 import { projectLabels } from "./project-names";
 import { useNearRows } from "./near-rows";
+import { useReportNeedsYou } from "./NeedsYou";
 import { useSidebarPage } from "./sidebar-page";
 import { teamProjectName } from "@/app/teams/sidebar-projects";
-import { TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectOfGroup } from "../../../shared/teams";
-import { BranchHeadingRow, NewProjectRow, QuietRow, SubagentsMoreRow, TagHeadingRow } from "./QuietRows";
+import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectOfGroup } from "../../../shared/teams";
+import { BranchHeadingRow, NewProjectRow, QuietRow, SubagentsMoreRow } from "./QuietRows";
 import { ListCaption } from "./row-parts";
 import { SessionCard, useCardHost } from "./RowCard";
+import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
 import { ListRowsProvider, type BranchFacts, type RowsContext } from "./rows-context";
-import { SessionRowView } from "./SessionRow";
+import { SessionRowView, type RowProject } from "./SessionRow";
 import { SkeletonRows } from "./SkeletonRows";
 import { LIST_SUBAGENTS_KEY, useSubagentGroups } from "./subagent-groups";
 import { familyFacts, groupsToWork, groupsUnder, useConversationFacts } from "./subagent-tree";
 import { TONE } from "./tones";
 import { useRowsKeyboard } from "./tree-keyboard";
 
-const GROUPINGS: ReadonlyArray<{ id: ListGrouping; label: string; caption: string }> = [
-  { id: "project", label: "Project", caption: "By project" },
-  { id: "none", label: "None", caption: "Not grouped" },
-  { id: "branch", label: "Branch", caption: "By branch" },
-  { id: "tag", label: "Tag", caption: "By tag" },
-  { id: "status", label: "Status", caption: "By status" },
-];
-
 /** While a filter is on, a group lists up to this many of its matches before "n more", which adds as many again. */
 const FILTERED_PAGE = 100;
 const NONE_CLOSED: ReadonlySet<string> = new Set();
+/** How many of the first groups are open on a device that remembers none: with five sessions each, a sidebar's height. */
+const FIRST_OPEN = 3;
+/** An answer to a new filter, grouping or order that takes longer than this is said: the rows shown are the last one's. */
+const LATE_MS = 250;
 
 type ProjectSummary = ListProject & { updatedAt: string };
 /** A team project in the list's order, by its teammates' latest activity. */
@@ -89,16 +86,21 @@ type ListedBranch = SessionListResponse["branches"][number];
 
 const OPEN_STORAGE_KEY = "r5d:list-groups";
 
-/** Which groups are open, remembered on the device: projects and the workspace chats are closed until opened. */
+function storedOpenGroups(): string[] | null {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OPEN_STORAGE_KEY) ?? "null") as { open?: unknown } | null;
+    return Array.isArray(stored?.open) ? stored.open.filter((key): key is string => typeof key === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Which groups are open, remembered on the device: projects and the chats without one are closed until opened. */
 function useOpenGroups() {
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => {
-    try {
-      const stored = JSON.parse(localStorage.getItem(OPEN_STORAGE_KEY) ?? "null") as { open?: unknown } | null;
-      return new Set(Array.isArray(stored?.open) ? stored.open.filter((key): key is string => typeof key === "string") : []);
-    } catch {
-      return new Set();
-    }
-  });
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(storedOpenGroups()));
+  // A device that remembers none opens the first groups the list shows, once: a list of closed projects shows no session.
+  const starts = useRef<boolean | null>(null);
+  starts.current ??= storedOpenGroups() === null;
   const update = useCallback((change: (open: ReadonlySet<string>) => ReadonlySet<string>) => {
     setOpen((previous) => {
       const next = change(previous);
@@ -122,22 +124,39 @@ function useOpenGroups() {
     [update],
   );
   const reveal = useCallback((key: string) => update((previous) => (previous.has(key) ? previous : new Set([...previous, key]))), [update]);
-  return { open, isOpen, toggle, reveal };
+  const start = useCallback(
+    (first: readonly string[]) => {
+      if (!starts.current || !first.length) return;
+      starts.current = false;
+      update((previous) => new Set([...previous, ...first]));
+    },
+    [update],
+  );
+  return { open, isOpen, toggle, reveal, start };
+}
+
+/** Whether `on` has lasted `ms` so far. */
+function useLasting(on: boolean, ms: number): boolean {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (!on) return setLasting(false);
+    const timer = window.setTimeout(() => setLasting(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [on, ms]);
+  return on && lasting;
 }
 
 /** The pages asked for beyond the first, from the start again whenever the filter, Whose, the grouping or the order
- * changes: a group's (by its key), the whole list's without project rows, by branch a project's branches and a
- * branch heading's (by project and branch), and by tag a group's tags and a tag heading's (by group and tag name). */
+ * changes: a group's (by its key), the whole list's without project rows, and by branch a project's branches and a
+ * branch heading's (by project and branch). */
 type Paging = {
   key: string;
   pages: ReadonlyMap<string, number>;
   flat: number;
   branches: ReadonlyMap<string, number>;
   branchPages: ReadonlyMap<string, number>;
-  tags: ReadonlyMap<string, number>;
-  tagPages: ReadonlyMap<string, number>;
 };
-const freshPaging = (key: string): Paging => ({ key, pages: new Map(), flat: FLAT_PAGE, branches: new Map(), branchPages: new Map(), tags: new Map(), tagPages: new Map() });
+const freshPaging = (key: string): Paging => ({ key, pages: new Map(), flat: FLAT_PAGE, branches: new Map(), branchPages: new Map() });
 const branchPageKey = (group: string, branch: string) => JSON.stringify([group, branch]);
 
 /** What a listed branch's row reads (`BranchFacts`), once per response object (which keeps its identity while unchanged). */
@@ -157,9 +176,14 @@ const branchRowOf = (branchName: string, facts: BranchFacts) => derivedOnce(BRAN
 const NO_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state: null };
 
 export function SessionList({
+  head,
+  onHeadChange,
   activeSessionId,
   activeTeamSession,
 }: {
+  /** What narrows, groups and sorts the list (head-state.ts), and how to change it: `onHeadChange` keeps its identity. */
+  head: HeadState;
+  onHeadChange: (change: HeadChange) => void;
   activeSessionId?: string;
   /** A teammate's session open on its team page: selected in the list too, its project opened for it. */
   activeTeamSession?: { team: string; sessionId: string };
@@ -170,10 +194,9 @@ export function SessionList({
   const { pathname, left } = useSidebarPage();
   const phone = useSidebarLayout() === "phone";
   const attention = useChatAttention();
-  const chatTags = useChatTags();
   const pins = useSidebarPins();
-  const [head, setHead] = useHeadState();
   const groups = useOpenGroups();
+  const now = useMinuteClock(true);
 
   // The written filter applies while it parses; while what is typed doesn't, the last that did stays applied.
   const written = useMemo(() => writtenFilter(head.text), [head.text]);
@@ -186,10 +209,10 @@ export function SessionList({
   const flat = head.grouping === "none" || head.grouping === "status";
 
   // Whose is remembered on the device; a team the user is no longer in, or any choice once they are in no team,
-  // lists everyone's (theirs), as the head shows no Whose then. Unknown until the first answer names the user's teams.
+  // lists everyone's (theirs), as View shows no Whose then. Unknown until the first answer names the user's teams.
   const teamsSeen = useRef<ReadonlyArray<{ slug: string }> | null>(null);
   const knownTeams = teamsSeen.current;
-  const whose =
+  const chosenWhose =
     head.whose === "all" || knownTeams === null
       ? head.whose
       : !knownTeams.length
@@ -197,20 +220,26 @@ export function SessionList({
         : head.whose === "mine" || knownTeams.some((team) => `team:${team.slug}` === head.whose)
           ? head.whose
           : "all";
+  /** How many of View's filters are on. */
+  const filtersOn = filterCount(head.statuses, appliedWritten) + (chosenWhose === "all" ? 0 : 1);
+  // Only the user's own sessions need them, so Needs you lists those whatever Whose says.
+  const whose = head.needsYou ? "mine" : chosenWhose;
   // A team in Whose narrows the list as a filter does: its other members' sessions, nothing of the user's.
   const whoseTeam = whose.startsWith("team:") ? whose.slice("team:".length) : null;
   const narrowed = filtered || whoseTeam !== null;
   const narrowKey = [filterText, whose].join("\u0000");
   // By branch, a project pages by branch (5 branches, 5 sessions a heading); narrowed, as a group does.
   const byBranch = head.grouping === "branch" && !narrowed;
-  // By tag the same: a group pages by tag (5 tags, 5 sessions a heading), and narrowed, as a group does.
-  const byTag = head.grouping === "tag" && !narrowed;
 
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
   const projects = useMemo(() => (projectsQuery.data?.payload ?? []) as ProjectSummary[], [projectsQuery.data]);
   const liveProjects = useMemo(() => projects.filter((project) => !isArchivedProject(project)), [projects]);
   const liveById = useMemo(() => new Map(liveProjects.map((project) => [project.id, project])), [liveProjects]);
   const pinnedItems = pins?.pinnedItems ?? [];
+  // The projects and, with the settings, their pins and order come on their own: the list waits for both.
+  const settingsQuery = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
+  const projectsPending = projectsQuery.isPending || settingsQuery.isPending;
+  const projectsKnown = projectsQuery.isSuccess && !settingsQuery.isPending;
   const pinnedProjectIds = new Set(pinnedItems.flatMap((item) => (item.type === "project" && liveById.has(item.id) ? [item.id] : [])));
   const pinnedSessionIds = pinnedItems.flatMap((item) => (item.type === "session" ? [item.id] : []));
   const pinnedOrder = useSidebarOrder(
@@ -224,7 +253,7 @@ export function SessionList({
   const projectLabel = useMemo(() => projectLabels(projects), [projects]);
 
   // Paging, from the start again whenever the filter, Whose, the grouping or the order changes.
-  const pagingKey = [filterText, head.whose, head.grouping, head.order].join("\u0000");
+  const pagingKey = [filterText, whose, head.grouping, head.order].join("\u0000");
   const [paging, setPaging] = useState<Paging>(() => freshPaging(pagingKey));
   const page = paging.key === pagingKey ? paging : freshPaging(pagingKey);
   const groupPage = narrowed ? FILTERED_PAGE : GROUP_FIRST;
@@ -266,8 +295,6 @@ export function SessionList({
   const open = new Map<string, number>();
   const branches = new Map<string, number>();
   const branchOpen: Array<readonly [string, string, number]> = [];
-  const tags = new Map<string, number>();
-  const tagOpen: Array<readonly [string, string, number]> = [];
   if (flat) {
     open.set("*", 0);
     for (const id of pinnedProjectIds) if (isOpen(id)) open.set(id, page.pages.get(id) ?? groupPage);
@@ -287,23 +314,12 @@ export function SessionList({
         if (groups.isOpen(group)) branchOpen.push([group, branch, count]);
       }
     }
-    if (byTag) {
-      tags.set("*", TAGS_FIRST);
-      for (const [key, count] of page.tags) if (groups.isOpen(key)) tags.set(key, count);
-      for (const [key, count] of page.tagPages) {
-        const [group, tag] = JSON.parse(key) as [string, string];
-        if (groups.isOpen(group)) tagOpen.push([group, tag, count]);
-      }
-    }
   }
   const query = useSessionListQuery({
     open,
     byBranch,
     branches,
     branchOpen,
-    byTag,
-    tags,
-    tagOpen,
     limit: flat ? page.flat : undefined,
     order: head.order,
     statusFirst: head.grouping === "status",
@@ -354,6 +370,16 @@ export function SessionList({
     },
     [projectLabel, teamProjectLabels],
   );
+  // What a row shows of its project where no project row stands above it; a member's own chats have none.
+  const rowProjects = useMemo(
+    () =>
+      new Map<string, RowProject>([
+        ...projects.map((project) => [project.id, { tile: project, label: projectLabel(project.id) }] as const),
+        ...teamProjects.flatMap((project) => (isTeamWorkspaceKey(project.repositoryKey) ? [] : [[project.id, { tile: teamProjectTile(project), label: project.label }] as const])),
+      ]),
+    [projects, projectLabel, teamProjects],
+  );
+  const projectOf = useCallback((group: string) => rowProjects.get(group), [rowProjects]);
   const ownFamilies = useMemo(() => buildSessionFamilies(ownRows), [ownRows]);
   const teammateFamilies = useMemo(() => buildSessionFamilies(teammateRows), [teammateRows]);
   const ownById = useMemo(() => new Map(ownRows.map((row) => [row.id, row])), [ownRows]);
@@ -417,6 +443,15 @@ export function SessionList({
     : activeTeamSessionId
       ? (teammateById.get(activeTeamSessionId)?.group ?? infoGroup)
       : undefined;
+  // The first groups with sessions, as the list shows them: open on a device that remembers none.
+  const startOpen = groups.start;
+  const firstGroups = [...pinnedOrder.items.map((project) => project.id), WORKSPACE_GROUP, ...projectOrder.items.map((project) => project.id)]
+    .filter((key) => stableGroups.some((group) => group.key === key && group.total > 0))
+    .slice(0, FIRST_OPEN)
+    .join("\n");
+  useEffect(() => {
+    if (settled && projectsKnown && !narrowed && !flat && firstGroups) startOpen(firstGroups.split("\n"));
+  }, [settled, projectsKnown, narrowed, flat, firstGroups, startOpen]);
   const revealed = useRef<string | undefined>(undefined);
   const revealKey = activeSessionId ?? activeTeamSessionId;
   useEffect(() => {
@@ -428,14 +463,18 @@ export function SessionList({
   // While a page loads (a project just opened, an "n more"), the response shown is the previous one: the model puts
   // skeleton rows where what this request asks for will be. A filter's or a team's pages are a new list.
   const loading = query.isPlaceholderData && !narrowed;
-  const askedKey = JSON.stringify([[...open], [...branches], branchOpen, [...tags], tagOpen, page.flat]);
+  // While a new filter, grouping or order loads, the list stays as it was, with what its head says of it (`shown`), and
+  // the head says that it loads once that takes a while.
+  const answeredKey = useRef<string | null>(null);
+  if (settled) answeredKey.current = pagingKey;
+  const awaited = query.isPlaceholderData && answeredKey.current !== pagingKey;
+  const late = useLasting(awaited, LATE_MS);
+  const askedKey = JSON.stringify([[...open], [...branches], branchOpen, page.flat]);
   const asked = useMemo<ListAsked>(
     () => ({
       group: (group) => open.get(group) ?? open.get("*") ?? 0,
       branch: (group, branch) => branchOpen.find(([key, name]) => key === group && name === branch)?.[2] ?? open.get(group) ?? open.get("*") ?? 0,
       branches: (group) => branches.get(group) ?? branches.get("*") ?? 0,
-      tag: (group, tag) => tagOpen.find(([key, name]) => key === group && name === tag)?.[2] ?? open.get(group) ?? open.get("*") ?? 0,
-      tags: (group) => tags.get(group) ?? tags.get("*") ?? 0,
       flat: page.flat,
     }),
     // The maps are new every render; what they hold says what changed.
@@ -443,9 +482,9 @@ export function SessionList({
     [askedKey],
   );
 
-  const model = useMemo(
+  const built = useMemo(
     () =>
-      stableData
+      stableData && !projectsPending
         ? buildListModel({
             data: stableData,
             grouping: head.grouping,
@@ -463,9 +502,7 @@ export function SessionList({
             teammateFacts,
             activePath,
             isUnseen: attention.isUnseen,
-            tagsOf: (sessionId) => chatTags.tagsOf(sessionId).map((tag) => tag.name),
-            tagList: chatTags.tagsOf,
-            projectLabel: groupLabel,
+            projectOf,
             ownFamilies,
             teammateFamilies,
             ownById,
@@ -477,8 +514,24 @@ export function SessionList({
         : null,
     // The orders' items are new arrays every render; their IDs say what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stableData, head.grouping, head.order, filter, whoseTeamName, projectOrder.items.map((project) => project.id).join(), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, attention.isUnseen, chatTags, groupLabel, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
+    [stableData, projectsPending, head.grouping, head.order, filter, whoseTeamName, projectOrder.items.map((project) => project.id).join(), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, attention.isUnseen, projectOf, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
   );
+  const shown = useRef<{ model: ListModel | null; words: string | null; nothing: string | null; listsUnseen: boolean }>({ model: null, words: null, nothing: null, listsUnseen: false });
+  if (!awaited)
+    shown.current = {
+      model: built,
+      words: built?.narrowed ? narrowedWords(built.narrowed) : built && data && whose === "mine" ? `Your ${chatsWords(data.counts.scope)}` : null,
+      nothing:
+        built?.empty === "no-team-sessions"
+          ? `No chats from others in ${whoseTeamName}.`
+          : built?.empty === "no-match"
+            ? head.needsYou && !filtersOn
+              ? "Nothing needs you."
+              : "No chat matches these filters."
+            : null,
+      listsUnseen: head.needsYou || head.statuses.includes("unseen"),
+    };
+  const { model } = shown.current;
 
   // What the rows read of their branches: one object per listed branch, the same while it is unchanged.
   const factsByKey = useMemo(() => new Map(listedBranches.map((branch) => [`${branch.projectId}\u0000${branch.branchName}`, factsOf(branch)])), [listedBranches]);
@@ -491,6 +544,18 @@ export function SessionList({
 
   const surface = useRef<HTMLDivElement>(null);
   useNearRows(surface, model);
+  // Another filter, grouping or order is another list, which starts at its top; without the filter again, the whole
+  // list is where it was.
+  const scrolled = useRef(0);
+  const viewed = useRef({ key: pagingKey, narrowed });
+  const whole = useRef({ key: pagingKey, top: 0 });
+  useLayoutEffect(() => {
+    const before = viewed.current;
+    if (awaited || before.key === pagingKey) return;
+    if (!before.narrowed) whole.current = { key: before.key, top: scrolled.current };
+    viewed.current = { key: pagingKey, narrowed };
+    surface.current?.scrollTo({ top: whole.current.key === pagingKey ? whole.current.top : 0 });
+  }, [awaited, pagingKey, narrowed]);
 
   // The list's one tab stop: the row the keyboard was last on, else the open session's, else the first.
   const rowByKey = useMemo(() => new Map((model?.rows ?? []).map((row) => [row.key, row])), [model]);
@@ -516,9 +581,6 @@ export function SessionList({
   );
   const openWork = useStableCallback((session: ListSession) => subagentGroups.setGroups(groupsToWork(familyFacts(familiesOf(session), session), session.id), true));
   const showMore = subagentGroups.showMore;
-  // Tags… of a row's menu, in a dialog hosted here: a tag changed under a tag filter can take the row out of the list.
-  const [tagging, setTagging] = useState<{ sessionIds: string[]; description: string } | null>(null);
-  const openTags = useCallback((sessionIds: string[], description: string) => setTagging({ sessionIds, description }), []);
   // The whole value, for a row's open menu and the card; rows read their props and the list's actions instead.
   const rowsContext = useMemo<RowsContext>(
     () => ({
@@ -534,14 +596,13 @@ export function SessionList({
       showMore,
       onPreview: openPreview,
       previewDisabled: preview.disabled,
-      openTags,
       card: cardHandle,
       tabStopKey,
       onRowFocus: setFocusedKey,
       teams,
       repositoryKey: (projectId) => repositoryKeys.get(projectId) ?? null,
     }),
-    [activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, openTags, cardHandle, tabStopKey, setFocusedKey, teams, repositoryKeys],
+    [activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, cardHandle, tabStopKey, setFocusedKey, teams, repositoryKeys],
   );
 
   // "n more": the page it names grows, from the page the list has now.
@@ -559,12 +620,6 @@ export function SessionList({
         }
         case "branches":
           return { ...current, branches: new Map(current.branches).set(target.group, (current.branches.get(target.group) ?? BRANCHES_FIRST) + BRANCHES_MORE) };
-        case "tag": {
-          const key = branchPageKey(target.group, target.tag);
-          return { ...current, tagPages: new Map(current.tagPages).set(key, (current.tagPages.get(key) ?? GROUP_FIRST) + GROUP_MORE) };
-        }
-        case "tags":
-          return { ...current, tags: new Map(current.tags).set(target.group, (current.tags.get(target.group) ?? TAGS_FIRST) + TAGS_MORE) };
       }
     }),
   );
@@ -572,17 +627,6 @@ export function SessionList({
     chooseNewChatSelection({ projectId, branchName: "" });
     navigate({ to: APP_ROUTE_PATHS.newChat });
   });
-  const clearFilters = () => setHead({ quick: [], statuses: [], tags: [], text: "" });
-  const onMoreChange = useCallback(
-    (change: Partial<MoreFiltersValue>) =>
-      setHead({
-        ...(change.statuses ? { statuses: [...change.statuses] } : {}),
-        ...(change.tags ? { tags: [...change.tags] } : {}),
-        ...(change.text !== undefined ? { text: change.text } : {}),
-      }),
-    [setHead],
-  );
-
   // The project whose page shows (its Branches, its Settings): its row is marked.
   const currentProject = projectOfPath(pathname);
   const renderRow = (row: RowEntry, index: number) => {
@@ -639,13 +683,16 @@ export function SessionList({
         const place = own ? (session.target.type === "project" ? session.target : null) : null;
         const facts = place ? branchFacts(place.projectId, place.branchName) : null;
         const active = own ? session.id === activeSessionId : session.id === activeTeamSessionId;
+        const at = head.order === "created" ? session.createdAt : sessionActiveAt(session);
         return (
           <SessionRowView
             key={row.key}
             session={session}
             level={row.level}
             context={row.context}
-            label={row.label}
+            project={row.project}
+            age={row.nested ? "" : rowAge(at, now)}
+            ageWords={row.nested ? undefined : rowAgeWords(at, now, head.order === "created" ? "created" : "active")}
             nested={row.nested}
             tree={row.tree}
             work={row.work}
@@ -677,8 +724,6 @@ export function SessionList({
           />
         );
       }
-      case "tag":
-        return <TagHeadingRow key={row.key} rowKey={row.key} parentKey={row.parentKey} tabStop={tabStop} tag={row.tag} total={row.total} />;
       case "more":
         return <MoreRow key={row.key} rowKey={row.key} parentKey={row.parentKey} tabStop={tabStop} onFocusRow={setFocusedKey} page={row.page} count={row.count} remaining={row.remaining} onMore={more} />;
       case "subagents-more":
@@ -719,65 +764,72 @@ export function SessionList({
     }
   };
 
-  // A count is of the sessions Whose lets in: the user's unseen ones, none while a team's are shown.
-  const counts = { unseen: whose.startsWith("team:") ? 0 : attention.count, asking: data?.counts.asking ?? 0, running: data?.counts.running ?? 0 };
-  const moreOn = moreCount(head, appliedWritten);
+  // How many need the user, whatever narrows the list, and how many of them aren't the open chat. That one is seen as it
+  // changes, before the server hears of it: until it does, its answer counts the chat, and this doesn't, so that a run that
+  // ends under the user's eyes counts nowhere.
+  const openNeeds = !!activeOwn && statusBucket(activeOwn, ownFamilies.descendantsOf(activeOwn.id), attention.isUnseen) === 0;
+  const needsYou = data ? Math.max(0, data.counts.needsYou - (activeOwn?.unseen && !openNeeds ? 1 : 0)) : null;
+  const reportNeedsYou = useReportNeedsYou();
+  useEffect(() => {
+    if (needsYou !== null) reportNeedsYou({ count: needsYou, others: Math.max(0, needsYou - (openNeeds ? 1 : 0)) });
+  }, [needsYou, openNeeds, reportNeedsYou]);
+  useEffect(() => () => reportNeedsYou(null), [reportNeedsYou]);
+
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col">
-        <HeadRow
-          below={
-            // While Unseen is on, Mark all as seen stands under the head, where it shows however long the list.
-            head.quick.includes("unseen") && counts.unseen > 0 ? (
-              <MarkAllSeenLine count={counts.unseen} narrowed={moreOn > 0} pending={attention.markAllPending} onMarkAll={() => attention.markAllSeen()} className="mt-1 -mb-1 pl-1" />
-            ) : null
+        <ChatsHead
+          phone={phone}
+          head={head}
+          onChange={onHeadChange}
+          onClear={() => onHeadChange(NOTHING_NARROWS)}
+          teams={data?.teams ?? []}
+          filtersOn={filtersOn}
+          error={written.error}
+          shown={shown.current.words}
+          loading={late}
+          unseen={
+            shown.current.listsUnseen && attention.count > 0
+              ? { count: attention.count, narrowed: filtersOn > (head.statuses.includes("unseen") ? 1 : 0), pending: attention.markAllPending, onMarkAll: () => attention.markAllSeen() }
+              : null
           }
-        >
-          <QuickChips
-            pressed={new Set(head.quick)}
-            onToggle={(quick) => setHead((state: HeadState) => ({ quick: state.quick.includes(quick) ? state.quick.filter((other) => other !== quick) : [...state.quick, quick] }))}
-            counts={counts}
-          />
-          {teams.size ? <WhoseMenu value={whose} onChange={(next) => setHead({ whose: next })} teams={data?.teams ?? []} /> : null}
-          <MoreFilters value={{ statuses: head.statuses, tags: head.tags, text: head.text }} onChange={onMoreChange} count={moreOn} error={written.error} />
-          <GroupingMenu grouping={head.grouping} onGrouping={(grouping) => setHead({ grouping })} order={head.order} onOrder={(order) => setHead({ order })} groupings={GROUPINGS} />
-        </HeadRow>
+        />
         {/* The scrollbar's thumb keeps one colour: one set on hover would restyle every row, as its custom property is inherited. */}
         <div
           ref={surface}
           data-list-surface
+          onScroll={(event) => {
+            scrolled.current = event.currentTarget.scrollTop;
+          }}
           className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
         >
-          {!data && query.isPending ? (
+          {!model && !query.isError ? (
             // The first answer: rows in the shape of the list's (projects, or sessions without project rows).
-            <div role="status" aria-label="Loading sessions">
+            <div role="status" aria-label="Loading chats">
               {flat ? <SkeletonRows count={12} level={1} /> : <SkeletonRows count={12} shape="project" />}
             </div>
           ) : null}
           {!data && query.isError ? (
             <div className="p-4 text-sm" role="alert">
-              Could not load your sessions.{" "}
+              Could not load your chats.{" "}
               <Button variant="ghost" size="sm" onClick={() => void query.refetch()}>
                 Retry
               </Button>
             </div>
           ) : null}
-          {model?.empty === "no-match" ? (
-            <div className="px-2 py-3 text-xs text-muted-foreground">
-              No session matches these filters.{" "}
-              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            </div>
+          {shown.current.nothing ? (
+            <p className="px-2 py-3 text-xs text-muted-foreground" role="status">
+              {shown.current.nothing}
+            </p>
           ) : null}
           {model?.empty === "no-sessions" && projects.length > 0 ? (
             emptyCauses.archived || emptyCauses.hidden ? (
-              // Nothing shows, but the user has sessions: say where they are rather than "No sessions yet".
+              // Nothing shows, but the user has sessions: say where they are rather than "No chats yet".
               <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
-                <p className="text-foreground">No sessions to show</p>
+                <p className="text-foreground">No chats to show</p>
                 {emptyCauses.archived ? (
                   <p className="mt-1">
-                    Your archived sessions are under{" "}
+                    Your archived chats are under{" "}
                     <a
                       href={archivedSessionsHref()}
                       className="underline underline-offset-2 hover:text-foreground"
@@ -792,54 +844,47 @@ export function SessionList({
                     .
                   </p>
                 ) : null}
-                {emptyCauses.hidden ? <p className="mt-1">The team projects you hid from your sidebar show their sessions on their team page.</p> : null}
+                {emptyCauses.hidden ? <p className="mt-1">The team projects you hid from your sidebar show their chats on their team page.</p> : null}
               </div>
             ) : (
-              <p className="px-2 py-3 text-xs text-muted-foreground">{whose === "mine" ? "You have no sessions yet." : "No sessions yet. Start one with New chat."}</p>
+              <p className="px-2 py-3 text-xs text-muted-foreground">{whose === "mine" ? "You have no chats yet." : "No chats yet. Start one with New chat."}</p>
             )
           ) : null}
           {model?.empty === "no-sessions" && projects.length === 0 ? (
             <div className="px-2 pt-4 pb-1 text-center">
               <p className="text-sm text-muted-foreground">No projects yet</p>
               <p className="mt-1 text-xs text-muted-foreground">Connect a repository and a worker to start.</p>
-              {emptyCauses.hidden ? <p className="mt-1 text-xs text-muted-foreground">The team projects you hid from your sidebar show their sessions on their team page.</p> : null}
+              {emptyCauses.hidden ? <p className="mt-1 text-xs text-muted-foreground">The team projects you hid from your sidebar show their chats on their team page.</p> : null}
             </div>
           ) : null}
           <ListRowsProvider value={rowsContext}>
-            {/* While a new filter or page loads, the previous one's rows show: the tree is busy. */}
-            <div role="tree" aria-label="Sessions" aria-busy={query.isPlaceholderData ? true : undefined} onKeyDown={keyboard.onKeyDown} className="session-list-rows">
+            {/* While a new filter or page loads, the previous one's rows show: the tree is busy, and dimmed once it is late. */}
+            <div role="tree" aria-label="Chats" aria-busy={query.isPlaceholderData ? true : undefined} onKeyDown={keyboard.onKeyDown} className={cn("session-list-rows", late && "opacity-50 transition-opacity")}>
               {model?.rows.map(renderRow)}
             </div>
             {card.card}
           </ListRowsProvider>
-          {model?.footer ? (
-            <div className="flex min-h-7 items-center gap-2 pr-1 pl-[34px] text-[11px] text-muted-foreground" role="status">
-              <span className="min-w-0 flex-1 truncate tabular-nums">
-                {model.footer.kind === "filter"
-                  ? `${model.footer.shown} of ${model.footer.total} ${model.footer.total === 1 ? "session" : "sessions"}`
-                  : model.footer.shown === 0
-                    ? `No sessions from others in ${model.footer.team}`
-                    : `${model.footer.shown} ${model.footer.shown === 1 ? "session" : "sessions"} from others in ${model.footer.team}`}
-              </span>
-            </div>
-          ) : null}
         </div>
       </div>
       {preview.element}
-      {tagging ? <ChatTagsDialog sessionIds={tagging.sessionIds} description={tagging.description} open onOpenChange={(open) => !open && setTagging(null)} /> : null}
     </>
   );
 }
+
+const chatsWords = (count: number) => `${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
+
+/** "3 of 120 chats", or, of a team in Whose alone, "12 chats from Acme". */
+const narrowedWords = (narrowed: NonNullable<ListModel["narrowed"]>): string =>
+  narrowed.kind === "filter" ? `${narrowed.shown.toLocaleString()} of ${chatsWords(narrowed.total)}` : `${chatsWords(narrowed.shown)} from ${narrowed.team}`;
 
 const samePage = (left: PageTarget, right: PageTarget) =>
   left.kind === right.kind &&
   (left.kind === "flat" ||
     (left.group === (right as { group: string }).group &&
-      (left.kind !== "branch" || left.branch === (right as { branch: string }).branch) &&
-      (left.kind !== "tag" || left.tag === (right as { tag: string }).tag)));
+      (left.kind !== "branch" || left.branch === (right as { branch: string }).branch)));
 
-/** "n more": a group's next ten, a branch or tag heading's next ten, a project's next ten branches or a group's
- * next ten tags, or the list's next fifty. */
+/** "n more": a group's next ten, a branch heading's next ten, a project's next ten branches, or the list's next
+ * fifty. */
 const MoreRow = memo(
   function MoreRow({
     rowKey,
@@ -860,8 +905,8 @@ const MoreRow = memo(
     remaining: number;
     onMore: (page: PageTarget) => void;
   }) {
-    // What a row of tags or branches counts: "3 more tags" (a heading's own "n more" counts conversations).
-    const headings = page.kind === "branches" ? (count === 1 ? "branch" : "branches") : page.kind === "tags" ? (count === 1 ? "tag" : "tags") : null;
+    // What a row of branches counts: "3 more branches" (a heading's own "n more" counts conversations).
+    const headings = page.kind === "branches" ? (count === 1 ? "branch" : "branches") : null;
     return (
       <QuietRow
         rowKey={rowKey}

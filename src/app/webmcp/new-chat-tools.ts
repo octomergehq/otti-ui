@@ -5,7 +5,7 @@ import type { NewChatSelection } from "@/app/chat/new-chat-selection";
 
 const choices = defineWebMCPTool({
   name: "r5d_new_chat_choices",
-  description: "List a bounded page of projects or the selected project's branches from New Chat. Includes current selection (workspace: true when no project is selected, so the next chat is one without a project, in Chats) and loading/error state.",
+  description: "List a bounded page of projects or the selected project's branches from New Chat. Includes current selection (workspace: true when no project is selected, so the next chat is one without a project) and loading/error state.",
   schema: z.strictObject({
     list: z.enum(["projects", "branches"]).describe("Which selector's choices to list"),
     query: z.string().max(200).default("").describe("Case-insensitive name filter"),
@@ -15,9 +15,9 @@ const choices = defineWebMCPTool({
 });
 const selectTarget = defineWebMCPTool({
   name: "r5d_select_chat_target",
-  description: "Select a project and/or a loaded branch in New Chat, or no project (workspace: true) so the next chat is one without a project, in Chats, working in the account's workspace. Project-only selection loads its branches. Does not create a chat or send the draft.",
+  description: "Select a project and/or a loaded branch in New Chat, or no project (workspace: true) so the next chat is one without a project, working in the account's workspace. Project-only selection loads its branches. Does not create a chat or send the draft.",
   schema: z.strictObject({
-    workspace: z.literal(true).optional().describe("No project: the next chat is one in Chats. Give it alone, without project or branch"),
+    workspace: z.literal(true).optional().describe("No project: the next chat is one without a project. Give it alone, without project or branch"),
     project: z.string().min(1).max(200).optional().describe("Exact project slug or id from r5d_new_chat_choices; omitted keeps current project"),
     branch: z.string().min(1).max(500).optional().describe("Exact branch name from the selected project's loaded choices"),
   })

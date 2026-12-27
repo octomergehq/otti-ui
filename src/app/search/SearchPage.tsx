@@ -406,7 +406,7 @@ function SearchResults({ state, go }: { state: SearchState; go: (state: SearchSt
             error={results.isError ? results.error : null}
             onRetry={() => void results.refetch()}
             go={go}
-            projectLabel={(result) => (result.shared ? (result.projectSlug ?? "Project") : result.projectId ? labelOf(result.projectId) : "Chats")}
+            projectLabel={(result) => (result.shared ? (result.projectSlug ?? "Project") : result.projectId ? labelOf(result.projectId) : "No project")}
             searchKey={searchKey}
           />
         </div>

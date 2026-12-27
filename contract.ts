@@ -65,7 +65,6 @@ import {
   subagentChoiceSchema,
   branchChoiceSchema,
 } from "./shared/session-choices";
-import { CHAT_TAG_COLORS, CHAT_TAG_NAME_MAX_LENGTH } from "./shared/chat-tags";
 import { CHAT_FILTER_MAX_LENGTH } from "./shared/chat-filter";
 import { MEMBER_SHARES_MAX, TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
 import { SESSION_TABLE_FILTER_MAX_LENGTH, SESSION_TABLE_KINDS, SESSION_TABLE_OPEN_MAX_LENGTH, SESSION_TABLE_SEARCH_MAX_LENGTH, SESSION_TABLE_SORTS } from "./shared/session-table";
@@ -2531,8 +2530,6 @@ const settingsSchema = z.object({
 
 const conversationSchema = z.any().transform((data) => data as Conversation);
 const conversationNodeSchema = z.any().transform((data) => data as ResponseNode);
-// A chat tag: its owner's lower-case name and palette colour.
-const chatTagSchema = z.object({ id: z.string(), name: z.string(), color: z.enum(CHAT_TAG_COLORS) });
 /** A conversation its owner archived: its main session, when, and who archived it: the
  * person (`user:<id>`) or the agent's session (`session:<id>`). Every session of the conversation carries it. */
 const sessionArchiveViewSchema = z.object({ sessionId: z.string(), archivedAt: z.string(), archivedBy: z.string() });
@@ -3686,8 +3683,9 @@ export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
  * created, a message accepted, a run started or ended. `teamArchives`: the
  * archives of the user's teams that cover it (its conversation's, or its
  * branch's), which never take the user's own work out of their lists: its card
- * says them, for the teams that read it. */
-const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional() });
+ * says them, for the teams that read it. `unseen`: a main session its owner
+ * hasn't seen, as this answer's counts take it; absent on the others. */
+const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional() });
 /** A teammate's shared session, with the list's group its conversation
  * is in (`group`): the reader's project for its main session's repository
  * (`readerProjectId`), or that repository's team project group
@@ -3762,18 +3760,6 @@ const sessionListGroupSchema = z.object({
    * its branches have such a conversation. */
   branches: z.array(z.object({ branchName: z.string(), total: z.number().int().nonnegative() })).optional(),
   branchTotal: z.number().int().nonnegative().optional(),
-  /** `byTag`, an open group of the user's (a project, or the workspace chats):
-   * the headings it lists, each with its conversations (`roots`, the ones
-   * listed under it; the same conversation is under each of its tags) and how
-   * many conversations it has that Whose and the filter let in. The tags come
-   * first, the most recently active first (in the list's order, by each tag's
-   * first conversation; by name under the name order), then the conversations
-   * with none of the user's tags (`tag` null: a teammate's are among them,
-   * tags being their owners'), if there are any; `groups[].roots` holds every
-   * one listed. `tagTotal`: how many of the user's tags have such a
-   * conversation in the group. */
-  tags: z.array(z.object({ tag: chatTagSchema.nullable(), total: z.number().int().nonnegative(), roots: z.array(z.string()) })).optional(),
-  tagTotal: z.number().int().nonnegative().optional(),
 });
 /** A branch of listed own sessions: how many visible sessions it holds (what
  * a branch's dialogs say goes along), how many of those still hold execution
@@ -3809,8 +3795,9 @@ const sessionListSchema = z.object({
   /** The head's counts: conversations Whose lets in that ask for an
    * answer, that are at work, whose main chat the user hasn't seen (their
    * own), and all of them, whatever the other filters. `needsYou`: the user's
-   * own that need them (unseen, asking or paused until they act: the order's
-   * first bucket), the phone apps' badge. */
+   * own that need them, whatever Whose (unseen, asking or paused until they
+   * act: the order's first bucket, which the filter `needs-you` lists), the
+   * phone apps' badge. */
   counts: z.object({
     asking: z.number().int().nonnegative(),
     running: z.number().int().nonnegative(),
@@ -4805,7 +4792,7 @@ export const contract = defineContract({
   // - `member`: one member's conversations (Whose's place on the team page).
   //   `counts` are of what it lets in, whatever `filter`.
   // - `filter`: the list's filter language (shared/chat-filter.ts), matched
-  //   by a conversation's name and what its agents do; never a tag, `unseen`
+  //   by a conversation's name and what its agents do; never `unseen`
   //   or `draft`, which are their owners'.
   getTeamWork: {
     type: "standard", method: "GET", path: "/teams/:team/work",
@@ -8721,8 +8708,8 @@ export const contract = defineContract({
   // (created, a message accepted or a run ended). Each is followed by all of
   // its visible subagents (any depth), so a family is never split across
   // pages. `filter` keeps the conversations whose main chat matches it, in
-  // the language of shared/chat-filter.ts (text in the title or a tag's name,
-  // tags, unseen/seen, draft, asking, running, waiting, stopped, not, and, or,
+  // the language of shared/chat-filter.ts (text in the title,
+  // unseen/seen, draft, asking, running, waiting, stopped, not, and, or,
   // parentheses); an invalid one is a 400. `keep`, a chat ID, lists that
   // chat's conversation even when it no longer matches, so the chat open on
   // screen stays in a list filtered by what the user has seen, by drafts or
@@ -8756,13 +8743,6 @@ export const contract = defineContract({
   //   branch's own in `branchOpen` (`<group>:<n>:<branch>`, the branch's name
   //   URI-encoded too); `groups[].branches` says which, with their totals.
   //   The workspace chats, which have no branches, page as `open` says.
-  // - `byTag=true` (the grouping by tag) pages a project, and the workspace
-  //   chats, by tag the same way: its first `tags` tags (`<group>:<n>`, `*`),
-  //   each with its first n conversations, n being the group's `open` count or
-  //   the tag's own in `tagOpen` (`<group>:<n>:<tag>`, the tag's name
-  //   URI-encoded; no name: the conversations with no tag), then those with
-  //   no tag; `groups[].tags` says which. A conversation is listed under each
-  //   of its tags. Not together with `byBranch`.
   // - `limit` pages the whole list (`roots`), for the groupings without
   //   project rows. Both may be given.
   // - `whose`: `all` (the default), `mine`, or `team:<slug>`, that team's
@@ -8770,8 +8750,8 @@ export const contract = defineContract({
   //   reads only through teams they hid its project for (getTeamSidebar);
   //   `team:<slug>` shows all of that team's projects.
   // - `filter`: Latest's filter language (shared/chat-filter.ts). A
-  //   teammate's session matches its text by name and its statuses; never a
-  //   tag, `unseen` or `draft`, which are the owner's.
+  //   teammate's session matches its text by name and its statuses; never
+  //   `unseen` or `draft`, which are the owner's.
   // - `keep`: sessions whose conversations stay listed in their groups beyond
   //   the page (comma-separated, at most two: the open chat and the one open
   //   before it), as for `getRecentChats`; `include`: session IDs
@@ -8786,9 +8766,6 @@ export const contract = defineContract({
       byBranch: z.enum(["true", "false"]).optional(),
       branches: z.string().max(20_000).optional(),
       branchOpen: z.string().max(20_000).optional(),
-      byTag: z.enum(["true", "false"]).optional(),
-      tags: z.string().max(20_000).optional(),
-      tagOpen: z.string().max(20_000).optional(),
       limit: z.coerce.number().int().min(0).max(1000).optional(),
       order: z.enum(["activity", "created", "name"]).default("activity"),
       statusFirst: z.enum(["true", "false"]).optional(),
@@ -8857,11 +8834,11 @@ export const contract = defineContract({
   //   live project's and the workspace chats (All sessions).
   // - `kind`: `all` (the default, the tree) or `sub` (every sub-agent, a
   //   flat list); `whose` as for `getSessionList`.
-  // - `search`: words each found in a session's name, its branch, one of its
-  //   tags' names or, without `project`, its project's name or slug.
+  // - `search`: words each found in a session's name, its branch
+  //   or, without `project`, its project's name or slug.
   // - `filter`: the filter's JSON (`formatSessionTableFilter`): conditions
   //   all or any of which match; an invalid one is a 400. A teammate's
-  //   session never matches a tag, unseen or a draft, which are its owner's.
+  //   session never matches unseen or a draft, which are its owner's.
   //   `parent` (a sub-agent at any depth of one of the sessions) and
   //   `family` (one of the sessions or such a sub-agent) name sessions by
   //   ID; `named` answers what those are called. The page's address takes
@@ -9059,62 +9036,6 @@ export const contract = defineContract({
     params: z.object({ deviceId: z.string() }),
     responses: { [Status.OK]: z.object({ success: z.boolean() }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // The user's chat tags and the chats that carry them. Private: team
-  // routes never return them.
-  getChatTags: {
-    type: "standard",
-    method: "GET",
-    path: "/chat-tags",
-    responses: {
-      [Status.OK]: z.object({
-        tags: z.array(chatTagSchema.extend({ chatCount: z.number().int().nonnegative() })),
-        sessions: z.array(z.object({ sessionId: z.string(), tagIds: z.array(z.string()) })),
-      }),
-    },
-  },
-  // A new tag; with `sessionIds`, also put on those chats.
-  createChatTag: {
-    type: "standard",
-    method: "POST",
-    path: "/chat-tags",
-    body: z.object({
-      name: z.string().min(1).max(CHAT_TAG_NAME_MAX_LENGTH),
-      color: z.enum(CHAT_TAG_COLORS).optional(),
-      sessionIds: z.array(z.string().min(1)).min(1).max(1000).optional(),
-    }),
-    responses: { [Status.Created]: chatTagSchema },
-    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }), [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }) },
-  },
-  // Rename or recolour a tag.
-  updateChatTag: {
-    type: "standard",
-    method: "PATCH",
-    path: "/chat-tags/:tagId",
-    params: z.object({ tagId: z.string() }),
-    body: z.object({ name: z.string().min(1).max(CHAT_TAG_NAME_MAX_LENGTH).optional(), color: z.enum(CHAT_TAG_COLORS).optional() }),
-    responses: { [Status.OK]: chatTagSchema },
-    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }), [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }) },
-  },
-  // Delete a tag; it leaves every chat that had it.
-  deleteChatTag: {
-    type: "standard",
-    method: "DELETE",
-    path: "/chat-tags/:tagId",
-    params: z.object({ tagId: z.string() }),
-    responses: { [Status.OK]: z.object({ success: z.boolean() }) },
-    errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
-  },
-  // Put a tag on chats (one, or a selection in the sidebar), or take it off
-  // them. Chats that are gone are skipped; a 404 when none of them is left.
-  setChatsTag: {
-    type: "standard",
-    method: "POST",
-    path: "/chat-tags/:tagId/chats",
-    params: z.object({ tagId: z.string() }),
-    body: z.object({ sessionIds: z.array(z.string().min(1)).min(1).max(1000), tagged: z.boolean() }),
-    responses: { [Status.OK]: z.object({ success: z.boolean() }) },
-    errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
   },
   // The project's chats, followed by the chats in other projects that its
   // conversations reach: the direct subagents of its chats, and the

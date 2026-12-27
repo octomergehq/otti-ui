@@ -6,9 +6,9 @@
  * chat as well.
  *
  * The sidebar's list owns the sequence (list-preview.tsx): the chats it showed
- * when the preview opened, in their order, so marking one read, tagging it or
+ * when the preview opened, in their order, so marking one read or
  * new activity never moves or skips one while the preview is open. Each chat
- * shows its live name, status and tags, and "N new · Update" takes in what the
+ * shows its live name and status, and "N new · Update" takes in what the
  * list shows since. The page's route stays as it is until Go to session. The
  * transcript is `ChatPreview`, isolated from the page's chat.
  *

@@ -1,6 +1,7 @@
 /**
- * The Projects tab: every project of the user, one line each, beside the session list. Sessions are activity and
- * projects are places: the tab holds no sessions and no branches, which stay in Sessions and on the project's page.
+ * Every project of the user, one line each: the phone's sidebar's Projects tab, and the page All projects on a wide
+ * window (SidebarPanelPage.tsx). Sessions are activity and projects are places: it holds no sessions and no branches,
+ * which are in the sidebar's list and on the project's page.
  *
  * - **Its head:** a field that finds a project by its name or its repository's name (`/` puts the focus in it while
  *   the focus is nowhere that takes text; Enter opens the first project found, Down moves into the lines, Escape clears
@@ -32,6 +33,7 @@ import { ArchivedProjectRow } from "./ProjectRow";
 import { buildProjectsModel, projectOfPath, type ProjectsOrder, type ProjectsRow, type TabProject } from "./projects-model";
 import { projectLabels } from "./project-names";
 import { ArchivedGroupRow, NewProjectRow, QuietRow } from "./QuietRows";
+import { useMinuteClock } from "./row-age";
 import { ListCaption } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
 import { SkeletonRows } from "./SkeletonRows";
@@ -63,18 +65,6 @@ function useTabSettings() {
     });
   }, []);
   return [settings, update] as const;
-}
-
-/** The time the lines' ages are told against: now, again every minute while the tab shows. */
-function useMinuteClock(active: boolean) {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    if (!active) return;
-    setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [active]);
-  return now;
 }
 
 /** An element that takes text, where `/` is typed rather than a way to the field. */

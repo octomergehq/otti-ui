@@ -1,14 +1,15 @@
 /**
- * A project's row: 30 px, its name in 12.5 px medium, a row that opens and closes.
- * A heading over its sessions by its place (the arrow's column, its sessions indented under it) and half a step of
+ * A project's row: 30 px, its tile and its name in 12.5 px medium, a row that opens and closes.
+ * A heading over its sessions by its place (the tile's column, its sessions indented under it) and half a step of
  * size and weight, not by bold: closed projects stack as one quiet list, and an open one stands apart from the next.
- * Open, it names its team (the chip); closed, it shows what it hides of the user's own work, a question first,
- * then work, then something unseen. On hover, `+` (New chat) and its menu: New chat, New branch…, Sessions,
- * Manage in All sessions (All sessions with the project's chip: the list has no selection, bulk work is the table's),
+ * Open, it names its team (the chip); closed, it says how many sessions it holds and what it hides of the user's own
+ * work, a question first, then work, then something unseen. While it is pointed at or focused, an arrow takes the tile's
+ * place, and `+` (New chat) and its menu the row's end: New chat, New branch…, Sessions,
+ * Manage in All chats (All chats with the project's chip: the list has no selection, bulk work is the table's),
  * Branches, Settings; Mark all as seen (while one of its sessions is unseen), Pin, Share…, Move up or down;
- * Archive project…, Delete project…. The workspace chats are a group like a project, and so is a team project
+ * Archive project…, Delete project…. The chats without a project are a group like a project, and so is a team project
  * (`TeamProjectRow`: a repository the user reads teammates' sessions on and has no project for, or a member's account
- * workspace whose chats they share). An archived project is a dimmed row in the Projects tab's archived projects'
+ * workspace whose chats they share). An archived project is a dimmed row in All projects' archived projects'
  * group (ProjectsTab.tsx), which opens its put-away branches.
  *
  * The list's project rows are memoized on what they show, and mount their menu only while it shows.
@@ -20,8 +21,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
   EyeOff,
   ExternalLink,
   FolderGit2,
@@ -34,6 +33,7 @@ import {
   Plus,
   RotateCcw,
   Settings,
+  UserRound,
   Users,
 } from "lucide-react";
 import { queryClient } from "@/api/client";
@@ -47,7 +47,8 @@ import { projectTableHref } from "@/app/sessions/table-link";
 import { changeTeamProjects } from "@/app/teams/sidebar-projects";
 import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
-import { Cell, HOVER_BUTTON, Mark, MENU_ROOM, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, ownClick, roomStyle } from "./row-parts";
+import { NoProjectTile, ProjectTile, type TileProject } from "./ProjectTile";
+import { Cell, ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
 import { SELECTED_ROW, TONE } from "./tones";
@@ -60,11 +61,13 @@ export type ListProject = { id: string; slug: string; name: string; archive?: { 
  * repository and the name its row shows. A member's account workspace (`repo:~<handle>`) is one too
  * (`isTeamWorkspaceKey` of its repository key): their shared workspace chats, without a repository. */
 export type ListTeamProject = { kind: "team-project"; id: string; repositoryKey: string; label: string };
+/** A team project's tile: its repository's letters, as the row names it. */
+export const teamProjectTile = (project: Pick<ListTeamProject, "repositoryKey" | "label">): TileProject => ({ id: project.repositoryKey, slug: project.label });
 /** The user's teams as the list's rows read them. */
 export type ListTeams = ReadonlyMap<string, { name: string; role: "admin" | "member" }>;
 
 const NO_TEAMS: readonly string[] = [];
-/** A group's name (a project, the workspace chats): half a step above a session's 12 px regular. */
+/** A group's name (a project, No project): half a step above a session's 12 px regular. */
 const GROUP_NAME = cn("text-[12.5px] font-medium", TONE.t1);
 /** A project row's room on hover: its two buttons, `+` and `⋯`. */
 const PROJECT_HOVER_ROOM = 52;
@@ -82,19 +85,23 @@ const CHIP_ASIDE = {
 /** On a phone both buttons always show: the row's marks keep their places past them. */
 const PHONE_BUTTONS = "max-md:[--row-menu:62px]";
 
+/** The end of a project whose archive is under way. */
+const ARCHIVING_PLACE = { right: 6, width: 12 };
+
 /** What a closed project hides of the user's own work: a question first, then work, then something unseen. */
-function HiddenMark({ group, archiving }: { group: SessionListGroup | undefined; archiving: boolean }) {
-  if (archiving) return <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-label="Its branches are being archived" />;
+function HiddenMark({ group }: { group: SessionListGroup | undefined }) {
   if (!group) return null;
-  if (group.asking) return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A session asks for your answer" />;
+  if (group.asking) return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A chat asks for your answer" />;
   if (group.running) return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-label="Work in progress" />;
   if (group.unseen) return <span role="img" aria-label="Something you haven't seen" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
   return null;
 }
 
+const countWords = (count: number) => `closed, ${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
+
 function hiddenWords(group: SessionListGroup | undefined): string | null {
   if (!group) return null;
-  return group.asking ? "a session asks for your answer" : group.running ? "work in progress" : group.unseen ? "something you haven't seen" : null;
+  return group.asking ? "a chat asks for your answer" : group.running ? "work in progress" : group.unseen ? "something you haven't seen" : null;
 }
 
 export const ProjectRow = memo(function ProjectRow({
@@ -138,12 +145,13 @@ export const ProjectRow = memo(function ProjectRow({
     chooseNewChatSelection({ projectId: project.id, branchName: "" });
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
+  const count = group?.total ?? 0;
   const hides = open ? null : hiddenWords(group);
   const entries = useProjectTeams(project.id, group?.teams ?? NO_TEAMS, group?.hiddenTeams ?? NO_TEAMS, teams);
   const chip = open && entries.length > 0;
-  // The name keeps the room of what follows it: the chip while open (6 px from the edge, 8 px apart), what a closed
-  // project hides, or the spinner of an archive under way.
-  const room = chip ? teamChipWidth(entries) + 14 : !open || archiving ? 28 : 6;
+  // The name keeps the room of what follows it: the chip while open (6 px from the edge, 8 px apart), the count of a
+  // closed project and what it hides, or the spinner of an archive under way.
+  const room = chip ? teamChipWidth(entries) + 14 : archiving ? 26 : open ? 6 : closedGroupRoom(count);
   return (
     <div
       ref={element}
@@ -151,7 +159,7 @@ export const ProjectRow = memo(function ProjectRow({
       aria-level={1}
       aria-expanded={open}
       aria-selected={current}
-      aria-label={[label, hides ? `closed, hides ${hides}` : null, archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
+      aria-label={[label, open ? null : countWords(count), hides, archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -174,7 +182,9 @@ export const ProjectRow = memo(function ProjectRow({
       }}
       {...sidebarDragProps(reorder)}
     >
-      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
+      <GroupCell open={open}>
+        <ProjectTile project={project} />
+      </GroupCell>
       <RowName className={GROUP_NAME}>{label}</RowName>
       {chip ? (
         // While the row's two buttons show, the chip steps aside for them, so it stays where it can be
@@ -183,10 +193,12 @@ export const ProjectRow = memo(function ProjectRow({
           <TeamChip projectId={project.id} projectSlug={project.slug} repositoryKey={group?.repositoryKey ?? null} label={label} entries={entries} onOpenChange={setChipOpen} />
         </span>
       ) : null}
-      {!open || archiving ? (
-        <Mark place={PLACE.status} align="center" last>
-          <HiddenMark group={open ? undefined : group} archiving={archiving} />
+      {archiving ? (
+        <Mark place={ARCHIVING_PLACE} align="center" last>
+          <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-label="Its branches are being archived" />
         </Mark>
+      ) : !open ? (
+        <ClosedGroupMarks count={count} mark={<HiddenMark group={group} />} />
       ) : null}
       <button
         type="button"
@@ -272,7 +284,7 @@ function ProjectMenu({
           Sessions
         </MenuItem>
         <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
-          Manage in All sessions
+          Manage in All chats
         </MenuItem>
         <MenuItem icon={<FolderGit2 />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
           Branches
@@ -318,8 +330,8 @@ function ProjectMenu({
   );
 }
 
-/** The workspace chats: a group like a project, with `+` for a new workspace chat, which opens New Chat with No
- * project selected, as a project's `+` opens it with the project. */
+/** The chats without a project: a group like a project, with `+` for a new one, which opens New chat with No project
+ * selected, as a project's `+` opens it with the project. */
 export const WorkspaceRow = memo(function WorkspaceRow({
   open,
   onToggle,
@@ -338,6 +350,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
 }) {
   const navigate = useNavigate();
   const actions = useRowActions();
+  const count = group?.total ?? 0;
   const hides = open ? null : hiddenWords(group);
   const toggle = () => onToggle("workspace");
   const newChat = () => {
@@ -349,13 +362,13 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       role="treeitem"
       aria-level={1}
       aria-expanded={open}
-      aria-label={["Chats", hides ? `closed, hides ${hides}` : null].filter(Boolean).join(", ")}
+      aria-label={["No project", open ? null : countWords(count), hides].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
       data-expandable=""
       className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", PHONE_BUTTONS, className)}
-      style={roomStyle(28, PROJECT_HOVER_ROOM)}
+      style={roomStyle(open ? 6 : closedGroupRoom(count), PROJECT_HOVER_ROOM)}
       onClick={ownClick(toggle)}
       onFocus={() => actions.onRowFocus(rowKey)}
       onKeyDown={(event) => {
@@ -366,17 +379,15 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         }
       }}
     >
-      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
-      <RowName className={GROUP_NAME}>Chats</RowName>
-      {!open ? (
-        <Mark place={PLACE.status} align="center" last>
-          <HiddenMark group={group} archiving={false} />
-        </Mark>
-      ) : null}
+      <GroupCell open={open}>
+        <NoProjectTile />
+      </GroupCell>
+      <RowName className={GROUP_NAME}>No project</RowName>
+      {!open ? <ClosedGroupMarks count={count} mark={<HiddenMark group={group} />} /> : null}
       <button
         type="button"
         tabIndex={-1}
-        aria-label="New chat"
+        aria-label="New chat without a project"
         title="New chat"
         onClick={(event) => {
           event.stopPropagation();
@@ -477,7 +488,7 @@ export const TeamProjectRow = memo(function TeamProjectRow({
       }}
       {...sidebarDragProps(reorder)}
     >
-      <Cell>{open ? <ChevronDown className={cn("size-3", TONE.t3)} aria-hidden="true" /> : <ChevronRight className={cn("size-3", TONE.t3)} aria-hidden="true" />}</Cell>
+      <GroupCell open={open}>{workspace ? <UserRound className={cn("size-3.5", TONE.t3)} aria-hidden="true" /> : <ProjectTile project={teamProjectTile(project)} />}</GroupCell>
       <RowName className={GROUP_NAME} title={workspace ? `${project.label}, shared` : project.repositoryKey}>
         {project.label}
       </RowName>
@@ -505,7 +516,7 @@ export const TeamProjectRow = memo(function TeamProjectRow({
       {menu.mounted ? (
         <TeamProjectMenu project={project} group={group} teams={teams} reorder={reorder} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} onNewChat={newChat} />
       ) : (
-        <MenuButton label={`Actions for ${project.label}`} title={workspace ? "Chats actions" : "Project actions"} onOpen={() => menu.onOpenChange(true)} />
+        <MenuButton label={`Actions for ${project.label}`} title={workspace ? "Actions" : "Project actions"} onOpen={() => menu.onOpenChange(true)} />
       )}
     </div>
   );
@@ -553,7 +564,7 @@ function TeamProjectMenu({
           type="button"
           tabIndex={-1}
           aria-label={`Actions for ${project.label}`}
-          title={workspace ? "Chats actions" : "Project actions"}
+          title={workspace ? "Actions" : "Project actions"}
           data-row-menu-button=""
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
@@ -612,7 +623,7 @@ function TeamProjectMenu({
 }
 
 /**
- * An archived project (the Projects tab's archived projects' group, and its matches while a name is looked for):
+ * An archived project (All projects' archived projects' group, and its matches while a name is looked for):
  * dimmed, with its menu (Unarchive project…, Delete project…). It opens its Branches page at what was put away, and
  * is marked while a page of it shows. `name` is what the line shows of its label (the part a search found set apart).
  */

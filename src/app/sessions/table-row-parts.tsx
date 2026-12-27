@@ -9,7 +9,7 @@
  * icon to its first row. A sub-agent so hangs from the status icon of the session that started it. From `cap` levels
  * on the columns stop moving in, and the lines go on in the last one.
  */
-import { useRef, type AnchorHTMLAttributes, type CSSProperties, type MouseEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Link, type useNavigate } from "@richie-router/react";
 import { Bot, ChevronRight, CornerDownRight, LoaderCircle, MessageCircleQuestion, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -106,10 +106,10 @@ export function branchHref(session: ListSession): string | null {
   return projectId ? branchPageHref(projectId, branchName) : null;
 }
 
-/** The branch's name, a link to its page; "Chats" for a chat without a project. `tone` is its text's. */
+/** The branch's name, a link to its page; "No project" for a chat without one. `tone` is its text's. */
 export function BranchCell({ session, tone = "text-slate-600 dark:text-slate-300" }: { session: ListSession; tone?: string }) {
   const { branchName } = sessionPlace(session);
-  if (!branchName) return <span className={cn("text-[11px]", QUIET_TEXT)}>Chats</span>;
+  if (!branchName) return <span className={cn("text-[11px]", QUIET_TEXT)}>No project</span>;
   const href = branchHref(session);
   const classes = cn("relative z-[1] flex min-w-0 max-w-full items-center text-[11px]", tone);
   const name = <BranchName name={branchName} className="min-w-0 flex-1 leading-4" title={branchName} />;
@@ -336,24 +336,15 @@ export function TreeLines({
   );
 }
 
-/** A link to a session: the user's own chat, or a teammate's session in its team; at `link` in its transcript where it
- * names one. */
-export function SessionLink({
-  session,
-  link,
-  ...props
-}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { session: ListSession; link?: TranscriptLink | null; ref?: Ref<HTMLAnchorElement> }) {
-  const common = { ...props, ...(link ? { search: transcriptLinkSearch(link) } : {}) };
+/** The row's link, under everything else on it: the user's own chat, or a teammate's session in its team; at `link` in
+ * its transcript where it names one (a timeline's event). `onOpen` runs as it is followed (a stuck phone row keeps it
+ * from following). */
+export function RowLink({ session, linkRef, link, onOpen }: { session: ListSession; linkRef: RefObject<HTMLAnchorElement | null>; link?: TranscriptLink | null; onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
+  const common = { ref: linkRef, tabIndex: -1, "aria-hidden": true as const, draggable: false, onClick: onOpen, className: "absolute inset-0", ...(link ? { search: transcriptLinkSearch(link) } : {}) };
   if (session.kind === "teammate") return <Link {...common} to={APP_ROUTE_PATHS.teamSession} params={{ team: session.team.slug, sessionId: session.id }} />;
   if (session.target.type === "project")
     return <Link {...common} to={APP_ROUTE_PATHS.branchChat} params={{ projectId: session.target.projectId, branchName: session.target.branchName, sessionId: session.id }} />;
   return <Link {...common} to={APP_ROUTE_PATHS.workspaceChat} params={{ sessionId: session.id }} />;
-}
-
-/** The row's link, under everything else on it: its session (`SessionLink`). `onOpen` runs as it is followed (a stuck
- * phone row keeps it from following). */
-export function RowLink({ session, linkRef, link, onOpen }: { session: ListSession; linkRef: RefObject<HTMLAnchorElement | null>; link?: TranscriptLink | null; onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void }) {
-  return <SessionLink session={session} link={link} ref={linkRef} tabIndex={-1} aria-hidden draggable={false} onClick={onOpen} className="absolute inset-0" />;
 }
 
 /** Opens a session's chat as its row's link does, at `link` in its transcript where it names one. */
@@ -369,7 +360,7 @@ export function openSession(navigate: ReturnType<typeof useNavigate>, session: L
  * that holds the time's title. A positioned box after the link paints over it and would take its clicks, so a click
  * on the row's name and text only focused the row. Clicks go through it to the link, which opens the session (and
  * Cmd/Ctrl-click a new tab), except on its links and buttons: the chevron, the sub-agents' count, "↳ parent", the
- * branch, the tags (the session's link too), a checkbox, the menu's button. */
+ * branch, a checkbox, the menu's button. */
 export const TO_ROW_LINK = "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_[role=button]]:pointer-events-auto";
 
 /** The status icon a row starts with (the unseen dot before it, or on its corner where the row's chevron holds the
@@ -452,8 +443,7 @@ export function whatIsNew(row: TableRow, parent: TableRow | null, options: { sho
 }
 
 /** The user's own session's menu (`ChatActionsMenu`) with its branch's group; the branch's processes are counted while
- * it shows (processes.ts). Its sub-agents are rows of the table, so the menu doesn't list them. Tags… opens the table's
- * dialog (`openTags`), which outlives the row when a tag changed under a tag filter takes it out of the table. */
+ * it shows (processes.ts). Its sub-agents are rows of the table, so the menu doesn't list them. */
 function OwnSessionMenu({
   session,
   name,
@@ -483,7 +473,6 @@ function OwnSessionMenu({
       open={open}
       onOpenChange={onOpenChange}
       onActiveChange={onActiveChange}
-      onOpenTags={rows.openTags}
       branch={
         target
           ? {

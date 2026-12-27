@@ -2,8 +2,8 @@
  * The session table's Tree view: the table's rows as
  * an outline, without column headers. Each sub-agent hangs on the tree's lines from the status icon of the session
  * that started it, its chevron on its line (`TreeLines`, `Chevron`), and each row says only what is new about it
- * (`whatIsNew`): a top-level row its project (on All sessions), a branch other than its project's primary one, its
- * review and its tags; a sub-agent the project and branch where they differ from its parent's, and a review its
+ * (`whatIsNew`): a top-level row its project (on All chats), a branch other than its project's primary one and its
+ * review; a sub-agent the project and branch where they differ from its parent's, and a review its
  * parent doesn't have. The time on the right is the order's (Created when it orders by creation, else the latest
  * activity in it); the row's menu shows on hover. Checkboxes show on hover, and stay while a row is
  * checked (select mode).
@@ -19,8 +19,6 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { ChevronDown } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { useChatTags } from "@/app/components/chat-tags";
-import { ChatTagBadges, taggedWords } from "@/app/components/chat-tag-badges";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { GitMarkView } from "@/app/sidebar/row-parts";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
@@ -28,8 +26,7 @@ import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { shortRelativeTime } from "@/app/teams/team-ui";
 import { SESSION_TABLE_GROUP_MORE } from "../../../shared/session-table";
-import type { ChatTag } from "../../../shared/chat-tags";
-import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, liveStateOf, ParentLink, RowLink, RowMenu, RowStatusIcon, SessionLink, SubagentsCount, TO_ROW_LINK, TreeLines, useRowElement, useRowFacts, useRowStatus, whatIsNew } from "./table-row-parts";
+import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, liveStateOf, ParentLink, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, TreeLines, useRowElement, useRowFacts, useRowStatus, whatIsNew } from "./table-row-parts";
 import type { TableLine, TableRow } from "./table-tree";
 
 /** A level of the desktop Tree: 20 px; of the phone's: 16 px, the sidebar's column, up to five levels. */
@@ -40,7 +37,6 @@ export const PHONE_CAP = 5;
  * icon (the chevron's column, then the icon; an unseen dot on a row with a chevron sits on the icon's corner). */
 const PHONE_OFFSET = 8;
 const NO_WORDS: readonly string[] = [];
-const NO_TAGS: readonly ChatTag[] = [];
 
 /** The row's background as a variable, which the chevron takes over the tree's line it sits on. */
 const ROW_BACKGROUND =
@@ -73,17 +69,14 @@ export type TreeRowProps = {
   onToggleGroup: (key: string, open: boolean, deep: boolean) => void;
 };
 
-/** What is new about a row, as a quiet line or inline after its name: its project and branch, its git mark, its tags (a
- * top-level row's: as many as fit whole, two at most, one on a phone, then "+n"; on a desktop pointing at them shows
- * them all where some don't show whole, and a click on them opens the session as the row does). */
-function NewFacts({ row, parentRow, showProject, primaryBranch, projectName, git, tags, phone }: {
+/** What is new about a row, as a quiet line or inline after its name: its project and branch, its git mark. */
+function NewFacts({ row, parentRow, showProject, primaryBranch, projectName, git, phone }: {
   row: TableRow;
   parentRow: TableRow | null;
   showProject: boolean;
   primaryBranch: (projectId: string | null) => string | null;
   projectName: string;
   git: ReturnType<typeof useRowFacts>["git"];
-  tags: readonly ChatTag[];
   phone: boolean;
 }) {
   const fresh = whatIsNew(row, parentRow, { showProject, primaryBranch });
@@ -98,14 +91,6 @@ function NewFacts({ row, parentRow, showProject, primaryBranch, projectName, git
       </span>,
     );
   if (fresh.review && git) parts.push(<span key="git" className="flex shrink-0 items-center" title={git.label}><GitMarkView mark={git} /></span>);
-  if (!row.parentKey && tags.length)
-    parts.push(
-      phone ? (
-        <ChatTagBadges key="tags" tags={tags} max={1} />
-      ) : (
-        <ChatTagBadges key="tags" tags={tags} max={2} reveal box={(box) => <SessionLink session={row.session} tabIndex={-1} draggable={false} {...box} />} />
-      ),
-    );
   return parts.length ? <>{parts}</> : null;
 }
 
@@ -133,7 +118,6 @@ export const TreeRowView = memo(function TreeRowView({
   onToggleGroup,
 }: TreeRowProps) {
   const attention = useChatAttention();
-  const tagStore = useChatTags();
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
@@ -142,7 +126,6 @@ export const TreeRowView = memo(function TreeRowView({
   const context = !row.match;
   const selectable = own && !context;
   const top = depth === 0;
-  const sessionTags = own && !row.parentKey ? tagStore.tagsOf(session.id) : NO_TAGS;
   const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -159,7 +142,7 @@ export const TreeRowView = memo(function TreeRowView({
       menu.onOpenChange(true);
     }
   };
-  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel, taggedWords(sessionTags)]
+  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const at = time === "created" && session.createdAt ? session.createdAt : null;
@@ -195,8 +178,8 @@ export const TreeRowView = memo(function TreeRowView({
             tabIndex={-1}
             checked={selected}
             disabled={!own}
-            aria-label={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark or tag it`}
-            title={own ? undefined : "A teammate's session: only its owner can mark or tag it"}
+            aria-label={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
+            title={own ? undefined : "A teammate's session: only its owner can mark it"}
             onMouseDown={(event) => event.shiftKey && event.preventDefault()}
             onClick={(event) => {
               event.preventDefault();
@@ -226,7 +209,7 @@ export const TreeRowView = memo(function TreeRowView({
         ) : null}
         <span className={cn("ml-2 flex min-w-0 shrink items-center gap-1.5 text-[11px]", context && "opacity-60")}>
           {parent ? <ParentLink parent={parent} /> : null}
-          <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} tags={sessionTags} phone={false} />
+          <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} phone={false} />
         </span>
       </span>
       <span className={cn("relative z-[1] w-[46px] shrink-0 text-right text-[10.5px] tabular-nums", QUIET_TEXT, TO_ROW_LINK)}>
@@ -276,7 +259,6 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
   onToggleGroup,
 }: PhoneTreeRowProps) {
   const attention = useChatAttention();
-  const tagStore = useChatTags();
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
@@ -285,7 +267,6 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
   const context = !row.match;
   const selectable = own && !context;
   const top = depth === 0;
-  const sessionTags = own && !row.parentKey ? tagStore.tagsOf(session.id) : NO_TAGS;
   const [stuck, setStuck] = useState(false);
   const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
@@ -321,11 +302,11 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
       onToggle(key, false);
     }
   };
-  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel, taggedWords(sessionTags)]
+  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const fresh = (
-    <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} tags={sessionTags} phone />
+    <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} phone />
   );
   return (
     <>

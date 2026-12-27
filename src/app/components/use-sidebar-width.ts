@@ -20,6 +20,34 @@ function readMaxWidth(): number {
   return typeof window === "undefined" ? MAX_SIDEBAR_WIDTH : getSidebarMaxWidth(document.documentElement.clientWidth);
 }
 
+const SIDEBAR_HIDDEN_STORAGE_KEY = "r5d:sidebar-hidden";
+
+function readSidebarShown(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_HIDDEN_STORAGE_KEY) === null;
+  } catch {
+    return true;
+  }
+}
+
+/** Whether the sidebar shows beside the page on a wide window, or is hidden to its column of icons, and the change
+ * between them. The device remembers it, as it does the width. */
+export function useSidebarShown() {
+  const [shown, setShown] = useState(readSidebarShown);
+  const toggle = useCallback(() => {
+    setShown((previous) => {
+      try {
+        if (previous) localStorage.setItem(SIDEBAR_HIDDEN_STORAGE_KEY, "1");
+        else localStorage.removeItem(SIDEBAR_HIDDEN_STORAGE_KEY);
+      } catch {
+        // Storage may be unavailable.
+      }
+      return !previous;
+    });
+  }, []);
+  return [shown, toggle] as const;
+}
+
 // Keep the preference separate from its viewport-constrained size: shrinking a
 // window (or visiting mobile) must not overwrite the user's desktop choice.
 export function useSidebarWidth() {

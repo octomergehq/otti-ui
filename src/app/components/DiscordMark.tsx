@@ -1,6 +1,6 @@
 /**
  * Discord's mark in Discord's Blurple, one of the colours (Blurple, black or white) its brand guidelines allow it
- * (https://discord.com/branding): the More tab's Community on Discord. From simple-icons 16.38.0 (CC0-1.0), as the
+ * (https://discord.com/branding): Community on Discord in the sidebar's Help. From simple-icons 16.38.0 (CC0-1.0), as the
  * landing page's sprite draws it (`b-discord` in src/landing/assets/brands.svg). Trademarks belong to their owners; the
  * mark identifies the service.
  */

@@ -120,7 +120,7 @@ const DIRECTION_LABEL: Record<SessionTableSort, Record<SessionTableDirection, st
 /** The order a menu offers: the orders, then the direction. */
 type SortProps = { sort: SessionTableSort; direction: SessionTableDirection; onChange: (sort: SessionTableSort, direction: SessionTableDirection) => void; project: boolean };
 
-/** The orders the page offers: Project only on All sessions. */
+/** The orders the page offers: Project only on All chats. */
 const sortsOf = (project: boolean) => SESSION_TABLE_SORTS.filter((sort) => !(project && sort === "project"));
 
 /** The order as a desktop's menu (the Tree's and the Timeline's, which have no column headers). */

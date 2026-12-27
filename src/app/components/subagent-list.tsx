@@ -4,7 +4,7 @@
  * finished work show it), its name and where it works when that is another checkout than the chat's. The
  * chat header's sub-agents menu and Sub-agents (n) in the chat's menu list them alike, in a dropdown wide enough to
  * read their names (`SUBAGENT_MENU_WIDTH`). Both end with Show details…, the Agents dialog (the chat sidebar's Agents
- * tab, `AgentsDialog`: each one's worker, model, cost and what it does), and Open in All sessions: the session with its
+ * tab, `AgentsDialog`: each one's worker, model, cost and what it does), and Open in All chats: the session with its
  * sub-agents in the session table, to search, filter, sort and select them (`sessionFamilyHref`). On a phone, where a
  * menu has no room for them, Sub-agents (n) opens the Agents dialog itself.
  */
@@ -127,13 +127,13 @@ export function SubagentMenuItems<T extends SubagentEntry>({ subagents, onOpen }
   ));
 }
 
-/** Open in All sessions's words, and what it does in its title. */
-const TABLE_LINK_LABEL = "Open in All sessions";
+/** Open in All chats's words, and what it does in its title. */
+const TABLE_LINK_LABEL = "Open in All chats";
 const TABLE_LINK_TITLE = "This session and its sub-agents in the session table: search, filter, sort and select them";
 
 /**
  * A sub-agents dropdown's foot, in view while the list scrolls: Show details… (`onShowDetails`: the Agents dialog, with
- * each one's worker, model and cost) and Open in All sessions (`tableHref`, table-link.ts). A plain click on the table
+ * each one's worker, model and cost) and Open in All chats (`tableHref`, table-link.ts). A plain click on the table
  * opens it in the app and `onTable` closes the menu (the link takes the click); a modified one opens it as the browser
  * does.
  */
@@ -161,7 +161,7 @@ export function SubagentsMenuFoot({ tableHref, onTable, onShowDetails }: { table
 
 /**
  * Sub-agents (n) in a chat's menu: on desktop a submenu as wide as the header's list, captioned with their summary
- * and ending with Show details… and Open in All sessions (`tableHref`, `onTable` as it opens); on a phone (a row's
+ * and ending with Show details… and Open in All chats (`tableHref`, `onTable` as it opens); on a phone (a row's
  * sheet, the header's menu) an item, with their summary under it, that opens the Agents dialog (`onShowDetails`; the
  * menu renders `AgentsDialog` outside itself, as it closes).
  */

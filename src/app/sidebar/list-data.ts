@@ -3,7 +3,7 @@
  * ones, and the shapes rows read.
  *
  * The query is keyed under `getRecentChats` and `seen` (`["getRecentChats", "seen", "list", …]`): every change
- * feed family that refreshes recent chats refreshes the list too (sessions, drafts, tags, what the user has seen,
+ * feed family that refreshes recent chats refreshes the list too (sessions, drafts, what the user has seen,
  * remediation, worker switches, maintenance), and so do the app's own invalidations after a rename, a deletion or a
  * new chat. The server's `teamSessions` family names the key as well, for teammates' sessions.
  *
@@ -32,12 +32,6 @@ export type SessionListParams = {
   byBranch?: boolean;
   branches?: ReadonlyMap<string, number>;
   branchOpen?: ReadonlyArray<readonly [group: string, branchName: string, count: number]>;
-  /** By tag (`byTag`), as by branch with tags for branches: how many tags each open group lists, and per group and tag
-   * name how many conversations its heading lists where it isn't the group's count (the empty name: the conversations
-   * with none of the user's tags). */
-  byTag?: boolean;
-  tags?: ReadonlyMap<string, number>;
-  tagOpen?: ReadonlyArray<readonly [group: string, tagName: string, count: number]>;
   /** The whole list's page, for the groupings without project rows. */
   limit?: number;
   order: "activity" | "created" | "name";
@@ -60,9 +54,8 @@ const encodeCounts = (open: ReadonlyMap<string, number> | undefined) =>
         .join(",")
     : undefined;
 
-/** `<group>:<n>:<name>` entries, the group's key and the branch's or tag's name URI-encoded (they may hold `,` and `:`;
- * a tag heading with no name is the conversations with no tag), in one order so that the same pages share a cache
- * entry. */
+/** `<group>:<n>:<branch>` entries, the group's key and the branch's name URI-encoded (they may hold `,` and `:`), in one
+ * order so that the same pages share a cache entry. */
 const encodeBranchOpen = (entries: SessionListParams["branchOpen"]) =>
   entries?.length
     ? entries
@@ -83,9 +76,6 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
     byBranch: params.byBranch ? ("true" as const) : undefined,
     branches: params.byBranch ? encodeCounts(params.branches) : undefined,
     branchOpen: params.byBranch ? encodeBranchOpen(params.branchOpen) : undefined,
-    byTag: params.byTag ? ("true" as const) : undefined,
-    tags: params.byTag ? encodeCounts(params.tags) : undefined,
-    tagOpen: params.byTag ? encodeBranchOpen(params.tagOpen) : undefined,
     limit: params.limit,
     order: params.order,
     statusFirst: params.statusFirst ? ("true" as const) : undefined,

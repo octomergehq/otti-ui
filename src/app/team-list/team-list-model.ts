@@ -134,7 +134,7 @@ function conversationRows({ items, families, filter, groups, factsOf, repository
   const matchedThrough = (root: ListSession): Set<string> => {
     const shown = new Set<string>();
     if (!filter) return shown;
-    const facts: ChatFilterFacts = { name: root.name, tags: [], unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }) };
+    const facts: ChatFilterFacts = { name: root.name, needsYou: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }) };
     if (chatFilterMatches(filter, facts)) return shown;
     for (const session of families.descendantsOf(root.id)) {
       if (!chatFilterMatches(filter, { ...facts, statuses: executionChatStatuses(sessionExecutionOf(session), { root: false }) })) continue;

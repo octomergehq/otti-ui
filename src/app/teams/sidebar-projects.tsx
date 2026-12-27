@@ -7,9 +7,9 @@
  * `setTeamSidebar`), and nobody else sees it.
  *
  * Where it shows: In my sidebar on the team page's frame (`TeamSidebarProjectsButton`, a popover with the checklist,
- * which applies each change at once), In my sidebar… in a team's menu in the sidebar's Teams tab
+ * which applies each change at once), In my sidebar… in a team's menu under Teams
  * (`TeamSidebarProjectsDialog`, the same checklist in a dialog), the question a new member answers as they join
- * (`JoinTeamProjectsDialog`, after Accept in the Teams tab, `joinedTeamProjects`), and a project's team chip and a team
+ * (`JoinTeamProjectsDialog`, after Accept under Teams, `joinedTeamProjects`), and a project's team chip and a team
  * project's menu in the sidebar (`setTeamProjects`, one project for one or more teams). A change shows at once and
  * refreshes the sidebar's list; the change feed's `teams` and `teamSessions` families tell the member's other tabs and
  * devices.
@@ -198,7 +198,7 @@ function ProjectChecklist({
                     </span>
                   ) : isTeamWorkspaceKey(project.key) ? (
                     <span className="shrink-0 rounded border border-border px-1 text-[10.5px] leading-4 text-muted-foreground" title="A member's chats without a project: no repository or branch">
-                      Chats
+                      No project
                     </span>
                   ) : null}
                 </span>
@@ -291,7 +291,7 @@ function TeamSidebarBody({
 }
 
 /**
- * In my sidebar… in a team's menu in the sidebar's Teams tab: the team page's checklist in a dialog, where each change
+ * In my sidebar… in a team's menu under Teams: the team page's checklist in a dialog, where each change
  * applies at once. It reads the team's projects again as it opens.
  */
 export function TeamSidebarProjectsDialog({ team, open, onOpenChange }: { team: TeamRef; open: boolean; onOpenChange: (open: boolean) => void }) {

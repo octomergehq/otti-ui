@@ -434,14 +434,14 @@ function SharedChatMenu({
  * it hasn't (a teammate has no pages for them), and Commands…. On a phone they
  * are the tabs of the chat's modal, which a button before the menu opens.
  */
-export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, actions: pageActions }: {
+export function SharedSessionHeader({ team, sessionId, onBack, needsYou, leading, actions: pageActions }: {
   /** The team the session is read through; `PUBLIC_READ_TEAM` for a published conversation (`/p/<session>`), which
    * anyone reads as a teammate does. */
   team: string;
   sessionId: string;
-  /** The phone's way back, and the chats not seen yet that it counts. */
+  /** The phone's way back, and how many other chats need the reader, which it says. */
   onBack?: () => void;
-  unseen?: number;
+  needsYou?: number;
   /** What starts the header in place of the way back (a signed-out visitor's: the home link). */
   leading?: ReactNode;
   /** The page's own actions before the menu (a signed-out visitor's Sign in). */
@@ -541,7 +541,7 @@ export function SharedSessionHeader({ team, sessionId, onBack, unseen, leading, 
   return (
     <>
       <BranchHeader
-        leading={leading ?? <BackButton onBack={onBack} unseen={unseen} />}
+        leading={leading ?? <BackButton onBack={onBack} needsYou={needsYou} />}
         title={name}
         titleMark={frozen ? <ArchivedChip title={frozen} /> : undefined}
         context={

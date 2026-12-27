@@ -1,15 +1,15 @@
 /**
- * The parts every row of the list is made of: one line, `arrow or icon · name
- * ………… marks`. Columns of 16 px from the left: an arrow, an icon and a name each start on one, and a child's icon
- * sits under the first letter of its parent's name. Marks sit at fixed places from the right, the same kind of mark
- * in the same place down the whole list, whatever else a row has; a name takes the room up to its row's first mark.
- * Icons are 12 px, centred in 16 px cells on the capitals beside them (`list-caps`, list.css).
+ * The parts every row of the list is made of: one line, its icon, its name and, at its end, its marks. Columns of 16 px
+ * from the left: an arrow, an icon and a name each start on one, and a child's icon sits under the first letter of its
+ * parent's name. Marks sit at fixed places from the right, the same kind of mark in the same place down the whole list,
+ * whatever else a row has; a name takes the room up to its row's first mark. Icons are 12 px, centred in 16 px cells on
+ * the capitals beside them (`list-caps`, list.css), a project's tile fills its cell.
  *
  * On a phone the row's menu button always shows, at the row's end, and every mark keeps its place one button further
  * in (`--row-menu`, set by the list).
  */
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
-import { ArrowUp, Bot, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowUp, Bot, ChevronRight, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WorkingBadge } from "@/app/components/SessionExecutionIndicator";
 import type { BranchReview } from "../../../shared/branch-state";
@@ -35,36 +35,46 @@ export function mouseEnteredRow(event: PointerEvent<Element>): boolean {
  * stand clear of the buttons, so none of them steps aside.
  */
 export const PLACE = {
-  /** The last place of a session or a branch heading: its git mark (ends here). The width is its icon's cell; a wider
-   * mark (`↑12`) grows from it towards the name (`gitMarkWidth`). */
+  /** The last place of a session in the list: when it was last active (ends here). `59m` fills it; `11mo` starts in the
+   * gap before it. */
+  age: { right: 6, width: 22 },
+  /** A session's project, as its tile, where no row above it says it: before the age. */
+  tile: { width: 14 },
+  /** The last place of a branch heading, and of a session on a page whose rows say no age: the git mark (ends here), which
+   * stands before the age and the tile where a row has them. The width is its icon's cell; a wider mark (`↑12`) grows
+   * from it towards the name (`gitMarkWidth`). */
   git: { right: 6, width: 12 },
-  /** The last place of a project or a quiet row: what a closed project hides, a count (centred). */
+  /** The last place of a quiet row: a count (centred). */
   status: { right: 4, width: 16 },
   /** Whose it is, a teammate's initial: before the git mark's cell, also on a row without a git mark. */
-  people: { right: 26, width: 14 },
+  people: { width: 14 },
   /** Sub-agents at work, a control (ends here): before the git mark's cell, and before a teammate's initial. */
-  subs: { right: 26, width: 22 },
-  /** The hover button. */
-  menu: { right: 2, width: 20 },
+  subs: { width: 22 },
 } as const;
 /** The space between a name and its row's first mark, and between two marks. */
 export const MARK_GAP = 8;
 /** The room a name leaves while the row's menu button shows. */
 export const MENU_ROOM = 32;
-/** The widest the project column of a list without project rows gets. */
-export const LABEL_MAX = 72;
 
 /** The room a name leaves for marks: the farthest mark's left edge and 8 px, at least 6 px. */
 export function nameRoom(marks: ReadonlyArray<{ right: number; width: number } | false | null | undefined>): number {
   return marks.reduce<number>((room, mark) => (mark ? Math.max(room, mark.right + mark.width + MARK_GAP) : room), 6);
 }
 
-/** How wide a count is drawn in a mark (10.5 px, weight 550, tabular figures), written as `toLocaleString` writes it:
- * 7 px a figure and at most 3 px a separator, as Chromium draws Inter. */
-function countWidth(count: number): number {
+/** How wide a count is drawn in a mark (10.5 px, weight 550, tabular figures): 7 px a figure and a `k`, and at most 3 px
+ * a separator, as Chromium draws Inter. */
+function textWidth(count: string): number {
   let width = 0;
-  for (const char of count.toLocaleString()) width += /\p{Nd}/u.test(char) ? 7 : 3;
+  for (const char of count) width += /[\p{Nd}k]/u.test(char) ? 7 : 3;
   return Math.ceil(width);
+}
+const countWidth = (count: number) => textWidth(count.toLocaleString());
+
+/** A count in a few figures: 1,893 as `1.9k`, 24,310 as `24k`. */
+export function shortCount(count: number): string {
+  if (count < 1000) return String(count);
+  const thousands = count / 1000;
+  return `${thousands < 9.95 ? thousands.toFixed(1).replace(/\.0$/, "") : Math.round(thousands)}k`;
 }
 
 /** How wide a git mark is drawn (`GitMarkView`): its icon's cell, or `↑` and its count. A mark the estimate misses
@@ -108,6 +118,47 @@ export function Indent({ level }: { level: number }) {
 export function Cell({ children, className }: { children?: ReactNode; className?: string }) {
   return <span className={cn("pointer-events-none relative flex size-4 shrink-0 items-center justify-center", className)}>{children}</span>;
 }
+
+/**
+ * A group's first cell (a project's row): what the group is, its tile, and in its place, while the row is pointed at or
+ * focused, the arrow that says a click opens or closes it. On a phone nothing points at a row: the tile stays.
+ */
+export function GroupCell({ open, children }: { open: boolean; children: ReactNode }) {
+  return (
+    <Cell className="mr-1.5">
+      <span className="flex md:group-hover/row:hidden md:group-focus-visible/row:hidden md:group-data-[menu=open]/row:hidden">{children}</span>
+      <ChevronRight aria-hidden="true" className={cn("hidden size-3 md:group-hover/row:block md:group-focus-visible/row:block md:group-data-[menu=open]/row:block", open && "rotate-90", TONE.t3)} />
+    </Cell>
+  );
+}
+
+/**
+ * The end of a closed group's row: how many sessions it holds, and before that what it hides of the user's own work
+ * (`mark`, 12 px). Both give way to the row's buttons.
+ */
+export function ClosedGroupMarks({ count, mark }: { count: number; mark: ReactNode }) {
+  const places = closedGroupPlaces(count);
+  return (
+    <>
+      <Mark place={places.mark} align="center" last>
+        {mark}
+      </Mark>
+      {places.count ? (
+        <Mark place={places.count} align="end" last>
+          <span className={cn("list-caps text-[10.5px] tabular-nums", QUIET_TEXT)}>{shortCount(count)}</span>
+        </Mark>
+      ) : null}
+    </>
+  );
+}
+
+function closedGroupPlaces(count: number) {
+  const counted = count > 0 ? { right: 6, width: textWidth(shortCount(count)) } : null;
+  return { count: counted, mark: { right: counted ? counted.right + counted.width + 6 : 6, width: 12 } };
+}
+
+/** The room a closed group's name leaves for `ClosedGroupMarks`. */
+export const closedGroupRoom = (count: number) => nameRoom([closedGroupPlaces(count).mark]);
 
 /** The name, cut at its end where it doesn't fit, never wrapped; its padding leaves the marks their room. */
 export function RowName({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
@@ -328,9 +379,9 @@ export function subagentsWords({ active, running, asking }: { active: number; ru
 /** A caption of the list: "Today", "Needs you 2", "Pinned". */
 export function ListCaption({ children, count, className }: { children: ReactNode; count?: number; className?: string }) {
   return (
-    <div role="presentation" className={cn("mt-1.5 flex h-[22px] items-center gap-1.5 pl-0.5 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground first:mt-0", className)}>
+    <div role="presentation" className={cn("mt-1.5 flex h-[22px] items-center gap-1.5 pl-0.5 text-[11px] font-medium text-muted-foreground first:mt-0", className)}>
       <span>{children}</span>
-      {count !== undefined ? <span className="font-medium tracking-normal tabular-nums">{count}</span> : null}
+      {count !== undefined ? <span className="font-normal tabular-nums">{count}</span> : null}
     </div>
   );
 }
