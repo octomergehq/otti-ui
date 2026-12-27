@@ -2024,6 +2024,27 @@ const workspaceHydrationRecoverySchema = z.object({
   retainedPaths: z.array(z.string().min(1)).optional(),
 });
 
+/** What a user's workspace reset deleted on the worker, each path
+ * `<project>/<branch>/<path>` (a directory ends in `/`). What the server had
+ * came back as it was, whatever its name; `discardedPaths` lists these
+ * paths, and `localChangesDiscarded` says whether there are any.
+ * `unpublished`: changes no cycle had published yet (`added`: deleted for
+ * good; `modified`, `deleted`: the server's version is back).
+ * `unsynchronized`: what the worker never synchronizes (what the project's
+ * ignore rules exclude, submodules), deleted for good. `unreported`: the
+ * worktrees whose worker did not say what its reset deleted (one before
+ * this report, or a reset that stopped part way and was finished later),
+ * with the paths their checkout had changed or untracked against its HEAD
+ * before it, which the reset may have deleted. */
+const workspaceResetLossesSchema = z.object({
+  unpublished: z.array(z.object({ path: z.string(), change: z.enum(["added", "modified", "deleted"]), bytes: z.number().optional() })),
+  unsynchronized: z.array(
+    z.object({ path: z.string(), directory: z.boolean(), files: z.number(), bytes: z.number(), reason: z.enum(["ignored", "submodule", "gitfile", "other"]) }),
+  ),
+  omitted: z.number().optional(),
+  unreported: z.array(z.object({ worktree: z.string(), changedPaths: z.array(z.string()) })),
+});
+
 const workspaceSyncResultSchema = z.object({
   hydrationRecovery: workspaceHydrationRecoverySchema.optional(),
   failureReason: z.enum(["unsafe_hydration", "hydration_recovery_required"]).optional(),
@@ -2062,6 +2083,7 @@ const workspaceSyncResultSchema = z.object({
     .optional(),
   discardedPaths: z.array(z.string()),
   localChangesDiscarded: z.boolean(),
+  resetLosses: workspaceResetLossesSchema.optional(),
   dirtyGeneration: z.number().int().nonnegative().optional(),
   telemetry: workspaceSyncTelemetrySchema.optional(),
   error: z.string().optional(),

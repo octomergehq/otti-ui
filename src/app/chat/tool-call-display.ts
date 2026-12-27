@@ -110,6 +110,20 @@ function formatBrowserViewport(toolInput: unknown): string | undefined {
   return typeof width === "number" && typeof height === "number" ? `${width} × ${height} CSS px` : undefined;
 }
 
+/** A browser_emulate_media call in words: "dark mode, reduced motion", or the user's settings for a reset. */
+export function formatBrowserMediaEmulation(toolInput: unknown): string | undefined {
+  if (!toolInput || typeof toolInput !== "object") return undefined;
+  const { reset, colorScheme, reducedMotion, contrast, forcedColors } = toolInput as Record<string, unknown>;
+  if (reset === true) return "the user's settings";
+  const words = [
+    colorScheme === "dark" ? "dark mode" : colorScheme === "light" ? "light mode" : undefined,
+    reducedMotion === "reduce" ? "reduced motion" : reducedMotion === "no-preference" ? "full motion" : undefined,
+    contrast === "more" ? "more contrast" : contrast === "no-preference" ? "normal contrast" : undefined,
+    forcedColors === "active" ? "forced colors" : forcedColors === "none" ? "no forced colors" : undefined,
+  ].filter((word): word is string => !!word);
+  return words.length ? words.join(", ") : undefined;
+}
+
 /** The remote a shell call ran on: its `worker` argument, or the remote its run id names. */
 export function resolveShellRemote(toolInput: unknown, toolResult?: unknown): string | undefined {
   return getToolInputString(toolInput, "worker") ?? shellRunRemote(isToolRecord(toolResult) ? toolResult.runId : undefined);
@@ -382,6 +396,14 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
         icon: "globe",
         label: isStreaming ? "Resizing browser viewport" : "Resized browser viewport",
         detail: formatBrowserViewport(toolCall.input),
+        animateIcon: isStreaming,
+      };
+    case "browser_emulate_media":
+      return {
+        variant: "inline",
+        icon: "globe",
+        label: isStreaming ? "Emulating browser tab's appearance" : "Emulated browser tab's appearance",
+        detail: formatBrowserMediaEmulation(toolCall.input),
         animateIcon: isStreaming,
       };
     case "browser_close_tab":

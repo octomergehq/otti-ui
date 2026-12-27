@@ -37,7 +37,7 @@ import type { ToolCall } from "../../../shared/conversation";
 import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { TransferProgress } from "../../../shared/artifact-transfer-progress";
 import type { StreamingToolCall } from "./use-chat";
-import { getToolDisplayMeta, mcpLookupDetail, type ToolDisplayIcon } from "./tool-call-display";
+import { formatBrowserMediaEmulation, getToolDisplayMeta, mcpLookupDetail, type ToolDisplayIcon } from "./tool-call-display";
 import { shortShellRunId } from "../../../shared/shell-display";
 import { shellDescriptionLabel } from "../../../shared/shell-description";
 import { toolCallLineStats } from "../../../shared/chat-outline";
@@ -822,6 +822,10 @@ function describeCall(
       const viewport = input.reset === true ? "window size" : typeof input.width === "number" && typeof input.height === "number" ? `${input.width} × ${input.height}` : undefined;
       return { verb: tense("Resized browser viewport", "Resizing browser viewport"), argument: viewport, ...browserOutcome(output) };
     }
+    case "browser_emulate_media":
+      return input.reset === true
+        ? { verb: tense("Ended browser tab's emulation", "Ending browser tab's emulation"), ...browserOutcome(output) }
+        : { verb: tense("Emulated in browser tab", "Emulating in browser tab"), argument: formatBrowserMediaEmulation(input), ...browserOutcome(output) };
     case "browser_run_js":
       return { verb: tense("Ran browser JavaScript", "Running browser JavaScript"), argument: str(input.code), ...browserOutcome(output) };
     case "browser_handle_dialog": {
