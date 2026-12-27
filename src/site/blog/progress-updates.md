@@ -1,12 +1,12 @@
 ---
 title: "Hearing from your agents while they work"
-description: Claude can write you a short note between tool calls, and Octomerge shows it in the session. Over 18 hours of my agents' work it wrote one in 2% of its steps; a section in AGENTS.md and a reminder when an agent goes quiet change that, and the prompt at the end sets up both.
+description: Claude can write you a short note between tool calls, and Octomerge shows it in the chat. Over 18 hours of my agents' work it wrote one in 2% of its steps; a section in AGENTS.md and a reminder when an agent goes quiet change that, and the prompt at the end sets up both.
 date: 2026-12-27
 author: Richard Samuelson
 tags: [guide, agents]
 ---
 
-I follow my agents' sessions, often on my phone. On a long task I would see one line at the start, then tool call
+I follow my agents' chats, often on my phone. On a long task I would see one line at the start, then tool call
 after tool call, and a report at the end. The newest Claude models are meant to write short notes between tool
 calls, saying what they just found and what they do next. So I asked one of my agents whether those notes were
 getting lost on their way into Octomerge.
@@ -22,7 +22,7 @@ reasoning stays hidden and each update comes back as a sentence or two.
 
 Open LLM Router asks for them on every Claude request Octomerge sends it. The models that write updates are the
 newest ones, such as Claude Opus 5.6, Sonnet 5.6 and Fable 5.2. If your connection lists only older models, add
-these in its settings. Each update shows in the session as the agent's own text, between its tool calls rather than
+these in its settings. Each update shows in the chat as the agent's own text, between its tool calls rather than
 folded away with them, while it works and afterwards. Showing them changes nothing in what Claude gets back on its
 next step.
 
@@ -35,7 +35,7 @@ many tool calls before it says anything.
 ## Two percent
 
 The router logs every Claude response it passes on. Over 18 hours on 18 and 19 December 2026, before Opus 5.6 and
-Sonnet 5.6 came out, my agents worked in about 70 sessions:
+Sonnet 5.6 came out, my agents worked in about 70 chats, counting sub-agents:
 
 - Claude called a tool in 5,882 steps.
 - 110 of those steps came with a progress update: 2%.
@@ -81,11 +81,11 @@ several in a row, add one sentence after the latest tool results: "The user hasn
 a few words what you're doing, then continue." In Anthropic's tests that roughly halved the longest silent stretch,
 at no noticeable cost.
 
-Octomerge doesn't send that sentence itself, but a skill can. Its script runs in one of your sessions and looks at
-your running sessions every 30 seconds. When an agent on Claude has worked for three minutes without writing
-anything you can read, the script sends that session a message titled "Progress reminder", with a version of the
+Octomerge doesn't send that sentence itself, but a skill can. Its script runs in one of your chats and looks at
+your running chats every 30 seconds. When an agent on Claude has worked for three minutes without writing
+anything you can read, the script sends that chat a message titled "Progress reminder", with a version of the
 sentence. It sends one only while a tool call runs, so the agent reads it after that call's result, in the middle
-of its turn, and a session that has finished is never woken. A session that stays quiet gets two reminders at
+of its turn, and a chat that has finished is never woken. A chat that stays quiet gets two reminders at
 most. Sub-agents are left alone, since they report to the agent that started them.
 
 In a test, an agent ran ten 20-second commands one after another, with the script set to one minute instead of
@@ -97,18 +97,18 @@ it to finish before steps 8–10." Once its turn had ended, nothing more was sen
 
 - **Output.** Claude writes more. For the opening line and the recap, Anthropic measured about a fifth more output
   per task on Fable 5.2, and about 10 percent on Opus 5.6 for a similar instruction.
-- **Messages.** Each reminder stays in its session as a message from the session that runs the script.
-- **A computer that stays on.** The script runs on the computer of the session that runs it. When that computer
-  restarts, the session's agent is told and starts the script again.
-- **One cache rewrite.** Every running session reads changed account instructions on its next step, which rewrites
+- **Messages.** Each reminder stays in its chat as a message from the chat that runs the script.
+- **A computer that stays on.** The script runs on the computer of the chat that runs it. When that computer
+  restarts, the chat's agent is told and starts the script again.
+- **One cache rewrite.** Every running chat reads changed account instructions on its next step, which rewrites
   its prompt cache once. Set this up while your agents are between tasks.
-- **Claude only.** Progress updates are Claude's, and the script reminds only sessions on Claude unless you start it
+- **Claude only.** Progress updates are Claude's, and the script reminds only chats on Claude unless you start it
   with other options.
 
 ## Set it up
 
-Paste this into a new session in Octomerge. It adds the section to your account instructions, installs the skill
-and starts the script in that session. Keep that session: it runs the reminders, and you stop them by asking it to.
+Paste this into a new chat in Octomerge. It adds the section to your account instructions, installs the skill
+and starts the script in that chat. Keep that chat: it runs the reminders, and you stop them by asking it to.
 
 ```text
 Set up progress updates for my agents in Octomerge, from the three texts below.
