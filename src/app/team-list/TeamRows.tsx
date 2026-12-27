@@ -257,11 +257,10 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       : teammate
         ? () => void toggleArchiveForMe(teammate, name)
         : () => void (ownArchived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
-  const closeMenu = (open: boolean) => {
+  // Closed, the menu gives the focus back to the row itself (`RowMenu`).
+  const onMenuOpenChange = (open: boolean) => {
     setMenuOpen(open);
     if (open) rows.card?.hide(entry.key);
-    // Closing the menu from the keyboard returns the focus to the row, as its trigger is out of the tab order.
-    if (!open) window.setTimeout(() => element.current?.isConnected && document.activeElement === document.body && element.current.focus({ preventScroll: true }), 0);
   };
   return (
     <div
@@ -425,7 +424,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           frozen={!!row.archived}
           nested={nested}
           open={menuOpen}
-          onOpenChange={closeMenu}
+          onOpenChange={onMenuOpenChange}
           onTeamDialog={setTeamDialog}
         />
       ) : session.kind === "own" ? (
@@ -436,12 +435,12 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           frozen={!!row.archived}
           nested={nested}
           open={menuOpen}
-          onOpenChange={closeMenu}
+          onOpenChange={onMenuOpenChange}
           branch={branch}
           onTeamDialog={setTeamDialog}
         />
       ) : (
-        <TeammateSessionMenu session={session} displayName={name} open={menuOpen} onOpenChange={closeMenu} nested={nested} teamPage />
+        <TeammateSessionMenu session={session} displayName={name} open={menuOpen} onOpenChange={onMenuOpenChange} nested={nested} teamPage />
       )}
       <TeamMenuDialogs dialog={teamDialog} onClose={() => setTeamDialog(null)} />
     </div>

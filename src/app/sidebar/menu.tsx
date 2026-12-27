@@ -26,6 +26,7 @@ import {
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { coarsePointer } from "@/app/takeover/device";
 import { HOVER_BUTTON } from "./row-parts";
 
 /** How long a closed menu stays mounted: its exit (the sheet's slide takes half a second). */
@@ -54,9 +55,9 @@ export function useMenuMount(open: boolean) {
 const focusTaken = () => !!document.activeElement && document.activeElement !== document.body;
 
 /**
- * The rows that stay behind where the item chosen in their menu opened a page: they don't take the focus back. What is
- * typed next is meant for that page, and would be the row's own keys, whose E archives its session. `RowMenu` decides it
- * as it closes, for `useRowMenu` too.
+ * The rows that don't take the focus back from their closed menu: the mouse closed it, or its chosen item opened a page.
+ * What is typed next isn't meant for the row, and would be its own keys, whose E archives its session. `RowMenu` decides
+ * it as it closes, for `useRowMenu` too.
  */
 const rowsLeft = new WeakSet<Element>();
 
@@ -140,37 +141,39 @@ export function useMenuSurface(): Surface["kind"] {
  */
 export function useKeyboardFocusBack() {
   const last = useRef<"pointer" | "keyboard">("keyboard");
-  return {
-    opened: () => {
-      last.current = "keyboard";
-    },
-    content: {
-      onPointerDownCapture: () => {
-        last.current = "pointer";
-      },
-      // Pressed on the trigger, released on an item.
-      onPointerUpCapture: () => {
-        last.current = "pointer";
-      },
-      onKeyDownCapture: () => {
+  return useMemo(() => {
+    const pointer = () => {
+      last.current = "pointer";
+    };
+    const byPointer = () => last.current === "pointer";
+    return {
+      opened: () => {
         last.current = "keyboard";
       },
-      onPointerDownOutside: () => {
-        last.current = "pointer";
+      content: {
+        onPointerDownCapture: pointer,
+        // Pressed on the trigger, released on an item.
+        onPointerUpCapture: pointer,
+        onKeyDownCapture: () => {
+          last.current = "keyboard";
+        },
+        onPointerDownOutside: pointer,
       },
-    },
-    onCloseAutoFocus: (event: Event) => {
-      if (last.current !== "keyboard") event.preventDefault();
-    },
-  };
+      /** Whether the pointer closed it. */
+      byPointer,
+      onCloseAutoFocus: (event: Event) => {
+        if (byPointer()) event.preventDefault();
+      },
+    };
+  }, []);
 }
 
 /**
  * A row's menu. `sheet` (default: on a phone) opens it from the bottom. `onCloseAutoFocus` is the menu's, as Radix has
  * it: a dialog opened from an item takes the focus instead of the trigger. What a chosen item opened keeps the focus it
- * took. Else, closed, a row's menu gives the focus back to its row, as its button is out of the tab order and hides
- * again with the menu, unless the item opened a page (`rowsLeft`). `focusBack="keyboard"` (the head's menus, the chat's)
- * gives it back to the trigger only after a keyboard close (`useKeyboardFocusBack`).
+ * took. Else, after a keyboard close, a row's menu gives the focus back to its row, as its button is out of the tab order
+ * and hides again with the menu, unless the item opened a page (`rowsLeft`). `focusBack="keyboard"` (the head's menus, the
+ * chat's) gives it back to the trigger only after a keyboard close too (`useKeyboardFocusBack`).
  */
 export function RowMenu({
   open,
@@ -206,17 +209,21 @@ export function RowMenu({
   const keyboardOnly = focusBack === "keyboard";
   const openedOn = useRef("");
   useEffect(() => {
-    if (open) openedOn.current = window.location.pathname;
-  }, [open]);
+    if (!open) return;
+    openedOn.current = window.location.pathname;
+    keyboardFocusBack.opened();
+  }, [open, keyboardFocusBack]);
   /** The menu goes: whether the focus goes back, and to which row (none: to the trigger). */
   const goes = (event: Event) => {
     onCloseAutoFocus?.(event);
     const row = triggerRef.current?.closest<HTMLElement>("[data-list-row]") ?? null;
-    if (focusTaken()) event.preventDefault();
-    else if (row && (event.defaultPrevented || window.location.pathname !== openedOn.current)) {
-      rowsLeft.add(row);
-      event.preventDefault();
-    }
+    const taken = focusTaken();
+    const openedPage = !taken && (event.defaultPrevented || window.location.pathname !== openedOn.current);
+    // Closed with the mouse, also for when a dialog it opened closes. A touch screen counts as the keyboard: its screen
+    // reader goes on from the row.
+    const byMouse = keyboardFocusBack.byPointer() && !coarsePointer();
+    if (row && (openedPage || byMouse)) rowsLeft.add(row);
+    if (taken || (row && (openedPage || byMouse))) event.preventDefault();
     return { back: !event.defaultPrevented, row };
   };
   const dropdown = useMemo<Surface>(() => ({ kind: "dropdown", close: () => onOpenChange(false) }), [onOpenChange]);
@@ -240,14 +247,7 @@ export function RowMenu({
       </Drawer>
     );
   return (
-    <DropdownMenu
-      open={open}
-      onOpenChange={(next) => {
-        if (next) keyboardFocusBack.opened();
-        onOpenChange(next);
-      }}
-      modal={modal}
-    >
+    <DropdownMenu open={open} onOpenChange={onOpenChange} modal={modal}>
       <DropdownMenuTrigger asChild ref={triggerRef}>
         {trigger}
       </DropdownMenuTrigger>
@@ -257,7 +257,7 @@ export function RowMenu({
         collisionPadding={8}
         aria-label={label}
         className={cn("w-72 max-w-[calc(100vw-1rem)]", contentClassName)}
-        {...(keyboardOnly ? keyboardFocusBack.content : {})}
+        {...keyboardFocusBack.content}
         onCloseAutoFocus={(event) => {
           const { back, row } = goes(event);
           if (!back) return;
