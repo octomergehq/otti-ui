@@ -5,7 +5,10 @@
  * and changes them through these routes, with its session only:
  *
  * - `GET /api/agent-hosts` → AgentHostsResponse
- * - `PATCH /api/agent-hosts/:id` AgentHostPatch → { host: AgentHostView }
+ * - `PATCH /api/agent-hosts/:id` AgentHostPatch → { host: AgentHostView }: its
+ *   label, or whether a connected computer is kept awake while agents work
+ *   there (409 `keep_awake_unavailable` for one that isn't connected or needs
+ *   nothing).
  * - `POST /api/agent-hosts/order` AgentHostOrder → AgentHostsResponse
  * - `POST /api/agent-hosts/check` AgentHostsCheck → AgentHostsResponse: asks
  *   the connected computers (the named ones, or all) whose connector takes it
@@ -50,6 +53,9 @@ export type AgentReport = {
  * has none); `commands` names the optional commands it takes beyond a turn's `start`, `input` and `cancel`.
  */
 export type ConnectorInfo = { name: string; version: string; protocol: number; contentDigest?: string | null; commands?: string[] };
+
+/** Whether a computer is kept awake while agents work there, as its switch has it, and since when it is now. */
+export type KeepAwakeView = { on: boolean; awakeSince: string | null };
 
 export const AGENT_HOSTS_PATH = "/api/agent-hosts";
 export const AGENT_KINDS: readonly AgentKind[] = ["claude-code", "codex", "antigravity"];
@@ -113,6 +119,12 @@ export type AgentHostView = {
   agentsCheckedAt: string | null;
   /** A check asked for in the last half minute that its connector hasn't answered yet. */
   agentsChecking: boolean;
+  /**
+   * Whether the computer is kept awake while agents work there: `on`, its own setting as last asked for here;
+   * `awakeSince`, since when it is kept awake now. Null while it isn't connected, for a computer that doesn't go to
+   * sleep by itself and for a connector that doesn't look after it.
+   */
+  keepAwake: KeepAwakeView | null;
 };
 
 export type AgentHostsResponse = {
@@ -134,7 +146,7 @@ export type AgentHostsResponse = {
   connectCommand: string;
 };
 
-export type AgentHostPatch = { label?: string };
+export type AgentHostPatch = { label?: string; keepAwake?: boolean };
 export type AgentHostOrder = { hostIds: string[] };
 /** The hosts to ask for a check of their agents; all of them without `hostIds`. */
 export type AgentHostsCheck = { hostIds?: string[] };

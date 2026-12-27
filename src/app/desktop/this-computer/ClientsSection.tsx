@@ -2,7 +2,8 @@
  * This computer's worker, browser and Otti Connect, one card each: what each is doing, its version against the
  * server's release, Start or Stop, whether it starts with the app, and its log. The worker card is the app's own
  * worker: workers started with otti-worker are separate. While another process holds the app's worker's state
- * ("external"), its card says so and has no Start or Stop.
+ * ("external"), its card says so and has no Start or Stop. Under them, whether this computer is kept awake while agents
+ * work on it, which is one setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Square, type LucideIcon } from "lucide-react";
@@ -11,7 +12,8 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 import { ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
 import { shortVersion } from "@/app/settings/machines/client-info";
-import type { LocalClientKind, LocalClientStatus } from "../bridge";
+import { KeepAwakeField } from "@/app/components/KeepAwakeField";
+import { desktop, desktopErrorText, type LocalClientKind, type LocalClientStatus } from "../bridge";
 import {
   CLIENT_NAMES,
   clientBusy,
@@ -28,7 +30,7 @@ import {
   startClient,
   stopClient,
 } from "../clients";
-import { useDesktopCapability, useDesktopClients } from "../state";
+import { setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
 import { Row, Rows, SwitchRow } from "./parts";
 
 const KINDS: LocalClientKind[] = ["worker", "browser", "connect"];
@@ -72,8 +74,31 @@ export function ClientsSection() {
       ) : (
         KINDS.map((kind) => <ClientCard key={kind} kind={kind} status={clients.find((client) => client.kind === kind) ?? null} onLog={() => setLog(kind)} />)
       )}
+      <KeepAwakeCard />
       <ClientLog kind={log} onClose={() => setLog(null)} />
     </SettingsSection>
+  );
+}
+
+/** The computer's switch; nothing on one that doesn't go to sleep by itself, or in an app from before it. */
+function KeepAwakeCard() {
+  const keepAwake = useDesktopState((state) => state.keepAwake);
+  if (!keepAwake || !desktop) return null;
+  const bridge = desktop;
+  return (
+    <div className="min-w-0 rounded-lg border bg-card px-4 py-3">
+      <KeepAwakeField
+        keepAwake={keepAwake}
+        labelClassName="text-sm font-medium"
+        save={async (on) => {
+          try {
+            setDesktopState({ keepAwake: await bridge.setKeepAwake(on) });
+          } catch (error) {
+            throw new Error(desktopErrorText(error));
+          }
+        }}
+      />
+    </div>
   );
 }
 

@@ -28,6 +28,7 @@ import { formatAge, type ResourceLiveness } from "../../../../shared/external-fr
 import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
+import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { notTakingWorkExplanation, repairStatusText } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
@@ -95,7 +96,8 @@ export function WorkerScreenButton({ worker }: { worker: UserWorker }) {
   );
 }
 
-/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts). */
+/** The badges after a worker's status: updates, maintenance, remote and its access level (remote-access.ts), and whether
+ * its computer is kept awake now. */
 export function WorkerBadges({ worker }: { worker: UserWorker }) {
   const level = worker.remote ? remoteAccessLevelOf(worker.remote.access) : null;
   return (
@@ -114,6 +116,7 @@ export function WorkerBadges({ worker }: { worker: UserWorker }) {
           {level.badge}
         </StatusBadge>
       ) : null}
+      {worker.keepAwake?.awakeSince ? <KeptAwakeMark /> : null}
     </>
   );
 }

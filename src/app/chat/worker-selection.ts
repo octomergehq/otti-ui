@@ -38,6 +38,8 @@ export type PromptWorker = {
   remoteAccess?: string | null;
   /** The screens it reaches now, which agents can see and use: that of the macOS VM it runs in. */
   computers?: Array<{ name: string }>;
+  /** Its computer is kept from going to sleep by itself now, because agents work on it. */
+  keptAwake?: boolean;
   /** Its command and terminal slots in use and the owner's choice of command
    * slots; absent from older servers. */
   capacity?: WorkerCapacityView | null;
@@ -94,7 +96,7 @@ export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWo
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the conversations on it wait and continue by themselves once it takes work again.`;
 }
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation"> & {
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "keptAwake"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
   heartbeatAt?: string | null;
@@ -103,6 +105,7 @@ type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" 
   compatibility?: { state: "current" | "behind" | "update_required"; reasons: Array<{ message: string }> } | null;
   notTakingWork?: WorkerNotTakingWork | null;
   remediation?: WorkerRemediation | null;
+  keepAwake?: { awakeSince: string | null } | null;
 };
 
 /**
@@ -138,6 +141,7 @@ export function promptWorkers(
       restricted: worker.remote?.access === "restricted",
       remoteAccess: worker.remote?.access ?? null,
       computers: worker.computers ?? [],
+      keptAwake: !!worker.keepAwake?.awakeSince,
       capacity: worker.capacity ?? null,
       load: worker.load ?? null,
       reportAge: reportAge(worker.capacity, worker.load, now),

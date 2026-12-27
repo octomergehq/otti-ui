@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 import { branchViewHref } from "@/app/branch/branch-views";
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
+import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { AppLink } from "@/app/teams/team-ui";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
 import { notTakingWorkExplanation, SCREEN_MARK_TEXT, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
@@ -313,6 +314,7 @@ export function WorkerRow({
           {labelNote ? <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">{labelNote}</span> : null}
           {worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null}
           {worker.computers?.length && !screenLinked ? <ScreenMark /> : null}
+          {worker.keptAwake ? <KeptAwakeMark /> : null}
         </span>
         {worker.description ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground", fade)}>{worker.description}</span> : null}
         {status ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", status.className)}>{status.text}</span> : null}

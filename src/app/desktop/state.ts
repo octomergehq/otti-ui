@@ -1,10 +1,10 @@
 /**
- * What the desktop app has told the web app: who is signed in, this computer's clients, the app's
- * settings and its updates, read once when the web app starts, and this Mac's macOS VMs, read while
+ * What the desktop app has told the web app: who is signed in, this computer's clients, whether it
+ * is kept awake, the app's settings and its updates, read once when the web app starts, and this Mac's macOS VMs, read while
  * something shows them (macos-vms.ts). Kept current by the app's events. Empty in a browser.
  */
 import { useSyncExternalStore } from "react";
-import { desktop, type AppSettings, type DesktopEvent, type DesktopInfo, type LocalClientKind, type LocalClientStatus, type MacosVms, type ServerAccount, type SignInState, type UpdateStatus } from "./bridge";
+import { desktop, type AppSettings, type DesktopEvent, type DesktopInfo, type KeepAwake, type LocalClientKind, type LocalClientStatus, type MacosVms, type ServerAccount, type SignInState, type UpdateStatus } from "./bridge";
 
 export type DesktopState = {
   info: DesktopInfo | null;
@@ -12,13 +12,15 @@ export type DesktopState = {
   account: ServerAccount | null;
   signIn: SignInState;
   clients: LocalClientStatus[];
+  /** Whether this computer is kept awake while agents work on it; null for one that doesn't go to sleep by itself. */
+  keepAwake: KeepAwake | null;
   /** This Mac's macOS VMs; null until something asked for them, and where the app runs none. */
   macosVms: MacosVms | null;
   appSettings: AppSettings | null;
   update: UpdateStatus | null;
 };
 
-let state: DesktopState = { info: null, account: null, signIn: { state: "idle" }, clients: [], macosVms: null, appSettings: null, update: null };
+let state: DesktopState = { info: null, account: null, signIn: { state: "idle" }, clients: [], keepAwake: null, macosVms: null, appSettings: null, update: null };
 const listeners = new Set<() => void>();
 const eventListeners = new Set<(event: DesktopEvent) => void>();
 /** The latest request to show something (navigate, command) that came before the page listened: given to the first
@@ -87,6 +89,7 @@ function applyEvent(event: DesktopEvent) {
   if (event.type === "account") setDesktopState({ account: event.account });
   else if (event.type === "sign-in") setDesktopState({ signIn: event.signIn, ...(event.signIn.state === "approved" ? { account: event.signIn.account } : {}) });
   else if (event.type === "clients") setDesktopState({ clients: event.clients });
+  else if (event.type === "keep-awake") setDesktopState({ keepAwake: event.keepAwake });
   else if (event.type === "macos-vms") setDesktopState({ macosVms: event.macosVms });
   else if (event.type === "update") setDesktopState({ update: event.update });
   else if (event.type === "app-settings") setDesktopState({ appSettings: event.settings });
@@ -118,12 +121,13 @@ export function startDesktopState(): Promise<void> {
     const capable = (capability: DesktopInfo["capabilities"][number]) => info?.capabilities.includes(capability) ?? false;
     // The rest isn't needed to show the first page.
     void (async () => {
-      const [clients, appSettings, update] = await Promise.all([
+      const [clients, keepAwake, appSettings, update] = await Promise.all([
         capable("local-clients") ? bridge.clients().catch(() => null) : Promise.resolve(null),
+        capable("keep-awake") ? bridge.keepAwake().catch(() => null) : Promise.resolve(null),
         capable("app-settings") ? bridge.appSettings().catch(() => null) : Promise.resolve(null),
         capable("updates") ? bridge.updateStatus().catch(() => null) : Promise.resolve(null),
       ]);
-      setDesktopState({ ...(clients ? { clients } : {}), ...(appSettings ? { appSettings } : {}), ...(update ? { update } : {}) });
+      setDesktopState({ ...(clients ? { clients } : {}), ...(keepAwake ? { keepAwake } : {}), ...(appSettings ? { appSettings } : {}), ...(update ? { update } : {}) });
     })();
   })();
   return started;

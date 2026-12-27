@@ -1655,6 +1655,14 @@ const workerNotTakingWorkSchema = z.object({
 });
 export type WorkerNotTakingWorkView = z.infer<typeof workerNotTakingWorkSchema>;
 
+/** Whether a client's computer is kept awake while agents work on it: `on`, the
+ * computer's own setting, which all its programs follow (so a worker and a
+ * browser on one computer show the same), as its switch last asked for it;
+ * `awakeSince`, since when one of those programs keeps it from going to sleep
+ * now, null while none does. */
+const keepAwakeSchema = z.object({ on: z.boolean(), awakeSince: z.string().nullable() });
+export type KeepAwakeView = z.infer<typeof keepAwakeSchema>;
+
 const userWorkerSchema = z.object({
   startup: z.object({ state: z.enum(["initializing", "ready", "failed"]), code: z.string().optional() }).nullable().optional(),
   startupMessage: z.string().nullable().optional(),
@@ -1758,6 +1766,10 @@ const userWorkerSchema = z.object({
   // Its removal or shutdown in progress, or one that ended without doing it
   // in the last 10 minutes (paused or failed); null otherwise (expand-only).
   removal: workerRemovalSchema.nullable().optional(),
+  // Whether its computer is kept awake while agents work there. Null for a
+  // computer that doesn't go to sleep by itself (a server, a container), for a
+  // worker that isn't connected and for a release from before it (expand-only).
+  keepAwake: keepAwakeSchema.nullable().optional(),
   // The screens it reaches now, which agents see and use with their computer
   // tool: that of the macOS VM it runs in. "name" is what the tool calls it,
   // the worker's label for a VM (expand-only, older servers omit it).
@@ -1811,6 +1823,9 @@ const userBrowserSummarySchema = z.object({
   // A shutdown asked of the connected browser that it hasn't taken yet; null
   // otherwise (expand-only).
   shutdown: z.object({ id: z.string(), requestedAt: z.string() }).nullable().optional(),
+  // Whether its computer is kept awake while agents work there; null as for a
+  // worker (expand-only).
+  keepAwake: keepAwakeSchema.nullable().optional(),
 });
 
 /** A browser as the composer's browser menu and Settings show it: the
@@ -6621,6 +6636,29 @@ export const contract = defineContract({
         forgottenAt: z.string(),
         defaultBrowser: z.object({ id: z.string(), label: z.string() }).nullable().optional(),
       }),
+    },
+    errorResponses: {
+      [Status.BadRequest]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
+  // Turn on or off that the computer of a connected worker, remote or browser is
+  // kept awake while agents work on it, named as forgetUserClient names them.
+  // It is the computer's own setting: the client takes it with its next poll,
+  // within seconds, and every program there follows it. Refused (409, `code`):
+  // `client_offline`, `keep_awake_needs_update` (its release doesn't know the
+  // setting), `keep_awake_not_needed` (its computer doesn't go to sleep by
+  // itself); 404 `client_not_found`.
+  setUserClientKeepAwake: {
+    type: "standard",
+    method: "PUT",
+    path: "/user/clients/:kind/:id/keep-awake",
+    params: z.object({ kind: z.enum(["worker", "browser"]), id: z.string().min(1) }),
+    body: z.object({ on: z.boolean() }),
+    responses: {
+      [Status.OK]: z.object({ kind: z.enum(["worker", "browser"]), id: z.string(), label: z.string(), keepAwake: keepAwakeSchema }),
     },
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),

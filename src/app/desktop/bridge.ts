@@ -30,7 +30,9 @@ export type DesktopCapability =
   | "editor"
   /** `macosVms`, `startMacosVm`, `stopMacosVm`, `deleteMacosVm`, `openMacosVmSetup`: this Mac's macOS VMs. Only on a
    * Mac with Apple silicon. */
-  | "macos-vms";
+  | "macos-vms"
+  /** `keepAwake` and `setKeepAwake`: whether this computer is kept awake while agents work on it. */
+  | "keep-awake";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
 
@@ -197,6 +199,14 @@ export interface ClientStartOptions {
   label?: string;
 }
 
+/** Whether this computer is kept awake while agents work on it: `on`, the computer's own setting, which its worker,
+ * browser and Otti Connect share, whoever started them; `awakeSince`, since when one of them keeps it awake now (ISO
+ * 8601), null while none does. */
+export interface KeepAwake {
+  on: boolean;
+  awakeSince: string | null;
+}
+
 /** What the app is doing with a macOS VM: it starts it, shuts it down (or turns it off), or deletes it. */
 export type MacosVmAction = "start" | "stop" | "delete";
 
@@ -293,6 +303,7 @@ export type DesktopEvent =
   | { type: "update"; update: UpdateStatus }
   | { type: "app-settings"; settings: AppSettings }
   | { type: "macos-vms"; macosVms: MacosVms }
+  | { type: "keep-awake"; keepAwake: KeepAwake }
   /** The tray, a notification, the app menu or a deep link asks the UI to show something. */
   | { type: "navigate"; to: { view: "session"; sessionId: string } | { view: "new-chat" } | { view: "settings"; section?: "about" } | { view: "home" } }
   /** An item of the app menu or tray menu that the UI handles. */
@@ -324,6 +335,12 @@ export interface OttiDesktopBridge {
   setClientAutoStart(kind: LocalClientKind, autoStart: boolean): Promise<LocalClientStatus>;
   /** The client's recent output (the last lines of its log). */
   clientLog(kind: LocalClientKind): Promise<string>;
+
+  // This computer (capability "keep-awake")
+  /** Whether it is kept awake while agents work on it; null for a computer that doesn't go to sleep by itself. */
+  keepAwake(): Promise<KeepAwake | null>;
+  /** Turns that on or off, for every program that runs agents here; resolves with how it stands then. */
+  setKeepAwake(on: boolean): Promise<KeepAwake>;
 
   // This Mac's macOS VMs (capability "macos-vms")
   /** The VMs as the app knows them; it looks again when its last look is a few seconds old, and an event follows what

@@ -69,6 +69,7 @@ import {
 import { BROWSER_TABS_QUERY_KEY, BrowserTabs } from "../machines/BrowserTabs";
 import { BROWSER_SESSIONS_QUERY_KEY, BrowserSessions } from "../machines/BrowserSessions";
 import { BrowserSettingsDialog } from "@/app/chat/browser-settings-dialog";
+import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { THIS_COMPUTER_NOTE, useThisComputer } from "@/app/desktop/menus/this-computer";
 import { PairedCommandsDisclosure, pairedCommand, PairedSignInApproval, useDevicePairing } from "@/app/components/PairedSignIn";
 
@@ -115,6 +116,7 @@ function BrowserBadges({ browser, view, thisComputer = false }: { browser: Brows
       <StatusBadge tone={view.reconnecting ? "warn" : livenessTone(view.liveness)}>{view.reconnecting ? "Reconnecting" : LIVENESS_LABEL[view.liveness]}</StatusBadge>
       {browser.default ? <StatusBadge tone="info" title="New chats, and chats that haven't chosen a browser, use this one">Default</StatusBadge> : null}
       {view.updateRequired ? <StatusBadge tone="error">Update required</StatusBadge> : view.updateAvailable ? <StatusBadge tone="warn">Update available</StatusBadge> : null}
+      {browser.keepAwake?.awakeSince ? <KeptAwakeMark /> : null}
     </>
   );
 }

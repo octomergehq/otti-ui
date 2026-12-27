@@ -2,8 +2,9 @@
  * A worker's or remote's settings, from the cog on its row in every worker
  * menu and in Settings → Workers: while it is disconnected, the command that
  * connects it again (worker-reconnect.tsx); what it is for, its command
- * slots, its access, and its danger zone: one action, Shut down or remove
- * while it is connected, Remove once it is offline. Its label stays as it is.
+ * slots, whether its computer is kept awake while agents work, its access, and
+ * its danger zone: one action, Shut down or remove while it is connected,
+ * Remove once it is offline. Its label stays as it is.
  * Edits save as you make them; anything that stops or removes something asks
  * first.
  *
@@ -32,6 +33,7 @@ import { Dialog, DialogClose, DialogDescription, DialogTitle } from "@/component
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter } from "@/app/components/connect-machine/ConnectDialog";
 import { WorkerDescriptionField } from "@/app/components/WorkerDescriptionField";
 import { WorkerCommandSlotsField } from "@/app/components/WorkerCommandSlotsField";
+import { ClientKeepAwakeField } from "@/app/components/KeepAwakeField";
 import { DangerAction, DangerZoneActions, MachineSection, MachineSettingsHeader, type MachineTone } from "@/app/components/machine-settings/MachineSettingsFrame";
 import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/components/machine-settings/MachineAccess";
 import { useMachineSignIn } from "@/app/components/machine-settings/machine-sign-in";
@@ -174,6 +176,11 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
         {worker.capacity ? (
           <MachineSection className="mt-4">
             <WorkerCommandSlotsField label={label} capacity={worker.capacity} connected={live} />
+          </MachineSection>
+        ) : null}
+        {worker.keepAwake ? (
+          <MachineSection className="mt-4">
+            <ClientKeepAwakeField kind="worker" id={label} keepAwake={worker.keepAwake} />
           </MachineSection>
         ) : null}
         <MachineSection label="Access" className="mt-4">

@@ -79,6 +79,7 @@ function readHost(host: AgentHostView): AgentHostView {
     checksAgents: host.checksAgents === true,
     agentsCheckedAt: typeof host.agentsCheckedAt === "string" ? host.agentsCheckedAt : null,
     agentsChecking: host.agentsChecking === true,
+    keepAwake: typeof host.keepAwake?.on === "boolean" ? { on: host.keepAwake.on, awakeSince: typeof host.keepAwake.awakeSince === "string" ? host.keepAwake.awakeSince : null } : null,
   };
 }
 
@@ -108,11 +109,18 @@ export function useAgentHosts({ refetchInterval = false }: { refetchInterval?: n
 
 const hostPath = (id: string) => `${AGENT_HOSTS_PATH}/${encodeURIComponent(id)}`;
 
-/** Renames an agent host (`label`). */
+/** Renames an agent host (`label`), or changes whether its computer is kept awake (`keepAwake`). */
 export async function patchAgentHost(id: string, patch: AgentHostPatch): Promise<AgentHostView> {
   const body = await request<{ host?: AgentHostView } | undefined>(hostPath(id), "Could not change the agent host", { method: "PATCH", body: JSON.stringify(patch) });
   if (!body?.host) throw new Error(INVALID);
   return readHost(body.host);
+}
+
+/** Turns on or off that the computer is kept awake while agents work on it, and shows the page how it stands. */
+export async function keepAgentHostAwake(id: string, on: boolean): Promise<void> {
+  const host = await patchAgentHost(id, { keepAwake: on });
+  await queryClient.cancelQueries({ queryKey: AGENT_HOSTS_QUERY_KEY });
+  queryClient.setQueryData<AgentHostsResponse>(AGENT_HOSTS_QUERY_KEY, (current) => (current ? { ...current, hosts: current.hosts.map((other) => (other.id === id ? host : other)) } : current));
 }
 
 /** The order turns try hosts in, all of them, first first. */

@@ -1,9 +1,9 @@
 /**
- * Optimistic changes, saved in order (Settings → Your agents' switches and
- * order). Each key (one host's agents, the order of hosts) shows the value
- * chosen last at once, over the server's. Its saves run one at a time, each
- * sending the latest value, so the server ends with the last choice however
- * fast the person clicks and however the requests interleave with polls.
+ * Optimistic changes, saved in order (Settings → Your agents' order of hosts,
+ * a computer's switch for staying awake). Each key shows the value chosen last
+ * at once, over the server's. Its saves run one at a time, each sending the
+ * latest value, so the server ends with the last choice however fast the
+ * person clicks and however the requests interleave with polls.
  *
  * A save that fails while it is still the latest is dropped: the page shows
  * the server's value again (the rollback) and `onError` says what failed. One

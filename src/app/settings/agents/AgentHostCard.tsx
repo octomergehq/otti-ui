@@ -2,9 +2,9 @@
  * One agent host in Settings → Your agents: the computer (its label, whether
  * it is connected, its system, its connector, when it was last seen) with
  * Rename and Forget in its menu, then a row per agent it reported: the
- * agent's maker's mark, name and version, and its sign-in status; last, when
- * the agents were checked, and Check again, which has the computer's connector
- * check them now.
+ * agent's maker's mark, name and version, and its sign-in status; last,
+ * whether the computer is kept awake while they work, when the agents were
+ * checked, and Check again, which has the computer's connector check them now.
  *
  * Which models appear in the composer and which is the default is chosen in
  * Settings → Models, alongside other AI providers.
@@ -22,11 +22,12 @@ import { ArrowUpCircle, Check, CircleAlert, Loader2, RefreshCw, TextCursorInput,
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
+import { KeepAwakeField } from "@/app/components/KeepAwakeField";
 import { cn } from "@/lib/utils";
 import { AGENT_ACCOUNTS, agentSignInCommand, type AgentHostView, type AgentReport } from "../../../../shared/agent-hosts";
 import { DocsLink, formatDateTime, formatRelativeTime, RowMenu, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 import { shortVersion } from "../machines/client-info";
-import { agentHostsErrorMessage, checkAgentHosts } from "./agent-hosts-api";
+import { agentHostsErrorMessage, checkAgentHosts, keepAgentHostAwake } from "./agent-hosts-api";
 import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, YOUR_AGENTS_DOCS } from "./agent-names";
 import { AgentNote, ConnectionDot, HostIcon, InlineCommand } from "./agent-parts";
 
@@ -269,6 +270,11 @@ export function AgentHostCard({
           {host.connected ? `${runsOttiConnect(host.connector) ? OTTI_CONNECT.name : "Its connector"} found no agents on this computer.` : "No agents reported yet."}
         </p>
       )}
+      {host.keepAwake ? (
+        <div className="border-t px-4 py-3">
+          <KeepAwakeField keepAwake={host.keepAwake} save={(on) => keepAgentHostAwake(host.id, on)} labelClassName="text-sm font-medium" />
+        </div>
+      ) : null}
       <CheckRow host={host} now={now} />
     </article>
   );

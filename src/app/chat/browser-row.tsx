@@ -19,6 +19,7 @@ import type { ReactNode } from "react";
 import { type client } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { hostInfoString } from "@/app/settings/machines/client-info";
+import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { browserReadNow, browserReconnecting, lastSeenText, observedLiveness, type ResourceLiveness } from "../../../shared/external-freshness";
 
 export type BrowserSummary = Awaited<ReturnType<typeof client.getUserBrowsers>>["payload"]["browsers"][number];
@@ -195,16 +196,13 @@ export function BrowserRow({
     <div className={cn("group/row relative flex min-w-0 items-center gap-2.5 rounded-md px-2.5 py-1.5", className)}>
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", BROWSER_DOT[state])} />
       <div className={cn("min-w-0 flex-1", state === "offline" && "opacity-60")}>
-        {labelNote ? (
-          <div className="flex min-w-0 items-center gap-1 text-xs font-medium" title={browser.label !== name ? `${name} (${browser.label})` : name}>
-            <span className="min-w-0 truncate">{name}</span>
-            <span className="shrink-0 font-normal text-muted-foreground">{labelNote}</span>
-          </div>
-        ) : (
-          <div className="truncate text-xs font-medium" title={browser.label !== name ? `${name} (${browser.label})` : name}>
+        <div className="flex min-w-0 items-center gap-1 text-xs font-medium">
+          <span className="min-w-0 truncate" title={browser.label !== name ? `${name} (${browser.label})` : name}>
             {name}
-          </div>
-        )}
+          </span>
+          {labelNote ? <span className="shrink-0 font-normal text-muted-foreground">{labelNote}</span> : null}
+          {browser.keepAwake?.awakeSince ? <KeptAwakeMark /> : null}
+        </div>
         <div className="truncate text-[11px] leading-[14px] text-muted-foreground">{statusLine(browser, state, now, label)}</div>
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-1">{actions}</div> : null}

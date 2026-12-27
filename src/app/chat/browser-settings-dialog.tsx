@@ -1,9 +1,10 @@
 /**
  * A browser's settings (as the worker menu's machine settings), from the cog
  * on its row in the composer's browser menu and in Settings → Browser: which
- * browser it is, whether it is the account's default, the sign-in it uses and
- * what else uses it, and its danger zone: one action, Shut down or remove
- * while it is connected, Remove once it is offline.
+ * browser it is, whether it is the account's default, whether its computer is
+ * kept awake while agents work, the sign-in it uses and what else uses it, and
+ * its danger zone: one action, Shut down or remove while it is connected,
+ * Remove once it is offline.
  *
  * Access: lowering the sign-in's access happens here, with what it changes
  * shown first; raising it takes a sign-in on that computer, whose
@@ -30,6 +31,7 @@ import { toast } from "@/components/ui/toast";
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter } from "@/app/components/connect-machine/ConnectDialog";
 import { DangerZone, MachineSection, MachineSettingsHeader, type MachineTone } from "@/app/components/machine-settings/MachineSettingsFrame";
 import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/components/machine-settings/MachineAccess";
+import { ClientKeepAwakeField } from "@/app/components/KeepAwakeField";
 import { useMachineSignIn, type MachineNamer } from "@/app/components/machine-settings/machine-sign-in";
 import type { MachineUse } from "@ricsam/r5d-api/credential-uses";
 import { installCommandNames, shortVersion, signInCommand } from "@/app/settings/machines/client-info";
@@ -192,6 +194,11 @@ function BrowserSettingsBody({
             </div>
           )}
         </MachineSection>
+        {browser.keepAwake ? (
+          <MachineSection className="mt-4">
+            <ClientKeepAwakeField kind="browser" id={browser.id} keepAwake={browser.keepAwake} />
+          </MachineSection>
+        ) : null}
         <MachineSection label="Access" className="mt-4">
           {lowering && signIn.signIn ? (
             <LowerAccessPanel
