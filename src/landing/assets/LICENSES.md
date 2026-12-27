@@ -10,7 +10,7 @@ Trademarks belong to their owners; the marks identify the services the page name
   vllm, lmstudio, openrouter, aws, qwen and gemini-color (1.104.0; `b-gemini`, Gemini's sparkle, as the web app
   draws it for Google's models, marks Antigravity in Bring your own agents); and `simple-icons` (CC0-1.0): apple,
   github, hetzner, digitalocean, docker, kubernetes, linux, vercel, cloudflare, terraform, pulumi, gitlab, bitbucket,
-  gitea, ubuntu, opentofu, and for the footer's social links x, instagram, youtube, tiktok and discord (16.38.0) and
+  gitea, ubuntu, opentofu, and for the footer's social links x, youtube, tiktok and discord (16.38.0) and
   linkedin (13.21.0, its last release: 14.0.0 removed it at Microsoft's request, simple-icons/simple-icons#11372). The
   footer draws these in the page's ink, black or white, as LinkedIn's brand guidelines require of its [in] logo in a
   row of social icons
