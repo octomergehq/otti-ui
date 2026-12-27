@@ -48,7 +48,7 @@ const FILMS: readonly Film[] = [
     label: "Signed in",
     icon: KeyRound,
     title: "Sign in once. Agents use your sessions.",
-    text: "A browser profile of its own, on your computer. Agents never see your passwords.",
+    text: "A browser profile of its own, on your computer, keeps you signed in.",
     video: galleryFilmUrl("signed-in"),
     poster: signedInPoster,
   },

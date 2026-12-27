@@ -802,7 +802,7 @@ running · hetzner-vps · 2 sub-agents
         <div class="swap__foot">
           <div>
             <p class="body">Nothing has to run on your own computer, so it stays free of development dependencies; a browser is enough to follow and steer. Commands run with the permissions of the worker's host account, so use a dedicated account or VM when you want a separate environment. A laptop can be a worker too; its sessions pause while it sleeps or is offline.</p>
-            <p class="body">Secret values reach agents as variables and files, never in instructions or the chat. Deploys go wherever a worker's tools and credentials reach: your VPS, Docker hosts, Kubernetes, Vercel or Cloudflare.</p>
+            <p class="body">Secret values reach your agents' commands as variables and files. Deploys go wherever a worker's tools and credentials reach: your VPS, Docker hosts, Kubernetes, Vercel or Cloudflare.</p>
           </div>
           <div class="cmd" aria-label="Connect a machine">
             <div class="cmd__head"><span>Connect a machine</span>
@@ -1315,7 +1315,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
           </div>
           <div>
             <p class="body">The diff shows what changed. The session shows why: what was asked, what the agent tried and what it decided. Share a session, a branch or a whole project with your team, and teammates find it in their own project, under its branch and pull request.</p>
-            <p class="body">Each session has one driver. Everyone else follows it live, and copies its link into a session of their own to point their agent at it.</p>
+            <p class="body">Teammates follow it live, and can copy its link into a session of their own to point their agent at it. If somebody knows what to ask next, let them prompt in yours.</p>
           </div>
         </div>
 
@@ -1525,7 +1525,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
           </div>
 
           <div class="tm__today">
-            <p class="body body--sm"><strong>Sharing is read-only.</strong> Share one session, every session on a branch, or a whole project with a team. Teammates follow it live and search it, with its sub-agents, status and pull request. They can't prompt or stop it, and they can't reach your workers.</p>
+            <p class="body body--sm"><strong>Sharing is read-only.</strong> Share one session, every session on a branch, or a whole project with a team. Teammates follow it live and search it, with its sub-agents, status and pull request. With prompt access, a teammate can also prompt in your session and stop it, like IT taking over your screen. You choose for how long.</p>
             <div class="cmd tm__link" aria-label="The branch's team page">
               <div class="cmd__head"><span>Link the branch from its pull request</span>
                 <button type="button" class="copybtn" data-copy="https://octomerge.dev/t/acme/github.com/samrivera/storefront/tree/issue/412-retry-failed-webhooks">
@@ -1616,7 +1616,7 @@ Done. /healthz is exempt, GPT's two fixes are merged…</pre>
             <button class="gal__tab" type="button" role="tab" id="gal-tab-2" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="signed-in">
               <i class="gal__bar" aria-hidden="true"></i>
               <span class="gal__icon"><svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#i-key-round"/></svg></span>
-              <span class="gal__text"><b>Sign in once. Agents use your sessions</b><span>A browser profile of its own, on your computer. Agents never see your passwords.</span></span>
+              <span class="gal__text"><b>Sign in once. Agents use your sessions</b><span>A browser profile of its own, on your computer, keeps you signed in.</span></span>
             </button>
             <button class="gal__tab" type="button" role="tab" id="gal-tab-3" aria-selected="false" aria-controls="gal-panel" tabindex="-1" data-film="not-blocked">
               <i class="gal__bar" aria-hidden="true"></i>
