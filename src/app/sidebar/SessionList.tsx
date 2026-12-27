@@ -52,8 +52,9 @@ import { ownSession, sessionActiveAt, teammateSession, useSessionListQuery, type
 import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, FLAT_PAGE, GROUP_FIRST, GROUP_MORE, isTeamProject, statusBucket, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
 import { useListPreview } from "./list-preview";
 import { derivedOnce, useStableById, useStableCallback } from "./list-stability";
-import { ProjectRow, TeamProjectRow, teamProjectTile, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
+import { ProjectRow, TeamProjectRow, teamProjectIcon, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
 import { projectOfPath } from "./projects-model";
+import { projectIcons } from "./project-icons";
 import { projectLabels } from "./project-names";
 import { useNearRows } from "./near-rows";
 import { useReportNeedsYou } from "./NeedsYou";
@@ -252,6 +253,7 @@ export function SessionList({
 
   // A project goes by its own name (`projectDisplayName`), not its repository's.
   const projectLabel = useMemo(() => projectLabels(projects), [projects]);
+  const icons = useMemo(() => projectIcons(projects), [projects]);
 
   // Paging, from the start again whenever the filter, Whose, the grouping or the order changes.
   const pagingKey = [filterText, whose, head.grouping, head.order].join("\u0000");
@@ -375,10 +377,10 @@ export function SessionList({
   const rowProjects = useMemo(
     () =>
       new Map<string, RowProject>([
-        ...projects.map((project) => [project.id, { tile: project, label: projectLabel(project.id) }] as const),
-        ...teamProjects.flatMap((project) => (isTeamWorkspaceKey(project.repositoryKey) ? [] : [[project.id, { tile: teamProjectTile(project), label: project.label }] as const])),
+        ...projects.map((project) => [project.id, { icon: icons.get(project.id)!, label: projectLabel(project.id) }] as const),
+        ...teamProjects.flatMap((project) => (isTeamWorkspaceKey(project.repositoryKey) ? [] : [[project.id, { icon: teamProjectIcon(project), label: project.label }] as const])),
       ]),
-    [projects, projectLabel, teamProjects],
+    [projects, icons, projectLabel, teamProjects],
   );
   const projectOf = useCallback((group: string) => rowProjects.get(group), [rowProjects]);
   const ownFamilies = useMemo(() => buildSessionFamilies(ownRows), [ownRows]);
@@ -651,6 +653,7 @@ export function SessionList({
             rowKey={row.key}
             tabStop={tabStop}
             project={row.project}
+            icon={icons.get(row.project.id)!}
             label={projectLabel(row.project.id)}
             open={row.open}
             onToggle={toggleGroup}

@@ -13,8 +13,8 @@
  * that branch chosen; the five newest branches only on its remote and not merged, each started: added to r5d under its
  * name, then New Chat opens on it; All n branches…, On a new branch…); New branch…; Chats, Manage in All
  * chats (All chats with the project's chip), Branches, Settings; then the project's own actions
- * (project-actions.tsx: Mark all as seen while one of its sessions is unseen, Pin or Unpin, Share…; Archive project…,
- * Delete project…). No manual order: the tab orders projects by itself.
+ * (project-actions.tsx: Mark all as seen while one of its sessions is unseen, Pin or Unpin, Change icon…, Share…; Archive
+ * project…, Delete project…). No manual order: the tab orders projects by itself.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@richie-router/react";
@@ -30,6 +30,7 @@ import { projectTableHref } from "@/app/sessions/table-link";
 import { BranchName } from "./BranchName";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
 import { projectAge, projectAgeWords, projectMark, type Found, type Hit, type TabProject } from "./projects-model";
+import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
 import { Cell, HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowName, roomStyle } from "./row-parts";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
@@ -96,6 +97,7 @@ export function FoundName({ label, found }: { label: string; found: Found }) {
 
 export function ProjectLine({
   project,
+  icon,
   label,
   found,
   calm,
@@ -108,6 +110,7 @@ export function ProjectLine({
   onFocusRow,
 }: {
   project: TabProject;
+  icon: Icon;
   /** Its name (`projectDisplayName`). */
   label: string;
   /** What a search found of it. */
@@ -174,7 +177,7 @@ export function ProjectLine({
         className="absolute inset-0 rounded-md"
       />
       <Cell className="mr-1.5">
-        <ProjectTile project={project} />
+        <ProjectTile icon={icon} />
       </Cell>
       <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
         {found ? <FoundName label={label} found={found} /> : label}

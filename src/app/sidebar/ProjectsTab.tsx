@@ -31,6 +31,7 @@ import { MenuCaption, MenuItem, RowMenu } from "./menu";
 import { FoundName, ProjectLine } from "./ProjectLine";
 import { ArchivedProjectRow } from "./ProjectRow";
 import { buildProjectsModel, projectOfPath, type ProjectsOrder, type ProjectsRow, type TabProject } from "./projects-model";
+import { projectIcons } from "./project-icons";
 import { projectLabels } from "./project-names";
 import { ArchivedGroupRow, NewProjectRow, QuietRow } from "./QuietRows";
 import { useMinuteClock } from "./row-age";
@@ -129,6 +130,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
 
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
   const projects = useMemo(() => (projectsQuery.data?.status === 200 ? (projectsQuery.data.payload as TabProject[]) : []), [projectsQuery.data]);
+  const icons = useMemo(() => projectIcons(projects), [projects]);
   const loaded = projectsQuery.data?.status === 200;
   const live = useMemo(() => projects.filter((project) => !isArchivedProject(project)), [projects]);
   const archived = useMemo(() => projects.filter((project) => isArchivedProject(project)), [projects]);
@@ -222,6 +224,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
             key={row.key}
             {...focus}
             project={row.project}
+            icon={icons.get(row.project.id)!}
             label={row.label}
             found={row.found}
             calm={row.calm}

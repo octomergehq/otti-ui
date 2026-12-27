@@ -41,7 +41,8 @@ import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, typ
 import { namesInWords, sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
 import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
-import { ProjectTile, type TileProject } from "./ProjectTile";
+import type { Icon } from "./project-icons";
+import { ProjectTile } from "./ProjectTile";
 import { Cell, COLUMN, GitMarkView, gitMarkWidth, Indent, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
 import { useRowActions, useRows, type BranchFacts } from "./rows-context";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
@@ -50,7 +51,7 @@ import { TeammateSessionMenu, toggleArchiveForMe } from "./TeammateSessionMenu";
 import { openCloseKeys } from "./tree-keyboard";
 
 /** The project of a row that no project row above it names. */
-export type RowProject = { tile: TileProject; label: string };
+export type RowProject = { icon: Icon; label: string };
 
 export type SessionRowProps = {
   session: ListSession;
@@ -115,7 +116,7 @@ export function SessionRow(props: SessionRowProps) {
   return <SessionRowView {...props} active={active} onScreen={active} unseen={unseen} tabStop={rows.tabStopKey === props.rowKey} facts={facts} branch={listed ?? queried} />;
 }
 
-const sameProject = (left: RowProject | undefined, right: RowProject | undefined) => left === right || (!!left && !!right && left.label === right.label && left.tile.id === right.tile.id);
+const sameProject = (left: RowProject | undefined, right: RowProject | undefined) => left === right || (!!left && !!right && left.label === right.label && left.icon === right.icon);
 
 /** Whether a row shows the same: its session object (the list keeps it while it is unchanged), its place, its state. */
 function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps & SessionRowState): boolean {
@@ -208,7 +209,7 @@ function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; p
     <>
       {marks.tile && project ? (
         <Mark place={marks.tile} last={age === undefined}>
-          <ProjectTile project={project.tile} size={14} />
+          <ProjectTile icon={project.icon} size={14} />
         </Mark>
       ) : null}
       {marks.age && age ? (

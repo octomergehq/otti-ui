@@ -47,7 +47,8 @@ import { projectTableHref } from "@/app/sessions/table-link";
 import { changeTeamProjects } from "@/app/teams/sidebar-projects";
 import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
-import { NoProjectTile, ProjectTile, type TileProject } from "./ProjectTile";
+import { automaticIcon, type Icon } from "./project-icons";
+import { NoProjectTile, ProjectTile } from "./ProjectTile";
 import { Cell, ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
@@ -61,8 +62,8 @@ export type ListProject = { id: string; slug: string; name: string; archive?: { 
  * repository and the name its row shows. A member's account workspace (`repo:~<handle>`) is one too
  * (`isTeamWorkspaceKey` of its repository key): their shared workspace chats, without a repository. */
 export type ListTeamProject = { kind: "team-project"; id: string; repositoryKey: string; label: string };
-/** A team project's tile: its repository's letters, as the row names it. */
-export const teamProjectTile = (project: Pick<ListTeamProject, "repositoryKey" | "label">): TileProject => ({ id: project.repositoryKey, slug: project.label });
+/** A team project's icon: its repository's letters, as the row names it. What its members chose for theirs is their own. */
+export const teamProjectIcon = (project: Pick<ListTeamProject, "repositoryKey" | "label">): Icon => automaticIcon({ id: project.repositoryKey, slug: project.label });
 /** The user's teams as the list's rows read them. */
 export type ListTeams = ReadonlyMap<string, { name: string; role: "admin" | "member" }>;
 
@@ -106,6 +107,7 @@ function hiddenWords(group: SessionListGroup | undefined): string | null {
 
 export const ProjectRow = memo(function ProjectRow({
   project,
+  icon,
   label,
   open,
   onToggle,
@@ -118,6 +120,7 @@ export const ProjectRow = memo(function ProjectRow({
   className,
 }: {
   project: ListProject;
+  icon: Icon;
   /** Its name (`projectDisplayName`). */
   label: string;
   open: boolean;
@@ -183,7 +186,7 @@ export const ProjectRow = memo(function ProjectRow({
       {...sidebarDragProps(reorder)}
     >
       <GroupCell open={open}>
-        <ProjectTile project={project} />
+        <ProjectTile icon={icon} />
       </GroupCell>
       <RowName className={GROUP_NAME}>{label}</RowName>
       {chip ? (
@@ -488,7 +491,7 @@ export const TeamProjectRow = memo(function TeamProjectRow({
       }}
       {...sidebarDragProps(reorder)}
     >
-      <GroupCell open={open}>{workspace ? <UserRound className={cn("size-3.5", TONE.t3)} aria-hidden="true" /> : <ProjectTile project={teamProjectTile(project)} />}</GroupCell>
+      <GroupCell open={open}>{workspace ? <UserRound className={cn("size-3.5", TONE.t3)} aria-hidden="true" /> : <ProjectTile icon={teamProjectIcon(project)} />}</GroupCell>
       <RowName className={GROUP_NAME} title={workspace ? `${project.label}, shared` : project.repositoryKey}>
         {project.label}
       </RowName>

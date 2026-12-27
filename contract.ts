@@ -28,6 +28,7 @@ import {
 } from "./shared/wrapped";
 import { TransferProgress } from "./shared/artifact-transfer-progress";
 import { messageAttachmentsSchema } from "./shared/message-attachments";
+import { ICON_COLORS } from "./shared/project-icon";
 import { PROMPT_ACCESS_DURATIONS, PROMPT_REQUEST_NOTE_MAX } from "./shared/prompt-access";
 import { messageWorkerLabelSchema, SESSION_DRAFT_MAX_CHARS, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
@@ -2442,6 +2443,9 @@ const projectSchema = z.object({
   // user's last choice.
   launchModel: modelSelectionSchema.nullable().optional(),
   launchWorkerLabel: z.string().nullable().optional(),
+  // What its owner chose of its icon (shared/project-icon.ts): a color by its
+  // name, letters or an emoji. Null while all of it is automatic.
+  icon: z.object({ color: z.string().optional(), text: z.string().optional() }).nullable().optional(),
   // The author and committer of this project's commits (null: the account's,
   // Settings → Git) and whether they credit the installation's Git co-author
   // (null: as the account chose), as its settings choose them.
@@ -7294,6 +7298,8 @@ export const contract = defineContract({
       // The project's own Git identity and co-author credit; null goes back to the account's.
       gitIdentity: gitIdentityInputSchema.nullable().optional(),
       gitCoAuthorEnabled: z.boolean().nullable().optional(),
+      // Its icon, all of it: what is left out is automatic, and null makes all of it so.
+      icon: z.object({ color: z.enum(ICON_COLORS).optional(), text: z.string().max(100).optional() }).nullable().optional(),
     }),
     responses: {
       [Status.OK]: projectSchema,

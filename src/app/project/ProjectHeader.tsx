@@ -10,7 +10,7 @@
  * | Right | the views, Chats (where the page opens, as a branch's header has its Chats first), Branches (n) and Settings, as one segmented control; New chat (the New chat page with the project chosen); the menu |
  *
  * The menu has the project's own actions (`useProjectMenu`: Mark all as seen while one of its sessions is unseen, Pin
- * or Unpin, Share…, Archive project…, Delete project…; an archived project's Unarchive project… and Delete project…).
+ * or Unpin, Change icon…, Share…, Archive project…, Delete project…; an archived project's Unarchive project… and Delete project…).
  * Where the header is narrow it folds as the branch header does (`useHeaderFold`): the views show their icons, New
  * chat loses its word, and last the header takes the phone's shape: the name, its line and the menu, which then starts
  * with the views and New chat.

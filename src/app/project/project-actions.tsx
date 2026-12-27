@@ -5,14 +5,14 @@
  * `useProjectMenu` returns the items, for a `RowMenu` (a dropdown, or a phone's sheet) or a `DropdownMenuContent`, and
  * the dialogs, which the caller renders outside the menu, since a menu's content leaves when it closes (as the
  * branch's `useBranchMenu` does). A live project has Mark all as seen while one of its sessions is unseen, Pin
- * or Unpin and Share…, then Archive project… and Delete project…; an archived one has Unarchive project… and Delete
+ * or Unpin, Change icon… and Share…, then Archive project… and Delete project…; an archived one has Unarchive project… and Delete
  * project… (the archive dialogs). Inside Otti Desktop a live project also has its folder on this computer (`local`:
  * Reveal in Finder and Copy path), which each menu places itself. What can't be done now is disabled with its reason
  * in the menu.
  */
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "@richie-router/react";
-import { Archive, ArchiveRestore, CheckCheck, Loader2, Pin, PinOff, Share2, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, CheckCheck, Loader2, Palette, Pin, PinOff, Share2, Trash2 } from "lucide-react";
 import { api, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -29,13 +29,14 @@ import { deletionRetryText, sendDeletion } from "@/app/components/projects-sideb
 import { MenuItem, MenuSeparator } from "@/app/sidebar/menu";
 import { useLocalFoldersShown } from "@/app/desktop/local-folders";
 import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
+import { ProjectIconDialog } from "./ProjectIconDialog";
 
 /** The project a menu acts on: its slug names it in the dialogs; `archive` says whether it is archived or being archived. */
 export type ProjectMenuTarget = { id: string; slug: string; archive?: { status: "pending" | "archived" } | null };
 
 export type ProjectMenu = {
-  /** Mark all as seen (while one of its sessions is unseen), Pin or Unpin, and Share…: a live project's; null for an
-   * archived one. */
+  /** Mark all as seen (while one of its sessions is unseen), Pin or Unpin, Change icon… and Share…: a live project's; null
+   * for an archived one. */
   live: ReactNode;
   /** Archive project… and Delete project…, or an archived project's Unarchive project… and Delete project…. */
   archiveDelete: ReactNode;
@@ -44,7 +45,7 @@ export type ProjectMenu = {
   /** Inside Otti Desktop, a live project's folder on this computer, which holds a folder for each branch: Reveal in
    * Finder (File Explorer, the file manager) and Copy path. Null elsewhere. */
   local: ReactNode;
-  /** The Share and Delete dialogs: render them outside the menu. */
+  /** The icon, Share and Delete dialogs: render them outside the menu. */
   dialogs: ReactNode;
   /** One of the dialogs is open: a menu mounted only while it shows stays mounted until it closes. */
   active: boolean;
@@ -64,7 +65,7 @@ export function useProjectMenu({
   const pins = useSidebarPins();
   const attention = useChatAttention();
   const openArchiveDialog = useArchiveDialogs();
-  const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"icon" | "share" | "delete" | null>(null);
   const localShown = useLocalFoldersShown();
   const target = { id: project.id, slug: project.slug };
   const archived = isArchivedProject(project);
@@ -81,6 +82,9 @@ export function useProjectMenu({
           {pinned ? "Unpin" : "Pin"}
         </MenuItem>
       ) : null}
+      <MenuItem icon={<Palette />} onSelect={() => setDialog("icon")}>
+        Change icon…
+      </MenuItem>
       <MenuItem icon={<Share2 />} hint={shareHint} onSelect={() => setDialog("share")}>
         Share…
       </MenuItem>
@@ -118,6 +122,7 @@ export function useProjectMenu({
   );
   const dialogs = (
     <>
+      {dialog === "icon" ? <ProjectIconDialog projectId={project.id} label={label} onClose={() => setDialog(null)} /> : null}
       {dialog === "share" ? <ShareDialog target={{ kind: "project", projectId: project.id, projectSlug: project.slug }} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
       {dialog === "delete" ? <DeleteProjectDialog project={target} label={label} onClose={() => setDialog(null)} /> : null}
     </>
