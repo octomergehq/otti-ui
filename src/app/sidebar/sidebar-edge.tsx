@@ -8,18 +8,18 @@
  * everywhere. The page only watches a finger that comes down at the edge, and keeps its moves once it goes sideways
  * (`preventDefault`), so that nothing scrolls along with the sidebar.
  *
- * In an app's web view an earlier document (the sign-in's, before this one) is no place to go back to, and the web view's
- * gesture starts as soon as the finger moves. There the page keeps the finger as it comes down, over the page as over the
- * sidebar, and so has to pass its tap on; nothing scrolls under it.
+ * In the iPhone app an earlier document can lie beneath (the sign-in's, before this one), which is no place to go back to. So
+ * the first page keeps the swipe to itself (phone/integration.tsx), and the app keeps the web view's away. An older app does
+ * that only beside the page, and the web view's starts as soon as the finger moves: with such an app the page keeps the
+ * finger as it comes down, over the page as over the sidebar, and has to pass its tap on; nothing scrolls under it.
  *
  * On a phone held sideways the page ends clear of the notch, and the screen's edge lies beside it, where the page gets no
- * touches. Inside the iPhone app the first page keeps that swipe too (phone/integration.tsx), and the app says where the
- * finger is: the sidebar follows it from where it comes into the page.
+ * touches. There the app says where the finger is: the sidebar follows it from where it comes into the page.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { showSidebar, SIDEBAR_SLIDE_MS } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
-import { inPhoneApp, phone } from "@/app/phone/bridge";
+import { appKeepsWholeEdge, inPhoneApp, phone } from "@/app/phone/bridge";
 import { cn } from "@/lib/utils";
 
 /** A swipe starts this close to the edge (the mark's `w-4`). */
@@ -36,8 +36,8 @@ type Pull = { id: number | "app"; x: number; y: number; pulling: boolean; lastX:
 /** `shown`: the sidebar is the screen, and there is nothing to pull in. */
 export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement | null>; shown: boolean }) {
   const { step, alone } = useEntryMark();
-  const keeps = inPhoneApp && step === 0 && !alone;
-  const pulls = !shown && step === 0 && (alone || keeps);
+  const keeps = inPhoneApp && step === 0 && !alone && !appKeepsWholeEdge;
+  const pulls = !shown && step === 0 && (alone || inPhoneApp);
   const mark = useRef<HTMLDivElement>(null);
   const pull = useRef<Pull | null>(null);
 

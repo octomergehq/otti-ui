@@ -70,6 +70,9 @@ export interface OttiPhoneBridge {
    * the page, which gets no touches there: one that it keeps comes as `edge` events. Since bridge version 3; an app before
    * it does nothing at such a swipe. */
   keepEdge?(keep: boolean): Promise<void>;
+  /** As `keepEdge`, and the app keeps the web view's own swipe away also where it starts in the page, which follows it by its
+   * touches. With `keepEdge` alone the page has to do that itself. Since bridge version 4. */
+  keepWholeEdge?(keep: boolean): Promise<void>;
   /** Subscribes to events; returns the unsubscribe function. */
   on(listener: (event: PhoneEvent) => void): () => void;
 }
@@ -86,6 +89,9 @@ export const phone: OttiPhoneBridge | null = typeof window !== "undefined" && wi
 
 /** Whether the web app runs inside the iPhone app. */
 export const inPhoneApp = phone !== null;
+
+/** Whether the app keeps the web view's own swipe away from the page's (`keepWholeEdge`). */
+export const appKeepsWholeEdge = phone?.keepWholeEdge !== undefined;
 
 /** A bridge call's failure in words. */
 export function phoneErrorText(error: unknown): string {

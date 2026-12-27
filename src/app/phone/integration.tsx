@@ -43,7 +43,7 @@ export function PhoneIntegration({ sidebar = false }: { sidebar?: boolean }) {
   const keeps = useEntryMark().step === 0 && sidebar;
   useEffect(() => {
     if (!keeps) return;
-    const keep = (kept: boolean) => void phone?.keepEdge?.(kept).catch(() => {});
+    const keep = (kept: boolean) => void (phone?.keepWholeEdge ?? phone?.keepEdge)?.(kept).catch(() => {});
     const keepIt = () => keep(true);
     keepIt();
     // The app forgets it with each document it shows, so one that it shows again says it again.
