@@ -12,6 +12,16 @@ import { billingPlanIdSchema } from "./billing";
 export const ACCOUNT_DELETION_TEAM_OUTCOMES = ["deleted", "admin_promoted", "left"] as const;
 export type AccountDeletionTeamOutcome = (typeof ACCOUNT_DELETION_TEAM_OUTCOMES)[number];
 
+/** One of the account's workers or remotes. A connected one deletes everything the server keeps on it (`deleted`); one
+ * that is offline, or runs a version that can't, keeps those files (`stay`). */
+export const accountDeletionMachineSchema = z.object({
+  label: z.string(),
+  kind: z.enum(["worker", "remote"]),
+  connected: z.boolean(),
+  files: z.enum(["deleted", "stay"]),
+});
+export type AccountDeletionMachine = z.infer<typeof accountDeletionMachineSchema>;
+
 /** Running conversations the view names; the rest are counted. */
 export const ACCOUNT_DELETION_RUNNING_LISTED = 20;
 
@@ -48,6 +58,8 @@ export const accountDeletionViewSchema = z.object({
       promoted: z.object({ name: z.string().nullable(), handle: z.string().nullable() }).nullable(),
     }),
   ),
+  /** The account's workers and remotes, by label. */
+  machines: z.array(accountDeletionMachineSchema),
   /** A cancelled plan that runs until `endsAt`: deleting the account gives up the rest of it. Null without one. */
   endingPlan: z.object({ plan: billingPlanIdSchema, endsAt: z.string().nullable() }).nullable(),
   /** Where the account signs in, when that is r5d's sign-in broker: the deletion has it forget the person. Null for
@@ -63,19 +75,21 @@ export type AccountDeletionView = z.infer<typeof accountDeletionViewSchema>;
 export const accountDeletionRequestSchema = z.object({ handle: z.string().trim().min(1).max(100) });
 
 /** What `POST /api/auth/delete-account` answers. `continuing` (HTTP 202): steps remain, the browser repeats the same
- * request. `deleted`: the account is gone and this browser signed out; `signIn` says whether the sign-in broker forgot
- * the person, and `endSession`, when present, is where the browser ends the provider's own session (it returns to
- * `/?state=account-deleted`, which shows ACCOUNT_DELETED_PATH). */
+ * request. `deleted`: the account is gone and this browser signed out; `filesStayOn` names the workers and remotes that
+ * keep the files the server had there, `signIn` says whether the sign-in broker forgot the person, and `endSession`,
+ * when present, is where the browser ends the provider's own session (it returns to `/?state=account-deleted`, which
+ * shows ACCOUNT_DELETED_PATH). */
 export const accountDeletionResultSchema = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("continuing"),
-    step: z.enum(["stopping", "projects"]),
+    step: z.enum(["stopping", "machines", "projects"]),
     message: z.string(),
-    remaining: z.object({ projects: z.number().int(), running: z.number().int() }),
+    remaining: z.object({ projects: z.number().int(), running: z.number().int(), machines: z.number().int() }),
   }),
   z.object({
     status: z.literal("deleted"),
     handle: z.string(),
+    filesStayOn: z.array(z.string()),
     signIn: z.object({ host: z.string(), released: z.boolean() }).nullable(),
     endSession: z.string().optional(),
   }),
@@ -90,6 +104,6 @@ export function isAccountDeletedReturn(url: string | URL): boolean {
   const parsed = new URL(url);
   return parsed.pathname === "/" && parsed.searchParams.get("state") === ACCOUNT_DELETED_STATE;
 }
-/** What the deletion page leaves in sessionStorage for ACCOUNT_DELETED_PATH: the handle, the sign-in's outcome and the
- * view's `routerOffered`. */
+/** What the deletion page leaves in sessionStorage for ACCOUNT_DELETED_PATH: the handle, the sign-in's outcome, the
+ * machines that keep files, and the view's `routerOffered`. */
 export const ACCOUNT_DELETED_STORAGE_KEY = "r5d.accountDeleted";

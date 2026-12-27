@@ -63,6 +63,37 @@ function teamLine(team: AccountDeletionView["teams"][number]) {
   return <>you leave it.</>;
 }
 
+/** Machines' names, the first few of them in full. */
+const names = (labels: string[]) => (labels.length <= 5 ? labels.join(", ") : `${labels.slice(0, 4).join(", ")} and ${labels.length - 4} more`);
+
+/** The files kept on the account's workers and remotes: a connected one deletes them, another keeps them. */
+function WorkersRow({ machines }: { machines: AccountDeletionView["machines"] }) {
+  const cleared = machines.filter((machine) => machine.files === "deleted").map((machine) => machine.label);
+  const offline = machines.filter((machine) => !machine.connected).map((machine) => machine.label);
+  const outdated = machines.filter((machine) => machine.connected && machine.files === "stay").map((machine) => machine.label);
+  return (
+    <Row label="Workers">
+      {cleared.length ? (
+        <p>
+          The files {PRODUCT_NAME} keeps on <span className="text-foreground">{names(cleared)}</span> are deleted.
+        </p>
+      ) : null}
+      {offline.length ? (
+        <p>
+          <span className="text-foreground">{names(offline)}</span> {offline.length === 1 ? "is" : "are"} offline, so the files {PRODUCT_NAME} keeps there stay.
+          Connect {offline.length === 1 ? "it" : "them"} first to delete them too.
+        </p>
+      ) : null}
+      {outdated.length ? (
+        <p>
+          <span className="text-foreground">{names(outdated)}</span> {outdated.length === 1 ? "runs a version" : "run versions"} that can't delete the files{" "}
+          {PRODUCT_NAME} keeps there. Update {outdated.length === 1 ? "it" : "them"} first, or they stay.
+        </p>
+      ) : null}
+    </Row>
+  );
+}
+
 /** Open LLM Router: a separate service whose account the deletion leaves alone. Shown where the installation
  * offers it, without asking the router anything. */
 function RouterRow() {
@@ -75,7 +106,7 @@ function RouterRow() {
 
 /** What deleting the account does, from the server's view of it. */
 function WhatGoes({ view }: { view: AccountDeletionView }) {
-  const { projects, conversations, teams, endingPlan, signIn, routerOffered } = view;
+  const { projects, conversations, teams, machines, endingPlan, signIn, routerOffered } = view;
   return (
     <SettingsCard>
       <ul className="divide-y">
@@ -123,10 +154,11 @@ function WhatGoes({ view }: { view: AccountDeletionView }) {
             </ul>
           </Row>
         ) : null}
+        {machines.length ? <WorkersRow machines={machines} /> : null}
         <Row label="Everything else">
           <p>
             Your workspace's files, instructions and skills, secrets, model connections, MCP servers, the enrollments of your workers and browsers,
-            and your otti devices and API keys. Files on your own workers stay on them.
+            and your otti devices and API keys.
           </p>
         </Row>
         {signIn ? (
@@ -197,9 +229,10 @@ async function signedOut() {
 }
 
 /** Leaves for the deleted page, or the provider's sign-out first, with what the page says. */
-function leave(result: { handle: string; signIn: AccountDeletionResultDeleted["signIn"]; routerOffered: boolean; endSession?: string }) {
+function leave(result: Pick<AccountDeletionResultDeleted, "handle" | "signIn" | "filesStayOn" | "endSession"> & { routerOffered: boolean }) {
   clearStoredThemePreference();
-  sessionStorage.setItem(ACCOUNT_DELETED_STORAGE_KEY, JSON.stringify({ handle: result.handle, signIn: result.signIn, routerOffered: result.routerOffered }));
+  const { handle, signIn, filesStayOn, routerOffered } = result;
+  sessionStorage.setItem(ACCOUNT_DELETED_STORAGE_KEY, JSON.stringify({ handle, signIn, filesStayOn, routerOffered }));
   window.location.replace(result.endSession ?? ACCOUNT_DELETED_PATH);
 }
 
@@ -224,13 +257,14 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
     // The server checks the confirmation too: what the person typed, sent with every step.
     const handle = typed.trim();
     // The first request does what it can in its time: say what that is (later answers say what is left).
+    const clears = view.machines.some((machine) => machine.files === "deleted");
     const first = view.conversations.runningTotal
-      ? view.projects.length
-        ? "Stopping your running agents and deleting your projects…"
-        : "Stopping your running agents…"
-      : view.projects.length
-        ? "Deleting your projects…"
-        : "Deleting your account…";
+      ? "Stopping your running agents…"
+      : clears
+        ? "Deleting the files on your workers…"
+        : view.projects.length
+          ? "Deleting your projects…"
+          : "Deleting your account…";
     setProgress({ state: "deleting", message: first });
     // Requests still in flight get 401 once the account is gone: the page leaves on its own.
     expectSignOut(true);
@@ -255,7 +289,10 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
       // An answer that got lost (a timeout, a dropped connection, the session already gone) may have come after the
       // account was deleted: a browser without a session is a deleted account's.
       const definite = error instanceof AccountDeletionError && error.status >= 400 && error.status < 500 && error.status !== 401;
-      if (!definite && (await signedOut())) return leave({ handle: view.handle, signIn: null, routerOffered: view.routerOffered });
+      if (!definite && (await signedOut())) {
+        const filesStayOn = view.machines.filter((machine) => machine.files === "stay").map((machine) => machine.label);
+        return leave({ handle: view.handle, signIn: null, filesStayOn, routerOffered: view.routerOffered });
+      }
       expectSignOut(false);
       setProgress({ state: "failed", message: error instanceof Error && error.message ? error.message : "Your account couldn't be deleted. Try again." });
       onFailed();
@@ -273,6 +310,7 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
     goes.projects.length ? plural(goes.projects.length, "project") : null,
     goes.conversations.total ? countTogether(goes.conversations.total) : null,
   ].filter((count): count is string => Boolean(count));
+  const clearedMachines = goes.machines.filter((machine) => machine.files === "deleted").map((machine) => machine.label);
   const soloTeams = goes.teams.filter((team) => team.outcome === "deleted").map((team) => team.name);
 
   return (
@@ -294,6 +332,7 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
                   This deletes your account and everything in it{counts.length ? `: ${counts.join(", ")}` : ""}.
                   {goes.conversations.runningTotal ? " Running agents are stopped first." : ""} It can't be undone.
                 </p>
+                {clearedMachines.length ? <p>It also deletes the files {PRODUCT_NAME} keeps on {names(clearedMachines)}.</p> : null}
                 {soloTeams.length ? (
                   <p>
                     {soloTeams.length === 1 ? `The team ${soloTeams[0]} goes with it: you're its only member.` : `The teams ${soloTeams.join(", ")} go with it: you're their only member.`}

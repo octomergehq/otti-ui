@@ -22,6 +22,7 @@ import { inPhoneApp } from "@/app/phone/bridge";
 type Deleted = {
   handle: string;
   signIn: { host: string; released: boolean } | null;
+  filesStayOn: string[];
   routerOffered: boolean;
 };
 
@@ -30,7 +31,8 @@ function readDeleted(): Deleted | null {
     const value = JSON.parse(sessionStorage.getItem(ACCOUNT_DELETED_STORAGE_KEY) ?? "null") as Partial<Deleted> | null;
     if (!value || typeof value.handle !== "string") return null;
     const signIn = value.signIn && typeof value.signIn.host === "string" && typeof value.signIn.released === "boolean" ? value.signIn : null;
-    return { handle: value.handle, signIn, routerOffered: value.routerOffered === true };
+    const filesStayOn = Array.isArray(value.filesStayOn) ? value.filesStayOn.filter((label): label is string => typeof label === "string") : [];
+    return { handle: value.handle, signIn, filesStayOn, routerOffered: value.routerOffered === true };
   } catch {
     return null;
   }
@@ -73,9 +75,12 @@ export function AccountDeletedPage() {
           </Callout>
         )
       ) : null}
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        Files on your own workers and your repositories on your git hosts stay where they are.
-      </p>
+      {deleted?.filesStayOn.length ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          The files {PRODUCT_NAME} kept on <span className="text-foreground">{deleted.filesStayOn.join(", ")}</span> are still there.
+        </p>
+      ) : null}
+      <p className="text-sm leading-relaxed text-muted-foreground">Your repositories on your git hosts stay where they are.</p>
       {deleted?.routerOffered ? (
         <p className="text-sm leading-relaxed text-muted-foreground">
           If you have an Open LLM Router account, it isn't deleted: Open LLM Router is a separate service.
