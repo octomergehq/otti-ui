@@ -16,6 +16,8 @@ export type ProcessOutputState = {
   output: ProcessOutputBuffer;
   /** Bytes before the first byte read: a read from the end leaves out what came before. */
   skippedBytes: number;
+  /** The output is its owner's only: it may hold a secret that can't be recognized any more. */
+  withheld: boolean;
   status: ProcessRunStatus;
   exitCode: number | undefined;
   signal: string | undefined;
@@ -34,6 +36,7 @@ const nothingRead = (runId: string, status: ProcessRunStatus, epoch = 0): RunOut
   epoch,
   output: createProcessOutputBuffer(),
   skippedBytes: 0,
+  withheld: false,
   status,
   exitCode: undefined,
   signal: undefined,
@@ -167,6 +170,7 @@ export function useProcessRunOutput(
             epoch,
             output: appendProcessOutput(current.output, chunks),
             skippedBytes: first ? (snapshot.truncated.stdoutBytesSkipped ?? 0) + (snapshot.truncated.stderrBytesSkipped ?? 0) : current.skippedBytes,
+            withheld: snapshot.withheld === true,
             status: snapshot.status,
             exitCode: snapshot.exitCode,
             signal: snapshot.signal,

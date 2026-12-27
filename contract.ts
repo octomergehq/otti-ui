@@ -2312,6 +2312,9 @@ const processRunOutputSchema = z.object({
   // The same text as both chunks, in the order the process wrote it: runs of one stream each. Absent when the
   // worker's keeper did not record the order (an older keeper, a run it started before it did): read the chunks.
   chunks: z.array(z.object({ stream: z.enum(["stdout", "stderr"]), text: z.string() })).optional(),
+  // Someone else's command whose output may hold a secret that can't be recognized any more: only its owner reads it,
+  // and the text is empty. Any other output reads with "[redacted]" in place of its owner's secrets.
+  withheld: z.literal(true).optional(),
   nextCursor: z.string(),
   truncated: z.object({
     stdoutBytesAvailable: z.number(),
@@ -5156,8 +5159,9 @@ export const contract = defineContract({
     responses: { [Status.OK]: teamProcessRunSchema },
     errorResponses: teamErrorResponses,
   },
-  // Its output, read as the owner's getProcessRunOutput reads it: from the server's copy once the command ended and
-  // its worker uploaded it, else from the worker that runs it, through the server.
+  // Its output, from where the owner's getProcessRunOutput reads it: the server's copy once the command ended and
+  // its worker uploaded it, else the worker that runs it, through the server. The owner's secrets are redacted in it, or
+  // it is withheld (`withheld`).
   getTeamSessionProcessRunOutput: {
     type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/process-runs/:runId/output",
     params: teamSessionParamsSchema.extend({ runId: z.string().min(1).max(512) }),

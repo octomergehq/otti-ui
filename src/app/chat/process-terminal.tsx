@@ -479,9 +479,10 @@ export function ProcessTerminal({
 
   // What is left out before the first line shown: what the read skipped (a tail), what the page let go past its
   // buffer, and in the full reader what it does not lay out until asked to.
-  const left = output.skippedBytes > 0 ? `${formatTransferBytes(output.skippedBytes)} of earlier output not shown` : output.output.omittedCharacters > 0 ? `${output.output.omittedCharacters.toLocaleString()} earlier characters not shown` : null;
+  const left = output.withheld ? null : output.skippedBytes > 0 ? `${formatTransferBytes(output.skippedBytes)} of earlier output not shown` : output.output.omittedCharacters > 0 ? `${output.output.omittedCharacters.toLocaleString()} earlier characters not shown` : null;
   const skipped = (
     <>
+      {output.withheld ? <TerminalNote>Output hidden because it may contain a secret</TerminalNote> : null}
       {left ? <TerminalNote>{left}</TerminalNote> : null}
       {cut && !tail ? (
         <TerminalNote>

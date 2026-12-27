@@ -571,8 +571,8 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
           <p>
             Anyone with the link will read what a teammate reads, without signing in: the whole conversation and its sub-agents, every message,
             tool call and its output, its system prompt with your account and project instructions, the files its messages link, attach and save,
-            its plan, its commands and their output, its usage, and its branch's code and Git. Check that nothing in it is secret first: what the
-            agent wrote and printed stays as it was.
+            its plan, its commands and their output, its usage, and its branch's code and Git. Check that nothing in it is secret first: apart from
+            your saved secrets, what the agent wrote and printed stays as it was.
           </p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
