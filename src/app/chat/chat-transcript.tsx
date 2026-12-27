@@ -147,7 +147,7 @@ export const LiveModelStatusContext = createContext<AgentModelRequestStatus | nu
 
 /**
  * The providers this project and branch offer, by which a turn's divider
- * names its model as the composer does and a Started subagent row names
+ * names its model as the composer does and a Started sub-agent row names
  * its model. Null for a reader without them (a team member), whose rows name
  * models as the session's owner's catalog does (`useSharedSessionModel`).
  * Its own context, so their arrival renders the dividers only.
@@ -299,7 +299,7 @@ function Outcome({ pieces }: { pieces: ToolRowOutcome[] }) {
 
 function HeadMarker() {
   return (
-    <span className="flex shrink-0 items-center gap-[5px] text-xs font-medium text-slate-600 dark:text-slate-300" title="Current conversation head">
+    <span className="flex shrink-0 items-center gap-[5px] text-xs font-medium text-slate-600 dark:text-slate-300" title="The next message continues from here">
       <span aria-hidden className="size-1.5 rounded-full bg-primary/60" />
       Head
     </span>
@@ -448,7 +448,7 @@ export function ItemMenu({
         {onFork && !readOnly ? (
           <DropdownMenuItem disabled={branchActionPending} onSelect={() => onFork(itemId)}>
             <GitBranch />
-            Fork conversation from here
+            Fork chat from here
           </DropdownMenuItem>
         ) : null}
         {/* A person's message, another agent's or the agent's own: not a call, a result or a notice of the platform's. */}

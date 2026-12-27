@@ -266,7 +266,7 @@ export function NewChatQueueList({
 }
 
 /** Where the entry's chat is, as its line names it: its project and branch, or a workspace chat. */
-const placeText = (entry: NewChatQueueEntry) => (entry.project ? `${entry.project.slug} / ${entry.branchName}` : "Chats");
+const placeText = (entry: NewChatQueueEntry) => (entry.project ? `${entry.project.slug} / ${entry.branchName}` : "No project");
 
 /** A link to the entry's chat, which exists: on its project's branch, or a workspace chat. */
 function ChatLink({ entry, className, title, children }: { entry: NewChatQueueEntry; className?: string; title?: string; children: ReactNode }) {
@@ -422,7 +422,7 @@ function QueuedEntry({
               // No project: a workspace chat.
               <>
                 <Folders className="size-3.5" aria-hidden="true" />
-                <span>Chats</span>
+                <span>No project</span>
               </>
             )}
             {entry.branchName ? (

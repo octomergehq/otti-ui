@@ -584,11 +584,11 @@ export function ProjectRenameSettings({ project }: { project: { id: string; slug
         </div>
         <p className="text-xs text-muted-foreground">
           Checkouts live under <span className="font-mono">projects/{trimmed || project.slug}/&lt;branch&gt;</span>. Renaming moves the
-          project directory in workspace storage and on your workers, updates in-checkout plans, and keeps all conversations, branches,
+          project directory in workspace storage and on your workers, updates in-checkout plans, and keeps all chats, branches,
           archives, environment variables, shares and schedules.
         </p>
         <p className="text-xs text-muted-foreground">
-          Stop active conversations and running shell commands in this project before renaming. Every enrolled workspace worker must be
+          Stop active chats and running shell commands in this project before renaming. Every enrolled workspace worker must be
           updated to support project renames.
         </p>
       </div>
@@ -733,7 +733,7 @@ export function LaunchDefaultsSettings({
               onSelect={(selection) => chooseModel(selection, LAUNCH_MODEL_SAVE_DELAY_MS)}
               side="bottom"
               label="Launch model"
-              popoverLabel="Model and effort launched sessions start with"
+              popoverLabel="Model and effort launched chats start with"
               footerNote="preselected in the launch dialog"
               className="min-h-10 border bg-background px-2.5 text-sm text-foreground md:min-h-8"
             />

@@ -15,7 +15,7 @@ import { useOpenHref, type SessionArchivePreview } from "./session-archive-model
 
 /** What an archive dialog is opened for. Sessions: Stop and archive for conversations at
  * work (`others`: the previews of the conversations at rest selected with them, archived with them), and Unarchive
- * branch and session for one whose branch is archived too. */
+ * branch and chat for one whose branch is archived too. */
 export type ArchiveDialogRequest =
   | { kind: "archive"; branches: ArchiveBranchTarget[] }
   | { kind: "unarchive"; branches: ArchivedBranchTarget[] }

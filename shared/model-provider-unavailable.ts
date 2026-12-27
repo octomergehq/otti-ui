@@ -167,9 +167,9 @@ function contextSummaryCause(notice: ModelProviderFailureNotice, failure: Contex
     case "context_limit":
       return `the provider refused even the shortest request for it as too long${status ? ` (${status})` : ""}`;
     case "unavailable":
-      return "the conversation's model configuration is missing or invalid";
+      return "the chat's model configuration is missing or invalid";
     case "unsupported":
-      return "the conversation's model connection cannot write one";
+      return "the chat's model connection cannot write one";
   }
 }
 
@@ -183,15 +183,17 @@ function contextSummaryDetail(notice: ModelProviderFailureNotice, failure: Conte
     : failure.answer === "refused" ? " Each model has its own safety checks: choose another model to write it."
     : "";
   const opening = failure.requested
-    ? "A compaction of this conversation's context was asked for, and the summary its fresh context starts from could not be written"
-    : "The conversation filled the model's context window, and the summary its fresh context starts from could not be written";
+    ? "A compaction of this chat's context was asked for, and the summary its fresh context starts from could not be written"
+    : "The chat filled the model's context window, and the summary its fresh context starts from could not be written";
   return `${opening}: ${contextSummaryCause(notice, failure)}. Stopped after ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"}; no automatic retry is scheduled.${fix} Resume to try the summary again.`;
 }
 
 /** The driver records the title itself as the error of most failures, since
- * the exception could carry URLs, headers or credentials. */
+ * the exception could carry URLs, headers or credentials. A request that was
+ * never sent may have the title of an earlier release recorded. */
 function failureErrorIsTitle(notice: ModelProviderFailureNotice): boolean {
-  return notice.error.trim() === modelProviderFailureTitle(notice);
+  const error = notice.error.trim();
+  return error === modelProviderFailureTitle(notice) || (notice.reason === "invalid_request" && error.endsWith("could not be sent to the model"));
 }
 
 /** Where the person opens Open LLM Router from, as the cards name it. */
@@ -246,7 +248,7 @@ function failureOutcome(notice: ModelProviderFailureNotice): string {
   const stopped = `Stopped after ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"}; no automatic retry is scheduled.`;
   // Nothing reached the provider: resuming sends the same conversation again.
   if (notice.reason === "invalid_request")
-    return `${stopped} Nothing was sent to the provider. Continue from an earlier message, or resume once the conversation has changed.`;
+    return `${stopped} Nothing was sent to the provider. Continue from an earlier message, or resume once the chat has changed.`;
   if (notice.reason === "no_answer") return `${unansweredText(notice).summary} ${stopped} ${unansweredText(notice).action}`;
   const action = openLlmRouterAction(notice.code)
     ?? (notice.reason === "auth" ? "Check the provider connection in Settings."
@@ -349,7 +351,7 @@ export function modelProviderUnavailableTitle(notice: Pick<ModelProviderUnavaila
     case "no_answer":
       return UNANSWERED.empty.title;
     case "invalid_request":
-      return "Conversation could not be sent to the model";
+      return "The chat could not be sent to the model";
     case "safety_refusal":
       return "Response stopped by a safety check";
     default:
@@ -373,11 +375,11 @@ export function modelProviderUnavailableText(notice: ModelProviderUnavailableNot
   const retryAt = formatRetryAt(notice.retryAt);
   const action =
     notice.code !== undefined && OPEN_LLM_ROUTER_SERVICE_CODES.includes(notice.code)
-      ? `${OPEN_LLM_ROUTER_FAILED}, or choose another model in the chat; the session retries automatically.`
+      ? `${OPEN_LLM_ROUTER_FAILED}, or choose another model in the chat; it retries automatically.`
       : notice.reason === "auth"
-      ? "Check the provider connection in Settings; the session retries automatically once the credential is accepted."
+      ? "Check the provider connection in Settings; the chat retries automatically once the credential is accepted."
       : notice.reason === "usage_limit"
-        ? "The session retries automatically and continues once the provider accepts requests again; switching the active provider connection in Settings takes effect on the next retry."
+        ? "The chat retries automatically and continues once the provider accepts requests again; switching the active provider connection in Settings takes effect on the next retry."
         : // A 4xx rejection is the provider's verdict on this exact request, so a
           // retry sends the same thing again. The platform keeps retrying, since
           // the account or the connection can change underneath it, but once the
@@ -385,7 +387,7 @@ export function modelProviderUnavailableText(notice: ModelProviderUnavailableNot
           // implying the wait alone will clear it.
           notice.reason === "rejected" && notice.consecutive >= REPEATED_REJECTION_STEPS
           ? "The provider has refused this request the same way every time, so waiting alone is unlikely to clear it; change the active provider connection or the model in Settings, and the next retry uses the new one."
-          : "The session retries automatically and continues where it left off.";
+          : "The chat retries automatically and continues where it left off.";
   return `${modelProviderUnavailableTitle(notice)}: ${modelProviderUnavailableDetail(notice)}. ${notice.attempts} attempt${notice.attempts === 1 ? "" : "s"} failed${
     notice.consecutive > 1 ? ` (${notice.consecutive} steps in a row)` : ""
   }; the next retry is at ${retryAt}. ${action}`;

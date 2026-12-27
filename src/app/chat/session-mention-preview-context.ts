@@ -13,7 +13,7 @@ export type PreviewableSessionMention = SessionMention & { own: true; projectId:
 
 /**
  * Open the preview of `session`. `restoreFocus` runs when it closes, unless
- * it opened a chat (Go to session), whose page takes the focus.
+ * it opened a chat (Go to chat), whose page takes the focus.
  */
 export type OpenSessionMentionPreview = (session: PreviewableSessionMention, restoreFocus: () => void) => void;
 

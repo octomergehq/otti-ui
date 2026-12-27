@@ -24,7 +24,7 @@
  *   and "n more", remembered on the device (subagent-groups.ts); everything it needs is in the response, so opening a
  *   group, "n more" and the mark answer at once.
  * - Latest's preview goes through the user's own conversations the list shows. The list has no selection:
- *   bulk work is the session table's (All chats, a project's Sessions page).
+ *   bulk work is the session table's (All chats, a project's Chats page).
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { useChatGone } from "@/app/chat/deleted-chats";
+import { countChats } from "@/app/chat-counts";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { archivedSessionsHref, useOpenHref } from "@/app/archive/session-archive-model";
 import { useSharedSessionInfo } from "@/app/teams/shared-session-info";
@@ -520,7 +521,7 @@ export function SessionList({
   if (!awaited)
     shown.current = {
       model: built,
-      words: built?.narrowed ? narrowedWords(built.narrowed) : built && data && whose === "mine" ? `Your ${chatsWords(data.counts.scope)}` : null,
+      words: built?.narrowed ? narrowedWords(built.narrowed) : built && data && whose === "mine" ? `Your ${countChats(data.counts.scope)}` : null,
       nothing:
         built?.empty === "no-team-sessions"
           ? `No chats from others in ${whoseTeamName}.`
@@ -871,11 +872,9 @@ export function SessionList({
   );
 }
 
-const chatsWords = (count: number) => `${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
-
 /** "3 of 120 chats", or, of a team in Whose alone, "12 chats from Acme". */
 const narrowedWords = (narrowed: NonNullable<ListModel["narrowed"]>): string =>
-  narrowed.kind === "filter" ? `${narrowed.shown.toLocaleString()} of ${chatsWords(narrowed.total)}` : `${chatsWords(narrowed.shown)} from ${narrowed.team}`;
+  narrowed.kind === "filter" ? `${narrowed.shown.toLocaleString()} of ${countChats(narrowed.total)}` : `${countChats(narrowed.shown)} from ${narrowed.team}`;
 
 const samePage = (left: PageTarget, right: PageTarget) =>
   left.kind === right.kind &&

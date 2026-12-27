@@ -34,7 +34,7 @@ export function InstructionsPage() {
         />
         <MoreDetails summary="When agents see changes">
           <p>
-            Edits apply to the next model request, including the next step of a running agent. A request already in flight keeps its instructions; the session's
+            Edits apply to the next model request, including the next step of a running agent. A request already in flight keeps its instructions; the chat's
             system prompt shows what an agent received.
           </p>
           <p>Each project can also have a private AGENTS.md, for what its agents need but its repository must not hold: find it in the project's Settings → Instructions.</p>

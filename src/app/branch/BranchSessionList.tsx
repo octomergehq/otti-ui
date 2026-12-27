@@ -172,7 +172,7 @@ export function BranchSessionList({
   return (
     <SessionRowsProvider value={value}>
       {/* On a phone a row's menu button always shows: the marks keep their places one button further in, as in the list. */}
-      <div role="tree" aria-label={`Sessions on ${branchName}`} onKeyDown={keyboard.onKeyDown} className="max-md:[--row-menu:30px]">
+      <div role="tree" aria-label={`Chats on ${branchName}`} onKeyDown={keyboard.onKeyDown} className="max-md:[--row-menu:30px]">
         {entries.map((entry) =>
           entry.kind === "row" ? (
             <SessionRow

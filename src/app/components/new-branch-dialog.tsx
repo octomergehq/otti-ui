@@ -73,7 +73,7 @@ export interface NewBranchDialogProps {
   /**
    * "create" (the default) creates the branch and reports it once it is
    * ready: the request answers with the ready branch, or the refusal. Its main
-   * button, "Create and start a session" (design 4 of the project list), then
+   * button, "Create and start a chat" (design 4 of the project list), then
    * opens New Chat with the project and the branch chosen, where the session's
    * first message starts it; "Create branch" only creates it. "choose" (New
    * Chat) only picks the name, the source and the working tree: New Chat's
@@ -120,7 +120,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   // That creation's request id, by which the branch list names it while it runs, with its step.
   const [creationId, setCreationId] = useState<string | null>(null);
   const creationStep = useCreationStep(projectId, creating ? creationId : null);
-  // Whether the creation that runs goes on to New Chat on the branch ("Create and start a session").
+  // Whether the creation that runs goes on to New Chat on the branch ("Create and start a chat").
   const [startsSession, setStartsSession] = useState(false);
   const [busy, setBusy] = useState(false);
   // The source the form shows: a branch of the repository while one can be the source (or while a creation from one
@@ -192,7 +192,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   /** The branch is ready: refresh the branch list (a few tries; it refreshes
    * on its own later anyway), then report it; with `startSession`, open New
    * Chat with the project and the branch chosen, as a branch row's New
-   * session does, once the list New Chat reads has the branch. */
+   * chat does, once the list New Chat reads has the branch. */
   const finishCreation = async (createdBranch: string, startSession: boolean) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -345,7 +345,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           </DialogDescription>
         </DialogHeader>
         {/* Without history there is nothing to start a branch from: the notice says where the repository stands. Else
-            Enter does the main action: "Create and start a session", or in New Chat "Use this branch". */}
+            Enter does the main action: "Create and start a chat", or in New Chat "Use this branch". */}
         {historyView ? (
           <div className="mt-4 space-y-4">
             <ProjectHistoryNotice project={{ id: projectId, slug: projectName ?? "This project" }} view={historyView} purpose="branch" onNavigate={() => handleOpenChange(false)} />
@@ -450,7 +450,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           {busy && creationProgress && <p role="status" className="text-xs text-muted-foreground">{creationProgress}</p>}
           {creationError && <p role="alert" className="text-sm text-destructive">{creationError}</p>}
           {/* On a phone New branch…'s buttons stack, the main one on top; New Chat's stay as they were. While a branch is
-              created, Continue in background, Creating branch… and Create and start a session are wider than the dialog:
+              created, Continue in background, Creating branch… and Create and start a chat are wider than the dialog:
               they wrap rather than run out of it. */}
           <div className={choosing ? "flex justify-end gap-2" : "flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end"}>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>{busy ? "Continue in background" : "Cancel"}</Button>
@@ -467,7 +467,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
                 </Button>
                 <Button type="submit" disabled={!canCreate}>
                   {busy && startsSession ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquarePlus className="h-4 w-4" />}
-                  {busy && startsSession ? "Creating branch…" : "Create and start a session"}
+                  {busy && startsSession ? "Creating branch…" : "Create and start a chat"}
                 </Button>
               </>
             )}

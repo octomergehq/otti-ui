@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { countChats } from "@/app/chat-counts";
 import { buildSessionFamilies } from "@/app/components/session-family";
 import { PAGE_SUBAGENTS_KEY, useSubagentGroups } from "@/app/sidebar/subagent-groups";
 import { useConversationFacts } from "@/app/sidebar/subagent-tree";
@@ -126,7 +127,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
       {model?.empty === "none" ? (
         <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
           {chosen ? (
-            `${chosen.id === viewerId ? "You have" : `${chosen.name} has`} no live sessions shared with ${data.team.name}.`
+            `${chosen.id === viewerId ? "You have" : `${chosen.name} has`} no live chats shared with ${data.team.name}.`
           ) : data.tabs.archive > 0 ? (
             <>
               Everything shared with {data.team.name} is in its{" "}
@@ -137,7 +138,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
             </>
           ) : (
             <>
-              Nothing is shared with {data.team.name} yet. Share a session, a branch or a project from its menu (<span className="font-medium">Share…</span>) or from a
+              Nothing is shared with {data.team.name} yet. Share a chat, a branch or a project from its menu (<span className="font-medium">Share…</span>) or from a
               launch link's dialog.
             </>
           )}
@@ -145,7 +146,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
       ) : null}
       {model?.empty === "no-match" ? (
         <p className="text-sm text-muted-foreground">
-          No session matches these filters.{" "}
+          No chat matches these filters.{" "}
           <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={clearFilters}>
             Clear filters
           </Button>
@@ -153,7 +154,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
       ) : null}
       {model && model.sections.length ? (
         <TeamTree
-          label={`Sessions shared with ${data.team.name}`}
+          label={`Chats shared with ${data.team.name}`}
           sections={model.sections}
           items={items}
           team={data.team}
@@ -166,7 +167,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
       ) : null}
       {model?.footer ? (
         <p className="text-xs tabular-nums text-muted-foreground" role="status">
-          {model.footer.shown} of {model.footer.total} {model.footer.total === 1 ? "session" : "sessions"}
+          {model.footer.shown.toLocaleString()} of {countChats(model.footer.total)}
         </p>
       ) : null}
     </div>

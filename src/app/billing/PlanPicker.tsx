@@ -49,9 +49,9 @@ import { TeamPlanPanel } from "./TeamPlan";
  * footer reads it). */
 declare const __R5D_LEGAL_PAGES__: boolean | undefined;
 
-/** What every plan has: listed once, under the cards. Conversations are kept until the user deletes them: they share
+/** What every plan has: listed once, under the cards. Chats are kept until the user deletes them: they share
  * a plan's storage with the workspace. */
-const EVERY_PLAN_INCLUDES = ["Unlimited workers", "Conversations kept until you delete them", "otti, otti-browser and otti-macos-vm"] as const;
+const EVERY_PLAN_INCLUDES = ["Unlimited workers", "Chats kept until you delete them", "otti, otti-browser and otti-macos-vm"] as const;
 
 type Audience = "you" | "team";
 const AUDIENCES: ReadonlyArray<{ id: Audience; label: string }> = [
@@ -122,7 +122,7 @@ function PlanCard({
         </li>
         <li className="flex min-w-0 items-start gap-2.5">
           <HardDrive aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for your workspace and conversations</span>
+          <span>Storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for your workspace and chats</span>
         </li>
         <li className="flex min-w-0 items-start gap-2.5">
           <FolderTree aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

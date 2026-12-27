@@ -375,9 +375,7 @@ function FilesList({ files: state, reader, layout }: { files: ConversationFilesS
           <Files className="size-8 text-muted-foreground/60" aria-hidden />
           <p className="text-sm font-medium">No files yet</p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            {owner
-              ? "Files the agent's messages link, your attachments, what browser downloads and page exports save, and the files of this chat it uploads to websites appear here."
-              : "Files its messages link, its attachments, what its browser downloads and page exports save, and the files of the chat it uploads to websites appear here when they're shared."}
+            Files linked or attached in messages, and those the agent downloads, exports or uploads in the browser, appear here{owner ? "" : " when they're shared"}.
           </p>
         </div>
       ) : (

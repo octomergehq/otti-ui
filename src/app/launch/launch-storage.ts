@@ -5,7 +5,7 @@ import { modelSelectionOf, type ModelSelection } from "../../../shared/model-sel
 /**
  * The launch link being confirmed lives in sessionStorage: it survives
  * sign-in (GitHub's pages may drop the fragment) and a reload, after the
- * fragment has been removed from the address bar. Once Start session hands the
+ * fragment has been removed from the address bar. Once Start chat hands the
  * first message to New Chat's first-message queue, the
  * link keeps that queue entry's id (`entryId`) until the dialog opens its chat
  * or closes, so a reload shows the entry instead of a composer that would

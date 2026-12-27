@@ -16,6 +16,7 @@ import { Logo } from "@/bin-components/logo";
 import { useDocumentTitle } from "@/app/document-title";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { isArchivedProject } from "@/app/archive/archive-model";
+import { countChats, countTogether } from "@/app/chat-counts";
 import { projectLabels } from "@/app/sidebar/project-names";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -114,8 +115,8 @@ function SearchBox({ value, onSearch, large = false, autoFocus = false }: { valu
             }
           }}
           maxLength={CONVERSATION_SEARCH_MAX_QUERY_LENGTH}
-          placeholder="Search your sessions"
-          aria-label="Search sessions"
+          placeholder="Search your chats"
+          aria-label="Search chats"
           aria-keyshortcuts={shortcut.aria}
           autoComplete="off"
           autoCapitalize="off"
@@ -166,10 +167,10 @@ function SearchHome({ go }: { go: (state: SearchState) => void }) {
       <div className="mx-auto flex w-full max-w-2xl flex-col items-center px-4 pt-[12vh] pb-16">
         <Logo className="h-14 w-auto" />
         <h1 id="search-heading" className="mt-5 text-2xl font-semibold tracking-tight">
-          Search your sessions
+          Search your chats
         </h1>
         <p className="mt-2 max-w-lg text-center text-sm text-balance text-muted-foreground">
-          Prompts, agents' replies, tool calls and errors, in your sessions and the ones teammates share with you.
+          Prompts, agents' replies, tool calls and errors, in your chats and the ones teammates share with you.
         </p>
         <div className="mt-7 w-full">
           <SearchBox value="" large autoFocus onSearch={(q) => go({ ...EMPTY_SEARCH, q })} />
@@ -348,11 +349,11 @@ function SearchResults({ state, go }: { state: SearchState; go: (state: SearchSt
             ) : null}
             {inTeam || state.mine ? (
               <ToolMenu<"everyone" | "mine">
-                label={state.mine ? "Only my sessions" : "Mine and shared"}
+                label={state.mine ? "Only my chats" : "Mine and shared"}
                 value={state.mine ? "mine" : "everyone"}
                 options={[
                   { value: "everyone", label: "Mine and shared with my teams" },
-                  { value: "mine", label: "Only my sessions" },
+                  { value: "mine", label: "Only my chats" },
                 ]}
                 onChange={(value) => narrow({ mine: value === "mine" })}
                 active={state.mine}
@@ -478,21 +479,20 @@ function ResultsBody({
       <p className="mt-3 flex items-center gap-2 text-[0.8125rem] text-muted-foreground" aria-live="polite">
         <span>
           {data.page > 1 ? `Page ${data.page} of ` : ""}
-          {plural(data.total, "session", "sessions")}, {plural(data.totalMatches, "match")}{" "}
+          {state.subagents ? countTogether(data.total) : countChats(data.total)}, {plural(data.totalMatches, "match")}{" "}
           <span className="text-muted-foreground/70">({(data.tookMs / 1000).toFixed(2)} seconds)</span>
         </span>
         {refreshing ? <Loader2 className="size-3.5 animate-spin" aria-label="Updating" /> : null}
       </p>
       {data.pendingSessions > 0 ? (
         <p className="mt-1 text-xs text-muted-foreground/80">
-          {data.pendingSessions === 1
-            ? "1 of your conversations is still being indexed: its newest messages may be missing."
-            : `${data.pendingSessions.toLocaleString()} of your conversations are still being indexed: their newest messages may be missing.`}
+          {countTogether(data.pendingSessions)}{" "}
+          {data.pendingSessions === 1 ? "is still being indexed: its newest messages may be missing." : "are still being indexed: their newest messages may be missing."}
         </p>
       ) : null}
 
       {data.results.length ? (
-        <ol className="mt-6 space-y-8" aria-label={`Sessions matching ${q}`}>
+        <ol className="mt-6 space-y-8" aria-label={`Results for ${q}`}>
           {data.results.map((result, index) => (
             <SessionResult
               key={`${searchKey}:${result.id}`}
@@ -524,7 +524,7 @@ function NoResults({ state, go }: { state: SearchState; go: (state: SearchState)
   return (
     <div className="mt-8 max-w-xl space-y-4 text-sm">
       <p>
-        Your search — <b className="font-semibold [overflow-wrap:anywhere]">{state.q.trim()}</b> — did not match any sessions
+        Your search — <b className="font-semibold [overflow-wrap:anywhere]">{state.q.trim()}</b> — did not match any chats
         {hasFilters(state) ? " with these filters" : ""}.
       </p>
       <div className="space-y-1.5 text-muted-foreground">
@@ -537,7 +537,7 @@ function NoResults({ state, go }: { state: SearchState; go: (state: SearchState)
               </button>
             </li>
           ) : null}
-          <li>Make sure the words are spelled as the sessions spell them.</li>
+          <li>Check the spelling.</li>
           <li>Try other words, or fewer: every word must match.</li>
           <li>Tool output isn't searched: search for the command or the file instead.</li>
         </ul>

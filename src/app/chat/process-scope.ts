@@ -12,11 +12,11 @@ export function processAgentName(process: Pick<ActiveProcessRun, "sessionId" | "
  * there: the subagent that started it. */
 export function processAgentLabel(process: ActiveProcessRun, chatSessionId: string | undefined): string | null {
   const name = processAgentName(process, chatSessionId);
-  return name === null ? null : `Subagent: ${name}`;
+  return name === null ? null : `Sub-agent: ${name}`;
 }
 
-/** "in this chat", or "in this chat and its subagents" once a subagent's
+/** "in this chat", or "in this chat and its sub-agents" once a subagent's
  * process is among them. */
 export function processScopeText(processes: ActiveProcessRun[], chatSessionId: string | undefined): string {
-  return processes.some((process) => processAgentLabel(process, chatSessionId)) ? "in this chat and its subagents" : "in this chat";
+  return processes.some((process) => processAgentLabel(process, chatSessionId)) ? "in this chat and its sub-agents" : "in this chat";
 }

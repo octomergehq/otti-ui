@@ -61,7 +61,7 @@ export function MemberMenu({ value, onChange, members, viewerId }: { value: stri
       open={open}
       onOpenChange={setOpen}
       align="start"
-      label="Whose sessions"
+      label="Whose chats"
       contentClassName="w-64"
       focusBack="keyboard"
       trigger={
@@ -76,12 +76,12 @@ export function MemberMenu({ value, onChange, members, viewerId }: { value: stri
             </>
           }
           pressed={value !== "all"}
-          label={`Whose sessions: ${chosenName}`}
+          label={`Whose chats: ${chosenName}`}
           className="pr-1.5"
         />
       }
     >
-      <MenuCaption>Whose sessions</MenuCaption>
+      <MenuCaption>Whose chats</MenuCaption>
       {radio("all", "Everyone")}
       {ordered.length ? <MenuSeparator /> : null}
       {ordered.map((member) => radio(member.id, member.id === viewerId ? `${member.name} (you)` : member.name, <OwnerInitial name={member.name} />, member.sessions))}
@@ -145,7 +145,7 @@ export function TeamHead({
   const toolbar = useRef<HTMLDivElement>(null);
   const compact = useCompactGrouping(toolbar);
   return (
-    <div ref={toolbar} data-compact={compact} className="group/toolbar flex min-w-0 items-center gap-1.5" role="toolbar" aria-label="Filter and group the team's sessions">
+    <div ref={toolbar} data-compact={compact} className="group/toolbar flex min-w-0 items-center gap-1.5" role="toolbar" aria-label="Filter and group the team's chats">
       <QuickChips
         unseen={false}
         pressed={new Set(head.quick)}

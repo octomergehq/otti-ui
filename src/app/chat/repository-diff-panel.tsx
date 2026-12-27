@@ -225,7 +225,7 @@ export function TeamRepositoryDiffPanel({
     if (!factsQuery.error) return <PanelLoading />;
     return (
       <div role="alert" className="flex flex-1 items-center justify-center px-6 text-center text-sm text-destructive">
-        {apiErrorMessage(factsQuery.error, "Could not read this session's branch")}
+        {apiErrorMessage(factsQuery.error, "Could not read this chat's branch")}
       </div>
     );
   }

@@ -188,7 +188,7 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
     "",
     "# The models and efforts agents can choose",
     `${cli} get models`,
-    "# Every agent session in a project",
+    "# Every chat in a project",
     `${cli} get sessions ${projectSlug ?? "<project>"}`,
     "# Follow one as it works",
     `${cli} conversation <session-id> --follow`,
@@ -226,7 +226,7 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
             <HighlightedCode code={commands} language="bash" />
           </pre>
           <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-            The first command installs {cli} from {PRODUCT_NAME}'s registry; the second signs it in, and you approve it here. A session's ID is in its address.
+            The first command installs {cli} from {PRODUCT_NAME}'s registry; the second signs it in, and you approve it here. A chat's session ID is in its address.
           </p>
         </div>
       </div>

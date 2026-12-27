@@ -137,11 +137,11 @@ function Members({ team, userId }: { team: string; userId: string }) {
                   {share.kind === "session" ? <MessageSquare className="h-4 w-4 text-muted-foreground" /> : share.kind === "branch" ? <GitBranch className="h-4 w-4 text-muted-foreground" /> : <FolderGit2 className="h-4 w-4 text-muted-foreground" />}
                   <span className="min-w-0 flex-1 text-sm">
                     {share.kind === "session" && share.session ? (
-                      <AppLink href={share.session.path} className="font-medium hover:underline">{share.session.name ?? "Untitled session"}</AppLink>
+                      <AppLink href={share.session.path} className="font-medium hover:underline">{share.session.name ?? "Untitled chat"}</AppLink>
                     ) : share.kind === "branch" && share.branchPath ? (
-                      <>All sessions on <AppLink href={share.branchPath} className="font-mono font-medium hover:underline">{share.branchName}</AppLink></>
+                      <>All chats on <AppLink href={share.branchPath} className="font-mono font-medium hover:underline">{share.branchName}</AppLink></>
                     ) : (
-                      <>All sessions of project <span className="font-mono font-medium">{share.projectSlug}</span></>
+                      <>All chats of project <span className="font-mono font-medium">{share.projectSlug}</span></>
                     )}
                     <span className="block truncate text-xs text-muted-foreground">
                       <span className="font-mono">{teamRepositoryLabel(share.repositoryKey)}</span> · shared by {share.owner.name} · {relativeTime(share.createdAt)}

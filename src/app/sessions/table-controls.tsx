@@ -22,9 +22,9 @@ const segment = (on: boolean) =>
   );
 
 const VIEWS: ReadonlyArray<{ id: SessionTableView; label: string; title: string; icon: ReactNode }> = [
-  { id: "table", label: "Table", title: "Table: every column, sub-agents under the sessions that started them", icon: <Rows3 aria-hidden="true" /> },
-  { id: "tree", label: "Tree", title: "Tree: conversations with their sub-agents on the tree's lines", icon: <ListTree aria-hidden="true" /> },
-  { id: "timeline", label: "Timeline", title: "Timeline: the tree with each session's runs over time", icon: <ChartGantt aria-hidden="true" /> },
+  { id: "table", label: "Table", title: "Table: every column, sub-agents under their chats", icon: <Rows3 aria-hidden="true" /> },
+  { id: "tree", label: "Tree", title: "Tree: chats with their sub-agents on the tree's lines", icon: <ListTree aria-hidden="true" /> },
+  { id: "timeline", label: "Timeline", title: "Timeline: the tree, with when each chat and sub-agent ran", icon: <ChartGantt aria-hidden="true" /> },
 ];
 
 /** Table, Tree or Timeline (a desktop's: a phone shows the Tree). */
@@ -42,14 +42,14 @@ export function ViewSwitch({ value, onChange }: { value: SessionTableView; onCha
 }
 
 const KINDS: ReadonlyArray<{ id: SessionTableKind; label: string; title: string }> = [
-  { id: "all", label: "All", title: "Every session, sub-agents under the sessions that started them" },
-  { id: "sub", label: "Sub-agents", title: "Sub-agents only, as a flat list: sessions another session started" },
+  { id: "all", label: "All", title: "Every chat, with its sub-agents under it" },
+  { id: "sub", label: "Sub-agents", title: "Sub-agents only, as a flat list" },
 ];
 
 /** Which sessions the Table shows: All (the tree) or Sub-agents (the flat list), apart from the filters. */
 export function KindSwitch({ value, onChange }: { value: SessionTableKind; onChange: (kind: SessionTableKind) => void }) {
   return (
-    <div role="radiogroup" aria-label="Which sessions" className={SEGMENTS}>
+    <div role="radiogroup" aria-label="What the table lists" className={SEGMENTS}>
       {KINDS.map((kind) => (
         <button key={kind.id} type="button" role="radio" aria-checked={value === kind.id} title={kind.title} onClick={() => onChange(kind.id)} className={segment(value === kind.id)}>
           {kind.label}
@@ -96,7 +96,7 @@ export function SearchField({ value, onChange, label, phone = false }: { value: 
     <DataTableSearch
       value={value}
       onChange={onChange}
-      placeholder="Search sessions"
+      placeholder="Search chats"
       ariaLabel={label}
       phone={phone}
       className={phone ? undefined : "flex-[1_1_14rem] sm:max-w-80"}
@@ -196,7 +196,7 @@ export function SortSheetControl({ sort, direction, onChange, project }: SortPro
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerContent>
           <DrawerTitle className="px-4 pt-2 text-base">Order</DrawerTitle>
-          <DrawerDescription className="sr-only">How the conversations and the sub-agents of each are ordered</DrawerDescription>
+          <DrawerDescription className="sr-only">How the chats and the sub-agents of each are ordered</DrawerDescription>
           <div className="max-h-[70dvh] overflow-y-auto px-2 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div role="menu" aria-label="Order by">
               {sortsOf(project).map((choice) =>

@@ -296,7 +296,7 @@ function WorkerMessages({ worker, now }: { worker: UserWorker; now: number }) {
             starting in <span className="font-mono">{worker.remote.cwd}</span>
           </>
         ) : null}
-        . Conversations stay on a worker with a workspace.
+        . Chats stay on a worker with a workspace.
       </p>
     );
     // What it receives follows its sign-in, at its access level (remote-access.ts); an older server says nothing.

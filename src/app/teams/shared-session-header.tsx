@@ -65,15 +65,15 @@ const NO_PINS: readonly ChatPin[] = [];
 /** The Git button while the team's read of the branch's state hasn't come. */
 const UNKNOWN_GIT: GitButtonState = { ahead: 0, behind: 0, newCommits: false, changes: null, dot: false, words: "Git", parts: [] };
 
-const asPartOf = (sessionName: string | null) => `as part of ${sessionName ? `“${sessionName}”` : "the session that started it"}`;
+const asPartOf = (sessionName: string | null) => `as part of ${sessionName ? `“${sessionName}”` : "the chat that started it"}`;
 
 function shareDescription(info: SharedSessionInfo): string {
   const share = info.shares[0];
   if (!share) return info.sharedWithYou?.depth ? asPartOf(info.sharedWithYou.sharedSessionName) : "";
   if (share.depth > 0) return asPartOf(share.sharedSessionName);
-  if (share.kind === "branch") return `all sessions on ${share.branchName}`;
-  if (share.kind === "project") return `all sessions of project ${info.session.projectSlug}`;
-  return "this session";
+  if (share.kind === "branch") return `all chats on ${share.branchName}`;
+  if (share.kind === "project") return `all chats of project ${info.session.projectSlug}`;
+  return "this chat";
 }
 
 /** Where a teammate's sub-agent works beyond the session's checkout, as the menus name it: nothing on its branch. */
@@ -125,7 +125,7 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
       </p>
       <p className="mt-1 leading-4">
         {own ? (
-          <>You share this session with {wholeTeam ? null : "specific members of "}{teamName}</>
+          <>You share this chat with {wholeTeam ? null : "specific members of "}{teamName}</>
         ) : wholeTeam ? (
           <>Shared with {teamName} by {sharer.name}</>
         ) : (
@@ -136,7 +136,7 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
       {own ? null : (
         <p className="mt-1.5 flex items-center gap-1.5">
           <PersonAvatar person={info.session.owner} className="size-4" />
-          <span className="min-w-0">{info.session.owner.name}'s session</span>
+          <span className="min-w-0">{info.session.owner.name}'s chat</span>
         </p>
       )}
       {frozen ? (
@@ -151,11 +151,11 @@ function ReadOnlyNote({ info, frozen, own: ownPublished }: { info: ReaderSession
 
 /**
  * The reader's ⋮ menu (its head holds what a Read-only button would say), in this order:
- * Open source session for the owner reading their own session through the team; the Read-only note; the branch's team
+ * Open your chat for the owner reading their own session through the team; the Read-only note; the branch's team
  * page; the header's details where it has no room for them (with the branch's Git and Code, which open beside the chat,
  * or over it where the page has no room); below a large desktop Sub-agents (n) where the header is compact, Commands…,
  * Usage & cost… and Files… (on a large desktop they are the sidebar's tabs, as on the owner's chat); Pinned messages…
- * while some are, where the page has no sidebar; Search conversation
+ * while some are, where the page has no sidebar; Search chat
  * and Expand all tool work; then what the session's menu in the reader's sidebar has (`TeammateSessionMenuItems`: Copy
  * link, Archive for me, and for everyone in the team), read while the menu shows (`getTeamSessionReaderMenu`); a
  * published conversation's reader has Copy link and View text (its text, `/p/<id>.txt`) there instead. Each bar
@@ -250,7 +250,7 @@ function SharedChatMenu({
       onOpenChange={setOpen}
       sheet={false}
       focusBack={coarsePointer() ? "always" : "keyboard"}
-      label={`Actions for ${info.session.owner.name}'s session ${name}`}
+      label={`Actions for ${info.session.owner.name}'s chat ${name}`}
       trigger={
         <Button ref={trigger} variant="ghost" size="icon" className="shrink-0 rounded-full" aria-label="Shared chat actions">
           <EllipsisVertical className="size-5" />
@@ -267,7 +267,7 @@ function SharedChatMenu({
           <DropdownMenuItem asChild className="cursor-pointer font-medium text-primary focus:text-primary [&_svg]:text-primary">
             <AppLink href={ownChatHref}>
               <ArrowRight />
-              {publicRead ? "Open your chat" : "Open source session"}
+              Open your chat
             </AppLink>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -363,7 +363,7 @@ function SharedChatMenu({
           search.openSearch(trigger.current);
         }}
       >
-        Search conversation
+        Search chat
       </MenuItem>
       <MenuItem icon={<ListChevronsUpDown />} onSelect={() => setExpandAll(!expandAll)}>
         <span className="flex items-center gap-2">
@@ -418,7 +418,7 @@ function SharedChatMenu({
 /**
  * A teammate's session's header: the branch header without a switch, since
  * the branch isn't the reader's. Its title names the session, the line under
- * it starts with the readable parent session for a subagent ("↰ Subagent of
+ * it starts with the readable parent session for a subagent ("↰ Sub-agent of
  * …", moved to the menu on phones), followed by the owner's project and branch
  * and whose it is ("storefront / ft/checkout-v2 · Priya Shah"); then the
  * branch's review and the session's links; and its menu, whose head says it is
@@ -514,14 +514,14 @@ export function SharedSessionHeader({ team, sessionId, onBack, needsYou, leading
   // Its owner archived it, or its branch: frozen for everyone, and teammates keep reading it until a team archives it.
   const frozen = info?.session.archived
     ? ownChatHref
-      ? "You archived this session: it's read-only until you unarchive it."
-      : `${info.session.owner.name} archived this session: it's read-only until they unarchive it.`
+      ? "You archived this chat: it's read-only until you unarchive it."
+      : `${info.session.owner.name} archived this chat: it's read-only until they unarchive it.`
     : null;
 
   const parentSession: ChatHeaderSessionLink | undefined = info?.parent
     ? {
         id: info.parent.id,
-        name: info.parent.name?.trim() || "its parent session",
+        name: info.parent.name?.trim() || "its parent chat",
         href: info.parent.path,
         execution: info.parent.execution,
         agentRunning: info.parent.agentRunning,
@@ -571,20 +571,20 @@ export function SharedSessionHeader({ team, sessionId, onBack, needsYou, leading
             </>
           ) : info ? (
             <>
-              <span className="shrink-0">Chats</span>
+              <span className="shrink-0">No project</span>
               <span aria-hidden="true" className="shrink-0">·</span>
               {publicRead ? <PersonAvatar person={info.session.owner} className="size-4 shrink-0 text-[9px]" /> : null}
               <span className="min-w-0 shrink truncate">{info.session.owner.name}</span>
               <PublishedMark published={published} />
             </>
           ) : (
-            <span className="truncate">{publicRead ? "Published chat" : "Team session"}</span>
+            <span className="truncate">{publicRead ? "Published chat" : "Shared chat"}</span>
           )
         }
         contextText={
           info
-            ? `${info.session.branchName !== null ? `${info.session.projectSlug} / ${info.session.branchName}` : "Chats"} · ${info.session.owner.name}${published ? ` · ${published}` : ""}`
-            : publicRead ? "Published chat" : "Team session"
+            ? `${info.session.branchName !== null ? `${info.session.projectSlug} / ${info.session.branchName}` : "No project"} · ${info.session.owner.name}${published ? ` · ${published}` : ""}`
+            : publicRead ? "Published chat" : "Shared chat"
         }
         parentSession={parentSession}
         onNavigateToSession={onNavigateToSession}
@@ -611,7 +611,7 @@ export function SharedSessionHeader({ team, sessionId, onBack, needsYou, leading
               {ownChatHref ? (
                 <Button asChild variant="outline" size="sm" className="h-7 shrink-0 gap-1.5 px-2.5 text-xs">
                   <AppLink href={ownChatHref}>
-                    {publicRead ? "Open your chat" : "Open source session"}
+                    Open your chat
                     <ArrowRight className="size-3.5" aria-hidden="true" />
                   </AppLink>
                 </Button>

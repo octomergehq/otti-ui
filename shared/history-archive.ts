@@ -23,8 +23,8 @@ export const MAX_HISTORY_ARCHIVE_IDLE_DAYS = 3650;
  * chat waits. A file that is missing or damaged is not temporary: the
  * conversation stays unavailable until an administrator puts the file back. */
 export const HISTORY_UNAVAILABLE_CODE = "history_unavailable";
-export const HISTORY_UNAVAILABLE_MESSAGE = "This conversation's history is temporarily unavailable";
-export const HISTORY_MISSING_MESSAGE = "This conversation's history is unavailable: its stored copy is missing or damaged";
+export const HISTORY_UNAVAILABLE_MESSAGE = "This chat's history is temporarily unavailable";
+export const HISTORY_MISSING_MESSAGE = "This chat's history is unavailable: its stored copy is missing or damaged";
 /** The restore failures that may pass by themselves (`HistoryUnavailableError.reason`);
  * every other reason means the file is missing or damaged. `busy`: archived
  * again each time it was restored. */

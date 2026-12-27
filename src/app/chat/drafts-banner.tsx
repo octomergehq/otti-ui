@@ -201,7 +201,7 @@ export function DraftsBanner({
               <Checkbox checked={deleteFiles} onCheckedChange={(checked) => setDeleteFiles(checked === true)} className="mt-0.5" />
               <span>
                 Also delete its {discarding.attachments.length === 1 ? "uploaded file" : `${discarding.attachments.length} uploaded files`} from {fileWorkers.join(", ")}
-                <span className="block text-xs text-muted-foreground">Otherwise they stay in the conversation's artifacts folder.</span>
+                <span className="block text-xs text-muted-foreground">Otherwise they stay in the chat's artifacts folder.</span>
               </span>
             </label>
           ) : null}

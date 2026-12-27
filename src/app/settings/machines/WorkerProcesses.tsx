@@ -9,6 +9,7 @@ import { api, queryClient, type client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { countTogether } from "@/app/chat-counts";
 import { formatAge, useNow } from "@/app/chat/chat-sidebar/commands/time";
 import { LastReported } from "@/app/chat/stale-run";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -161,9 +162,9 @@ export function WorkerProcesses() {
           Process status is unavailable for{" "}
           {unavailable
             .map((worker) => {
-              const conversations = `${worker.sessionIds.length} ${worker.sessionIds.length === 1 ? "conversation" : "conversations"}`;
+              const chats = countTogether(worker.sessionIds.length);
               const reported = worker.observedAt ? `, last reported ${formatAge(worker.observedAt, now)}` : ", no report yet";
-              return `${worker.workerLabel ?? "an unassigned worker"} (${conversations}, ${UNAVAILABLE_REASON[worker.reason] ?? worker.reason}${reported})`;
+              return `${worker.workerLabel ?? "an unassigned worker"} (${chats}, ${UNAVAILABLE_REASON[worker.reason] ?? worker.reason}${reported})`;
             })
             .join(", ")}
           . These workers may still have active processes. Reconnect them to inspect or stop their commands.

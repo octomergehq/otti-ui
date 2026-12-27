@@ -64,7 +64,7 @@ export function CreateTeamDialog({
         <DialogHeader>
           <DialogTitle>Create a team</DialogTitle>
           <DialogDescription>
-            Share sessions, branches or whole projects read-only with a team. Members follow work live; they can&apos;t prompt, stop or fork a session or reach your workers.
+            Share chats, branches or whole projects read-only with a team. Members follow work live; they can&apos;t prompt, stop or fork a chat or reach your workers.
           </DialogDescription>
         </DialogHeader>
         <form

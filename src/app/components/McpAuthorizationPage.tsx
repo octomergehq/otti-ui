@@ -25,11 +25,11 @@ import type { McpConnectionScope } from "../../../shared/mcp-connections";
 const ACCESS: Record<McpConnectionScope, { label: string; description: string }> = {
   "r5dctl:write": {
     label: "Read and write",
-    description: "Use otti's commands: read your projects and conversations, start agents on your workers and message them, create branches and run commands on your workers.",
+    description: "Use otti's commands: read your projects and chats, start agents on your workers and message them, create branches and run commands on your workers.",
   },
   "r5dctl:read": {
     label: "Read only",
-    description: "Read your projects, branches, conversations, files and workers. It can't start agents or change anything.",
+    description: "Read your projects, branches, chats, files and workers. It can't start agents or change anything.",
   },
 };
 

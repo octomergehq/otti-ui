@@ -31,7 +31,7 @@ export class ProductSessionStore {
     const snapshot=await this.call<SessionSnapshot>(`/api/v1/sessions/${encodeURIComponent(this.id)}`);
     const page=await this.call<{nodes:ProductNode[];nextCursor:number}>(`/api/v1/sessions/${encodeURIComponent(this.id)}/nodes?after=${this.view.cursor}`);
     if(epoch!==this.epoch)return;
-    if(snapshot.sessionId!==this.id||snapshot.userId!==this.userId||snapshot.revision<this.view.cursor)throw new Error("Conversation identity changed");
+    if(snapshot.sessionId!==this.id||snapshot.userId!==this.userId||snapshot.revision<this.view.cursor)throw new Error("The chat's identity changed");
     const nodes=mergeRuntimeNodes(this.view.nodes,page.nodes,this.view.cursor,page.nextCursor),cursor=page.nextCursor;
     const accepted=this.view.accepted;
     this.set({snapshot,nodes,cursor,error:undefined,...(accepted&&nodes.some(node=>(node.payload as {id?:string;inputId?:string})?.id===accepted.id||(node.payload as {inputId?:string})?.inputId===accepted.id)?{accepted:undefined}:{})});

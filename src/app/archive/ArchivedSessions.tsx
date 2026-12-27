@@ -1,5 +1,5 @@
 /**
- * The Archived page's Sessions tab:
+ * The Archived page's Chats tab:
  * the user's own archived conversations and teammates' sessions archived for the user
  * or for a team, rendered in the unified DataTable with Shift multi-select, bounded
  * scrolling, sortable columns, search, structured filters, and floating selection bar.
@@ -151,7 +151,7 @@ export function ArchivedWhoseFilter({ query, whose, onWhose }: { query: ReturnTy
   const chosenTeam = whose?.startsWith("team:") ? whose.slice("team:".length) : null;
   return (
     <Select value={whose ?? "all"} onValueChange={(value) => onWhose(value === "all" ? null : parseArchivedWhose(value))}>
-      <SelectTrigger size="sm" aria-label="Whose archived sessions" className="h-8 max-w-[14rem] min-w-0">
+      <SelectTrigger size="sm" aria-label="Whose archived chats" className="h-8 max-w-[14rem] min-w-0">
         <Users aria-hidden className="size-3.5" />
         <SelectValue />
       </SelectTrigger>
@@ -322,7 +322,7 @@ export function ArchivedSessionsTab({
     () => [
       {
         id: "session",
-        label: "Session",
+        label: "Chat",
         className: "flex min-w-0 flex-1 flex-col justify-center py-1",
         sortable: true,
         defaultDirection: "asc",
@@ -546,7 +546,7 @@ export function ArchivedSessionsTab({
     return (
       <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Loading archived sessions…
+        Loading archived chats…
       </div>
     );
 
@@ -554,7 +554,7 @@ export function ArchivedSessionsTab({
     <div className="space-y-5">
       {query.isError ? (
         <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
-          Could not load your archived sessions. Use Refresh to retry.
+          Could not load your archived chats. Use Refresh to retry.
         </p>
       ) : null}
 
@@ -563,7 +563,7 @@ export function ArchivedSessionsTab({
           {suggestions.total > 0 ? (
             <SuggestionBanner review={`Review ${suggestions.total.toLocaleString()}…`} onReview={() => setReviewing({ kind: "idle" })}>
               <span className="font-medium">
-                {suggestions.total === 1 ? "1 session is" : `${suggestions.total.toLocaleString()} sessions are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been touched for{" "}
+                {suggestions.total === 1 ? "1 chat is" : `${suggestions.total.toLocaleString()} chats are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been touched for{" "}
                 {suggestions.days} days.
               </span>{" "}
               <span className="text-muted-foreground">Nothing is archived by itself.</span>
@@ -574,7 +574,7 @@ export function ArchivedSessionsTab({
             return (
               <SuggestionBanner key={entry.team.slug} review={`Review ${count.toLocaleString()}…`} onReview={() => setReviewing({ kind: "team", slug: entry.team.slug })}>
                 <span className="font-medium">
-                  {entry.team.name} archived {count === 1 ? "one of your sessions" : `${count.toLocaleString()} of your sessions`}.
+                  {entry.team.name} archived {count === 1 ? "one of your chats" : `${count.toLocaleString()} of your chats`}.
                 </span>{" "}
                 <span className="text-muted-foreground">Archive {count === 1 ? "it" : "them"} for you too? Nothing is archived by itself.</span>
               </SuggestionBanner>
@@ -584,8 +584,8 @@ export function ArchivedSessionsTab({
             <SuggestionBanner review={`Review ${suggestions.frozen.total.toLocaleString()}…`} onReview={() => setReviewing({ kind: "frozen" })}>
               <span className="font-medium">
                 {suggestions.frozen.total === 1
-                  ? "1 session in your list was archived by its owner."
-                  : `${suggestions.frozen.total.toLocaleString()} sessions in your list were archived by their owners.`}
+                  ? "1 chat in your list was archived by its owner."
+                  : `${suggestions.frozen.total.toLocaleString()} chats in your list were archived by their owners.`}
               </span>{" "}
               <span className="text-muted-foreground">Archive {suggestions.frozen.total === 1 ? "it" : "them"} for you too?</span>
             </SuggestionBanner>
@@ -596,11 +596,10 @@ export function ArchivedSessionsTab({
       {!sessions.length && !teammates.length && !query.isError ? (
         <div className="rounded-lg border border-dashed px-6 py-12 text-center">
           <Archive className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-          <h2 className="font-medium">No archived sessions</h2>
+          <h2 className="font-medium">No archived chats</h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-            Archive a session from its row in the sidebar, its menu (E), or a selection in All chats. It leaves your list, keeps everything, and comes back here when you
-            unarchive it.
-            {teams.length ? " Teammates' sessions archived for you, by you or by a team of yours, come here too." : ""}
+            Archive a chat from its menu, or several in All chats.
+            {teams.length ? " Teammates' chats archived for you show here too." : ""}
           </p>
         </div>
       ) : (
@@ -608,11 +607,11 @@ export function ArchivedSessionsTab({
           rows={rows}
           getRowKey={(row) => row.key}
           columns={columns}
-          ariaLabel="Archived sessions"
+          ariaLabel="Archived chats"
           maxHeight="tall"
           defaultSort={{ column: "archived", direction: "desc" }}
-          itemNoun={["session", "sessions"]}
-          searchPlaceholder="Search archived sessions"
+          itemNoun={["chat", "chats"]}
+          searchPlaceholder="Search archived chats"
           searchText={(row) =>
             row.kind === "own"
               ? `${row.name} ${row.locationText} ${row.why}`
@@ -640,7 +639,7 @@ export function ArchivedSessionsTab({
           getRowSelectLabel={(row) => `Select ${row.name}`}
           selectedKeys={selected}
           onSelectedKeysChange={setSelected}
-          selectionLabel="Selected archived sessions"
+          selectionLabel="Selected archived chats"
           selectionActions={({ selectedRows }) => {
             const checkedOwn = selectedRows.flatMap((row) => (row.kind === "own" ? [row.session] : []));
             const checkedTeammates = selectedRows.flatMap((row) => (row.kind === "teammate" ? [row.entry] : []));
@@ -682,10 +681,10 @@ export function ArchivedSessionsTab({
 
       {reviewing?.kind === "idle" && suggestions ? (
         <ReviewDialog
-          title="Archive sessions you're done with?"
+          title="Archive chats you're done with?"
           description={
             <>
-              {suggestions.total === 1 ? "This session is" : `These ${suggestions.total.toLocaleString()} sessions are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been
+              {suggestions.total === 1 ? "This chat is" : `These ${suggestions.total.toLocaleString()} chats are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been
               touched for {suggestions.days} days. Archiving takes them off your list, read-only, with everything kept; unarchive any of them whenever you like.
               {suggestions.total > suggestions.sessions.length ? ` The ${suggestions.sessions.length.toLocaleString()} untouched the longest are listed.` : ""}
             </>
@@ -714,7 +713,7 @@ export function ArchivedSessionsTab({
       ) : null}
       {reviewing?.kind === "frozen" && suggestions ? (
         <ReviewDialog
-          title={suggestions.frozen.total === 1 ? "Archive this session for you?" : "Archive these sessions for you?"}
+          title={suggestions.frozen.total === 1 ? "Archive this chat for you?" : "Archive these chats for you?"}
           description={
             <>
               {suggestions.frozen.total === 1 ? "Its owner archived it: it's read-only, and it stays in your lists" : "Their owners archived them: they're read-only, and they stay in your lists"} until you or

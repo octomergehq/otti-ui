@@ -72,8 +72,8 @@ export function teamChipWidth(entries: readonly ProjectTeam[]): number {
 /** What the chip's popover says of a team's members' sessions on the repository (`workspace`: a member's account
  * workspace, their shared workspace chats). */
 function teammateWords(entry: ProjectTeam, workspace: boolean): string {
-  if (entry.teammates) return workspace ? ". They are in your list." : ". Its members' sessions on this repository are in your list.";
-  if (entry.hidden) return workspace ? ". You hid them from your list." : ". You hid its members' sessions on this repository from your list.";
+  if (entry.teammates) return workspace ? ". They are in your list." : ". Its members' chats on this repository are in your list.";
+  if (entry.hidden) return workspace ? ". You hid them from your list." : ". You hid its members' chats on this repository from your list.";
   return ".";
 }
 
@@ -131,7 +131,7 @@ export function TeamChip({
             const reads = [
               entry.project ? "the whole project" : null,
               entry.branches.size ? plural(entry.branches.size, "branch", "branches") : null,
-              entry.sessions ? plural(entry.sessions, "session", "sessions") : null,
+              entry.sessions ? plural(entry.sessions, "chat", "chats") : null,
             ].filter(Boolean);
             return (
               <div key={entry.slug} className="flex items-start gap-2 rounded-md px-2 py-1.5">

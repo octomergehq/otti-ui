@@ -129,7 +129,7 @@ export function SubagentMenuItems<T extends SubagentEntry>({ subagents, onOpen }
 
 /** Open in All chats's words, and what it does in its title. */
 const TABLE_LINK_LABEL = "Open in All chats";
-const TABLE_LINK_TITLE = "This session and its sub-agents in the session table: search, filter, sort and select them";
+const TABLE_LINK_TITLE = "This chat and its sub-agents in the table of all chats: search, filter, sort and select them";
 
 /**
  * A sub-agents dropdown's foot, in view while the list scrolls: Show details… (`onShowDetails`: the Agents dialog, with

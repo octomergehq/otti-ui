@@ -58,7 +58,7 @@ export function AccountDeletedPage() {
     <SignUpFrame
       eyebrow="Account deleted"
       title={deleted ? `@${deleted.handle} is deleted` : "Your account is deleted"}
-      lead={`Its projects, conversations, workspace and settings are gone, and this ${inPhoneApp ? "app" : "browser"} is signed out.`}
+      lead={`Its projects, chats, workspace and settings are gone, and this ${inPhoneApp ? "app" : "browser"} is signed out.`}
     >
       {deleted?.signIn ? (
         deleted.signIn.released ? (

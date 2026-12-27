@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { teamMembersPath } from "../../../shared/teams";
+import { countSubagents, countTogether } from "@/app/chat-counts";
 import { invalidateShares } from "./share-dialog";
 import { AppLink, relativeTime, type TeamPerson } from "./team-ui";
 
@@ -48,14 +49,14 @@ async function refreshTeamBranches(teamSlug: string) {
 export async function archiveTeamBranch(target: TeamBranchTarget) {
   await client.archiveTeamBranch({ params: { team: target.team.slug }, body: branchBody(target) });
   await refreshTeamBranches(target.team.slug);
-  toast(`Archived ${target.branchName} for ${target.team.name}`, { description: `It moved to ${target.team.name}'s Archive tab, and its sessions, by default, out of members' sidebars.` });
+  toast(`Archived ${target.branchName} for ${target.team.name}`, { description: `It moved to ${target.team.name}'s Archive tab, and its chats, by default, out of members' sidebars.` });
 }
 
 export async function unarchiveTeamBranch(target: TeamBranchTarget) {
   await client.unarchiveTeamBranch({ params: { team: target.team.slug }, body: branchBody(target) });
   await refreshTeamBranches(target.team.slug);
   toast(`Unarchived ${target.branchName} for ${target.team.name}`, {
-    description: `Its sessions are back on ${target.team.name}'s Active tab and in members' lists, except for those who archived them for themselves.`,
+    description: `Its chats are back on ${target.team.name}'s Active tab and in members' lists, except for those who archived them for themselves.`,
   });
 }
 
@@ -81,7 +82,7 @@ export function teamArchiveLabel(teamName: string, archive: TeamBranchArchive): 
 }
 
 const ARCHIVE_EXPLANATION = (teamName: string) =>
-  `It moves to ${teamName}'s Archive tab, and its sessions, by default, out of members' sidebars. Members' own branches and sessions keep working, anyone can bring them back to their own list with Unarchive for me, and new work on it stays in the archive until it is unarchived for ${teamName}.`;
+  `It moves to ${teamName}'s Archive tab, and its chats, by default, out of members' sidebars. Members' own branches and chats keep working, anyone can bring them back to their own list with Unarchive for me, and new work on it stays in the archive until it is unarchived for ${teamName}.`;
 
 /** Archive for <team>…: says what it does, then archives. */
 export function ArchiveTeamBranchDialog({ target, open, onOpenChange }: { target: TeamBranchTarget; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -132,7 +133,6 @@ export function ArchiveTeamBranchDialog({ target, open, onOpenChange }: { target
 
 type Removal = Awaited<ReturnType<typeof client.previewTeamBranchRemoval>>["payload"];
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** What a removal stops sharing and what it leaves, as the dialog says it. */
 function RemovalFacts({ removal, done }: { removal: Removal; done: boolean }) {
@@ -148,7 +148,7 @@ function RemovalFacts({ removal, done }: { removal: Removal; done: boolean }) {
                 {share.kind === "branch" ? (
                   <>{share.owner.name}'s branch <span className="font-mono">{branchName}</span> in {share.projectSlug}</>
                 ) : (
-                  <>{share.owner.name}'s session “{share.session?.name?.trim() || "Untitled session"}”</>
+                  <>{share.owner.name}'s chat “{share.session?.name?.trim() || "Untitled chat"}”</>
                 )}
               </li>
             ))}
@@ -156,13 +156,13 @@ function RemovalFacts({ removal, done }: { removal: Removal; done: boolean }) {
           <p className="text-muted-foreground">
             {stops.onBranch > 0 ? (
               <>
-                {plural(stops.onBranch, "session", "sessions")} on it {done ? "left" : stops.onBranch === 1 ? "leaves" : "leave"} {team.name}'s pages and its members' sidebars
-                {stops.elsewhere ? `, with ${plural(stops.elsewhere, "subagent", "subagents")} they started on other branches` : ""}.
+                {countTogether(stops.onBranch)} on it {done ? "left" : stops.onBranch === 1 ? "leaves" : "leave"} {team.name}'s pages and its members' sidebars
+                {stops.elsewhere ? `, with ${countSubagents(stops.elsewhere)} they started on other branches` : ""}.
               </>
             ) : (
-              <>No session on it {done ? "left" : "leaves"} {team.name}'s pages: they stay readable as said below.</>
+              <>No chat on it {done ? "left" : "leaves"} {team.name}'s pages: they stay readable as said below.</>
             )}{" "}
-            Members' branches and sessions stay as they are, and they can share them again.
+            Members' branches and chats stay as they are, and they can share them again.
           </p>
         </>
       ) : null}
@@ -176,7 +176,7 @@ function RemovalFacts({ removal, done }: { removal: Removal; done: boolean }) {
       ) : null}
       {stays.throughParents ? (
         <p className="text-muted-foreground">
-          {plural(stays.throughParents, "session", "sessions")} on it {stays.throughParents === 1 ? "stays" : "stay"} readable: subagents of sessions shared on other branches.
+          {countSubagents(stays.throughParents)} on it {stays.throughParents === 1 ? "stays" : "stay"} readable, through chats on other branches that are shared.
         </p>
       ) : null}
     </div>
@@ -185,11 +185,11 @@ function RemovalFacts({ removal, done }: { removal: Removal; done: boolean }) {
 
 /** What the remove dialog says under its title: what the removal does, as far as its preview (or answer) is known. */
 function removalDescription(team: string, removal: Removal | undefined, done: boolean): string {
-  if (done) return `Some of its sessions are still shared with ${team}.`;
+  if (done) return `Some of its chats are still shared with ${team}.`;
   if (!removal) return `It stops sharing the branch with ${team}.`;
   if (!removal.shares.length) return "Nothing that shares it can be removed here, as said below.";
-  if (removal.stays.sessions > 0) return `It stops sharing the branch where it can; some of its sessions stay shared with ${team}, as said below.`;
-  return `${team} stops reading it: its sessions leave the team page and members' sidebars.`;
+  if (removal.stays.sessions > 0) return `It stops sharing the branch where it can; some of its chats stay shared with ${team}, as said below.`;
+  return `${team} stops reading it: its chats leave the team page and members' sidebars.`;
 }
 
 /** Remove from <team>…: what it would stop sharing, from the server's preview, then the removal. */

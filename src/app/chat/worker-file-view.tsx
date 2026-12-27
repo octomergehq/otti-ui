@@ -510,8 +510,8 @@ export type WorkerFileChrome = "panel" | "sidebar" | "modal" | "dialog" | "page"
 const RECORDED_AS: Readonly<Record<RecordedAs, string>> = {
   linked: "The file as the message linked it, at that moment.",
   attached: "The file as it was attached to the message.",
-  saved: "The file as the browser saved it into the conversation's files.",
-  uploaded: "The file as the agent uploaded it to the website, from the conversation's files.",
+  saved: "The file as the browser saved it into the chat's files.",
+  uploaded: "The file as the agent uploaded it to the website, from the chat's files.",
   shared: "The file as its owner shared it with the team, at that moment.",
 };
 
@@ -549,7 +549,7 @@ function servedFromText(servedFrom: ConversationFileSource | null, owner: string
     case "worker":
       return owner === null ? "From your worker." : `From ${owner}'s worker.`;
     case "stored":
-      return "From the copy stored with this conversation.";
+      return "From the copy stored with this chat.";
     default:
       return null;
   }
@@ -558,7 +558,7 @@ function servedFromText(servedFrom: ConversationFileSource | null, owner: string
 /** A picture whose file went with the conversation that held it: this conversation still has it as its model received it
  * (`servedFrom` `picture`), which isn't the file. */
 const RECEIVED_PICTURE = "Shown as the model received it.";
-const RECEIVED_PICTURE_WHY = "The file itself was deleted with the conversation it came from.";
+const RECEIVED_PICTURE_WHY = "The file itself was deleted with the chat it came from.";
 
 /** What a refusal of a recorded file looks like, by its `code` (shared/conversation-files.ts). */
 const UNAVAILABLE_ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -734,14 +734,14 @@ export function WorkerFileFrame({
         : source.kind === "public" ? null
         : selectionPageHref(chatHref, selection);
   const sourceLabel = selection.artifact
-    ? selection.artifact.worker?.label || "the conversation's worker"
+    ? selection.artifact.worker?.label || "the chat's worker"
     : selection.origin?.worker.label || "its source worker";
   // The source worker was unavailable, so a synchronized workspace file came from elsewhere.
   const from = copy?.from;
   const fallback =
     from && from.source !== "worker" && from.source !== "recorded"
       ? `${chrome === "page" ? "Its source worker" : sourceLabel} is unavailable, so this synchronized workspace file was read ${
-          from.source === "synchronized-worker" ? `on ${from.worker ?? "the conversation's worker"}` : "from the synchronized workspace"
+          from.source === "synchronized-worker" ? `on ${from.worker ?? "the chat's worker"}` : "from the synchronized workspace"
         }.`
       : null;
   // A file missing beneath the message's working directory opened from the conversation's artifacts folder instead:
@@ -809,14 +809,14 @@ export function WorkerFileFrame({
           <p className="mb-2 font-mono">{selection.path}</p>
           {artifactCopy ? (
             <p className="mb-2 text-muted-foreground">
-              There's no file at that path, so this is the one in this conversation's artifacts folder:{" "}
+              There's no file at that path, so this is the one in this chat's artifacts folder:{" "}
               <span className="font-mono text-foreground">{artifactCopy}</span>
             </p>
           ) : null}
           {size ? <p className="mb-2 text-muted-foreground">Size: {size}</p> : null}
           {selection.local ? (
             <p className="text-muted-foreground">
-              On this device; it is uploaded to the conversation's worker when you save or send the message. Pictures, recordings and videos show
+              On this device; it is uploaded to the chat's worker when you save or send the message. Pictures, recordings and videos show
               whole, text its first 8 MiB.
             </p>
           ) : receivedPicture ? (
@@ -832,7 +832,7 @@ export function WorkerFileFrame({
           ) : recordedCopy ? (
             <p className="text-muted-foreground">
               {RECORDED_AS[recordedCopyAs]} It can't be read live now (the worker that held it was replaced or removed, or it is the original
-              conversation's file), so it opens as the conversation recorded it: later changes to it don't show here.
+              chat's file), so it opens as the chat recorded it: later changes to it don't show here.
               {recordedCopyFrom ? ` ${recordedCopyFrom}` : ""}
             </p>
           ) : selection.artifact ? (
@@ -851,7 +851,7 @@ export function WorkerFileFrame({
                   in <span className="font-mono">{selection.origin.cwd}</span>, which its relative links start from
                 </>
               ) : null}
-              .{fallback ? ` ${fallback}` : ""} Its links are read on that worker wherever the conversation runs now: files local to it need it connected
+              .{fallback ? ` ${fallback}` : ""} Its links are read on that worker wherever the chat runs now: files local to it need it connected
               and the file to exist; files the workspace synchronizes can also be read while it is disconnected.
             </p>
           )}
@@ -955,7 +955,7 @@ export function WorkerFileFrame({
             : receivedPicture
               ? RECEIVED_PICTURE
               : recorded
-                ? "Preview of one of this conversation's files."
+                ? "Preview of one of this chat's files."
                 : recordedCopy
                   ? RECORDED_VERSION[recordedCopyAs]
                   : "Preview of a worker file."}{" "}
@@ -969,7 +969,7 @@ export function WorkerFileFrame({
       ) : null}
       {artifactCopy ? (
         <p role="status" className="shrink-0 border-b px-4 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          There's no file at the linked path, so this is the one in this conversation's artifacts folder.
+          There's no file at the linked path, so this is the one in this chat's artifacts folder.
         </p>
       ) : null}
       {receivedPicture ? (

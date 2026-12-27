@@ -948,15 +948,15 @@ function PromptEditorBody({
       )}
       {mention && (
         <div ref={listScroll} className="prompt-mention-list overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-          <div id={listId} role="listbox" aria-label={project ? "Branches to reference" : "Sessions to mention and workspace projects to reference"}>
+          <div id={listId} role="listbox" aria-label={project ? "Branches to reference" : "Chats to mention and workspace projects to reference"}>
             {showSessions && (
               <div role="group" aria-labelledby={`${listId}-sessions`}>
                 <div id={`${listId}-sessions`} className="px-2 py-1 text-xs text-muted-foreground">
-                  Mention a session
+                  Mention a chat
                   {mention.query ? <span className="text-muted-foreground/70"> matching “{mention.query}”</span> : null}
                 </div>
                 {sessionOptions.map((option, i) => optionButton(option, i))}
-                {!sessionOptions.length && note(sessionsFailed ? "Could not load sessions. Close and type @ to retry." : "Loading…")}
+                {!sessionOptions.length && note(sessionsFailed ? "Could not load chats. Close and type @ to retry." : "Loading…")}
               </div>
             )}
             {showReferences && (
@@ -966,7 +966,7 @@ function PromptEditorBody({
                 </div>
                 {referenceOptions.map((option, i) => optionButton(option, sessionOptions.length + i))}
                 {!referenceOptions.length &&
-                  note(referencesFailed ? "Could not load references. Close and type @ to retry." : referencesLoading ? "Loading…" : project ? "No matching branches" : "No matching sessions or projects")}
+                  note(referencesFailed ? "Could not load references. Close and type @ to retry." : referencesLoading ? "Loading…" : project ? "No matching branches" : "No matching chats or projects")}
               </div>
             )}
           </div>

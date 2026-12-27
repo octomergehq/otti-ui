@@ -63,9 +63,9 @@ function Timing({ job }: { job: R5dctlSchedule }) {
 
 function resultLabel(result: string | null) {
   if (!result) return "No launch attempt recorded";
-  if (result === "launched") return "Session launched";
+  if (result === "launched") return "Chat launched";
   if (result === "dispatching") return "Dispatch in progress";
-  if (skippedOverlap(result)) return `Skipped · previous session ${SKIPPED_OVERLAP.exec(result)?.[1] ?? "unfinished"}`;
+  if (skippedOverlap(result)) return `Skipped: the previous chat ${SKIPPED_OVERLAP.exec(result)?.[1] ?? "is unfinished"}`;
   return result;
 }
 
@@ -121,23 +121,23 @@ function JobDetails({ job }: { job: R5dctlSchedule }) {
       <p className="whitespace-pre-wrap break-words text-sm">{resultLabel(job.lastResult)}</p>
       {job.lastRunAt && <p className="text-xs text-muted-foreground">Last attempt: <ScheduleTime value={job.lastRunAt} timezone={job.timezone} /> · {job.timezone}</p>}
       <p className="text-xs leading-relaxed text-muted-foreground">
-        “Completed” and “Session launched” mean the prompt was accepted, not that the task succeeded. Open the session to check its progress and outcome.
+        “Completed” and “Chat launched” mean the prompt was accepted, not that the task succeeded. Open the chat to check its progress and outcome.
         {job.status === "active" && job.lastResult?.startsWith("retrying:") && " Unavailable workers retry every minute for up to 24 hours after the occurrence was due."}
         {job.status === "failed" && " This schedule will not run again. Create a new schedule with a valid target to try again."}
-        {job.status === "removed" && " No future runs are scheduled. Removal does not stop a session; an already claimed launch may still finish."}
+        {job.status === "removed" && " No future runs are scheduled. Removal does not stop a chat; an already claimed launch may still finish."}
       </p>
       {job.lastSessionId && <div className="space-y-2">
         <Button asChild variant="outline" size="sm">
           <Link to={APP_ROUTE_PATHS.branchChat} params={{ projectId: job.projectId, branchName: job.worktree, sessionId: job.lastSessionId }}>
-            Open associated session <ArrowUpRight className="h-4 w-4" />
+            Open its chat <ArrowUpRight className="h-4 w-4" />
           </Link>
         </Button>
         <p className="text-xs text-muted-foreground">{skippedOverlap(job.lastResult)
-          ? "The session of the previous launch, which held this occurrence back. The next occurrence launches once it has finished or been stopped."
-          : "The last launched session, or a reserved session during dispatch/retry. A reserved session may not be available yet. After a skipped or failed occurrence, this can still be an earlier launch."}</p>
+          ? "The chat of the previous launch, which held this occurrence back. The next occurrence launches once it has finished or been stopped."
+          : "The last launched chat, or a reserved one during dispatch/retry. A reserved chat may not be available yet. After a skipped or failed occurrence, this can still be an earlier launch."}</p>
         <code className="block break-all text-xs text-muted-foreground">{job.lastSessionId}</code>
       </div>}
-      {job.parentSessionId && <p className="break-all text-xs text-muted-foreground">Parent session: {job.parentSessionId}</p>}
+      {job.parentSessionId && <p className="break-all text-xs text-muted-foreground">Started from chat: {job.parentSessionId}</p>}
     </section>
   </>;
 }
@@ -243,7 +243,7 @@ function ScheduledJobs({ userId }: { userId: string }) {
             <span>{currentPage + 1} / {pageCount}</span>
             <Button variant="outline" size="sm" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
           </nav>}
-          <p className="text-xs leading-relaxed text-muted-foreground">Completed means the session was launched, not that its task succeeded. Failed and removed jobs stay visible; offline workers do not hide their jobs.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">Completed means the chat was launched, not that its task succeeded. Failed and removed jobs stay visible; offline workers do not hide their jobs.</p>
         </>}
     </div>
     <Dialog open={selectedId !== null} onOpenChange={open => { if (!open) setSelectedId(null); }}>

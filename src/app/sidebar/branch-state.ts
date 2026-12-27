@@ -194,7 +194,7 @@ export type BranchGitMark =
 export function branchGitMark(state: BranchRowState, { working = false }: { working?: boolean } = {}): BranchGitMark | null {
   if (state.known) {
     if (state.lifecycle === "deletion-failed")
-      return { kind: "deletion-failed", label: `Deleting the branch failed${state.deletionError ? `: ${state.deletionError}` : ""}. Retry deletion is in the session's menu.` };
+      return { kind: "deletion-failed", label: `Deleting the branch failed${state.deletionError ? `: ${state.deletionError}` : ""}. Retry deletion is in the chat's menu.` };
     if (state.lifecycle !== "live") return { kind: "changing", label: `The branch is being ${state.lifecycle === "creating" ? "created" : state.lifecycle === "archiving" ? "archived" : "deleted"}` };
   }
   const git = state.git;

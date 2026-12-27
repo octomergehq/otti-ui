@@ -45,9 +45,9 @@ export function useChatSearchControl(): ChatSearchControl {
 }
 
 /**
- * ⌘⇧F (Ctrl+Shift+F) opens Search conversation on the chat's page, at every width: the browser's own ⌘F stays the
+ * ⌘⇧F (Ctrl+Shift+F) opens Search chat on the chat's page, at every width: the browser's own ⌘F stays the
  * browser's. From the composer too; not from a terminal or the code editor, whose keys they are, nor from a dialog
- * over the page. The header's menu shows it beside Search conversation.
+ * over the page. The header's menu shows it beside Search chat.
  */
 export function useSearchConversationShortcut() {
   const { openSearch } = useChatSearchControl();

@@ -33,7 +33,7 @@ export function chatLink(session: { sessionId: string; target: ArchivedSession["
  * alone, as the sidebar's rows show it, so that the session's name keeps the room. */
 export function OwnerName({ name }: { name: string }) {
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground" title={`${name}'s session`}>
+    <span className="flex min-w-0 shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground" title={`${name}'s chat`}>
       <OwnerInitial name={name} />
       <span className="max-w-24 truncate max-sm:sr-only">{firstName(name)}</span>
     </span>

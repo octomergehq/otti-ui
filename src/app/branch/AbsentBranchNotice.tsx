@@ -42,7 +42,7 @@ export function AbsentBranchNotice({ projectId, branchName, feature }: { project
           <Button asChild variant="outline" size="sm">
             <Link to={APP_ROUTE_PATHS.branchRoot} params={{ projectId, branchName }}>
               <MessageSquare />
-              Its sessions
+              Its chats
             </Link>
           </Button>
         </div>

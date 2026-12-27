@@ -69,7 +69,7 @@ export function ArchivedComposerNotice({ projectId, branch, className }: { proje
     >
       <Archive aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        This branch is archived. <span className="text-muted-foreground">Its conversations are read-only until you unarchive it.</span>
+        This branch is archived. <span className="text-muted-foreground">Its chats are read-only until you unarchive it.</span>
       </p>
       <Button size="sm" disabled={!!busy} title={busy} onClick={unarchive}>
         <ArchiveRestore />
@@ -94,7 +94,7 @@ export function ArchivedBranchPageNotice({ projectId, branchName, branch, featur
           No {feature} for an archived branch
         </h2>
         <p className="text-sm text-muted-foreground">
-          <span className="break-all">{branchName}</span> has no checkout on any worker. Its files, commits and conversations stay readable; unarchive it to work in it again.
+          <span className="break-all">{branchName}</span> has no checkout on any worker. Its files, commits and chats stay readable; unarchive it to work in it again.
         </p>
         <div className="flex flex-wrap justify-center gap-2">
           <Button asChild variant="outline" size="sm">

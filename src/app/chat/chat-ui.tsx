@@ -1644,7 +1644,7 @@ function BranchCarousel({
             headMoveRefusal
               ? headMoveRefusal
               : continueDisabled
-                ? "Stop the agent before moving the conversation head"
+                ? "Stop the agent before moving the chat's head"
                 : "Adopt the branch shown below: the head moves to its last message and the next message continues it. Files on disk are unchanged."
           }
           disabled={continueDisabled || !!headMoveRefusal}
@@ -1732,14 +1732,14 @@ function ToolResultsPanels({
               </li>
             ))}
           </ul>
-          <p className="mt-1">{closedNote("Only the session's owner answers.", msg.questions.length === 1 ? "this question" : "these questions")}</p>
+          <p className="mt-1">{closedNote("Only the chat's owner answers.", msg.questions.length === 1 ? "this question" : "these questions")}</p>
         </div>
       )}
 
       {!answerable && msg.type === "env_input" && msg.envVars.length > 0 && (
         <div role="note" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           The agent asked for environment variables: <span className="font-mono">{msg.envVars.map((variable) => variable.name).join(", ")}</span>.{" "}
-          {closedNote("Only the session's owner provides them.", "this request")}
+          {closedNote("Only the chat's owner provides them.", "this request")}
         </div>
       )}
 

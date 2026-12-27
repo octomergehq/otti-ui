@@ -117,7 +117,7 @@ export function WrappedShareDialog({
                 <DialogPrimitive.Title className="text-lg font-semibold">Share your {year} Wrapped</DialogPrimitive.Title>
                 {/* For screen readers: on screen, the controls say it. */}
                 <DialogPrimitive.Description id="wrapped-share-description" className="sr-only">
-                  Anyone with the link sees the cards you pick, with your name and picture, without signing in. Conversation names never appear,
+                  Anyone with the link sees the cards you pick, with your name and picture, without signing in. Chat names never appear,
                   and search engines don&apos;t list it.
                 </DialogPrimitive.Description>
               </div>

@@ -57,7 +57,7 @@ export function CompactContextMenuItem({ chat, onSelect }: { chat: { id: string;
   const compacting = useCompactingNow(chat.id);
   if (archived) return null;
   return (
-    <MenuItem icon={<FoldVertical />} reason={compacting ? "The session is compacting its context now." : null} onSelect={onSelect}>
+    <MenuItem icon={<FoldVertical />} reason={compacting ? "The chat is compacting its context now." : null} onSelect={onSelect}>
       {LABEL}
     </MenuItem>
   );
@@ -125,8 +125,8 @@ export function CompactContextDialog({ sessionId, displayName, onClose }: { sess
         <DialogHeader>
           <DialogTitle>Compact context</DialogTitle>
           <DialogDescription>
-            The session's model writes a summary of the conversation, and “{displayName}” continues in a fresh context that starts from it. A working
-            session compacts after its current tool round, an idle or stopped one right away: a stopped one stays stopped until you resume it.
+            The chat's model writes a summary of the conversation, and “{displayName}” continues in a fresh context that starts from it. A working
+            chat compacts after its current tool round, an idle or stopped one right away: a stopped one stays stopped until you resume it.
           </DialogDescription>
         </DialogHeader>
         <form

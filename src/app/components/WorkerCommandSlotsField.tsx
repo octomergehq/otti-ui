@@ -102,7 +102,7 @@ export function WorkerCommandSlotsField({ label, capacity, connected = false }: 
             {configured === null ? <span className="text-xs font-normal text-muted-foreground">default</span> : null}
           </label>
           <p id={`${id}-hint`} className="mt-0.5 text-xs text-muted-foreground">
-            Agent commands it runs at once, shared by every conversation on it; more wait.
+            Agent commands it runs at once, shared by every chat on it; more wait.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

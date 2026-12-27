@@ -191,7 +191,7 @@ function ReviewLine({ review }: { review: BranchReview }) {
         <span className={REVIEW_MARK_TONE[state]}> · {review.state ? REVIEW_STATE_WORDS[review.state] : "Linked"}</span>
       </a>
       {review.title ? <span className="block">{review.title}</span> : null}
-      {review.state === null ? <span className="block">Linked by a session: {PRODUCT_NAME} doesn't know its state on this host.</span> : null}
+      {review.state === null ? <span className="block">Linked by a chat: {PRODUCT_NAME} doesn't know its state on this host.</span> : null}
     </Line>
   );
 }

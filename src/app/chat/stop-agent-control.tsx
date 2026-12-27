@@ -31,7 +31,7 @@ import { buildSessionFamilies } from "@/app/components/session-family";
 import { usePopoverRoom } from "./popover-room";
 import { ChoiceSessionList } from "./session-choices-ui";
 
-const STOP_TITLE = "Stop the agent. Processes it and its subagents started keep running; stop them in the list above the input.";
+const STOP_TITLE = "Stop the agent. Processes it and its sub-agents started keep running; stop them in the list above the input.";
 
 /** The job of the chat open here: its conversation's sessions, main chat first. */
 export function useChatJob(sessionId: string | undefined) {
@@ -188,19 +188,19 @@ export function StopAgentControl({
               Stop this chat
             </h3>
             <p className="text-xs text-muted-foreground">
-              {subagentCount === 1 ? "1 subagent works under it." : `${subagentCount} subagents work under it.`}
+              {subagentCount === 1 ? "1 sub-agent works under it." : `${subagentCount} sub-agents work under it.`}
             </p>
-            <ChoiceSessionList sessions={plan.workingSubagents} label="Subagents at work" />
+            <ChoiceSessionList sessions={plan.workingSubagents} label="Sub-agents at work" />
             <div className="grid gap-1.5 sm:grid-cols-2">
               <Button type="button" variant="destructive" size="sm" className="h-auto min-h-7 min-w-0 flex-col items-start gap-0.5 whitespace-normal px-2.5 py-1.5 text-left text-xs" disabled={busy}
                 onClick={() => void stop({ subagents: "stop" })}>
                 <span className="flex items-center gap-1.5 font-medium"><Square className="h-3 w-3" />Stop all</span>
-                <span className="text-[11px] font-normal opacity-90">This chat and its subagents</span>
+                <span className="text-[11px] font-normal opacity-90">This chat and its sub-agents</span>
               </Button>
               <Button type="button" variant="outline" size="sm" className="h-auto min-h-7 min-w-0 flex-col items-start gap-0.5 whitespace-normal px-2.5 py-1.5 text-left text-xs" disabled={busy}
                 onClick={() => void stop({ subagents: "continue" })}>
                 <span className="font-medium">Stop only this chat</span>
-                <span className="text-[11px] font-normal text-muted-foreground">Its subagents keep working and report to it</span>
+                <span className="text-[11px] font-normal text-muted-foreground">Its sub-agents keep working and report to it</span>
               </Button>
             </div>
             {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null}
@@ -258,8 +258,8 @@ export function StopAgentControl({
                 Only this agent
               </h3>
               {plan.workingSubagents.length ? (
-                <div className="space-y-1.5" role="radiogroup" aria-label="Its subagents">
-                  <p className="text-xs text-muted-foreground">{subagentCount === 1 ? "1 subagent works under it:" : `${subagentCount} subagents work under it:`}</p>
+                <div className="space-y-1.5" role="radiogroup" aria-label="Its sub-agents">
+                  <p className="text-xs text-muted-foreground">{subagentCount === 1 ? "1 sub-agent works under it:" : `${subagentCount} sub-agents work under it:`}</p>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     <StopOption selected={subagents === "stop"} onSelect={() => setSubagents("stop")} label="They stop too" disabled={busy} />
                     <StopOption selected={subagents === "continue"} onSelect={() => setSubagents("continue")} label="They keep working" disabled={busy} />

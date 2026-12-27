@@ -1,36 +1,36 @@
 /**
  * The one chat menu: on every session row of the sidebar's list, in the chat's
- * header and in Latest's preview. Rename, Pin, Mark as unread/read, Archive session (E; a main session's,
+ * header and in Latest's preview. Rename, Pin, Mark as unread/read, Archive chat (E; a main session's,
  * with its sub-agents), Preview, Sub-agents (n) (a wide
- * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork conversation, New session in same
+ * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork chat, New chat in same
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
  * own address), Commands… (the chat's commands, running and the last finished,
  * in the header and the preview), Usage & cost…, View
  * text, Files… (the conversation's files and the images its model saw) and completion notifications; on a row of the list also its branch's group (`useBranchMenu`:
- * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete session…. A row's menu is a sheet on a phone
+ * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete chat…. A row's menu is a sheet on a phone
  * (`RowMenu`). A workspace chat has no branch, so no branch's group; its Share… shares the session alone. It acts on its one session:
  * several at once are the session table's (All chats). It is the menu of the user's own sessions: a teammate's
  * shared session has its own (`TeammateSessionMenu`), without what would prompt or change it.
  *
- * An archived session's menu has Unarchive session in Archive session's place, on the same key, and leaves
- * out what would change or prompt it: Pin, Mark as unread, Preview, Compact context…, New session in same branch,
- * Detach from parent…, Share…, its notifications and its branch's group. Fork conversation stays: a fork is a
+ * An archived session's menu has Unarchive chat in Archive chat's place, on the same key, and leaves
+ * out what would change or prompt it: Pin, Mark as unread, Preview, Compact context…, New chat in same branch,
+ * Detach from parent…, Share…, its notifications and its branch's group. Fork chat stays: a fork is a
  * conversation of its own.
  *
  * On a phone the top bar shows only the way back, the chat's name, project and branch, the button that opens the chat's
  * modal and this menu: its menu (`phone`) also holds the bar's details and says under Share… who can read the chat, and
  * leaves out what the modal's tabs hold (`modal`: Commands…, Usage & cost…, Files…, Sub-agents (n)).
  *
- * While the chat has pinned messages, its header's menu has Pinned messages… before Search conversation (`pinned`): on a
+ * While the chat has pinned messages, its header's menu has Pinned messages… before Search chat (`pinned`): on a
  * phone too, where it opens the modal at them, and not beside the sidebar, whose Pinned they are.
  *
  * On a large desktop the header's menu (`sidebar`) keeps the verbs and
  * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
- * cost… to Usage, Files… to Files, Commands… to Commands) and New session in same branch is the header's New chat.
+ * cost… to Usage, Files… to Files, Commands… to Commands) and New chat in same branch is the header's New chat.
  * Compact context… is a verb and stays, though Usage has it too, as Compact now… beside the context it shrinks. Its
- * groups: the conversation (Rename to Archive session, Detach from parent…, Copy link, Share…), Notify me on completion, the
- * transcript (Compact context…, Fork conversation, Search conversation, Expand all tool work, View text), the branch,
- * Delete session….
+ * groups: the conversation (Rename to Archive chat, Detach from parent…, Copy link, Share…), Notify me on completion, the
+ * transcript (Compact context…, Fork chat, Search chat, Expand all tool work, View text), the branch,
+ * Delete chat….
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -115,7 +115,7 @@ export type ChatMenuChat = {
   parentSessionId?: string | null;
   /** The parent chat's name, when the caller knows it: Detach from parent… names it. */
   parentName?: string | null;
-  /** Its conversation's archive: the menu offers Unarchive session instead of Archive. */
+  /** Its conversation's archive: the menu offers Unarchive chat instead of Archive. */
   archive?: SessionArchiveView | null;
 };
 
@@ -224,16 +224,16 @@ export function ChatActionsMenu({
   previewDisabled?: boolean;
   /** After Delete removed the chat (Latest's preview leaves it out). */
   onDeleted?: () => void;
-  /** Preview's Go to session: closes the preview and opens this chat. */
+  /** Preview's Go to chat: closes the preview and opens this chat. */
   onOpenChat?: () => void;
   /** A preview closes its dialog and sidebar before opening a created/forked session. */
   onNavigateToSession?: (target: SessionTarget, sessionId: string) => void;
   /** `row`: a row of the sidebar's list, whose button shows on hover and whose menu is a sheet on a phone.
-   * `header` and `preview`: the top bar, with Search conversation and Expand all tool work for the transcript shown. */
+   * `header` and `preview`: the top bar, with Search chat and Expand all tool work for the transcript shown. */
   variant?: "row" | "header" | "preview";
   /** The phone's top bar. */
   phone?: PhoneChatMenu;
-  /** A page's own items after the branch's group, before Delete session… (the team page's "For everyone in
+  /** A page's own items after the branch's group, before Delete chat… (the team page's "For everyone in
    * <team>" on the user's own session). */
   extraItems?: ReactNode;
   className?: string;
@@ -291,6 +291,8 @@ export function ChatActionsMenu({
   const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
   const allPinned = pinTargets.length > 0 && pinTargets.every((item) => pins?.isSessionPinned(item.sessionId));
   const isMain = !chat.parentSessionId;
+  // A sub-agent is deleted alone: the chat that started it stays.
+  const deleteWords = isMain ? "Delete chat" : "Delete sub-agent";
   // What Mark as read acts on: a main chat. Subagents are never unseen.
   const mainTargets = isMain ? [chat.id] : [];
   const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
@@ -330,7 +332,7 @@ export function ChatActionsMenu({
   const subagentSummary = subagentEntries.length ? subagentsSummary(subagentEntries) : "";
   const subagentsTableHref = sessionFamilyHref(chat.id);
 
-  // New session in same branch: New Chat with the chat's project and branch chosen, as New chat on a branch. Nothing of
+  // New chat in same branch: New Chat with the chat's project and branch chosen, as New chat on a branch. Nothing of
   // this chat carries over (its worker, model, parent or conversation): the next chat is chosen and written there.
   const newSessionInBranch = () => {
     if (!projectTarget) return;
@@ -394,7 +396,7 @@ export function ChatActionsMenu({
   const compactItem = archived ? null : <CompactContextMenuItem chat={chat} onSelect={() => setDialog("compact")} />;
   const forkItem = (
     <MenuItem icon={forkMutation.isPending ? <Loader2 className="animate-spin" /> : <GitBranch />} disabled={forkDisabled || forkMutation.isPending} onSelect={() => void fork()}>
-      Fork conversation
+      Fork chat
     </MenuItem>
   );
   // A subagent the user takes over stops reporting to the chat that started it.
@@ -446,7 +448,7 @@ export function ChatActionsMenu({
           search.openSearch(trigger.current);
         }}
       >
-        Search conversation
+        Search chat
       </MenuItem>
       <MenuItem icon={<ListChevronsUpDown />} onSelect={() => setExpandAll(!expandAll)}>
         <span className="flex items-center gap-2">
@@ -466,7 +468,7 @@ export function ChatActionsMenu({
             onOpenChat();
           }}
         >
-          Go to session
+          Go to chat
         </MenuItem>
       ) : null}
       {phone?.details ? (
@@ -500,11 +502,11 @@ export function ChatActionsMenu({
       {isMain ? (
         archived ? (
           <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void sessionArchive.unarchive([chat.id])}>
-            Unarchive session
+            Unarchive chat
           </MenuItem>
         ) : (
           <MenuItem icon={<Archive />} shortcut="E" onSelect={() => void sessionArchive.archive([chat.id])}>
-            Archive session
+            Archive chat
           </MenuItem>
         )
       ) : null}
@@ -560,7 +562,7 @@ export function ChatActionsMenu({
           {forkItem}
           {projectTarget && !archived ? (
             <MenuItem icon={<Plus />} onSelect={newSessionInBranch}>
-              New session in same branch
+              New chat in same branch
             </MenuItem>
           ) : null}
           {detachItem}
@@ -610,7 +612,7 @@ export function ChatActionsMenu({
           setDialog("delete");
         }}
       >
-        Delete session…
+        {deleteWords}…
       </MenuItem>
     </>
   );
@@ -715,7 +717,7 @@ export function ChatActionsMenu({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete session?</DialogTitle>
+            <DialogTitle>{deleteWords}?</DialogTitle>
             <DialogDescription>
               This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes, and your workers delete its
               artifacts folder. Its branch stays as it is. This can't be undone.{archived ? "" : " To keep its files, archive it instead."}
@@ -729,7 +731,7 @@ export function ChatActionsMenu({
             </Button>
             <Button variant="destructive" onClick={() => void remove()} disabled={deleteMutation.isPending}>
               {deleteMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-              Delete session
+              {deleteWords}
             </Button>
           </div>
         </DialogContent>
@@ -798,8 +800,8 @@ function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; 
         <DialogHeader>
           <DialogTitle>Detach from parent?</DialogTitle>
           <DialogDescription>
-            “{displayName}” becomes a chat of its own that you talk to directly. Its turns and questions no longer reach {parent}, which is told once if
-            it is working, and the chat lists show it on its own. Its conversation, branch and worker stay as they are. It can't be attached again.
+            “{displayName}” becomes a chat of its own that you talk to directly: {parent} no longer gets its results or questions. Its messages, branch and
+            worker stay as they are. It can't be attached again.
           </DialogDescription>
         </DialogHeader>
         {inherited.length ? (

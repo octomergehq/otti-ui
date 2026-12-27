@@ -75,7 +75,7 @@ const SEARCH_ROWS_AROUND = 8;
 /** The owner's view that answers nothing (see `ChatAccess`). */
 const PREVIEW_ACCESS: ChatAccess = { readOnly: false, preview: true };
 /** What the server says about a chat that was deleted (or never was the user's). */
-const GONE = /^(conversation|project) not found/i;
+const GONE = /^(chat|project) not found/i;
 
 /** The preview's window, under its own key: never the chat page's cached session. */
 export function chatPreviewQueryOptions(sessionId: string) {
@@ -546,7 +546,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
                 ref={scrollRef}
                 tabIndex={0}
                 role="region"
-                aria-label="Conversation"
+                aria-label="Chat transcript"
                 onScroll={(event) => {
                   const scroller = event.currentTarget;
                   following.current = !searchSelection && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;

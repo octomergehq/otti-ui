@@ -173,7 +173,7 @@ export function workerStatNotes({ capacity }: CapacityReport, kind: SlotKind): s
   if (slots && freeSlots(slots) === 0)
     notes.push(
       kind === "commands"
-        ? "Every command slot is in use: they are shared by every conversation on this worker, and a command started now is refused until one ends."
+        ? "Every command slot is in use: they are shared by every chat on this worker, and a command started now is refused until one ends."
         : "Every terminal is in use (the Shell page and otti shell): a new one is refused until one ends.",
     );
   if (kind === "commands" && capacity?.pendingCommandSlots) notes.push(pendingCommandSlotsText(capacity.pendingCommandSlots));

@@ -7,7 +7,7 @@
  * | Title | the session's name | the branch's name |
  * | Under it | project / branch | project · the remote's host |
  * | Beside the title | the review, the session's links | the review, the branch's sessions' links |
- * | Right | sub-agents, the views (Git, Shell, Code, Settings), Shared, the menu | Sessions (n) and the same views, New chat, Shared, the menu |
+ * | Right | sub-agents, the views (Git, Shell, Code, Settings), Shared, the menu | Chats (n) and the same views, New chat, Shared, the menu |
  *
  * The review and the links say what the branch is; on the right is what can be opened. A teammate's session has the
  * same header with only Git and Code, and nothing where Shared would be: its menu says it is read-only. Every part
@@ -191,7 +191,7 @@ export function BranchHeader(props: BranchHeaderProps) {
             views.git.newCommits,
             views.git.changes ? [views.git.changes.additions, views.git.changes.deletions] : null,
             views.git.dot,
-            views.page ? [views.page.current, views.page.sessionsCount ?? null] : null,
+            views.page ? [views.page.current, views.page.chats ?? null] : null,
             // The open view's button is marked in a heavier face.
             views.chat?.panel?.active ?? null,
           ]

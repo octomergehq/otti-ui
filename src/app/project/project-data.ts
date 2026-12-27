@@ -66,7 +66,7 @@ export function listOfNames(names: readonly string[]): string {
 
 /**
  * Who reads the project, as the header's line says it (`short`: "shared with Acme", "Beta reads some of it") and in
- * full for its tooltip (`long`: "Acme reads the whole project. Beta reads 1 branch and 2 sessions."). Null when no team
+ * full for its tooltip (`long`: "Acme reads the whole project. Beta reads 1 branch and 2 chats."). Null when no team
  * reads anything of it.
  */
 export function projectReadersWords(readers: readonly ProjectReader[]): { short: string; long: string } | null {
@@ -82,7 +82,7 @@ export function projectReadersWords(readers: readonly ProjectReader[]): { short:
   const long = readers
     .map((reader) => {
       if (reader.whole) return `${reader.team.name} reads the whole project.`;
-      const parts = [reader.branches ? plural(reader.branches, "branch", "branches") : null, reader.sessions ? plural(reader.sessions, "session", "sessions") : null].filter(Boolean);
+      const parts = [reader.branches ? plural(reader.branches, "branch", "branches") : null, reader.sessions ? plural(reader.sessions, "chat", "chats") : null].filter(Boolean);
       return `${reader.team.name} reads ${parts.join(" and ")}.`;
     })
     .join(" ");

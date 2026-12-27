@@ -43,9 +43,9 @@ import { PRODUCT_NAME } from "@/app/product-name";
 /**
  * The launch confirmation dialog. Everything is
  * prefilled from the link and editable; nothing starts, and no branch is
- * created, until the user chooses Start session, and the dialog never submits
+ * created, until the user chooses Start chat, and the dialog never submits
  * by itself. The first message is composed in New Chat's composer, prefilled
- * with exactly what the agent will receive, and Start session hands it to New
+ * with exactly what the agent will receive, and Start chat hands it to New
  * Chat's first-message queue (new-chat-queue.ts) with where it goes and the
  * link's work items and share: the queue creates the new branch first, then the
  * session on it, then sends. The dialog then shows the message's queue entry,
@@ -150,18 +150,18 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             From a link
           </div>
-          <DialogTitle>{entry ? "Starting the session" : "Check before starting"}</DialogTitle>
+          <DialogTitle>{entry ? "Starting the chat" : "Check before starting"}</DialogTitle>
           <DialogDescription>
             {entry ? (
-              `${PRODUCT_NAME} creates the branch first, then the session on it, then sends the first message; the session opens once it is sent. You can close this: it carries on, and New Chat shows it.`
+              `${PRODUCT_NAME} creates the branch first, then the chat on it, then sends the first message; the chat opens once it is sent. You can close this: it carries on, and New Chat shows it.`
             ) : (
               <>
                 A link filled in this launch. Check and change anything below: the message is exactly what the agent receives. Nothing starts, and no branch
                 is created, until you choose{" "}
-                {/* With its icon: on a phone the composer's Start session button shows only the icon. */}
+                {/* With its icon: on a phone the composer's Start chat button shows only the icon. */}
                 <span className="whitespace-nowrap font-medium">
                   <Send className="mr-1 inline size-3.5 align-[-0.125em]" aria-hidden="true" />
-                  Start session
+                  Start chat
                 </span>
                 .
               </>
@@ -246,7 +246,7 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
           <Button variant="outline" disabled={sending} onClick={cancel}>
             {entry ? "Close" : "Cancel"}
           </Button>
-          {!entry && (!project || !projectReady) ? <Button disabled><Send className="mr-1 size-4" />Start session</Button> : null}
+          {!entry && (!project || !projectReady) ? <Button disabled><Send className="mr-1 size-4" />Start chat</Button> : null}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -369,7 +369,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   repositorySource: RepositorySource;
   sending: boolean;
   setSending: (value: boolean) => void;
-  /** The queue entry the first message went to: null until Start session. */
+  /** The queue entry the first message went to: null until Start chat. */
   entry: NewChatQueueEntry | null;
   onEnqueued: (entryId: string) => void;
   onMoveToDrafts: (entry: NewChatQueueEntry, draftId: string) => void;
@@ -510,7 +510,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
     : shareChoice !== undefined ? shareChoice : linkTeam && payload.share ? { team: linkTeam.slug, scope: payload.share.scope } : null;
   const uncoveredLinkTeam = alreadyShared && payload.share && !existingShares!.some((existing) => existing.team.slug === payload.share!.team.toLowerCase()) ? payload.share.team : null;
   if (payload.share && teamsQuery.data && !linkTeam && !alreadyShared && !entry)
-    notices.push(`The link asks to share the session with the team ${payload.share.team}, which you aren't a member of, so nothing is shared unless you choose a team.`);
+    notices.push(`The link asks to share the chat with the team ${payload.share.team}, which you aren't a member of, so nothing is shared unless you choose a team.`);
 
   // Whether Unicode assigns every code point is the server's to say: its tables may be newer than this browser's, so
   // the dialog shows that predicate (`unassignedNote`) without blocking Start.
@@ -552,7 +552,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
     : plan?.type === "new" && plan.sourceType === "worktree" && branches.includes(plan.worktree) ? plan.worktree : defaultBranch;
 
   /**
-   * Start session: the first message goes to New Chat's queue, with where it goes and the link's work items and
+   * Start chat: the first message goes to New Chat's queue, with where it goes and the link's work items and
    * share. The queue creates a new branch first, then the session on it (named after the work items and shared with
    * the team), waits for the worker, uploads the attachments and sends; the dialog shows the entry from here on.
    */
@@ -582,12 +582,12 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
           <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Checking the project's branches…</p>
         ) : (
           <fieldset disabled={locked} className="space-y-3">
-            <legend className="sr-only">Branch for the session</legend>
+            <legend className="sr-only">Branch for the chat</legend>
             <div className="inline-flex rounded-md border bg-background p-0.5" role="radiogroup" aria-label="Branch type">
               {(["new", "existing"] as const).map((type) => (
                 <button key={type} type="button" role="radio" aria-checked={plan.type === type}
                   onClick={() => {
-                    // An existing branch holds other sessions' work: share only this session by default.
+                    // An existing branch holds other chats' work: share only this chat by default.
                     if (type === "existing" && plan.type !== "existing" && share) setShareChoice({ team: share.team, scope: "session" });
                     setPlan(type === "existing" ? { type: "existing", name: branches.includes(plan.name) ? plan.name : defaultBranch }
                     : { type: "new", name: plan.type === "new" ? plan.name : promptBranch || suggestLaunchBranchName(items, takenNames, kindOf), sourceType: "worktree", worktree: defaultBranch, remote: "" });
@@ -651,8 +651,8 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                   )}
                   <p className="text-xs text-muted-foreground">
                     {plan.sourceType === "worktree"
-                      ? `A clean branch from ${plan.worktree}'s last commit, created before the session when you start it.`
-                      : `Created from origin/${plan.remote.trim() || "<branch>"} before the session when you start it; it starts clean at its tip.${plan.remote.trim() && plan.remote.trim() !== plan.name ? ` Pushes go to ${plan.name} on the remote, not ${plan.remote.trim()}.` : ""}`}
+                      ? `A clean branch from ${plan.worktree}'s last commit, created before the chat when you start it.`
+                      : `Created from origin/${plan.remote.trim() || "<branch>"} before the chat when you start it; it starts clean at its tip.${plan.remote.trim() && plan.remote.trim() !== plan.name ? ` Pushes go to ${plan.name} on the remote, not ${plan.remote.trim()}.` : ""}`}
                   </p>
                 </div>
               </div>
@@ -672,7 +672,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
             <ExistingShares shares={existingShares!} uncoveredTeam={uncoveredLinkTeam} />
           ) : (
             <fieldset disabled={locked} className="space-y-2">
-              <legend className="sr-only">Share the session read-only with a team</legend>
+              <legend className="sr-only">Share the chat read-only with a team</legend>
               <Select value={share?.team ?? "none"} onValueChange={(team) => setShareChoice(team === "none" ? null : { team, scope: share?.scope ?? payload.share?.scope ?? "branch" })}>
                 <SelectTrigger aria-label="Team to share with" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -694,7 +694,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
               ) : null}
               <p className="text-xs text-muted-foreground">
                 {share ? "The team's members can read the whole transcript, including tool output, and follow it live; they can't prompt, stop or fork it. " : ""}
-                A tracker shows the session's status only while the session is shared with the tracker's team.
+                A tracker shows the chat's status only while the chat is shared with the tracker's team.
               </p>
               {sharesQuery.isError ? <p className="text-xs text-muted-foreground">{PRODUCT_NAME} couldn't check whether the branch or project is shared already.</p> : null}
             </fieldset>
@@ -721,10 +721,10 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                 onSendingChange: setSending,
                 onDraftChange: setDraftMessage,
                 enqueue,
-                launch: { initialMessage, initialSelection: preselected, sendLabel: "Start session", contextBranchName },
+                launch: { initialMessage, initialSelection: preselected, sendLabel: "Start chat", contextBranchName },
               }}
             />
-            <p className="text-xs text-muted-foreground">Enter adds a line; Ctrl/⌘+Enter starts the session.</p>
+            <p className="text-xs text-muted-foreground">Enter adds a line; Ctrl/⌘+Enter starts the chat.</p>
           </>
         ) : (
           <p className="text-sm text-muted-foreground" role="status">{providersQuery.isError ? `${PRODUCT_NAME} couldn't load the model providers. Reload to try again.` : "Loading composer…"}</p>
@@ -739,21 +739,21 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
       {/* Once the message is queued, its entry says where it goes and how far it got (a failed entry has no session). */}
       {entry ? null : (
         <p className="text-[11px] text-muted-foreground">
-          The session starts in {project.slug} on {plan?.name ?? "…"}{items.length ? `, linked to ${items.map((item) => item.label).join(", ")}` : ""}.
+          The chat starts in {project.slug} on {plan?.name ?? "…"}{items.length ? `, linked to ${items.map((item) => item.label).join(", ")}` : ""}.
         </p>
       )}
     </>
   );
 }
 
-/** How a branch or project already shared with a team covers the session. */
+/** How a branch or project already shared with a team covers the chat. */
 function ExistingShares({ shares, uncoveredTeam }: { shares: ReadonlyArray<{ id: string; kind: ShareScope; team: { slug: string; name: string } }>; uncoveredTeam: string | null }) {
   return (
     <div className="space-y-2 rounded-md border p-3 text-sm">
       <ul className="space-y-1">
         {shares.map((share) => (
           <li key={share.id}>
-            Shared with team <span className="font-medium">{share.team.name}</span>: {share.kind === "branch" ? "all sessions on this branch" : "all sessions in this project"}.{" "}
+            Shared with team <span className="font-medium">{share.team.name}</span>: {share.kind === "branch" ? "all chats on this branch" : "all chats in this project"}.{" "}
             <a href={teamMembersPath(share.team.slug)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-xs text-muted-foreground underline hover:text-foreground">
               Members and shares<ExternalLink className="size-3" aria-hidden="true" />
             </a>
@@ -761,13 +761,13 @@ function ExistingShares({ shares, uncoveredTeam }: { shares: ReadonlyArray<{ id:
         ))}
       </ul>
       <p className="text-xs text-muted-foreground">
-        This session is shared the same way, so the launch adds no share. The share's owner or an admin of the team can revoke it on the team's Members and
+        This chat is shared the same way, so the launch adds no share. The share's owner or an admin of the team can revoke it on the team's Members and
         shares page.
       </p>
       {uncoveredTeam ? (
         <p className="flex gap-1.5 text-xs">
           <AlertTriangle className="mt-0.5 size-3 shrink-0 text-amber-600" aria-hidden="true" />
-          The link asks to share the session with the team {uncoveredTeam}. That team won't see this session, so its tracker won't show the session's status.
+          The link asks to share the chat with the team {uncoveredTeam}. That team won't see this chat, so its tracker won't show the chat's status.
         </p>
       ) : null}
     </div>

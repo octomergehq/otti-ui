@@ -58,7 +58,7 @@ async function restoreChoices(done: readonly DoneResult[]) {
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
-const quoted = (name: string | null | undefined) => (name?.trim() ? `“${name.trim()}”` : "This session");
+const quoted = (name: string | null | undefined) => (name?.trim() ? `“${name.trim()}”` : "This chat");
 /** "Acme", "Acme and Beta", "Acme, Beta and Ops". */
 const namesList = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
@@ -86,7 +86,7 @@ function keptWords(result: DoneResult): string {
 export type ReaderChoiceSubject = { target: ReaderChoiceTarget; name?: string | null; ownerName?: string | null };
 
 function subjectWords(subject: ReaderChoiceSubject): string {
-  if (subject.target.kind === "branch") return `${subject.ownerName ? `${subject.ownerName}'s sessions` : "Teammates' sessions"} on ${subject.target.branchName}`;
+  if (subject.target.kind === "branch") return `${subject.ownerName ? `${subject.ownerName}'s chats` : "Teammates' chats"} on ${subject.target.branchName}`;
   return quoted(subject.name);
 }
 

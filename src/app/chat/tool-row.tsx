@@ -629,7 +629,7 @@ function describeCall(
       const effort = str(out?.effort) ?? (str(out?.model) ? undefined : str(input.effort));
       const connection = str(out?.provider) ?? str(input.provider);
       return {
-        verb: tense("Started subagent", "Starting subagent"),
+        verb: tense("Started sub-agent", "Starting sub-agent"),
         argument: str(out?.branchName) ?? str(input.branchName) ?? str(input.project),
         outcome: [
           ...(model ? [muted(modelWithEffort(model, effort), { model: { id: model, ...(connection ? { connection } : {}), ...(effort ? { effort } : {}) } })] : []),
@@ -688,7 +688,7 @@ function describeCall(
     case "name_session":
       // A kept name is the user's (or may be): the row shows the name the agent asked for, marked kept.
       return {
-        verb: tense("Named the conversation", "Naming the conversation"),
+        verb: tense("Named the chat", "Naming the chat"),
         argument: str(input.name),
         code: false,
         outcome: out?.status === "kept" ? [muted("name kept")] : [],
@@ -703,7 +703,7 @@ function describeCall(
         code: false,
         outcome: [
           ...(hash ? [muted(remediationHeadLabel(hash), { code: true })] : []),
-          ...(told !== undefined ? [muted(`${plural(told, "conversation")} told`)] : []),
+          ...(told !== undefined ? [muted(`${plural(told, "agent")} told`)] : []),
         ],
       };
     }

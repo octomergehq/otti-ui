@@ -27,9 +27,11 @@ import {
   type DeletionProgress,
   type SidebarBranchDeletionState,
 } from "@/app/components/projects-sidebar-deletion";
+import { countChatsAndSubagents, deleteLabel, deleteTitle } from "@/app/chat-counts";
 import { showAcceptedBranchDeletions } from "@/app/sidebar/BranchMenu";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHeld } from "@/hooks/use-held";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 /** A branch to delete: its managed incarnation, or (`branchId` null) the chats a branch that is gone left behind. */
@@ -37,8 +39,11 @@ export type BranchDeletionTarget = {
   projectId: string;
   branchName: string;
   branchId: string | null;
-  /** The branch's own sessions, which go with it (a chats-only name deletes exactly these). */
-  sessionIds: string[];
+  /** What goes with it: the chats on it, and the sub-agents that work on it. */
+  chats: number;
+  subagents: number;
+  /** Of a branch that is gone, the sessions it left behind: exactly these are deleted. */
+  leftBehind?: ReadonlyArray<{ id: string; subagent: boolean }>;
   /** Why it can't be deleted now (a session works, a process runs, it is being deleted). */
   blockedReason?: string;
   deletion?: SidebarBranchDeletionState | null;
@@ -87,12 +92,13 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
     await Promise.all([...answered].map(([projectId, { accepted, gone }]) => showAcceptedBranchDeletions(projectId, accepted, gone)));
   }
   const chatsOnly = targets.filter((target) => target.branchId === null);
-  const total = chatsOnly.reduce((sum, target) => sum + target.sessionIds.length, 0);
+  const total = chatsOnly.reduce((sum, target) => sum + (target.leftBehind?.length ?? 0), 0);
   let completed = 0;
   for (const target of chatsOnly) {
     onProgress({ type: "chats", completed, total });
+    const leftBehind = target.leftBehind ?? [];
     const outcome = await deleteOrphanedChats(
-      target.sessionIds,
+      leftBehind.map((session) => session.id),
       async (sessionId) => {
         try {
           await deleteChat(sessionId, () => client.deleteProjectSession({ params: { sessionId } }));
@@ -104,7 +110,11 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
       (error) => isErrorResponse(error) && error.status === 404,
     );
     deletedSessionIds.push(...outcome.deleted);
-    if (outcome.error !== null) fail({ ...target, sessionIds: outcome.remaining }, apiErrorMessage(outcome.error, "Could not delete the chats. Try again."));
+    if (outcome.error !== null) {
+      const remaining = leftBehind.filter((session) => outcome.remaining.includes(session.id));
+      const subagents = remaining.filter((session) => session.subagent).length;
+      fail({ ...target, chats: remaining.length - subagents, subagents, leftBehind: remaining }, apiErrorMessage(outcome.error, "Could not delete the chats. Try again."));
+    }
   }
   // Gone for this tab: nothing asks for them again (deleted-chats.ts). New Chat's slots of their first messages say so.
   for (const sessionId of deletedSessionIds) markChatGone(sessionId);
@@ -135,11 +145,9 @@ export async function deleteBranchTargets(targets: readonly BranchDeletionTarget
   };
 }
 
-const countSessions = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
-
 /**
  * Delete branch… and Delete N branches…: says what goes with each branch (its
- * sessions) and that it can't be undone, then deletes. Branches that weren't
+ * chats and sub-agents) and that it can't be undone, then deletes. Branches that weren't
  * deleted stay in the dialog with their reasons, to retry.
  */
 export function DeleteBranchesDialog({
@@ -160,12 +168,15 @@ export function DeleteBranchesDialog({
   const [progress, setProgress] = useState<DeletionProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const shown = pending ?? targets;
+  // The page forgets the branches as the dialog closes, which still names them on its way out.
+  const shown = useHeld(pending ?? targets, !open);
   const blocked = shown.find((target) => target.blockedReason);
   const onlyChats = shown.every((target) => target.branchId === null);
   const retry = shown.length === 1 && shown[0]?.deletion?.status === "failed";
-  const sessions = shown.reduce((sum, target) => sum + target.sessionIds.length, 0);
-  const label = onlyChats ? (sessions === 1 ? "Delete chat" : `Delete ${sessions} chats`) : retry ? "Retry deletion" : shown.length === 1 ? "Delete branch" : `Delete ${shown.length} branches`;
+  const chats = shown.reduce((sum, target) => sum + target.chats, 0);
+  const subagents = shown.reduce((sum, target) => sum + target.subagents, 0);
+  const one = shown.length === 1;
+  const branchLabel = retry ? "Retry deletion" : one ? "Delete branch" : `Delete ${shown.length} branches`;
   const close = (next: boolean) => {
     if (next || deleting) return;
     setPending(null);
@@ -174,7 +185,7 @@ export function DeleteBranchesDialog({
     onOpenChange(false);
   };
   const run = async () => {
-    if (deleting || blocked) return;
+    if (!open || deleting || blocked) return;
     setDeleting(true);
     setError(null);
     setErrors({});
@@ -206,11 +217,11 @@ export function DeleteBranchesDialog({
     <Dialog open={open} onOpenChange={close}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle className="break-words">{label}?</DialogTitle>
+          <DialogTitle className="break-words">{onlyChats ? deleteTitle(chats, subagents) : branchLabel}?</DialogTitle>
           <DialogDescription>
             {onlyChats
-              ? "These branches are already gone: this permanently deletes the sessions that still refer to them, with their messages, tool results, images and files, and their artifacts folders on your workers."
-              : `This permanently deletes ${shown.length === 1 ? "the branch" : "the branches"} from ${PRODUCT_NAME} and from every worker's checkout, with ${sessions === 0 ? "no session: none is on them" : `the ${countSessions(sessions)} on ${shown.length === 1 ? "it" : "them"} and ${sessions === 1 ? "its artifacts folder" : "their artifacts folders"} on your workers`}, and stops the processes still running there.`}{" "}
+              ? `${one ? "This branch is" : "These branches are"} already gone: this permanently deletes the ${[chats ? "chats" : null, subagents ? "sub-agents" : null].filter(Boolean).join(" and ")} left on ${one ? "it" : "them"}, with their messages, tool results, images and files, and their artifacts folders on your workers.`
+              : `This permanently deletes ${one ? "the branch" : "the branches"} from ${PRODUCT_NAME} and from every worker's checkout${chats + subagents ? `, with the ${countChatsAndSubagents(chats, subagents)} on ${one ? "it" : "them"} and ${chats + subagents === 1 ? "its artifacts folder" : "their artifacts folders"} on your workers` : ""}, and stops the processes still running there.${chats + subagents ? "" : ` No chat is on ${one ? "it" : "them"}.`}`}{" "}
             This can't be undone.
           </DialogDescription>
         </DialogHeader>
@@ -221,8 +232,10 @@ export function DeleteBranchesDialog({
             const reason = errors[key] !== error ? errors[key] : undefined;
             return (
               <li key={key} className="min-w-0">
-                <span className="break-all font-mono text-[13px]">{target.branchName}</span>
-                <span className="text-muted-foreground"> · {countSessions(target.sessionIds.length)}</span>
+                <span className="flex flex-wrap gap-x-2">
+                  <span className="break-all font-mono text-[13px]">{target.branchName}</span>
+                  <span className="text-muted-foreground">{countChatsAndSubagents(target.chats, target.subagents)}</span>
+                </span>
                 {target.deletion?.status === "failed" ? <span className="block text-xs text-destructive">Last attempt failed: {target.deletion.error ?? "unknown error"}</span> : null}
                 {reason ? <span className="block text-xs text-destructive">{reason}</span> : null}
                 {target.blockedReason ? <span className="block text-xs text-destructive">{target.blockedReason}</span> : null}
@@ -246,7 +259,7 @@ export function DeleteBranchesDialog({
           </Button>
           <Button variant="destructive" disabled={deleting || !!blocked} title={blocked?.blockedReason} onClick={() => void run()}>
             {deleting ? <Loader2 className="animate-spin" /> : <Trash2 />}
-            {label}
+            {onlyChats ? deleteLabel(chats, subagents) : branchLabel}
           </Button>
         </div>
       </DialogContent>

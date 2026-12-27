@@ -158,7 +158,7 @@ function eventView(event: SessionTableRunEvent, owner: string): EventView {
     case "resume":
       return { icon: Play, title: "Continued", text: event.text };
     case "stop":
-      return { icon: CircleStop, title: "Stopped", subject: event.session ? `with ${named("another session")}` : null, text: event.text };
+      return { icon: CircleStop, title: "Stopped", subject: event.session ? `with ${named("another chat")}` : null, text: event.text };
     case "message":
     default: {
       const text = event.text || attached;

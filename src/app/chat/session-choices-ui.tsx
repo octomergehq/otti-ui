@@ -231,7 +231,7 @@ function GroupActionIcon({ session }: { session: CascadeResumeSession }) {
 /** The sessions stopped together, with what continuing all of them does to each. */
 export function GroupSessionList({ sessions, currentSessionId }: { sessions: CascadeResumeSession[]; currentSessionId?: string }) {
   return (
-    <ul className="max-h-[24vh] min-w-0 overflow-y-auto rounded-md border bg-muted/20 py-1" aria-label="Sessions stopped together">
+    <ul className="max-h-[24vh] min-w-0 overflow-y-auto rounded-md border bg-muted/20 py-1" aria-label="Agents stopped together">
       {sessions.map((session) => {
         const name = session.name?.trim() || session.branchName || session.id.slice(0, 8);
         return (
@@ -284,9 +284,9 @@ export function continueChoiceSections(plan: ContinueChoicePlan, sessionId: stri
     const count = plan.subagents.sessions.length;
     sections.push({
       name: "subagents",
-      title: trigger === "rollback" ? `Subagents started after this point (${count})` : `Subagents started after this message (${count})`,
+      title: trigger === "rollback" ? `Sub-agents started after this point (${count})` : `Sub-agents started after this message (${count})`,
       description: "This chat's new branch never started them.",
-      list: <ChoiceSessionList sessions={plan.subagents.sessions} label="Subagents started after this point" />,
+      list: <ChoiceSessionList sessions={plan.subagents.sessions} label="Sub-agents started after this point" />,
       options: [
         { value: "stop", label: count === 1 ? "Stop it" : "Stop them", description: "This chat isn't told, and their notices to it are dropped." },
         { value: "continue", label: count === 1 ? "Let it continue" : "Let them continue", description: "They keep working, or continue where they stopped, and report to this chat." },
@@ -301,8 +301,8 @@ export function continueChoiceSections(plan: ContinueChoicePlan, sessionId: stri
         title: "Branch",
         description: (
           <>
-            {when}, this conversation was on <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground break-all">{plan.branch.nodeBranch}</code>; it is on{" "}
-            <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground break-all">{plan.branch.currentBranch}</code> now. Only the conversation's branch changes: commits and files stay as they are.
+            {when}, this chat was on <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground break-all">{plan.branch.nodeBranch}</code>; it is on{" "}
+            <code className="rounded bg-muted px-1 font-mono text-[11px] text-foreground break-all">{plan.branch.currentBranch}</code> now. Only the chat's branch changes: commits and files stay as they are.
           </>
         ),
         options: [
@@ -313,7 +313,7 @@ export function continueChoiceSections(plan: ContinueChoicePlan, sessionId: stri
     } else {
       notes = (
         <>
-          {when}, this conversation was on <code className="font-mono text-foreground break-all">{plan.branch.nodeBranch}</code>, which {branchStatusPhrase(plan.branch.branchStatus)}. It continues on{" "}
+          {when}, this chat was on <code className="font-mono text-foreground break-all">{plan.branch.nodeBranch}</code>, which {branchStatusPhrase(plan.branch.branchStatus)}. It continues on{" "}
           <code className="font-mono text-foreground break-all">{plan.branch.currentBranch}</code>.
         </>
       );
@@ -324,8 +324,8 @@ export function continueChoiceSections(plan: ContinueChoicePlan, sessionId: stri
     const blocked = plan.group.sessions.filter((session) => session.blocker);
     sections.push({
       name: "group",
-      title: plan.group.kind ? `${cascadeStopKindLabel(plan.group.kind)}: ${count} sessions` : `${count} sessions stopped together`,
-      description: `This chat was stopped together with ${count - 1 === 1 ? "another session" : `${count - 1} other sessions`} of its job.`,
+      title: plan.group.kind ? `${cascadeStopKindLabel(plan.group.kind)}: ${count} agents` : `${count} agents stopped together`,
+      description: `This chat was stopped together with ${count - 1 === 1 ? "another agent" : `${count - 1} other agents`} of its job.`,
       list: <GroupSessionList sessions={plan.group.sessions} currentSessionId={sessionId} />,
       options: [
         {
@@ -333,9 +333,9 @@ export function continueChoiceSections(plan: ContinueChoicePlan, sessionId: stri
           label: `Continue all ${count}`,
           description: "Each continues where it stopped, or goes back to waiting or to idle, and the notices that they stopped are removed.",
           disabled: !plan.group.canResumeAll,
-          ...(blocked.length ? { title: `Resolve the blocked ${blocked.length === 1 ? "session" : "sessions"} first` } : {}),
+          ...(blocked.length ? { title: `Resolve the blocked ${blocked.length === 1 ? "agent" : "agents"} first` } : {}),
         },
-        { value: "this", label: trigger === "reply" ? "Only this chat" : "Only this chat", description: "The others stay stopped, and this chat reads that they did." },
+        { value: "this", label: "Only this chat", description: "The others stay stopped, and this chat reads that they did." },
       ],
     });
   }

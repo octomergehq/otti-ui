@@ -30,7 +30,7 @@ export function AgentMessageRow({ content, origin, sender, workerMove, messageKi
           <a
             href={sessionHref(agent.sessionId, `/workspace/chat/${encodeURIComponent(agent.sessionId)}`)}
             className="inline-flex h-7 shrink-0 items-center gap-1 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label={`Open source session ${agent.sessionName ?? agent.sessionId}`}
+            aria-label={`Open the chat it came from: ${agent.sessionName ?? agent.sessionId}`}
           ><ExternalLink aria-hidden className="size-3" />Open</a>
         ) : undefined}
       >

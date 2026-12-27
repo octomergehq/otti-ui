@@ -63,7 +63,7 @@ const COPY: Record<ChatUnavailableReason, { title: string; detail: string }> = {
   },
   // Its file is missing or damaged: not temporary.
   history_missing: {
-    title: "This conversation's history is unavailable",
+    title: "This chat's history is unavailable",
     detail: "It had not been opened for a while, so its history was moved to slower storage, and that copy is missing or damaged, so it cannot be shown.",
   },
   failed: { title: "This chat could not be loaded", detail: "The server could not be reached or had a problem. Try again in a moment." },

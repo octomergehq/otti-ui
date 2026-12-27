@@ -303,34 +303,38 @@ export function useBranchSessions(projectId: string | undefined, branchName: str
     const own = (chats ?? []).filter((chat) => chat.target.type === "project" && chat.target.projectId === projectId && chat.target.branchName === branchName);
     const ownIds = new Set(own.map((chat) => chat.id));
     const ownRoots = own.filter((chat) => !chat.parentSessionId || !ownIds.has(chat.parentSessionId));
+    const projectFamilies = buildSessionFamilies(chats ?? []);
     const teammateSessions: TeammateSession[] = branchName ? [...(teammates.byBranch.get(branchName) ?? []), ...(teammates.archivedByBranch.get(branchName) ?? [])] : [];
     const teammateIds = new Set(teammateSessions.map((session) => session.id));
     const teammateRoots = teammateSessions.filter((session) => !teammateIds.has(teammates.families.parentOf(session.id)?.id ?? ""));
+    const subagents = own.filter((chat) => projectFamilies.parentOf(chat.id)).length + teammateSessions.filter((session) => teammates.families.parentOf(session.id)).length;
     return {
       loaded: !!chats,
       /** Every project chat, for families that cross branches. */
       projectChats: chats ?? [],
       /** The project's chats' families: a session's ancestors on other branches too. */
-      projectFamilies: buildSessionFamilies(chats ?? []),
+      projectFamilies,
       own,
       ownRoots,
       ownFamilies: buildSessionFamilies(own),
       teammates,
       teammateSessions,
       teammateRoots,
-      /** What Sessions (n) counts: the sessions the branch page lists at its top level, yours and teammates'. */
-      count: ownRoots.length + teammateRoots.length,
+      /** What the branch page says it holds, yours and teammates': the chats on the branch (Chats (n) in its header),
+       * and the sub-agents that work on it, also those of chats on other branches. */
+      chats: own.length + teammateSessions.length - subagents,
+      subagents,
     };
   }, [chats, projectId, branchName, teammates]);
 }
 
 /**
  * A team that reads your work on a branch, and how much of it: every session of the project or of the
- * branch (a share of either), or `sessions` of the conversations the branch page lists at its top (a share of one of
- * their sessions there, or of a session that started it), as the list derives what reaches a session
+ * branch (a share of either), or the `chats` and `subagents` of the conversations the branch page lists at its top (a
+ * share of one of their sessions there, or of a session that started it), as the list derives what reaches a session
  * (`sessionSharesOf`, the server's coverage).
  */
-export type BranchReader = { team: OwnShare["team"]; reads: "project" | "branch" | "sessions"; sessions: number };
+export type BranchReader = { team: OwnShare["team"]; reads: "project" | "branch" | "sessions"; chats: number; subagents: number };
 
 /** The teams that read your work on the branch; `known` once the shares and the branch's sessions have been read. */
 export function useBranchReaders(
@@ -346,7 +350,7 @@ export function useBranchReaders(
     const reader = (team: OwnShare["team"]) => {
       const existing = byTeam.get(team.id);
       if (existing) return existing;
-      const created: BranchReader = { team, reads: "sessions", sessions: 0 };
+      const created: BranchReader = { team, reads: "sessions", chats: 0, subagents: 0 };
       byTeam.set(team.id, created);
       return created;
     };
@@ -356,26 +360,25 @@ export function useBranchReaders(
       const teams = new Map<string, OwnShare["team"]>();
       for (const session of [root, ...ownFamilies.descendantsOf(root.id)])
         for (const share of sessionSharesOf(index, [session, ...projectFamilies.ancestorsOf(session.id)])) teams.set(share.team.id, share.team);
-      for (const team of teams.values()) reader(team).sessions += 1;
+      for (const team of teams.values()) reader(team)[projectFamilies.parentOf(root.id) ? "subagents" : "chats"] += 1;
     }
     const readers = [...byTeam.values()].sort((left, right) => left.team.name.localeCompare(right.team.name) || left.team.slug.localeCompare(right.team.slug));
     return { readers, known: index.loaded && loaded };
   }, [index, projectId, branchName, loaded, ownRoots, ownFamilies, projectFamilies]);
 }
 
-/** A teammate with sessions on the branch: how many the branch page lists at its top, and your teams you read them through. */
-export type BranchTeammate = { person: TeamPerson; sessions: number; teams: ReadingTeam[] };
+/** A teammate with work on the branch: their chats and sub-agents there, and your teams you read them through. */
+export type BranchTeammate = { person: TeamPerson; chats: number; subagents: number; teams: ReadingTeam[] };
 
-export function branchTeammates(sessions: { teammateSessions: readonly TeammateSession[]; teammateRoots: readonly TeammateSession[] }): BranchTeammate[] {
-  const roots = new Set(sessions.teammateRoots.map((session) => session.id));
-  const people = new Map<string, { person: TeamPerson; sessions: number; teams: Map<string, ReadingTeam> }>();
+export function branchTeammates(sessions: { teammateSessions: readonly TeammateSession[]; teammates: { families: SessionFamilies<TeammateSession> } }): BranchTeammate[] {
+  const people = new Map<string, { person: TeamPerson; chats: number; subagents: number; teams: Map<string, ReadingTeam> }>();
   for (const session of sessions.teammateSessions) {
-    const entry = people.get(session.owner.id) ?? { person: session.owner, sessions: 0, teams: new Map<string, ReadingTeam>() };
+    const entry = people.get(session.owner.id) ?? { person: session.owner, chats: 0, subagents: 0, teams: new Map<string, ReadingTeam>() };
     people.set(session.owner.id, entry);
-    if (roots.has(session.id)) entry.sessions += 1;
+    entry[sessions.teammates.families.parentOf(session.id) ? "subagents" : "chats"] += 1;
     for (const team of session.teams.length ? session.teams : [session.team]) entry.teams.set(team.slug, team);
   }
   return [...people.values()]
-    .map(({ person, sessions: count, teams }) => ({ person, sessions: count, teams: [...teams.values()].sort((left, right) => left.name.localeCompare(right.name)) }))
+    .map(({ teams, ...entry }) => ({ ...entry, teams: [...teams.values()].sort((left, right) => left.name.localeCompare(right.name)) }))
     .sort((left, right) => left.person.name.localeCompare(right.person.name));
 }

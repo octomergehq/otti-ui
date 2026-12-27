@@ -1,7 +1,7 @@
 /**
  * A project's Branches page, `/project/<id>/branches`, where the project's page opens, under the project's header
  * (`src/app/project/ProjectHeader.tsx`), which names the project and the view: every branch of the project in one
- * unified DataTable, with its sessions, review, git state and last activity, New session (on hover and focus, always on
+ * unified DataTable, with its sessions, review, git state and last activity, New chat (on hover and focus, always on
  * touch), its menu, Shift multi-select with floating bulk Archive/Delete bar, column sorting, quick filters, structured
  * filter chips, and bounded scrollable viewport. With a remote, a switch at the start of its toolbar shows the other
  * half of the live branches instead, those only on the remote (`#remote`, `RemoteBranchesView.tsx`). Its second part,
@@ -42,6 +42,7 @@ import {
   countFiles,
   formatDay,
   formatSize,
+  heldBy,
   isArchivedProject,
   type ArchiveBranchTarget,
   type ArchivedBranchRow,
@@ -89,7 +90,9 @@ import { cn } from "@/lib/utils";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { sessionExecutionOf, personFirstName } from "../../../shared/session-execution";
 import { teamBranchPath } from "../../../shared/teams";
+import { countChats, countChatsAndSubagents } from "@/app/chat-counts";
 import { DeleteBranchesDialog, type BranchDeletionTarget } from "./branch-deletion";
+import { ChatCounts, compareChatCounts } from "./ChatCounts";
 import { branchReviewView, reviewFromLinks, reviewNoun, type BranchReviewView } from "./branch-review";
 import { useGitProviders } from "@/app/git-providers/git-providers";
 import { branchPageHref } from "./branch-views";
@@ -105,13 +108,13 @@ import {
   REVIEW_ORDER,
   columnMarkWords,
   computeGitTags,
-  countSessions,
   timestamp,
   type GitFilterTag,
   type ReviewFilterState,
 } from "./branch-table-utils";
 
 const countBranches = (count: number) => `${count} ${count === 1 ? "branch" : "branches"}`;
+const heldWords = ({ chats, subagents }: { chats: number; subagents: number }) => countChatsAndSubagents(chats, subagents);
 
 /** Column layout classes inside `@container/table`, keeping headers and cells aligned. */
 const LIVE_COL = {
@@ -143,15 +146,17 @@ export function ProjectBranchesPage() {
   return <ProjectBranches key={params.projectId} projectId={params.projectId} />;
 }
 
-/** A branch of the table: a managed branch of the project, or a name whose branch is gone and whose sessions remain. */
+/** A branch of the table: a managed branch of the project, or a name whose branch is gone and whose chats remain. */
 type BranchRow = {
   branchName: string;
   live: LiveBranchRow | undefined;
   state: BranchRowState;
-  /** The owner's sessions on it, subagents included, and those listed at its top. */
+  /** The owner's sessions on it: the chats, and the sub-agents that work on it. */
   sessions: ProjectChat[];
-  roots: ProjectChat[];
-  teammateRoots: TeammateSession[];
+  chats: number;
+  subagents: number;
+  /** How many of teammates' chats work on it, themselves or through a sub-agent. */
+  teammateChats: number;
   busy: number;
   primary: boolean;
   lastActivity: number;
@@ -207,11 +212,9 @@ function ProjectBranches({ projectId }: { projectId: string }) {
       .map((branchName): BranchRow => {
         const live = liveByName.get(branchName);
         const sessions = ownByBranch.get(branchName) ?? [];
-        const ids = new Set(sessions.map((chat) => chat.id));
-        const roots = sessions.filter((chat) => !chat.parentSessionId || !ids.has(chat.parentSessionId));
+        const subagents = sessions.filter((chat) => families.parentOf(chat.id)).length;
         const theirs = teammates.byBranch.get(branchName) ?? [];
-        const theirIds = new Set(theirs.map((session) => session.id));
-        const teammateRoots = theirs.filter((session) => !theirIds.has(teammates.families.parentOf(session.id)?.id ?? ""));
+        const teammateChats = new Set(theirs.map((session) => teammates.families.ancestorsOf(session.id).at(-1)?.id ?? session.id)).size;
         const busy = sessions.filter((chat) => sessionExecutionOf(chat).busy).length;
         const lastActivity = Math.max(
           timestamp(live?.createdAt),
@@ -256,8 +259,9 @@ function ProjectBranches({ projectId }: { projectId: string }) {
           live,
           state,
           sessions,
-          roots,
-          teammateRoots,
+          chats: sessions.length - subagents,
+          subagents,
+          teammateChats,
           busy,
           primary,
           lastActivity,
@@ -269,7 +273,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
         };
       })
       .sort((left, right) => Number(right.primary) - Number(left.primary) || right.lastActivity - left.lastActivity || left.branchName.localeCompare(right.branchName));
-  }, [payload, ownByBranch, teammates, primaryBranch, noun, ownTeams, words.kindOf]);
+  }, [payload, ownByBranch, families, teammates, primaryBranch, noun, ownTeams, words.kindOf]);
 
   const [selectedBranches, setSelectedBranches] = useState<ReadonlySet<string>>(new Set());
   const selectable = useCallback(
@@ -281,14 +285,12 @@ function ProjectBranches({ projectId }: { projectId: string }) {
   const [newBranchBusy, setNewBranchBusy] = useState(false);
 
   const deletionTarget = useCallback(
-    (row: BranchRow): BranchDeletionTarget => ({
-      projectId,
-      branchName: row.branchName,
-      branchId: row.live?.id ?? null,
-      sessionIds: row.live ? row.sessions.map((chat) => chat.id) : row.sessions.filter((chat) => chat.branchId === null).map((chat) => chat.id),
-      deletion: row.live?.deletion,
-    }),
-    [projectId],
+    (row: BranchRow): BranchDeletionTarget => {
+      const going = (row.live ? row.sessions : row.sessions.filter((chat) => chat.branchId === null)).map((chat) => ({ id: chat.id, subagent: !!families.parentOf(chat.id) }));
+      const subagents = going.filter((session) => session.subagent).length;
+      return { projectId, branchName: row.branchName, branchId: row.live?.id ?? null, chats: going.length - subagents, subagents, leftBehind: row.live ? undefined : going, deletion: row.live?.deletion };
+    },
+    [projectId, families],
   );
   const archiveRows = useCallback(
     (targets: readonly BranchRow[]) =>
@@ -310,20 +312,23 @@ function ProjectBranches({ projectId }: { projectId: string }) {
       const sessions = sessionsOn(archive.branchName);
       if (!sessions.length) continue;
       const section = byTeam.get(archive.team.slug) ?? { team: archive.team, branches: [] };
-      section.branches.push({ name: archive.branchName, sessions, archive });
+      section.branches.push({ name: archive.branchName, sessions, people: branchPeople(sessions, teammates.families), archive });
       byTeam.set(archive.team.slug, section);
     }
     return [...byTeam.values()]
       .map((section) => ({ ...section, branches: section.branches.sort((left, right) => timestamp(right.archive.archivedAt) - timestamp(left.archive.archivedAt)) }))
       .sort((left, right) => left.team.name.localeCompare(right.team.name) || left.team.slug.localeCompare(right.team.slug));
-  }, [teammates.teamArchives, sessionsOn]);
+  }, [teammates.teamArchives, teammates.families, sessionsOn]);
   const archivedForYou = useMemo(
     () =>
       teammates.branchChoices
         .filter((choice) => choice.choice === "archived")
-        .map((choice) => ({ name: choice.branchName, at: choice.at, sessions: sessionsOn(choice.branchName) }))
+        .map((choice) => {
+          const sessions = sessionsOn(choice.branchName);
+          return { name: choice.branchName, at: choice.at, sessions, people: branchPeople(sessions, teammates.families) };
+        })
         .sort((left, right) => timestamp(right.at) - timestamp(left.at)),
-    [teammates.branchChoices, sessionsOn],
+    [teammates.branchChoices, teammates.families, sessionsOn],
   );
   const putAwayCount = archived.length + teamSections.reduce((sum, section) => sum + section.branches.length, 0) + archivedForYou.length;
 
@@ -367,8 +372,6 @@ function ProjectBranches({ projectId }: { projectId: string }) {
         sortValue: (row) => row.branchName,
         render: (row) => {
           const href = branchPageHref(projectId, row.branchName);
-          const sessionCount = row.roots.length;
-          const theirs = row.teammateRoots.length;
           return (
             <>
               <AppLink
@@ -379,8 +382,8 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                 <BranchName name={row.branchName} className="flex-1 text-[12.5px] font-medium" />
               </AppLink>
               <span className={cn("mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] empty:hidden", DATA_TABLE_QUIET_TEXT_CLASS, UNDER_NAME.lastActive)}>
-                <span className={UNDER_NAME.sessions}>{countSessions(sessionCount)}</span>
-                {theirs ? <span className={UNDER_NAME.sessions}>+{theirs} teammates'</span> : null}
+                <span className={UNDER_NAME.sessions}>{countChatsAndSubagents(row.chats, row.subagents)}</span>
+                {row.teammateChats ? <span className={UNDER_NAME.sessions}>+{row.teammateChats} teammates'</span> : null}
                 {Number.isFinite(row.lastActivity) ? <span>{relativeTime(new Date(row.lastActivity).toISOString())}</span> : null}
               </span>
               {row.review ? (
@@ -397,29 +400,23 @@ function ProjectBranches({ projectId }: { projectId: string }) {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         align: "right",
         className: LIVE_COL.sessions,
         sortable: true,
         defaultDirection: "desc",
-        sortValue: (row) => row.roots.length + row.teammateRoots.length,
-        render: (row) => {
-          const sessionCount = row.roots.length;
-          const theirs = row.teammateRoots.length;
-          return (
-            <span className="flex items-center justify-end gap-1.5 text-xs tabular-nums">
-              <span title={countSessions(sessionCount)} className={sessionCount === 0 ? DATA_TABLE_QUIET_TEXT_CLASS : "text-foreground"}>
-                {sessionCount}
+        sortCompare: (left, right) => compareChatCounts(left, right) || left.teammateChats - right.teammateChats,
+        render: (row) => (
+          <ChatCounts chats={row.chats} subagents={row.subagents}>
+            {row.teammateChats ? (
+              <span className={cn("inline-flex items-center gap-0.5 text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)} title={`${countChats(row.teammateChats)} of teammates`}>
+                <Users className="size-3" aria-hidden="true" />
+                {row.teammateChats}
+                <span className="sr-only"> of teammates</span>
               </span>
-              {theirs ? (
-                <span className={cn("inline-flex items-center gap-0.5 text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)} title={`${theirs} of teammates' ${theirs === 1 ? "session" : "sessions"}`}>
-                  <Users className="size-3" aria-hidden="true" />
-                  {theirs}
-                </span>
-              ) : null}
-            </span>
-          );
-        },
+            ) : null}
+          </ChatCounts>
+        ),
       },
       {
         id: "review",
@@ -560,11 +557,11 @@ function ProjectBranches({ projectId }: { projectId: string }) {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         icon: MessageSquare,
         type: "boolean",
-        notWords: ["Has sessions", "No sessions"],
-        getValue: (row) => row.roots.length + row.teammateRoots.length > 0,
+        notWords: ["Has chats or sub-agents", "No chats or sub-agents"],
+        getValue: (row) => row.sessions.length + row.teammateChats > 0,
       },
       {
         id: "lastActive",
@@ -607,7 +604,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
         {branchesQuery.isError || chatsQuery.isError ? (
           <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <p>Could not load the project's {branchesQuery.isError ? "branches" : "sessions"}.</p>
+            <p>Could not load the project's {branchesQuery.isError ? "branches" : "chats"}.</p>
           </div>
         ) : null}
 
@@ -636,8 +633,8 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                   ariaLabel={`Branches of ${projectName}`}
                   maxHeight="tall"
                   itemNoun={["branch", "branches"]}
-                  searchPlaceholder="Search branches and sessions"
-                  searchAriaLabel="Search branches by name, session or review"
+                  searchPlaceholder="Search branches and chats"
+                  searchAriaLabel="Search branches by name, chat or review"
                   searchText={(row) =>
                     [
                       row.branchName,
@@ -717,7 +714,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                 Archived
                 <span className="text-xs font-normal tabular-nums text-muted-foreground">{putAwayCount}</span>
               </h2>
-              {putAwayCount === 0 ? <p className="text-sm text-muted-foreground">Nothing of {projectName} is archived.</p> : null}
+              {putAwayCount === 0 ? <p className="text-sm text-muted-foreground">No archived branches.</p> : null}
               {archived.length ? <ArchivedBranches project={{ id: projectId, slug: projectSlug }} branches={archived} projectArchived={archivedProject} /> : null}
               {teamSections.map((section) => (
                 <TeamArchivedBranches key={section.team.slug} team={section.team} branches={section.branches} teammates={teammates} ownTeams={ownTeams} />
@@ -784,7 +781,7 @@ function GitState({ row, state, working, empty = null }: { row: BranchRow; state
       </span>,
     );
   }
-  if (!row.live) marks.push(<span key="gone" className="text-muted-foreground" title="The branch is gone; its sessions remain">Branch gone</span>);
+  if (!row.live) marks.push(<span key="gone" className="text-muted-foreground" title="The branch is gone; its chats remain">Branch gone</span>);
   for (const entry of row.teams.filter((team) => team.own && team.archive))
     marks.push(
       <span
@@ -799,7 +796,7 @@ function GitState({ row, state, working, empty = null }: { row: BranchRow; state
   return marks.length ? <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">{marks}</span> : empty;
 }
 
-/** Row action controls that need per-branch hooks (`useBranchMenu`). New session opens New Chat with the project and
+/** Row action controls that need per-branch hooks (`useBranchMenu`). New chat opens New Chat with the project and
  * the row's branch chosen (`useOpenNewChat`). */
 function BranchRowActions({
   projectId,
@@ -841,7 +838,7 @@ function BranchRowActions({
 type NewSession = { open: () => void; reason: string | null };
 
 function NewSessionButton({ branchName, newSession }: { branchName: string; newSession: NewSession }) {
-  const label = `New session on ${branchName}`;
+  const label = `New chat on ${branchName}`;
   return (
     <span className="flex shrink-0 opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100 max-md:opacity-100">
       <button
@@ -853,7 +850,7 @@ function NewSessionButton({ branchName, newSession }: { branchName: string; newS
         className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"
       >
         <MessageSquarePlus aria-hidden="true" />
-        <span className="hidden @min-[58rem]/table:inline">New session</span>
+        <span className="hidden @min-[58rem]/table:inline">New chat</span>
       </button>
     </span>
   );
@@ -904,7 +901,7 @@ function BranchRowMenu({
       >
         {newSession ? (
           <MenuItem icon={<MessageSquarePlus />} reason={newSession.reason} onSelect={newSession.open}>
-            New session
+            New chat
           </MenuItem>
         ) : null}
         <MenuItem icon={<MessagesSquare />} onSelect={() => navigate({ to: APP_ROUTE_PATHS.branchRoot, params: { projectId, branchName: row.branchName } })}>
@@ -914,8 +911,8 @@ function BranchRowMenu({
         {row.live ? (
           branchMenu.items
         ) : (
-          <MenuItem icon={<Trash2 />} destructive hint="The branch is gone; its sessions remain." onSelect={onDeleteSessions}>
-            Delete its sessions…
+          <MenuItem icon={<Trash2 />} destructive hint="The branch is gone; its chats remain." onSelect={onDeleteSessions}>
+            Delete its chats…
           </MenuItem>
         )}
         {manageable.map(({ team, archive }) => {
@@ -981,7 +978,7 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
               </AppLink>
               <span className={cn("mt-0.5 text-[11px] @min-[44rem]/table:hidden", DATA_TABLE_QUIET_TEXT_CLASS)}>
                 {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch.archivedBy, userId)}`}
-                {branch.sessionCount !== undefined ? ` · ${countSessions(branch.sessionCount)}` : ""}
+                {branch.sessionCount !== undefined ? ` · ${heldWords(heldBy([branch]))}` : ""}
               </span>
             </>
           );
@@ -1003,17 +1000,13 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         align: "right",
         className: "hidden w-[88px] shrink-0 items-center justify-end @min-[38rem]/table:flex",
         sortable: true,
         defaultDirection: "desc",
-        sortValue: (branch) => branch.sessionCount ?? 0,
-        render: (branch) => (
-          <span className={cn("text-xs tabular-nums", (branch.sessionCount ?? 0) === 0 ? DATA_TABLE_QUIET_TEXT_CLASS : "text-foreground")}>
-            {branch.sessionCount ?? 0}
-          </span>
-        ),
+        sortCompare: (left, right) => compareChatCounts(heldBy([left]), heldBy([right])),
+        render: (branch) => <ChatCounts {...heldBy([branch])} />,
       },
       {
         id: "archivedAt",
@@ -1081,10 +1074,10 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
       },
       {
         id: "hasSessions",
-        label: "Sessions",
+        label: "Chats",
         icon: MessageSquare,
         type: "boolean",
-        notWords: ["Has sessions", "No sessions"],
+        notWords: ["Has chats or sub-agents", "No chats or sub-agents"],
         getValue: (branch) => (branch.sessionCount ?? 0) > 0,
       },
     ],
@@ -1097,8 +1090,8 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
         title="Yours"
         description={
           projectArchived
-            ? "The project's branches: no checkout on any worker; their files, commits and sessions stay readable. They come back with the project."
-            : "Branches you archived: no checkout on any worker; their files, commits and sessions stay readable."
+            ? "The project's branches: no checkout on any worker; their files, commits and chats stay readable. They come back with the project."
+            : "Branches you archived: no checkout on any worker; their files, commits and chats stay readable."
         }
       />
       <DataTable
@@ -1109,7 +1102,8 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
         maxHeight="compact"
         defaultSort={{ column: "archivedAt", direction: "desc" }}
         itemNoun={["branch", "branches"]}
-        searchPlaceholder="Search archived branches"
+        searchPlaceholder="Search branches"
+        searchAriaLabel="Search archived branches"
         searchText={(branch) => `${branch.branchName} ${archivedByLabel(branch.archivedBy, userId)}`}
         filters={filters}
         selectable={!projectArchived ? (branch) => !branch.restoring && !branch.deleting : false}
@@ -1144,12 +1138,14 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
   );
 }
 
-type TeamArchivedBranch = { name: string; sessions: TeammateSession[]; archive: ProjectTeamArchive };
+/** `people`: whose chats and sub-agents are on it, and how many. */
+type TeamArchivedBranch = { name: string; sessions: TeammateSession[]; people: string; archive: ProjectTeamArchive };
 
-function branchPeople(sessions: readonly TeammateSession[]): string {
-  if (!sessions.length) return "No sessions now";
+function branchPeople(sessions: readonly TeammateSession[], families: TeammateSessionTree["families"]): string {
+  if (!sessions.length) return "No chats now";
   const owners = [...new Map(sessions.map((session) => [session.owner.id, session.owner.name])).values()];
-  return `${owners.join(", ")} · ${countSessions(sessions.length)}`;
+  const subagents = sessions.filter((session) => families.parentOf(session.id)).length;
+  return `${owners.join(", ")} · ${countChatsAndSubagents(sessions.length - subagents, subagents)}`;
 }
 
 function branchSubject(repositoryKey: string, branchName: string, sessions: readonly TeammateSession[]): ReaderChoiceSubject {
@@ -1192,7 +1188,7 @@ function TeamArchivedBranches({
                 <BranchName name={branch.name} className="flex-1 text-[12.5px] font-medium" />
               </span>
               <span className={cn("mt-0.5 text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)}>
-                {branchPeople(branch.sessions)} · archived {archivedBy ? `by ${archivedBy.id === userId ? "you" : archivedBy.name}, ` : ""}
+                {branch.people} · archived {archivedBy ? `by ${archivedBy.id === userId ? "you" : archivedBy.name}, ` : ""}
                 {formatDay(archivedAt)}
                 {kept ? " · In your list" : ""}
               </span>
@@ -1289,15 +1285,16 @@ function TeamArchivedBranches({
         maxHeight="compact"
         defaultSort={{ column: "archivedAt", direction: "desc" }}
         itemNoun={["branch", "branches"]}
-        searchPlaceholder={`Search branches archived for ${team.name}`}
-        searchText={(branch) => `${branch.name} ${branchPeople(branch.sessions)}`}
+        searchPlaceholder="Search branches"
+        searchAriaLabel={`Search branches archived for ${team.name}`}
+        searchText={(branch) => `${branch.name} ${branch.people}`}
       />
       <TeamBranchDialogs dialog={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }
 
-type ArchivedForYouRow = { name: string; at: string; sessions: TeammateSession[] };
+type ArchivedForYouRow = { name: string; at: string; sessions: TeammateSession[]; people: string };
 
 function ArchivedForYou({ branches, repositoryKey }: { branches: readonly ArchivedForYouRow[]; repositoryKey: string | null }) {
   const columns = useMemo<readonly DataTableColumn<ArchivedForYouRow>[]>(
@@ -1313,7 +1310,7 @@ function ArchivedForYou({ branches, repositoryKey }: { branches: readonly Archiv
           <>
             <BranchName name={branch.name} className="flex-1 text-[12.5px] font-medium" />
             <span className={cn("mt-0.5 text-[11px]", DATA_TABLE_QUIET_TEXT_CLASS)}>
-              {branchPeople(branch.sessions)} · archived for you, {formatDay(branch.at)}
+              {branch.people} · archived for you, {formatDay(branch.at)}
             </span>
           </>
         ),
@@ -1353,7 +1350,7 @@ function ArchivedForYou({ branches, repositoryKey }: { branches: readonly Archiv
     <div className="space-y-2">
       <PutAwayHeading
         title="Archived for you"
-        description="Teammates' branches you put away, their sessions now and later; they don't know."
+        description="Teammates' branches you put away, their chats now and later; they don't know."
       />
       <DataTable
         rows={branches}
@@ -1363,8 +1360,9 @@ function ArchivedForYou({ branches, repositoryKey }: { branches: readonly Archiv
         maxHeight="compact"
         defaultSort={{ column: "archivedAt", direction: "desc" }}
         itemNoun={["branch", "branches"]}
-        searchPlaceholder="Search branches archived for you"
-        searchText={(branch) => `${branch.name} ${branchPeople(branch.sessions)}`}
+        searchPlaceholder="Search branches"
+        searchAriaLabel="Search branches archived for you"
+        searchText={(branch) => `${branch.name} ${branch.people}`}
       />
     </div>
   );

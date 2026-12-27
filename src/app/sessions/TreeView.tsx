@@ -142,7 +142,7 @@ export const TreeRowView = memo(function TreeRowView({
       menu.onOpenChange(true);
     }
   };
-  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const at = time === "created" && session.createdAt ? session.createdAt : null;
@@ -179,7 +179,7 @@ export const TreeRowView = memo(function TreeRowView({
             checked={selected}
             disabled={!own}
             aria-label={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
-            title={own ? undefined : "A teammate's session: only its owner can mark it"}
+            title={own ? undefined : "Only its owner can mark it"}
             onMouseDown={(event) => event.shiftKey && event.preventDefault()}
             onClick={(event) => {
               event.preventDefault();
@@ -302,7 +302,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
       onToggle(key, false);
     }
   };
-  const label = [name, session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const fresh = (

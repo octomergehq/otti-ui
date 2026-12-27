@@ -132,7 +132,7 @@ export function ArchiveFacts({
       {processes.length ? <StoppedProcesses several={several} processes={processes} /> : null}
       <ArchiveFact icon={Archive} title={`Kept on ${PRODUCT_NAME}, read-only`}>
         {several ? "Their" : "Its"} commits (pushed or not; nothing is pushed), {its} uncommitted and untracked files as {PRODUCT_NAME} last synchronized them, and {its}{" "}
-        conversations. Unarchive to work on {several ? "them" : "it"} again.
+        chats. Unarchive to work on {several ? "them" : "it"} again.
       </ArchiveFact>
       {schedules > 0 ? (
         <ArchiveFact icon={PauseCircle} title="Pauses">

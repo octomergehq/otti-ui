@@ -124,9 +124,8 @@ export const SessionTableRow = memo(function SessionTableRow({
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
   const label = [
     name,
-    session.parentSessionId ? "sub-agent" : null,
+    owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null,
     context ? "shown as the way to matches under it" : null,
-    owner ? `${owner}'s session` : null,
     status.words,
     unseen ? "unseen" : null,
     showProject ? projectName : null,
@@ -179,7 +178,7 @@ export const SessionTableRow = memo(function SessionTableRow({
             checked={selected}
             disabled={!own}
             ariaLabel={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
-            title={own ? undefined : "A teammate's session: only its owner can mark it"}
+            title={own ? undefined : "Only its owner can mark it"}
             onToggle={(range) => onToggle(key, range)}
           />
         )}
@@ -230,7 +229,7 @@ export const SessionTableRow = memo(function SessionTableRow({
       </div>
       {showProject ? (
         <div role="gridcell" className={cn(COLUMN.project, "text-[11px]", sameProject ? QUIET_TEXT : "text-slate-600 dark:text-slate-300", quietCell)}>
-          <span className="min-w-0 truncate" title={sameProject ? `${projectName}, as the session above it` : projectName}>
+          <span className="min-w-0 truncate" title={sameProject ? `${projectName}, as the row above it` : projectName}>
             {projectName}
           </span>
         </div>

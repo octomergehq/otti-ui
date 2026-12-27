@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { countTogether } from "@/app/chat-counts";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { formatBillingDate, planName } from "@/app/billing/billing-format";
 import { AppLink } from "@/app/teams/team-ui";
@@ -28,6 +29,7 @@ import { AccountDeletionError, authClient } from "@/platform-lib/auth-client";
 import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { cn } from "@/lib/utils";
+import { useHeld } from "@/hooks/use-held";
 import { ACCOUNT_DELETED_PATH, ACCOUNT_DELETED_STORAGE_KEY, type AccountDeletionResult, type AccountDeletionView } from "../../../../shared/account-deletion";
 import { teamBillingPath } from "../../../../shared/teams";
 import { ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, TOUCH_BUTTON, useReturnFocus } from "../settings-ui";
@@ -41,8 +43,6 @@ const MAX_STEPS = 40;
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const sameHandle = (typed: string, handle: string) => typed.trim().replace(/^@/, "").toLowerCase() === handle.toLowerCase();
-/** "a", "a and b", "a, b and c". */
-const listed = (items: string[]) => (items.length <= 2 ? items.join(" and ") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`);
 
 /** One line of what goes with the account: a label and what happens. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -83,7 +83,7 @@ function WhatGoes({ view }: { view: AccountDeletionView }) {
           {projects.length ? (
             <>
               <p>
-                {projects.length === 1 ? "1 project, with its" : `${projects.length} projects, each with its`} branches, conversations, files and
+                {projects.length === 1 ? "1 project, with its" : `${projects.length} projects, each with its`} branches, chats, files and
                 history at {PRODUCT_NAME}: <span className="text-foreground">{projects.map((project) => project.slug).join(", ")}</span>.
               </p>
               <p>Your repositories on your git hosts aren't touched.</p>
@@ -92,8 +92,8 @@ function WhatGoes({ view }: { view: AccountDeletionView }) {
             <p>None.</p>
           )}
         </Row>
-        <Row label="Conversations">
-          <p>{conversations.total ? `${plural(conversations.total, "conversation")}, in your projects and your workspace.` : "None."}</p>
+        <Row label="Chats">
+          <p>{conversations.total ? `${countTogether(conversations.total)}, in your projects and your workspace.` : "None."}</p>
           {conversations.runningTotal ? <p>Still running, so stopped first:</p> : null}
           {conversations.running.length ? (
             <ul className="list-disc space-y-0.5 pl-5">
@@ -101,10 +101,10 @@ function WhatGoes({ view }: { view: AccountDeletionView }) {
                 <li key={conversation.id} className="break-words">
                   {conversation.path ? (
                     <a href={conversation.path} className="text-foreground underline-offset-4 hover:underline">
-                      {conversation.name ?? "Untitled conversation"}
+                      {conversation.name ?? "Untitled chat"}
                     </a>
                   ) : (
-                    (conversation.name ?? "Untitled conversation")
+                    (conversation.name ?? "Untitled chat")
                   )}
                 </li>
               ))}
@@ -226,8 +226,8 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
     // The first request does what it can in its time: say what that is (later answers say what is left).
     const first = view.conversations.runningTotal
       ? view.projects.length
-        ? "Stopping your running conversations and deleting your projects…"
-        : "Stopping your running conversations…"
+        ? "Stopping your running agents and deleting your projects…"
+        : "Stopping your running agents…"
       : view.projects.length
         ? "Deleting your projects…"
         : "Deleting your account…";
@@ -267,11 +267,13 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
     if (confirmed && !deleting) void run();
   };
 
+  // What was confirmed, while it is deleted: the page reads what is left when its window gets the focus again.
+  const goes = useHeld(view, deleting);
   const counts = [
-    view.projects.length ? plural(view.projects.length, "project") : null,
-    view.conversations.total ? plural(view.conversations.total, "conversation") : null,
+    goes.projects.length ? plural(goes.projects.length, "project") : null,
+    goes.conversations.total ? countTogether(goes.conversations.total) : null,
   ].filter((count): count is string => Boolean(count));
-  const soloTeams = view.teams.filter((team) => team.outcome === "deleted").map((team) => team.name);
+  const soloTeams = goes.teams.filter((team) => team.outcome === "deleted").map((team) => team.name);
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !deleting && onOpenChange(next)}>
@@ -289,8 +291,8 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm text-muted-foreground">
                 <p>
-                  This deletes your account and everything in it{counts.length ? `: ${listed(counts)}` : ""}.
-                  {view.conversations.runningTotal ? " Running conversations are stopped first." : ""} It can't be undone.
+                  This deletes your account and everything in it{counts.length ? `: ${counts.join(", ")}` : ""}.
+                  {goes.conversations.runningTotal ? " Running agents are stopped first." : ""} It can't be undone.
                 </p>
                 {soloTeams.length ? (
                   <p>

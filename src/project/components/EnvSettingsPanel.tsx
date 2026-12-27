@@ -367,7 +367,7 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
             ? "Unsaved changes"
             : success
               ? "All changes saved"
-              : "Changes apply to every branch and session."}
+              : "Changes apply to every branch and chat."}
       </p>
       <Button type="button" onClick={handleSave} disabled={isSaving || !hasChanges} className="min-h-11">
         {isSaving ? <Loader2 className="animate-spin" /> : <Save />}
@@ -742,7 +742,7 @@ export function EnvSettingsPanel({ projectId }: EnvSettingsPanelProps) {
             <KeyRound className="mb-3 h-5 w-5 text-muted-foreground" />
             <p className="text-sm font-medium">No environment variables yet</p>
             <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-              Add project-wide configuration or secrets for every branch and session.
+              Add project-wide configuration or secrets for every branch and chat.
             </p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <Button variant="outline" size="sm" onClick={() => openAddVariableForm(false)} className="min-h-11">

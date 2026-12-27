@@ -10,7 +10,7 @@
  * menu (`ChatActionsMenu`) with "For everyone in <team>": Archive for <team>… and Remove from <team>… (its owner may)
  * and, where they may, Archive branch for <team>…; another member's opens read-only in the team and has a teammate's
  * menu (`TeammateSessionMenu`). E archives the focused conversation as the
- * sidebar's E does: the reader's own (Archive session, read-only), another member's for the reader alone (Archive for
+ * sidebar's E does: the reader's own (Archive chat, read-only), another member's for the reader alone (Archive for
  * me). Neither leaves the page: it shows the team's place, the same for every member.
  *
  * On the Archive tab a conversation's row says its owner by first name and who archived it for the team and
@@ -174,8 +174,8 @@ function WhereCell({ repositoryLabel, repositoryKey, branchName, place }: { repo
   const { team } = useTeamRows();
   if (branchName === null)
     return (
-      <span title={`${repositoryLabel ?? "Chats"}: a chat without a project, which has no branch, code or Git`} className="flex min-w-0 max-w-full items-center gap-1 text-[10.5px] text-slate-600 dark:text-slate-300">
-        <span className="min-w-0 truncate">{place && repositoryLabel ? repositoryLabel : "Chats"}</span>
+      <span title={`${repositoryLabel ?? "No project"}: a chat without a project, which has no branch, code or Git`} className="flex min-w-0 max-w-full items-center gap-1 text-[10.5px] text-slate-600 dark:text-slate-300">
+        <span className="min-w-0 truncate">{place && repositoryLabel ? repositoryLabel : "No project"}</span>
       </span>
     );
   return (
@@ -247,7 +247,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
   const toggle = (deep: boolean) => rows.toggleGroup(session, tree.open, deep);
   const anchor = () => cardAnchor.current ?? element.current;
   // E, the sidebar's key: on Active a conversation's row archives it, the reader's
-  // own (read-only: Archive session, a main session's) or another member's for the reader alone (Archive for me), and
+  // own (read-only: Archive chat, a main session's) or another member's for the reader alone (Archive for me), and
   // unarchives it again. Neither takes it off this page. A sub-agent archives with its conversation; the Archive tab's
   // rows have their menu.
   const ownArchived = session.kind === "own" && !!session.archive;
@@ -270,7 +270,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       aria-expanded={tree.children > 0 ? tree.open : undefined}
       aria-label={[
         name,
-        own ? "your session" : `${row.owner.name}'s session`,
+        `${own ? "your" : `${row.owner.name}'s`} ${nested ? "sub-agent" : "chat"}`,
         status.words,
         archive?.activeAgain && !nested ? "active again" : null,
         archivedBy,
@@ -353,7 +353,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
               {otherRepository ? <span className="max-w-[86px] shrink-0 truncate font-medium">{repositoryShortName(entry.repositoryLabel ?? row.repositoryKey)}</span> : null}
               {otherRepository ? <span aria-hidden="true" className={TONE.t3}>·</span> : null}
               {row.branchName === null ? (
-                <span className="min-w-0 flex-1 truncate leading-4">Chats</span>
+                <span className="min-w-0 flex-1 truncate leading-4">No project</span>
               ) : (
                 <BranchName name={row.branchName} className="min-w-0 flex-1 leading-4" title={row.branchName} />
               )}
@@ -556,7 +556,7 @@ function TeamArchiveSessionMenu({
   const team = { slug: rows.team.slug, name: rows.team.name };
   const teammate = session.kind === "teammate" ? session : null;
   const href = session.kind === "own" ? getChatSessionHref(session.target, session.id) : teamSessionPath(team.slug, session.id);
-  const label = teammate ? `Actions for ${owner.name}'s session ${name}` : `Actions for ${name}`;
+  const label = teammate ? `Actions for ${owner.name}'s ${nested ? "sub-agent" : "chat"} ${name}` : `Actions for ${name}`;
   const subject = { target: { kind: "session" as const, sessionId: session.id }, name, ownerName: personFirstName(owner.name) };
   const target: TeamSessionTarget = { team, sessionId: session.id, name, owner, own: !teammate, frozen };
   return (
@@ -871,7 +871,7 @@ export function TeamTree({
     return {
       ownFamilies: families.own,
       teammateFamilies: families.teammates,
-      projectLabel: (projectId) => (projectId === null ? "Chats" : (labels.get(projectId) ?? "Project")),
+      projectLabel: (projectId) => (projectId === null ? "No project" : (labels.get(projectId) ?? "Project")),
       projectSlug: (projectId) => labels.get(projectId),
       // What the card says of an own session's branch: whether one of the reader's listed sessions still works on it.
       branchFacts: (projectId, branchName) => ({ sessions: null, busy: ownBusy(projectId, branchName), archiving: false, state: null }),

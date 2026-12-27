@@ -5,7 +5,7 @@
  * it is what is typed now. A remembered `kind: "main"` (the switch's Main before the tree) reads as All.
  *
  * A chip is a condition being made until it has what it needs (a value, a period): it shows, and the filter leaves it
- * out until then (`tableFilter`). A chip that names sessions (Sub-agent of, Session and sub-agents) remembers their
+ * out until then (`tableFilter`). A chip that names sessions (Sub-agent of, Chat and sub-agents) remembers their
  * names; the server answers their current ones (`named`).
  *
  * The groups opened (`open`) are their sessions' IDs, the latest opened last, at most SESSION_TABLE_OPEN_MAX: a
@@ -54,7 +54,7 @@ export type TableState = {
   chips: ChipCondition[];
   sort: SessionTableSort;
   direction: SessionTableDirection;
-  /** The names of the sessions chips name (Sub-agent of, Session and sub-agents), by ID. */
+  /** The names of the sessions chips name (Sub-agent of, Chat and sub-agents), by ID. */
   names: Record<string, string>;
   /** The desktop's view; a phone always shows the tree and leaves this as it is. */
   view: SessionTableView;

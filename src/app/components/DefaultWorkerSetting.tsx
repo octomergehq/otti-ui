@@ -38,7 +38,7 @@ export function DefaultWorkerSetting({ workers, workersLoading, workersError }: 
     <SettingsSection
       id="default-worker"
       title="Default worker"
-      description="New conversations, including issue implementations, start on this worker unless you choose another; existing ones keep theirs."
+      description="New chats, including issue implementations, start on this worker unless you choose another; existing ones keep theirs."
       docs={{ page: "get-started/add-worker", anchor: "choose-a-default-worker" }}
     >
       {settings.isError ? (

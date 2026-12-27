@@ -254,8 +254,8 @@ export function MessageEditor({
         if (pendingFiles.some((file) => file.filename === filename)) return { state: "pending", title: `${filename}: on this device, uploaded when you save or send` };
         const attachment = kept.find((candidate) => candidate.filename === filename);
         if (attachment) return { state: "uploaded", title: `${filename}: uploaded${attachment.worker ? ` to ${attachment.worker.label}` : ""}` };
-        if (artifacts.some((artifact) => artifact.filename === filename)) return { state: "artifact", title: `${filename} in this conversation's artifacts folder` };
-        return { state: "unknown", title: `${filename}: not attached to this message and not in this conversation's artifacts folder` };
+        if (artifacts.some((artifact) => artifact.filename === filename)) return { state: "artifact", title: `${filename} in this chat's artifacts folder` };
+        return { state: "unknown", title: `${filename}: not attached to this message and not in this chat's artifacts folder` };
       },
       preview: (filename) => previewArtifact?.(filename, kept.find((candidate) => candidate.filename === filename)?.worker ?? null),
       deleteFile: async (filename) => {

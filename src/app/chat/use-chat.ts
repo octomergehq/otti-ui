@@ -278,7 +278,7 @@ export function useChat({
       } catch (moveError) {
         // A choice that appeared meanwhile: the rollback asks it again.
         if (choiceRefusalOf(moveError)) throw moveError;
-        setError(apiErrorMessage(moveError, "Failed to move the conversation head"));
+        setError(apiErrorMessage(moveError, "Failed to move the chat's head"));
         setErrorEventCount((count) => count + 1);
         return false;
       } finally {
@@ -301,7 +301,7 @@ export function useChat({
           body: { nodeId, ...(branchName ? { branchName } : {}) },
         });
         if (response.status !== 201) {
-          throw new Error("Failed to fork the conversation");
+          throw new Error("Failed to fork the chat");
         }
         queryClient.setQueryData(chatSessionQueryKey(response.payload.sessionId), {
           status: 200,
@@ -309,7 +309,7 @@ export function useChat({
         });
         return { sessionId: response.payload.sessionId, target: response.payload.session.target as SessionTarget };
       } catch (forkError) {
-        setError(apiErrorMessage(forkError, "Failed to fork the conversation"));
+        setError(apiErrorMessage(forkError, "Failed to fork the chat"));
         setErrorEventCount((count) => count + 1);
         return null;
       } finally {

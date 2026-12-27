@@ -40,7 +40,7 @@ export function useChatSearchNavigation(
       for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, finish);
     };
     // Just below the search panel.
-    const top = () => (container.current?.querySelector('[aria-label="Conversation search"]')?.getBoundingClientRect().bottom ?? 64) + 12;
+    const top = () => (container.current?.querySelector('[aria-label="Chat search"]')?.getBoundingClientRect().bottom ?? 64) + 12;
     const align = () => {
       if (done) return;
       const now = performance.now();

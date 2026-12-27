@@ -513,8 +513,10 @@ const projectBranchSummarySchema = z.object({
   createdAt: z.string(),
   // Latest visible chat activity, independent of checkout/Git metadata updates.
   lastSessionAt: z.string().nullable(),
-  // Visible sessions on this branch (matching the project's branch list SQL).
+  // Visible sessions on this branch (matching the project's branch list SQL),
+  // and how many of them are sub-agents; the others are chats.
   sessionCount: z.number(),
+  subagentCount: z.number(),
   // Where the branch is in its life (deleting, archiving, a deletion that failed, else live).
   lifecycle: branchLifecycleSchema,
   // The branch's stored state: primary flag, merged,
@@ -546,6 +548,8 @@ const archivedBranchSchema = z.object({
   restoring: z.boolean(),
   deleting: z.boolean(),
   sessionCount: z.number().optional(),
+  // How many of its sessions are sub-agents (a project's branch list).
+  subagentCount: z.number().optional(),
   lastSessionAt: z.string().nullable().optional(),
 });
 // Archiving branches: one request names the selected incarnations of a
@@ -595,13 +599,15 @@ const projectBranchArchivePreviewSchema = z.object({
     // What only this branch's checkout holds, each file once: what archiving it alone takes out of the
     // workspace's limits and adds to the archive quota; null until storage has measured the account.
     own: z.object({ files: z.number(), bytes: z.number() }).nullable().optional(),
+    // Its visible sessions, and how many of them are sub-agents; the others are chats.
     sessions: z.number(),
+    subagents: z.number(),
     schedules: z.number(),
     processes: z.array(archivePreviewProcessSchema),
-    // The user's teams that read sessions on the branch, with how many they read and whether the branch is archived
-    // for the team already: the dialog's "Also archive it for <team>" (an owner's
+    // The user's teams that read sessions on the branch, with how many they read (`subagents` of them sub-agents) and
+    // whether the branch is archived for the team already: the dialog's "Also archive it for <team>" (an owner's
     // own branch archive is theirs alone, and the team gets it only when they tick the team).
-    teams: z.array(z.object({ team: z.object({ slug: z.string(), name: z.string() }), sessions: z.number().int().nonnegative(), archived: z.boolean() })),
+    teams: z.array(z.object({ team: z.object({ slug: z.string(), name: z.string() }), sessions: z.number().int().nonnegative(), subagents: z.number().int().nonnegative(), archived: z.boolean() })),
   })),
   // What only the requested branches' checkouts hold, all of them together, each file once: what archiving
   // them takes out of the workspace's limits and adds to the archive quota (as the workspace is now); null until
@@ -4067,10 +4073,12 @@ const sessionTableSchema = z.object({
    * page lists `limit` at a time. */
   topTotal: z.number().int().nonnegative(),
   /** The scope's sessions (the project, which sessions and whose), whatever
-   * the search and the filter: all of them, each status, the unseen main
-   * chats and those with the user's draft. */
+   * the search and the filter: all of them, how many of them are chats (as
+   * the sidebar's list counts them: the others are sub-agents), each status,
+   * the unseen main chats and those with the user's draft. */
   counts: z.object({
     scope: z.number().int().nonnegative(),
+    chats: z.number().int().nonnegative(),
     asking: z.number().int().nonnegative(),
     running: z.number().int().nonnegative(),
     waiting: z.number().int().nonnegative(),
@@ -4260,7 +4268,7 @@ const teamListRowSchema = teamSessionSchema.extend({
   // The caller's own session: its row opens their chat (a project's, by `projectId`, or their workspace's).
   own: z.boolean(),
   projectId: z.string().nullable(),
-  // The caller's own session's archive, so its menu offers Unarchive session; null on another
+  // The caller's own session's archive, so its menu offers Unarchive chat; null on another
   // member's (their frozen session says only `archived`) and while it isn't archived.
   archive: sessionArchiveViewSchema.nullable(),
 });
@@ -5037,7 +5045,7 @@ export const contract = defineContract({
   // A model a shared session names, as its owner's catalog names it: the
   // display name, the efforts it takes and who makes it, found by its ID among
   // all of the owner's connections (IDs are unique across them), for the
-  // transcript's footers and Started subagent rows, whose reader has none of
+  // transcript's footers and Started sub-agent rows, whose reader has none of
   // the owner's providers; and its context window, for the context meter of a
   // teammate whose messages run on it, before the session's first request.
   // Never a connection's name or settings. `model` is

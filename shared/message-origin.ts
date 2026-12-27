@@ -327,9 +327,10 @@ function workerPositions(known: readonly string[]): RegExp {
       `(?<away>^|[.!?]\\s+)${BARE_LABEL}(?= is not connected now; use shell_poll\\b)`,
       // A worker holding a waiting agent's work: "Worker laptop has been disconnected since …", "… is connected again".
       `\\b(?<held>[Ww])orker ${BARE_LABEL}(?= (?:has been disconnected since|is connected again)\\b)`,
-      // Who asked for a compaction: "a shell on worker laptop shell", "agent session Helper (3235247a) · laptop".
+      // Who asked for a compaction: "a shell on worker laptop shell", "agent Helper (3235247a) · laptop" ("agent session
+      // Helper …" as an earlier server writes it).
       `(?<compactingShell>\\ba shell on )worker ${BARE_LABEL}(?: shell)?${ATTRIBUTION_END}`,
-      `(?<compactingAgent>\\bagent session (?:[^\\n·]*?\\([A-Za-z0-9_.:-]{1,8}\\)|[A-Za-z0-9_.:-]{1,8})) · ${BARE_LABEL}${ATTRIBUTION_END}`,
+      `(?<compactingAgent>\\bagent (?:session )?(?:[^\\n·]*?\\([A-Za-z0-9_.:-]{1,8}\\)|[A-Za-z0-9_.:-]{1,8})) · ${BARE_LABEL}${ATTRIBUTION_END}`,
       // A sender as `describeMessageSender` names it, as in a detached child's notice: "… via worker laptop", "the worker laptop shell, source session unverified".
       `(?<via>) via worker ${BARE_LABEL}${ATTRIBUTION_END}`,
       `\\b(?<workerShell>(?:the )?)worker ${BARE_LABEL} shell(?=,)`,

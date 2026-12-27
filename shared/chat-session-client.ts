@@ -49,7 +49,7 @@ class ChatSessionHttpError extends Error {
 
 /** A read the transport's `readGate` held back for good: the session is gone, and the server would answer 404. */
 class ChatGoneError extends ChatSessionHttpError {
-  constructor() { super(404, "Conversation not found"); }
+  constructor() { super(404, "Chat not found"); }
 }
 
 /** The server's own answer that the session doesn't exist (deleted, or not this account's), or a read held back
@@ -646,7 +646,7 @@ export class ChatSessionClient {
       const data = await this.request(this.windowQuery(basis));
       if (epoch !== this.epoch) return;
       received = true;
-      if (data.conversation?.id !== this.sessionId) throw new Error("Conversation identity changed");
+      if (data.conversation?.id !== this.sessionId) throw new Error("The chat's identity changed");
       const next = this.applyServerSession(data, basis).next;
       // A draft command, or a pin, answered meanwhile is newer than what this poll read.
       this.publish({
@@ -720,7 +720,7 @@ export class ChatSessionClient {
       throw new Error("This message is no longer available. Search again to refresh the results.");
     }
     if (data.conversation.revision < this.syncRevision) {
-      throw new Error("The conversation changed while loading this message. Select the result again.");
+      throw new Error("The chat changed while loading this message. Select the result again.");
     }
     this.searchPinned = true;
     const result = this.applyServerSession(data, { ...this.basis(), reset: true });
@@ -886,7 +886,7 @@ export class ChatSessionClient {
         // either: the next poll shows what r5d accepted.
         this.settle(input);
         this.repoll();
-        throw new Error("The server's receipt doesn't match the message this tab sent, so it isn't sent again. The conversation shows what the server accepted.");
+        throw new Error("The server's receipt doesn't match the message this tab sent, so it isn't sent again. The chat shows what the server accepted.");
       }
       this.settle(input);
       this.applyMessageAcknowledgement(result);

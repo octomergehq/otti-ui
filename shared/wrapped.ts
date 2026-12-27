@@ -324,7 +324,7 @@ export const WRAPPED_CARD_COPY: Readonly<Record<WrappedCard, { title: string; ho
   hours: { title: "Agent-hours", holds: "Hours of agent work and the longest run" },
   parallel: { title: "Most at once", holds: "The most agents at work at the same time" },
   tools: { title: "Tool calls", holds: "Shell commands, file edits and reads, browser actions" },
-  work: { title: "The work", holds: "Conversations, sub-agents, projects, machines and branches" },
+  work: { title: "The work", holds: "Chats, sub-agents, projects, machines and branches" },
   models: { title: "Top models", holds: "The models used most, and their efforts" },
   rhythm: { title: "Rhythm", holds: "Time of day, peak hour and busiest weekday" },
   calendar: { title: "Day by day", holds: "Active days, the longest streak and the busiest day" },

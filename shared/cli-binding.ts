@@ -66,17 +66,17 @@ function reasonClause(binding: Extract<CliBinding, { state: "none" }>): string {
 
 /**
  * What the model menu says about the agents it leaves out, or null when it
- * offers all of them: "CLI agents can't continue this conversation: an API
- * model has worked in it.", "Only Claude Code can continue this
- * conversation: it runs in Claude Code's own session."
+ * offers all of them: "CLI agents can't continue this chat: an API model has
+ * worked in it.", "Only Claude Code can continue this chat: it runs in Claude
+ * Code's own session."
  */
 export function cliBindingNote(binding: CliBinding | null | undefined): string | null {
   if (!binding || binding.state === "fresh") return null;
   if (binding.state === "bound") {
     const label = AGENT_LABELS[binding.agent];
-    return `Only ${label} can continue this conversation: it runs in ${label}'s own session${binding.host ? ` on ${binding.host}` : ""}.`;
+    return `Only ${label} can continue this chat: it runs in ${label}'s own session${binding.host ? ` on ${binding.host}` : ""}.`;
   }
-  return `CLI agents can't continue this conversation: ${reasonClause(binding)}.`;
+  return `CLI agents can't continue this chat: ${reasonClause(binding)}.`;
 }
 
 /**
@@ -88,10 +88,10 @@ export function cliBindingRefusal(binding: CliBinding | null | undefined, agent:
   const label = AGENT_LABELS[agent];
   if (binding.state === "bound") {
     const owner = AGENT_LABELS[binding.agent];
-    return `${label} can't continue this conversation: it runs in ${owner}'s own session${binding.host ? ` on ${binding.host}` : ""}. Continue with ${owner} or with an API model.`;
+    return `${label} can't continue this chat: it runs in ${owner}'s own session${binding.host ? ` on ${binding.host}` : ""}. Continue with ${owner} or with an API model.`;
   }
   if (binding.state === "fresh") return null;
-  return `${label} can't continue this conversation: ${reasonClause(binding)}. Continue with an API model.`;
+  return `${label} can't continue this chat: ${reasonClause(binding)}. Continue with an API model.`;
 }
 
 /**
@@ -102,5 +102,5 @@ export function cliBindingRefusal(binding: CliBinding | null | undefined, agent:
 export function cliHeadMoveRefusal(binding: CliBinding | null | undefined): string | null {
   if (binding?.state !== "bound") return null;
   const label = AGENT_LABELS[binding.agent];
-  return `${label} runs this conversation in its own session, which can't go back to an earlier point. Fork the conversation from there instead: the fork continues on an API model.`;
+  return `${label} runs this chat in its own session, which can't go back to an earlier point. Fork the chat from there instead: the fork continues on an API model.`;
 }

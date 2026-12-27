@@ -90,7 +90,7 @@ export function UsageTab({ sessionId, displayName, team = null }: UsageTabProps)
               navigating.current = false;
               setDetails(true);
             }}
-            title="Usage & cost: the session and its sub-agents, each with its model, tokens and cost"
+            title="Usage & cost: the chat and its sub-agents, each with its model, tokens and cost"
           >
             Details
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
@@ -109,13 +109,13 @@ export function UsageTab({ sessionId, displayName, team = null }: UsageTabProps)
           {usage.isLoading && !data ? (
             <p className="flex items-center gap-2 py-2 text-xs text-muted-foreground" role="status">
               <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              Calculating the session's and its sub-agents' usage…
+              Calculating the chat's and its sub-agents' usage…
             </p>
           ) : usage.isError && !data ? (
             <div className="flex items-start gap-2 text-xs text-muted-foreground" role="alert">
               <AlertCircle className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden="true" />
               <p className="min-w-0 flex-1">
-                {apiErrorMessage(usage.error, "Could not load the session's usage.")}{" "}
+                {apiErrorMessage(usage.error, "Could not load the chat's usage.")}{" "}
                 <button type="button" className="cursor-pointer underline" onClick={() => void usage.refetch()}>
                   Retry
                 </button>
@@ -181,7 +181,7 @@ function CompactNow({ sessionId, displayName }: { sessionId: string; displayName
         size="xs"
         disabled={compacting}
         onClick={() => setOpen(true)}
-        title={compacting ? "The session is compacting its context now." : "Summarize the conversation and continue in a fresh context"}
+        title={compacting ? "The chat is compacting its context now." : "Summarize the conversation and continue in a fresh context"}
       >
         {compacting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <FoldVertical aria-hidden="true" />}
         Compact now…

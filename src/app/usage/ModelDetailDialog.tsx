@@ -1,5 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, SlidersHorizontal, X } from "lucide-react";
+import { countTogether } from "@/app/chat-counts";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -131,7 +132,7 @@ export function ModelDetailDialog({
                 </span>
                 <span>·</span>
                 <span className="tabular-nums">
-                  {formatInteger(model.sessions)} {model.sessions === 1 ? "session" : "sessions"} · {formatInteger(model.steps)} model {model.steps === 1 ? "step" : "steps"}
+                  {countTogether(model.sessions)} · {formatInteger(model.steps)} model {model.steps === 1 ? "step" : "steps"}
                 </span>
                 <span
                   className={cn(

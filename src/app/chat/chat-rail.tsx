@@ -271,7 +271,7 @@ export function ChatRail({
     <div ref={railRef} className={cn("pointer-events-none absolute inset-y-0 hidden w-8", view.fits && "xl:block")}>
       <nav
         ref={navRef}
-        aria-label="Conversation outline"
+        aria-label="Chat outline"
         aria-description="Hover to preview a message. Click to jump. Alt+Up and Alt+Down move between marks."
         onPointerLeave={() => setHovered(null)}
         className="pointer-events-auto fixed top-1/2 z-20 flex w-8 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

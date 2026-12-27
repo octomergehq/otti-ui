@@ -161,11 +161,11 @@ export function keepsDefaultModel(providers: ModelProviders, scoped: ModelProvid
   return scoped === providers || !providers.defaultSelection || scoped.defaultSelection === providers.defaultSelection;
 }
 
-/** "Fix login, Review PR and 2 other sessions". */
+/** "Fix login, Review PR and 2 others". */
 function sessionsText(names: readonly string[]): string {
   if (names.length <= 3) return listText(names);
   const others = names.length - 2;
-  return `${names.slice(0, 2).join(", ")} and ${others} other sessions`;
+  return `${names.slice(0, 2).join(", ")} and ${others} others`;
 }
 
 /**

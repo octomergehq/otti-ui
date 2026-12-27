@@ -4,8 +4,8 @@
  * - On a chat, where the page beside the sidebar has room for a panel (`chat.panel`), each opens beside the chat:
  *   the open one is marked, choosing it again closes the panel, choosing another replaces it. Without the room each
  *   goes to its page, as on a phone.
- * - On the branch's own pages, Sessions (n) comes first, then the same four, each going to its page; the page shown
- *   is marked. A project's page calls its list of sessions the same (ProjectHeader.tsx).
+ * - On the branch's own pages, Chats (n) comes first, then the same four, each going to its page; the page shown
+ *   is marked. A project's page calls its list the same (ProjectHeader.tsx).
  * - Git says the branch's git state (`GitButtonState`): `↑2 ↓3 +148 −9`, a dot for what has no number, and every part
  *   of it in words in its tooltip and accessible name.
  * - In the compact bar (a phone, or a header with no room for them) they are the header menu's items, each going to
@@ -24,7 +24,7 @@ import { shellPageHref } from "@/project/components/shell-worker-choice";
 import { cn } from "@/lib/utils";
 import type { GitButtonState } from "./branch-git";
 
-/** Which of the branch's own pages shows: the branch page (Sessions) or one of its views. */
+/** Which of the branch's own pages shows: the branch page (Chats) or one of its views. */
 export type BranchPage = "sessions" | BranchPanelView;
 
 /** The Code page's address names the open file (`?path=src/app.ts`), which the page selects, and any lines
@@ -84,8 +84,9 @@ export type BranchViewsProps = {
   git: GitButtonState;
   /** On a chat: its id (its Shell page shows its shell), and its side panel where the page has room for one. */
   chat?: { sessionId: string; panel: BranchViewsPanel | null };
-  /** On the branch's own pages: the page shown, and how many sessions the branch page lists (unknown while they load). */
-  page?: { current: BranchPage; sessionsCount?: number };
+  /** On the branch's own pages: the page shown, and how many chats are on the branch (none while they load, or where
+   * only sub-agents work on it). */
+  page?: { current: BranchPage; chats?: number };
   /** A teammate's shared session: only these views (Git and Code), which
    * have no pages of their own: `chat.panel` opens them, beside the chat or over it where the page has no room. */
   reader?: { views: readonly BranchPanelView[] };
@@ -100,7 +101,7 @@ function viewItems({ projectId, branchName, chat, page, reader }: BranchViewsPro
     icon: BRANCH_VIEW_ICONS[view],
     href: branchViewHref(view, { projectId, branchName, sessionId: chat?.sessionId }),
   }));
-  return page ? [{ id: "sessions", label: "Sessions", count: page.sessionsCount, icon: MessagesSquare, href: branchPageHref(projectId, branchName) }, ...views] : views;
+  return page ? [{ id: "sessions", label: "Chats", count: page.chats, icon: MessagesSquare, href: branchPageHref(projectId, branchName) }, ...views] : views;
 }
 
 const itemName = (item: ViewItem, git: GitButtonState) => (item.id === "git" ? git.words : item.count !== undefined ? `${item.label} (${item.count})` : item.label);

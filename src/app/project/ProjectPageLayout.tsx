@@ -38,7 +38,7 @@ function ArchivedProjectBanner({ projectId }: { projectId: string }) {
         ) : (
           "Archived."
         )}{" "}
-        <span className="text-muted-foreground">Its branches and sessions are kept on the server, on no worker, and stay readable.</span>
+        <span className="text-muted-foreground">Its branches and chats are kept on the server, on no worker, and stay readable.</span>
       </p>
       <Button
         size="xs"

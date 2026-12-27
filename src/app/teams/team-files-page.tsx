@@ -119,7 +119,7 @@ function TeamFiles({ team }: { team: string }) {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          The files of the conversations shared with {view.name}, as their messages linked, attached, saved or uploaded them, and the files members
+          The files of the chats shared with {view.name}, as their messages linked, attached, saved or uploaded them, and the files members
           shared on their own. Each opens at the newest version shared with the team.
         </p>
         {error ? <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p> : null}
@@ -132,7 +132,7 @@ function TeamFiles({ team }: { team: string }) {
             <p className="max-w-md text-sm text-muted-foreground">
               {filtered
                 ? "No file shared with the team has that name, or is that member's."
-                : "Files that conversations shared with the team link, attach, save or upload appear here, and so does a file shared on its own: open it beside its chat and choose Share in its title bar."}
+                : "Files that chats shared with the team link, attach, save or upload appear here, and so does a file shared on its own: open it beside its chat and choose Share in its title bar."}
             </p>
           </div>
         ) : (
@@ -227,7 +227,7 @@ function TeamFileRow({ file, viewerId, busy, stopping, onOpen, onStop }: {
                 <span className="inline-flex min-w-0 items-center gap-1">
                   <KindIcon className="size-3 shrink-0" aria-hidden="true" />
                   {CONVERSATION_FILE_KIND_LABELS[file.kind]} in
-                  <AppLink href={file.session.path} className="truncate underline-offset-2 hover:underline">{file.session.name ?? "Untitled session"}</AppLink>
+                  <AppLink href={file.session.path} className="truncate underline-offset-2 hover:underline">{file.session.name ?? "Untitled chat"}</AppLink>
                 </span>
               ) : (
                 <span>{CONVERSATION_FILE_KIND_LABELS[file.kind]}</span>
@@ -253,7 +253,7 @@ function TeamFileRow({ file, viewerId, busy, stopping, onOpen, onStop }: {
               disabled={busy}
               onClick={onStop}
               aria-label={`Stop sharing ${file.name} on its own`}
-              title={file.via === "share" && !file.session ? "Stop sharing it with the team" : "Stop sharing it on its own: the team still opens it through its conversation"}
+              title={file.via === "share" && !file.session ? "Stop sharing it with the team" : "Stop sharing it on its own: the team still opens it through its chat"}
             >
               {stopping ? <Loader2 className="animate-spin" /> : <X />}
               {mine ? "Stop sharing" : "Remove"}

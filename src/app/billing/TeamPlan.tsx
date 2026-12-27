@@ -61,7 +61,7 @@ export function TeamPlanCard({ plan, interval, children }: { plan: TeamPlanView;
         </li>
         <li className="flex min-w-0 items-start gap-2.5">
           <HardDrive aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Each member's storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for their workspace and conversations</span>
+          <span>Each member's storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for their workspace and chats</span>
         </li>
         <li className="flex min-w-0 items-start gap-2.5">
           <FolderTree aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

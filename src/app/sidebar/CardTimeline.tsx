@@ -4,7 +4,7 @@
  * draws them (`TimelineBar`: runs solid, waits amber, colour strongest on what goes on now, a dashed now), over the
  * last 24 h, 2 d or 7 d, or Fit (the default: from the earliest of them to now, as the Timeline's Fit), remembered on
  * the device; and, where All chats can show the session (the user's own, or a teammate's on a repository the user
- * has a project for), Open in Timeline: All chats in the Timeline view with the session's "Session and sub-agents"
+ * has a project for), Open in Timeline: All chats in the Timeline view with the session's "Chat and sub-agents"
  * chip.
  *
  * Its runs are read when the card opens (the card mounts while it shows): the Timeline's endpoint for the sessions it
@@ -69,7 +69,7 @@ const createdOf = (session: ListSession) => Date.parse(session.createdAt ?? "") 
 
 /**
  * `team`: the team a teammate's sessions are read through (the one that reads them); `openInTable`: whether All
- * sessions can show the session, which Open in Timeline opens.
+ * chats can show the session, which Open in Timeline opens.
  */
 export function CardTimeline({ session, families, onOpen, team, openInTable }: { session: ListSession; families: SessionFamilies<ListSession>; onOpen?: () => void; team?: string; openInTable: boolean }) {
   const [range, setRange] = useState<CardRange>(readRange);

@@ -13,7 +13,6 @@ import {
   archiveErrorMessage,
   archiveRetryText,
   countBranches,
-  countConversations,
   countFiles,
   countProcesses,
   countSchedules,
@@ -30,6 +29,7 @@ import {
 } from "./archive-model";
 import { usePrimaryBranch, useProjectBranchList } from "./use-archive";
 import { refreshAfterTeamArchive } from "./session-archive-model";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
@@ -110,7 +110,7 @@ function previewLine(preview: ArchivePreviewBranch | undefined): string {
   const size = preview.own ? `${checkout}, ${formatSize(preview.own.bytes)} only in this branch` : checkout;
   const schedules = preview.schedules ? `${countSchedules(preview.schedules)} to pause` : null;
   const processes = preview.processes.length ? `${countProcesses(preview.processes.length)} to stop` : null;
-  return [size, countConversations(preview.sessions), schedules, processes].filter(Boolean).join(" · ");
+  return [size, countChatsAndSubagents(preview.sessions - preview.subagents, preview.subagents), schedules, processes].filter(Boolean).join(" · ");
 }
 
 /** A branch's outcome from the archive request's answer for it. `counted`: the limits count each file once, so
@@ -138,8 +138,8 @@ function archiveOutcome(branch: ArchiveBranchTarget, result: BranchArchiveResult
 
 /** A team the dialog offers "Also archive it for <team>" for: one of the user's teams that reads
  * sessions on branches the dialog archives and hasn't archived them for the team, with those branches and how many of
- * their sessions it reads. */
-type OfferedTeam = { slug: string; name: string; branches: Array<{ branch: ArchiveBranchTarget; sessions: number }> };
+ * their chats and sub-agents it reads. */
+type OfferedTeam = { slug: string; name: string; branches: Array<{ branch: ArchiveBranchTarget; chats: number; subagents: number }> };
 
 function teamsToOffer(branches: readonly ArchiveBranchTarget[], previews: ReadonlyMap<string, ArchivePreviewBranch>): OfferedTeam[] {
   const teams = new Map<string, OfferedTeam>();
@@ -147,36 +147,37 @@ function teamsToOffer(branches: readonly ArchiveBranchTarget[], previews: Readon
     for (const reading of previews.get(branch.branchId)?.teams ?? []) {
       if (reading.archived) continue;
       const entry = teams.get(reading.team.slug) ?? { slug: reading.team.slug, name: reading.team.name, branches: [] };
-      entry.branches.push({ branch, sessions: reading.sessions });
+      entry.branches.push({ branch, chats: reading.sessions - reading.subagents, subagents: reading.subagents });
       teams.set(reading.team.slug, entry);
     }
   return [...teams.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
 
-/** The checkbox's words for a team: the sessions it reads on the branches, and what staying unticked means. */
+/** The checkbox's words for a team: what it reads on the branches, and what staying unticked means. */
 function teamChoice(team: OfferedTeam, total: number): TeamArchiveChoice {
   const name = team.name;
   const page = `on ${name}'s page and in teammates' sidebars, read-only,`;
   if (team.branches.length === 1) {
-    const { branch, sessions } = team.branches[0]!;
-    const reads = sessions === 0 ? "the branch" : sessions === 1 ? "its session" : `its ${sessions.toLocaleString()} sessions`;
+    const { branch, chats, subagents } = team.branches[0]!;
+    const sessions = chats + subagents;
+    const reads = sessions === 0 ? "the branch" : sessions === 1 ? (chats ? "its chat" : "its sub-agent") : `its ${countChatsAndSubagents(chats, subagents)}`;
     return {
       slug: team.slug,
       label: total === 1 ? `Also archive it for ${name}` : `Also archive ${branch.branchName} for ${name}`,
       detail: `${name} reads ${reads}. Unticked, ${sessions > 1 ? "they stay" : "it stays"} ${page} until ${name} archives the branch.`,
     };
   }
-  const sessions = team.branches.reduce((sum, entry) => sum + entry.sessions, 0);
+  const chats = team.branches.reduce((sum, entry) => sum + entry.chats, 0);
+  const subagents = team.branches.reduce((sum, entry) => sum + entry.subagents, 0);
   const count = team.branches.length;
   const which = count === total ? (count === 2 ? "both" : `all ${count}`) : `${count} of them`;
   return {
     slug: team.slug,
     label: `Also archive them for ${name}`,
-    detail: `${name} reads ${countSessions(sessions)} on ${which}. Unticked, they stay ${page} until ${name} archives the branches.`,
+    detail: `${name} reads ${countChatsAndSubagents(chats, subagents)} on ${which}. Unticked, they stay ${page} until ${name} archives the branches.`,
   };
 }
 
-const countSessions = (count: number) => `${count.toLocaleString()} ${count === 1 ? "session" : "sessions"}`;
 
 /**
  * Archive branch… and Archive N branches: the
@@ -326,8 +327,8 @@ export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogPr
                   : "It left the sidebar's list and is under Archived; its pages stay readable."
                 : "Nothing was archived: the branches stay as they were."
               : several
-                ? `Archived branches leave every worker and stop counting toward your workspace limits. Their files, commits and conversations stay on ${PRODUCT_NAME}, read-only, until you unarchive them.`
-                : `An archived branch leaves every worker and stops counting toward your workspace limits. Its files, commits and conversations stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
+                ? `Archived branches leave every worker and stop counting toward your workspace limits. Their files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive them.`
+                : `An archived branch leaves every worker and stops counting toward your workspace limits. Its files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
           </DialogDescription>
         </DialogHeader>
         {outcomes ? (
@@ -468,7 +469,8 @@ export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProp
   const counted = preview.quota?.counted === "distinct";
   const schedules = previews.reduce((sum, branchPreview) => sum + (branchPreview?.schedules ?? 0), 0);
   const processes = stoppedProcesses(previews);
-  const sessions = previews.reduce((sum, branchPreview) => sum + (branchPreview?.sessions ?? 0), 0);
+  const subagents = previews.reduce((sum, branchPreview) => sum + (branchPreview?.subagents ?? 0), 0);
+  const chats = previews.reduce((sum, branchPreview) => sum + (branchPreview?.sessions ?? 0), 0) - subagents;
   const listError = list.isError ? archiveErrorMessage(list.error, "Could not load the project's branches.") : null;
   const loading = list.isPending || preview.loading;
 
@@ -510,7 +512,7 @@ export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProp
           <DialogDescription>
             {archived
               ? "The project left the project list for Archived projects. Unarchive it from its menu or the Archived view."
-              : `Archiving a project archives every branch of it, the primary one included. It leaves the project list and takes no new branch or conversation; its files, commits and conversations stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
+              : `Archiving a project archives every branch of it, the primary one included. It leaves the project list and takes no new branch or chat; its files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
           </DialogDescription>
         </DialogHeader>
         {error ? (
@@ -535,7 +537,7 @@ export function ArchiveProjectDialog({ project, open, onOpenChange }: DialogProp
         ) : (
           <>
             <p className="text-sm">
-              {countBranches(live.length)} · {files != null && bytes != null ? `${countFiles(files)} · ${formatSize(bytes)}` : "size unknown"} · {countConversations(sessions)}
+              {countBranches(live.length)} · {files != null && bytes != null ? `${countFiles(files)} · ${formatSize(bytes)}` : "size unknown"} · {countChatsAndSubagents(chats, subagents)}
               {archivedBefore ? (
                 <span className="block text-xs text-muted-foreground">
                   {countBranches(archivedBefore)} archived before {archivedBefore === 1 ? "stays archived on its own" : "stay archived on their own"}.

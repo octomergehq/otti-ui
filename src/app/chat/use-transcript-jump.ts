@@ -28,7 +28,7 @@ export function scrollRowIntoView({ virtualizer, moveTo }: TranscriptRows, index
  */
 export function transcriptTopInset(container: HTMLDivElement | null): number {
   const covers = container ? pageCoverEdges(container, container.getBoundingClientRect()).top : -Infinity;
-  const search = container?.querySelector('[aria-label="Conversation search"]')?.getBoundingClientRect().bottom ?? -Infinity;
+  const search = container?.querySelector('[aria-label="Chat search"]')?.getBoundingClientRect().bottom ?? -Infinity;
   return Math.max(48, covers, search) + 16;
 }
 

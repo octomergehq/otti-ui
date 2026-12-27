@@ -1,5 +1,5 @@
 /**
- * The project's header: one header over the project's pages, Sessions,
+ * The project's header: one header over the project's pages, Chats,
  * Branches and Settings, in the branch header's style (`src/app/branch/BranchHeader.tsx`): 48 px, beside the sidebar
  * on wide screens and across the top on a phone, mounted by `ProductNavbar` as the branch header is.
  *
@@ -7,7 +7,7 @@
  * | --- | --- |
  * | Title | the project's name (`projectDisplayName`) |
  * | Under it | its remote, as host and path (a link to the repository's page where the host's is known), or "No remote"; who reads it ("shared with Acme") |
- * | Right | the views, Sessions (where the page opens, as a branch's header has its Sessions first), Branches (n) and Settings, as one segmented control; New chat (the New chat page with the project chosen); the menu |
+ * | Right | the views, Chats (where the page opens, as a branch's header has its Chats first), Branches (n) and Settings, as one segmented control; New chat (the New chat page with the project chosen); the menu |
  *
  * The menu has the project's own actions (`useProjectMenu`: Mark all as seen while one of its sessions is unseen, Pin
  * or Unpin, Share…, Archive project…, Delete project…; an archived project's Unarchive project… and Delete project…).
@@ -33,7 +33,7 @@ import { AppLink } from "@/app/teams/team-ui";
 import { useProjectMenu, type ProjectMenuTarget } from "./project-actions";
 import { projectReadersWords, useProjectReaders, useProjectRemote, type ProjectRemote } from "./project-data";
 
-/** The project's views: its Sessions (on every branch, the latest first; the page `/project/<id>` opens), its Branches
+/** The project's views: its Chats (on every branch, the latest first; the page `/project/<id>` opens), its Branches
  * and its Settings. */
 export type ProjectView = "sessions" | "branches" | "settings";
 
@@ -43,7 +43,7 @@ const VIEW_PATHS = {
   settings: APP_ROUTE_PATHS.projectSettings,
 } as const satisfies Record<ProjectView, string>;
 
-/** Which of the project's views shows: Settings on its index and its sections, Branches on its page, else Sessions. */
+/** Which of the project's views shows: Settings on its index and its sections, Branches on its page, else Chats. */
 export function useProjectView(projectId: string): ProjectView {
   const { pathname } = useLocation();
   if (isRoutePathActive(pathname, APP_ROUTE_PATHS.projectSettings, { projectId }, { fuzzy: true })) return "settings";
@@ -60,7 +60,7 @@ type ViewItem = { id: ProjectView; label: string; count?: number; icon: LucideIc
 
 function viewItems(projectId: string, branchCount: number | undefined): ViewItem[] {
   return [
-    { id: "sessions", label: "Sessions", icon: MessagesSquare, href: projectViewHref(projectId, "sessions") },
+    { id: "sessions", label: "Chats", icon: MessagesSquare, href: projectViewHref(projectId, "sessions") },
     { id: "branches", label: "Branches", count: branchCount, icon: GitBranch, href: projectViewHref(projectId, "branches") },
     { id: "settings", label: "Settings", icon: Settings, href: projectViewHref(projectId, "settings") },
   ];

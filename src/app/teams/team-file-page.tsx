@@ -167,7 +167,7 @@ function TeamFile({ team, sessionId }: { team: string; sessionId: string }) {
       <PersonAvatar person={file.owner} className="size-4 text-[9px]" />
       <span className="font-medium text-foreground">{ownerName === null ? "You" : file.owner.name}</span>
       <span aria-hidden="true">·</span>
-      <span>{file.via === "share" ? "shared on its own" : file.session?.name ? <>from <a href={file.session.path} className="underline-offset-2 hover:underline">{file.session.name}</a></> : "from a shared conversation"}</span>
+      <span>{file.via === "share" ? "shared on its own" : file.session?.name ? <>from <a href={file.session.path} className="underline-offset-2 hover:underline">{file.session.name}</a></> : "from a shared chat"}</span>
       <span aria-hidden="true">·</span>
       <time dateTime={file.at} title={new Date(file.at).toLocaleString()}>{relativeTime(file.at)}</time>
       <span aria-hidden="true">·</span>

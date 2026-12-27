@@ -1,7 +1,7 @@
 /**
  * The list's other rows: the quiet rows in the list's muted tone, with nothing on hover ("10 more", "Start a new chat",
  * and in All projects the archived projects' group, "All archived work…" and "New project"), and the heading of a
- * branch in the grouping by branch, the one place in the list where a branch's name is, with its git mark, New session
+ * branch in the grouping by branch, the one place in the list where a branch's name is, with its git mark, New chat
  * and the branch's menu.
  */
 import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
@@ -208,7 +208,7 @@ const HEADING_HOVER_ROOM = 52;
 /**
  * A branch's heading in the grouping by branch: its name in the monospace face, shortened namespace-first
  * where it doesn't fit, and its git mark in the last place, from what the list knows of the branch (`branch`,
- * `facts`). On hover New session, which opens New chat on the branch, and the branch's menu, mounted while it shows,
+ * `facts`). On hover New chat, which opens the New chat page on the branch, and the branch's menu, mounted while it shows,
  * take the row's end, and the git mark gives way to them. A branch only teammates have here is a heading without
  * either.
  */
@@ -280,7 +280,7 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
       ) : null}
       {own ? (
         <>
-          <button type="button" tabIndex={-1} aria-label={`New session in ${branchName}`} title="New session in this branch" onClick={newSession} className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}>
+          <button type="button" tabIndex={-1} aria-label={`New chat on ${branchName}`} title="New chat on this branch" onClick={newSession} className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}>
             <Plus />
           </button>
           {menu.mounted ? (

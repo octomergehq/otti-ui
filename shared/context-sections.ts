@@ -50,22 +50,22 @@ export type ContextSectionInfo = {
 
 export const CONTEXT_SECTIONS: Record<ContextSectionId, ContextSectionInfo> = {
   base: { label: "Base prompt", description: "The installation's base instructions for its coding agent." },
-  memory: { label: "Session memory", description: "Where the agent keeps working notes for this conversation, and when to use them." },
+  memory: { label: "Chat memory", description: "Where the agent keeps working notes for this chat, and when to use them." },
   "account-instructions": { label: "Account AGENTS.md", description: "Your account instructions." },
-  "project-instructions": { label: "Project AGENTS.md", description: "The root AGENTS.md of this conversation's project checkout." },
+  "project-instructions": { label: "Project AGENTS.md", description: "The root AGENTS.md of this chat's project checkout." },
   "private-instructions": { label: "Private AGENTS.md", description: "Your private instructions for this project, kept outside its repository." },
   skills: { label: "Skills", description: `How the agent finds your account and project skills (${OTTI_COMMANDS.cli} get skills) and uses one: it reads a skill's SKILL.md before following it.` },
   guidance: {
     label: "Platform guidance",
-    description: "How to work here: scope, files, Git, credentials, browser safety, subagents, plans and shared resources.",
+    description: "How to work here: scope, files, Git, credentials, browser safety, sub-agents, plans and shared resources.",
   },
   conversation: {
-    label: "This conversation",
+    label: "This chat",
     description: "Its project, its parent agent and Git attribution.",
   },
   live: {
     label: "Live state",
-    description: "How the agent looks up what changes while it works: workers and remotes, this conversation's name, worker, branch, working directory and shown plan, the models it can use and the one it runs on, the MCP servers, another branch's claim on its checkout, and the teams the conversation is shared with.",
+    description: "How the agent looks up what changes while it works: workers and remotes, this chat's name, worker, branch, working directory and shown plan, the models it can use and the one it runs on, the MCP servers, another branch's claim on its checkout, and the teams the chat is shared with.",
   },
   environment: { label: "Environment", description: "How the agent looks up the names and descriptions, never the values, of your account and project environment." },
 };

@@ -76,7 +76,7 @@ export type TeamSection = { key: string; header: TeamSectionHeader | null; entri
 
 export type TeamListModel = {
   sections: TeamSection[];
-  /** While a filter is on: how many conversations match, of how many the member lets in ("2 of 12 sessions"). */
+  /** While a filter is on: how many conversations match, of how many the member lets in ("2 of 12 chats"). */
   footer: { shown: number; total: number } | null;
   /** Why the list has no rows: nothing in scope, or nothing matches the filter. */
   empty: "none" | "no-match" | null;

@@ -14,7 +14,7 @@ export function getChatSessionHref(target: SessionTarget, sessionId: string): st
           sessionId,
         });
 
-  if (!href) throw new Error("Unable to resolve chat session route");
+  if (!href) throw new Error("Unable to resolve the chat's address");
   return href;
 }
 
@@ -28,7 +28,7 @@ export function getChatSessionTextHref(target: SessionTarget, sessionId: string)
           sessionId,
         });
 
-  if (!href) throw new Error("Unable to resolve chat session text route");
+  if (!href) throw new Error("Unable to resolve the address of the chat's text");
   return href;
 }
 

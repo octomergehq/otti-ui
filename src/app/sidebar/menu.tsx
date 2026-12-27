@@ -282,8 +282,8 @@ const DROPDOWN_REASON = "data-[disabled]:opacity-100 data-[disabled]:text-muted-
  * An item. `reason` disables it and says why under its label; `hint` says more about an enabled one. `href` makes it
  * a link (in a new tab with `external`), which keeps the browser's own ways of opening it; an app's page opens in
  * place on a plain click, as `AppLink` does, and runs `onSelect` as a chosen item does. `shortcut` is a key that
- * chooses it while its menu has the focus (Archive session's E), shown at its end; on a phone's sheet, which no keyboard
- * reaches, neither. `keys` is the page's shortcut that does the same outside the menu (Search conversation's ⌘⇧F): shown at
+ * chooses it while its menu has the focus (Archive chat's E), shown at its end; on a phone's sheet, which no keyboard
+ * reaches, neither. `keys` is the page's shortcut that does the same outside the menu (Search chat's ⌘⇧F): shown at
  * its end too, and named for assistive technology (`label` as the keyboard writes it, `aria` as `aria-keyshortcuts`
  * does).
  */

@@ -31,6 +31,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { countTogether } from "@/app/chat-counts";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
@@ -210,7 +211,7 @@ function StorageLimitNotice({ usage }: { usage: UsageView }) {
       actions={
         <>
           <Button type="button" size="sm" variant="outline" className={TOUCH_BUTTON} onClick={() => scrollToSection("conversations")}>
-            Largest conversations
+            Largest chats
           </Button>
           <Button asChild size="sm" variant="outline" className={TOUCH_BUTTON}>
             <Link to={APP_ROUTE_PATHS.archived}>
@@ -223,9 +224,9 @@ function StorageLimitNotice({ usage }: { usage: UsageView }) {
     >
       <p>
         {full
-          ? `Your workspace and your conversations hold ${formatSize(storage.usedBytes)} of ${formatSize(storage.limitBytes)}, so agents take no new work and your workspace can't grow. `
-          : `Your workspace and your conversations hold ${percentText(storage.usedBytes, storage.limitBytes)} of it. Once it's full, agents take no new work and your workspace can't grow. `}
-        Delete conversations you no longer need, archive or delete branches, or remove files. A response already being written finishes, and reading, deleting and archiving keep working.
+          ? `Your workspace and your chats hold ${formatSize(storage.usedBytes)} of ${formatSize(storage.limitBytes)}, so agents take no new work and your workspace can't grow. `
+          : `Your workspace and your chats hold ${percentText(storage.usedBytes, storage.limitBytes)} of it. Once it's full, agents take no new work and your workspace can't grow. `}
+        Delete chats you no longer need, archive or delete branches, or remove files. A response already being written finishes, and reading, deleting and archiving keep working.
       </p>
     </Callout>
   );
@@ -241,13 +242,13 @@ function StorageMeter({ storage }: { storage: StorageView }) {
   const scale = Math.max(storage.usedBytes, storage.limitBytes);
   const parts = [
     { label: "Workspace", bytes: storage.workspaceBytes, className: BAR_TONES[tone] },
-    { label: "Conversations", bytes: storage.conversationBytes, className: cn(BAR_TONES[tone], "opacity-50") },
+    { label: "Chats", bytes: storage.conversationBytes, className: cn(BAR_TONES[tone], "opacity-50") },
   ];
   return (
     <div className="min-w-0 space-y-2">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
         <p className="text-sm font-medium">
-          Storage<span className="font-normal text-muted-foreground"> · workspace and conversations</span>
+          Storage<span className="font-normal text-muted-foreground"> for your workspace and chats</span>
         </p>
         <p className="text-sm tabular-nums">
           <span className="text-muted-foreground">{value}</span>
@@ -261,7 +262,7 @@ function StorageMeter({ storage }: { storage: StorageView }) {
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.min(100, percent)}
-        aria-valuetext={`${value}, ${shown}: the workspace ${formatSize(storage.workspaceBytes)}, conversations ${formatSize(storage.conversationBytes)}`}
+        aria-valuetext={`${value}, ${shown}: the workspace ${formatSize(storage.workspaceBytes)}, chats ${formatSize(storage.conversationBytes)}`}
         className="flex h-2 w-full gap-px overflow-hidden rounded-full bg-muted"
       >
         {parts.map((part) =>
@@ -296,7 +297,7 @@ function StorageSection({ usage }: { usage: UsageView }) {
     <SettingsSection
       id="storage"
       title="Storage"
-      description="Your synchronized workspace and your conversations share this storage. Once they fill it, agents take no new work and your workspace can't grow until you free space. Archived branches count toward the archive quota instead."
+      description="Your synchronized workspace and your chats share this storage. Once they fill it, agents take no new work and your workspace can't grow until you free space. Archived branches count toward the archive quota instead."
       docs={{ page: "platform/usage", anchor: "storage" }}
     >
       <SettingsCard className="space-y-3">
@@ -529,7 +530,7 @@ function ProjectBranches({ project, limits, updatedAt }: { project: UsageByProje
                   <p className="mt-0.5 flex flex-wrap gap-1">
                     {isPrimary ? <StatusBadge tone="info">Primary</StatusBadge> : null}
                     {merged ? <StatusBadge tone="ok">Merged</StatusBadge> : null}
-                    {idle ? <StatusBadge title={`No conversation for ${IDLE_SUGGESTION_DAYS} days or more`}>Idle</StatusBadge> : null}
+                    {idle ? <StatusBadge title={`No chat was active for ${IDLE_SUGGESTION_DAYS} days or more`}>Idle</StatusBadge> : null}
                   </p>
                 ) : null}
                 <PhoneTotals files={branch.counted.files} bytes={branch.counted.bytes} limits={limits} label={adds ? "Adds" : undefined} />
@@ -674,7 +675,7 @@ const CONVERSATIONS_SHOWN = 10;
 const CONVERSATIONS_MORE = 50;
 
 type UsageConversation = UsageConversationsView["conversations"][number];
-const conversationName = (conversation: Pick<UsageConversation, "name">) => conversation.name?.trim() || "Untitled conversation";
+const conversationName = (conversation: Pick<UsageConversation, "name">) => conversation.name?.trim() || "Untitled chat";
 
 /** Two parts of one whole on one bar: the transcripts, then the stored media. */
 function CompositionBar({ parts, label }: { parts: { bytes: number; className: string }[]; label: string }) {
@@ -707,11 +708,11 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
   return (
     <SettingsSection
       id="conversations"
-      title="Conversations"
+      title="Chats"
       description={
         usage.storage.shared
-          ? "What your conversations hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. They share your storage with your workspace: archived conversations count too, and deleting a conversation frees its space."
-          : "What your conversations hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. Archived conversations count too; deleting a conversation frees its space. They count toward no limit of your account."
+          ? "What your chats hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. They share your storage with your workspace: archived chats count too, and deleting a chat frees its space."
+          : "What your chats hold: their messages, tool calls and results, the images and files stored for their models, and the output of their agents' commands, at full size. Archived chats count too; deleting a chat frees its space. Chats don't count toward your limits."
       }
       docs={{ page: "platform/usage", anchor: "conversations" }}
     >
@@ -719,7 +720,7 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
         <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <p className="text-2xl font-semibold tabular-nums tracking-tight">{formatSize(conversations.bytes)}</p>
           <p className="text-sm text-muted-foreground">
-            in {formatCount(conversations.conversations)} {conversations.conversations === 1 ? "conversation" : "conversations"}
+            in {countTogether(conversations.conversations)}
           </p>
         </div>
         <CompositionBar
@@ -738,7 +739,7 @@ function ConversationsSection({ usage }: { usage: UsageView }) {
         {conversations.pending ? (
           <p className="flex items-center gap-1.5 border-t pt-3 text-xs text-muted-foreground" role="status">
             <Loader2 aria-hidden className="size-3.5 animate-spin" />
-            Still measuring {formatCount(conversations.pending)} {conversations.pending === 1 ? "conversation" : "conversations"}: they're added within minutes.
+            Still measuring {countTogether(conversations.pending)}, added within minutes.
           </p>
         ) : null}
       </SettingsCard>
@@ -774,17 +775,17 @@ function LargestConversations({ usage }: { usage: UsageView }) {
   const deletingNow = deleting ? (view?.conversations.find((conversation) => conversation.sessionId === deleting.sessionId) ?? deleting) : null;
   if (!view)
     return query.isError ? (
-      <ErrorState message={apiErrorMessage(query.error, "Could not read your largest conversations.")} onRetry={() => void query.refetch()} />
+      <ErrorState message={apiErrorMessage(query.error, "Could not read your largest chats.")} onRetry={() => void query.refetch()} />
     ) : (
-      <LoadingState label="Reading your conversations…" />
+      <LoadingState label="Reading your chats…" />
     );
-  if (!view.conversations.length) return <EmptyState>No conversation holds anything yet.</EmptyState>;
+  if (!view.conversations.length) return <EmptyState>No chat holds anything yet.</EmptyState>;
   const largest = view.conversations[0]!.bytes;
   const open = (conversation: UsageConversation) => navigateToChatSession(navigate, conversation.target, conversation.sessionId);
   return (
     <div className="min-w-0 space-y-1">
-      <p className="px-1 pt-2 text-xs font-medium text-muted-foreground">Largest conversations</p>
-      <ul aria-label="Largest conversations" className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">
+      <p className="px-1 pt-2 text-xs font-medium text-muted-foreground">Largest chats and sub-agents</p>
+      <ul aria-label="Largest chats and sub-agents" className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">
         {view.conversations.map((conversation) => (
           <li key={conversation.sessionId} className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-3 py-2 pl-3 pr-1 sm:grid-cols-[minmax(0,1fr)_9rem_2.25rem]">
             <div className="min-w-0">
@@ -848,6 +849,7 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
   const pins = useSidebarPins();
   const [error, setError] = useState<string | null>(null);
   const name = conversationName(conversation);
+  const noun = conversation.parent ? "sub-agent" : "chat";
   const remove = async () => {
     setError(null);
     try {
@@ -862,14 +864,14 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
         queryClient.invalidateQueries({ queryKey: ["getStorage"] }),
       ]);
     } catch (cause) {
-      setError(apiErrorMessage(cause, "This conversation could not be deleted."));
+      setError(apiErrorMessage(cause, `This ${noun} could not be deleted.`));
     }
   };
   return (
     <Dialog open onOpenChange={(next) => !next && !mutation.isPending && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Delete conversation?</DialogTitle>
+          <DialogTitle>Delete {noun}?</DialogTitle>
           <DialogDescription>
             This permanently deletes “{name}” and frees its {formatSize(conversation.bytes)}: {PRODUCT_NAME} erases its messages, tool results, images and files within
             minutes, and your workers delete its artifacts folder. Its sub-agents are kept, and its branch stays as it is. This can't be undone.
@@ -883,7 +885,7 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
           </Button>
           <Button variant="destructive" className={TOUCH_BUTTON} onClick={() => void remove()} disabled={mutation.isPending}>
             {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            Delete conversation
+            Delete {noun}
           </Button>
         </div>
       </DialogContent>

@@ -99,9 +99,9 @@ export type ConversationFileUnavailable = (typeof CONVERSATION_FILE_UNAVAILABLE)
 export function conversationFileUnavailableText(code: ConversationFileUnavailable, owner: string | null): string {
   switch (code) {
     case "not_recorded":
-      return "Not shared: this link wasn't recorded as one of the conversation's files.";
+      return "Not shared: this link wasn't recorded as one of the chat's files.";
     case "not_shared":
-      return "Not shared: this file is outside the conversation's own files.";
+      return "Not shared: this file is outside the chat's own files.";
     case "withdrawn":
       return owner === null ? "Not shared: you stopped sharing this file." : `Not shared: ${owner} stopped sharing this file.`;
     case "folder":

@@ -2,7 +2,7 @@
  * The branch header on a branch's own pages: Code, Git, Shell, Settings and
  * the branch page (the sidebar design, section 6). Its title is the branch's
  * name over project · the remote's host; beside it the branch's review and its
- * sessions' links; on its right Sessions (n) and the views Git (with the branch's
+ * sessions' links; on its right Chats (n) and the views Git (with the branch's
  * git state), Shell, Code and Settings, going from page to page, then New chat
  * (New Chat with the project and the branch chosen), Shared and the branch's menu.
  */
@@ -55,7 +55,7 @@ export function HeaderPlaces({ first, separator, second }: { first: ReactNode; s
   );
 }
 
-/** The project's name, which leads to the project's page, at its Sessions, where the page opens. */
+/** The project's name, which leads to the project's page, at its Chats, where the page opens. */
 export function ProjectNameLink({ projectId, name }: { projectId: string; name: string }) {
   const href = resolveRoutePath(APP_ROUTE_PATHS.projectSessions, { projectId }) ?? "/";
   return (
@@ -118,7 +118,7 @@ export function BranchPageHeader({ projectId, branchName, leading }: { projectId
         // No review on the primary branch; none where the project has no remote.
         review={git.isPrimary || remote === undefined ? null : { review, none: git.none, branchName }}
         links={links}
-        views={{ projectId, branchName, git: git.gitButton, page: { current: view, sessionsCount: sessions.loaded ? sessions.count : undefined } }}
+        views={{ projectId, branchName, git: git.gitButton, page: { current: view, chats: sessions.loaded && (sessions.chats || !sessions.subagents) ? sessions.chats : undefined } }}
         newChat={{ onOpen: () => openNewChat({ projectId, branchName }), disabledReason: newChatUnavailable(branch, archived) }}
         shared={sharing ? { summary: sharing, onManage: () => setShareOpen(true) } : undefined}
         menu={({ details, sharing: phoneSharing }) => (

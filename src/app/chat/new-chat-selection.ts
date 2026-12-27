@@ -64,7 +64,7 @@ export const NEW_CHAT_SELECTION_EVENT = "r5d:new-chat-selection";
 const NEW_CHAT_CHOSEN_KEY = "r5d:new-chat-chosen";
 
 /**
- * Another part of the page chose where the next chat goes (a project's `+` in the sidebar, a branch's New session,
+ * Another part of the page chose where the next chat goes (a project's `+` in the sidebar, a branch's New chat,
  * New chat on a branch, the workspace chats' `+`): it is saved for New Chat to open with, and New Chat, if it is
  * already open, takes it at once, since a navigation to the page it is on doesn't open it again. Either way the choice
  * wins over the new branch the composer's draft remembers (`newChatSelectionChosen`).
@@ -101,7 +101,7 @@ export function forgetNewChatSelectionChosen() {
 type Navigate = ReturnType<typeof useNavigate>;
 
 /**
- * What every New chat (and New session) does: it opens New Chat with where it was used chosen, a project's branch (a
+ * What every New chat does: it opens New Chat with where it was used chosen, a project's branch (a
  * branch's header and page, a branch's row, a chat's menu, a branch only on the remote once it is added, a branch just
  * created) or a project with its branch left to New Chat (`branchName` ""). The first message, the model and the
  * worker are chosen there, and the queue under the composer creates the chat when it is sent: no button creates an

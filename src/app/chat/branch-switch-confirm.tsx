@@ -58,7 +58,7 @@ function actionLabel(action: BranchSwitchAction): { titleVerb: string; stayLabel
         titleVerb: "Start fork on branch",
         stayLabel: "Keep current branch",
         switchPrefix: "Fork on",
-        fallbackVerb: "fork this conversation",
+        fallbackVerb: "fork this chat",
         fallbackButton: "Fork on current branch",
       };
     case "rollback":
@@ -127,7 +127,7 @@ export function useBranchSwitchConfirm({
           query: nodeId ? { nodeId } : {},
         });
         if (response.status !== 200) {
-          throw new Error("Could not check which branch this conversation was on at that point.");
+          throw new Error("Could not check which branch this chat was on at that point.");
         }
         const info = response.payload;
         if (!info.applicable || !info.differs) {
@@ -177,21 +177,21 @@ export function useBranchSwitchConfirm({
                   {live ? (
                     <>
                       <p>
-                        {pending.action === "edit" ? "When this message was sent" : "At that point in the conversation"}, this session was operating on{" "}
+                        {pending.action === "edit" ? "When this message was sent" : "At that point"}, this chat was on{" "}
                         <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground break-all">{pending.nodeBranch}</code>{" "}
                         (it is currently on{" "}
                         <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground break-all">{pending.currentBranch}</code>).
                       </p>
                       <p>
                         {pending.action === "fork"
-                          ? "Choose whether to start the forked conversation on that earlier branch or keep the current branch."
-                          : "Would you like to switch this conversation back to that branch as well? Only the conversation's branch changes — commits and files on disk are left untouched."}
+                          ? "Choose whether to start the fork on that earlier branch or keep the current branch."
+                          : "Would you like to switch this chat back to that branch as well? Only the chat's branch changes: commits and files on disk are left untouched."}
                       </p>
                     </>
                   ) : (
                     <>
                       <p>
-                        {pending.action === "edit" ? "When this message was sent" : "At that point in the conversation"}, this session was operating on{" "}
+                        {pending.action === "edit" ? "When this message was sent" : "At that point"}, this chat was on{" "}
                         <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs text-foreground break-all">{pending.nodeBranch}</code>, which{" "}
                         {unavailableStatusPhrase(pending.branchStatus as Exclude<BranchStatus, "live">)}.
                       </p>

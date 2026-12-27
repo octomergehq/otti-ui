@@ -159,7 +159,8 @@ export function describeBulkDeletionProgress(progress: DeletionProgress): string
     const deleting = progress.count === 1 ? "Deleting the branch…" : `Deleting ${progress.count} branches…`;
     return progress.retrying ? `${deleting} ${deletionRetryText(progress.retrying)}` : deleting;
   }
-  return progress.total === 1 ? "Deleting the chat…" : `Deleting chat ${Math.min(progress.completed + 1, progress.total)} of ${progress.total}…`;
+  // Chats and sub-agents alike, one after another.
+  return progress.total === 1 ? "Deleting…" : `Deleting ${Math.min(progress.completed + 1, progress.total)} of ${progress.total}…`;
 }
 
 /**

@@ -9,7 +9,7 @@
  * when the preview opened, in their order, so marking one read or
  * new activity never moves or skips one while the preview is open. Each chat
  * shows its live name and status, and "N new · Update" takes in what the
- * list shows since. The page's route stays as it is until Go to session. The
+ * list shows since. The page's route stays as it is until Go to chat. The
  * transcript is `ChatPreview`, isolated from the page's chat.
  *
  * `SessionPreview` is the same dialog for one chat, outside Latest's sequence:
@@ -167,7 +167,7 @@ export function LatestPreview({
       chat={chat}
       family={family}
       activeSessionId={activeSessionId}
-      description="Read through your latest conversations. Use the menu to go to this session."
+      description="Read through your latest chats. Use the menu to go to this one."
       restoreFocus={() => returnFocusTo()?.focus({ preventScroll: true })}
       onOpenChat={onOpenChat}
       onClose={onClose}
@@ -238,7 +238,7 @@ const NO_FAMILY: readonly LatestPreviewChat[] = [];
 /**
  * One chat in the preview's dialog, outside Latest's sequence: the
  * session a chip in a prompt editor mentions, opened over the page without
- * leaving it. It has the preview's top bar and menu (Go to session, Search,
+ * leaving it. It has the preview's top bar and menu (Go to chat, Search,
  * Expand all) and its read-only transcript, without Previous and Next.
  */
 export function SessionPreview({
@@ -264,7 +264,7 @@ export function SessionPreview({
       chat={chat}
       family={NO_FAMILY}
       activeSessionId={activeSessionId}
-      description="Read the conversation the message mentions. Use the menu to go to this session."
+      description="Read the chat the message mentions. Use the menu to go to it."
       restoreFocus={restoreFocus}
       onOpenChat={onOpenChat}
       onClose={onClose}

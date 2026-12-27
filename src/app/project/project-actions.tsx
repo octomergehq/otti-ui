@@ -176,8 +176,8 @@ export function DeleteProjectDialog({ project, label, onClose }: { project: { id
         <DialogHeader>
           <DialogTitle>Delete {label}?</DialogTitle>
           <DialogDescription>
-            This permanently deletes the project and all its branches and sessions, with their messages, tool results, images and files, and their artifacts folders on
-            your workers. This can't be undone.
+            This permanently deletes the project and all its branches, chats and sub-agents, with their messages, tool results, images and files, and their artifacts
+            folders on your workers. This can't be undone.
           </DialogDescription>
         </DialogHeader>
         <ProjectDeletionRemoteNotice projectId={project.id} enabled />

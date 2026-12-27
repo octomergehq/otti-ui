@@ -4,7 +4,8 @@
  *
  * Each line is one thing the product does, in the landing page's words: they
  * are cut from that page's answers and headings (src/landing/landing.html), so
- * a change to one is a change to both. The card shows them only where the
+ * a change to one is a change to both; but a line says "chat", as the app
+ * does, where that page says "session". The card shows them only where the
  * server's edition has that landing page, which the server's build compiles
  * in: another edition's sign-in page, and a build without the constant, keep
  * the tagline alone.
@@ -32,6 +33,6 @@ export const SIGN_IN_POINTS: readonly string[] = [
   "Any model per message: one\u00a0proposes, one pushes back.",
   "When one agent hits its limit, continue the work in another.",
   "A branch for every sub-agent, on any machine you connect.",
-  "Read the shared session behind a teammate's pull request.",
+  "Read the shared chat behind a teammate's pull request.",
   "Take over an agent's browser\u00a0tab from your phone.",
 ];

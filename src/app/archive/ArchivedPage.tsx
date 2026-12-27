@@ -38,16 +38,18 @@ import {
   archivedBranchTarget,
   archivedByLabel,
   countBranches,
-  countConversations,
   countFiles,
   formatDay,
   formatSize,
+  heldBy,
   isArchivedProject,
   isIdleBranch,
   type ArchiveBranchTarget,
   type ArchivedBranchRow,
   type LiveBranchRow,
 } from "./archive-model";
+import { ChatCounts, compareChatCounts } from "@/app/branch/ChatCounts";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { usePrimaryBranches } from "./use-archive";
 import { fullyMerged, mergedBranch, plural } from "@/app/sidebar/branch-state";
 import { REVIEW_MARK_ICON, REVIEW_MARK_TONE } from "@/app/sidebar/row-parts";
@@ -72,18 +74,18 @@ type ArchivedProjectEntry = {
   branches: ArchivedBranchRow[];
   files: number;
   bytes: number;
-  sessions: number;
 };
 
-/** The page's tabs: Sessions first, then Branches and Projects. */
+/** The page's tabs: Chats first, then Branches and Projects. */
 type ArchivedTab = "sessions" | "branches" | "projects";
 const TABS: ReadonlyArray<{ id: ArchivedTab; label: string }> = [
-  { id: "sessions", label: "Sessions" },
+  { id: "sessions", label: "Chats" },
   { id: "branches", label: "Branches" },
   { id: "projects", label: "Projects" },
 ];
 
 const REVIEW_STATE_WORDS = { draft: "draft", open: "open", merged: "merged", closed: "closed" } as const;
+const heldWords = ({ chats, subagents }: { chats: number; subagents: number }) => countChatsAndSubagents(chats, subagents);
 
 const parseTime = (value: string | null | undefined) => {
   const ms = value ? Date.parse(value) : Number.NaN;
@@ -91,7 +93,7 @@ const parseTime = (value: string | null | undefined) => {
 };
 
 /**
- * The Archived view (`/archived`), under three tabs: Sessions, Branches (archived branches + archive suggestions), and
+ * The Archived view (`/archived`), under three tabs: Chats, Branches (archived branches + archive suggestions), and
  * Projects. Every list uses the unified
  * DataTable with Shift multi-select, bounded scrolling, column sorting, search, structured filter chips, and
  * floating selection bars.
@@ -148,7 +150,6 @@ function ArchivedView({ userId }: { userId: string }) {
           branches,
           files: branches.reduce((sum, branch) => sum + branch.files, 0),
           bytes: branches.reduce((sum, branch) => sum + branch.bytes, 0),
-          sessions: branches.reduce((sum, branch) => sum + (branch.sessionCount ?? 0), 0),
         };
       }),
     [projects, lists],
@@ -236,7 +237,7 @@ function ArchivedView({ userId }: { userId: string }) {
                 <span className="@min-[42rem]/table:hidden">{project.slug} · </span>
                 {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch.archivedBy, userId)}`}
                 <span className="@min-[48rem]/table:hidden"> · {formatSize(branch.bytes)}</span>
-                <span className="@min-[44rem]/table:hidden"> · {countConversations(branch.sessionCount ?? 0)}</span>
+                <span className="@min-[44rem]/table:hidden"> · {heldWords(heldBy([branch]))}</span>
               </span>
             </>
           );
@@ -285,23 +286,13 @@ function ArchivedView({ userId }: { userId: string }) {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         align: "right",
         className: "hidden w-[88px] shrink-0 items-center justify-end @min-[44rem]/table:flex",
         sortable: true,
         defaultDirection: "desc",
-        sortValue: (entry) => entry.branch.sessionCount ?? 0,
-        render: ({ branch }) => {
-          const count = branch.sessionCount ?? 0;
-          return (
-            <span
-              className={cn("text-xs tabular-nums", count === 0 ? DATA_TABLE_QUIET_TEXT_CLASS : "text-foreground")}
-              title={branch.lastSessionAt ? `${countConversations(count)} · last ${formatDay(branch.lastSessionAt)}` : countConversations(count)}
-            >
-              {count}
-            </span>
-          );
-        },
+        sortCompare: (left, right) => compareChatCounts(heldBy([left.branch]), heldBy([right.branch])),
+        render: ({ branch }) => <ChatCounts {...heldBy([branch])} note={branch.lastSessionAt ? `last active ${formatDay(branch.lastSessionAt)}` : undefined} />,
       },
       {
         id: "archivedAt",
@@ -401,10 +392,10 @@ function ArchivedView({ userId }: { userId: string }) {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         icon: MessageSquare,
         type: "boolean",
-        notWords: ["Has sessions", "No sessions"],
+        notWords: ["Has chats or sub-agents", "No chats or sub-agents"],
         getValue: (entry) => (entry.branch.sessionCount ?? 0) > 0,
       },
     );
@@ -479,8 +470,8 @@ function ArchivedView({ userId }: { userId: string }) {
             className={cn("text-[11px] tabular-nums", DATA_TABLE_QUIET_TEXT_CLASS)}
             title={
               branch.lastSessionAt
-                ? `Last conversation ${new Date(branch.lastSessionAt).toLocaleString()}`
-                : `No conversation since it was created on ${formatDay(branch.createdAt)}`
+                ? `Last active ${new Date(branch.lastSessionAt).toLocaleString()}`
+                : `No chat since it was created on ${formatDay(branch.createdAt)}`
             }
           >
             {branch.lastSessionAt ? formatDay(branch.lastSessionAt) : formatDay(branch.createdAt)}
@@ -527,7 +518,7 @@ function ArchivedView({ userId }: { userId: string }) {
         id: "idle",
         label: `Idle ${IDLE_SUGGESTION_DAYS}d+`,
         icon: <Clock className="text-muted-foreground" aria-hidden="true" />,
-        title: `Branches with no conversation for ${IDLE_SUGGESTION_DAYS}+ days`,
+        title: `Branches where no chat was active for ${IDLE_SUGGESTION_DAYS}+ days`,
         matches: (entry) => isIdleBranch(entry.branch),
       },
       {
@@ -732,7 +723,7 @@ function ArchivedView({ userId }: { userId: string }) {
               Archived
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Archived sessions are off your list, read-only and quiet. Archived branches and projects are off your workers too, and don't count toward your workspace
+              Archived chats are off your list, read-only and quiet. Archived branches and projects are off your workers too, and don't count toward your workspace
               limits. Everything in them is kept on {PRODUCT_NAME} until you unarchive or delete it.{" "}
               <a href={userDocsUrl("platform/archiving")} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-foreground">
                 How archiving works
@@ -838,7 +829,8 @@ function ArchivedView({ userId }: { userId: string }) {
                       maxHeight="default"
                       defaultSort={{ column: "archivedAt", direction: "desc" }}
                       itemNoun={["project", "projects"]}
-                      searchPlaceholder="Search archived projects"
+                      searchPlaceholder="Search projects"
+                      searchAriaLabel="Search archived projects"
                       searchText={(entry) => entry.project.slug}
                     />
                   </Section>
@@ -854,7 +846,8 @@ function ArchivedView({ userId }: { userId: string }) {
                       maxHeight="compact"
                       defaultSort={{ column: "archivedAt", direction: "desc" }}
                       itemNoun={["branch", "branches"]}
-                      searchPlaceholder="Search archived branches and projects"
+                      searchPlaceholder="Search branches"
+                      searchAriaLabel="Search archived branches and projects"
                       searchText={(entry) => `${entry.project.slug} ${entry.branch.branchName} ${archivedByLabel(entry.branch.archivedBy, userId)}`}
                       filters={archivedBranchFilters}
                       selectable={(entry) => !entry.branch.restoring && !entry.branch.deleting}
@@ -892,7 +885,8 @@ function ArchivedView({ userId }: { userId: string }) {
                         ariaLabel="Archive suggestions"
                         maxHeight="compact"
                         itemNoun={["branch", "branches"]}
-                        searchPlaceholder="Search suggested branches and projects"
+                        searchPlaceholder="Search branches"
+                        searchAriaLabel="Search suggested branches and projects"
                         searchText={(entry) =>
                           `${entry.project.slug} ${entry.branch.branchName} ${entry.branch.state.review?.label ?? ""} ${entry.branch.state.review?.title ?? ""}`
                         }
@@ -933,9 +927,9 @@ function Section({ id, title, count, children }: { id: string; title: string; co
 }
 
 function suggestionSummary(count: number, merged: number, projects: number): string {
-  if (!count) return `No live branch is merged or has gone ${IDLE_SUGGESTION_DAYS} days without a conversation. Primary branches are archived only with their project.`;
+  if (!count) return `No live branch is merged or has gone ${IDLE_SUGGESTION_DAYS} days without an active chat. Primary branches are archived only with their project.`;
   const one = count === 1;
-  const idle = `${one ? "has" : "have"} had no conversation for ${IDLE_SUGGESTION_DAYS} days`;
+  const idle = `${one ? "has" : "have"} had no active chat for ${IDLE_SUGGESTION_DAYS} days`;
   const why = merged === count ? (one ? "is merged" : "are merged") : merged ? `${one ? "is" : "are"} merged or ${idle}` : idle;
   return `${countBranches(count)} in ${projects === 1 ? "one project" : `${projects} projects`} ${why}. Archiving takes ${one ? "it" : "them"} off your workers${merged && merged < count ? "; merged ones are listed first" : ""}. Nothing is archived by itself.`;
 }

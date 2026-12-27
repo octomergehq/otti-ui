@@ -65,7 +65,7 @@ const COMMANDS_REFRESH_MS = 10_000;
  * reach teammates (as for the plan banner). */
 const TEAM_PLAN_REFRESH_MS = 10_000;
 /** The All chats link's title. */
-const TABLE_TITLE = "This chat and its sub-agents in the session table: search, filter, sort and select them";
+const TABLE_TITLE = "This chat and its sub-agents in the table of all chats: search, filter, sort and select them";
 
 export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: AgentsTabProps) {
   const navigate = useNavigate();
@@ -371,7 +371,7 @@ function AgentRow({
   if (place)
     meta.push(
       "workspace" in place ? (
-        "Chats"
+        "No project"
       ) : (
         <span className="flex min-w-0 items-baseline gap-1 font-mono text-[11px] text-foreground/75">
           {place.project ? <span className="shrink-0">{place.project} ·</span> : null}

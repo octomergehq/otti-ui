@@ -414,7 +414,7 @@ export function ActiveTime({ row, now, className }: { row: TableRow; now: number
   const own = row.ownActiveAt;
   const later = Math.abs(new Date(at).getTime() - new Date(own).getTime()) >= 60_000;
   const title = later
-    ? `Last active ${new Date(at).toLocaleString()}, in a session under it; this session ${new Date(own).toLocaleString()}`
+    ? `Last active ${new Date(at).toLocaleString()}, through a sub-agent; itself ${new Date(own).toLocaleString()}`
     : `Last active ${new Date(at).toLocaleString()}`;
   return (
     <time dateTime={at} title={title} className={className}>
@@ -500,7 +500,7 @@ export function RowMenu({ menu, row, name, parentName, branch, facts, className 
   const owner = session.kind === "teammate" ? session.owner.name : null;
   return (
     <MenuButton
-      label={owner ? `Actions for ${owner}'s session ${name}` : `Chat actions for ${name}`}
+      label={owner ? `Actions for ${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"} ${name}` : `Chat actions for ${name}`}
       title={owner ? "Actions" : "Chat actions"}
       onOpen={() => menu.onOpenChange(true)}
       className={className}

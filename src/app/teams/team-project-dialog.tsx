@@ -144,11 +144,11 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
             {!url ? (
               <>
                 {name} is {owner ? `${owner}'s` : "a teammate's"} project without a remote: its code is only in that project in {PRODUCT_NAME}, so you can&apos;t
-                add it to your projects. Ask {owner ?? "them"} to connect a remote to it in its settings; then you can add the repository here and start sessions on it.
+                add it to your projects. Ask {owner ?? "them"} to connect a remote to it in its settings; then you can add the repository here and start chats on it.
               </>
             ) : existing ? (
               archived ? (
-                <>Your project {existing.slug}, which you archived, has {repo}. Unarchive it to start sessions there.</>
+                <>Your project {existing.slug}, which you archived, has {repo}. Unarchive it to start chats there.</>
               ) : (
                 <>
                   You have {repo} as a project already: {existing.slug}.
@@ -157,7 +157,7 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
               )
             ) : (
               <>
-                To start a session on {repo}, add it as a project of yours. New chat then opens in the project, and {possessive(request.teams)} sessions on the
+                To start a chat on {repo}, add it as a project of yours. New chat then opens in the project, and {possessive(request.teams)} chats on the
                 repository show there, with yours.
               </>
             )}

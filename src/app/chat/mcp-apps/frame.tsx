@@ -434,7 +434,7 @@ export function McpAppFrame({
             </FrameButton>
           )}
           {mode !== "inline" && (
-            <FrameButton label="Back to the conversation" onClick={() => switchMode("inline")}>
+            <FrameButton label="Back to the chat" onClick={() => switchMode("inline")}>
               <Minimize2 className="h-3 w-3" />
             </FrameButton>
           )}

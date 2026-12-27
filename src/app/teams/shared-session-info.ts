@@ -56,11 +56,11 @@ const THE_WEB = { slug: "", name: "the web" };
 
 /** A session's name as its reader's header shows it (shared-session-header.tsx) and its tab too (chat-tab-title.ts),
  * with a placeholder until its head comes. One without a name yet, before its first message, is "New Chat" to a team's
- * reader, as in their sidebar and in its owner's header; a published one is "Untitled session", as the server names its
+ * reader, as in their sidebar and in its owner's header; a published one is "Untitled chat", as the server names its
  * page. */
 export function readerSessionName(info: ReaderSessionInfo | null): string {
-  if (!info) return "Shared session";
-  return info.session.name?.trim() || (info.publication ? "Untitled session" : "New Chat");
+  if (!info) return "Shared chat";
+  return info.session.name?.trim() || (info.publication ? "Untitled chat" : "New Chat");
 }
 
 /**

@@ -381,7 +381,7 @@ export function RunningProcessesDialog({
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">
               {processes.length === 0 ? (
-                <p className="p-8 text-center text-sm text-muted-foreground">No commands running in this chat or its subagents.</p>
+                <p className="p-8 text-center text-sm text-muted-foreground">No commands running in this chat or its sub-agents.</p>
               ) : (
                 <ul aria-label="Running commands" className="divide-y">
                   {processes.map((item) => (

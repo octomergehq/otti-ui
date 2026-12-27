@@ -177,7 +177,7 @@ export function cliToolSummary(call: { name: string; input: unknown }): { past: 
     case "Agent":
     case "collabAgentToolCall":
     case "invoke_subagent":
-      return { past: "Ran a subagent", present: "Running a subagent", ...(detail ? { argument: detail } : {}), code: false };
+      return { past: "Ran a sub-agent", present: "Running a sub-agent", ...(detail ? { argument: detail } : {}), code: false };
     case "TodoWrite":
       return { past: "Updated the to-do list", present: "Updating the to-do list", code: false };
     case "BashOutput":

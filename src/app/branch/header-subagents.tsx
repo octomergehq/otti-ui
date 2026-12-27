@@ -20,7 +20,7 @@ import { MenuCaption } from "@/app/sidebar/menu";
  * them in All chats (`tableHref`; the owner's) and Show details… (`onShowDetails`), which opens the Agents dialog. */
 export type HeaderSubagents = { sessions: SubagentEntry[]; activity: SubagentActivity; tableHref?: string; onShowDetails?: () => void };
 
-/** "↰ Subagent of <parent>": the start of a subagent's context line, a way back to the chat that started it. Where the
+/** "↰ Sub-agent of <parent>": the start of a subagent's context line, a way back to the chat that started it. Where the
  * line is short of room it gives way four times as fast as what follows it (per pixel), so the chat's own place, such
  * as its project and branch (`HeaderPlaces`), keeps what it needs longer. */
 export function ParentSessionLink({ parent, onNavigate }: { parent: ChatHeaderSessionLink; onNavigate?: (sessionId: string) => void }) {
@@ -28,19 +28,19 @@ export function ParentSessionLink({ parent, onNavigate }: { parent: ChatHeaderSe
     <SessionLink
       link={parent}
       onNavigate={onNavigate}
-      aria-label={`Subagent of ${parent.name}. Open parent chat`}
-      title={`Subagent of ${parent.name} — Open parent chat`}
+      aria-label={`Sub-agent of ${parent.name}. Open parent chat`}
+      title={`Sub-agent of ${parent.name} — Open parent chat`}
       className="min-w-12 shrink-[4] truncate rounded-sm font-medium text-foreground/80 underline-offset-2 transition-colors hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <CornerLeftUp className="mr-0.5 inline size-3 align-[-0.125em]" aria-hidden="true" />
-      Subagent of {parent.name}
+      Sub-agent of {parent.name}
     </SessionLink>
   );
 }
 
 /** The subagents on wide screens: their count, and the most urgent status among them, opening their list (as
  * wide as Sub-agents (n) in the chat's menu, with its caption, its status icons, Show details… and Open in All
- * sessions). */
+ * chats). */
 export function SubagentsMenu({ subagents, onNavigate }: { subagents: HeaderSubagents; onNavigate?: (sessionId: string) => void }) {
   const [open, setOpen] = useState(false);
   // Show details… opens a dialog as the menu closes: the dialog takes the focus, not the menu's button.
@@ -52,7 +52,7 @@ export function SubagentsMenu({ subagents, onNavigate }: { subagents: HeaderSuba
         <button
           type="button"
           className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-muted"
-          aria-label={`Subagents: ${activity.summary}`}
+          aria-label={`Sub-agents: ${activity.summary}`}
           title={activity.indicator ? `${activity.summary} · ${activity.indicator.label}` : activity.summary}
         >
           <Bot className="size-4" aria-hidden="true" />
@@ -106,7 +106,7 @@ export function ParentSessionMenuItem({ parent, onNavigate }: { parent: ChatHead
     <DropdownMenuItem asChild>
       <SessionLink link={parent} onNavigate={onNavigate} className="cursor-pointer">
         <CornerLeftUp />
-        <span className="min-w-0 truncate">Subagent of {parent.name}</span>
+        <span className="min-w-0 truncate">Sub-agent of {parent.name}</span>
       </SessionLink>
     </DropdownMenuItem>
   );

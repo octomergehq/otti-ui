@@ -1,6 +1,6 @@
 /**
  * The branch page, `/b/<project>/<branch>`: the branch's overview for its
- * owner, where the header's Sessions (n) leads. Its sessions, yours and
+ * owner, where the header's Chats (n) leads. Its sessions, yours and
  * teammates', in the list's rows; its review; its git state against the primary
  * branch and the remote; who reads it; and what you may do with it. The header
  * over it names the branch and holds its switch.
@@ -24,6 +24,7 @@ import { BranchOverview, OverviewFact } from "./BranchOverview";
 import { newChatUnavailable } from "./BranchPageHeader";
 import { BranchSessionList } from "./BranchSessionList";
 import { useBranchPageActions } from "./branch-actions";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { plural } from "./branch-git";
 import { capitalized } from "./branch-review";
 import { ReviewDetails } from "./header-chips";
@@ -44,9 +45,9 @@ import {
 
 /** What a team reads of your work on the branch, after its name. */
 function readsWords(reader: BranchReader, projectName: string): string {
-  if (reader.reads === "project") return `reads every session of ${projectName}`;
-  if (reader.reads === "branch") return "reads every session on this branch";
-  return `reads ${plural(reader.sessions, "session")} of yours on this branch`;
+  if (reader.reads === "project") return `reads every chat of ${projectName}`;
+  if (reader.reads === "branch") return "reads every chat on this branch";
+  return `reads ${countChatsAndSubagents(reader.chats, reader.subagents)} of yours on this branch`;
 }
 
 export function BranchPage({ projectId, branchName }: { projectId: string; branchName: string }) {
@@ -86,7 +87,7 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
   const teamHref = (slug: string) => (repositoryKey ? teamBranchPath(slug, repositoryKey, branchName) : teamPath(slug));
   // Never a blanket negative while a team reads something here (nor before the shares are read): with teammates'
   // sessions on it, it says that your own sessions on it aren't read.
-  const nobody = readers.length || !readersKnown ? null : teammates.length ? (sessions.own.length ? "No team reads your sessions on it." : null) : "No team reads it.";
+  const nobody = readers.length || !readersKnown ? null : teammates.length ? (sessions.own.length ? "No team reads your chats on it." : null) : "No team reads it.";
   const reasons = [...new Set(actions.flatMap((action) => (action.reason ? [action.reason] : [])))];
 
   const remoteFacts = (() => {
@@ -95,8 +96,8 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
       return [
         <OverviewFact key="absent" icon={<CloudOff />} tone="muted">
           {sessions.own.length
-            ? "This branch is gone; its sessions remain. The project's Branches page deletes them."
-            : "Your project has no branch of this name: these sessions are your teammates', in their own checkouts."}
+            ? "This branch is gone; its chats remain. The project's Branches page deletes them."
+            : "Your project has no branch of this name: these chats are your teammates', in their own checkouts."}
         </OverviewFact>,
       ];
     // The stored state's remote, as the header and the rows have it.
@@ -141,8 +142,7 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
         }
         sessions={{
           id: "branch-sessions",
-          title: "Sessions",
-          count: sessions.loaded ? sessions.count : undefined,
+          title: sessions.loaded && sessions.chats + sessions.subagents ? countChatsAndSubagents(sessions.chats, sessions.subagents) : "Chats",
           action: (
             // New Chat with the project and this branch chosen, as the header's New chat.
             <Button variant="outline" size="sm" disabled={!!unavailable} title={unavailable} onClick={() => openNewChat({ projectId, branchName })}>
@@ -163,7 +163,7 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
                 repositoryKey={sessions.teammates.repositoryKey}
                 facts={facts}
                 manage={manage}
-                emptyText={unavailable ? "No session is on this branch." : "No session is on this branch yet. New chat starts one."}
+                emptyText={unavailable ? "No chat is on this branch." : "No chat is on this branch yet. New chat starts one."}
               />
               {/* Why New chat can't start one here, beside the list it would add to, unless the notice above says it. */}
               {unavailable && !withoutHistory ? <p className="mt-2 text-xs text-muted-foreground">{unavailable}</p> : null}
@@ -171,7 +171,7 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
           ) : (
             <p role="status" className="flex items-center gap-2 px-2 py-4 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              Loading the branch's sessions…
+              Loading the branch's chats…
             </p>
           ),
         }}
@@ -192,7 +192,7 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
               <ul className="space-y-1.5">
                 {isPrimary ? <OverviewFact icon={<GitBranch />}>The project's primary branch.</OverviewFact> : null}
                 {branch.lifecycle === "creating" ? <OverviewFact icon={<Loader2 className="animate-spin" />} tone="muted">Being created…</OverviewFact> : null}
-                {branch.lifecycle === "deleting" ? <OverviewFact icon={<Loader2 className="animate-spin" />} tone="muted">Being deleted, with its sessions.</OverviewFact> : null}
+                {branch.lifecycle === "deleting" ? <OverviewFact icon={<Loader2 className="animate-spin" />} tone="muted">Being deleted, with its chats.</OverviewFact> : null}
                 {branch.lifecycle === "deletion-failed" ? (
                   <OverviewFact icon={<AlertTriangle />} tone="bad">
                     Deleting it failed{branch.deletionError ? `: ${branch.deletionError}` : ""}. Retry deletion… is under Actions.
@@ -264,16 +264,16 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
                 ) : null}
                 {teammates.length ? (
                   <li className="pt-1">
-                    <p className="mb-1 text-xs text-muted-foreground">Teammates with sessions on it</p>
+                    <p className="mb-1 text-xs text-muted-foreground">Teammates with chats on it</p>
                     <ul className="space-y-1">
-                      {teammates.map(({ person, sessions: count, teams }) => (
+                      {teammates.map(({ person, chats, subagents, teams }) => (
                         <li key={person.id} className="flex min-w-0 items-start gap-1.5">
                           <PersonAvatar person={person} className="mt-0.5 size-4 text-[9px]" />
                           <span className="min-w-0 break-words">
                             {person.name}
                             <span className="text-muted-foreground">
                               {" · "}
-                              {count ? `${plural(count, "session")}, through ` : "through "}
+                              {countChatsAndSubagents(chats, subagents)}, through{" "}
                               {teams.map((team, position) => (
                                 <span key={team.slug}>
                                   {position ? (position === teams.length - 1 ? " and " : ", ") : null}

@@ -24,7 +24,6 @@ export const REVIEW_ORDER: Record<ReviewFilterState, number> = {
   none: 5,
 };
 
-export const countSessions = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
 
 export const timestamp = (value: string | null | undefined) => {
   const parsed = value ? Date.parse(value) : Number.NaN;

@@ -10,10 +10,10 @@ import {
   archiveRetryText,
   archivedBranchTarget,
   countBranches,
-  countConversations,
   countFiles,
   formatDay,
   formatSize,
+  heldBy,
   isArchivedProject,
   refreshAfterArchiveChange,
   refusalMessage,
@@ -23,6 +23,7 @@ import {
   type BranchRestoreResult,
   type ProjectTarget,
 } from "./archive-model";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { usePrimaryBranch, useProjectBranchList } from "./use-archive";
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
@@ -33,7 +34,7 @@ function restoreOutcome(branch: Pick<ArchivedBranchTarget, "archivedId" | "branc
   if (!result) return { ...base, status: "failed", message: "The server did not answer for this branch. Unarchive it again." };
   if (result.status === "restored") {
     const kept = result.skipped.length
-      ? ` ${result.skipped.length === 1 ? "One conversation's memory folder stayed" : `${result.skipped.length} conversations' memory folders stayed`} out: something was at ${result.skipped.length === 1 ? "its" : "their"} place.`
+      ? ` ${result.skipped.length === 1 ? "One memory folder" : `${result.skipped.length} memory folders`} stayed out: something was at ${result.skipped.length === 1 ? "its" : "their"} place.`
       : "";
     return { ...base, status: "done", message: `Unarchived.${kept}` };
   }
@@ -47,19 +48,19 @@ function useCountedOnce(): boolean {
   return usage.data?.status === 200 ? usage.data.payload.workspace.measured !== false : true;
 }
 
-/** What returns, in one line: the files to the workspace and every worker, the conversations to taking messages, and
+/** What returns, in one line: the files to the workspace and every worker, the chats to where the user can write in them, and
  * what counts toward the workspace's limits again: what no live branch holds, each file once, where storage counts
  * each file once (`once`), else the files themselves. */
-function returnsLine(branches: ReadonlyArray<Pick<ArchivedBranchTarget, "files" | "bytes" | "sessionCount">>, once: boolean) {
+function returnsLine(branches: ReadonlyArray<Pick<ArchivedBranchTarget, "files" | "bytes" | "sessionCount" | "subagentCount">>, once: boolean) {
   const files = branches.reduce((sum, branch) => sum + branch.files, 0);
   const bytes = branches.reduce((sum, branch) => sum + branch.bytes, 0);
-  const sessions = branches.reduce((sum, branch) => sum + (branch.sessionCount ?? 0), 0);
+  const { chats, subagents } = heldBy(branches);
   const several = branches.length > 1;
   const their = several ? "Their" : "Its";
-  const conversations = sessions ? `, and ${their.toLowerCase()} ${countConversations(sessions)} ${sessions === 1 ? "takes" : "take"} messages again` : "";
+  const again = chats + subagents ? `, and you can write in ${their.toLowerCase()} ${chats + subagents === 1 ? "chat" : "chats"} again` : "";
   if (once)
-    return `${several ? "Their checkouts" : "Its checkout"} (${countFiles(files)}, ${formatSize(bytes)}) ${several ? "return" : "returns"} to the workspace and every worker${conversations}. What no live branch holds counts toward your workspace limits again, each file once.`;
-  return `${their} ${countFiles(files)} (${formatSize(bytes)}) return to the workspace and every worker${conversations}. ${several ? "They count" : "It counts"} toward your workspace limits again.`;
+    return `${several ? "Their checkouts" : "Its checkout"} (${countFiles(files)}, ${formatSize(bytes)}) ${several ? "return" : "returns"} to the workspace and every worker${again}. What no live branch holds counts toward your workspace limits again, each file once.`;
+  return `${their} ${countFiles(files)} (${formatSize(bytes)}) return to the workspace and every worker${again}. ${several ? "They count" : "It counts"} toward your workspace limits again.`;
 }
 
 /**
@@ -160,7 +161,7 @@ export function UnarchiveBranchesDialog({ branches, open, onOpenChange }: Dialog
                     {manyProjects ? <span className="text-muted-foreground"> · {branch.projectSlug}</span> : null}
                     <span className="block text-xs text-muted-foreground">
                       {countFiles(branch.files)} · {formatSize(branch.bytes)}
-                      {branch.sessionCount != null ? ` · ${countConversations(branch.sessionCount)}` : ""}
+                      {branch.sessionCount != null ? ` · ${countChatsAndSubagents(branch.sessionCount - (branch.subagentCount ?? 0), branch.subagentCount ?? 0)}` : ""}
                     </span>
                   </li>
                 ))}

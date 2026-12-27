@@ -127,7 +127,7 @@ export function AgentNotificationDialog({ sessionId, notificationId, onClose, on
                 ) : null}
               </>
             ) : notFound ? (
-              "This notification is not in this conversation."
+              "This notification is not in this chat."
             ) : query.isError ? (
               "The server could not load this notification just now."
             ) : (
@@ -151,7 +151,7 @@ export function AgentNotificationDialog({ sessionId, notificationId, onClose, on
             </div>
           ) : notFound ? (
             <p className="text-sm leading-6 text-muted-foreground">
-              The notification link may be out of date or belong to another conversation.
+              The notification link may be out of date or belong to another chat.
             </p>
           ) : (
             <div className="space-y-3">

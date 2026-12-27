@@ -377,7 +377,7 @@ export function NewChatPage() {
     setMovedDraft((moved) => (moved && moved.id === latest.current.draftId && text !== moved.message ? null : moved));
   }, []);
 
-  // The sidebar chose where the next chat goes while New Chat is open (a project's `+`, a branch's New session, the
+  // The sidebar chose where the next chat goes while New Chat is open (a project's `+`, a branch's New chat, the
   // workspace chats' `+`; chooseNewChatSelection): take it, unless a message is being sent or the new-branch dialog
   // is open.
   const choosing = useRef({ sending, branchDialog });

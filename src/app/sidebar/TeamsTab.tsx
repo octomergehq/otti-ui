@@ -309,7 +309,7 @@ export function TeamsTab({ active }: { active: boolean }) {
               <p className="text-xs text-muted-foreground">
                 {invitations.length > 0
                   ? "Create a team, or accept an invitation above."
-                  : "Share sessions, branches or whole projects read-only with a team."}
+                  : "Share chats, branches or whole projects read-only with a team."}
               </p>
             </div>
             <Button variant="outline" className="h-9 w-full justify-center gap-1.5" onClick={() => setCreateOpen(true)}>

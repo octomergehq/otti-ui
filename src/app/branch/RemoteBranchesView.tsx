@@ -517,7 +517,7 @@ function RemoteBranchMenu({
       {teams.size ? (
         <>
           <MenuSeparator />
-          <MenuCaption>Teammates' sessions on it</MenuCaption>
+          <MenuCaption>Teammates' chats on it</MenuCaption>
           {[...teams.values()].map((team) => (
             <MenuItem key={team.slug} icon={<Users />} onSelect={() => navigate({ to: APP_ROUTE_PATHS.teamSession, params: { team: team.slug, sessionId: team.sessionId } })}>
               Open in {team.name}
@@ -654,7 +654,7 @@ function LinkCard({ projectId, result, remoteName, flow }: { projectId: string; 
   const step = useCreationStep(projectId, busy ? state.requestId : null);
   const putAway = `${resolveRoutePath(APP_ROUTE_PATHS.projectBranches, { projectId }) ?? "/"}#put-away`;
   // A fork's pull request asks first, naming its author (ForkTrustDialog); its Retry goes on with that confirmation. A
-  // branch r5d has already gets New session: New Chat on it; one it hasn't is added, without a session.
+  // branch r5d has already gets New chat: New Chat on it; one it hasn't is added, without a session.
   const [trusting, setTrusting] = useState(false);
   const live = branch?.inR5d === "live";
   const start = (trusted: boolean) =>
@@ -738,7 +738,7 @@ function LinkCard({ projectId, result, remoteName, flow }: { projectId: string; 
               ) : null}
               <Button size="xs" onClick={act}>
                 {live ? <MessageSquarePlus /> : <GitBranchPlus />}
-                {live ? "New session" : state?.phase === "failed" ? "Retry" : branch.fork ? `Add as ${branch.name}` : `Add to ${PRODUCT_NAME}`}
+                {live ? "New chat" : state?.phase === "failed" ? "Retry" : branch.fork ? `Add as ${branch.name}` : `Add to ${PRODUCT_NAME}`}
               </Button>
             </span>
           )}

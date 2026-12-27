@@ -173,7 +173,7 @@ function useTeamSubagents(team: string, sessionId: string, enabled: boolean): Ch
         : info && subagent.projectSlug !== info.session.projectSlug ? { project: subagent.projectSlug, branch: subagent.branchName } : { branch: subagent.branchName };
     const fromInfo = (subagent: SharedSessionInfo["subagents"][number], depth: number): ChatSubagent => ({
       id: subagent.id,
-      name: subagent.name?.trim() || "Untitled session",
+      name: subagent.name?.trim() || "Untitled sub-agent",
       href: subagent.path,
       target: null,
       parentId: subagent.parentSessionId,
@@ -209,7 +209,7 @@ function useTeamSubagents(team: string, sessionId: string, enabled: boolean): Ch
       : [...direct.values()].map((subagent) => fromInfo(subagent, 0));
     return {
       subagents,
-      parent: info?.parent ? { id: info.parent.id, name: info.parent.name?.trim() || "its parent session", href: info.parent.path, target: null } : null,
+      parent: info?.parent ? { id: info.parent.id, name: info.parent.name?.trim() || "its parent chat", href: info.parent.path, target: null } : null,
       loading: !info && !tree,
       // The owner reading their own session through the team reads it as theirs.
       ...(info && !info.sourceSessionPath ? { ownerName: info.session.owner.name } : {}),

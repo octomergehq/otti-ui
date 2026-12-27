@@ -615,7 +615,7 @@ export function BranchCodeViewer({ projectId, branchName, teamRead, fileSource, 
         event.preventDefault();
         openQuickOpen();
       } else if (searchKeys.matches(event.nativeEvent)) {
-        // Before the chat's own ⌘⇧F (Search conversation), which leaves a handled key alone.
+        // Before the chat's own ⌘⇧F (Search chat), which leaves a handled key alone.
         event.preventDefault();
         openSearchView();
       } else if (event.key === "F4" && !event.altKey && !event.metaKey && !event.ctrlKey) {

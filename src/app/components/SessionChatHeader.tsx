@@ -61,7 +61,7 @@ type SessionChatHeaderProps = {
  * sub-agents dropdown ends with Show details…, the Agents dialog (each one's
  * worker, model and cost). On a large desktop the chat's sidebar has the views
  * and the sub-agents as tabs, so the header has neither, and has New chat, the
- * menu's New session in same branch: New Chat with the chat's project and branch
+ * menu's New chat in same branch: New Chat with the chat's project and branch
  * chosen. On a phone they are the tabs of the chat's modal, which a button before
  * the menu opens.
  *
@@ -303,7 +303,7 @@ function OwnChatHeader({
               }
             : undefined
         }
-        // The menu's New session in same branch, which an archived conversation's menu leaves out too.
+        // The menu's New chat in same branch, which an archived conversation's menu leaves out too.
         newChat={
           besideSidebar && navigation && !sessionArchive
             ? { onOpen: () => openNewChat({ projectId: navigation.projectId, branchName: navigation.branchName }), disabledReason: newChatUnavailable(branchState, archivedBranch) }

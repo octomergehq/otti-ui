@@ -532,7 +532,7 @@ export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, la
   const familyEnd = Date.parse(session.activeAt ?? row.ownActiveAt);
   const family = expandable && !open && subagents ? { left: Math.max(0, at(Date.parse(row.spanStart), from, to)), right: Math.min(100, at(familyEnd, from, to)) } : null;
   const summary = runs ? `${runs.count.toLocaleString()} ${runs.count === 1 ? "run" : "runs"}, ${workWords(runs.workMs)} at work` : null;
-  const label = [name, context ? "shown as the way to matches under it" : null, owner ? `${owner}'s session` : null, status.words, `started ${new Date(created).toLocaleString()}`, summary, familyLabel]
+  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, `created ${new Date(created).toLocaleString()}`, summary, familyLabel]
     .filter(Boolean)
     .join(", ");
 

@@ -449,7 +449,7 @@ export function WorkersPage() {
         )}
         {operations.error ? <p className="text-xs text-destructive">{operations.error}</p> : null}
         <p className="text-xs text-muted-foreground">
-          Chats keep their bound worker, or pick one automatically when exactly one is live; you can choose a worker for each chat.
+          Chats keep their worker. A new chat starts on your default worker, or on the only one connected; choose another in the chat's worker menu.
         </p>
       </SettingsSection>
 

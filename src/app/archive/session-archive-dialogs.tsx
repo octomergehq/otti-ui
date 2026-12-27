@@ -1,6 +1,6 @@
 /**
  * The dialogs of archiving a session, opened through `ArchiveDialogsProvider`:
- * Stop and archive, for conversations at work, and Unarchive branch and session, for a session whose branch is
+ * Stop and archive, for conversations at work, and Unarchive branch and chat, for a session whose branch is
  * archived too.
  */
 import { useMemo, useState, type ReactNode } from "react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { countChats } from "@/app/chat-counts";
 import { AlsoArchiveForTeams, type TeamArchiveChoice } from "./archive-dialog-parts";
 import { archiveErrorMessage, archiveRetryText, refreshAfterArchiveChange, sendArchiveRequest } from "./archive-model";
 import {
@@ -197,7 +198,7 @@ async function archiveForTickedTeams(archived: readonly ArchivedResult[], teams:
     if (outcome.created.length) made.push({ team: { slug: team.slug, name: team.name }, created: outcome.created });
     if (outcome.failed)
       toast.error(
-        outcome.failed === conversations.length ? `Not archived for ${team.name}` : `${plural(outcome.failed, "session")} not archived for ${team.name}`,
+        outcome.failed === conversations.length ? `Not archived for ${team.name}` : `${countChats(outcome.failed)} not archived for ${team.name}`,
         apiErrorMessage(outcome.error, "Archive it for the team from the team page."),
       );
   }
@@ -282,20 +283,20 @@ export function StopAndArchiveDialog({
         <DialogHeader>
           {/* Room for the close button, as the other dialogs give it; a long name wraps. */}
           <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">
-            {total > 1 ? `Archive ${plural(total, "session")}?` : `Archive ${quoted(first?.name)}?`}
+            {total > 1 ? `Archive ${countChats(total)}?` : `Archive ${quoted(first?.name)}?`}
           </DialogTitle>
           <DialogDescription>
             {total === 1
-              ? "It's still at work. Archiving stops that work first, then puts the session away, read-only. Nothing is deleted: unarchive it to continue."
-              : `${several ? `${previews.length} of them are` : `${quoted(first?.name)} is`} still at work. Archiving stops that work first, then puts ${
-                  others.length ? `the ${total} sessions` : "the sessions"
-                } away, read-only. Nothing is deleted: unarchive them to continue.`}
+              ? "Archiving stops its work and makes it read-only. Nothing is deleted: unarchive it to continue."
+              : `${others.length ? `${several ? `${previews.length} of them are` : `${quoted(first?.name)} is`} still at work. ` : ""}Archiving stops ${
+                  others.length ? "that" : "their"
+                } work and makes ${total === 2 ? "both" : `all ${total}`} read-only. Nothing is deleted: unarchive them to continue.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-4 text-sm">
           {several
             ? previews.map((preview) => (
-                <section key={preview.conversationId} aria-label={preview.name ?? "Session"} className="grid min-w-0 gap-3 rounded-md border border-border p-3">
+                <section key={preview.conversationId} aria-label={preview.name ?? "Chat"} className="grid min-w-0 gap-3 rounded-md border border-border p-3">
                   <p className="truncate font-medium">{preview.name?.trim() || "New Chat"}</p>
                   <PreviewFacts preview={preview} />
                 </section>
@@ -303,7 +304,7 @@ export function StopAndArchiveDialog({
             : first ? <PreviewFacts preview={first} /> : null}
           {others.length ? (
             <p className="text-muted-foreground">
-              {others.length === 1 ? "1 other session isn't at work: it's archived" : `${others.length} other sessions aren't at work: they're archived`} with{" "}
+              {others.length === 1 ? "1 other chat isn't at work: it's archived" : `${others.length} other chats aren't at work: they're archived`} with{" "}
               {several ? "them" : "it"}.
             </p>
           ) : null}
@@ -387,7 +388,7 @@ export function UnarchiveBranchAndSessionDialog({
         setError(outcome.error);
         return;
       }
-      toast("Branch and session unarchived", { description: `${branch.branchName} is back on your workers, and ${quoted(outcome?.name ?? session.name)} is back in your list.` });
+      toast("Branch and chat unarchived", { description: `${branch.branchName} is back on your workers, and ${quoted(outcome?.name ?? session.name)} is back in your list.` });
       onOpenChange(false);
     } catch (cause) {
       setError(archiveErrorMessage(cause, "Could not unarchive them. Try again."));
@@ -403,8 +404,8 @@ export function UnarchiveBranchAndSessionDialog({
         <DialogHeader>
           <DialogTitle className="pr-6 leading-snug [overflow-wrap:anywhere]">Unarchive {quoted(session.name)}?</DialogTitle>
           <DialogDescription>
-            Its branch <span className="font-mono text-[12.5px] text-foreground">{branch.branchName}</span> is archived too, so the session would stay read-only and out of your list.
-            Unarchive both: the branch's checkout comes back on your workers, with the sessions archived with it.
+            Its branch <span className="font-mono text-[12.5px] text-foreground">{branch.branchName}</span> is archived too, so the chat would stay read-only and out of your list.
+            Unarchive both: the branch's checkout comes back on your workers, with the chats archived with it.
           </DialogDescription>
         </DialogHeader>
         {running && retrying ? <p className="text-sm text-muted-foreground">{archiveRetryText(retrying, "unarchive")}</p> : null}
@@ -419,7 +420,7 @@ export function UnarchiveBranchAndSessionDialog({
           </Button>
           <Button disabled={running} onClick={() => void unarchiveBoth()}>
             {running ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}
-            Unarchive branch and session
+            Unarchive branch and chat
           </Button>
         </div>
       </DialogContent>

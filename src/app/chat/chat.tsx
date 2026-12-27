@@ -128,7 +128,7 @@ export function Chat({
   const sessionData = api.getChatSession.useSuspenseQuery(chatSessionQueryOptions(sessionId));
   const resolvedTarget = sessionData.data.status === 200 ? (sessionData.data.payload.target as SessionTarget) : null;
   if (!resolvedTarget) {
-    throw new Error("Failed to get chat session");
+    throw new Error("Failed to load the chat");
   }
   const target = resolvedTarget;
   const projectId = target.type === "project" ? target.projectId : undefined;
@@ -139,7 +139,7 @@ export function Chat({
   const archived = !!archivedBranch;
   // Links to the checkout's text files open in the Code panel, at their lines.
   const codeLinks = useChatCodeLinks(projectId, branchName);
-  // ⌘⇧F opens Search conversation.
+  // ⌘⇧F opens Search chat.
   useSearchConversationShortcut();
   // So is an archived conversation, but for a fork, a
   // conversation of its own: its notice takes the composer's place, with
@@ -288,7 +288,7 @@ export function Chat({
       try {
         decision = await confirmBranchSwitch("fork", nodeId);
       } catch (cause) {
-        reportError(apiErrorMessage(cause, "Could not check the branch at that point in the conversation"));
+        reportError(apiErrorMessage(cause, "Could not check the branch at that point in the chat"));
         return;
       }
       if (!decision.proceed) return;
@@ -480,7 +480,7 @@ export function Chat({
       <SessionContextMeterProvider value={contextMeter}>
       <OpenQuestionsContext.Provider value={openQuestions.value}>
       <main aria-label="Chat" ref={pageRef} className="chat-page flex min-w-0 flex-col h-full flex-1">
-        <section aria-label="Conversation transcript" className="chat-transcript flex-1 pb-2">
+        <section aria-label="Chat transcript" className="chat-transcript flex-1 pb-2">
           <Suspense
             fallback={
               <div className="flex items-center justify-center py-12 mx-auto">

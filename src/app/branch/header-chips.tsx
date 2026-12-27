@@ -91,13 +91,13 @@ export type ReviewCreate = {
  */
 export type NoReview = { noun: string; facts: string[]; reviewFacts: string[]; unknown?: string; create?: ReviewCreate };
 
-/** The review's accessible name: "Pull request #418, open", "Pull request #12, linked by a session", "No pull request",
+/** The review's accessible name: "Pull request #418, open", "Pull request #12, linked by a chat", "No pull request",
  * "Pull request unknown". */
 export function reviewLabel(review: BranchReviewView | null, none: NoReview | null): string {
   if (!review) return none?.unknown ? `${capitalized(none.noun)} unknown` : `No ${none?.noun ?? "review"}`;
   const noun = capitalized(review.noun);
   if (review.kind === "provider") return `${noun} ${review.shortLabel}, ${REVIEW_STATE_WORDS[review.state].toLowerCase()}`;
-  return `${noun} ${review.shortLabel}, linked by a session; its state is unknown`;
+  return `${noun} ${review.shortLabel}, linked by a chat; its state is unknown`;
 }
 
 function CopyLinkButton({ url }: { url: string }) {
@@ -214,8 +214,8 @@ export function ReviewDetails({ review: given, none, branchName }: { review: Bra
       ) : (
         <p className="text-muted-foreground">
           {review.session
-            ? `Linked by the session “${review.session.name}”${review.session.ownerName ? ` of ${review.session.ownerName}` : ""}.`
-            : "Linked by a session."}{" "}
+            ? `Linked by the chat “${review.session.name}”${review.session.ownerName ? ` of ${review.session.ownerName}` : ""}.`
+            : "Linked by a chat."}{" "}
           {PRODUCT_NAME} doesn't know its state on this host.
         </p>
       )}

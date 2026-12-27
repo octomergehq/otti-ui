@@ -1,5 +1,5 @@
 /**
- * The Archived page's Sessions dialogs (ArchivedSessions.tsx): a
+ * The Archived page's Chats dialogs (ArchivedSessions.tsx): a
  * suggestion's banner and its Review…, which lists what the suggestion names, all checked (nothing is archived by
  * itself), and Delete… of archived sessions.
  */
@@ -10,13 +10,15 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHeld } from "@/hooks/use-held";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { deleteChatsInOrder } from "@/app/components/delete-chats";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import type { ArchivedSession } from "../../../contract";
 import { formatDay } from "./archive-model";
 import { sessionName } from "./archived-session-rows";
-import { plural, quoted, refreshAfterSessionArchive } from "./session-archive-model";
+import { countChats } from "@/app/chat-counts";
+import { quoted, refreshAfterSessionArchive } from "./session-archive-model";
 
 /** A team's archive of the user's own live sessions, as the Archived page's suggestions name it. */
 type TeamSuggestion = Awaited<ReturnType<typeof client.getArchivedSessions>>["payload"]["suggestions"]["teams"][number];
@@ -42,13 +44,11 @@ export type ReviewItem = { id: string; name: string; lead?: ReactNode; detail: s
  * after a look.
  */
 export function ReviewDialog({
-  title,
-  description,
-  items,
   checkLabel,
   confirm,
   onClose,
   onConfirm,
+  ...suggested
 }: {
   title: string;
   description: ReactNode;
@@ -58,8 +58,10 @@ export function ReviewDialog({
   onClose: () => void;
   onConfirm: (ids: readonly string[]) => Promise<void>;
 }) {
-  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(items.map((item) => item.id)));
   const [running, setRunning] = useState(false);
+  // What was confirmed, while it is archived: 100 at a time, and what is archived leaves the suggestion.
+  const { title, description, items } = useHeld(suggested, running);
+  const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set(items.map((item) => item.id)));
   const chosen = items.filter((item) => checked.has(item.id));
   const all = chosen.length === items.length;
   return (
@@ -75,7 +77,7 @@ export function ReviewDialog({
             onCheckedChange={() => setChecked(all ? new Set() : new Set(items.map((item) => item.id)))}
             aria-label={all ? "Uncheck all" : "Check all"}
           />
-          <span className="text-xs text-muted-foreground">{plural(chosen.length, "session")} checked</span>
+          <span className="text-xs text-muted-foreground">{countChats(chosen.length)} checked</span>
         </div>
         <ul className="max-h-[50dvh] divide-y overflow-y-auto rounded-md border text-sm">
           {items.map((item) => (
@@ -142,10 +144,10 @@ export function TeamSuggestionReview({
   const one = suggestion.sessions.length === 1;
   return (
     <ReviewDialog
-      title={one ? `Archive the session ${team} archived?` : `Archive the sessions ${team} archived?`}
+      title={one ? `Archive the chat ${team} archived?` : `Archive the chats ${team} archived?`}
       description={
         <>
-          {team} archived {one ? "this session of yours" : `these ${suggestion.sessions.length.toLocaleString()} sessions of yours`} for the team; your own work stays in your lists until
+          {team} archived {one ? "this chat of yours" : `these ${suggestion.sessions.length.toLocaleString()} chats of yours`} for the team; your own work stays in your lists until
           you archive it. Archiving takes {one ? "it" : "them"} off your list, read-only, with everything kept; unarchive any of them whenever you like.
         </>
       }
@@ -165,7 +167,7 @@ export function TeamSuggestionReview({
   );
 }
 
-/** Delete… of archived sessions: erased for good, as Delete session… does (its sub-agents stay, archived). */
+/** Delete… of archived sessions: erased for good, as Delete chat… does (its sub-agents stay, archived). */
 export function DeleteArchivedSessionsDialog({ sessions, onClose, onDeleted }: { sessions: readonly ArchivedSession[]; onClose: () => void; onDeleted: (deleted: ReadonlySet<string>) => void }) {
   const pins = useSidebarPins();
   const [running, setRunning] = useState(false);
@@ -185,12 +187,12 @@ export function DeleteArchivedSessionsDialog({ sessions, onClose, onDeleted }: {
       onDeleted(result.deleted);
       if (result.failed.length) {
         setLeft(left.filter((session) => !result.deleted.has(session.sessionId)));
-        setError(apiErrorMessage(result.error, `Could not delete ${plural(result.failed.length, "session")}. You can retry.`));
+        setError(apiErrorMessage(result.error, `Could not delete ${countChats(result.failed.length)}. You can retry.`));
         return;
       }
       onClose();
     } catch (cause) {
-      setError(apiErrorMessage(cause, "Could not delete the sessions. Try again."));
+      setError(apiErrorMessage(cause, "Could not delete the chats. Try again."));
     } finally {
       setRunning(false);
       setProgress(null);
@@ -200,9 +202,9 @@ export function DeleteArchivedSessionsDialog({ sessions, onClose, onDeleted }: {
     <Dialog open onOpenChange={(next) => !next && !running && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{one ? "Delete session?" : `Delete ${plural(left.length, "session")}?`}</DialogTitle>
+          <DialogTitle>{one ? "Delete chat?" : `Delete ${countChats(left.length)}?`}</DialogTitle>
           <DialogDescription>
-            This permanently deletes {one ? quoted(left[0]?.name) : `these ${left.length} archived sessions`}: {PRODUCT_NAME} erases {one ? "its" : "their"} messages, tool results,
+            This permanently deletes {one ? quoted(left[0]?.name) : `these ${left.length} archived chats`}: {PRODUCT_NAME} erases {one ? "its" : "their"} messages, tool results,
             images and files within minutes, and your workers delete {one ? "its artifacts folder" : "their artifacts folders"}. {one ? "Its branch stays as it is" : "Their branches stay as they are"}.
             This can't be undone.
           </DialogDescription>
@@ -219,7 +221,7 @@ export function DeleteArchivedSessionsDialog({ sessions, onClose, onDeleted }: {
           </Button>
           <Button variant="destructive" disabled={running || !left.length} onClick={() => void remove()}>
             {running ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            {one ? "Delete session" : `Delete ${left.length}`}
+            {one ? "Delete chat" : `Delete ${left.length}`}
           </Button>
         </div>
       </DialogContent>

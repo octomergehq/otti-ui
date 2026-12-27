@@ -46,7 +46,7 @@ export function SkillsPage() {
   return <BranchAuthGate><AgentFilesBrowser /></BranchAuthGate>;
 }
 
-/** The branch page: the branch's overview, where the header's Sessions (n) leads. */
+/** The branch page: the branch's overview, where the header's Chats (n) leads. */
 export function BranchOverviewPage() {
   const params = useParams() as { projectId: string; branchName: string };
   // The branch page is the branch's own: it names the tab.

@@ -86,10 +86,10 @@ export function restoredInFlightText(productName: string, restore: { restorePoin
 /** The transcript notice where a restore stopped a conversation. */
 export function restoreStopText(fact: Pick<RestoreStopFact, "restorePoint" | "source" | "family">, productName: string) {
   const restored = `${productName} was ${restoredText(fact.source.kind, restorePointText(fact.restorePoint))}.`;
-  if (fact.family) return `${restored} A conversation under this one was working then and was stopped, so this one was stopped too, ` +
+  if (fact.family) return `${restored} A sub-agent of this chat was working then and was stopped, so this chat was stopped too, ` +
     "instead of going on by itself when it reports: what they did after that point is gone from their transcripts. Files and commits " +
     "they made on a worker are kept. Check what they were doing before you continue.";
-  return `${restored} This conversation was working then, so it was stopped instead of going on by itself: ` +
+  return `${restored} This chat was working then, so it was stopped instead of going on by itself: ` +
     "what it did after that point is gone from its transcript, and calls it had in flight are marked unknown. Files and commits it " +
     "made on a worker are kept. Check what it was doing before you continue it.";
 }
@@ -108,12 +108,12 @@ export const restoreNoticeViewSchema = z.object({
 export type RestoreNoticeView = z.infer<typeof restoreNoticeViewSchema>;
 
 /** The banner's words; `at` formats the restore point for the reader. A bundle's reads "Restored from a backup of
- * <T>.", any other "Restored to <T>."; then what is gone and what is kept (above), and the conversations it stopped. */
+ * <T>.", any other "Restored to <T>."; then what is gone and what is kept (above), and the agents it stopped. */
 export function restoreBannerText(notice: Pick<RestoreNoticeView, "restorePoint" | "source" | "stoppedSessions">, at: (iso: string) => string = restorePointText) {
   const base = notice.source === "bundle" ? `Restored from a backup of ${at(notice.restorePoint)}.` : `Restored to ${at(notice.restorePoint)}.`;
   const lost = `${base} Work after it is gone, but the files and commits your workers hold are kept.`;
   if (!notice.stoppedSessions) return lost;
   const one = notice.stoppedSessions === 1;
-  const count = one ? "1 of your conversations was" : `${notice.stoppedSessions} of your conversations were`;
+  const count = one ? "1 of your agents was" : `${notice.stoppedSessions} of your agents were`;
   return `${lost} ${count} working then and ${one ? "is" : "are"} stopped: check what ${one ? "it was" : "they were"} doing before you continue ${one ? "it" : "them"}.`;
 }

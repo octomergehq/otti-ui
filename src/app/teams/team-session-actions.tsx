@@ -28,7 +28,7 @@ import { AppLink } from "./team-ui";
 
 /** A conversation a team reads, as its actions name it: by one of its sessions (the team reads it by its main
  * session), with the name its rows show, its owner, whether it is the reader's own (the confirmation then says "Your
- * session") and whether it is frozen (its owner archived it, or its branch: it stays archived and read-only for them). */
+ * chat") and whether it is frozen (its owner archived it, or its branch: it stays archived and read-only for them). */
 export type TeamSessionTarget = {
   team: { slug: string; name: string };
   sessionId: string;
@@ -100,7 +100,7 @@ export async function copySessionLink(path: string) {
     toast.error("Couldn't copy the link", `The browser refused clipboard access. The link is ${link}`);
     return;
   }
-  toast("Link copied", { description: "Paste it in a chat to point your agent at this session." });
+  toast("Link copied", { description: "Paste it in another chat to point your agent at this one." });
 }
 
 /** When a conversation was archived, as the Archive tab says it: "just now", "5 min ago", "3 h ago", then the day
@@ -183,13 +183,13 @@ export function ArchiveTeamSessionDialog({ target, open, onOpenChange }: { targe
         </DialogHeader>
         <ul className="grid min-w-0 gap-3 text-sm">
           {target.own ? (
-            <Line icon={Shield} lead="Your session and your list don't change.">
+            <Line icon={Shield} lead="Your chat and your list don't change.">
               {target.frozen ? "It stays archived and read-only for you." : "You can keep working in it."}
             </Line>
           ) : (
             // The owner's pronoun isn't known: their name, then "they".
             <Line icon={Shield}>
-              <span className="font-medium text-foreground">{owner}'s session and their list don't change</span>, and they aren't notified.{" "}
+              <span className="font-medium text-foreground">{owner}'s chat and their list don't change</span>, and they aren't notified.{" "}
               {target.frozen ? "It stays archived and read-only for them." : "They can keep working in it."}
             </Line>
           )}
@@ -248,14 +248,14 @@ function StaysReadable({ removal, done }: { removal: TeamSessionRemoval; done: b
               {reason}
             </span>
           ))}{" "}
-          {several ? "are" : "is"} shared with {team.name}: a share of a branch or a project shares every session in it. Remove {several ? "them" : "it"} on{" "}
+          {several ? "are" : "is"} shared with {team.name}: a share of a branch or a project shares every chat in it. Remove {several ? "them" : "it"} on{" "}
           <AppLink href={teamMembersPath(team.slug)} className="font-medium underline">
             Members and shares
           </AppLink>
           .
         </p>
       ) : null}
-      {stays.throughParents ? <p>It {done ? "stays" : "will stay"} readable in {team.name} as part of a session above it that is shared with {team.name}.</p> : null}
+      {stays.throughParents ? <p>It {done ? "stays" : "will stay"} readable in {team.name} as part of a chat above it that is shared with {team.name}.</p> : null}
     </div>
   );
 }
@@ -272,7 +272,7 @@ function RemovalFacts({ target, removal, done }: { target: TeamSessionTarget; re
           <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2 text-xs">
             {shares.map((share) => (
               <li key={share.id} className="truncate">
-                {share.owner.name}'s session {quoted(share.session.name ?? "")} in {share.projectSlug}
+                {share.owner.name}'s chat {quoted(share.session.name ?? "")} in {share.projectSlug}
               </li>
             ))}
           </ul>
@@ -287,7 +287,7 @@ function RemovalFacts({ target, removal, done }: { target: TeamSessionTarget; re
                 {stops === 1 ? "One of its sub-agents" : `${stops.toLocaleString()} of its sub-agents`} {done ? "left" : stops === 1 ? "leaves" : "leave"} {team.name}'s pages.{" "}
               </>
             ) : null}
-            {owner} session stays as it is{stays.readable ? "" : ", and can be shared again"}.
+            {owner} chat stays as it is{stays.readable ? "" : ", and can be shared again"}.
           </p>
         </>
       ) : null}
@@ -299,7 +299,7 @@ function RemovalFacts({ target, removal, done }: { target: TeamSessionTarget; re
 /** What the removal dialog says under its title, as far as its preview (or answer) is known. */
 function removalDescription(team: string, removal: TeamSessionRemoval | undefined, done: boolean): string {
   if (done) return `It is still readable in ${team}, as said below.`;
-  if (!removal) return `It stops sharing the session with ${team}.`;
+  if (!removal) return `It stops sharing the chat with ${team}.`;
   if (!removal.shares.length) return "Nothing that shares it can be removed here, as said below.";
   if (removal.stays.readable) return `It stops sharing it where it can; it stays readable in ${team}, as said below.`;
   return `${team} stops reading it: it leaves the team page and members' sidebars, with its sub-agents.`;
@@ -455,7 +455,7 @@ export function TeamSessionMenuGroup({
           icon={<Archive />}
           hint={
             <>
-              Every member's sessions on <span className="font-mono">{branch.branchName}</span>.
+              Every member's chats on <span className="font-mono">{branch.branchName}</span>.
             </>
           }
           onSelect={() => onDialog({ of: "branch", dialog: { kind: "archive", target: branch } })}

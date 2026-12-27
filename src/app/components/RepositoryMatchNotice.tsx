@@ -166,7 +166,7 @@ export function RepositoryMatchNotice({ projectId, connection, onSynced }: { pro
           <ChoiceCard
             icon={Repeat}
             title="Switch to the repository at the URL"
-            description={`Use ${match.atUrl.fullName} (ID ${match.atUrl.id}), now at ${at}, where the checkouts push. The project keeps its branches, history and conversations, and the checkouts keep their origin.`}
+            description={`Use ${match.atUrl.fullName} (ID ${match.atUrl.id}), now at ${at}, where the checkouts push. The project keeps its branches, history and chats, and the checkouts keep their origin.`}
             action={`Switch to ${match.atUrl.fullName}`}
             busy={busy === "url"}
             disabled={!!busy}

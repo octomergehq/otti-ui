@@ -90,7 +90,7 @@ export function ChatSearch({
         signal,
         credentials: "same-origin",
       });
-      if (!response.ok) throw new Error("Could not search this conversation. Please try again.");
+      if (!response.ok) throw new Error("Could not search this chat. Please try again.");
       return readJsonResponse<ChatSearchPage>(response);
     },
     [basePath, sessionId],
@@ -185,7 +185,7 @@ export function ChatSearch({
     <div className={cn("chat-column mx-auto px-4", className)} data-chat-search>
       <div className="relative">
           <section
-            aria-label="Conversation search"
+            aria-label="Chat search"
             className="rounded-lg border bg-background p-2 shadow-lg"
             onKeyDown={(event) => {
               if (event.key === "Escape") {
@@ -250,7 +250,7 @@ export function ChatSearch({
                   <Loader2 className="size-3 animate-spin" /> Searching…
                 </span>
               ) : !term ? (
-                "Search the full conversation"
+                "Search the full chat"
               ) : error ? null : results.length ? (
                 `${active >= 0 ? `${active + 1} of ` : ""}${results.length}${cursor ? "+" : ""} matching messages`
               ) : (

@@ -53,7 +53,7 @@ function summarizePlan(plan: CascadeResumePlan): string {
   const waiting = plan.sessions.filter((s) => s.action === "restore_waiting").length;
   const idle = plan.sessions.filter((s) => s.action === "restore_idle").length;
   const parts: string[] = [];
-  if (resuming > 0) parts.push(`resumes ${resuming} ${resuming === 1 ? "session" : "sessions"}`);
+  if (resuming > 0) parts.push(`resumes ${resuming} ${resuming === 1 ? "agent" : "agents"}`);
   if (waiting > 0) parts.push(`returns ${waiting} to waiting`);
   if (idle > 0) parts.push(`returns ${idle} to idle`);
   if (plan.removedStopNoticesCount > 0) {
@@ -178,7 +178,7 @@ export function CascadeResumeControl({
           setIsSubmitting(false);
           // The sessions changed since this list was shown: show them as they are now.
           const refusal = choiceRefusalOf(error);
-          setSubmitError(refusal ? refusal.error : apiErrorMessage(error, "Could not resume all sessions"));
+          setSubmitError(refusal ? refusal.error : apiErrorMessage(error, "Could not resume all agents"));
           void refetch();
         },
       },
@@ -225,7 +225,7 @@ export function CascadeResumeControl({
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <h3 id="resume-choice-heading" className="text-sm font-medium text-foreground">
-                Resume {plan.sessions.length} sessions stopped together?
+                Resume {plan.sessions.length} agents stopped together?
               </h3>
               {isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-label="Updating" /> : null}
             </div>
@@ -256,7 +256,7 @@ export function CascadeResumeControl({
                   <button
                     type="button"
                     disabled={isSubmitting || !canSwitch}
-                    title={canSwitch ? undefined : `No model can continue every session here. ${switchNote ?? ""}`.trim()}
+                    title={canSwitch ? undefined : `No model can continue every agent here. ${switchNote ?? ""}`.trim()}
                     onClick={() => {
                       setModelMode("override");
                       if (!overrideSelection) setOverrideSelection(defaultModelSelection);
@@ -278,8 +278,8 @@ export function CascadeResumeControl({
                     onSelect={setOverrideSelection}
                     disabled={isSubmitting}
                     label="Model for Resume all"
-                    popoverLabel="Model and effort for all sessions stopped together"
-                    footerNote="applies to all sessions stopped together"
+                    popoverLabel="Model and effort for all agents stopped together"
+                    footerNote="applies to all agents stopped together"
                     note={switchNote}
                   />
                   {switchNote ? <p className="text-[11px] text-muted-foreground">{switchNote}</p> : null}
@@ -291,8 +291,8 @@ export function CascadeResumeControl({
                 </div>
               ) : (
                 <p className="text-[11px] text-muted-foreground">
-                  Each session continues on its own model and worker.
-                  {!canSwitch && switchNote ? ` No model can continue every session here: ${switchNote}` : ""}
+                  Each agent continues on its own model and worker.
+                  {!canSwitch && switchNote ? ` No model can continue every agent here: ${switchNote}` : ""}
                 </p>
               )}
             </div>
@@ -309,14 +309,14 @@ export function CascadeResumeControl({
               />
               <span>
                 Resume all re-runs interrupted actions ({allReplayTools.join(", ")}) in{" "}
-                {replaySessions.length === 1 ? sessionDisplayName(replaySessions[0]!) : `${replaySessions.length} sessions`}: confirm.
+                {replaySessions.length === 1 ? sessionDisplayName(replaySessions[0]!) : `${replaySessions.length} agents`}: confirm.
               </span>
             </label>
           ) : null}
 
           {!plan.canResumeAll ? (
             <p className="text-xs text-destructive">
-              Resolve the blocked {plan.sessions.filter((s) => s.blocker).length === 1 ? "session" : "sessions"} above before resuming all of them.
+              Resolve the blocked {plan.sessions.filter((s) => s.blocker).length === 1 ? "agent" : "agents"} above before resuming all of them.
             </p>
           ) : null}
 

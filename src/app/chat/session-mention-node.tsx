@@ -89,7 +89,7 @@ export class SessionMentionNode extends DecoratorNode<JSX.Element> {
     return (
       <>
         {SESSION_CHIP_JOINER}
-        <MentionBoundary fallback={<span className="session-chip" title={this.__reference}>Session</span>}>
+        <MentionBoundary fallback={<span className="session-chip" title={this.__reference}>Chat</span>}>
           <SessionMentionChip sessionId={this.__sessionId} reference={this.__reference} />
         </MentionBoundary>
       </>
@@ -134,7 +134,7 @@ class MentionBoundary extends Component<{ children: ReactNode; fallback: ReactNo
 
 /**
  * What a chip shows of its session as the signed-in user reads it: the
- * owner's picture or initial and the session's name, "Session" while it
+ * owner's picture or initial and the session's name, "Chat" while it
  * loads, and neither name nor owner for a session they can't read (not
  * shared with them, revoked, deleted). `state` styles it; `title` is its
  * tooltip, with the link.
@@ -143,7 +143,7 @@ export function useSessionMentionChip(sessionId: string, reference: string): { s
   const mention = useSessionMention(sessionId);
   const session = mention.data;
   if (session) {
-    const whose = session.own ? "Your session" : `${session.owner.name}'s session`;
+    const whose = session.own ? "Your chat" : `${session.owner.name}'s chat`;
     return {
       state: "readable",
       title: `${sessionMentionTitle(session)}\n${reference}`,
@@ -157,12 +157,12 @@ export function useSessionMentionChip(sessionId: string, reference: string): { s
       ),
     };
   }
-  if (mention.isPending) return { state: "loading", title: reference, session: null, face: <span className="session-chip-name">Session</span> };
+  if (mention.isPending) return { state: "loading", title: reference, session: null, face: <span className="session-chip-name">Chat</span> };
   return {
     state: "unreadable",
-    title: mention.isError ? `${reference}\nCould not load this session` : `${reference}\nYou can't open this session`,
+    title: mention.isError ? `${reference}\nCould not load this chat` : `${reference}\nYou can't open this chat`,
     session: null,
-    face: <span className="session-chip-name">{mention.isError ? "Session (not loaded)" : "Session you can't open"}</span>,
+    face: <span className="session-chip-name">{mention.isError ? "Chat (not loaded)" : "Chat you can't open"}</span>,
   };
 }
 

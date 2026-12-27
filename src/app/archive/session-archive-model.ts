@@ -16,6 +16,7 @@ import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { toast, type ToastAction } from "@/components/ui/toast";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { countChats } from "@/app/chat-counts";
 import { mergedBranch } from "@/app/sidebar/branch-state";
 import type { SessionArchivePreview, SessionArchiveResult, SessionArchiveView, SessionUnarchiveResult } from "../../../contract";
 import type { ArchiveDialogRequest } from "./archive-dialogs";
@@ -30,11 +31,11 @@ export const chunks = <T>(items: readonly T[]) =>
   Array.from({ length: Math.ceil(items.length / SESSION_REQUEST_LIMIT) }, (_, index) => items.slice(index * SESSION_REQUEST_LIMIT, (index + 1) * SESSION_REQUEST_LIMIT));
 export const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 /** A session's name in quotes, as the toasts and dialogs say it. */
-export const quoted = (name: string | null | undefined) => (name?.trim() ? `“${name.trim()}”` : "This session");
+export const quoted = (name: string | null | undefined) => (name?.trim() ? `“${name.trim()}”` : "This chat");
 /** "Acme", "Acme and Beta", "Acme, Beta and Ops". */
 export const namesList = (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-/** The Archived page's Sessions tab (Show in Archived, the empty list's link). */
+/** The Archived page's Chats tab (Show in Archived, the empty list's link). */
 export function archivedSessionsHref(): string {
   return `${APP_ROUTE_PATHS.archived}?${new URLSearchParams({ tab: "sessions" }).toString()}`;
 }
@@ -250,7 +251,7 @@ function teamsWords(archived: readonly ArchivedResult[], teams: readonly TeamRea
 
 /**
  * Unarchives the conversations of `sessionIds`. One whose branch is archived too asks to unarchive both (Unarchive branch
- * and session); the others come back, and the toast says so.
+ * and chat); the others come back, and the toast says so.
  */
 export async function unarchiveSessionsFlow(sessionIds: readonly string[], deps: SessionArchiveDeps): Promise<void> {
   if (!sessionIds.length) return;
@@ -258,7 +259,7 @@ export async function unarchiveSessionsFlow(sessionIds: readonly string[], deps:
   try {
     results = await sendSessionUnarchive(sessionIds);
   } catch (error) {
-    toast.error(sessionIds.length === 1 ? "Could not unarchive the session" : "Could not unarchive the sessions", archiveErrorMessage(error, "Try again."));
+    toast.error(sessionIds.length === 1 ? "Could not unarchive the chat" : "Could not unarchive the chats", archiveErrorMessage(error, "Try again."));
     return;
   }
   void refreshAfterSessionArchive();
@@ -270,10 +271,10 @@ export async function unarchiveSessionsFlow(sessionIds: readonly string[], deps:
   if (withBranch?.branch) deps.openDialog({ kind: "unarchive-session-branch", session: { id: withBranch.conversationId, name: withBranch.name ?? null }, branch: withBranch.branch });
   const others = refused.filter((result) => result !== withBranch);
   if (restored.length)
-    toast(restored.length === 1 ? "Session unarchived" : `${plural(restored.length, "session")} unarchived`, {
+    toast(restored.length === 1 ? "Chat unarchived" : `${countChats(restored.length)} unarchived`, {
       description: restored.length === 1 ? `${quoted(restored[0]!.name)} is back in your list, by its last activity.` : "They're back in your list, by their last activity.",
     });
-  if (others.length) toast.error(others.length === 1 ? "A session was not unarchived" : `${plural(others.length, "session")} were not unarchived`, others[0]!.error);
+  if (others.length) toast.error(others.length === 1 ? "A chat was not unarchived" : `${countChats(others.length)} were not unarchived`, others[0]!.error);
 }
 
 /** What archiving the conversations of `sessionIds` would do, changing nothing, 100 at a time. */
@@ -299,7 +300,7 @@ export async function archiveSessionsFlow(sessionIds: readonly string[], deps: S
     try {
       previews = byConversation(await sendSessionPreview(sessionIds));
     } catch (error) {
-      toast.error("Could not archive the sessions", archiveErrorMessage(error, "Nothing was archived. Try again."));
+      toast.error("Could not archive the chats", archiveErrorMessage(error, "Nothing was archived. Try again."));
       return;
     }
     const open = previews.filter((preview) => !preview.archived && !preview.refusal);
@@ -307,7 +308,7 @@ export async function archiveSessionsFlow(sessionIds: readonly string[], deps: S
     if (atWork.length) {
       deps.openDialog({ kind: "stop-and-archive", previews: atWork, others: open.filter((preview) => !preview.atWork) });
       const refused = previews.filter((preview) => preview.refusal);
-      if (refused.length) toast.error(refused.length === 1 ? "A session can't be archived" : `${plural(refused.length, "session")} can't be archived`, refused[0]!.refusal!.error);
+      if (refused.length) toast.error(refused.length === 1 ? "A chat can't be archived" : `${countChats(refused.length)} can't be archived`, refused[0]!.refusal!.error);
       return;
     }
   }
@@ -315,7 +316,7 @@ export async function archiveSessionsFlow(sessionIds: readonly string[], deps: S
   try {
     results = await sendSessionArchive(sessionIds, false);
   } catch (error) {
-    toast.error(sessionIds.length === 1 ? "Could not archive the session" : "Could not archive the sessions", archiveErrorMessage(error, "Nothing was archived. Try again."));
+    toast.error(sessionIds.length === 1 ? "Could not archive the chat" : "Could not archive the chats", archiveErrorMessage(error, "Nothing was archived. Try again."));
     return;
   }
   const outcomes = byConversation(results);
@@ -327,7 +328,7 @@ export async function archiveSessionsFlow(sessionIds: readonly string[], deps: S
     archivedToast(archived, deps);
   }
   if (atWork.length) deps.openDialog({ kind: "stop-and-archive", previews: atWork.map((result) => result.preview) });
-  if (refused.length) toast.error(refused.length === 1 ? "A session was not archived" : `${plural(refused.length, "session")} were not archived`, refused[0]!.error);
+  if (refused.length) toast.error(refused.length === 1 ? "A chat was not archived" : `${countChats(refused.length)} were not archived`, refused[0]!.error);
 }
 
 /**
@@ -345,7 +346,7 @@ export function archivedToast(archived: readonly ArchivedResult[], deps: Session
   const ids = archived.map((result) => result.conversationId);
   const teams = teamsReaching(archived);
   const listing = teams.filter((team) => team.listing.length);
-  const branchWords = branch ? `Its branch ${branch.branchName} is merged and has no other live session.` : null;
+  const branchWords = branch ? `Its branch ${branch.branchName} is merged and has no other live chat.` : null;
   const description = teams.length
     ? [teamsWords(archived, teams), branchWords].filter(Boolean).join(" ")
     : (branchWords ?? (one ? `${quoted(archived[0]!.name)} left your list. It's read-only until you unarchive it.` : "They left your list. They're read-only until you unarchive them."));
@@ -375,6 +376,6 @@ export function archivedToast(archived: readonly ArchivedResult[], deps: Session
       onClick: () => deps.openDialog({ kind: "archive", branches: [{ projectId: branch.projectId, projectSlug: branch.projectSlug, branchName: branch.branchName, branchId: branch.branchId }] }),
     });
   else if (!alsoForTeams.length) actions.push({ label: "Show in Archived", onClick: () => deps.openHref(archivedSessionsHref()) });
-  const title = teams.length ? (one ? "Archived for you" : `${plural(archived.length, "session")} archived for you`) : one ? "Session archived" : `${plural(archived.length, "session")} archived`;
+  const title = teams.length ? (one ? "Archived for you" : `${countChats(archived.length)} archived for you`) : one ? "Chat archived" : `${countChats(archived.length)} archived`;
   toast(title, { description: deps.stopped ? `${description} ${deps.stopped}` : description, actions });
 }

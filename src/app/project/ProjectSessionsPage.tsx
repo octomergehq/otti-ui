@@ -1,5 +1,5 @@
 /**
- * A project's Sessions page, `/project/<id>/sessions`, where the project's page opens, its first view before
+ * A project's Chats page, `/project/<id>/sessions`, where the project's page opens, its first view before
  * Branches and Settings, under the project's header: the session table
  * (src/app/sessions/SessionTable.tsx) of the project. Every session that works in the project is a row, the user's and
  * teammates' shared ones on its repository, sub-agents included whichever project's session started them; it is
@@ -24,7 +24,7 @@ export function ProjectSessionsPage() {
 function ProjectSessions({ projectId }: { projectId: string }) {
   const project = useProject(projectId);
   const projectName = project?.name ?? "Project";
-  useDocumentTitle("Sessions");
+  useDocumentTitle("Chats");
 
   const archived = !!project && isArchivedProject(project.project);
   return (
@@ -32,11 +32,11 @@ function ProjectSessions({ projectId }: { projectId: string }) {
       <div className="w-full space-y-3 px-4 pt-4 pb-12">
         {/* The project's header names the project and shows its views: the page's heading is for assistive technology. */}
         <h1 id="project-sessions-heading" className="sr-only">
-          {projectName}: sessions
+          {projectName}: chats
         </h1>
         {archived ? (
           <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-            An archived project lists no sessions here. Its branches and their sessions are in{" "}
+            An archived project lists no chats here. Its branches and their chats are in{" "}
             <AppLink href={`${resolveRoutePath(APP_ROUTE_PATHS.projectBranches, { projectId }) ?? "/"}#put-away`} className="font-medium text-foreground underline-offset-4 hover:underline">
               what was put away
             </AppLink>
@@ -46,7 +46,7 @@ function ProjectSessions({ projectId }: { projectId: string }) {
           <SessionTable
             projectId={projectId}
             page={projectId}
-            name={`Sessions in ${projectName}`}
+            name={`Chats in ${projectName}`}
             toolbarEnd={
               <AppLink
                 href={APP_ROUTE_PATHS.sessions}

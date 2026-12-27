@@ -169,7 +169,7 @@ function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement |
  * project's tile (`project`), then its branch's git mark, or what stands in its place (`git`: how wide it is, null for
  * nothing), and before the git mark's cell, which a row without one keeps, so that they stand where they do on the
  * other rows, the owner's initial and the sub-agents at work (`subagents`: how wide their mark is, null for none). The
- * last of them gives way to the row's one button, its menu's, while that shows (Archive session is in the menu); a row
+ * last of them gives way to the row's one button, its menu's, while that shows (Archive chat is in the menu); a row
  * without an age or a tile ends with its git mark. The sub-agents' mark is a control, which the button never covers.
  * `team`: a teammate's row carries the team archive mark in the git mark's place, as its icon alone beside a tile.
  */
@@ -283,7 +283,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
   // The mark of a closed group: what it hides of the sub-agents at work below it.
   const mark = !tree.open && work ? work : undefined;
   // E archives the user's own top-level sessions (a sub-agent archives with its main session), and unarchives an
-  // archived one, as the menu's Archive session does: the row shows no Archive button of its own.
+  // archived one, as the menu's Archive chat does: the row shows no Archive button of its own.
   const archivable = isMain && !nested;
   const toggleArchive = () => {
     actions.hideCard(rowKey);
@@ -523,7 +523,7 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
       aria-level={ariaLevel ?? level + 1}
       aria-selected={active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, `${session.owner.name}'s session`, frozen ? "archived" : status.words, team?.words, git ? git.label : null, mark ? subagentWords : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
+      aria-label={[name, `${session.owner.name}'s ${nested ? "sub-agent" : "chat"}`, frozen ? "archived" : status.words, team?.words, git ? git.label : null, mark ? subagentWords : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={toggleForMe ? "E" : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
@@ -595,7 +595,7 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
       {menu.mounted ? (
         <TeammateSessionMenu session={session} displayName={name} nested={nested} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
       ) : (
-        <MenuButton label={`Actions for ${session.owner.name}'s session ${name}`} title="Actions" onOpen={() => menu.onOpenChange(true)} />
+        <MenuButton label={`Actions for ${session.owner.name}'s ${nested ? "sub-agent" : "chat"} ${name}`} title="Actions" onOpen={() => menu.onOpenChange(true)} />
       )}
     </div>
   );

@@ -118,12 +118,12 @@ export function TeammateSessionMenuItems({
   const linkTeam = session.team.wholeTeam ? session.team : (teams.find((team) => team.wholeTeam) ?? session.team);
   const branchWords = (
     <>
-      {owner}'s sessions on <span className="font-mono">{session.branchName}</span>, now and later.
+      {owner}'s chats on <span className="font-mono">{session.branchName}</span>, now and later.
     </>
   );
   const branchBackWords = (
     <>
-      {owner}'s sessions on <span className="font-mono">{session.branchName}</span> come back to your lists.
+      {owner}'s chats on <span className="font-mono">{session.branchName}</span> come back to your lists.
     </>
   );
   return (
@@ -234,12 +234,12 @@ export function TeammateSessionMenu({
       <RowMenu
         open={open}
         onOpenChange={onOpenChange}
-        label={`Actions for ${session.owner.name}'s session ${displayName}`}
+        label={`Actions for ${session.owner.name}'s ${nested ? "sub-agent" : "chat"} ${displayName}`}
         trigger={
           <button
             type="button"
             tabIndex={-1}
-            aria-label={`Actions for ${session.owner.name}'s session ${displayName}`}
+            aria-label={`Actions for ${session.owner.name}'s ${nested ? "sub-agent" : "chat"} ${displayName}`}
             title="Actions"
             data-row-menu-button=""
             onClick={(event) => event.stopPropagation()}

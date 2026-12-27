@@ -86,7 +86,7 @@ export function ComposerStorageNotice() {
   return (
     <ChatBanner
       type="warning"
-      message="Your storage is full, so agents take no new work. Delete conversations you no longer need, or archive branches, to run them again."
+      message="Your storage is full, so agents take no new work. Delete chats you no longer need, or archive branches, to run them again."
       action={{
         label: "See what holds it",
         onClick: () => undefined,

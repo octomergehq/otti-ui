@@ -181,7 +181,7 @@ function SessionMatches({ state, place, owner }: { state: SearchState; place: Se
   return (
     <div className="mt-1 -ml-2 space-y-1">
       {hits.length ? (
-        <ul className="space-y-0.5" aria-label="Matches in this session">
+        <ul className="space-y-0.5" aria-label="Matches">
           {hits.map((hit) => (
             <MatchLine key={`${hit.nodeId}:${hit.part}`} hit={hit} place={place} owner={owner} />
           ))}
@@ -208,7 +208,7 @@ function SessionMatches({ state, place, owner }: { state: SearchState; place: Se
   );
 }
 
-/** Where a session is, as a results page names a page's site: its project and branch, Chats, or a teammate's. */
+/** Where a session is, as a results page names a page's site: its project and branch, No project, or a teammate's. */
 function Breadcrumb({ result, projectLabel }: { result: SessionSearchResultView; projectLabel: string }) {
   const Icon = result.shared ? FolderGit2 : result.projectId ? FolderGit2 : MessagesSquare;
   return (
@@ -255,7 +255,7 @@ export function SessionResult({
   const [best, ...more] = result.hits;
   const titleId = `search-result-${position}`;
   const shown = result.hits.length;
-  const name = result.name?.trim() || "Untitled session";
+  const name = result.name?.trim() || "Untitled chat";
   const parent = result.parent;
   return (
     <li className="min-w-0" aria-labelledby={titleId}>
@@ -278,7 +278,7 @@ export function SessionResult({
                 {...sessionLinkProps({ id: parent.id, projectId: parent.projectId, branchName: parent.branchName, shared: parent.shared })}
                 className="max-w-[18rem] truncate font-medium text-foreground/80 hover:underline"
               >
-                {parent.name?.trim() || "Untitled session"}
+                {parent.name?.trim() || "Untitled chat"}
               </Link>
             </span>
           ) : null}
@@ -316,7 +316,7 @@ export function SessionResult({
       {showAll ? (
         <SessionMatches state={state} place={place} owner={owner} />
       ) : more.length ? (
-        <ul className="mt-1 -ml-2 space-y-0.5" aria-label="More matches in this session">
+        <ul className="mt-1 -ml-2 space-y-0.5" aria-label="More matches">
           {more.map((hit) => (
             <MatchLine key={`${hit.nodeId}:${hit.part}`} hit={hit} place={place} owner={owner} />
           ))}
@@ -328,7 +328,7 @@ export function SessionResult({
           onClick={() => setShowAll(true)}
           className="mt-1 cursor-pointer text-xs font-medium text-cyan-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:text-cyan-400"
         >
-          Show all {result.matches} matches in this session
+          Show all {result.matches} matches
         </button>
       ) : null}
     </li>

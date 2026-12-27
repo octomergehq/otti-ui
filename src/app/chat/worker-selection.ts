@@ -93,7 +93,7 @@ export const SCREEN_MARK_TEXT = "Agents can see and use this VM's screen";
 /** The state and what it means, for a worker's details and notices. */
 export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWork, now = Date.now()): string {
   const start = stallStart(stall.since, now);
-  return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the conversations on it wait and continue by themselves once it takes work again.`;
+  return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the chats on it wait and continue by themselves once it takes work again.`;
 }
 
 type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "keptAwake"> & {

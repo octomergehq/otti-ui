@@ -12,6 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
+import { countChats, countTogether } from "@/app/chat-counts";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import type { ListOrder, MoreStatus } from "./head-state";
 import { MenuCaption, MenuItem, MenuSeparator, RowMenu, useKeyboardFocusBack } from "./menu";
@@ -33,7 +34,7 @@ export function HeadChip({
   count?: number;
   pressed?: boolean;
   onClick?: () => void;
-  /** The accessible name, with the word and the count: "Asking, 2 sessions". */
+  /** The accessible name, with the word and the count: "Asking, 2 chats". */
   label: string;
   title?: string;
   className?: string;
@@ -62,20 +63,23 @@ export function HeadChip({
   );
 }
 
-const sessions = (count: number) => `${count} ${count === 1 ? "session" : "sessions"}`;
-
-/** Unseen, Asking and Running: the rows' own marks with their counts. `unseen` absent leaves it out (a team page). */
+/** Unseen, Asking and Running: the rows' own marks with their counts. `unseen` absent leaves it out (a team page).
+ * `subagents`: Asking and Running count sub-agents for themselves too (the table's), rather than with their chat. */
 export function QuickChips({
   pressed,
   onToggle,
   counts,
   unseen = true,
+  subagents = false,
 }: {
   pressed: ReadonlySet<"unseen" | "asking" | "running">;
   onToggle: (quick: "unseen" | "asking" | "running") => void;
   counts: { unseen?: number; asking: number; running: number };
   unseen?: boolean;
+  subagents?: boolean;
 }) {
+  const count = subagents ? countTogether : countChats;
+  const which = subagents ? "chats and sub-agents" : "chats";
   return (
     <>
       {unseen ? (
@@ -85,7 +89,7 @@ export function QuickChips({
           count={counts.unseen ?? 0}
           pressed={pressed.has("unseen")}
           onClick={() => onToggle("unseen")}
-          label={`Unseen, ${sessions(counts.unseen ?? 0)}`}
+          label={`Unseen, ${countChats(counts.unseen ?? 0)}`}
           title="Unseen: yours with a result you haven't seen, or a question you haven't opened"
         />
       ) : null}
@@ -95,8 +99,8 @@ export function QuickChips({
         count={counts.asking}
         pressed={pressed.has("asking")}
         onClick={() => onToggle("asking")}
-        label={`Asking, ${sessions(counts.asking)}`}
-        title="Asking: sessions that wait for an answer"
+        label={`Asking, ${count(counts.asking)}`}
+        title={`Asking: ${which} that wait for an answer`}
       />
       <HeadChip
         data-part="running"
@@ -104,8 +108,8 @@ export function QuickChips({
         count={counts.running}
         pressed={pressed.has("running")}
         onClick={() => onToggle("running")}
-        label={`Running, ${sessions(counts.running)}`}
-        title="Running: sessions at work"
+        label={`Running, ${count(counts.running)}`}
+        title={`Running: ${which} at work`}
       />
     </>
   );
@@ -141,7 +145,7 @@ export function WhoseMenu({ value, onChange, teams }: { value: string; onChange:
       open={open}
       onOpenChange={setOpen}
       align="start"
-      label="Whose sessions"
+      label="Whose chats"
       contentClassName="w-56"
       focusBack="keyboard"
       trigger={
@@ -150,11 +154,11 @@ export function WhoseMenu({ value, onChange, teams }: { value: string; onChange:
           data-part="whose"
           icon={value === "mine" ? <UserRound /> : team ? <TeamInitial name={team.name} /> : <Users className="text-muted-foreground" />}
           pressed={value !== "all"}
-          label={`Whose sessions: ${chosen}`}
+          label={`Whose chats: ${chosen}`}
         />
       }
     >
-      <MenuCaption>Whose sessions</MenuCaption>
+      <MenuCaption>Whose chats</MenuCaption>
       {radio("all", "Everyone")}
       {radio("mine", "Mine")}
       {teams.length ? <MenuSeparator /> : null}
@@ -308,7 +312,7 @@ export function MoreFilters({
         <DrawerTrigger asChild>{chip}</DrawerTrigger>
         <DrawerContent>
           <DrawerTitle className="sr-only">More filters</DrawerTitle>
-          <DrawerDescription className="sr-only">Statuses and a name the list's sessions match</DrawerDescription>
+          <DrawerDescription className="sr-only">Statuses and a name the list's chats match</DrawerDescription>
           <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
         </DrawerContent>
       </Drawer>
@@ -368,12 +372,12 @@ export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [st
         </dl>
         {owner ? (
           <p className="text-muted-foreground">
-            Words match anywhere in a session's name. To search for a keyword (needs-you, unseen, seen, draft, asking, running, waiting, stopped, done, and,
-            or, not), put it in quotes. not binds tightest, then and, then or. A teammate's session matches by its name and what its agents do.
+            Words match anywhere in a chat's name. To search for a keyword (needs-you, unseen, seen, draft, asking, running, waiting, stopped, done, and,
+            or, not), put it in quotes. not binds tightest, then and, then or. A teammate's chat matches by its name and what its agents do.
           </p>
         ) : (
           <p className="text-muted-foreground">
-            Words match anywhere in a session's name. To search for a keyword (asking, running, waiting, stopped, done, and, or, not), put it in quotes. not binds
+            Words match anywhere in a chat's name. To search for a keyword (asking, running, waiting, stopped, done, and, or, not), put it in quotes. not binds
             tightest, then and, then or.
           </p>
         )}

@@ -712,8 +712,8 @@ export function QuestionsPanel({
   const references: ArtifactReferenceActions = {
     describe: (filename) => {
       if (pendingFiles.some((file) => file.filename === filename)) return { state: "pending", title: `${filename}: on this device, uploaded when you send your reply` };
-      if (artifactNames.includes(filename)) return { state: "artifact", title: `${filename} in this conversation's artifacts folder` };
-      return { state: "unknown", title: `${filename}: not attached and not in this conversation's artifacts folder` };
+      if (artifactNames.includes(filename)) return { state: "artifact", title: `${filename} in this chat's artifacts folder` };
+      return { state: "unknown", title: `${filename}: not attached and not in this chat's artifacts folder` };
     },
     preview: (filename) => {
       const pending = pendingFiles.find((file) => file.filename === filename);

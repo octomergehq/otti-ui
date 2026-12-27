@@ -9,10 +9,10 @@
  * list. On a phone both buttons always show and every mark stands past them. A right-click opens the menu
  * too.
  *
- * The menu: New chat; New session on ▸ (the project's five latest branches, each opening New Chat with the project and
+ * The menu: New chat; New chat on ▸ (the project's five latest branches, each opening New Chat with the project and
  * that branch chosen; the five newest branches only on its remote and not merged, each started: added to r5d under its
- * name, then New Chat opens on it; All n branches…, On a new branch…); New branch…; Sessions, Manage in All
- * sessions (All chats with the project's chip), Branches, Settings; then the project's own actions
+ * name, then New Chat opens on it; All n branches…, On a new branch…); New branch…; Chats, Manage in All
+ * chats (All chats with the project's chip), Branches, Settings; then the project's own actions
  * (project-actions.tsx: Mark all as seen while one of its sessions is unseen, Pin or Unpin, Share…; Archive project…,
  * Delete project…). No manual order: the tab orders projects by itself.
  */
@@ -44,7 +44,7 @@ const HOVER_ROOM = { mark: 76, none: 56 } as const;
 const MARK_STEP = "md:group-hover/row:[--mark-step:44px] md:group-focus-visible/row:[--mark-step:44px] md:group-data-[menu=open]/row:[--mark-step:44px]";
 /** On a phone both buttons always show: the time and the mark keep their places past them. */
 const PHONE_BUTTONS = "max-md:[--row-menu:62px]";
-/** How many branches New session on ▸ offers by name. */
+/** How many branches New chat on ▸ offers by name. */
 const LATEST_BRANCHES = 5;
 
 const MARK_WORDS = {
@@ -162,7 +162,7 @@ export function ProjectLine({
         }
       }}
     >
-      {/* The whole line is a link to the project's page, at its Sessions, so it opens in another tab as links do. */}
+      {/* The whole line is a link to the project's page, at its Chats, so it opens in another tab as links do. */}
       <Link
         ref={link}
         to={APP_ROUTE_PATHS.projectSessions}
@@ -289,10 +289,10 @@ function ProjectLineMenu({
         </MenuItem>
         {archiving ? (
           <MenuItem icon={<MessageSquarePlus />} reason={archiving}>
-            New session on
+            New chat on
           </MenuItem>
         ) : (
-          <MenuSub icon={<MessageSquarePlus />} label="New session on">
+          <MenuSub icon={<MessageSquarePlus />} label="New chat on">
             <MenuCaption>Latest branches</MenuCaption>
             {branches === undefined ? (
               branchesQuery.isError ? (
@@ -375,7 +375,7 @@ function ProjectLineMenu({
         </MenuItem>
         <MenuSeparator />
         <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>
-          Sessions
+          Chats
         </MenuItem>
         <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
           Manage in All chats

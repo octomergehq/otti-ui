@@ -165,14 +165,14 @@ export function FileShareButton({ sessionId, fileRef, className, labelled = fals
 
 /** How a team reads the conversation, in the words of the share dialog. */
 function conversationLabel(conversation: NonNullable<TeamSharing["conversation"]>): string {
-  return `the conversation is shared (${shareLabel({ kind: conversation.kind, depth: conversation.depth, branchName: conversation.branchName, sharedSessionName: conversation.sharedSessionName })})`;
+  return `the chat is shared (${shareLabel({ kind: conversation.kind, depth: conversation.depth, branchName: conversation.branchName, sharedSessionName: conversation.sharedSessionName })})`;
 }
 
 /** What a team opens, as one line under its name. */
 function teamStatus(team: TeamSharing, current: SessionFileSharingResponse["current"], measured: boolean): { text: string; tone: "same" | "older" | "none" | "known" } {
   const how = team.opens?.via === "share" ? "shared on its own" : team.conversation ? conversationLabel(team.conversation) : "";
   if (!team.opens)
-    return { text: team.conversation ? "Can't open it yet: no message of the conversation linked it." : "Can't open it.", tone: "none" };
+    return { text: team.conversation ? "Can't open it yet: no message of the chat linked it." : "Can't open it.", tone: "none" };
   if (measured && current && current.sha256 === team.opens.sha256) return { text: `Opens this version · ${how}`, tone: "same" };
   if (measured && current) return { text: `Opens an earlier version, from ${relativeTime(team.opens.at)} · ${how}`, tone: "older" };
   return { text: `Opens the version from ${relativeTime(team.opens.at)} · ${how}`, tone: "known" };
@@ -288,7 +288,7 @@ function FileSharePanel({ sessionId, fileRef, listed, onClose }: { sessionId: st
         ) : measured?.currentError ? (
           <p className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400"><CircleAlert className="mt-px size-3.5 shrink-0" aria-hidden="true" />{measured.currentError}</p>
         ) : measured?.copies ? (
-          <p className="flex items-start gap-1.5"><Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />It's outside this conversation's own files: sharing copies it, as it is now, into the conversation's artifacts.</p>
+          <p className="flex items-start gap-1.5"><Info className="mt-px size-3.5 shrink-0" aria-hidden="true" />It's outside this chat's own files: sharing copies it, as it is now, into the chat's artifacts.</p>
         ) : measured?.current ? (
           <p>This version: {formatTransferBytes(measured.current.size)}.</p>
         ) : null}

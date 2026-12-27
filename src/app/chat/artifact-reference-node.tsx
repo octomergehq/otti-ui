@@ -248,7 +248,7 @@ function ArtifactReferenceChip({ nodeKey, filename, reference }: { nodeKey: Node
   // Whether the text had focus when the menu opened: closing the menu returns it there.
   const editorWasFocused = useRef(false);
   const canDeleteFile = hasDelete && state !== "unknown";
-  const detail = description ?? (state === "unknown" ? "Not in this conversation's attachments" : null);
+  const detail = description ?? (state === "unknown" ? "Not in this chat's attachments" : null);
   const title = detail ? `${reference}\n${detail}` : reference;
   const Icon = IMAGE_FILE.test(filename) ? Image : File;
 

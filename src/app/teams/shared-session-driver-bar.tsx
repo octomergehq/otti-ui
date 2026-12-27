@@ -9,7 +9,7 @@
  *   **Request prompt access**, with an optional note, then **Requested** with Withdraw until the
  *   owner answers. With prompt access the page shows their composer instead of this bar (shared-session-composer.tsx).
  *   Who else may prompt it shows as a count whose title names them.
- * - **The owner**, reading their own session through a team link, has **Open source session** at its end: their chat,
+ * - **The owner**, reading their own session through a team link, has **Open your chat** at its end: their chat,
  *   where they send messages.
  * - **A session its owner archived** (or its branch: `archived`, frozen) carries the Archived chip, whose title says
  *   that it's read-only until they unarchive it.
@@ -36,7 +36,7 @@ import { AppLink, PersonAvatar } from "./team-ui";
 import type { SharedSessionInfo } from "./shared-session-info";
 import { promptGranteeName, refreshPromptAccess } from "./prompt-access";
 
-/** The bar's button, as the header's Open source session (shared-session-header.tsx). */
+/** The bar's button, as the header's Open your chat (shared-session-header.tsx). */
 const BAR_BUTTON = "h-7 shrink-0 gap-1.5 px-2.5 text-xs";
 
 export function SharedSessionDriverBar({
@@ -58,8 +58,8 @@ export function SharedSessionDriverBar({
   const own = !!info.sourceSessionPath;
   const frozen = info.session.archived
     ? own
-      ? "You archived this session: it's read-only until you unarchive it."
-      : `${owner.name} archived this session: it's read-only until they unarchive it.`
+      ? "You archived this chat: it's read-only until you unarchive it."
+      : `${owner.name} archived this chat: it's read-only until they unarchive it.`
     : null;
   // The model as its owner's catalog names it: the transcript's dividers ask the same, once per model and session.
   const modelId = selection?.model;
@@ -75,7 +75,7 @@ export function SharedSessionDriverBar({
   const prompters = promptAccess?.prompters ?? [];
   const prompting = prompters.length ? `${prompters.map((entry) => `${promptGranteeName(entry)} (${promptAccessUntil(entry.expiresAt, owner.name)})`).join(", ")} can prompt it` : null;
   const label = [
-    `${own ? "You drive" : `${owner.name} drives`} this session`,
+    `${own ? "You drive" : `${owner.name} drives`} this chat`,
     model ? `on ${model.name}${model.effort ? `, ${MODEL_EFFORT_LABELS[model.effort]} effort` : ""}` : null,
     prompting,
     frozen,
@@ -110,7 +110,7 @@ export function SharedSessionDriverBar({
       {info.sourceSessionPath ? (
         <Button asChild variant="outline" size="sm" className={BAR_BUTTON}>
           <AppLink href={info.sourceSessionPath}>
-            Open source session
+            Open your chat
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </AppLink>
         </Button>

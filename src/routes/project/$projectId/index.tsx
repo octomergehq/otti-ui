@@ -6,7 +6,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 const BRANCHES_SECTIONS = new Set(["put-away", "remote"]);
 
 /**
- * /project/<id>, the project's page, opens at its Sessions, whose address is the canonical one, with its query and
+ * /project/<id>, the project's page, opens at its Chats, whose address is the canonical one, with its query and
  * hash; an address naming a part of the Branches page (`#put-away`, `#remote`) opens Branches there. It replaces its
  * own history entry once the page has one, not in `beforeLoad`: a redirect there runs before the router writes the
  * address, so when the app navigated here its replace took the page before's entry, and Back left the app. It asks

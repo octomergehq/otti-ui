@@ -152,7 +152,7 @@ export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate
       return gate === "held"
         ? "Waits until the chat goes on and the agent finishes its current turn."
         : gate
-        ? "Waits until the session is resumed and its current turn finishes."
+        ? "Waits until the chat is resumed and its current turn finishes."
         : "Waits until the agent finishes its current turn.";
     case "steer":
       return gate === "held"
@@ -160,7 +160,7 @@ export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate
         : gate === "replay"
         ? "Joins the next model request after Review and resume has run the interrupted action. Force now continues at once without it."
         : gate
-        ? "Session stopped: Resume is required before it can join the next model request. Force now resumes the session at once."
+        ? "Chat stopped: Resume is required before it can join the next model request. Force now resumes the chat at once."
         : "Joins the agent's next model request, after the next tool results.";
     case "force":
       return gate === "held"
@@ -180,13 +180,13 @@ export function describeForceNow(gate: QueueGate, target: "message" | "response"
   if (gate === "held") return "Not while the chat waits: nothing reaches the agent before the chat goes on.";
   if (target === "response") {
     return gate === "stopped"
-      ? "Resumes the stopped session and applies this response to the pending request at once."
+      ? "Resumes the stopped chat and applies this response to the pending request at once."
       : "Applies this response to the pending request at once.";
   }
   return gate === "replay"
     ? "Continues from this message at once: the agent receives the interrupted action as not run, instead of running it again."
     : gate
-    ? "Resumes the stopped session and continues from this message, abandoning its interrupted action instead of retrying it."
+    ? "Resumes the stopped chat and continues from this message, abandoning its interrupted action instead of retrying it."
     : "Aborts the agent's current tool round and continues from this message.";
 }
 
@@ -677,7 +677,7 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
         Answer
       </dt>
       <dd className="[overflow-wrap:anywhere]">
-        Applied to the agent's pending question when the session continues; Force now applies it at once.
+        Applied to the agent's pending question when the chat continues; Force now applies it at once.
       </dd>
       <dt className="flex items-center gap-1 font-medium text-foreground">
         <PenLine className="h-3 w-3" aria-hidden="true" />
@@ -766,10 +766,10 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                 {gate === "replay"
                   ? "Waiting for Review and resume, which runs the interrupted action first."
                   : state.resumeState.resumable && state.resumeState.safetyRefusal
-                    ? "Session stopped. A message or Resume continues it."
+                    ? "Chat stopped. A message or Resume continues it."
                     : state.resumeState.resumable && state.resumeState.reason === "queued_messages"
-                      ? "Session stopped. Resume delivers them."
-                      : "Session stopped. Resume delivers Steer and Force."}
+                      ? "Chat stopped. Resume delivers them."
+                      : "Chat stopped. Resume delivers Steer and Force."}
               </>
             )}
             {holding && (

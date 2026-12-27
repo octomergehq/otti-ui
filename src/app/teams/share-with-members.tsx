@@ -192,7 +192,7 @@ export function ShareWithMembersForm({ sessionId, members, readingTeams, onShare
  * what became of the email that told them; then the dialog's actions on the share (`children`). */
 export function SharedMemberRow({ share, label, children }: {
   share: SharedMember;
-  /** How the share reaches this chat ("this session", "as part of …"). */
+  /** How the share reaches this chat ("this chat", "as part of …"). */
   label: string;
   children: ReactNode;
 }) {

@@ -10,7 +10,7 @@
  * the tree) reads as All. The table applies a link when its page opens with one or when one opens while it shows,
  * keeps it as it keeps any change (table-state.ts) and takes it out of the address, so that a reload or Back shows
  * what was chosen since. Only the table of the page the link names applies it: followed from another table's page (a
- * project's Sessions page to All chats), the page being left reads the link's address until the next one opens, and
+ * project's Chats page to All chats), the page being left reads the link's address until the next one opens, and
  * leaves it alone (`usePageLocation`).
  */
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
@@ -70,7 +70,7 @@ export function readTableLink(search: string): TableLink | null {
   };
 }
 
-/** A link to All chats, or to a project's Sessions page (`project`), that shows what `link` names. */
+/** A link to All chats, or to a project's Chats page (`project`), that shows what `link` names. */
 export function sessionTableHref(link: Partial<TableLink>, project?: string): string {
   const params = new URLSearchParams();
   const filter = formatSessionTableFilter(link.filter ?? null);

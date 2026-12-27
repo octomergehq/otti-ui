@@ -975,7 +975,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
 
   // Binding an existing conversation's first worker, before its first message.
   const bindSessionWorker = async (workerLabel: string) => {
-    if (!sessionId) throw new Error("This chat has no conversation to bind a worker to.");
+    if (!sessionId) throw new Error("This chat has no ID to bind a worker to.");
     const response = await setChatSessionWorkerMutation.mutateAsync({
       params: { sessionId },
       // A window, not the complete transcript; the chat's poll keeps the history current.
@@ -1254,8 +1254,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const referenceActions: ArtifactReferenceActions = {
     describe: (filename) => {
       if (pendingFiles.some((file) => file.filename === filename)) return { state: "pending", title: `${filename}: on this device, uploaded when you send` };
-      if (availableArtifacts.some((artifact) => artifact.filename === filename)) return { state: "artifact", title: `${filename} in this conversation's artifacts folder` };
-      return { state: "unknown", title: `${filename}: not attached and not in this conversation's artifacts folder` };
+      if (availableArtifacts.some((artifact) => artifact.filename === filename)) return { state: "artifact", title: `${filename} in this chat's artifacts folder` };
+      return { state: "unknown", title: `${filename}: not attached and not in this chat's artifacts folder` };
     },
     preview: (filename) => previewArtifact?.(filename),
     deleteFile: async (filename) => {
@@ -1555,7 +1555,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const saveDraftAction: SendAction = {
     label: "Save as draft",
     description: newConversation
-      ? "Create the conversation with this message as its draft, on every device, without starting the agent"
+      ? "Create the chat with this message as its draft, on every device, without starting the agent"
       : "Keep this message as one of this chat's drafts, a chip above the box, on every device, without sending it",
     icon: FilePen,
     disabled: !canSaveDraft,
@@ -1761,7 +1761,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                   {state.status.status === "compacting"
                     ? "The agent is summarizing its work, then continues with fresh context."
                     : agentRunning
-                      ? "The conversation will continue with fresh context automatically."
+                      ? "The chat will continue with fresh context automatically."
                       : "Your next message will start with fresh context automatically."}
                 </span>
               }
@@ -2139,7 +2139,7 @@ const emptyPromptState: PromptState = {
 const noop = () => {};
 /** A conversation that doesn't exist yet has no queued message to hold. */
 const noQueuedMessage = async (): Promise<never> => {
-  throw new Error("This conversation has no queued messages yet");
+  throw new Error("This chat has no queued messages yet");
 };
 
 /**
@@ -2178,7 +2178,7 @@ export const NewConversationPrompt = forwardRef<ChatComposerHandle, { target: Se
       handleStop={noop}
       handleResume={() => false}
       handleSendMessage={async () => {
-        throw new Error("A new conversation's message goes to New Chat's queue");
+        throw new Error("A new chat's message goes to New Chat's queue");
       }}
       onComposerChoiceChange={composer.onChoiceChange}
     />

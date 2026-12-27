@@ -107,7 +107,7 @@ const SCOPE_GIST: Record<CredentialScope, string> = {
   remote: "agents' commands and file tools, none of your secrets",
   "remote:secrets": "agents' commands and file tools, with your secrets and git access. Not your account",
   agents: "it runs the agents signed in on that computer for your chats, none of your secrets",
-  "r5dctl:read": "reading your projects, conversations and settings with otti, no changes",
+  "r5dctl:read": "reading your projects, chats and settings with otti, no changes",
   "r5dctl:write": "reading and changing anything the product API offers with otti or a script",
   full: "everything your account can do, including a workspace where agents run with your secrets",
 };

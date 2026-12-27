@@ -281,7 +281,7 @@ function ProjectMenu({
           New branch…
         </MenuItem>
         <MenuItem icon={<MessagesSquare />} onSelect={() => go(APP_ROUTE_PATHS.projectSessions)}>
-          Sessions
+          Chats
         </MenuItem>
         <MenuItem icon={<ListTree />} href={projectTableHref(project.id)}>
           Manage in All chats
@@ -597,7 +597,7 @@ function TeamProjectMenu({
       <MenuSeparator />
       <MenuItem
         icon={<EyeOff />}
-        hint={`Its sessions stay on ${listed.length === 1 ? `${listed[0]!.name}'s page` : "the team pages"}.`}
+        hint={`Its chats stay on ${listed.length === 1 ? `${listed[0]!.name}'s page` : "the team pages"}.`}
         disabled={!listed.length}
         onSelect={hide}
       >

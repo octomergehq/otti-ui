@@ -53,7 +53,7 @@ export function SharedSessionPage({ team, sessionId }: { team: string; sessionId
   return <SharedSession key={`${team}:${sessionId}`} team={team} sessionId={sessionId} viewerId={String(userQuery.data.payload.id)} />;
 }
 
-const NOT_SHARED = "This session isn't shared with you, or isn't any more. Its owner can share it with you, or with a team you are in.";
+const NOT_SHARED = "This chat isn't shared with you, or isn't any more. Its owner can share it with you, or with a team you are in.";
 
 function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId: string; viewerId: string }) {
   const infoQuery = useReaderSessionInfo(team, sessionId);
@@ -80,7 +80,7 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
     wasReadable.current = readable;
   }, [readable, refused, reopen]);
   if (infoQuery.isLoading || sessionQuery.isLoading)
-    return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared session…</div>;
+    return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared chat…</div>;
   if (infoQuery.error || sessionQuery.error || !infoQuery.info || sessionQuery.data?.status !== 200) {
     const error = infoQuery.error ?? sessionQuery.error;
     const message = apiErrorMessage(error, NOT_SHARED);
@@ -162,7 +162,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   useComposerKeyboardInset(composerRef);
   const composerCollapse = useCallback(() => (promptGrant ? composerCollapseHeight(composerRef.current) : 0), [promptGrant]);
   const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd } = useChatAutoScroll(sessionId, { composerCollapse });
-  // ⌘⇧F opens Search conversation, as on the owner's chat.
+  // ⌘⇧F opens Search chat, as on the owner's chat.
   useSearchConversationShortcut();
   // A teammate reads the branch's Git and Code, never its Shell or Settings, which are its owner's: an address that
   // names one of them opens nothing; nor Git or Code of a workspace chat, which has none.

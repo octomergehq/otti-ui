@@ -35,7 +35,7 @@ export function PrivacyPage() {
     <SettingsPage title="Privacy" description={`What ${PRODUCT_NAME} records about how you use it.`}>
       <SettingsSection
         title="Usage analytics"
-        description={`${PRODUCT_NAME} records which setup steps you take, whether you subscribe and how much you use ${PRODUCT_NAME} (for example agent runs a day), to see where people get stuck and improve it. Never your conversations, code, prompts or secrets.`}
+        description={`${PRODUCT_NAME} records which setup steps you take, whether you subscribe and how much you use ${PRODUCT_NAME} (for example agent runs a day), to see where people get stuck and improve it. Never your chats, code, prompts or secrets.`}
       >
         {settings.isError ? (
           <ErrorState message="Could not load your privacy settings." onRetry={() => void settings.refetch()} />

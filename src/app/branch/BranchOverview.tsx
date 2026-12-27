@@ -16,14 +16,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-export type OverviewSection = { id: string; title: string; count?: number; action?: ReactNode; content: ReactNode };
+export type OverviewSection = { id: string; title: string; action?: ReactNode; content: ReactNode };
 
-function SectionHeading({ id, title, count, action }: Omit<OverviewSection, "content">) {
+function SectionHeading({ id, title, action }: Omit<OverviewSection, "content">) {
   return (
     <div className="mb-2 flex min-h-8 items-center gap-2">
-      <h2 id={id} className="flex items-baseline gap-2 text-sm font-semibold">
+      <h2 id={id} className="text-sm font-semibold">
         {title}
-        {count !== undefined ? <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span> : null}
       </h2>
       {action ? <div className="ml-auto flex items-center gap-1">{action}</div> : null}
     </div>
@@ -57,14 +56,14 @@ export function BranchOverview({
         {notice}
         <div className="grid gap-8 @min-[48rem]/overview:grid-cols-[minmax(0,1fr)_17rem] @min-[48rem]/overview:gap-10">
           <section aria-labelledby={sessions.id} className="min-w-0">
-            <SectionHeading id={sessions.id} title={sessions.title} count={sessions.count} action={sessions.action} />
+            <SectionHeading id={sessions.id} title={sessions.title} action={sessions.action} />
             {sessions.content}
           </section>
           {shown.length ? (
             <div className="min-w-0 space-y-6 @min-[48rem]/overview:border-l @min-[48rem]/overview:pl-8">
               {shown.map((section) => (
                 <section key={section.id} aria-labelledby={section.id} className="min-w-0">
-                  <SectionHeading id={section.id} title={section.title} count={section.count} action={section.action} />
+                  <SectionHeading id={section.id} title={section.title} action={section.action} />
                   <div className="text-sm">{section.content}</div>
                 </section>
               ))}

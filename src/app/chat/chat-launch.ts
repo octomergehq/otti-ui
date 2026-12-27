@@ -11,7 +11,7 @@ import { SHARE_SCOPES, type ShareScope } from "../../../shared/teams";
 export type ChatLaunch = { workItems: WorkItem[]; share?: { team: string; scope: ShareScope } };
 
 /** What a share of each scope makes readable, as the launch dialog offers it and New Chat names a draft's share. */
-export const SHARE_SCOPE_LABELS: Record<ShareScope, string> = { session: "This session", branch: "All sessions on the branch", project: "All sessions in the project" };
+export const SHARE_SCOPE_LABELS: Record<ShareScope, string> = { session: "This chat", branch: "All chats on the branch", project: "All chats in the project" };
 
 /** A stored launch, validated: its valid work items and its share; null for anything else. */
 export function chatLaunchOf(value: unknown): ChatLaunch | null {

@@ -78,7 +78,7 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ([
 /** A session as a link to its chat, by its name; a deleted or unknown one as text. */
 function SessionLink({ id, sessions }: { id: string; sessions: Sessions }) {
   const session = sessions.get(id);
-  const label = session?.name?.trim() || `session ${id.slice(0, 8)}`;
+  const label = session?.name?.trim() || `chat ${id.slice(0, 8)}`;
   if (!session || session.deleted) return <span className="text-muted-foreground" title={id}>{label}{session?.deleted ? " (deleted)" : ""}</span>;
   const className = "font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm";
   return session.projectId && session.branchName
@@ -94,7 +94,7 @@ function Actor({ actor, sessions }: { actor: R5dctlQueueActor | null | undefined
 /** What a job does at its turn. */
 function Target({ job, sessions }: { job: R5dctlQueueJob; sessions: Sessions }) {
   if (job.kind === "start" && job.start)
-    return <>Starts a session in <span className="font-medium text-foreground">{job.start.projectPath}</span> on <code className="text-xs">{job.start.worktree}</code> · {job.start.worker}</>;
+    return <>Starts a chat in <span className="font-medium text-foreground">{job.start.projectPath}</span> on <code className="text-xs">{job.start.worktree}</code> · {job.start.worker}</>;
   return <>Wakes <SessionLink id={job.sessionId} sessions={sessions} />{job.message ? " with a message" : ""}</>;
 }
 function RefLabel({ job }: { job: R5dctlQueueJob }) {
@@ -272,8 +272,8 @@ function JobDetails({ job, sessions, now }: { job: R5dctlQueueJob; sessions: Ses
       <Detail label="Added">by <Actor actor={job.addedBy} sessions={sessions} />, <Time value={job.addedAt} /></Detail>
       <Detail label="Lease">{leaseText(job.ttlSeconds)}{job.state === "in_progress" && job.expiresAt ? <>, until <Time value={job.expiresAt} /> ({relativeText(job.expiresAt, now)})</> : ""}</Detail>
       {job.startedAt && <Detail label="In progress since"><Time value={job.startedAt} /></Detail>}
-      {job.turn && <Detail label="Turn">{job.turn.deliveredAt ? <>Delivered <Time value={job.turn.deliveredAt} />{job.turn.result === "answered" ? " (in its own command's answer)" : job.turn.result === "started" ? " (its session started)" : job.turn.result === "skipped_restore" ? " (not delivered again after a restore)" : ""}</> : "Being delivered"}</Detail>}
-      {job.kind === "start" && job.start && <Detail label="Session it starts"><SessionLink id={job.sessionId} sessions={sessions} />{job.start.model ? <span className="mt-1 block text-xs text-muted-foreground">{[job.start.model, job.start.effort, job.start.provider].filter(Boolean).join(" · ")}</span> : null}</Detail>}
+      {job.turn && <Detail label="Turn">{job.turn.deliveredAt ? <>Delivered <Time value={job.turn.deliveredAt} />{job.turn.result === "answered" ? " (in its own command's answer)" : job.turn.result === "started" ? " (its chat started)" : job.turn.result === "skipped_restore" ? " (not delivered again after a restore)" : ""}</> : "Being delivered"}</Detail>}
+      {job.kind === "start" && job.start && <Detail label="Chat it starts"><SessionLink id={job.sessionId} sessions={sessions} />{job.start.model ? <span className="mt-1 block text-xs text-muted-foreground">{[job.start.model, job.start.effort, job.start.provider].filter(Boolean).join(" · ")}</span> : null}</Detail>}
       {job.kind === "wake" && job.messageKind && <Detail label="Message kind">{job.messageKind}</Detail>}
       {job.doneAt && <Detail label="Marked done">by <Actor actor={job.doneBy} sessions={sessions} />, <Time value={job.doneAt} />{job.doneNote && <span className="mt-1 block">{job.doneNote}</span>}</Detail>}
       {job.removedAt && <Detail label="Removed">by <Actor actor={job.removedBy} sessions={sessions} />, <Time value={job.removedAt} />{job.removedReason && <span className="mt-1 block">{job.removedReason}</span>}</Detail>}
@@ -316,7 +316,7 @@ function ConfirmDialog({ job, kind, pending, onCancel, onConfirm }: {
           <DialogTitle>{done ? `Mark ${job.ref} done?` : `Remove ${job.ref} from the queue?`}</DialogTitle>
           <DialogDescription>
             {done
-              ? "The queue goes at once to the next waiting job whose session can take work: that job's session is woken, or started if the job starts one. The session holding the queue and whoever added this job are told that you marked it done."
+              ? "The queue goes at once to the next waiting job whose chat can take work: that job's chat is woken, or started if the job starts one. The chat holding the queue and whoever added this job are told that you marked it done."
               : "It won't get its turn. Whoever added it is told, with your reason."}
           </DialogDescription>
         </DialogHeader>
@@ -410,7 +410,7 @@ function QueuedJobs({ userId }: { userId: string }) {
             <div className="min-w-0">
               <h1 id="queued-jobs-heading" className="text-2xl font-semibold tracking-tight">Queued jobs</h1>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-                Work queues across your account. One job at a time holds a queue; marking it done hands the queue to the next job, whose session is woken or started. Create queues and add jobs with <code>otti queue</code>.
+                Each queue runs one job at a time. Once it's marked done, the next job's chat starts or resumes. Create queues and add jobs with <code>otti queue</code>.
               </p>
             </div>
             <Button variant="outline" size="sm" disabled={queuesQuery.isFetching} onClick={() => { void queuesQuery.refetch(); }}>
@@ -433,13 +433,13 @@ function QueuedJobs({ userId }: { userId: string }) {
                 <ListOrdered className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
                 <h2 className="font-medium">No queues yet</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-                  A queue lets sessions take turns at something they share, such as a deployment or a machine. Create one with <code>otti queue create &lt;name&gt;</code>; agents add jobs with <code>otti queue add</code> and <code>otti session start --queue</code>.
+                  A queue lets chats take turns at something they share, such as a deployment or a machine. Create one with <code>otti queue create &lt;name&gt;</code>; agents add jobs with <code>otti queue add</code> and <code>otti session start --queue</code>.
                 </p>
               </div>
             : <div className="space-y-5">{queues.map((queue) => <QueueCard key={queue.id} queue={queue} sessions={sessions} actions={actions} now={now} />)}</div>}
 
         {queues.length > 0 && <p className="text-xs leading-relaxed text-muted-foreground">
-          Done means someone marked the job done, not that its work succeeded: open its session to check. A lease that runs out only tells the session holding the queue and whoever added the job. Refreshes every 5 seconds while visible.
+          Done means someone marked the job done, not that its work succeeded: open its chat to check. A lease that runs out only tells the chat holding the queue and whoever added the job. Refreshes every 5 seconds while visible.
         </p>}
       </div>
 
@@ -463,7 +463,7 @@ function QueuedJobs({ userId }: { userId: string }) {
 function SessionButton({ job, sessions }: { job: R5dctlQueueJob; sessions: Sessions }) {
   const session = sessions.get(job.sessionId);
   if (!session || session.deleted) return null;
-  const label = job.kind === "start" ? "Open the session it started" : "Open its session";
+  const label = job.kind === "start" ? "Open the chat it started" : "Open its chat";
   return (
     <div className="border-t pt-4">
       <Button asChild variant="outline" size="sm">

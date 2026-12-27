@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { countTogether } from "@/app/chat-counts";
 import { useDocumentTitle } from "@/app/document-title";
 import { keepPreviousData } from "@tanstack/react-query";
 import {
@@ -395,7 +396,7 @@ export function UsagePage() {
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3.5 py-2 text-xs text-muted-foreground">
             <span className="flex items-center gap-2">
               <Loader2 className="size-3.5 animate-spin text-muted-foreground" aria-hidden="true" />
-              Indexing older conversation history in the background… totals update automatically.
+              Indexing older chats in the background… totals update automatically.
             </span>
             <button
               type="button"
@@ -475,7 +476,7 @@ export function UsagePage() {
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     <span className="tabular-nums">
-                      {formatInteger(data.totals.sessions)} {data.totals.sessions === 1 ? "session" : "sessions"} · {formatInteger(data.totals.steps)}{" "}
+                      {countTogether(data.totals.sessions)} · {formatInteger(data.totals.steps)}{" "}
                       {data.totals.steps === 1 ? "step" : "steps"}
                       {isCost ? (data.zeroSubscriptionCosts ? " · Direct API only" : " · API estimate") : ""}
                     </span>
@@ -848,7 +849,7 @@ export function UsagePage() {
                                 <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                                 <span className="font-medium text-foreground">{p.name}</span>
                                 <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground">
-                                  {p.sessions} {p.sessions === 1 ? "session" : "sessions"}
+                                  {countTogether(p.sessions)}
                                 </span>
                                 {p.topModels.length ? (
                                   <span className="hidden text-xs text-muted-foreground lg:inline">{p.topModels.join(", ")}</span>

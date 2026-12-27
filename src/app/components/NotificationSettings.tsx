@@ -48,7 +48,7 @@ export function NotificationSettings() {
     return (
       <SettingsSection id="notifications" title="Email" description="Notification emails, when this installation sends email.">
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-          This installation of {PRODUCT_NAME} sends no email, so there are no email notifications to turn on or off. Chats show what needs you instead.
+          This installation of {PRODUCT_NAME} sends no email. Needs you, above your chats, shows what waits for you.
         </p>
       </SettingsSection>
     );
@@ -88,12 +88,12 @@ export function NotificationSettings() {
       {settings.isError ? <ErrorState message="Could not load notification settings." onRetry={() => void settings.refetch()} /> : null}
       <MoreDetails summary="Limits and other emails">
         <p>
-          A question email lists what a conversation asks you that is still unanswered {QUESTION_EMAIL_GRACE_MS / 1000} seconds after it was asked, and links
-          to it. A conversation sends one at most every {QUESTION_EMAIL_INTERVAL_MS / 60_000} minutes; what it asks meanwhile goes in the next one, unless you
-          have answered it by then. Subagents' questions are emailed too. Turning question emails off also stops those not sent yet.
+          A question email lists what a chat asks you that is still unanswered {QUESTION_EMAIL_GRACE_MS / 1000} seconds after it was asked, and links
+          to it. A chat sends one at most every {QUESTION_EMAIL_INTERVAL_MS / 60_000} minutes; what it asks meanwhile goes in the next one, unless you
+          have answered it by then. Sub-agents' questions are emailed too. Turning question emails off also stops those not sent yet.
         </p>
         <p>
-          An agent's notifications: a conversation can send you one at most every {AGENT_NOTIFICATION_LIMITS.conversationIntervalMs / 60_000} minutes, and all
+          An agent's notifications: a chat can send you one at most every {AGENT_NOTIFICATION_LIMITS.conversationIntervalMs / 60_000} minutes, and all
           agents together at most {AGENT_NOTIFICATION_LIMITS.accountPerHour} an hour and {AGENT_NOTIFICATION_LIMITS.accountPerDay} a day. Turning agent
           notifications off also stops those not sent yet.
         </p>
@@ -102,7 +102,7 @@ export function NotificationSettings() {
           reported a critical platform problem. Processes the agent started keep running.
         </p>
         <p>
-          Subagents report to the chat that started them instead, unless you turned on Notify me on completion for one. Notify me on completion in a running chat
+          Sub-agents report to the chat that started them instead, unless you turned on Notify me on completion for one. Notify me on completion in a running chat
           emails you once when that run finishes; if the agent emailed you shortly before, you get only the agent's email. With question emails off, it also
           emails you when the run ends or waits while the agent asks you something.
         </p>

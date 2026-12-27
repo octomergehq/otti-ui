@@ -53,7 +53,7 @@ export const FIELD: Record<SessionTableField, { label: string; icon: LucideIcon 
   project: { label: "Project", icon: FolderGit2 },
   branch: { label: "Branch", icon: GitBranch },
   parent: { label: "Sub-agent of", icon: Bot },
-  family: { label: "Session and sub-agents", icon: ListTree },
+  family: { label: "Chat and sub-agents", icon: ListTree },
   active: { label: "Last active", icon: Clock },
   created: { label: "Created", icon: CalendarPlus },
 };
@@ -92,11 +92,11 @@ export function chipWords(chip: ChipCondition, context: Pick<FilterContext, "nam
     case "branch":
       return { lead: not ? "Branch doesn't contain" : "Branch contains", values: listWords(chip.values.map((value) => `“${value}”`), "or") };
     case "parent":
-      return { lead: not ? "Not a sub-agent of" : "Sub-agent of", values: listWords(chip.values.map((id) => context.names[id] ?? "a session"), "or") };
+      return { lead: not ? "Not a sub-agent of" : "Sub-agent of", values: listWords(chip.values.map((id) => context.names[id] ?? "a chat"), "or") };
     case "family":
       return {
         lead: not ? "Except" : "",
-        values: `${listWords(chip.values.map((id) => context.names[id] ?? "a session"), "or")} and ${chip.values.length === 1 ? "its" : "their"} sub-agents`,
+        values: `${listWords(chip.values.map((id) => context.names[id] ?? "a chat"), "or")} and ${chip.values.length === 1 ? "its" : "their"} sub-agents`,
       };
     case "active":
       return { lead: not ? "Not active in" : "Active in", values: chip.within ? PERIOD[chip.within] : "" };
@@ -328,13 +328,13 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
           />
         ));
       case "unseen":
-        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Unseen: your main sessions with a result or a question you haven't seen. A sub-agent is never unseen.</p>;
+        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Unseen: your chats with a result or a question you haven't seen. A sub-agent is never unseen.</p>;
       case "draft":
-        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Sessions where you saved a draft of your next message.</p>;
+        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Chats where you saved a draft of your next message.</p>;
       case "archived":
         return (
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
-            Sessions archived for you, with their sub-agents: your own you archived, and teammates' you or your teams archived. Without this filter the table leaves them out.
+            Chats archived for you, with their sub-agents: your own you archived, and teammates' you or your teams archived. Without this filter the table leaves them out.
           </p>
         );
       case "project":
@@ -348,10 +348,10 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
             <div key={id} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs">
               {chip.field === "family" ? <ListTree className={cn("size-3.5 shrink-0", TONE.dim)} /> : <Bot className={cn("size-3.5 shrink-0", TONE.dim)} />}
               <span className="min-w-0 flex-1 truncate">
-                {context.names[id] ?? "A session"}
+                {context.names[id] ?? "A chat"}
                 {chip.field === "family" ? <span className="text-muted-foreground"> and its sub-agents</span> : null}
               </span>
-              <button type="button" aria-label={`Remove ${context.names[id] ?? "the session"}`} onClick={() => onChange({ ...chip, values: chip.values.filter((other) => other !== id) })} className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+              <button type="button" aria-label={`Remove ${context.names[id] ?? "the chat"}`} onClick={() => onChange({ ...chip, values: chip.values.filter((other) => other !== id) })} className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
                 <X className="size-3" />
               </button>
             </div>
@@ -360,7 +360,7 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
           <p className="px-2 py-1.5 text-xs text-muted-foreground">
             {chip.field === "family"
               ? "Choose Open in All chats in a chat's sub-agents menu to list it with its sub-agents."
-              : "Select a session's sub-agents count in the table to list its sub-agents."}
+              : "Select a chat's sub-agents count in the table to list its sub-agents."}
           </p>
         );
       case "active":

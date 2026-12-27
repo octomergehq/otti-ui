@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, summarizeDeletionFailures } from "@/app/components/projects-sidebar-deletion";
-import { countBranches, countConversations, refreshAfterArchiveChange, requestsByProject, type ArchivedBranchTarget, type ProjectTarget } from "./archive-model";
+import { countChatsAndSubagents } from "@/app/chat-counts";
+import { countBranches, heldBy, refreshAfterArchiveChange, requestsByProject, type ArchivedBranchTarget, type ProjectTarget } from "./archive-model";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 type DialogProps = { open: boolean; onOpenChange: (open: boolean) => void };
@@ -16,7 +17,7 @@ export type ArchivedBranchesDeleted = { projectId: string; branchNames: string[]
 /**
  * Delete branch… on an archived branch: a branch deletion naming its
  * archived incarnation. Its files on r5d, its
- * history on r5d and its conversations go for good. Like a branch deletion,
+ * history on r5d and its chats go for good. Like a branch deletion,
  * it runs in the request; a refusal or failure keeps the branch listed here
  * with its reason, for a retry.
  */
@@ -32,7 +33,7 @@ export function DeleteArchivedBranchesDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const several = pending.length > 1;
-  const conversations = pending.reduce((sum, branch) => sum + (branch.sessionCount ?? 0), 0);
+  const { chats, subagents } = heldBy(pending);
 
   const run = async () => {
     if (deleting || !pending.length) return;
@@ -90,9 +91,9 @@ export function DeleteArchivedBranchesDialog({
         <DialogHeader>
           <DialogTitle className="break-all">{several ? `Delete ${countBranches(pending.length)} for good?` : `Delete ${pending[0]?.branchName ?? "the branch"} for good?`}</DialogTitle>
           <DialogDescription>
-            This permanently deletes {several ? "these archived branches" : "this archived branch"}: {several ? "their" : "its"} files and history on {PRODUCT_NAME} and{" "}
-            {conversations ? countConversations(conversations) : `${several ? "their" : "its"} conversations`}, with {conversations === 1 ? "its artifacts folder" : "their artifacts folders"} on
-            your workers. Commits already pushed to your remote stay there. This action cannot be undone.
+            This permanently deletes {several ? "these archived branches" : "this archived branch"}: {several ? "their" : "its"} files and history on {PRODUCT_NAME}
+            {chats + subagents ? `, and the ${countChatsAndSubagents(chats, subagents)} on ${several ? "them" : "it"}, with ${chats + subagents === 1 ? "its artifacts folder" : "their artifacts folders"} on your workers` : ""}. Commits already
+            pushed to your remote stay there. This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm">
@@ -134,7 +135,7 @@ export function DeleteArchivedBranchesDialog({
 
 /**
  * Delete project… on an archived project: the project deletion, which takes
- * its archived branches' files, history and conversations with it. A lost
+ * its archived branches' files, history and chats with it. A lost
  * answer asks again; a project that is gone by then was deleted.
  */
 export function DeleteProjectDialog({ project, open, onOpenChange, onDeleted }: DialogProps & { project: ProjectTarget; onDeleted: (projectId: string) => void }) {

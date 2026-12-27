@@ -4,7 +4,7 @@
  *
  * Reads `getProjects` + `getProjectBranches` per live project (the exact queries kept current by the change feed and
  * shared with the sidebar and Archived page). Supports project filtering, search, quick filters, structured filters,
- * column sorting, per-branch New session and actions menu, and Shift multi-select bulk Archive/Delete.
+ * column sorting, per-branch New chat and actions menu, and Shift multi-select bulk Archive/Delete.
  */
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useDocumentTitle } from "@/app/document-title";
@@ -57,14 +57,16 @@ import {
   type DataTableQuickFilter,
 } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { DeleteBranchesDialog, type BranchDeletionTarget } from "./branch-deletion";
+import { ChatCounts, compareChatCounts } from "./ChatCounts";
 import { gitExceptions } from "./branch-git";
 import { branchReviewView, type BranchReviewView } from "./branch-review";
 import {
   REVIEW_ORDER,
   columnMarkWords,
   computeGitTags,
-  countSessions,
+
   timestamp,
   type GitFilterTag,
   type ReviewFilterState,
@@ -100,7 +102,9 @@ type GlobalBranchRow = {
   live: LiveBranchRow;
   state: BranchRowState;
   primary: boolean;
-  sessionCount: number;
+  /** The chats on it, and the sub-agents that work on it. */
+  chats: number;
+  subagents: number;
   lastActivity: number;
   review: BranchReviewView | null;
   reviewStatus: ReviewFilterState;
@@ -188,7 +192,8 @@ function AllBranchesView() {
           live,
           state,
           primary,
-          sessionCount: live.sessionCount,
+          chats: live.sessionCount - live.subagentCount,
+          subagents: live.subagentCount,
           lastActivity,
           review,
           reviewStatus,
@@ -215,7 +220,8 @@ function AllBranchesView() {
       projectId: row.project.id,
       branchName: row.branchName,
       branchId: row.live.id,
-      sessionIds: [],
+      chats: row.chats,
+      subagents: row.subagents,
       deletion: row.live.deletion,
     }),
     [],
@@ -280,7 +286,7 @@ function AllBranchesView() {
                   <FolderGit2 className="size-3 shrink-0" aria-hidden="true" />
                   {row.projectName}
                 </span>
-                <span className={UNDER_NAME.sessions}>{countSessions(row.sessionCount)}</span>
+                <span className={UNDER_NAME.sessions}>{countChatsAndSubagents(row.chats, row.subagents)}</span>
                 {Number.isFinite(row.lastActivity) ? (
                   <span className={UNDER_NAME.lastActive}>{relativeTime(new Date(row.lastActivity).toISOString())}</span>
                 ) : null}
@@ -299,20 +305,13 @@ function AllBranchesView() {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         align: "right",
         className: GLOBAL_COL.sessions,
         sortable: true,
         defaultDirection: "desc",
-        sortValue: (row) => row.sessionCount,
-        render: (row) => (
-          <span
-            title={countSessions(row.sessionCount)}
-            className={cn("text-xs tabular-nums", row.sessionCount === 0 ? DATA_TABLE_QUIET_TEXT_CLASS : "text-foreground")}
-          >
-            {row.sessionCount}
-          </span>
-        ),
+        sortCompare: compareChatCounts,
+        render: (row) => <ChatCounts chats={row.chats} subagents={row.subagents} />,
       },
       {
         id: "review",
@@ -406,7 +405,7 @@ function AllBranchesView() {
         id: "idle",
         label: `Idle ${IDLE_SUGGESTION_DAYS}d+`,
         icon: <Clock className="text-muted-foreground" aria-hidden="true" />,
-        title: `Non-primary branches with no conversation for ${IDLE_SUGGESTION_DAYS}+ days`,
+        title: `Non-primary branches where no chat was active for ${IDLE_SUGGESTION_DAYS}+ days`,
         matches: (row) => row.idle,
       },
     ],
@@ -459,11 +458,11 @@ function AllBranchesView() {
       },
       {
         id: "sessions",
-        label: "Sessions",
+        label: "Chats",
         icon: MessageSquare,
         type: "boolean",
-        notWords: ["Has sessions", "No sessions"],
-        getValue: (row) => row.sessionCount > 0,
+        notWords: ["Has chats or sub-agents", "No chats or sub-agents"],
+        getValue: (row) => row.chats + row.subagents > 0,
       },
       {
         id: "lastActive",
@@ -504,7 +503,7 @@ function AllBranchesView() {
             </div>
           </div>
           <p className="max-w-3xl text-sm text-muted-foreground max-md:hidden">
-            Every live branch across your projects. Filter by project, review or git state, start a session, or archive merged and idle branches in bulk.
+            Every live branch across your projects. Filter by project, review or git state, start a chat, or archive merged and idle branches in bulk.
           </p>
         </header>
 
@@ -532,7 +531,7 @@ function AllBranchesView() {
             ariaLabel="All branches across projects"
             maxHeight="tall"
             itemNoun={["branch", "branches"]}
-            searchPlaceholder="Search branches, projects and reviews"
+            searchPlaceholder="Search branches"
             searchAriaLabel="Search branches by name, project or review"
             searchText={(row) =>
               [row.branchName, row.projectName, row.project.name, row.review?.label ?? "", row.review?.title ?? ""].join(" ")
@@ -651,9 +650,9 @@ function GlobalBranchRowActions({ row }: { row: GlobalBranchRow }) {
   const branchMenu = useBranchMenu({
     target: { projectId: row.project.id, projectSlug: row.project.slug, branchName: row.branchName },
     state: row.state,
-    facts: { sessions: row.sessionCount, busy: 0, processes: 0 },
+    facts: { sessions: row.chats + row.subagents, busy: 0, processes: 0 },
   });
-  const label = `New session on ${row.branchName}`;
+  const label = `New chat on ${row.branchName}`;
 
   return (
     <span className="flex items-center justify-end gap-1">
@@ -667,7 +666,7 @@ function GlobalBranchRowActions({ row }: { row: GlobalBranchRow }) {
           className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md border border-border bg-background px-1.5 text-[11px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:size-3.5 [&_svg]:shrink-0"
         >
           <MessageSquarePlus aria-hidden="true" />
-          <span className="hidden @min-[64rem]/table:inline">New session</span>
+          <span className="hidden @min-[64rem]/table:inline">New chat</span>
         </button>
       </span>
       <RowMenu
@@ -685,7 +684,7 @@ function GlobalBranchRowActions({ row }: { row: GlobalBranchRow }) {
         }
       >
         <MenuItem icon={<MessageSquarePlus />} reason={newSessionReason} onSelect={newSession}>
-          New session
+          New chat
         </MenuItem>
         <MenuItem icon={<MessagesSquare />} onSelect={() => navigate({ to: APP_ROUTE_PATHS.branchRoot, params: { projectId: row.project.id, branchName: row.branchName } })}>
           Open branch

@@ -5,7 +5,7 @@ import { CodeBox, DetailList, PartNote, ToolDisclosureRow } from "./tool-code-bo
 import { useSessionHref } from "./chat-access";
 
 export function subagentFinishedTitle(status: SubagentFinishedSignal["status"], ordinal?: number): string {
-  const subject = ordinal === undefined ? "Subagent" : `Subagent ${ordinal}`;
+  const subject = ordinal === undefined ? "Sub-agent" : `Sub-agent ${ordinal}`;
   if (status === "completed") return `${subject} finished`;
   if (status === "failed") return `${subject} failed`;
   return `${subject} stopped`;
@@ -46,7 +46,7 @@ export function SubagentFinishedCard({
           <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs">
             <a
               href={sessionHref(subagent.sessionId, subagentSessionPath(childProjectId, subagent))}
-              aria-label={otherProject ? `Open subagent in ${otherProject} on ${subagent.branchName}` : `Open subagent on ${subagent.branchName}`}
+              aria-label={otherProject ? `Open sub-agent in ${otherProject} on ${subagent.branchName}` : `Open sub-agent on ${subagent.branchName}`}
             >
               <ExternalLink aria-hidden className="h-3 w-3" />
               Open

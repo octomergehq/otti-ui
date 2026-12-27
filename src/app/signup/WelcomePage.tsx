@@ -203,7 +203,7 @@ export function WelcomePage() {
     <SignUpFrame
       eyebrow={`Welcome to ${PRODUCT_NAME}`}
       title={firstName ? `Choose your handle, ${firstName}` : "Choose your handle"}
-      lead={`Your handle is how people find you on ${PRODUCT_NAME}: in team invitations, on team pages and in shared sessions.`}
+      lead={`Your handle is how people find you on ${PRODUCT_NAME}: in team invitations, on team pages and in shared chats.`}
     >
       <PersonSummary
         name={view.name ?? view.email}

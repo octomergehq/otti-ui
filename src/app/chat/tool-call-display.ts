@@ -600,7 +600,7 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
       return {
         variant: "inline",
         icon: "git-branch",
-        label: isStreaming ? "Starting subagent" : "Started subagent",
+        label: isStreaming ? "Starting sub-agent" : "Started sub-agent",
         // Another project leads, so the destination reads project · branch · mode, then the model,
         // effort and provider asked for (an older call names a tier as its model).
         detail:
@@ -732,7 +732,7 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
       return {
         variant: "inline",
         icon: "pencil",
-        label: isStreaming ? "Naming the conversation" : "Named the conversation",
+        label: isStreaming ? "Naming the chat" : "Named the chat",
         detail: getToolInputString(toolCall.input, "name"),
         animateIcon: isStreaming,
       };

@@ -64,13 +64,13 @@ export function elicitationStatus(view: Pick<McpElicitationView, "state" | "acti
     case "accepted":
     case "declined":
     case "cancelled":
-      return `${ANSWERED[view.action ?? "cancel"]} ${view.kind === "in_request" ? "The server received your answer." : "The conversation continues the call."}`;
+      return `${ANSWERED[view.action ?? "cancel"]} ${view.kind === "in_request" ? "The server received your answer." : "The chat continues the call."}`;
     case "continuing":
       return `${view.action ? ANSWERED[view.action] : ""} Continuing the call…`.trim();
     case "settled":
       return view.action ? ANSWERED[view.action] : "Answered.";
     case "superseded":
-      return "The conversation continued without an answer.";
+      return "The chat continued without an answer.";
     case "expired":
       return `Not answered in time, so ${PRODUCT_NAME} cancelled the request.`;
   }
@@ -205,7 +205,7 @@ export function McpElicitationCard({ sessionId, toolCallId, live }: { sessionId:
           <p className="text-sm font-medium text-foreground">
             {latest.serverName}{latest.forms.length ? " asks for your input" : ` asks you to open ${latest.requests.length === 1 ? "a web page" : `${latest.requests.length} web pages`}`}
           </p>
-          <p className="text-xs text-muted-foreground">{closed ? "This request is closed: the conversation's current branch no longer asks it." : elicitationStatus(latest)}</p>
+          <p className="text-xs text-muted-foreground">{closed ? "This request is closed: the chat's current branch no longer asks it." : elicitationStatus(latest)}</p>
         </div>
       </div>
       {latest.requests.map((request, index) => (

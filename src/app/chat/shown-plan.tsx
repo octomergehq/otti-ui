@@ -84,7 +84,7 @@ export function useShownPlan({ sessionId, team = null, path, agentRunning }: { s
     : query.isError
       ? PLAN_LOAD_ERROR
       : notShared
-        ? "Not shared: this plan is outside the conversation's own files."
+        ? "Not shared: this plan is outside the chat's own files."
         : waiting
           ? "Waiting for the workspace to sync the plan (usually within seconds of a change)."
           : `Can't show this plan: ${issues[0] ?? "the file is not a plan"}${issues.length > 1 ? ` (+${issues.length - 1} more)` : ""}`;

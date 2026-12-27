@@ -11,12 +11,12 @@ export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResume
     case "model_failure":
       // A safety check failed no request, and a message continues the chat whose response it stopped.
       if (resumeState.resumable && resumeState.safetyRefusal)
-        return `A safety check stopped the last response, and ${count} sessions in this job are stopped. Send a message to continue, or resume all together${notices}${singleTail}`;
-      return `Model request failed across ${count} sessions in this job. Resume all together${notices}${singleTail}`;
+        return `A safety check stopped the last response, and ${count} agents in this job are stopped. Send a message to continue, or resume all together${notices}${singleTail}`;
+      return `Model request failed across ${count} agents in this job. Resume all together${notices}${singleTail}`;
     case "family_stop":
-      return `${count} sessions in this job were stopped together. Resume all together${notices}${singleTail}`;
+      return `${count} agents in this job were stopped together. Resume all together${notices}${singleTail}`;
     case "restore_stop":
-      return `${count} sessions in this job were stopped by a database restore. Resume all together${notices}${singleTail}`;
+      return `${count} agents in this job were stopped by a database restore. Resume all together${notices}${singleTail}`;
   }
 }
 

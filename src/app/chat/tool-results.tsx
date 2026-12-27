@@ -413,7 +413,7 @@ export function StartSubagentResultView({ result, branchName }: { result: StartS
   const checkout = subagentCheckoutDescription(result, branchName);
   return (
     <ToolDisclosureRow
-      label="Subagent started"
+      label="Sub-agent started"
       icon={<GitBranch aria-hidden className="size-3.5 shrink-0" />}
       summary={<span title={result.branchName}>· {result.status} · {result.branchName}</span>}
       expansionKey={`subagent-started:${result.sessionId}`}
@@ -421,7 +421,7 @@ export function StartSubagentResultView({ result, branchName }: { result: StartS
         <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 gap-1.5 px-2 text-xs">
           <a
             href={sessionHref(result.sessionId, result.sessionPath)}
-            aria-label={otherProject ? `Open subagent in ${otherProject} on ${result.branchName}` : `Open subagent on ${result.branchName}`}
+            aria-label={otherProject ? `Open sub-agent in ${otherProject} on ${result.branchName}` : `Open sub-agent on ${result.branchName}`}
           >
             <ExternalLink aria-hidden className="h-3 w-3" />
             Open
@@ -687,7 +687,7 @@ function remediationRecipients(resumed: unknown, told: unknown): string | undefi
   const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   return [
     resumedCount ? `${plural(resumedCount, "paused agent")} resumed silently` : "No paused agent to resume",
-    sessions || deferred || notTold.length ? `${plural(sessions, "conversation")} told` : "nobody told",
+    sessions || deferred || notTold.length ? `${plural(sessions, "agent")} told` : "nobody told",
     deferred ? `${deferred} told once ${deferred === 1 ? "it can" : "they can"} take input` : "",
     stopped ? `${stopped} not told (stopped)` : "",
     deleted ? `${deleted} not told (deleted)` : "",
@@ -821,7 +821,7 @@ function RecheckWorkspaceResultView({ result }: { result: RecheckWorkspaceResult
       />
       {incident.evidence.length ? <CodeBox label="Recorded at the refusal" text={incident.evidence.join("\n")} expansionKey="recheck-evidence" /> : null}
       {capacity.length ? <CodeBox label="Storage's room" text={capacity.join("\n")} expansionKey="recheck-capacity" /> : null}
-      {waiting.length ? <CodeBox label="Sessions waiting for the remediation" text={waiting.join("\n")} expansionKey="recheck-sessions" /> : null}
+      {waiting.length ? <CodeBox label="Chats waiting for the remediation" text={waiting.join("\n")} expansionKey="recheck-sessions" /> : null}
       {result.check ? (
         <PartDisclosure label="What the check found" expansionKey="recheck-check">
           <JsonBox value={result.check} expansionKey="recheck-check-json" />
@@ -1626,12 +1626,12 @@ function NameSessionResultView({ result }: { result: NameSessionResult }) {
   if (result.status === "kept")
     return (
       <PartNote icon={<PencilLine />}>
-        Kept the name “{result.name}”{result.reason === "user_named" ? ", which you gave the conversation" : ", which may be yours"}
+        Kept the name “{result.name}”{result.reason === "user_named" ? ", which you gave the chat" : ", which may be yours"}
       </PartNote>
     );
   return (
     <PartNote icon={<PencilLine />}>
-      Named the conversation “{result.name}”{result.previousName ? <span className="text-muted-foreground"> (was “{result.previousName}”)</span> : null}
+      Named the chat “{result.name}”{result.previousName ? <span className="text-muted-foreground"> (was “{result.previousName}”)</span> : null}
     </PartNote>
   );
 }
@@ -1752,7 +1752,7 @@ function SwitchBranchResultView({ result, toolInput, toolCallId }: { result: Swi
     const waitsFor = isToolRecord(result.condition) ? moveText(result.condition.message) : undefined;
     return (
       <div className="min-w-0 space-y-0.5">
-        <PartNote icon={<GitBranch />}>Move to branch {result.branch} queued: the branch is created first, and the conversation stays on {result.previous_branch}</PartNote>
+        <PartNote icon={<GitBranch />}>Move to branch {result.branch} queued: the branch is created first, and the chat stays on {result.previous_branch}</PartNote>
         {waitsFor ? <PartNote>{namesWorkers ? waitsFor : withoutWorkerNames(waitsFor, workers)}</PartNote> : null}
         {reasonNote}
       </div>
@@ -1776,7 +1776,7 @@ function SwitchBranchResultView({ result, toolInput, toolCallId }: { result: Swi
   return (
     <div className="min-w-0 space-y-0.5">
       <PartNote icon={<GitBranch />} tone="addition">
-        Moved this conversation from branch {from} to {to}
+        Moved this chat from branch {from} to {to}
         {created ? ` (created ${created.workingTree === "carry" ? "with carry" : "clean"}${source ? ` from ${source}` : ""})` : ""}
       </PartNote>
       {reasonNote}
@@ -1831,8 +1831,8 @@ const NOTIFICATION_NOT_SENT: Record<Extract<SendNotificationResult, { status: "n
   email_unavailable: `email is not configured for this ${PRODUCT_NAME} installation`,
   no_verified_email: "your account has no verified email address",
   disabled: "agent notification emails are turned off in Settings",
-  subagent: "subagents report to the agent that started them",
-  duplicate: "the same notification was already sent from this conversation",
+  subagent: "sub-agents report to the agent that started them",
+  duplicate: "the same notification was already sent from this chat",
   rate_limited: "the notification limit was reached",
   interrupted: "the request was interrupted before it was queued",
 };

@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { countChats } from "@/app/chat-counts";
 import { TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import type { TeamSidebarProject } from "../../../contract";
 import { isTeamWorkspaceKey, teamRepositoryLabel, teamRepositoryNames } from "../../../shared/teams";
@@ -50,7 +51,7 @@ export function teamProjectName(key: string, taken?: ReadonlySet<string>, name?:
 }
 
 /** What a hidden project means, in the words every place uses. */
-export const HIDDEN_PROJECT_HINT = "Hidden projects stay on the team page. Your own sessions always show.";
+export const HIDDEN_PROJECT_HINT = "Hidden projects stay on the team page. Your own chats always show.";
 
 /**
  * Shows or hides projects of a team in the member's sidebar: the cached choice changes at once (back again when the
@@ -121,12 +122,12 @@ export function shownSummary(projects: readonly Pick<TeamSidebarProject, "shown"
   return shown === projects.length ? (projects.length === 1 ? "Shown" : `All ${projects.length}`) : shown === 0 ? `None of ${projects.length}` : `${shown} of ${projects.length}`;
 }
 
-/** Who works on a project and how much, in one line: "Priya Shah and Alex Kim · 4 sessions · 2 h ago". */
+/** Who works on a project and how much, in one line: "Priya Shah and Alex Kim · 4 chats · 2 h ago". */
 function projectDetails(project: TeamSidebarProject): string {
   const people = project.members.length > 2 ? `${project.members[0]!.name} and ${project.members.length - 1} others` : project.members.map((member) => member.name).join(" and ");
   return [
     people || null,
-    `${project.conversations} ${project.conversations === 1 ? "session" : "sessions"}`,
+    countChats(project.conversations),
     project.activeAt ? relativeTime(project.activeAt) : null,
   ]
     .filter(Boolean)
@@ -193,7 +194,7 @@ function ProjectChecklist({
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate text-sm font-medium text-foreground">{names[index]}</span>
                   {project.readerProjectId ? (
-                    <span className="shrink-0 rounded border border-border px-1 text-[10.5px] leading-4 text-muted-foreground" title="Its sessions show in your own project for this repository">
+                    <span className="shrink-0 rounded border border-border px-1 text-[10.5px] leading-4 text-muted-foreground" title="Its chats show in your own project for this repository">
                       Your project too
                     </span>
                   ) : isTeamWorkspaceKey(project.key) ? (
@@ -250,7 +251,7 @@ export function TeamSidebarProjectsButton({ team, className, align = "end" }: { 
       <PopoverContent align={align} className="w-[26rem] max-w-[calc(100vw-1rem)] p-3 text-sm">
         <p className="font-medium text-foreground">{team.name}'s projects in your sidebar</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Your sidebar lists your teammates' sessions on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
+          Your sidebar lists your teammates' chats on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
           them. {HIDDEN_PROJECT_HINT}
         </p>
         <TeamSidebarBody team={team} sidebar={sidebar} className="mt-3">
@@ -307,7 +308,7 @@ export function TeamSidebarProjectsDialog({ team, open, onOpenChange }: { team: 
         <DialogHeader>
           <DialogTitle>{team.name}'s projects in your sidebar</DialogTitle>
           <DialogDescription>
-            Your sidebar lists your teammates' sessions on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
+            Your sidebar lists your teammates' chats on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
             them.
           </DialogDescription>
         </DialogHeader>
@@ -393,7 +394,7 @@ export function JoinTeamProjectsDialog({ team, projects, open, onOpenChange }: {
         <DialogHeader>
           <DialogTitle>You joined {team.name}</DialogTitle>
           <DialogDescription>
-            Which of {team.name}'s projects should show in your sidebar? Your sidebar lists your teammates' sessions on them, read-only. Projects shared later
+            Which of {team.name}'s projects should show in your sidebar? Your sidebar lists your teammates' chats on them, read-only. Projects shared later
             show too, until you hide them.
           </DialogDescription>
         </DialogHeader>
@@ -449,7 +450,7 @@ export function TeamProjectSwitchCard({
     <div className={cn("flex items-start gap-3 rounded-md border border-border p-2", className)}>
       <div className="min-w-0 flex-1">
         <label htmlFor={id} className="block cursor-pointer font-medium text-foreground">
-          Show {team.name}'s sessions on {label} in my sidebar
+          Show {team.name}'s chats on {label} in my sidebar
         </label>
         <p id={`${id}-hint`} className="mt-0.5 text-muted-foreground">
           {hidden ? `Hidden: your sidebar leaves them out. ${HIDDEN_PROJECT_HINT}` : `Off hides them from your sidebar. ${HIDDEN_PROJECT_HINT}`}

@@ -70,10 +70,10 @@ export type ShareReach = Pick<OwnerShare, "kind" | "depth" | "branchName" | "sha
 
 /** How a share reaches what the dialog is about. */
 export function shareLabel(share: ShareReach, projectSlug?: string): string {
-  if (share.depth > 0) return `as part of ${share.sharedSessionName ? `“${share.sharedSessionName}”` : "the session that started it"}`;
-  if (share.kind === "branch") return `all sessions on ${share.branchName ?? "the branch"}`;
-  if (share.kind === "project") return `all sessions of ${projectSlug ? `project ${projectSlug}` : "the project"}`;
-  return "this session";
+  if (share.depth > 0) return `as part of ${share.sharedSessionName ? `“${share.sharedSessionName}”` : "the chat that started it"}`;
+  if (share.kind === "branch") return `all chats on ${share.branchName ?? "the branch"}`;
+  if (share.kind === "project") return `all chats of ${projectSlug ? `project ${projectSlug}` : "the project"}`;
+  return "this chat";
 }
 
 export function listOf(items: string[]): string {
@@ -84,7 +84,7 @@ export function listOf(items: string[]): string {
 const memberShareLabel = (share: Pick<SharedMember, "depth" | "sharedSessionName">): string => shareLabel({ kind: "session", depth: share.depth, branchName: null, sharedSessionName: share.sharedSessionName });
 
 /** Who can read something and how, for the indicators that open the dialog:
- * "Shared read-only with team Acme (all sessions on fix-login)", "Shared read-only with Priya Shah (this session)".
+ * "Shared read-only with team Acme (all chats on fix-login)", "Shared read-only with Priya Shah (this chat)".
  * Each team, and each member it is shared with instead (`members`), once, by its nearest share. */
 export function sharingSummary(
   shares: readonly (ShareReach & { team: { id: string; name: string } })[],
@@ -109,9 +109,9 @@ export function teamArchivesSummary(archives: readonly TeamArchiveView[]): strin
 }
 
 const SCOPE_TEXT: Record<ShareScope, { label: string; detail: (target: ShareTarget, branch: string | null, project: string) => string }> = {
-  session: { label: "This session", detail: () => "this session and the subagents it starts" },
-  branch: { label: "All sessions on this branch", detail: (_target, branch) => `every session on ${branch ?? "the branch"}, earlier and later ones, with their subagents` },
-  project: { label: "All sessions in this project", detail: (_target, _branch, project) => `every session of ${project}, on every branch, earlier and later ones, with their subagents` },
+  session: { label: "This chat", detail: () => "this chat and the sub-agents it starts" },
+  branch: { label: "All chats on this branch", detail: (_target, branch) => `every chat on ${branch ?? "the branch"}, earlier and later ones, with their sub-agents` },
+  project: { label: "All chats in this project", detail: (_target, _branch, project) => `every chat of ${project}, on every branch, earlier and later ones, with their sub-agents` },
 };
 
 /** Where a team member reads what the dialog is about through a share:
@@ -262,15 +262,14 @@ export function ShareDialog({
     <>
       {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output and its queued
       messages. A chat without a project has no branch, so no code or Git history is shared with it. They can also open the files its messages link,
-      attach, save and upload, as they were then: only the conversation's own files. They can't prompt, stop or fork a session, stop its
+      attach, save and upload, as they were then: only the chat's own files. They can't prompt, stop or fork a chat, stop its
       commands or answer its questions, unless you give them prompt access below.
     </>
   ) : (
     <>
       {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output, its queued
       messages, and its branch's code and Git history. They can also open the files its messages link, attach, save and upload, as they were
-      then: only the conversation's own files, and you can stop sharing any one of them in the chat's Files (the sidebar's tab on a large
-      screen, Files… in its menu otherwise). They can't prompt, stop or fork a session, stop its commands, change its code or answer its
+      then: only the chat's own files, and you can stop sharing any one of them in the chat's Files. They can't prompt, stop or fork a chat, stop its commands, change its code or answer its
       questions{target.kind === "session" ? ", unless you give them prompt access below" : ""}.
     </>
   );
@@ -325,7 +324,7 @@ export function ShareDialog({
               </p>
             ))}
             {shares.some((item) => item.depth > 0 || item.kind !== target.kind) || members.some((item) => item.depth > 0) ? (
-              <p className="text-xs text-muted-foreground">Revoking a branch or project share, or the share of the session that started this one, stops sharing everything it covers.</p>
+              <p className="text-xs text-muted-foreground">Revoking a branch or project share, or the share of the chat that started this one, stops sharing everything it covers.</p>
             ) : null}
           </section>
         ) : null}
@@ -569,7 +568,7 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
       ) : confirming ? (
         <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
           <p>
-            Anyone with the link will read what a teammate reads, without signing in: the whole conversation and its sub-agents, every message,
+            Anyone with the link will read what a teammate reads, without signing in: the whole chat and its sub-agents, every message,
             tool call and its output, its system prompt with your account and project instructions, the files its messages link, attach and save,
             its plan, its commands and their output, its usage, and its branch's code and Git. Check that nothing in it is secret first: apart from
             your saved secrets, what the agent wrote and printed stays as it was.

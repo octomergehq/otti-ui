@@ -29,6 +29,7 @@ import { conversationRoots, teamItem, type TeamItem } from "@/app/team-list/team
 import { buildTeamBranchSections } from "@/app/team-list/team-list-model";
 import { TeamTree } from "@/app/team-list/TeamRows";
 import { useMinute } from "@/app/team-list/TeamList";
+import { countChatsAndSubagents } from "@/app/chat-counts";
 import { personFirstName } from "../../../shared/session-execution";
 import { teamPath } from "../../../shared/teams";
 import { BranchOverview, OverviewFact } from "./BranchOverview";
@@ -133,6 +134,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
   if (branchQuery.error || !view) return <TeamNotFound message={apiErrorMessage(branchQuery.error, "This branch page could not be loaded.")} />;
   const target = { team: view.team, repositoryKey: view.repository.key, branchName: view.branchName };
   const branchRows = view.rows.filter((row) => row.repositoryKey === view.repository.key && row.branchName === view.branchName);
+  const subagents = branchRows.filter((row) => families.parentOf(row.id)).length;
   const owners = [...new Map(branchRows.map((row) => [row.owner.id, row.owner])).values()];
   // Every session's owner archived theirs (frozen): their own archive, never the team's, which the page
   // says as theirs. The team archives it, or not, as any branch.
@@ -175,8 +177,8 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
             <div className="min-w-0">
               <p className="font-medium">{teamArchiveLabel(view.team.name, view.teamArchive)}</p>
               <p className="text-xs text-muted-foreground">
-                It is on {view.team.name}'s Archive tab with its sessions, which are out of members' sidebars unless they keep them with Unarchive for me. Members' own branches and
-                sessions keep working.
+                It is on {view.team.name}'s Archive tab with its chats, which are out of members' sidebars unless they keep them with Unarchive for me. Members' own branches and
+                chats keep working.
               </p>
             </div>
           </div>
@@ -186,7 +188,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
             <div className="min-w-0">
               <p className="font-medium">{owned.title}</p>
               <p className="text-xs text-muted-foreground">
-                That's {owned.whose} own archive, not {view.team.name}'s: {view.team.name} still lists its sessions, frozen, until the branch is archived for {view.team.name}, and
+                That's {owned.whose} own archive, not {view.team.name}'s: {view.team.name} still lists its chats, frozen, until the branch is archived for {view.team.name}, and
                 members can archive it for themselves.
               </p>
             </div>
@@ -195,11 +197,10 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
       }
       sessions={{
         id: "team-branch-sessions",
-        title: "Sessions",
-        count: view.roots.length,
+        title: branchRows.length ? countChatsAndSubagents(branchRows.length - subagents, subagents) : "Chats",
         content: sections.length ? (
           <TeamTree
-            label={`Sessions on ${view.branchName}`}
+            label={`Chats on ${view.branchName}`}
             sections={sections}
             items={items}
             team={view.team}
@@ -232,7 +233,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
               </OverviewFact>
               {owners.length ? (
                 <li className="pt-1">
-                  <p className="mb-1 text-xs text-muted-foreground">Members with sessions on it</p>
+                  <p className="mb-1 text-xs text-muted-foreground">Members with chats on it</p>
                   <ul className="flex flex-wrap gap-x-3 gap-y-1">
                     {owners.map((person) => (
                       <li key={person.id} className="flex min-w-0 items-center gap-1.5">
@@ -257,7 +258,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
                 </div>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                This link stays the same for the branch: a {noun} can link it so reviewers follow every session shared with {view.team.name} on this branch.
+                This link stays the same for the branch: a {noun} can link it so reviewers follow every chat shared with {view.team.name} on this branch.
               </p>
             </div>
           ),

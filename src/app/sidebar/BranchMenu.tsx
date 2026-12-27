@@ -3,7 +3,7 @@
  * caption with the branch's name: Code, Git and Shell; Branch settings; Open pull request (the
  * branch's review, from its stored state); Share…; Archive branch…; Delete branch…, or Retry deletion… after a
  * deletion failed. What can't be done now is disabled with its reason in the menu, and the dialogs say
- * how many sessions go along, since the row it opens from is one session's.
+ * how many chats and sub-agents go along, since the row it opens from is one session's.
  *
  * `useBranchMenu` returns the items, for a `RowMenu` (or a `DropdownMenuContent`), and the dialogs, which the
  * caller renders outside the menu: a menu's content leaves when it closes. The session's menu, the branch header's
@@ -17,6 +17,7 @@ import { api, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useHeld } from "@/hooks/use-held";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
@@ -25,8 +26,9 @@ import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { holdChatReads, markChatGone } from "@/app/chat/deleted-chats";
 import { branchDeletionOutcome, deletionRetryText, sendDeletion, withAcceptedBranchDeletions, type SidebarBranchDeletionState } from "@/app/components/projects-sidebar-deletion";
+import { countChatsAndSubagents, countTogether } from "@/app/chat-counts";
 import { BranchName } from "./BranchName";
-import { branchReviewOf, type BranchRowState } from "./branch-state";
+import { branchReviewOf, useProjectBranches, type BranchRowState } from "./branch-state";
 import { MenuCaption, MenuItem, MenuRow, MenuTile } from "./menu";
 import { REVIEW_MARK_ICON } from "./row-parts";
 import { PRODUCT_NAME } from "@/app/product-name";
@@ -37,13 +39,12 @@ import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
 export type BranchMenuTarget = { projectId: string; projectSlug: string; branchName: string };
 
 /**
- * What the menu knows of the branch's sessions: how many visible ones it holds (what its dialogs say goes along;
- * null while unknown), how many of them still hold execution, of which `own` is the menu's own session (the
- * refusal then speaks of it), and how many processes run on it. A deletion is refused while one works or runs.
+ * What the menu knows of the branch's sessions: how many visible ones it holds, sub-agents included (what its dialogs
+ * say goes along until they know how many of them are chats; null while unknown), how many of them still hold
+ * execution, of which `own` is the menu's own session (the refusal then speaks of it), and how many processes run on
+ * it. A deletion is refused while one works or runs.
  */
 export type BranchMenuFacts = { sessions: number | null; busy: number; ownBusy?: boolean; processes: number };
-
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Why the branch can't be deleted now, as the menu says it; null when it can. */
 export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFacts): string | null {
@@ -53,7 +54,7 @@ export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFac
   if (state.lifecycle === "deleting") return "The branch is being deleted.";
   if (state.lifecycle === "archiving") return "The branch is being archived.";
   if (facts.busy > 0)
-    return facts.ownBusy && facts.busy === 1 ? "The session is working. Stop it first." : `${facts.busy === 1 ? "A session on this branch is" : `${facts.busy} sessions on this branch are`} working. Stop ${facts.busy === 1 ? "it" : "them"} first.`;
+    return facts.ownBusy && facts.busy === 1 ? "The agent is working. Stop it first." : `${facts.busy === 1 ? "An agent is" : `${facts.busy} agents are`} working on this branch. Stop ${facts.busy === 1 ? "it" : "them"} first.`;
   if (facts.processes > 0) return `${facts.processes === 1 ? "A process runs" : `${facts.processes} processes run`} on this branch. Stop ${facts.processes === 1 ? "it" : "them"} first.`;
   return null;
 }
@@ -186,7 +187,7 @@ export function useBranchMenu({
 }
 
 /**
- * Delete branch…: says what goes along (its sessions, by count, and its checkout) and deletes it in the request. A
+ * Delete branch…: says what goes along (its chats and sub-agents, by count, and its checkout) and deletes it in the request. A
  * refusal keeps the dialog open with its reason; a storage step that fails leaves the branch's rows with the red
  * mark, and Retry deletion… in their menu. Deleted, the sessions' pins go, they are gone for this tab (a chat of the
  * branch open here asks nothing more, and its page says it was deleted), and a page of the branch leaves for the
@@ -256,7 +257,13 @@ export function DeleteBranchDialog({
       setRetrying(null);
     }
   };
-  const goes = sessions === null ? "its sessions" : sessions === 0 ? "no session" : plural(sessions, "session", "sessions");
+  // How many of them are chats, the project's branch list says, read as the dialog opens.
+  const branches = useProjectBranches(target.projectId);
+  const listedNow = branches.data?.status === 200 ? branches.data.payload.branches.find((branch) => branch.id === branchId) : undefined;
+  // What was confirmed, while it is deleted: the branch leaves that list before the dialog closes.
+  const { listed, count } = useHeld({ listed: listedNow, count: listedNow ? listedNow.sessionCount : sessions }, pending);
+  const goes = count === null ? "its chats" : count === 0 ? "no chats" : listed ? countChatsAndSubagents(listed.sessionCount - listed.subagentCount, listed.subagentCount) : countTogether(count);
+  const onlySubagents = !!listed && listed.sessionCount === listed.subagentCount;
   return (
     <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent>
@@ -266,9 +273,9 @@ export function DeleteBranchDialog({
           </DialogTitle>
           <DialogDescription>
             This permanently deletes the branch from {PRODUCT_NAME} and its checkout from every worker, with {goes} on it
-            {sessions === 0
+            {count === 0
               ? ""
-              : sessions === 1
+              : count === 1
                 ? ": its messages, tool results, images and files, and its artifacts folder on your workers"
                 : ": their messages, tool results, images and files, and their artifacts folders on your workers"}
             , and stops the processes still running in it. This can't be undone.
@@ -291,7 +298,7 @@ export function DeleteBranchDialog({
           </Button>
           <Button variant="destructive" onClick={() => void remove()} disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
-            {retry ? "Retry deletion" : sessions ? `Delete branch and ${plural(sessions, "session", "sessions")}` : "Delete branch"}
+            {retry ? "Retry deletion" : !count ? "Delete branch" : `Delete branch and ${onlySubagents ? "sub-agent" : "chat"}${count === 1 ? "" : "s"}`}
           </Button>
         </div>
       </DialogContent>

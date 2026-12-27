@@ -1,5 +1,5 @@
 /**
- * The session table: a project's Sessions page (`projectId`) and
+ * The session table: a project's Chats page (`projectId`) and
  * All chats. Every session is a row, filed under its own project, as a tree: a sub-agent's row under the row of the
  * session that started it, where that session is in the table's scope. Three views:
  *
@@ -28,12 +28,12 @@
  *   rows and "Show n more". A group opened since the page was read is read alone (`useTableGroups`), at once.
  * - **Selection**: the user's own rows that match have a checkbox (Shift checks a range of the rows shown, the
  *   header's checks every own match shown); the bar under the table marks them seen or unread, or
- *   deletes them. A deleted session's sub-agents become sessions of their own.
+ *   deletes them. A deleted session's sub-agents become chats of their own.
  * - Its page's address can be a link to it (table-link.ts): what it shows in `getSessionTable`'s parameters, applied
  *   and then taken out of the address, by its own page's table only. The sub-agents menus link a session with its
  *   sub-agents here.
  *
- * Fifty top-level rows at a time, "Show 50 more conversations" for more. Live: the change feed refreshes the queries
+ * Fifty top-level rows at a time, "Show 50 more" for more. Live: the change feed refreshes the queries
  * (table-data.ts); nothing polls. The page's state is remembered on the device (table-state.ts), the search and the
  * selection are not.
  */
@@ -53,12 +53,14 @@ import {
 } from "@/components/ui/data-table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { useHeld } from "@/hooks/use-held";
 import { useProjects } from "@/app/branch/use-branch-data";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { deleteChatsInOrder } from "@/app/components/delete-chats";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { countChats, countChatsAndSubagents, countSubagents, countTogether, deleteLabel, deleteTitle } from "@/app/chat-counts";
 import { MarkAllSeenLine, QuickChips, WhoseMenu } from "@/app/sidebar/ListHead";
 import type { QuickFilter } from "@/app/sidebar/head-state";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
@@ -100,7 +102,6 @@ const EMPTY_IDS: ReadonlySet<string> = new Set();
  * which keeps it read until its groups open. */
 type GroupRequest = { key: string; count: number; deep?: boolean };
 const NO_REQUESTS: ReadonlyArray<GroupRequest> = [];
-const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 /** A plain column's header. */
 function Header({ children, className }: { children?: ReactNode; className: string }) {
@@ -170,7 +171,13 @@ function TableQuietRow({ line, onMore }: { line: Extract<TableLine, { type: "mor
   );
 }
 
-type DeleteState = { items: Array<{ sessionId: string; projectId: string | null; name: string }>; deleting: boolean; progress: string | null; error: string | null };
+type DeleteItem = { sessionId: string; projectId: string | null; name: string; subagent: boolean };
+type DeleteState = { items: DeleteItem[]; deleting: boolean; progress: string | null; error: string | null };
+/** How many of them are chats, and how many sub-agents. */
+const itemCounts = (items: readonly DeleteItem[]): [chats: number, subagents: number] => {
+  const subagents = items.filter((item) => item.subagent).length;
+  return [items.length - subagents, subagents];
+};
 
 export function SessionTable({
   projectId,
@@ -366,10 +373,10 @@ export function SessionTable({
   };
   const unarchiveSelected = () => void sessionArchive.unarchive(selectedArchived.map((row) => row.session.id)).then(clearSelection);
   const archiveTitle = !selectedMains.length
-    ? "Sub-agents archive with their main session"
+    ? "Sub-agents are archived with their chat"
     : unarchiveSelection
-      ? `Unarchive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} sessions`}`
-      : `Archive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length - selectedArchived.length} main sessions`} with ${selectedMains.length === 1 ? "its" : "their"} sub-agents`;
+      ? `Unarchive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`}`
+      : `Archive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length - selectedArchived.length} chats`} with ${selectedMains.length === 1 ? "its" : "their"} sub-agents`;
   const allChecked = selection.allSelected;
   const someChecked = selection.someSelected;
 
@@ -531,16 +538,16 @@ export function SessionTable({
       selection.removeKeys([...selection.keys].filter((key) => result.deleted.has(key.slice(key.indexOf(":") + 1))));
       setDeleting(
         result.failed.length
-          ? { items: result.failed, deleting: false, progress: null, error: apiErrorMessage(result.error, `Could not delete ${result.failed.length} of the sessions. You can retry them.`) }
+          ? { items: result.failed, deleting: false, progress: null, error: apiErrorMessage(result.error, `Could not delete ${countChatsAndSubagents(...itemCounts(result.failed))}. You can retry.`) }
           : null,
       );
     } catch (cause) {
-      setDeleting((current) => (current ? { ...current, deleting: false, progress: null, error: apiErrorMessage(cause, "Could not delete the sessions. Try again.") } : current));
+      setDeleting((current) => (current ? { ...current, deleting: false, progress: null, error: apiErrorMessage(cause, `Could not delete ${countChatsAndSubagents(...itemCounts(deleting.items))}. Try again.`) } : current));
     }
   };
   const openDelete = () =>
     setDeleting({
-      items: selectedRows.map((row) => ({ sessionId: row.session.id, projectId: sessionPlace(row.session).projectId, name: sessionDisplayName(row.session) })),
+      items: selectedRows.map((row) => ({ sessionId: row.session.id, projectId: sessionPlace(row.session).projectId, name: sessionDisplayName(row.session), subagent: !!row.session.parentSessionId })),
       deleting: false,
       progress: null,
       error: null,
@@ -570,26 +577,31 @@ export function SessionTable({
   const scopeCount = data?.counts.scope ?? 0;
   const topTotal = data?.topTotal ?? 0;
   const remaining = Math.max(0, topTotal - store.tops.length);
+  // A chat counts once, as in the sidebar. A search and a filter match each chat and each sub-agent for itself, so how
+  // many match is a number of both.
+  const chatCount = tree ? (data?.counts.chats ?? 0) : 0;
+  const subagentCount = scopeCount - chatCount;
   const status = !data
     ? null
     : narrowed
-      ? `${total.toLocaleString()} of ${plural(scopeCount, "session")}`
-      : tree
-        ? phone
-          ? plural(topTotal, "conversation")
-          : view === "timeline"
-            ? // The timeline's range takes the room.
-              plural(scopeCount, "session")
-            : `${plural(topTotal, "conversation")} · ${plural(scopeCount, "session")}`
-        : plural(scopeCount, "sub-agent");
-  const noun = kind === "sub" ? "sub-agents" : "sessions";
+      ? `${total.toLocaleString()} of ${!chatCount || !subagentCount ? countChatsAndSubagents(chatCount, subagentCount) : countTogether(scopeCount)}`
+      : chatCount && (phone || view === "timeline")
+        ? // A phone's line has the order beside it, the timeline's its range.
+          countChats(chatCount)
+        : tree
+          ? countChatsAndSubagents(chatCount, subagentCount)
+          : countSubagents(scopeCount);
+  const noun = kind === "sub" ? "sub-agents" : "chats";
+  // What the Delete dialog says, kept while it closes: `deleting` is forgotten by then.
+  const deletion = useHeld(deleting, !deleting);
+  const deletingCounts = itemCounts(deletion?.items ?? []);
   const emptyWords = whose.startsWith("team:")
     ? `No ${noun} from others in this team${allSessions ? "" : " on this project"}.`
     : kind === "sub"
       ? `No sub-agents ${allSessions ? "yet" : "work in this project"}.`
       : allSessions
-        ? "No sessions yet. New chat starts one."
-        : "No sessions in this project yet. New chat starts one.";
+        ? "No chats yet. New chat starts one."
+        : "No chats in this project yet. New chat starts one.";
   const selectMode = selection.keys.size > 0;
   const time = state.sort === "created" ? ("created" as const) : ("active" as const);
 
@@ -603,9 +615,9 @@ export function SessionTable({
   };
   const parentOf = (row: TableRow) => (row.parentKey ? (rowsByKey.get(row.parentKey) ?? null) : null);
   const footer = data?.capped ? (
-    // The page lists at most SESSION_TABLE_ROWS_MAX rows: more conversations show as groups close.
+    // The page lists at most SESSION_TABLE_ROWS_MAX rows: more chats show as groups close.
     <p role="status" className={cn("flex w-full items-center justify-center border-t border-border px-3 text-center text-xs text-muted-foreground", phone ? "min-h-11" : "min-h-9")}>
-      The table lists its first {SESSION_TABLE_ROWS_MAX.toLocaleString()} rows. Close groups to see more conversations.
+      The table lists its first {SESSION_TABLE_ROWS_MAX.toLocaleString()} rows. Close groups to see more chats.
     </p>
   ) : remaining > 0 ? (
     <button
@@ -615,9 +627,17 @@ export function SessionTable({
       className={cn("flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-border text-xs text-slate-600 hover:bg-muted disabled:cursor-default dark:text-slate-300", phone ? "h-11" : "h-9")}
     >
       {query.isFetching && query.isPlaceholderData ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
-      Show {Math.min(PAGE, remaining)} more{tree ? " conversations" : ""} <span className="text-muted-foreground">of the {remaining.toLocaleString()} not shown</span>
+      Show {Math.min(PAGE, remaining)} more <span className="text-muted-foreground">of the {remaining.toLocaleString()} not shown</span>
     </button>
   ) : null;
+
+  // The checkbox over the rows: teammates' rows have none.
+  const onlyOwn = ownKeys.length === 1 ? rowsByKey.get(ownKeys[0]!) : undefined;
+  const selectAllWords = allChecked
+    ? "Deselect all"
+    : onlyOwn
+      ? `Select your ${narrowed ? "matching " : ""}${onlyOwn.session.parentSessionId ? "sub-agent" : "chat"}`
+      : `Select all ${ownKeys.length} of yours shown${narrowed ? " that match" : ""}`;
 
   const tableView = () => (
     <DataTableFrame>
@@ -627,8 +647,8 @@ export function SessionTable({
             <DataTableCheckbox
               checked={allChecked ? true : someChecked ? "indeterminate" : false}
               disabled={!ownKeys.length}
-              ariaLabel={allChecked ? "Deselect all" : `Select all ${ownKeys.length} of yours shown${narrowed ? " that match" : ""}`}
-              title={allChecked ? "Deselect all" : `Select all ${ownKeys.length} of yours shown${narrowed ? " that match" : ""}`}
+              ariaLabel={selectAllWords}
+              title={selectAllWords}
               onToggle={() => selection.toggleAll()}
             />
           </Header>
@@ -760,7 +780,7 @@ export function SessionTable({
     <div className="relative overflow-clip rounded-[10px] border border-border bg-background">
       <div className="flex h-11 border-b border-border">
         <div className={cn(TIMELINE_LEFT, "flex shrink-0 items-end justify-between border-r border-border px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground")}>
-          <span>Session</span>
+          <span>Chat</span>
           {expandableLines.length ? <ExpandAllButton expanded={everyOpen} onExpand={expandAll} onCollapse={collapseAll} label /> : null}
         </div>
         <div className="relative min-w-0 flex-1">
@@ -815,18 +835,18 @@ export function SessionTable({
   const body = query.isError && !data ? (
     <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm">
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-      <p>{apiErrorMessage(query.error, "Could not load the sessions.")}</p>
+      <p>{apiErrorMessage(query.error, "Could not load the chats.")}</p>
     </div>
   ) : !data ? (
     <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
       <Loader2 className="size-4 animate-spin" />
-      Loading sessions…
+      Loading chats…
     </div>
   ) : !lines.length ? (
     <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
       {narrowed ? (
         <>
-          No session matches {filter ? "these filters" : "the search"}.{" "}
+          No {kind === "sub" ? "sub-agent" : "chat"} matches {filter ? "these filters" : "the search"}.{" "}
           <Button variant="link" size="sm" className="h-auto p-0 text-sm" onClick={clearFilters}>
             Clear {filter && search ? "filters and search" : filter ? "filters" : "the search"}
           </Button>
@@ -847,6 +867,7 @@ export function SessionTable({
       pressed={quickPressed}
       onToggle={toggleQuick}
       counts={{ unseen: data?.counts.unseen ?? 0, asking: data?.counts.asking ?? 0, running: data?.counts.running ?? 0 }}
+      subagents
     />
   );
   // The unseen sessions Mark all as seen sees: all of the user's (which the app knows at once), or the project's.
@@ -860,7 +881,7 @@ export function SessionTable({
   return (
     <div ref={tableRef} role="region" aria-label={name} tabIndex={-1} className="space-y-2 outline-none">
       {phone ? (
-        <div className="space-y-2" role="toolbar" aria-label="Search and filter the sessions" aria-busy={busy}>
+        <div className="space-y-2" role="toolbar" aria-label="Search and filter the chats" aria-busy={busy}>
           {heading ? <div className="pb-1">{heading}</div> : null}
           <SearchField value={searchText} onChange={setSearchText} label={searchLabel} phone />
           <div className="flex flex-wrap items-center gap-1.5">
@@ -887,7 +908,7 @@ export function SessionTable({
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Search and filter the sessions" aria-busy={busy}>
+        <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Search and filter the chats" aria-busy={busy}>
           {heading ? <div className="shrink-0 pr-2">{heading}</div> : null}
           <SearchField value={searchText} onChange={setSearchText} label={searchLabel} />
           {/* One group, so that the chips wrap together (apart, at the narrowest desktop width, Unseen stays beside the search and the other two drop under it). */}
@@ -935,12 +956,12 @@ export function SessionTable({
       {/* Room under the last rows for the select bar, which floats over the page's foot. */}
       {phone && selecting ? <div aria-hidden="true" className="h-[calc(66px_+_max(1rem,env(safe-area-inset-bottom)))]" /> : null}
       {selectedRows.length && !phone ? (
-        <DataTableSelectionBar mode="sticky" count={selectedRows.length} ariaLabel="Selected sessions" onClear={clearSelection}>
+        <DataTableSelectionBar mode="sticky" count={selectedRows.length} ariaLabel="Selected chats" onClear={clearSelection}>
           <Button
             variant="ghost"
             size="xs"
             disabled={!selectedMains.length}
-            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} main sessions`} as seen` : "Sub-agents are never unseen"}
+            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`} as seen` : "Sub-agents are never unseen"}
             onClick={() => attention.markSeen(selectedMains.map((row) => row.session.id))}
           >
             <Eye />
@@ -950,7 +971,7 @@ export function SessionTable({
             variant="ghost"
             size="xs"
             disabled={!selectedMains.length}
-            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} main sessions`} as unread` : "Sub-agents are never unseen"}
+            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`} as unread` : "Sub-agents are never unseen"}
             onClick={() => attention.markUnseen(selectedMains.map((row) => row.session.id))}
           >
             <EyeOff />
@@ -969,7 +990,7 @@ export function SessionTable({
       {phone && selecting ? (
         <div
           role="region"
-          aria-label="Selected sessions"
+          aria-label="Selected chats"
           className="fixed inset-x-2.5 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex h-[58px] items-center rounded-2xl border border-border bg-background/95 pr-1 pl-3.5 shadow-[0_14px_34px_-10px_rgb(15_23_42/0.35),0_2px_6px_rgb(15_23_42/0.08)] backdrop-blur"
         >
           <span role="status" className="mr-auto text-[13.5px] font-semibold tabular-nums">
@@ -977,8 +998,8 @@ export function SessionTable({
           </span>
           {(
             [
-              { label: "Seen", icon: <Eye />, title: "Mark the main sessions as seen", disabled: !selectedMains.length, onClick: () => attention.markSeen(selectedMains.map((row) => row.session.id)) },
-              { label: "Unread", icon: <EyeOff />, title: "Mark the main sessions as unread", disabled: !selectedMains.length, onClick: () => attention.markUnseen(selectedMains.map((row) => row.session.id)) },
+              { label: "Seen", icon: <Eye />, title: "Mark the chats as seen", disabled: !selectedMains.length, onClick: () => attention.markSeen(selectedMains.map((row) => row.session.id)) },
+              { label: "Unread", icon: <EyeOff />, title: "Mark the chats as unread", disabled: !selectedMains.length, onClick: () => attention.markUnseen(selectedMains.map((row) => row.session.id)) },
               unarchiveSelection
                 ? { label: "Unarchive", icon: <ArchiveRestore />, title: archiveTitle, disabled: false, onClick: unarchiveSelected }
                 : { label: "Archive", icon: <Archive />, title: archiveTitle, disabled: !selectedMains.length, onClick: archiveSelected },
@@ -1022,24 +1043,24 @@ export function SessionTable({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{deleting?.items.length === 1 ? "Delete session?" : `Delete ${deleting?.items.length ?? 0} sessions?`}</DialogTitle>
+            <DialogTitle>{deleteTitle(...deletingCounts)}?</DialogTitle>
             <DialogDescription>
-              {deleting?.items.length === 1
-                ? "This permanently deletes the selected session, with its messages, tool results, images and files, and its artifacts folder on your workers. Its sub-agents stay, as sessions of their own."
-                : "This permanently deletes the selected sessions, with their messages, tool results, images and files, and their artifacts folders on your workers. A deleted session's sub-agents stay, as sessions of their own."}{" "}
+              {deletion?.items.length === 1
+                ? `This permanently deletes the ${deletion.items[0]!.subagent ? "sub-agent" : "chat"}, with its messages, tool results, images and files, and its artifacts folder on your workers. Its sub-agents stay, as chats of their own.`
+                : "This permanently deletes them, with their messages, tool results, images and files, and their artifacts folders on your workers. Sub-agents you didn't select stay, as chats of their own."}{" "}
               This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm">
-            {deleting?.items.map((item) => (
+            {deletion?.items.map((item) => (
               <li key={item.sessionId}>
                 <span className="break-all">{item.name}</span>
               </li>
             ))}
           </ul>
-          {deleting?.deleting ? (
+          {deletion?.deleting ? (
             <p role="status" className="text-sm text-muted-foreground">
-              {deleting.progress ?? "Deleting…"}
+              {deletion.progress ?? "Deleting…"}
             </p>
           ) : null}
           {deleting?.error ? (
@@ -1047,13 +1068,13 @@ export function SessionTable({
               {deleting.error}
             </p>
           ) : null}
-          <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" disabled={deleting?.deleting} onClick={() => setDeleting(null)}>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <Button variant="outline" disabled={deletion?.deleting} onClick={() => setDeleting(null)}>
               Cancel
             </Button>
-            <Button variant="destructive" disabled={deleting?.deleting} onClick={() => void deleteSelected()}>
-              {deleting?.deleting ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}
-              {deleting?.items.length === 1 ? "Delete session" : `Delete ${deleting?.items.length ?? 0} sessions`}
+            <Button variant="destructive" disabled={deletion?.deleting} onClick={() => void deleteSelected()}>
+              {deletion?.deleting ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Trash2 className="mr-2 size-4" />}
+              {deleteLabel(...deletingCounts)}
             </Button>
           </div>
         </DialogContent>

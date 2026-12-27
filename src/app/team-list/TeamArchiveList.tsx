@@ -1,7 +1,7 @@
 /**
  * The team page's Archive tab: what was archived for the team, by repository, the latest archived first, in two parts.
  *
- * - **Sessions**: the conversations archived for the team, in the team page's rows (TeamTree), each one saying whose it
+ * - **Chats**: the conversations archived for the team, in the team page's rows (TeamTree), each one saying whose it
  *   is and who archived it and when ("Archived by Alex · Nov 18"), marked Active again where there is new work since
  *   (it stays in the archive), with its sub-agents the archive holds. Its menu has Open, Unarchive for me, and for the
  *   team's admins and its owner Unarchive for <team> and Remove from <team>….
@@ -15,6 +15,7 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Archive } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { countChats } from "@/app/chat-counts";
 import { buildSessionFamilies } from "@/app/components/session-family";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { Cell } from "@/app/sidebar/row-parts";
@@ -64,7 +65,7 @@ function ArchivedBranchRow({
       ref={element}
       role="treeitem"
       aria-level={2}
-      aria-label={`${branch.branchName}, ${words}, ${branch.sessions} ${branch.sessions === 1 ? "session" : "sessions"}`}
+      aria-label={`${branch.branchName}, ${words}, ${countChats(branch.sessions)}`}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -98,7 +99,7 @@ function ArchivedBranchRow({
         {words}
       </span>
       <span className={cn("list-caps ml-2.5 w-[72px] shrink-0 text-right text-[11px] tabular-nums", QUIET_TEXT)}>
-        {branch.sessions} {branch.sessions === 1 ? "session" : "sessions"}
+        {countChats(branch.sessions)}
       </span>
       <time dateTime={branch.archivedAt} title={`Archived ${new Date(branch.archivedAt).toLocaleString()}`} className={cn("list-caps ml-2.5 w-10 shrink-0 text-right text-[10.5px] tabular-nums", QUIET_TEXT, branch.canManage && LAST_PLACE)}>
         {shortRelativeTime(branch.archivedAt)}
@@ -199,7 +200,7 @@ function ArchivedSessions({ data, viewerId, onMore }: { data: TeamArchiveRespons
   const sections = useMemo(() => buildTeamArchiveSections({ data, items, families, groups, factsOf }), [data, items, families, groups, factsOf]);
   return (
     <TeamTree
-      label={`Sessions archived for ${data.team.name}`}
+      label={`Chats archived for ${data.team.name}`}
       sections={sections}
       items={items}
       team={data.team}
@@ -212,10 +213,10 @@ function ArchivedSessions({ data, viewerId, onMore }: { data: TeamArchiveRespons
   );
 }
 
-/** The Archive's two parts, Sessions and Branches, with how many each holds. */
+/** The Archive's two parts, Chats and Branches, with how many each holds. */
 function ArchiveViews({ view, counts, onView }: { view: ArchiveView; counts: Record<ArchiveView, number>; onView: (view: ArchiveView) => void }) {
   const views: Array<{ id: ArchiveView; label: string }> = [
-    { id: "sessions", label: "Sessions" },
+    { id: "sessions", label: "Chats" },
     { id: "branches", label: "Branches" },
   ];
   return (
@@ -246,7 +247,7 @@ function ArchiveViews({ view, counts, onView }: { view: ArchiveView; counts: Rec
 const nextPage = (pages: ReadonlyMap<string, number>, group: string): ReadonlyMap<string, number> => new Map(pages).set(group, (pages.get(group) ?? TEAM_GROUP_PAGE) + TEAM_GROUP_PAGE);
 
 export function TeamArchiveList({ team, viewerId, children }: { team: string; viewerId: string | null; children: (data: TeamArchiveResponse | undefined, error: unknown, body: ReactNode) => ReactNode }) {
-  // The part the reader chose; until they choose, Sessions, or Branches while the team archived no session.
+  // The part the reader chose; until they choose, Chats, or Branches while the team archived no chat.
   const [chosen, setChosen] = useState<ArchiveView | null>(null);
   const [branchPages, setBranchPages] = useState<ReadonlyMap<string, number>>(new Map());
   const [sessionPages, setSessionPages] = useState<ReadonlyMap<string, number>>(new Map());
@@ -272,8 +273,8 @@ export function TeamArchiveList({ team, viewerId, children }: { team: string; vi
         {empty ? (
           <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
             {view === "sessions"
-              ? `No session is archived for ${data.team.name}. ${data.team.name}'s admins and a session's owner archive it for ${data.team.name} from its menu on Active: it moves here and, by default, out of members' sidebars.`
-              : `No branch is archived for ${data.team.name}. Archive for ${data.team.name}… in a branch's menu puts it here, with its sessions; members' own archives never do.`}
+              ? `No chat is archived for ${data.team.name}. ${data.team.name}'s admins and a chat's owner archive it for ${data.team.name} from its menu on Active: it moves here and, by default, out of members' sidebars.`
+              : `No branch is archived for ${data.team.name}. Archive for ${data.team.name}… in a branch's menu puts it here, with its chats; members' own archives never do.`}
           </div>
         ) : view === "sessions" ? (
           <ArchivedSessions data={data} viewerId={viewerId} onMore={moreSessions} />

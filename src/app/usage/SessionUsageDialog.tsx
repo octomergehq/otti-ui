@@ -125,6 +125,9 @@ export function usagePriceNote(data: SessionUsageResponse): string | null {
 
 /** One side of the split between the session itself and its sub-agents: what it amounts to (tokens where nothing is
  * priced), its share, and its weight in the bar. */
+/** The session itself, beside its sub-agents: the chat's main agent, or the sub-agent whose usage this is. */
+const selfName = (data: SessionUsageResponse) => (data.rootSessionId === data.sessionId ? "Main agent" : "This sub-agent");
+
 type UsageSide = { amount: string; share: string; weight: number; shown: boolean };
 
 function usageSplit(data: SessionUsageResponse): { self: UsageSide; subagents: UsageSide } {
@@ -263,7 +266,7 @@ export function SessionUsageTotals({ data, layout }: { data: SessionUsageRespons
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-[2px] bg-violet-500" />
-                <span>This session</span>
+                <span>{selfName(data)}</span>
                 <strong className="font-semibold tabular-nums">{split.self.amount}</strong>
                 <span className="tabular-nums text-muted-foreground">({split.self.share})</span>
               </span>
@@ -307,7 +310,7 @@ export function SessionUsageTotals({ data, layout }: { data: SessionUsageRespons
           </div>
         ) : (
           <div className="rounded-lg border border-border/70 bg-muted/20 px-3.5 py-2.5 text-xs text-muted-foreground">
-            {data.total.steps > 0 ? "Single-session conversation with no sub-agents." : "No completed model steps have been recorded for this session yet."}
+            {data.total.steps > 0 ? "No sub-agents." : "No completed model steps yet."}
           </div>
         )}
       </div>
@@ -575,7 +578,7 @@ export function SessionUsageDialog({
                   <span className="truncate">{displayName}</span>
                 </DialogPrimitive.Title>
                 <DialogPrimitive.Description className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                  <span>Session usage &amp; cost</span>
+                  <span>Usage &amp; cost</span>
                   {data?.projectSlug ? (
                     <>
                       <span>·</span>
@@ -626,19 +629,19 @@ export function SessionUsageDialog({
               {query.isLoading && !data ? (
                 <div className="flex items-center justify-center py-14 text-sm text-muted-foreground">
                   <Loader2 className="mr-2 size-4 animate-spin" />
-                  Calculating session &amp; sub-agent usage…
+                  Calculating the chat's and its sub-agents' usage…
                 </div>
               ) : query.isError && !data ? (
                 <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-muted-foreground">
                   <AlertCircle className="size-5 text-destructive" aria-hidden="true" />
-                  <p>{apiErrorMessage(query.error, "Could not load session usage.")}</p>
+                  <p>{apiErrorMessage(query.error, "Could not load the chat's usage.")}</p>
                   <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>
                     Retry
                   </Button>
                 </div>
               ) : data ? (
                 <>
-                  {/* Root session link if viewing a sub-agent */}
+                  {/* Viewing a sub-agent: a link to the chat it works for */}
                   {data.rootSessionId !== data.sessionId && data.rootSessionName && data.rootSessionTarget && canNavigateTo(data.rootSessionTarget) ? (
                     <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
                       <span className="truncate">
@@ -652,7 +655,7 @@ export function SessionUsageDialog({
                         }}
                         className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-medium text-primary hover:underline"
                       >
-                        Open root session
+                        Open main chat
                         <ArrowUpRight className="size-3" aria-hidden="true" />
                       </button>
                     </div>
@@ -662,10 +665,10 @@ export function SessionUsageDialog({
 
                   <SessionUsageTotals data={data} layout="dialog" />
 
-                  {/* Session & Sub-agents Tree Table */}
+                  {/* The main agent (or the sub-agent shown) and its sub-agents, as a tree */}
                   <div className="space-y-2">
                     <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="text-[13px] font-semibold tracking-tight text-foreground">Session &amp; sub-agents</h3>
+                      <h3 className="text-[13px] font-semibold tracking-tight text-foreground">Agents</h3>
                       {data.subagentCount > 0 ? (
                         <span className="text-[11.5px] text-muted-foreground">Click any sub-agent to open its chat</span>
                       ) : null}
@@ -674,7 +677,7 @@ export function SessionUsageDialog({
                       <table className="w-full min-w-[540px] table-fixed border-collapse text-xs sm:min-w-0">
                         <thead>
                           <tr className="border-b border-border bg-muted/35 text-[11px] font-medium text-muted-foreground">
-                            <th className="px-3 py-2 text-left">Session</th>
+                            <th className="px-3 py-2 text-left">Agent</th>
                             <th className="w-[27%] px-2 py-2 text-left">Model</th>
                             <th className="w-[50px] whitespace-nowrap px-2 py-2 text-right">Steps</th>
                             <th className="hidden w-[58px] whitespace-nowrap px-2 py-2 text-right sm:table-cell">Cache</th>
@@ -720,7 +723,7 @@ export function SessionUsageDialog({
                                     </span>
                                     {isSelf ? (
                                       <span className="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                        This session
+                                        {selfName(data)}
                                       </span>
                                     ) : node.status === "running" || node.status === "queued" ? (
                                       <span className="shrink-0 rounded-full border border-sky-500/35 bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-medium text-sky-600 dark:text-sky-400">

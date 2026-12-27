@@ -635,7 +635,7 @@ export function buildWrappedSlides(stats: WrappedStats, context: WrappedStoryCon
       render: () => (
         <>
           <Glows colors={[[C.pink, "45%", "0%", "65cqw"], [C.cyan, "-25%", "55%", "70cqw"]]} />
-          <Chapter kicker="The conversation" align="center">
+          <Chapter kicker="Messages" align="center">
             <div className="wrapped-rise max-w-[78%] self-end rounded-[6cqw] rounded-br-[1.5cqw] bg-white px-[5cqw] py-[4cqw] text-[#060a18]" style={{ "--delay": "150ms" } as CSSProperties}>
               <p className="wrapped-display text-[13cqw] font-[850] leading-none">{formatWrappedInteger(totals.messagesWritten)}</p>
               <p className="mt-[1.5cqw] text-[clamp(12px,3.8cqw,17px)] font-medium">{context.audience === "owner" ? "messages you sent" : `messages ${v.name} sent`}</p>
@@ -723,7 +723,7 @@ export function buildWrappedSlides(stats: WrappedStats, context: WrappedStoryCon
               {agents > 8
                 ? `Otti has eight arms. ${v.Name} needed ${formatWrappedInteger(octopuses)} octopuses.`
                 : `${formatWrappedInteger(agents)} of Otti's eight arms, all busy at once.`}
-              {peaks.mostSubagents && peaks.mostSubagents >= 2 ? ` One conversation alone started ${formatWrappedInteger(peaks.mostSubagents)} sub-agents.` : ""}
+              {peaks.mostSubagents && peaks.mostSubagents >= 2 ? ` One chat alone started ${formatWrappedInteger(peaks.mostSubagents)} sub-agents.` : ""}
             </p>
           </Chapter>
         </>
@@ -782,14 +782,14 @@ export function buildWrappedSlides(stats: WrappedStats, context: WrappedStoryCon
     const topProject = stats.projects.find((project) => project.kind === "project") ?? null;
     slides.push({
       id: "work",
-      label: `${formatWrappedInteger(totals.conversations)} conversations`,
+      label: `${formatWrappedInteger(totals.conversations)} ${totals.conversations === 1 ? "chat" : "chats"}`,
       theme: themes.pink,
       durationMs: 7500,
       render: () => (
         <Chapter kicker="The work">
           <BigNumber value={totals.conversations} max={26} />
           <p className={`${body} mt-[2cqw]`} {...rise(300)}>
-            {totals.conversations === 1 ? "conversation" : "conversations"} started, and with them:
+            {totals.conversations === 1 ? "chat started, and with it:" : "chats started, and with them:"}
           </p>
           <dl className="mt-[5cqw] grid grid-cols-2 gap-x-[4cqw] gap-y-[4cqw]">
             {workFacts(stats)
@@ -1031,7 +1031,7 @@ function SummaryPoster({ stats, context }: { stats: WrappedStats; context: Wrapp
   const work: Array<readonly [string, string]> = hidden.has("work")
     ? []
     : [
-        [formatWrappedCompact(totals.conversations), totals.conversations === 1 ? "conversation" : "conversations"],
+        [formatWrappedCompact(totals.conversations), totals.conversations === 1 ? "chat" : "chats"],
         ...workFacts(stats).map(([value, plural, singular]) => [formatWrappedCompact(value), value === 1 ? singular : plural] as const),
       ];
   const leadFit = lead ? fitNumber(posterValue(lead), 19, 72) : null;

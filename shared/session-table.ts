@@ -1,6 +1,6 @@
 /**
  * The session table: every session one row, a sub-agent as much as a main session, each filed under its own project.
- * A project's Sessions page lists the project's sessions, All chats every project's and the workspace chats.
+ * A project's Chats page lists the project's sessions, All chats every project's and the workspace chats.
  *
  * The rows are a tree (`kind` all): a session's row is under its parent's (the session that started it) when that
  * session is in the table's scope, else it is a top-level row. Sub-agents (`kind` sub) is the flat list of every

@@ -39,6 +39,7 @@ export type ArchivedBranchTarget = {
   files: number;
   bytes: number;
   sessionCount?: number;
+  subagentCount?: number;
 };
 export type ProjectTarget = { id: string; slug: string };
 
@@ -51,7 +52,15 @@ export function archivedBranchTarget(project: ProjectTarget, branch: ArchivedBra
     files: branch.files,
     bytes: branch.bytes,
     sessionCount: branch.sessionCount,
+    subagentCount: branch.subagentCount,
   };
+}
+
+/** How many chats are on the archived branches, and how many sub-agents worked on them. */
+export function heldBy(branches: ReadonlyArray<Pick<ArchivedBranchRow, "sessionCount" | "subagentCount">>): { chats: number; subagents: number } {
+  const sessions = branches.reduce((sum, branch) => sum + (branch.sessionCount ?? 0), 0);
+  const subagents = branches.reduce((sum, branch) => sum + (branch.subagentCount ?? 0), 0);
+  return { chats: sessions - subagents, subagents };
 }
 
 /** A project that is archived (its branches all are), as the project list reports it; one being archived is still live. */
@@ -61,7 +70,6 @@ export function isArchivedProject(project: { archive?: { status: "pending" | "ar
 
 const plural = (count: number, one: string, many = `${one}s`) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 export const countFiles = (count: number) => plural(count, "file");
-export const countConversations = (count: number) => plural(count, "conversation");
 export const countBranches = (count: number) => plural(count, "branch", "branches");
 export const countSchedules = (count: number) => plural(count, "schedule");
 export const countProcesses = (count: number) => plural(count, "process", "processes");

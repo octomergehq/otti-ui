@@ -93,7 +93,7 @@ function heldGroups(rows: SessionTableResponse["rows"]): string[] {
 export async function fetchDeepPage(queryClient: QueryClient, scope: SessionTableScope, kind: SessionTableKind, limit: number, open: string): Promise<string[]> {
   const query = { ...scopeQuery(scope), kind, limit };
   const response = await client.getSessionTable({ query: { ...query, open: open || undefined, deep: "true" } });
-  if (response.status !== 200) throw new Error("Could not load the sessions");
+  if (response.status !== 200) throw new Error("Could not load the chats");
   queryClient.setQueryData([...TABLE_KEY, query], response);
   return heldGroups((response.payload as SessionTableResponse).rows);
 }
@@ -106,7 +106,7 @@ async function readGroup(scope: SessionTableScope, row: string, count: number, o
     query: { ...scopeQuery(scope), group: row, count, open: open || undefined, ...(deep ? { deep: "true" as const } : {}) },
     abortSignal: signal,
   });
-  if (response.status !== 200) throw new Error("Could not load the group's sessions");
+  if (response.status !== 200) throw new Error("Could not load the sub-agents");
   return response.payload as SessionTableGroupResponse;
 }
 

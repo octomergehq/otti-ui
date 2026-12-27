@@ -1,6 +1,6 @@
 /**
  * The chat page's keyboard shortcuts of the large-desktop layout: ⌘⌥B (Ctrl+Alt+B) folds and opens the chat's
- * sidebar, and ⌘⇧F (Ctrl+Shift+F) opens Search conversation at every width, leaving the browser's own ⌘F to the
+ * sidebar, and ⌘⇧F (Ctrl+Shift+F) opens Search chat at every width, leaving the browser's own ⌘F to the
  * browser. Each says itself as the person's keyboard does: Command's and Option's on a Mac, Control's and Alt's
  * elsewhere.
  */
@@ -25,7 +25,7 @@ export function foldSidebarShortcut(): PageShortcut {
   };
 }
 
-/** ⌘⇧F / Ctrl+Shift+F: Search conversation. */
+/** ⌘⇧F / Ctrl+Shift+F: Search chat. */
 export function searchConversationShortcut(): PageShortcut {
   const apple = isApplePlatform();
   return {
@@ -52,7 +52,7 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
-/** Where Search conversation's shortcut doesn't reach: a terminal or the code editor, whose keys they are, and a dialog
+/** Where Search chat's shortcut doesn't reach: a terminal or the code editor, whose keys they are, and a dialog
  * over the page (its chat isn't the one on screen, or something else has the person's attention). From the
  * composer it does: searching the conversation while writing to it is what it is for. */
 export function isOutsideChatTarget(target: EventTarget | null): boolean {

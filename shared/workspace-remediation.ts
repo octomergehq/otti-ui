@@ -219,7 +219,7 @@ function noticeRef(state: WorkspaceRemediationNoticeRef["state"], notice: unknow
 export function workspaceRemediationPauseText(payload: WorkspaceRemediationPauseNotice): string {
   const worker = text(payload.workerLabel);
   if (!text(payload.incidentId) || !worker)
-    return "Paused: this conversation's worker was under workspace remediation. The task continues by itself once the remediation finishes.";
+    return "Paused: this chat's worker was under workspace remediation. The task continues by itself once the remediation finishes.";
   const since = text(payload.since, 64);
   const at = since && Number.isFinite(Date.parse(since)) ? `, since ${since.slice(0, 16).replace("T", " ")} UTC` : "";
   return `Paused: the workspace on worker '${worker}' is under remediation (${workspaceIncidentKindProse(payload.kind)}, incident ${payload.incidentId}${at}). ` +

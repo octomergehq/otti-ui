@@ -86,7 +86,7 @@ export const APP_ROUTE_PATHS = {
   projectSettingsSection: "/project/$projectId/settings/$section" as const,
   // A project's Branches page: every branch, and what was put away (#put-away).
   projectBranches: "/project/$projectId/branches" as const,
-  // A project's Sessions page: the session table of the project, where the project's page opens.
+  // A project's Chats page: the session table of the project, where the project's page opens.
   projectSessions: "/project/$projectId/sessions" as const,
   deviceAuthorization: "/auth" as const,
   // The MCP server's consent page: an app's authorization request, which /oauth/authorize sends here.

@@ -172,7 +172,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
   }, [active]);
 
   const openProject = (project: TabProject) => {
-    // A live project's page opens at its Sessions; an archived one's at what was put away, where its branches are.
+    // A live project's page opens at its Chats; an archived one's at what was put away, where its branches are.
     if (isArchivedProject(project)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: project.id }, hash: "put-away" });
     else navigate({ to: APP_ROUTE_PATHS.projectSessions, params: { projectId: project.id } });
   };

@@ -29,15 +29,15 @@ export function ProjectInstructionsPanel({ project }: { project: { id: string; s
       <MoreDetails summary="What private means">
         <p>
           Private from the repository, not secret: the file is in your account&apos;s workspace, outside every checkout, so it is never committed or pushed. It
-          reaches every conversation in this project, on every branch, as part of the system prompt, and teammates who read a conversation you share with them
+          reaches every chat in this project, on every branch, as part of the system prompt, and teammates who read a chat you share with them
           see that prompt. Keep secrets in environment variables and refer to them by name.
         </p>
         <p>Your other projects don&apos;t receive it, and neither does a teammate&apos;s own project of the same repository.</p>
       </MoreDetails>
       <MoreDetails summary="When agents see changes">
         <p>
-          Edits apply to the next model request of every conversation in this project, including the next step of a running agent. A request already in flight
-          keeps its instructions; the session&apos;s system prompt shows what an agent received. Agents change this file only when you ask them to.
+          Edits apply to the next model request of every chat in this project, including the next step of a running agent. A request already in flight
+          keeps its instructions; the chat&apos;s system prompt shows what an agent received. Agents change this file only when you ask them to.
         </p>
         <p>Renaming the project keeps the file; deleting the project deletes it.</p>
       </MoreDetails>

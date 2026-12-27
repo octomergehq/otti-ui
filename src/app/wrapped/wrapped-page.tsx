@@ -94,7 +94,7 @@ export function WrappedPage() {
               ))}
             </div>
           ) : null}
-          {!data.complete ? <p className="text-[clamp(12px,3.4cqw,15px)] text-white/70">Older conversations are still being counted: the numbers may still grow.</p> : null}
+          {!data.complete ? <p className="text-[clamp(12px,3.4cqw,15px)] text-white/70">Older chats are still being counted: the numbers may still grow.</p> : null}
         </div>
       ) : undefined;
     const shared = data.share?.published === true;
