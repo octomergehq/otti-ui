@@ -34,6 +34,7 @@ import { removeArtifactReferences } from "@/app/chat/artifact-reference";
 import { isAgentStartupStatus } from "@/app/chat/agent-start-status";
 import type { PendingFile } from "@/app/chat/pending-files";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "@/app/chat/prompt-editor";
+import type { SkillSource } from "@/app/chat/skill-data";
 import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
 import type { MessageDelivery } from "../../../shared/user-message";
@@ -135,6 +136,8 @@ export function SharedSessionComposer({
     },
   };
 
+  const skills = useMemo<SkillSource>(() => ({ kind: "teammate", team, sessionId }), [team, sessionId]);
+
   // Send's popover: what sending asks while the owner's chat is stopped.
   const [sendChoices, setSendChoices] = useState<ContinueChoicePlan | null>(null);
   const stoppedChat = !chat.agentRunning && (chat.state.status.status === "stopped" || chat.state.resumeState.resumable);
@@ -216,6 +219,8 @@ export function SharedSessionComposer({
           void send();
           return true;
         }}
+        // The owner's: their messages run as the owner's.
+        skills={skills}
         sessionId={sessionId}
         references={references}
         files={upload}

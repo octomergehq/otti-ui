@@ -54,6 +54,7 @@ import { NO_REPLY_NOTE, outlineStepCallRoles } from "../../../shared/chat-outlin
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Message } from "../../../shared/chat-messages";
 import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin } from "../../../shared/message-origin";
+import { withSkillNames } from "../../../shared/skill-references";
 import { AgentMessageRow } from "./agent-message-row";
 import { PinnedMark } from "./chat-pins";
 import { SessionMentionMarkdown, UserMessageContent } from "./user-message-content";
@@ -1234,6 +1235,8 @@ function ItemMessage({
                     initialWorkerLabel={null}
                     sessionWorkerLabel={editor.sessionWorkerLabel}
                     workerFixed={editor.workerFixed}
+                    // Only a remediation chat's messages can't choose their worker here, and it has no skills.
+                    offersSkills={!editor.workerFixed}
                     artifacts={editor.artifacts}
                     cliBinding={editor.cliBinding}
                     onCancel={onEditCancel}
@@ -1248,7 +1251,7 @@ function ItemMessage({
                   itemId={message.id}
                   depth={depth}
                   time={time}
-                  text={message.content}
+                  text={withSkillNames(message.content)}
                   className="-left-8 top-1.5"
                   onEdit={onEditStart ? () => onEditStart(message.id) : undefined}
                 />

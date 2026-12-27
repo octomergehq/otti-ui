@@ -31,6 +31,7 @@ import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { ContextSelection } from "../../../shared/model-selection";
 import { sameDraftContent, sessionDraftTitle, type SessionDraft, type SessionDraftAuthor } from "../../../shared/session-draft";
 import type { SessionTarget } from "../../../shared/session-target";
+import { withReferenceNames } from "./artifact-reference";
 import { ChipStrip, type AvailableArtifact } from "./composer";
 import { MessageEditor, type MessageEditorResult } from "./message-editor";
 import { messageModelFields } from "./model-selection";
@@ -95,6 +96,8 @@ export function DraftsBanner({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!drafts.length) return null;
+  // The chips read as a person reads the text: its references as the names of their files and skills.
+  const asRead = (draft: SessionDraft): SessionDraft => ({ ...draft, message: withReferenceNames(draft.message, sessionId) });
 
   const discard = async (draft: SessionDraft) => {
     setPending(true);
@@ -120,7 +123,9 @@ export function DraftsBanner({
           {drafts.map((draft) => {
             const open = draft.id === openId;
             const agent = agentAuthor(draft);
-            const excerpt = draft.message.trim().slice(0, 400);
+            const read = asRead(draft);
+            const title = titleOf(read);
+            const excerpt = read.message.trim().slice(0, 400);
             const saved = formatConversationTimestamp(draft.updatedAt);
             return (
               <span
@@ -141,17 +146,17 @@ export function DraftsBanner({
                   aria-pressed={open}
                   onClick={() => onOpen(draft)}
                   className="inline-flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-full pl-2.5 pr-1 disabled:cursor-not-allowed disabled:opacity-60"
-                  aria-label={`${open ? "Draft open in the composer" : "Open draft"}: ${titleOf(draft)}${agent ? `, by ${draftAgentName(agent)}` : ""}`}
+                  aria-label={`${open ? "Draft open in the composer" : "Open draft"}: ${title}${agent ? `, by ${draftAgentName(agent)}` : ""}`}
                   title={
                     openId && !open
                       ? "Save or cancel the open draft before you open another."
-                      : `${excerpt || titleOf(draft)}\n\n${agent ? `Saved by ${draftAgentName(agent)}` : "Saved"}${saved ? ` ${saved}` : ""}. ${open ? "It is open in the composer." : "Open it in the composer to read, edit or send it."}`
+                      : `${excerpt || title}\n\n${agent ? `Saved by ${draftAgentName(agent)}` : "Saved"}${saved ? ` ${saved}` : ""}. ${open ? "It is open in the composer." : "Open it in the composer to read, edit or send it."}`
                   }
                 >
                   {agent ? <Bot className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden="true" /> : <FilePen className="size-3.5 shrink-0" aria-hidden="true" />}
-                  <span className={cn("min-w-0 max-w-[14rem] truncate", !sessionDraftTitle(draft) && "italic")}>{titleOf(draft)}</span>
+                  <span className={cn("min-w-0 max-w-[14rem] truncate", !sessionDraftTitle(read) && "italic")}>{title}</span>
                   {agent ? <span className="min-w-0 max-w-[8rem] shrink truncate text-muted-foreground">{draftAgentName(agent)}</span> : null}
-                  {draft.attachments.length && sessionDraftTitle(draft) ? (
+                  {draft.attachments.length && sessionDraftTitle(read) ? (
                     <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground" aria-label={draft.attachments.length === 1 ? "1 file" : `${draft.attachments.length} files`}>
                       <Paperclip className="size-3" aria-hidden="true" />
                       {draft.attachments.length}
@@ -167,7 +172,7 @@ export function DraftsBanner({
                     setDiscarding(draft);
                   }}
                   className="mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-destructive/15 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-60"
-                  aria-label={`Discard draft: ${titleOf(draft)}`}
+                  aria-label={`Discard draft: ${title}`}
                   title={open ? "Cancel the open draft before you discard it." : "Discard this draft"}
                 >
                   <X className="size-3" aria-hidden="true" />
@@ -187,7 +192,7 @@ export function DraftsBanner({
           <AlertDialogHeader>
             <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
             <AlertDialogDescription className="[overflow-wrap:anywhere]">
-              {discarding ? `“${titleOf(discarding)}”` : "The draft"} is removed on every device
+              {discarding ? `“${titleOf(asRead(discarding))}”` : "The draft"} is removed on every device
               {discarding && agentAuthor(discarding) ? `, and ${draftAgentName(agentAuthor(discarding)!)} no longer finds it` : ""}. No agent reads it.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -293,6 +298,8 @@ export function OpenDraft({
         initialWorkerLabel={draft.workerLabel}
         sessionWorkerLabel={sessionWorkerLabel}
         workerFixed={workerFixed}
+        // Only a remediation chat's messages can't choose their worker here, and it has no skills.
+        offersSkills={!workerFixed}
         artifacts={artifacts}
         cliBinding={cliBinding}
         onCancel={onClose}

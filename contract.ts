@@ -5535,6 +5535,20 @@ export const contract = defineContract({
     responses: { [Status.OK]: readerPromptAccessSchema },
     errorResponses: teamErrorResponses,
   },
+  // The skills a member with a grant can name in the conversation, as their composer's `/` lists them: its owner's
+  // account's and its project branch's, each with the path a message names it by (shared/skill-references.ts). 403
+  // without a grant.
+  getTeamSessionSkills: {
+    type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/skills",
+    params: teamSessionParamsSchema,
+    responses: {
+      [Status.OK]: z.object({
+        skills: z.array(z.object({ scope: z.enum(["account", "project"]), name: z.string(), description: z.string(), path: z.string() })),
+        projectUnreadable: z.boolean(),
+      }),
+    },
+    errorResponses: teamErrorResponses,
+  },
   requestTeamSessionPromptAccess: {
     type: "standard", method: "POST", path: "/teams/:team/sessions/:sessionId/prompt-access/request",
     params: teamSessionParamsSchema,

@@ -49,6 +49,7 @@ import { promptWorkers, resolvePromptWorkerSelection } from "./worker-selection"
 import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
 import type { PendingFile } from "./pending-files";
+import type { SkillSource } from "./skill-data";
 import { useArtifactPreview } from "./worker-file-viewer";
 import { QueuedEditCountdown, queuedEditActivityHandlers, type QueuedEditHold } from "./queued-edit-hold";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
@@ -91,6 +92,8 @@ export interface MessageEditorProps {
   fixedWorker?: { label: string; note: ReactNode };
   /** The conversation's artifacts folder: new files never replace its files, and Select artifact offers them. */
   artifacts?: readonly AvailableArtifact[];
+  /** `/` offers the chat's skills: for a person's message in a chat that has skills. Not a remediation chat's, nor another agent's queued message. */
+  offersSkills: boolean;
   /**
    * Which agent of Your agents may run the message (shared/cli-binding.ts): the conversation's binding for a draft or
    * a queued message, `editCliBinding` for an earlier message's edit. The model menu offers what it allows. Absent:
@@ -138,6 +141,7 @@ export function MessageEditor({
   workerFixed = false,
   fixedWorker,
   artifacts = NO_ARTIFACTS,
+  offersSkills,
   cliBinding,
   onCancel,
   onSave,
@@ -153,6 +157,7 @@ export function MessageEditor({
   const projectId = target?.type === "project" ? target.projectId : undefined;
   const branchName = target?.type === "project" ? target.branchName : undefined;
   const editorRef = useRef<PromptEditorHandle>(null);
+  const skills = useMemo<SkillSource | null>(() => (offersSkills ? { kind: "chat", sessionId } : null), [offersSkills, sessionId]);
   const [text, setText] = useState(initialMessage);
   const [kept, setKept] = useState<MessageAttachment[]>(() => [...initialAttachments]);
   const [wanted, setWanted] = useState<WantedModelSelection>(() => contextSelectionOf(initialContext));
@@ -351,6 +356,7 @@ export function MessageEditor({
         placeholder={mode === "draft" ? "Write your draft…" : "Write your message…"}
         onKeyDown={onKeyDown}
         autoFocus
+        skills={skills}
         sessionId={sessionId}
         references={references}
         files={upload}

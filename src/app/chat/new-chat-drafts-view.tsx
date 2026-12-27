@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { shortRelativeTime } from "@/app/teams/team-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
-import { withFileNames } from "./artifact-reference";
+import { withReferenceNames } from "./artifact-reference";
 import { isChatDraftUnsaved } from "./draft-storage";
 import { deleteNewChatDraft, NEW_CHAT_DRAFT_SCOPE, useNewChatDrafts, type NewChatDraftSummary } from "./new-chat-drafts";
 
@@ -79,7 +79,7 @@ export function NewChatDraftChips({
   const others = drafts.filter((draft) => draft.id !== activeId);
   const shown = expanded ? others : others.slice(0, isMobile ? SHOWN_DRAFTS_MOBILE : SHOWN_DRAFTS);
   if (!active && !unsaved && others.length === 0) return null;
-  const copyText = withFileNames(activeText).trim() ? withFileNames(activeText) : "";
+  const copyText = withReferenceNames(activeText).trim() ? withReferenceNames(activeText) : "";
   // Copy text and Delete on the composer's own draft: they never go through the editor.
   const activeActions = (
     <>

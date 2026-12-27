@@ -7,9 +7,11 @@ import { workerImageType } from "../../../shared/worker-file-types";
 import { AppLink } from "@/app/teams/team-ui";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { parseSessionMentionLink, splitTranscriptMentions } from "../../../shared/session-mentions";
-import { ARTIFACTS_REF, artifactReferencePattern, splitArtifactReferences } from "./artifact-reference";
+import { ARTIFACTS_REF, artifactReferencePattern, splitArtifactReferences, type PromptSegment } from "./artifact-reference";
 import { CappedPreview } from "./capped-preview";
 import { SESSION_CHIP_JOINER, useSessionMentionChip } from "./session-mention-node";
+import { splitSkillReferences, type SkillSegment } from "../../../shared/skill-references";
+import { SkillChip } from "./skill-reference-node";
 import { sessionMentionTitle } from "./session-mention-data";
 import { remarkSessionMentions, SESSION_ID_LINK, SESSION_LINK } from "./session-mention-markdown";
 import { useArtifactHref, useArtifactPreview } from "./worker-file-viewer";
@@ -46,6 +48,22 @@ export function linkArtifactReferences(content: string, sessionId?: string | nul
       index % 2 === 1
         ? part
         : part.replace(artifactReferencePattern(sessionId), (_reference, filename: string) => `[${escapeLinkText(filename)}](${ARTIFACT_LINK}${encodeURIComponent(filename)})`),
+    )
+    .join("");
+}
+
+const SKILL_LINK = "r5d-skill:";
+
+/** The skills a person's message names (`[/deploy]($OTTI_ROOT/skills/deploy/SKILL.md)`) read as chips. Code keeps its text. */
+function linkSkillReferences(content: string): string {
+  return content
+    .split(CODE)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : splitSkillReferences(part)
+            .map((segment) => (segment.kind === "skill" ? `[/${segment.reference.name}](${SKILL_LINK}${segment.reference.name})` : segment.text))
+            .join(""),
     )
     .join("");
 }
@@ -159,14 +177,19 @@ function MessageFileChip({ filename, attachments }: { filename: string; attachme
   );
 }
 
-type TypedSegment = { kind: "text"; text: string } | { kind: "file"; filename: string } | { kind: "session"; link: string } | { kind: "sessionId"; id: string };
+type TypedSegment = { kind: "text"; text: string } | { kind: "file"; filename: string } | { kind: "skill"; name: string } | { kind: "session"; link: string } | { kind: "sessionId"; id: string };
 
-/** `text` as plain text, file references, session links and session IDs, in order (see `TypedText`). */
+/** `text` as plain text, file references, the skills it names, session links and session IDs, in order (see `TypedText`). */
 function typedSegments(text: string, sessionId: string | null | undefined, origin: string): TypedSegment[] {
   const segments: TypedSegment[] = [];
-  for (const part of splitArtifactReferences(text, sessionId)) {
+  const parts = splitArtifactReferences(text, sessionId).flatMap((part): Array<PromptSegment | SkillSegment> => (part.kind === "reference" ? [part] : splitSkillReferences(part.text)));
+  for (const part of parts) {
     if (part.kind === "reference") {
       segments.push({ kind: "file", filename: part.filename });
+      continue;
+    }
+    if (part.kind === "skill") {
+      segments.push({ kind: "skill", name: part.reference.name });
       continue;
     }
     for (const piece of splitTranscriptMentions(part.text, origin)) {
@@ -186,9 +209,9 @@ function typedSegments(text: string, sessionId: string | null | undefined, origi
 /**
  * The user's own words as typed, such as an answer to the agent's questions or
  * its notes: nothing in them is Markdown, but references to the
- * conversation's files and links to sessions read as chips, as in the user's
- * messages and in the prompt editors that wrote them, and so do sessions' IDs,
- * as in messages. The caller lays the text out (`whitespace-pre-wrap`
+ * conversation's files, the skills they name and links to sessions read as
+ * chips, as in the user's messages and in the prompt editors that wrote them,
+ * and so do sessions' IDs, as in messages. The caller lays the text out (`whitespace-pre-wrap`
  * keeps its lines).
  */
 export function TypedText({ text, attachments, sessionId }: { text: string; attachments?: readonly MessageAttachment[]; sessionId?: string | null }) {
@@ -200,6 +223,8 @@ export function TypedText({ text, attachments, sessionId }: { text: string; atta
           segment.text
         ) : segment.kind === "file" ? (
           <MessageFileChip key={index} filename={segment.filename} attachments={attachments} />
+        ) : segment.kind === "skill" ? (
+          <SkillChip key={index} name={segment.name} />
         ) : segment.kind === "session" ? (
           <SessionMentionLink key={index} reference={segment.link} />
         ) : (
@@ -227,12 +252,13 @@ export function SessionMentionMarkdown({ content, className }: { content: string
 }
 
 function MessageMarkdown({ content, attachments, sessionId }: { content: string; attachments?: readonly MessageAttachment[]; sessionId?: string | null }) {
-  const linked = useMemo(() => linkArtifactReferences(content, sessionId), [content, sessionId]);
+  const linked = useMemo(() => linkSkillReferences(linkArtifactReferences(content, sessionId)), [content, sessionId]);
   const remarkPlugins = useMemo(() => messagePlugins(), []);
   const components = useMemo(
     () => ({
       a: ({ href, children, ...props }: ComponentProps<"a"> & { node?: unknown }) => {
         if (href?.startsWith(ARTIFACT_LINK)) return <MessageFileChip filename={decoded(href.slice(ARTIFACT_LINK.length))} attachments={attachments} />;
+        if (href?.startsWith(SKILL_LINK)) return <SkillChip name={href.slice(SKILL_LINK.length)} />;
         return (
           <MessageLink href={href} {...props}>
             {children}

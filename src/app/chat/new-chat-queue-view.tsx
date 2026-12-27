@@ -62,7 +62,7 @@ import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { modelMakerOf } from "../../../shared/model-maker";
 import { APP_ROUTE_PATHS } from "../route-paths";
 import { PlanLinkText, usePlanRefusalRefresh } from "../billing/ComposerPlanNotice";
-import { withFileNames } from "./artifact-reference";
+import { withReferenceNames } from "./artifact-reference";
 import {
   canMoveNewChatEntryToDrafts,
   markNewChatsDeleted,
@@ -105,9 +105,9 @@ function stepsOf(entry: NewChatQueueEntry): NewChatQueueStep[] {
 /** Whether the entry's chat exists: its steps after creating the project, the branch and the chat. */
 const chatCreated = (entry: NewChatQueueEntry) => entry.step !== "project" && entry.step !== "branch" && entry.step !== "session";
 
-/** The message's first line, with its file references as their file names. */
+/** The message's first line, with its references as the names of their files and skills. */
 function firstLine(message: string, sessionId: string): string {
-  return withFileNames(message.split("\n").find((candidate) => candidate.trim())?.trim() ?? "", sessionId);
+  return withReferenceNames(message.split("\n").find((candidate) => candidate.trim())?.trim() ?? "", sessionId);
 }
 
 function percent(live: NewChatQueueLive | undefined): string | null {
@@ -369,7 +369,7 @@ function QueuedEntry({
     repositoryId: entry.newProject?.source === "repository" ? entry.newProject.repositoryId : null,
     enabled: !failed && entry.step === "project" && entry.newProject?.source === "repository",
   });
-  const text = withFileNames(entry.message, entry.id);
+  const text = withReferenceNames(entry.message, entry.id);
   // Two lines of the message, and all of it on demand once it has more.
   const [expanded, setExpanded] = useState(false);
   const [clipped, setClipped] = useState(false);

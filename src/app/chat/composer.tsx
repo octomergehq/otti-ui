@@ -8,7 +8,7 @@
  * - top row: attach (Upload file, Select artifact) and the attachment chips
  *   (files already uploaded, then files on this device) at the left, the
  *   context meter at the right;
- * - the text, where file references and session links are chips;
+ * - the text, where file references, session links and the skills the message names are chips;
  * - bottom row: the model, the worker and the chat's browser, further chips
  *   (a locked model or worker), then the actions. When the box is too narrow
  *   for both, the actions wrap under the chips.
@@ -48,6 +48,7 @@ import type { ModelProviders } from "./model-selection";
 import { NoModelSelector } from "./no-model-selector";
 import type { PendingFile } from "./pending-files";
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
+import type { SkillSource } from "./skill-data";
 import type { useArtifactUpload } from "./use-artifact-upload";
 import type { ShellBranch } from "./worker-row";
 import { WorkerSelector } from "./worker-selector";
@@ -164,8 +165,10 @@ export interface ComposerProps {
   /** Key handling before the text field's own (Enter sends in the chat input; Escape cancels an edit). */
   onKeyDown?: (event: KeyboardEvent) => boolean;
   autoFocus?: boolean;
-  /** No `@` suggestions while the text is a recalled prompt. */
+  /** No `@` or `/` suggestions while the text is a recalled prompt. */
   suppressMentions?: boolean;
+  /** The skills `/` offers for the message. Null: none (a workspace remediation chat's messages, an agent's). */
+  skills: SkillSource | null;
   /** The text is stored as a draft: an automatic reload may happen while it has focus. */
   reloadSafe?: boolean;
   /** The conversation the references and `@` belong to; null before it exists. */
@@ -291,6 +294,7 @@ export function Composer({
   onKeyDown,
   autoFocus = false,
   suppressMentions = false,
+  skills,
   reloadSafe = false,
   sessionId,
   references,
@@ -493,6 +497,7 @@ export function Composer({
           onPasteFiles={(pasted) => onAddFiles(pasted, "paste")}
           mentions
           suppressMentions={suppressMentions}
+          skills={skills}
           sessionId={sessionId}
           references={textReferences}
           autoFocus={autoFocus}

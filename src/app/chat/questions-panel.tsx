@@ -91,6 +91,7 @@ import { ChoiceMark, OptionText, choiceCardClass } from "./question-options";
 import { chatWorkerAway, usePromptTargetChoice, workerMoveNote, type PromptTarget } from "./prompt-target";
 import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
+import type { SkillSource } from "./skill-data";
 import { LocalFilePreviewDialog } from "./attachment-chips";
 import { Composer, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
@@ -529,6 +530,8 @@ export function QuestionsPanel({
   // (a teammate's through the team, with the owner's prompt access).
   const fileScope = useMemo(() => questionDraftFileScope(sessionId, toolCallId), [sessionId, toolCallId]);
   const upload = useArtifactUpload({ draftScope: fileScope, initialStoredFiles: storedDraft?.pendingFiles, team });
+  // The notes are a message like any other, and can name skills too.
+  const skills = useMemo<SkillSource>(() => (team ? { kind: "teammate", team, sessionId } : { kind: "chat", sessionId }), [sessionId, team]);
   const { pendingFiles, addFiles, removeFile, clearFiles, syncStoredFiles, uploadFiles, isHydratingDraftFiles, isSyncingFiles } = upload;
   const artifactNames = useMemo(() => artifacts.map((artifact) => artifact.filename), [artifacts]);
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
@@ -1037,6 +1040,7 @@ export function QuestionsPanel({
           void submit();
           return true;
         }}
+        skills={skills}
         sessionId={sessionId}
         references={references}
         files={upload}

@@ -1,7 +1,8 @@
 /**
  * The prompt editor's content as plain text. The editor holds one
  * paragraph of text, tab and line-break nodes, a chip for each artifact
- * reference and a chip for each session link; as text, a chip is its
+ * reference, one for each session link and, where its message can name
+ * skills, one for each skill's reference; as text, a chip is its
  * reference or link and a line break is "\n". Offsets here count characters
  * of that text, so a chip counts as the length of its reference.
  */
@@ -11,8 +12,11 @@ import {
   $createRangeSelection,
   $createTabNode,
   $createTextNode,
+  $getNodeByKey,
   $getRoot,
+  $getSelection,
   $isElementNode,
+  $isRangeSelection,
   $isTextNode,
   $setSelection,
   type LexicalNode,
@@ -21,9 +25,11 @@ import {
   type TextNode,
 } from "lexical";
 import { sessionMentionLinks, splitSessionMentions } from "../../../shared/session-mentions";
+import { splitSkillReferences } from "../../../shared/skill-references";
 import { ARTIFACTS_REF, artifactReferencePattern, splitArtifactReferences } from "./artifact-reference";
 import { $createArtifactReferenceNode } from "./artifact-reference-node";
 import { $createSessionMentionNode } from "./session-mention-node";
+import { $createSkillReferenceNode } from "./skill-reference-node";
 
 /** The r5d this page is on: session links to it are chips. */
 const pageOrigin = () => (typeof window === "undefined" ? null : window.location.origin);
@@ -54,19 +60,33 @@ function textAndMentionNodes(text: string): LexicalNode[] {
   );
 }
 
-/** Inline nodes for `text`: its text, a chip for each reference to this conversation's artifacts and one for each session link. */
-export function $createPromptNodes(text: string, sessionId?: string | null): LexicalNode[] {
-  return splitArtifactReferences(text, sessionId).flatMap((segment) =>
-    segment.kind === "reference" ? [$createArtifactReferenceNode(segment.filename, segment.text)] : textAndMentionNodes(segment.text),
+/** Which references an editor's text shows as chips. */
+export type PromptChips = {
+  /** The conversation whose files it references by its ID, besides `$OTTI_SESSION_ID`. */
+  sessionId?: string | null;
+  /** Its message can name skills: their references are chips. */
+  skills?: boolean;
+};
+
+/** Text, its session links and, where the message can name them, its skills as nodes. */
+function textAndSkillNodes(text: string, chips: PromptChips): LexicalNode[] {
+  if (!chips.skills) return textAndMentionNodes(text);
+  return splitSkillReferences(text).flatMap((segment) => (segment.kind === "skill" ? [$createSkillReferenceNode(segment.reference)] : textAndMentionNodes(segment.text)));
+}
+
+/** Inline nodes for `text`: its text, a chip for each reference to this conversation's artifacts, one for each session link and one for each skill it names. */
+export function $createPromptNodes(text: string, chips: PromptChips): LexicalNode[] {
+  return splitArtifactReferences(text, chips.sessionId).flatMap((segment) =>
+    segment.kind === "reference" ? [$createArtifactReferenceNode(segment.filename, segment.text)] : textAndSkillNodes(segment.text, chips),
   );
 }
 
 /** Replace the whole content with `text`. The caller places the selection afterwards. */
-export function $setPromptText(text: string, sessionId?: string | null): void {
+export function $setPromptText(text: string, chips: PromptChips): void {
   const root = $getRoot();
   root.clear();
   const paragraph = $createParagraphNode();
-  paragraph.append(...$createPromptNodes(text, sessionId));
+  paragraph.append(...$createPromptNodes(text, chips));
   root.append(paragraph);
 }
 
@@ -144,14 +164,30 @@ export function $selectTextOffsets(anchorOffset: number, focusOffset: number): R
   return selection;
 }
 
+/** Put `chip` in place of the text from `start` to `end`, which lies in one text node. The selection stays with the text around it. */
+export function $chipText(start: number, end: number, chip: LexicalNode): void {
+  const point = $pointAtTextOffset(start + 1);
+  const node = point.type === "text" ? $getNodeByKey(point.key) : null;
+  const from = point.offset - 1;
+  const to = from + end - start;
+  if (!$isTextNode(node) || to > node.getTextContentSize()) return;
+  const selection = $getSelection();
+  const selected = $isRangeSelection(selection) ? [$textOffset(selection.anchor), $textOffset(selection.focus)] : null;
+  node.splitText(from, to)[from > 0 ? 1 : 0]!.replace(chip);
+  if (!selected) return;
+  const longer = chip.getTextContentSize() - (end - start);
+  const [anchor, focus] = selected.map((offset) => (offset >= end ? offset + longer : offset));
+  $selectTextOffsets(anchor!, focus!);
+}
+
 /**
  * A node transform: a complete reference typed (or otherwise assembled) in a
- * text node becomes a chip, and so does a typed session link once something
+ * text node becomes a chip, a skill's too, and so does a typed session link once something
  * follows it: while it ends the text, its ID may still be growing. The
  * selection moves with the split text, so a caret at the end of the
  * reference ends up after the chip.
  */
-export function $chipReferencesInTextNode(node: TextNode, sessionId?: string | null): void {
+export function $chipReferencesInTextNode(node: TextNode, { sessionId, skills }: PromptChips): void {
   if (!node.isSimpleText() || node.isComposing() || !node.isAttached()) return;
   const text = node.getTextContent();
   const origin = pageOrigin();
@@ -162,6 +198,13 @@ export function $chipReferencesInTextNode(node: TextNode, sessionId?: string | n
       const start = match.index ?? 0;
       chips.push({ start, end: start + match[0].length, create: () => $createArtifactReferenceNode(match[1]!, match[0]) });
     }
+  if (skills) {
+    let index = 0;
+    for (const segment of splitSkillReferences(text)) {
+      if (segment.kind === "skill") chips.push({ start: index, end: index + segment.text.length, create: () => $createSkillReferenceNode(segment.reference) });
+      index += segment.text.length;
+    }
+  }
   for (const link of sessionMentionLinks(text, origin)) {
     const end = link.index + link.text.length;
     if (end < text.length && !chips.some((chip) => chip.start < end && link.index < chip.end))

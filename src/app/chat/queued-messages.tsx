@@ -31,7 +31,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import type { QueuedMessages as QueuedMessageEntries } from "../../../shared/chat-queue";
 import type { ChatSession } from "../../../shared/chat-session";
@@ -50,6 +50,10 @@ import { MessageEditor } from "./message-editor";
 import { useQueuedEditHold } from "./queued-edit-hold";
 import { useQueueReorder, type QueueReorderHandleProps } from "./queued-message-reorder";
 import type { AvailableArtifact } from "./composer";
+import { splitSkillReferences } from "../../../shared/skill-references";
+import { withReferenceNames } from "./artifact-reference";
+import { SkillChip } from "./skill-reference-node";
+import { TypedText } from "./user-message-content";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
 import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
 
@@ -360,6 +364,9 @@ export function QueuedMessageItem({
   const delivery = getPendingDelivery(entry);
   const forceTitle = `Force now: ${describeForceNow(gate, response ? "response" : "message")}`;
   const preview = entry.value.message.trim();
+  // What a person wrote: its references read as they do in the composer. A skill's reference in an agent's message is a link.
+  const written = !entry.value.origin || entry.value.origin.kind === "user";
+  const text = written ? <WrittenPreview text={preview} /> : preview;
   const queuedTime = formatQueuedTime(entry.queuedAt);
   const fullQueuedTime = queuedTime ? new Date(entry.queuedAt).toLocaleString(undefined, { timeZoneName: "short" }) : null;
   const held = hold === "held" && !editor;
@@ -419,12 +426,12 @@ export function QueuedMessageItem({
                         {preview || response.question ? (
                           <span className="text-muted-foreground">
                             <span aria-hidden="true"> · </span>
-                            {preview || response.question}
+                            {preview ? text : response.question}
                           </span>
                         ) : null}
                       </>
                     ) : (
-                      preview
+                      text
                     )}
                   </span>
                 </button>
@@ -445,7 +452,7 @@ export function QueuedMessageItem({
                       {response.question}
                     </p>
                   )}
-                  {entry.value.message}
+                  {written ? <TypedText text={entry.value.message} attachments={entry.value.attachments} /> : entry.value.message}
                 </div>
               </DialogContent>
             </Dialog>
@@ -602,6 +609,13 @@ export function QueuedMessageItem({
         </>
       )}
     </li>
+  );
+}
+
+/** A person's message on its card, which is a button: the skills it names as chips, its files by their names. */
+function WrittenPreview({ text }: { text: string }) {
+  return splitSkillReferences(text).map((segment, index) =>
+    segment.kind === "skill" ? <SkillChip key={index} name={segment.reference.name} /> : <Fragment key={index}>{withReferenceNames(segment.text)}</Fragment>,
   );
 }
 
@@ -900,6 +914,7 @@ function QueuedMessageEditor({
       sessionWorkerLabel={editing.sessionWorkerLabel}
       workerFixed={workerFixed}
       fixedWorker={keptWorker ? { label: keptWorker, note: fixedWorkerNote(keptWorker) } : undefined}
+      offersSkills={!editing.workerFixed && entry.value.origin?.kind === "user"}
       artifacts={editing.artifacts}
       cliBinding={cliBinding}
       hold={hold}

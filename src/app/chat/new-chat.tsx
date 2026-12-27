@@ -18,6 +18,7 @@ import { promptWorkers } from "./worker-selection";
 import { createNewChatDraftId, loadTabNewChatDraftId, loadTabNewChatWorker, newChatDraftOwner, newChatDraftTarget, saveTabNewChatDraftId, saveTabNewChatWorker, takeMovedNewChatDraft, type MovedNewChatDraft, type NewChatDraftSummary } from "./new-chat-drafts";
 import { NewChatDraftChips } from "./new-chat-drafts-view";
 import { discardComposerDraft, type ChatDraftTarget } from "./draft-storage";
+import { withReferenceNames } from "./artifact-reference";
 import { SHARE_SCOPE_LABELS, type ChatLaunch } from "./chat-launch";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { forgetNewChatSelectionChosen, loadNewChatSelection, NEW_CHAT_SELECTION_EVENT, newChatSelectionChosen, saveNewChatSelection, resolveNewChatBranch, type NewChatSelection } from "./new-chat-selection";
@@ -205,7 +206,7 @@ export function NewChatPage() {
   // The branch menu offers a new branch named after the draft's opening words,
   // unique among the project's branches, those being created and those queued,
   // and the archived ones, whose names stay reserved.
-  const suggestedBranchName = useMemo(() => !branchMenuOpen || !branches.data ? undefined : promptBranchName(draft, [
+  const suggestedBranchName = useMemo(() => !branchMenuOpen || !branches.data ? undefined : promptBranchName(withReferenceNames(draft), [
     ...branches.data.payload.branches.map((branch) => branch.branchName),
     ...(branches.data.payload.creations ?? []).map((operation) => operation.branchName),
     ...(branches.data.payload.archived ?? []).map((branch) => branch.branchName),

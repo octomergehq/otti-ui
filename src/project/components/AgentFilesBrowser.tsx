@@ -154,7 +154,7 @@ export function AgentFilesBrowser() {
   return <main className="flex h-[100dvh] min-h-0 flex-1 flex-col overflow-auto" aria-label="Skills">
     {selected && selectedGroup ? <SkillDetail group={selectedGroup} path={selected.path} onBack={() => { setSelected(null); refresh(); }} refresh={refresh} /> : <>
       <header className="flex flex-wrap items-start justify-between gap-4 border-b p-5 sm:p-7">
-        <div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Agent workspace</p><h1 className="flex items-center gap-2 text-2xl font-semibold"><BookOpen className="h-5 w-5 text-emerald-600" />Skills</h1><p className="mt-2 max-w-2xl text-sm text-muted-foreground">Procedures agents discover when the task calls for them. Account-wide and default-branch project skills, in one place.</p><p className="mt-2 text-xs text-muted-foreground">{WORKSPACE_NOTE}</p></div>
+        <div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Agent workspace</p><h1 className="flex items-center gap-2 text-2xl font-semibold"><BookOpen className="h-5 w-5 text-emerald-600" />Skills</h1><p className="mt-2 max-w-2xl text-sm text-muted-foreground">Procedures agents discover when the task calls for them. Type / in a chat to use one yourself. Account-wide and default-branch project skills, in one place.</p><p className="mt-2 text-xs text-muted-foreground">{WORKSPACE_NOTE}</p></div>
         <AgentFileActions loading={loading} canCreate={groups.length > 0} onReload={refresh} onCreate={() => setCreating(true)} />
       </header>
       {error && <p role="alert" className="p-5 text-sm text-destructive">{error}</p>}

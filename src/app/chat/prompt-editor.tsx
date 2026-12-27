@@ -1,11 +1,11 @@
 /**
  * The text field of the composer, the message editors and the free-text
  * fields of the agent's questions: a Lexical plain-text editor whose
- * artifact references show as chips [findings.md ×] and whose session links
- * show as chips [A Dead-letter queue]. It is controlled by the prompt
- * as plain text, where a chip is its reference or link, and its `@` offers
- * sessions to mention and @project/branch references like the former
- * textarea.
+ * artifact references show as chips [findings.md ×], whose session links
+ * show as chips [A Dead-letter queue] and whose skills as chips [/deploy]. It
+ * is controlled by the prompt as plain text, where a chip is its reference or
+ * link. Its `@` offers sessions to mention and @project/branch references like
+ * the former textarea, and its `/` the skills the message can name (`skills`).
  */
 import {
   Component,
@@ -15,12 +15,14 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ErrorInfo,
   type ForwardedRef,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { LexicalComposer, type InitialConfigType } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable, type ContentEditableElementProps } from "@lexical/react/LexicalContentEditable";
@@ -42,16 +44,20 @@ import {
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_LOW,
+  FOCUS_COMMAND,
+  HISTORIC_TAG,
   HISTORY_MERGE_TAG,
   HISTORY_PUSH_TAG,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
   PASTE_TAG,
+  SKIP_DOM_SELECTION_TAG,
   TextNode,
   type LexicalEditor,
   type RangeSelection,
 } from "lexical";
 import { keepPreviousData } from "@tanstack/react-query";
+import { Link } from "@richie-router/react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { getChatSessionAppearance } from "@/app/chat/session-appearance";
@@ -65,10 +71,14 @@ import { insertTextIntoValueAtCursor } from "./composer-handle";
 import { useMentionListPlacement } from "./mention-list-placement";
 import { focusPromptEditor } from "./prompt-editor-focus";
 import { projectMentionAtCursor, replaceProjectMention, sessionMatchesMentionQuery } from "./project-mentions";
-import { $chipReferencesInTextNode, $createPromptNodes, $promptText, $selectTextOffsets, $setPromptText, $textOffset } from "./prompt-editor-text";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { $chipReferencesInTextNode, $chipText, $createPromptNodes, $promptText, $selectTextOffsets, $setPromptText, $textOffset, type PromptChips } from "./prompt-editor-text";
 import { mapTextOffset, textChange } from "./draft-sync";
 import { primeSessionMention, sessionMentionTitle, type SessionMention } from "./session-mention-data";
 import { $createSessionMentionNode, SessionMentionNode } from "./session-mention-node";
+import { namesSkills, type SkillReference } from "../../../shared/skill-references";
+import { matchingSkills, skillAtCursor, skillNameBefore, skillNamed, useChatSkills, type ChatSkill, type SkillGroup, type SkillSource } from "./skill-data";
+import { $createSkillReferenceNode, KnownSkillsContext, SkillReferenceNode } from "./skill-reference-node";
 
 export interface PromptEditorHandle {
   focus(): void;
@@ -117,6 +127,8 @@ export interface PromptEditorProps {
   mentions?: boolean;
   /** Suppress the suggestions while the text is an unedited recalled prompt. */
   suppressMentions?: boolean;
+  /** The skills `/` offers, whose references are chips. Absent or null: it offers none, and `/` is a character like any other. */
+  skills?: SkillSource | null;
   /** References with this conversation id (not just $OTTI_SESSION_ID) are chips too; `@` leaves this conversation out of its sessions. */
   sessionId?: string | null;
   /** Without it chips still render; name click and × menu are inert except "Remove reference". */
@@ -131,6 +143,8 @@ export interface PromptEditorProps {
 
 /** Marks updates that apply the `value` prop: they report no change back. */
 const EXTERNAL_UPDATE_TAG = "prompt-editor-external";
+/** Marks the update that completes a skill's name as the box is left. */
+const LEFT_TAG = "prompt-editor-left";
 const MENTION_LIST_KEYS = new Set(["ArrowDown", "ArrowUp", "Enter", "Tab"]);
 /** How long typing pauses before `@` asks for matching sessions. */
 const SESSION_SEARCH_DELAY_MS = 120;
@@ -138,8 +152,9 @@ const SESSION_SEARCH_DELAY_MS = 120;
 const RECENT_SESSIONS = 5;
 const MATCHING_SESSIONS = 8;
 
-/** The @mention at the caret, in prompt-text offsets; `nodeStart` is where the caret's text node starts. */
+/** The `@mention` or the `/skill` at the caret, in prompt-text offsets; `nodeStart` is where the caret's text node starts. */
 interface CaretMention {
+  trigger: "@" | "/";
   start: number;
   end: number;
   query: string;
@@ -147,10 +162,11 @@ interface CaretMention {
   nodeStart: number;
 }
 
-/** One option of the `@` list: a session to mention, or a project or branch to reference. */
+/** One option of the `@` list, a session to mention or a project or branch to reference, or of the `/` list, a skill. */
 type MentionOption =
   | { kind: "session"; key: string; session: SessionMention }
-  | { kind: "reference"; key: string; reference: string; complete: boolean };
+  | { kind: "reference"; key: string; reference: string; complete: boolean }
+  | { kind: "skill"; key: string; skill: ChatSkill };
 
 interface MentionKeys {
   open: boolean;
@@ -162,18 +178,19 @@ interface MentionKeys {
 
 function sameMention(a: CaretMention | null, b: CaretMention | null): boolean {
   if (a === null || b === null) return a === b;
-  return a.start === b.start && a.end === b.end && a.query === b.query && a.nodeKey === b.nodeKey && a.nodeStart === b.nodeStart;
+  return a.trigger === b.trigger && a.start === b.start && a.end === b.end && a.query === b.query && a.nodeKey === b.nodeKey && a.nodeStart === b.nodeStart;
 }
 
-/** The mention ending at a collapsed caret, if it lies within the caret's text node (a chip is not part of one). */
-function $mentionAtCaret(selection: RangeSelection, text: string, offset: number): CaretMention | null {
+/** The mention or the skill ending at a collapsed caret, of those the editor offers, if it lies within the caret's text node (a chip is not part of one). */
+function $mentionAtCaret(selection: RangeSelection, text: string, offset: number, offers: { mentions: boolean; skills: boolean }): CaretMention | null {
   if (selection.anchor.type !== "text") return null;
   const node = selection.anchor.getNode();
   if (!node.isSimpleText()) return null;
-  const found = projectMentionAtCursor(text, offset);
+  const mention = offers.mentions ? projectMentionAtCursor(text, offset) : null;
+  const found = mention ?? (offers.skills ? skillAtCursor(text, offset) : null);
   const nodeStart = offset - selection.anchor.offset;
   if (!found || found.start < nodeStart) return null;
-  return { ...found, nodeKey: node.getKey(), nodeStart };
+  return { trigger: mention ? "@" : "/", ...found, nodeKey: node.getKey(), nodeStart };
 }
 
 function editorHasFocus(editor: LexicalEditor): boolean {
@@ -231,6 +248,35 @@ function $insertSessionMention(mention: CaretMention, session: SessionMention): 
 }
 
 /**
+ * Replace the `/query` at the caret with the skill's chip, then a space and
+ * the caret, unless a space or punctuation follows already. The rest of the
+ * name the caret was in goes with the query; any other text after the caret
+ * stays, so a `/` typed before a message already written keeps its first word.
+ */
+function $insertSkill(token: CaretMention, reference: SkillReference): void {
+  const node = $getNodeByKey(token.nodeKey);
+  if (!$isTextNode(node)) return;
+  const text = node.getTextContent();
+  const start = token.start - token.nodeStart;
+  const end = token.end - token.nodeStart;
+  if (text.slice(start, end) !== `/${token.query}`) return;
+  const rest = token.query ? /^[A-Za-z0-9-]*/.exec(text.slice(end))![0] : "";
+  const tail = reference.name.startsWith(`${token.query}${rest}`.toLowerCase()) ? rest.length : 0;
+  const before = text.slice(0, start);
+  const after = text.slice(end + tail);
+  const chip = $createSkillReferenceNode(reference);
+  const punctuation = /^[.,;:!?)\]]/.test(after);
+  const following = $createTextNode(punctuation || /^\s/.test(after) ? after : ` ${after}`);
+  if (before) {
+    node.setTextContent(before);
+    node.insertAfter(chip);
+  } else node.replace(chip);
+  chip.insertAfter(following);
+  const caret = punctuation ? 0 : 1;
+  following.select(caret, caret);
+}
+
+/**
  * The mention list's highlighted option (the arrow keys move it) and a hovered one are the accent colour, green in the
  * dark theme. Everything on them takes the label's colour, as on the shared pickers' highlighted rows (command.tsx): the
  * muted lines (a session's owner and status, a project's path), and the icons, whose own colours (a session's status and
@@ -260,6 +306,34 @@ function SessionMentionOption({ session }: { session: SessionMention }) {
   );
 }
 
+/** The `/` list where the chat has no skills: where to make one, for the chat's owner. */
+function NoSkills({ own }: { own: boolean }) {
+  return (
+    <div className="px-2 py-1.5 text-xs text-muted-foreground">
+      No skills yet.
+      {own ? (
+        <>
+          {" "}
+          {/* The press keeps the focus in the text, whose list a blur would close before the click. */}
+          <Link to={APP_ROUTE_PATHS.skills} className="text-foreground underline underline-offset-4" onMouseDown={(event) => event.preventDefault()}>
+            Create a skill
+          </Link>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+/** A skill in the `/` list: its name, as it is typed, and what it is for. */
+function SkillOption({ skill }: { skill: ChatSkill }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      <span className="truncate font-mono text-[13px]">/{skill.name}</span>
+      <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{skill.description}</span>
+    </span>
+  );
+}
+
 function clipboardFiles(data: DataTransfer | null): File[] {
   const files: File[] = [];
   for (const item of Array.from(data?.items ?? [])) {
@@ -283,6 +357,7 @@ function PromptEditorBody({
   onPasteFiles,
   mentions = false,
   suppressMentions = false,
+  skills = null,
   sessionId = null,
   references,
   autoFocus = false,
@@ -296,15 +371,17 @@ function PromptEditorBody({
   useLayoutEffect(() => {
     callbacks.current = { onValueChange, onKeyDown, onPasteFiles };
   });
-  const mentionsEnabled = useRef(mentions);
+  const offersSkills = skills !== null;
+  const offers = useRef({ mentions, skills: offersSkills });
   useLayoutEffect(() => {
-    mentionsEnabled.current = mentions;
-  }, [mentions]);
+    offers.current = { mentions, skills: offersSkills };
+  }, [mentions, offersSkills]);
   /** The latest `value` prop. */
   const valueRef = useRef(value);
   /** The editor's content as text, as last committed (or about to be, for an applied `value`). */
   const editorText = useRef(value);
-  const sessionIdRef = useRef(sessionId);
+  /** The references that are chips. */
+  const chips = useRef<PromptChips>({ sessionId, skills: offersSkills });
   /** The last selection as text offsets: where an insertion goes while the editor has none. Null: the end. */
   const lastRange = useRef<{ anchor: number; focus: number } | null>(null);
 
@@ -316,6 +393,26 @@ function PromptEditorBody({
     caretMentionRef.current = next;
     setCaretMentionState(next);
     setSelected(0);
+  }, []);
+  /** The field had the focus: the skills `/` offers are worth reading. */
+  const [visited, setVisited] = useState(false);
+  /** Where a `/` starts whose list was closed with Escape, or whose chip was undone: that one stays text. */
+  const plainSlash = useRef<number | null>(null);
+  /** The text was typed in here, not only shown (a restored draft). */
+  const typedHere = useRef(false);
+  /** The last thing typed ended a word, as a space does: the name before it may be a skill's. */
+  const wentOn = useRef(false);
+  /** The caret after the chip a skill's name became as the box was left. The browser's own strays when the text at it goes. */
+  const leftCaret = useRef<number | null>(null);
+  /** A press on the text is about to focus it, and places the caret itself. */
+  const pressed = useRef(false);
+  /** The skill `/name` names in full, where the text can name one. */
+  const namedSkill = useRef<(name: string) => ChatSkill | undefined>(() => undefined);
+  /** The skill whose whole name, typed as text, ends at `end` (or before punctuation there), unless it stays text. */
+  const typedSkillBefore = useCallback((text: string, end: number) => {
+    const named = skillNameBefore(text, end);
+    const skill = named && named.start !== plainSlash.current ? namedSkill.current(named.name) : undefined;
+    return named && skill ? { ...named, skill } : null;
   }, []);
 
   // Local edits report the text; applied values report nothing back.
@@ -332,40 +429,71 @@ function PromptEditorBody({
           const anchor = $textOffset(selection.anchor);
           const collapsed = selection.isCollapsed();
           const focus = collapsed ? anchor : $textOffset(selection.focus);
-          const mention = mentionsEnabled.current && typing && collapsed ? $mentionAtCaret(selection, text, anchor) : null;
+          const mention = typing && collapsed ? $mentionAtCaret(selection, text, anchor, offers.current) : null;
           return { text, range: { anchor, focus }, mention };
         },
         { editor },
       );
-      if (state.range) lastRange.current = state.range;
+      const previousRange = lastRange.current;
+      const previousText = editorText.current;
+      if (tags.has(EXTERNAL_UPDATE_TAG) || (state.text !== previousText && !tags.has(LEFT_TAG))) leftCaret.current = null;
+      const left = leftCaret.current;
+      if (left !== null && !typing && state.range && state.range.anchor !== left) editor.update(() => void $selectTextOffsets(left, left), { tag: SKIP_DOM_SELECTION_TAG });
+      else if (state.range) lastRange.current = state.range;
       if (tags.has(EXTERNAL_UPDATE_TAG)) {
         editorText.current = state.text;
         // Only a value that reads differently in the editor (\r\n line ends) goes back.
         if (state.text !== valueRef.current) callbacks.current.onValueChange(state.text);
       } else if (state.text !== editorText.current) {
         editorText.current = state.text;
-        callbacks.current.onValueChange(state.text);
+        // The press on Send that left the box reads the text next.
+        if (tags.has(LEFT_TAG)) flushSync(() => callbacks.current.onValueChange(state.text));
+        else callbacks.current.onValueChange(state.text);
       }
-      setCaretMention(state.mention);
+      const caret = state.range && state.range.anchor === state.range.focus ? state.range.anchor : 0;
+      if (tags.has(EXTERNAL_UPDATE_TAG)) {
+        typedHere.current = false;
+        plainSlash.current = null;
+        wentOn.current = false;
+      } else if (state.text !== previousText) {
+        typedHere.current = true;
+        const kept = plainSlash.current === null ? null : mapTextOffset(plainSlash.current, textChange(previousText, state.text));
+        plainSlash.current = kept !== null && state.text[kept] === "/" ? kept : null;
+        const ended = /[\s,;!?)]$/.test(state.text.slice(0, caret));
+        const inserted = caret > (previousRange ? Math.min(previousRange.anchor, previousRange.focus) : 0);
+        wentOn.current = ended && inserted && typing && !tags.has(PASTE_TAG) && !tags.has(HISTORIC_TAG);
+        // Undo turned a chip back into the name as it was typed: it stays text.
+        const undone = tags.has(HISTORIC_TAG) ? skillNameBefore(state.text, ended ? caret - 1 : caret) : null;
+        if (undone && previousText.startsWith("[/", undone.start)) plainSlash.current = undone.start;
+      }
+      // A skill's whole name is its chip once the text goes on after it, with a space, a line break or punctuation (after a
+      // full stop or a colon only with a space: `/deploy.sh` is a file), as if it had been picked from the list: people who
+      // know the name type on. An input method's text is left alone until it is done with it.
+      if (wentOn.current && !editor.isComposing()) {
+        wentOn.current = false;
+        const named = typedSkillBefore(state.text, caret - 1);
+        if (named) editor.update(() => $chipText(named.start, named.end, $createSkillReferenceNode(named.skill)), { tag: HISTORY_PUSH_TAG });
+      }
+      setCaretMention(state.mention?.trigger === "/" && state.mention.start === plainSlash.current ? null : state.mention);
     });
-  }, [editor, setCaretMention]);
+  }, [editor, setCaretMention, typedSkillBefore]);
 
-  // A new conversation id can make references chips (or text again).
+  // A new conversation id can make references chips (or text again), and so does an editor that offers skills from now on (or no longer).
   useLayoutEffect(() => {
-    if (sessionIdRef.current === sessionId) return;
-    sessionIdRef.current = sessionId;
+    if (chips.current.sessionId === sessionId && chips.current.skills === offersSkills) return;
+    chips.current = { sessionId, skills: offersSkills };
     const focused = editorHasFocus(editor);
     editor.update(
       () => {
         const selection = $getSelection();
         const range = $isRangeSelection(selection) ? { anchor: $textOffset(selection.anchor), focus: $textOffset(selection.focus) } : null;
-        $setPromptText($promptText(), sessionId);
+        $setPromptText($promptText(), chips.current);
         if (focused && range) $selectTextOffsets(range.anchor, range.focus);
         else $setSelection(null);
       },
       { tag: [EXTERNAL_UPDATE_TAG, HISTORY_MERGE_TAG] },
     );
-  }, [editor, sessionId]);
+  }, [editor, sessionId, offersSkills]);
 
   // A `value` other than the editor's own text replaces the content: clearing
   // after a send, a recalled prompt, a tool setting the text. Its caret goes to
@@ -378,7 +506,7 @@ function PromptEditorBody({
     const focused = editorHasFocus(editor);
     editor.update(
       () => {
-        $setPromptText(value, sessionIdRef.current);
+        $setPromptText(value, chips.current);
         if (focused) $getRoot().selectEnd();
         else $setSelection(null);
       },
@@ -446,7 +574,7 @@ function PromptEditorBody({
   useLayoutEffect(() => {
     const unregister = [
       // A reference typed in full becomes a chip.
-      editor.registerNodeTransform(TextNode, (node) => $chipReferencesInTextNode(node, sessionIdRef.current)),
+      editor.registerNodeTransform(TextNode, (node) => $chipReferencesInTextNode(node, chips.current)),
       editor.registerCommand(
         KEY_DOWN_COMMAND,
         (event) => {
@@ -490,7 +618,7 @@ function PromptEditorBody({
           event.preventDefault();
           const text = data.getData("text/plain") || data.getData("text/uri-list");
           if (text) {
-            selection.insertNodes($createPromptNodes(text, sessionIdRef.current));
+            selection.insertNodes($createPromptNodes(text, chips.current));
             $addUpdateTag(PASTE_TAG);
           }
           return true;
@@ -498,8 +626,32 @@ function PromptEditorBody({
         COMMAND_PRIORITY_HIGH,
       ),
       editor.registerCommand(
+        FOCUS_COMMAND,
+        () => {
+          setVisited(true);
+          if (leftCaret.current !== null && !pressed.current) $selectTextOffsets(leftCaret.current, leftCaret.current);
+          leftCaret.current = null;
+          return false;
+        },
+        COMMAND_PRIORITY_LOW,
+      ),
+      editor.registerCommand(
         BLUR_COMMAND,
         () => {
+          // Leaving the box right after a skill's whole name, as to press Send, goes on after it too. Not for another
+          // window, from where the writing may continue.
+          const selection = $getSelection();
+          if (typedHere.current && !editor.isComposing() && document.hasFocus() && $isRangeSelection(selection) && selection.isCollapsed()) {
+            const text = $promptText();
+            const caret = $textOffset(selection.anchor);
+            const named = /^(?:\s|$)/.test(text.slice(caret)) ? typedSkillBefore(text, caret) : null;
+            if (named) {
+              $chipText(named.start, named.end, $createSkillReferenceNode(named.skill));
+              for (const tag of [HISTORY_PUSH_TAG, SKIP_DOM_SELECTION_TAG, LEFT_TAG]) $addUpdateTag(tag);
+              leftCaret.current = caret + $promptText().length - text.length;
+            }
+          }
+          pressed.current = false;
           setCaretMention(null);
           return false;
         },
@@ -509,7 +661,7 @@ function PromptEditorBody({
     return () => {
       for (const remove of unregister) remove();
     };
-  }, [editor, setCaretMention]);
+  }, [editor, setCaretMention, typedSkillBefore]);
 
   useImperativeHandle(
     handle,
@@ -539,7 +691,7 @@ function PromptEditorBody({
               const focus = $textOffset(selection.focus);
               const start = Math.min(anchor, focus);
               const result = insertTextIntoValueAtCursor($promptText(), start, Math.max(anchor, focus), text);
-              selection.insertNodes($createPromptNodes(result.value.slice(start, result.selectionStart), sessionIdRef.current));
+              selection.insertNodes($createPromptNodes(result.value.slice(start, result.selectionStart), chips.current));
             },
             { tag: HISTORY_PUSH_TAG },
           );
@@ -569,7 +721,7 @@ function PromptEditorBody({
               if (lastRange.current) lastRange.current = map(lastRange.current);
               const selection = $getSelection();
               const range = focused && $isRangeSelection(selection) ? map({ anchor: $textOffset(selection.anchor), focus: $textOffset(selection.focus) }) : null;
-              $setPromptText(text, sessionIdRef.current);
+              $setPromptText(text, chips.current);
               if (range) $selectTextOffsets(range.anchor, range.focus);
               else $setSelection(null);
             },
@@ -591,9 +743,24 @@ function PromptEditorBody({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
+  // What the caret is in, where the editor offers something for it (an unedited recalled prompt suppresses all of it).
+  const offered = !suppressMentions && !disabled ? caretMention : null;
+
+  // `/`: the skills the message can name. Read once the field had the focus or its text names some, so that the list is
+  // there when it opens. It closes when no skill's name goes on as typed: a path (`/etc/hosts`) is typed undisturbed.
+  const slash = offersSkills && offered?.trigger === "/" ? offered : null;
+  const chatSkills = useChatSkills(skills, { visited, named: offersSkills && namesSkills(value), open: !!slash });
+  const skillGroups = slash && chatSkills.skills ? matchingSkills(chatSkills.skills, slash.query) : [];
+  const noSkills = !!slash && !slash.query && chatSkills.skills?.length === 0;
+  const skillList = slash && (skillGroups.length > 0 || chatSkills.loading || chatSkills.failed || chatSkills.projectFailed || noSkills) ? slash : null;
+  const knownSkills = useMemo(() => (chatSkills.skills ? new Map(chatSkills.skills.map((skill) => [skill.path, skill])) : null), [chatSkills.skills]);
+  useLayoutEffect(() => {
+    namedSkill.current = (name) => (offersSkills && !suppressMentions && !disabled ? skillNamed(chatSkills.skills, name) : undefined);
+  });
+
   // `@`: sessions to mention, then @project/branch references as the
-  // composer offered them before (an unedited recalled prompt suppresses both).
-  const mention = mentions && !suppressMentions && !disabled ? caretMention : null;
+  // composer offered them before.
+  const mention = mentions && offered?.trigger === "@" ? offered : null;
   const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: !!mention });
   const project = projects.data?.payload.find((p) => mention?.query.startsWith(`${p.slug}/`));
   const branches = api.getProjectBranches.useQuery({
@@ -636,10 +803,18 @@ function PromptEditorBody({
   const sessionsLoading = sessionQuery !== null && (settledSessionQuery !== sessionQuery || sessionSearch.isFetching) && !sessionOptions.length;
   const sessionsFailed = sessionQuery !== null && sessionSearch.isError;
 
-  const options = [...sessionOptions, ...referenceOptions];
+  const options: MentionOption[] = skillList
+    ? skillGroups.flatMap((group) => group.skills.map((skill): MentionOption => ({ kind: "skill", key: `skill:${skill.path}`, skill })))
+    : [...sessionOptions, ...referenceOptions];
   const index = Math.min(selected, Math.max(0, options.length - 1));
+  /** What the open list is for. */
+  const listed = skillList ?? mention;
 
   const choose = (option: MentionOption) => {
+    if (option.kind === "skill") {
+      if (skillList) editor.update(() => $insertSkill(skillList, option.skill));
+      return;
+    }
     if (!mention) return;
     if (option.kind === "session") {
       primeSessionMention(option.session);
@@ -661,27 +836,30 @@ function PromptEditorBody({
 
   useLayoutEffect(() => {
     mentionKeys.current = {
-      open: !!mention,
+      open: !!listed,
       count: options.length,
       move: (delta) => setSelected((index + delta + options.length) % options.length),
       choose: () => {
         const option = options[index];
         if (option) choose(option);
       },
-      dismiss: () => setCaretMention(null),
+      dismiss: () => {
+        if (skillList) plainSlash.current = skillList.start;
+        setCaretMention(null);
+      },
     };
   });
 
   // The list opens above the field, or below it when the field is near the
   // top of what the page shows, never taller than the room on its side.
   const listScroll = useRef<HTMLDivElement>(null);
-  useMentionListPlacement(listScroll, !!mention);
+  useMentionListPlacement(listScroll, listed?.trigger ?? null);
 
   // The option the arrow keys reach stays in view in the list's own scroll
   // (not the page's: the composer may sit over a phone's keyboard). The first
   // shows with the heading above it, also when arriving options put another
   // option first (a short list scrolled to a project while sessions loaded).
-  const activeOptionId = mention && options.length ? `${listId}-${index}` : null;
+  const activeOptionId = listed && options.length ? `${listId}-${index}` : null;
   const activeOptionKey = activeOptionId ? options[index]?.key : undefined;
   const activeOptionFirst = index === 0;
   useEffect(() => {
@@ -699,14 +877,17 @@ function PromptEditorBody({
 
   const editableProps: Omit<ContentEditableElementProps, "editor" | "aria-placeholder"> = {
     className: cn("prompt-editor-input", className),
-    role: mentions ? "combobox" : "textbox",
+    role: mentions || offersSkills ? "combobox" : "textbox",
     ...(props["aria-labelledby"] ? { ariaLabelledBy: props["aria-labelledby"] } : { ariaLabel: props["aria-label"] ?? "Message" }),
     ariaMultiline: true,
-    ariaAutoComplete: mentions ? "list" : undefined,
-    ariaControls: mention ? listId : undefined,
-    ariaExpanded: mentions ? !!mention : undefined,
+    ariaAutoComplete: mentions || offersSkills ? "list" : undefined,
+    ariaControls: listed ? listId : undefined,
+    ariaExpanded: mentions || offersSkills ? !!listed : undefined,
     ariaActiveDescendant: activeOptionId ?? undefined,
     "aria-disabled": disabled || undefined,
+    onPointerDown: () => {
+      pressed.current = true;
+    },
   };
 
   const optionButton = (option: MentionOption, i: number) => (
@@ -717,12 +898,14 @@ function PromptEditorBody({
       aria-selected={i === index}
       type="button"
       tabIndex={-1}
-      title={option.kind === "session" ? `${sessionMentionTitle(option.session)} (${option.session.projectSlug} · ${option.session.branchName})` : undefined}
+      title={option.kind === "session" ? `${sessionMentionTitle(option.session)} (${option.session.projectSlug} · ${option.session.branchName})` : option.kind === "skill" ? option.skill.description : undefined}
       className={`block w-full rounded px-2 py-1.5 text-left text-sm ${i === index ? MENTION_OPTION_HIGHLIGHTED : MENTION_OPTION_HOVERED}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => choose(option)}
     >
-      {option.kind === "session" ? (
+      {option.kind === "skill" ? (
+        <SkillOption skill={option.skill} />
+      ) : option.kind === "session" ? (
         <SessionMentionOption session={option.session} />
       ) : (
         <>
@@ -736,8 +919,33 @@ function PromptEditorBody({
   const showSessions = !project && (sessionOptions.length > 0 || sessionsLoading || sessionsFailed);
   const showReferences = !!project || referenceOptions.length > 0 || referencesLoading || referencesFailed || !showSessions;
 
+  // A group's skills, each at its place among the options.
+  let place = 0;
+  const skillGroup = ({ scope, skills: listedSkills }: SkillGroup) => (
+    <div key={scope} role="group" aria-labelledby={`${listId}-${scope}`}>
+      <div id={`${listId}-${scope}`} className="px-2 py-1 text-xs text-muted-foreground">
+        {scope === "project" ? "Project skills" : "Account skills"}
+      </div>
+      {listedSkills.map((skill) => optionButton({ kind: "skill", key: `skill:${skill.path}`, skill }, place++))}
+    </div>
+  );
+
   return (
     <>
+      {skillList && (
+        <div ref={listScroll} className="prompt-mention-list overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+          <div id={listId} role="listbox" aria-label="Skills">
+            {skillGroups.map(skillGroup)}
+            {chatSkills.loading ? (
+              note("Loading…")
+            ) : chatSkills.failed || chatSkills.projectFailed ? (
+              note(`Could not load ${chatSkills.failed ? "skills" : "the project's skills"}. Close and type / to retry.`)
+            ) : skillGroups.length ? null : (
+              <NoSkills own={skills?.kind !== "teammate"} />
+            )}
+          </div>
+        </div>
+      )}
       {mention && (
         <div ref={listScroll} className="prompt-mention-list overflow-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
           <div id={listId} role="listbox" aria-label={project ? "Branches to reference" : "Sessions to mention and workspace projects to reference"}>
@@ -764,18 +972,20 @@ function PromptEditorBody({
           </div>
         </div>
       )}
-      <ArtifactReferenceChipContext.Provider value={chipStore}>
-        <PlainTextPlugin
-          contentEditable={
-            placeholder ? (
-              <ContentEditable {...editableProps} aria-placeholder={placeholder} placeholder={<div className="prompt-editor-placeholder">{placeholder}</div>} />
-            ) : (
-              <ContentEditable {...editableProps} />
-            )
-          }
-          ErrorBoundary={LexicalErrorBoundary}
-        />
-      </ArtifactReferenceChipContext.Provider>
+      <KnownSkillsContext.Provider value={knownSkills}>
+        <ArtifactReferenceChipContext.Provider value={chipStore}>
+          <PlainTextPlugin
+            contentEditable={
+              placeholder ? (
+                <ContentEditable {...editableProps} aria-placeholder={placeholder} placeholder={<div className="prompt-editor-placeholder">{placeholder}</div>} />
+              ) : (
+                <ContentEditable {...editableProps} />
+              )
+            }
+            ErrorBoundary={LexicalErrorBoundary}
+          />
+        </ArtifactReferenceChipContext.Provider>
+      </KnownSkillsContext.Provider>
       <HistoryPlugin />
     </>
   );
@@ -785,11 +995,11 @@ const LexicalPromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
   const [initialConfig] = useState(
     (): InitialConfigType => ({
       namespace: "r5d-prompt",
-      nodes: [ArtifactReferenceNode, SessionMentionNode],
+      nodes: [ArtifactReferenceNode, SessionMentionNode, SkillReferenceNode],
       theme: { paragraph: "prompt-editor-paragraph" },
       editable: !props.disabled,
       onError: (error) => console.error("Prompt editor error", error),
-      editorState: () => $setPromptText(props.value, props.sessionId),
+      editorState: () => $setPromptText(props.value, { sessionId: props.sessionId, skills: !!props.skills }),
     }),
   );
   return (

@@ -19,7 +19,7 @@
  * new-chat-queue.ts).
  */
 import { useSyncExternalStore } from "react";
-import { withFileNames } from "./artifact-reference";
+import { withReferenceNames } from "./artifact-reference";
 import {
   chatDraftStorageKey,
   clearChatDraft,
@@ -105,7 +105,7 @@ function revisionTime(revision: string): number {
 
 /** A draft as its chip shows it; null for one with neither text nor files. */
 function summarize(id: string, draft: StoredChatDraft): NewChatDraftSummary | null {
-  const text = withFileNames(draft.message);
+  const text = withReferenceNames(draft.message);
   if (!text.trim() && draft.pendingFiles.length === 0) return null;
   const savedAt = draft.savedAt ?? revisionTime(draft.revision);
   return {

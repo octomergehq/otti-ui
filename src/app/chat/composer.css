@@ -89,7 +89,7 @@
   user-select: none;
 }
 
-/* The `@` list (prompt-editor.tsx): above the field, or below it when the
+/* The `@` and `/` lists (prompt-editor.tsx): above the field, or below it when the
    field is near the top of what the page shows. mention-list-placement.ts
    sets its side (`data-side`) and its height limit (`max-height`). */
 .prompt-mention-list {
@@ -566,6 +566,50 @@ button.prompt-chip-name:hover {
 .prompt-chip button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
+}
+
+/* ── Skills ───────────────────────────────────────────────────────────────────
+   A skill the message names, as it is typed: [/deploy]
+   (skill-reference-node.tsx), in the prompt editors, sent messages and queued
+   ones. 16px tall like a file chip, on the text's baseline. Inline blocks, no
+   flex box: a flex item would be a line of its own in copied text. The name's
+   box, which cuts a long one, would sit on the baseline with its bottom edge,
+   so it only fills the chip's line, whose own text gives the baseline. */
+.skill-chip {
+  --skill-chip-tint: oklch(0.696 0.17 162.48);
+  display: inline-block;
+  max-width: 100%;
+  margin-inline: 0.0625rem;
+  padding-inline: 0.375rem;
+  border: 1px solid color-mix(in oklab, var(--skill-chip-tint) 50%, var(--border));
+  border-radius: 0.375rem;
+  background: color-mix(in oklab, var(--skill-chip-tint) 14%, transparent);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.skill-chip-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+
+/* A skill the chat no longer has, or another project's. */
+.skill-chip[data-state="gone"] {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+
+.skill-chip[data-state="gone"] .skill-chip-name {
+  text-decoration: line-through;
 }
 
 /* ── Session mentions ─────────────────────────────────────────────────────────

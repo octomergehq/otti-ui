@@ -78,6 +78,7 @@ import { ModelSelector } from "./model-selector";
 import { messageModelFields, modelProvidersQueryKey, modelSelectionText, namedSelection, resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { rememberModelSelection } from "./last-model-selection";
 import { WorkerSelector } from "./worker-selector";
+import type { SkillSource } from "./skill-data";
 import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, promptWorkers, repairedWorkerNotice, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatMoveLock, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
 import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
@@ -633,6 +634,23 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       },
     );
   };
+
+  // The skills `/` offers: the chat's, or those of the place a new chat starts in. A launch starts on the branch its panel
+  // names, the setup checklist's new project has none of its own yet, and a remediation chat has no skills.
+  const skillsBranch = newConversation?.launch?.contextBranchName ?? projectBranchName;
+  const placeKnown = !!target || newConversation?.draftTarget === undefined;
+  const remediates = isWorkspaceRemediationMode(state.fixedMode);
+  const skills = useMemo<SkillSource | null>(
+    () =>
+      remediates
+        ? null
+        : sessionId
+          ? { kind: "chat", sessionId }
+          : projectId && skillsBranch
+            ? { kind: "branch", projectId, branchName: skillsBranch }
+            : { kind: placeKnown ? "account" : "pending" },
+    [placeKnown, projectId, remediates, sessionId, skillsBranch],
+  );
 
   // Files stay local (and in the draft) until a send uploads them to the receiving conversation.
   const upload = useArtifactUpload({
@@ -1975,6 +1993,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             placeholder="Ask a question or describe a task..."
             onKeyDown={handleKeyDown}
             suppressMentions={promptRecall !== null}
+            skills={skills}
             sessionId={sessionId ?? null}
             references={referenceActions}
             autoFocus={newConversation?.autoFocus === true}

@@ -1,5 +1,5 @@
 /**
- * Where a prompt editor's `@` list opens (prompt-editor.tsx). It opens above
+ * Where a prompt editor's `@` and `/` lists open (prompt-editor.tsx), one at a time. It opens above
  * the field, as it always did, unless its full height doesn't fit between the
  * field and the top of what the page shows and there is more room below: a
  * field near the top, such as New Chat's composer in a short window or a
@@ -92,13 +92,13 @@ function mentionListPlacement(field: HTMLElement): MentionListPlacement {
 }
 
 /**
- * Places the open `@` list, a child of the field's box: its side as
+ * Places the open list (`open`: which one, null for none), a child of the field's box: its side as
  * `data-side`, its height limit as its `max-height` and a move over the field
  * as its `translate`, on opening and again whenever the field resizes or
  * moves. They are set on the element, not rendered, so placing never renders
  * the editor again and a move is placed before the frame paints.
  */
-export function useMentionListPlacement(listRef: RefObject<HTMLElement | null>, open: boolean): void {
+export function useMentionListPlacement(listRef: RefObject<HTMLElement | null>, open: "@" | "/" | null): void {
   useLayoutEffect(() => {
     const list = listRef.current;
     const field = list?.parentElement;
