@@ -2,12 +2,14 @@
  * On a phone a link to a page of the app opens there, as a page over this one that Back leaves again: another chat, a
  * project, a settings page. Elsewhere such a link in a message opens a tab beside the chat; a phone shows one page at a
  * time, and an app's web view has no other tab, where the whole app would load again in this one's place, without what
- * lay beneath it.
+ * lay beneath it. Followed in a dialog, it closes the dialog: the page can be the one under it, at another place, as with
+ * a link to a message of the chat shown.
  */
 import { useEffect } from "react";
 import { useRouter } from "@richie-router/react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { uncoverPage } from "./app-history";
 import { BROWSER_TAB_LINK_PATH } from "../../../shared/browser-tab-link";
 import { COMPUTER_SCREEN_PATH } from "../../../shared/computer-screen-link";
 import { publicSessionTextId } from "../../../shared/public-sessions";
@@ -50,6 +52,7 @@ export function usePageLinks() {
       // A place on the page shown is the browser's to scroll to.
       if (!page || (link.hash && link.pathname === window.location.pathname && link.search === window.location.search)) return;
       event.preventDefault();
+      uncoverPage();
       router.history.push(page);
       window.dispatchEvent(new PopStateEvent("popstate"));
     };

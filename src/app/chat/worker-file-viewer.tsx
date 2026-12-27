@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useReducer, useRef, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Dialog } from "@/components/ui/dialog";
 import { ChatFileSourceContext, WorkerFileHrefContext, WorkerFileLinkContext, WorkerFileSessionContext } from "@/components/ui/worker-file-link-context";
@@ -146,6 +146,9 @@ function rememberShown(sessionId: string, source: ChatFileSource, entry: WorkerF
   if (shownFiles.size > SHOWN_FILES_KEPT) shownFiles.delete(shownFiles.keys().next().value!);
 }
 
+/** A dialog open over the page: the shared ones, and the agent's questions', which is the page's own (questions-dialog.tsx). */
+const OPEN_DIALOG = "[data-slot='dialog-content'][data-state='open'], [data-questions-dialog]:not([inert])";
+
 /**
  * The chat's file viewer: the files its messages link and its
  * artifacts. With `presentation` "panel", a chat page shows the file in
@@ -161,6 +164,12 @@ function rememberShown(sessionId: string, source: ChatFileSource, entry: WorkerF
  * downloads when a link, a chip or a row opens it, rather than showing here
  * with nothing but its Download (`downloadUnpreviewable`); its address and its
  * page still show it here.
+ *
+ * A file opened from a dialog over the chat's page (the agent's questions, a
+ * whole message) shows above that dialog, and closing it leads back there. On a
+ * phone the chat's modal opens above a dialog by itself. Elsewhere a dialog
+ * covers the panel and the sidebar, so the file shows in a viewer of its own
+ * (`above`), a dialog that the chat's address doesn't name.
  *
  * `source` says where its files are read: the owner's own chat reads
  * them live; a shared session's page (`team`) reads the files its messages
@@ -178,6 +187,7 @@ export function WorkerFileViewer({
   presentation = "dialog",
   source = OWNER_FILE_SOURCE,
   codeLinks,
+  openRef,
   children,
 }: {
   sessionId: string;
@@ -185,6 +195,8 @@ export function WorkerFileViewer({
   presentation?: "panel" | "dialog";
   source?: ChatFileSource;
   codeLinks?: (link: WorkerFileLink, showHere: () => void) => boolean;
+  /** Opens a file here from outside it: the chat's viewer, for a file that shows above a dialog. */
+  openRef?: Ref<(selection: WorkerFileSelection) => void>;
   children: ReactNode;
 }) {
   const [{ entry, history }, dispatch] = useReducer(navigate, CLOSED);
@@ -204,7 +216,7 @@ export function WorkerFileViewer({
   const fileShown = sidebar ? sidebar.tab === "file" && !sidebar.folded : activePanel === "file";
   // The File tab stays in the sidebar's strip while another tab shows: its file stays open, unseen, until its ×.
   const keepFile = sidebar !== null && sidebar.file !== null;
-  /** What had the focus when a file opened from the chat, which gets it back when the panel closes. */
+  /** What had the focus when a file opened, which gets it back when the reader closes the file. */
   const opener = useRef<HTMLElement | null>(null);
   const focusPanel = useRef(false);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -212,6 +224,11 @@ export function WorkerFileViewer({
   // What the chat's address says is shown beside it.
   const addressPlace = panelMode && sidePanel.request?.view === "file" ? sidePanel.request.place : null;
   const addressKey = addressPlace ? placeKey(addressPlace) : null;
+
+  // Everywhere but in a phone's modal, what opens would open under a dialog that is open over the page.
+  const opensUnder = panelMode && modal === null;
+  const covered = useCallback(() => opensUnder && document.querySelector(OPEN_DIALOG) !== null, [opensUnder]);
+  const above = useRef<((selection: WorkerFileSelection) => void) | null>(null);
 
   const show = useCallback(
     (action: Extract<NavigationAction, { entry: WorkerFileEntry }> | { type: "back"; to: WorkerFileEntry }) => {
@@ -227,18 +244,21 @@ export function WorkerFileViewer({
     (selection: WorkerFileSelection) => {
       // A file no preview shows downloads instead: the viewer would offer nothing but its Download.
       if (downloadUnpreviewable(source, sessionId, selection)) return;
+      if (above.current && covered()) return above.current(selection);
       opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       focusPanel.current = true;
       show({ type: "open", entry: newEntry(selection) });
     },
-    [sessionId, show, source],
+    [covered, sessionId, show, source],
   );
+  useImperativeHandle(openRef, () => openFrom, [openFrom]);
   const open = useCallback<OpenFile>(
     (link, origin) => {
       const here = () => openFrom(linkSelection(link, origin));
-      if (!codeLinks?.(link, here)) here();
+      // From a dialog a text file shows above it too: the Code panel is under it, and the Code page takes the chat's place.
+      if (covered() || !codeLinks?.(link, here)) here();
     },
-    [codeLinks, openFrom],
+    [codeLinks, covered, openFrom],
   );
   const openArtifact = useCallback(
     (filename: string, worker?: ArtifactSource["worker"]) =>
@@ -289,7 +309,7 @@ export function WorkerFileViewer({
     dispatch({ type: "close" });
     if (panelMode) closePanel?.();
   }, [closePanel, panelMode]);
-  const closeFromPanel = useCallback(() => {
+  const closeAndReturn = useCallback(() => {
     close();
     const returnTo = opener.current;
     opener.current = null;
@@ -360,7 +380,7 @@ export function WorkerFileViewer({
         onFollow={follow}
         onLocate={locate}
         onReload={reload}
-        onClose={closeFromPanel}
+        onClose={closeAndReturn}
         closeButtonRef={closeButton}
       />
     ) : null;
@@ -388,12 +408,17 @@ export function WorkerFileViewer({
           <Dialog
             open={entry !== null}
             onOpenChange={(isOpen) => {
-              if (!isOpen) close();
+              if (!isOpen) closeAndReturn();
             }}
           >
             {frame("dialog")}
           </Dialog>
         )}
+        {opensUnder ? (
+          <WorkerFileViewer sessionId={sessionId} chatHref={chatHref} source={source} openRef={above}>
+            {null}
+          </WorkerFileViewer>
+        ) : null}
       </WorkerFileHrefContext.Provider>
     </WorkerFileSessionContext.Provider>
     </ChatFileSourceContext.Provider>

@@ -163,6 +163,8 @@ interface Answers extends SharedNodeProps {
    * every option.
    */
   questions?: AIQuestion[];
+  /** The step that asked them, where the files the questions link are read: the reply's own item records no worker. */
+  askedFrom?: import("./worker-file-reference").WorkerFileOrigin;
 }
 
 interface EnvInput {
@@ -267,8 +269,8 @@ export function extractMessagesFromConversation(conversation: Conversation): {
   const isVisibleToolResult = (toolResult: ToolResultNode): boolean => toolResult?.result?.type !== "report_platform_bug";
   // Launch order of sub-agents seen so far, numbering their finish notices.
   const subagentSessionIds: string[] = [];
-  // The questions of each ask_user_questions call seen so far, for the answers to them.
-  const askedQuestions = new Map<string, AIQuestion[]>();
+  // The questions of each ask_user_questions call seen so far and the step that asked them, for the answers to them.
+  const askedQuestions = new Map<string, { questions: AIQuestion[]; askedFrom: ResponseNode["fileOrigin"] }>();
 
   // A windowed view holds part of one displayed path, in depth order.
   const orderedNodes: ResponseNode[] = isWindowedConversation(conversation) ? loadedPathItems(conversation) : orderedTreeNodes(conversation);
@@ -311,7 +313,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
             messages.splice(questionsMessage, 1);
           }
           // The questions as the agent asked them, when the step that asked them is loaded.
-          const questions = askedQuestions.get(answersResult.toolCallId);
+          const { questions, askedFrom } = askedQuestions.get(answersResult.toolCallId) ?? {};
           const answeredBy = requestAnswerer((answersResult as { answeredBy?: unknown }).answeredBy);
           const sentBy = replySentBy((answersResult as { sentBy?: unknown }).sentBy);
           const workerMove = normalizeMessageWorkerMove((answersResult as { workerMove?: unknown }).workerMove);
@@ -328,6 +330,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
             ...(workerMove ? { workerMove } : {}),
             ...(attachments.success && attachments.data.length ? { attachments: attachments.data } : {}),
             ...(questions ? { questions } : {}),
+            ...(askedFrom ? { askedFrom } : {}),
             id: node.id,
             timestamp: node.timestamp,
             toolCallId: answersResult.toolCallId,
@@ -454,7 +457,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
         meta: node.context,
       });
 
-      for (const call of toolEntries(node.toolCalls)) if (isQuestionToolCall(call)) askedQuestions.set(call.id, call.input.questions);
+      for (const call of toolEntries(node.toolCalls)) if (isQuestionToolCall(call)) askedQuestions.set(call.id, { questions: call.input.questions, askedFrom: node.fileOrigin });
       const askQuestionsCall = toolEntries(node.toolCalls).find(isQuestionToolCall);
       if (askQuestionsCall) {
         const questions = askQuestionsCall.input.questions;

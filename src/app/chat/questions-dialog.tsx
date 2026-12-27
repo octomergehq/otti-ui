@@ -8,7 +8,8 @@
  * again, as they wait in the sidebar's tab while another tab shows. Radix's dialog unmounts what it holds when it closes,
  * so this one is the page's own: modal while open (focus stays in it, the page behind doesn't scroll, the tab's head
  * names it), minimized by its chevron, Escape or a click beside it. Menus and popovers its controls open (the reply's
- * model, worker and browser, Dismiss, the context) are above it and take the focus and the keys while they are open.
+ * model, worker and browser, Dismiss, the context) are above it and take the focus and the keys while they are open. So
+ * is a file its questions link (worker-file-viewer.tsx): closed, it leads back here.
  *
  * On a phone it is a sheet over the whole screen: it slides up as it opens and back down as it is minimized, and it has
  * no dimmed backdrop, so the browser's bars around the page take its colour. A software keyboard takes the bottom of the
@@ -24,7 +25,7 @@ import { fullScreenOnPhone } from "./chat-sidebar/tab-dialog";
 import { useDialogKeyboardFit } from "./use-composer-keyboard-inset";
 
 /** What may hold the focus while the dialog is open besides the dialog: the menus, popovers and dialogs its controls
- * open over it (Radix portals them to the page's end), and the app's notices. */
+ * and links open over it (Radix portals them to the page's end), and the app's notices. */
 const LAYERS_ABOVE = "[data-radix-popper-content-wrapper], [role='dialog'], [role='alertdialog'], [data-sonner-toaster]";
 
 /** The elements the Tab key moves between, in order. */

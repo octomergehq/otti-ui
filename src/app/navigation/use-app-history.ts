@@ -28,8 +28,9 @@ export function useBackLeadsTo(href: string): boolean {
  * While `open`, Back closes what lies over the page on a phone (a dialog, a sheet, a view within a view), or a form that
  * opened in it, with `close`, and the page stays: the browser's Back button and its gesture otherwise take the page away
  * under it. A `close` that does nothing, while a save is under way, leaves it open. Wide windows keep what they do.
+ * `covers`: it covers the page, so a link followed in it closes it too (`uncoverPage`).
  */
-export function useBackCloses(open: boolean, close: () => void) {
+export function useBackCloses(open: boolean, close: () => void, { covers = false }: { covers?: boolean } = {}) {
   const phone = useSidebarLayout() === "phone";
   const latest = useRef(close);
   latest.current = close;
@@ -38,12 +39,12 @@ export function useBackCloses(open: boolean, close: () => void) {
     if (!active || !hasAppHistory()) return;
     // Open until it closes, or leaves the page with what showed it.
     let isOpen = true;
-    const closed = openLayer({ close: () => latest.current(), isOpen: () => isOpen });
+    const closed = openLayer({ close: () => latest.current(), isOpen: () => isOpen, covers });
     return () => {
       isOpen = false;
       closed();
     };
-  }, [active]);
+  }, [active, covers]);
 }
 
 /**
@@ -60,6 +61,6 @@ export function useOverlayOpen({ open: controlled, defaultOpen = false, onOpenCh
     },
     [controlled, onOpenChange],
   );
-  useBackCloses(open, () => change(false));
+  useBackCloses(open, () => change(false), { covers: true });
   return { open, onOpenChange: change };
 }

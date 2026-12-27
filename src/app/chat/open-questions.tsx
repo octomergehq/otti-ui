@@ -16,7 +16,9 @@
  * A request's questions come from the step that asked them: from the loaded
  * transcript (the window never summarizes ask_user_questions inputs), else
  * loaded on their own by the call (`loadToolCallItem`). A request with a
- * reply in the queue leaves them; removing the reply brings it back.
+ * reply in the queue leaves them; removing the reply brings it back. The files
+ * the questions link are that step's, as a message's are: read on its worker,
+ * from its working directory (`askedFrom`).
  *
  * A team member reading a shared session gets them too, read-only
  * (`readOnly`, the shared session's page): the same steps and bar without
@@ -29,6 +31,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { createPortal } from "react-dom";
 import { ArrowRight, ChevronLeft, ChevronRight, Loader2, MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { TONE } from "@/app/sidebar/tones";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { cn } from "@/lib/utils";
@@ -36,6 +39,7 @@ import type { AIQuestion, ResponseNode } from "../../../shared/conversation";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { isQuestionToolCall, toolEntries } from "../../../shared/tool-display-data";
 import type { UserRequestSummary } from "../../../shared/user-requests";
+import type { WorkerFileOrigin } from "../../../shared/worker-file-reference";
 import { readsQuestionsOnly, useChatAccess } from "./chat-access";
 import { useChatSidebar, useOptionalChatSidePanel } from "./chat-side-panel";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
@@ -76,18 +80,22 @@ export type OpenQuestionsValue = {
  * nothing shows the open questions (the owner's preview from Latest). */
 export const OpenQuestionsContext = createContext<OpenQuestionsValue | null>(null);
 
+/** The questions a call asks, and the step that asked them (null when it recorded no worker). */
+type AskedQuestions = { questions: AIQuestion[]; askedFrom: WorkerFileOrigin | null };
+
 /** The questions ask_user_questions call `toolCallId` of `item` asks, or null. */
-export function askedQuestionsOf(item: ResponseNode | null | undefined, toolCallId: string): AIQuestion[] | null {
+function askedQuestionsOf(item: ResponseNode | null | undefined, toolCallId: string): AskedQuestions | null {
   if (!item || item.type !== "assistant_message") return null;
-  for (const call of toolEntries(item.toolCalls)) if (isQuestionToolCall(call) && call.id === toolCallId) return call.input.questions;
+  for (const call of toolEntries(item.toolCalls))
+    if (isQuestionToolCall(call) && call.id === toolCallId) return { questions: call.input.questions, askedFrom: item.fileOrigin ?? null };
   return null;
 }
 
 /** The questions call `toolCallId` asks, from the loaded items, or null when no loaded item holds it. */
-export function askedQuestionsIn(items: Readonly<Record<string, ResponseNode>>, toolCallId: string): AIQuestion[] | null {
+function askedQuestionsIn(items: Readonly<Record<string, ResponseNode>>, toolCallId: string): AskedQuestions | null {
   for (const item of Object.values(items)) {
-    const questions = askedQuestionsOf(item, toolCallId);
-    if (questions) return questions;
+    const asked = askedQuestionsOf(item, toolCallId);
+    if (asked) return asked;
   }
   return null;
 }
@@ -155,8 +163,9 @@ export function useOpenQuestions(requests: readonly UserRequestSummary[]) {
     [openPanel],
   );
   const hide = useCallback(() => setDialogOpen(false), []);
-  // The dialog is the page's own (questions-dialog.tsx), so it says itself that Back closes it on a phone.
-  useBackCloses(dialogOpen && shownId !== null, hide);
+  // The dialog is the page's own (questions-dialog.tsx), so it says itself that Back closes it on a phone, and so does a
+  // link to a message of this chat, which shows under it.
+  useBackCloses(dialogOpen && shownId !== null, hide, { covers: true });
   const select = useCallback((toolCallId: string) => setSelected(toolCallId), []);
   const reportProgress = useCallback((toolCallId: string, next: QuestionsProgress) => {
     setProgress((current) => {
@@ -182,14 +191,14 @@ export type OpenQuestionsController = ReturnType<typeof useOpenQuestions>;
  * them takes nothing from the panel.
  */
 function useAskedQuestions(toolCallId: string | null, items: Readonly<Record<string, ResponseNode>>, load: (toolCallId: string) => Promise<ResponseNode | null>) {
-  const known = useRef(new Map<string, AIQuestion[]>());
+  const known = useRef(new Map<string, AskedQuestions>());
   const fromItems = useMemo(() => (toolCallId ? askedQuestionsIn(items, toolCallId) : null), [items, toolCallId]);
   if (toolCallId && fromItems) known.current.set(toolCallId, fromItems);
   const [, setLoaded] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const questions = toolCallId ? (known.current.get(toolCallId) ?? null) : null;
-  const missing = !!toolCallId && !questions;
+  const asked = toolCallId ? (known.current.get(toolCallId) ?? null) : null;
+  const missing = !!toolCallId && !asked;
   useEffect(() => {
     if (!missing || !toolCallId) return;
     let cancelled = false;
@@ -211,7 +220,7 @@ function useAskedQuestions(toolCallId: string | null, items: Readonly<Record<str
     };
   }, [attempt, load, missing, toolCallId]);
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
-  return { questions, failed: !!toolCallId && failed === toolCallId, retry };
+  return { questions: asked?.questions ?? null, askedFrom: asked?.askedFrom ?? null, failed: !!toolCallId && failed === toolCallId, retry };
 }
 
 /** The switch between several open question requests, oldest first, in the tab's head. */
@@ -420,7 +429,7 @@ export function OpenQuestions(props: OpenQuestionsProps) {
   const plain = questions ? questions.map((question) => markdownPlainText(question.question)) : requestQuestions(request);
   const switcher = requests.length > 1 ? <RequestSwitcher index={index} count={requests.length} onSelect={(next) => select(requests[next]!.toolCallId)} /> : null;
   const placement: QuestionsPlacement = sidebar ? "sidebar" : "dialog";
-  const panel = !questions ? (
+  const shownPanel = !questions ? (
     <QuestionsLoading key={shownId} several={plain.length > 1} failed={asked.failed} onRetry={asked.retry} />
   ) : props.readOnly ? (
     <ReadOnlyQuestionsPanel key={shownId} questions={questions} note={props.readOnly.note} switcher={switcher} placement={placement} />
@@ -442,6 +451,7 @@ export function OpenQuestions(props: OpenQuestionsProps) {
       replyChips={props.replyChips}
     />
   );
+  const panel = <WorkerFileOriginContext.Provider value={asked.askedFrom}>{shownPanel}</WorkerFileOriginContext.Provider>;
 
   return (
     <>

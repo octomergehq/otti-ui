@@ -289,6 +289,8 @@ export type Layer = {
   close: () => void;
   /** Whether it is still open: it may ask first, or be busy. */
   isOpen: () => boolean;
+  /** It covers the page (a dialog, a sheet), as a form that opened in the page doesn't. */
+  covers?: boolean;
 };
 
 /** The open ones, each with the step of its entry once it has one. */
@@ -343,6 +345,12 @@ export function openLayer(layer: Layer): () => void {
     layers.splice(index, 1);
     reconcileSoon();
   };
+}
+
+/** Closes the dialogs and the sheets over the page, for a link followed in one of them: the page it leads to can be the one
+ * under them (a link to a message of the chat shown), which they would go on covering. A form in the page stays open. */
+export function uncoverPage() {
+  for (const { layer } of [...layers].reverse()) if (layer.covers) layer.close();
 }
 
 /** The browser went back to `kept`: what has its entry above it closes. */

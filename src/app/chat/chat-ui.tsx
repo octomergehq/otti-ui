@@ -1301,19 +1301,22 @@ function ItemMessage({
     case "answers":
       return (
         <div className="py-2.5">
-          <AnswersPanel
-            answers={message.answers}
-            additionalNotes={message.content}
-            dismissed={message.dismissed === true}
-            quiet={message.quiet === true}
-            answeredBy={message.answeredBy}
-            sentBy={message.sentBy}
-            workerMove={message.workerMove}
-            attachments={message.attachments}
-            sessionId={sessionId}
-            questions={message.questions}
-            expansionKey={message.id}
-          />
+          {/* The files the questions link are the step's that asked them. */}
+          <WorkerFileOriginContext.Provider value={message.askedFrom ?? null}>
+            <AnswersPanel
+              answers={message.answers}
+              additionalNotes={message.content}
+              dismissed={message.dismissed === true}
+              quiet={message.quiet === true}
+              answeredBy={message.answeredBy}
+              sentBy={message.sentBy}
+              workerMove={message.workerMove}
+              attachments={message.attachments}
+              sessionId={sessionId}
+              questions={message.questions}
+              expansionKey={message.id}
+            />
+          </WorkerFileOriginContext.Provider>
         </div>
       );
     case "tool_result":
