@@ -9,8 +9,9 @@
  *   One that is offline can only be removed: it leaves your lists.
  * - **To its files**, when removing a connected worker whose release takes the
  *   removal (`filesDeletable`): **Also delete its files** (checked), its data
- *   directory on its machine. Otherwise they stay, and for one that is offline
- *   the form names them and the command that deletes them there.
+ *   directory on its machine. Otherwise they stay, and may include the secrets
+ *   its commands got: for one that is offline the form says what they are,
+ *   where, and the command that deletes them there.
  * - **To its sign-in** (SignInChoices.tsx): keep it (chosen first for a
  *   shutdown, and when anything else uses it), take away only this machine's
  *   access, or sign the whole machine out. A connected machine whose release
@@ -77,13 +78,14 @@ export const removalPaused = (removal: WorkerRemoval | null | undefined): remova
 export const isShutdown = (removal: Pick<WorkerRemoval, "action"> | null | undefined) => removal?.action === "shutdown";
 
 /** What the dialog knew of the machine when it began to follow its removal: the views read it once the machine has left the lists.
- * `takesRemoval`: its release takes the removal and it finished starting (`filesDeletable`): it can be asked to stop, and
- * deletes its files when asked. */
-type MachineFacts = { remote: boolean; takesRemoval: boolean; ready: boolean; dataDirectory: string | null; windows: boolean };
+ * `secrets`: its commands got the account's secrets, as everywhere but on a restricted remote. `takesRemoval`: its release
+ * takes the removal and it finished starting (`filesDeletable`): it can be asked to stop, and deletes its files when asked. */
+type MachineFacts = { remote: boolean; secrets: boolean; takesRemoval: boolean; ready: boolean; dataDirectory: string | null; windows: boolean };
 
 function factsOf(worker: UserWorker): MachineFacts {
   return {
     remote: !!worker.remote,
+    secrets: worker.remote?.access !== "restricted",
     takesRemoval: worker.filesDeletable === true,
     ready: !worker.startup || worker.startup.state === "ready",
     dataDirectory: worker.dataDirectory ?? null,
@@ -116,14 +118,17 @@ function serviceNote(action: MachineAction, keptSignIn: boolean) {
       }.`;
 }
 
-/** One line for a toast: what became of the files of a removal that ended while the dialog was closed. */
-function filesSummary(removal: WorkerRemoval): string {
+/** Said after where the files of a removed machine stay; a restricted remote never got a secret. */
+const secretsNote = (facts: MachineFacts | null) => (facts?.secrets === false ? "" : " They may include your secrets.");
+
+/** One line for a toast: what became of the files of a removal or shutdown that ended while the dialog was closed. */
+function filesSummary(removal: WorkerRemoval, facts: MachineFacts | null): string {
   const files = removal.files;
   const where = files?.leftover ?? files?.directory ?? null;
   if (files?.state === "deleted") return "Its files there are deleted.";
   if (files?.state === "partial") return `Some of its files couldn't be deleted${where ? `: they are in ${where}` : ""}.`;
   if (files?.state === "unknown") return `It didn't say whether it deleted its files${where ? `: check ${where}` : ""}.`;
-  return `Its files stay on that machine${where ? `, in ${where}` : ""}.`;
+  return `Its files stay on that machine${where ? `, in ${where}` : ""}.${isShutdown(removal) ? "" : secretsNote(facts)}`;
 }
 
 /**
@@ -171,7 +176,7 @@ export function WorkerRemoveDialog({ label, onOpenChange, onRemoved }: { label: 
     if (removal.status === "succeeded") {
       refreshMachineLists();
       if (!shutdown) onRemoved?.(name);
-      if (!displayed) toast(shutdown ? `Shut down ${name}` : `Removed ${name}`, { description: filesSummary(removal) });
+      if (!displayed) toast(shutdown ? `Shut down ${name}` : `Removed ${name}`, { description: filesSummary(removal, followed.facts) });
       return;
     }
     void queryClient.invalidateQueries({ queryKey: ["getUserWorkers"] });
@@ -430,7 +435,7 @@ function ConfirmView({
       <Header title={live ? `Shut down or remove ${label}?` : `Remove ${label}?`}>
         {live
           ? "It is connected. Choose what happens to it, its files and its sign-in."
-          : `It is offline${lastSeen ? ` (${lastSeen})` : ""}: removing it takes it off your account, and its files stay on that machine.`}
+          : `It is offline${lastSeen ? ` (${lastSeen})` : ""}, so its files stay on that machine.`}
       </Header>
 
       {live ? (
@@ -551,7 +556,7 @@ function ConfirmView({
 /**
  * What becomes of its files: the checkbox, when removing a connected worker
  * whose release deletes them; otherwise where they stay, and for a machine
- * that is offline the command that deletes them there.
+ * that is offline what they are and the command that deletes them there.
  */
 function FilesPart({
   label,
@@ -618,7 +623,7 @@ function FilesPart({
               // Unchecked, the text says what happens instead: nothing of the machine's is deleted.
               <>
                 Its files stay on {label}
-                {where}: delete them there when you no longer need them.{facts.remote ? null : " It still publishes what it can before it stops."}
+                {where}.{secretsNote(facts)} Delete them there when you no longer need them.{facts.remote ? null : " It still publishes what it can before it stops."}
               </>
             ) : facts.remote ? (
               <>Deletes its data directory{where}: its logs, chats&apos; artifacts saved there and downloaded updates. A remote holds no workspace.</>
@@ -645,17 +650,18 @@ function FilesPart({
         </Consequence>
       </ul>
     );
+  const what = facts.remote ? "Chats' artifacts saved there and its logs" : "Its copy of your workspace, chats' artifacts saved there and its logs";
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
         <Consequence icon={HardDrive}>
           {directory ? (
             <>
-              Its files are in <Path>{directory}</Path>. To delete them, run this on {label}:
+              {what} are in <Path>{directory}</Path>.{secretsNote(facts)} To delete them, run this on {label}:
             </>
           ) : (
             <>
-              Its files are under the root it started with (by default <Path>{defaultRoot(facts.windows)}</Path>).
+              {what} are under the root it started with (by default <Path>{defaultRoot(facts.windows)}</Path>).{secretsNote(facts)} Delete them there.
             </>
           )}
         </Consequence>
@@ -861,9 +867,22 @@ function PausedView({
   );
 }
 
-/** What became of its files: deleted, or where what is left of them is, with the command that deletes it there. A
- * machine that was only shut down keeps them for when it starts again: no command deletes them. */
-function FilesOutcome({ label, files, facts, shutdown }: { label: string; files: NonNullable<WorkerRemoval["files"]>; facts: MachineFacts | null; shutdown: boolean }) {
+/** What became of its files: deleted, or where what is left of them is, with the command that deletes it there, and for a
+ * machine that was offline (`connected`) what to do when nobody can run it. A machine that was only shut down keeps them
+ * for when it starts again: no command deletes them. */
+function FilesOutcome({
+  label,
+  files,
+  facts,
+  shutdown,
+  connected,
+}: {
+  label: string;
+  files: NonNullable<WorkerRemoval["files"]>;
+  facts: MachineFacts | null;
+  shutdown: boolean;
+  connected: boolean;
+}) {
   const windows = !!facts?.windows;
   if (shutdown)
     return (
@@ -887,7 +906,7 @@ function FilesOutcome({ label, files, facts, shutdown }: { label: string; files:
   );
   const deleteIt = left ? (
     <>
-      <Path>{left}</Path>. To delete {files.state === "unknown" ? "it" : "them"}, run this on {label}:
+      <Path>{left}</Path>.{files.state === "kept" ? secretsNote(facts) : null} To delete {files.state === "unknown" ? "it" : "them"}, run this on {label}:
     </>
   ) : null;
   return (
@@ -913,11 +932,16 @@ function FilesOutcome({ label, files, facts, shutdown }: { label: string; files:
           </Consequence>
         ) : (
           <Consequence icon={HardDrive}>
-            Its files stay on that machine{deleteIt ? <>, in {deleteIt}</> : <>, {root}.</>}
+            Its files stay on that machine{deleteIt ? <>, in {deleteIt}</> : <>, {root}.{secretsNote(facts)} Delete them there.</>}
           </Consequence>
         )}
       </ul>
       {left && files.state !== "deleted" ? <CopyCommand command={deleteDirectoryCommand(left, windows)} label="command that deletes its files" /> : null}
+      {files.state === "kept" && !connected && facts?.secrets !== false ? (
+        <ul className="flex flex-col gap-1.5">
+          <Consequence icon={KeyRound}>If the machine is lost or someone else has it, replace your secrets with new ones.</Consequence>
+        </ul>
+      ) : null}
     </div>
   );
 }
@@ -946,7 +970,7 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
             : "It stopped and stays on your lists, disconnected. Its settings show the command that starts it again on its machine."}
       </Header>
 
-      <FilesOutcome label={label} files={files} facts={facts} shutdown={shutdown} />
+      <FilesOutcome label={label} files={files} facts={facts} shutdown={shutdown} connected={removal.connected} />
 
       {removal.unpublished.length || removal.unpublishedMore ? (
         <div className="flex min-w-0 flex-col gap-1.5">
