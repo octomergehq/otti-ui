@@ -1042,8 +1042,10 @@ export function SessionTable({
           <DialogHeader>
             <DialogTitle>{deleting?.items.length === 1 ? "Delete session?" : `Delete ${deleting?.items.length ?? 0} sessions?`}</DialogTitle>
             <DialogDescription>
-              This permanently deletes the selected sessions, with their messages, tool results, images and files. A deleted session's sub-agents stay, as sessions of
-              their own. This action cannot be undone.
+              {deleting?.items.length === 1
+                ? "This permanently deletes the selected session, with its messages, tool results, images and files, and its artifacts folder on your workers. Its sub-agents stay, as sessions of their own."
+                : "This permanently deletes the selected sessions, with their messages, tool results, images and files, and their artifacts folders on your workers. A deleted session's sub-agents stay, as sessions of their own."}{" "}
+              This action cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm">

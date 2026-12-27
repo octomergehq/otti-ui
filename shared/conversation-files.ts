@@ -119,8 +119,15 @@ export function conversationFileUnavailableText(code: ConversationFileUnavailabl
   }
 }
 
-/** Where the bytes of a served file came from (`x-r5d-file-source` of the content routes). */
-export type ConversationFileSource = "cache" | "synchronized" | "worker";
+/**
+ * Where the bytes of a served file came from (`x-r5d-file-source` of the
+ * content routes). The last two only once the conversation whose folder held
+ * the file is deleted, from what this conversation's own model received of it:
+ * - `stored`: the file itself (a PDF or text attachment, a picture the model got as it is);
+ * - `picture`: a picture fitted and encoded for the model, which is not the file: only a preview gets it.
+ */
+export const CONVERSATION_FILE_SOURCES = ["cache", "synchronized", "worker", "stored", "picture"] as const;
+export type ConversationFileSource = (typeof CONVERSATION_FILE_SOURCES)[number];
 
 /**
  * A recorded file, by its record, or by the link that names it: its path and

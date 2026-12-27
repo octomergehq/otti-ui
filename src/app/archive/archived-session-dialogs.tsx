@@ -203,7 +203,7 @@ export function DeleteArchivedSessionsDialog({ sessions, onClose, onDeleted }: {
           <DialogTitle>{one ? "Delete session?" : `Delete ${plural(left.length, "session")}?`}</DialogTitle>
           <DialogDescription>
             This permanently deletes {one ? quoted(left[0]?.name) : `these ${left.length} archived sessions`}: {PRODUCT_NAME} erases {one ? "its" : "their"} messages, tool results,
-            images and files within minutes. Files the agent saved on your workers stay there, and {one ? "its branch stays" : "their branches stay"} as {one ? "it is" : "they are"}.
+            images and files within minutes, and your workers delete {one ? "its artifacts folder" : "their artifacts folders"}. {one ? "Its branch stays as it is" : "Their branches stay as they are"}.
             This can't be undone.
           </DialogDescription>
         </DialogHeader>

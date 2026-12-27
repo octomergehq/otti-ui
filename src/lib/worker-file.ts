@@ -1,5 +1,6 @@
 import {
   CONVERSATION_FILE_KINDS,
+  CONVERSATION_FILE_SOURCES,
   CONVERSATION_FILE_UNAVAILABLE,
   ownConversationFileUrl,
   publicConversationFileUrl,
@@ -22,8 +23,9 @@ export const NO_SOURCE_WORKER = "File unavailable: this message has no recorded 
 /** Where a worker file's bytes came from: its message's source worker,
  * or, while that worker is unavailable, the synchronized workspace read on
  * another worker or from the synchronized copy itself. A recorded file's
- * came from the file cache, the synchronized workspace or its owner's
- * worker (`servedFrom`, null when the server didn't say), which is never named;
+ * came from the file cache, the synchronized workspace, its owner's
+ * worker or the conversation's own copy (`servedFrom`, null when the server
+ * didn't say), and the worker is never named;
  * `kind` is how it came into the conversation (`x-r5d-file-recorded`). A live
  * address answers with a record where it can't read the file live: an
  * attachment whose worker was replaced or removed, a fork's copy of its
@@ -35,14 +37,19 @@ export type WorkerFileReadFrom =
   | { source: "worker" | "synchronized-worker" | "synchronized"; worker: string | null; path?: string }
   | { source: "recorded"; servedFrom: ConversationFileSource | null; kind: ConversationFileKind | null };
 
+/** Where a recorded file's bytes came from, as its answer says; null when it doesn't. */
+function servedFromOf(response: Response): ConversationFileSource | null {
+  const source = response.headers.get("x-r5d-file-source");
+  return CONVERSATION_FILE_SOURCES.find((known) => known === source) ?? null;
+}
+
 /** A recorded file's answer: where its bytes came from and the record's kind. Null for a live read's. */
 function recordedFrom(response: Response): Extract<WorkerFileReadFrom, { source: "recorded" }> | null {
   const kind = response.headers.get("x-r5d-file-recorded");
   if (kind === null) return null;
-  const source = response.headers.get("x-r5d-file-source");
   return {
     source: "recorded",
-    servedFrom: source === "cache" || source === "synchronized" || source === "worker" ? source : null,
+    servedFrom: servedFromOf(response),
     kind: (CONVERSATION_FILE_KINDS as readonly string[]).includes(kind) ? (kind as ConversationFileKind) : null,
   };
 }
@@ -294,9 +301,7 @@ async function fetchRecordedFile(request: RecordedFileRequest, signal: AbortSign
     }
     throw error;
   }
-  const source = read.response.headers.get("x-r5d-file-source");
-  const servedFrom: ConversationFileSource | null = source === "cache" || source === "synchronized" || source === "worker" ? source : null;
-  return { bytes: read.bytes, size: read.size, version: read.version, from: recordedFrom(read.response) ?? { source: "recorded" as const, servedFrom, kind: null } };
+  return { bytes: read.bytes, size: read.size, version: read.version, from: recordedFrom(read.response) ?? { source: "recorded" as const, servedFrom: servedFromOf(read.response), kind: null } };
 }
 
 /** Read a previewed file from its worker (or its record) and keep the copy in this page's memory. */

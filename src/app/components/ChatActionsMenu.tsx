@@ -739,8 +739,8 @@ export function ChatActionsMenu({
           <DialogHeader>
             <DialogTitle>Delete session?</DialogTitle>
             <DialogDescription>
-              This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes. Files the agent saved on
-              your workers stay there, and its branch stays as it is. This can't be undone.
+              This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes, and your workers delete its
+              artifacts folder. Its branch stays as it is. This can't be undone.{archived ? "" : " To keep its files, archive it instead."}
             </DialogDescription>
           </DialogHeader>
           {dialog === "delete" ? <DeleteChatProcesses sessionId={chat.id} /> : null}

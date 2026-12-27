@@ -873,7 +873,7 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
           <DialogTitle>Delete conversation?</DialogTitle>
           <DialogDescription>
             This permanently deletes “{name}” and frees its {formatSize(conversation.bytes)}: {PRODUCT_NAME} erases its messages, tool results, images and files within
-            minutes. Its sub-agents are kept, files the agent saved on your workers stay there, and its branch stays as it is. This can't be undone.
+            minutes, and your workers delete its artifacts folder. Its sub-agents are kept, and its branch stays as it is. This can't be undone.
           </DialogDescription>
         </DialogHeader>
         <DeleteChatProcesses sessionId={conversation.sessionId} />

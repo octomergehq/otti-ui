@@ -266,7 +266,12 @@ export function DeleteBranchDialog({
           </DialogTitle>
           <DialogDescription>
             This permanently deletes the branch from {PRODUCT_NAME} and its checkout from every worker, with {goes} on it
-            {sessions === 0 ? "" : ": their messages, tool results, images and files"}, and stops the processes still running in it. This can't be undone.
+            {sessions === 0
+              ? ""
+              : sessions === 1
+                ? ": its messages, tool results, images and files, and its artifacts folder on your workers"
+                : ": their messages, tool results, images and files, and their artifacts folders on your workers"}
+            , and stops the processes still running in it. This can't be undone.
           </DialogDescription>
         </DialogHeader>
         {retry && lastError ? <p className="text-sm text-destructive">Last attempt failed: {lastError}</p> : null}
@@ -280,7 +285,7 @@ export function DeleteBranchDialog({
             Deleting {target.branchName}…{retrying ? ` ${deletionRetryText(retrying)}` : ""}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={pending}>
             Cancel
           </Button>

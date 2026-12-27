@@ -210,8 +210,8 @@ export function DeleteBranchesDialog({
           <DialogTitle className="break-words">{label}?</DialogTitle>
           <DialogDescription>
             {onlyChats
-              ? "These branches are already gone: this permanently deletes the sessions that still refer to them, with their messages, tool results, images and files."
-              : `This permanently deletes ${shown.length === 1 ? "the branch" : "the branches"} from ${PRODUCT_NAME} and from every worker's checkout, with ${sessions === 0 ? "no session: none is on them" : `the ${countSessions(sessions)} on ${shown.length === 1 ? "it" : "them"}`}, and stops the processes still running there.`}{" "}
+              ? "These branches are already gone: this permanently deletes the sessions that still refer to them, with their messages, tool results, images and files, and their artifacts folders on your workers."
+              : `This permanently deletes ${shown.length === 1 ? "the branch" : "the branches"} from ${PRODUCT_NAME} and from every worker's checkout, with ${sessions === 0 ? "no session: none is on them" : `the ${countSessions(sessions)} on ${shown.length === 1 ? "it" : "them"} and ${sessions === 1 ? "its artifacts folder" : "their artifacts folders"} on your workers`}, and stops the processes still running there.`}{" "}
             This can't be undone.
           </DialogDescription>
         </DialogHeader>
@@ -241,7 +241,7 @@ export function DeleteBranchesDialog({
             {error}
           </p>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" disabled={deleting} onClick={() => close(false)}>
             Cancel
           </Button>

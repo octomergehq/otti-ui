@@ -548,10 +548,17 @@ function servedFromText(servedFrom: ConversationFileSource | null, owner: string
       return "From the synchronized workspace.";
     case "worker":
       return owner === null ? "From your worker." : `From ${owner}'s worker.`;
+    case "stored":
+      return "From the copy stored with this conversation.";
     default:
       return null;
   }
 }
+
+/** A picture whose file went with the conversation that held it: this conversation still has it as its model received it
+ * (`servedFrom` `picture`), which isn't the file. */
+const RECEIVED_PICTURE = "Shown as the model received it.";
+const RECEIVED_PICTURE_WHY = "The file itself was deleted with the conversation it came from.";
 
 /** What a refusal of a recorded file looks like, by its `code` (shared/conversation-files.ts). */
 const UNAVAILABLE_ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -669,7 +676,9 @@ export function WorkerFileFrame({
   const tall = preview ? editor || preview.kind === "image" : !error && (getLanguageForFile(selection.path) !== "plaintext" || isImage || !!selection.lines);
   // The file's size as its worker reported it, which a download of more than one read can't give the browser.
   const size = copy ? formatTransferBytes(copy.size) : null;
-  const downloadHref = request ? workerFileDownloadUrl(request) : null;
+  // A picture as the model received it has no file behind it to download.
+  const receivedPicture = copy?.from?.source === "recorded" && copy.from.servedFrom === "picture";
+  const downloadHref = request && !receivedPicture ? workerFileDownloadUrl(request) : null;
   const dialog = chrome === "dialog";
   const download =
     downloadHref && (copy || refused) ? (
@@ -810,6 +819,10 @@ export function WorkerFileFrame({
               On this device; it is uploaded to the conversation's worker when you save or send the message. Pictures, recordings and videos show
               whole, text its first 8 MiB.
             </p>
+          ) : receivedPicture ? (
+            <p className="text-muted-foreground">
+              {RECEIVED_PICTURE} {RECEIVED_PICTURE_WHY}
+            </p>
           ) : recorded || source.kind !== "owner" ? (
             // Never a worker's name: a teammate reads this.
             <p className="text-muted-foreground">
@@ -849,7 +862,7 @@ export function WorkerFileFrame({
                 : `Read at ${readTime(copy)}. Coming back to this file shows what was read at once while the file is read again; Reload reads it now.`}
             </p>
           ) : null}
-          {selection.local ? null : (
+          {selection.local || receivedPicture ? null : (
             <p className="mt-2 text-muted-foreground">
               Previews show pictures, recordings and videos of any size, and the first 8 MiB of text. Download takes the whole file.
             </p>
@@ -939,11 +952,13 @@ export function WorkerFileFrame({
         <DialogDescription className="sr-only">
           {selection.local
             ? "Preview of a file on this device."
-            : recorded
-              ? "Preview of one of this conversation's files."
-              : recordedCopy
-                ? RECORDED_VERSION[recordedCopyAs]
-                : "Preview of a worker file."}{" "}
+            : receivedPicture
+              ? RECEIVED_PICTURE
+              : recorded
+                ? "Preview of one of this conversation's files."
+                : recordedCopy
+                  ? RECORDED_VERSION[recordedCopyAs]
+                  : "Preview of a worker file."}{" "}
           Open File information for its path and availability.
         </DialogDescription>
       ) : null}
@@ -957,7 +972,14 @@ export function WorkerFileFrame({
           There's no file at the linked path, so this is the one in this conversation's artifacts folder.
         </p>
       ) : null}
-      {recordedCopy ? (
+      {receivedPicture ? (
+        <p role="status" className="flex shrink-0 items-start gap-1.5 border-b px-4 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          <History aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+          <span className="min-w-0">
+            <span className="font-medium text-foreground">{RECEIVED_PICTURE}</span> {RECEIVED_PICTURE_WHY}
+          </span>
+        </p>
+      ) : recordedCopy ? (
         <p role="status" className="flex shrink-0 items-start gap-1.5 border-b px-4 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <History aria-hidden="true" className="mt-px size-3.5 shrink-0" />
           <span className="min-w-0">

@@ -91,8 +91,8 @@ export function DeleteArchivedBranchesDialog({
           <DialogTitle className="break-all">{several ? `Delete ${countBranches(pending.length)} for good?` : `Delete ${pending[0]?.branchName ?? "the branch"} for good?`}</DialogTitle>
           <DialogDescription>
             This permanently deletes {several ? "these archived branches" : "this archived branch"}: {several ? "their" : "its"} files and history on {PRODUCT_NAME} and{" "}
-            {conversations ? countConversations(conversations) : `${several ? "their" : "its"} conversations`}. Commits already pushed to your remote stay there. This action
-            cannot be undone.
+            {conversations ? countConversations(conversations) : `${several ? "their" : "its"} conversations`}, with {conversations === 1 ? "its artifacts folder" : "their artifacts folders"} on
+            your workers. Commits already pushed to your remote stay there. This action cannot be undone.
           </DialogDescription>
         </DialogHeader>
         <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-sm">
