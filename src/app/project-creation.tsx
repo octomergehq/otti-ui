@@ -35,6 +35,12 @@ export const projectCreationRequests = {
     const { initialized, importRunning, connection } = (await client.retryProjectRepositoryImport({ params: { projectId }, body: {} })).payload;
     return { initialized, importRunning, connection };
   },
+  startWithoutRemote: async (projectId: string) => {
+    await client.startProjectWithoutRemote({ params: { projectId }, body: {} });
+    // The project has its first branch now: its pages read both again.
+    void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", projectId] }).catch(console.error);
+    void queryClient.invalidateQueries({ queryKey: ["getProjectRepoConnection", projectId] }).catch(console.error);
+  },
   findProject: async (slug: string) =>
     (await client.getProjects({})).payload.find((project) => project.slug.toLowerCase() === slug.toLowerCase()) ?? null,
   repository: async (projectId: string) => {

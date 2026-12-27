@@ -3,9 +3,10 @@
  * setup waits for Check access to read the repository, then for Import repository, or its import runs, stopped or
  * failed), or it has no remote at all (its remote was removed before anything was imported). There is no branch to
  * start a chat on, nor one to start a branch from, until the import gives the project its first branch, so New Chat
- * (`purpose` chat) and the New branch dialog (`purpose` branch) offer none and show this instead, with the way on: the
- * project's Repository settings, where the remote is set up (or replaced, or added, or the project started without
- * one), Import repository once a check read the repository, and Retry import.
+ * (`purpose` chat) and the New branch dialog (`purpose` branch) offer none and show this instead, as the pages of a
+ * branch the project doesn't have yet do (`purpose` page), with the way on: the project's Repository settings, where the
+ * remote is set up (or replaced, or added, or the project started without one), Import repository once a check read the
+ * repository, and Retry import.
  */
 import { Link } from "@richie-router/react";
 import { Loader2 } from "lucide-react";
@@ -17,14 +18,14 @@ import { PRODUCT_NAME } from "@/app/product-name";
 export function ProjectHistoryNotice({ project, view, purpose, onNavigate }: {
   project: { id: string; slug: string };
   view: ProjectRepositoryView;
-  purpose: "chat" | "branch";
+  purpose: "chat" | "branch" | "page";
   /** Called as the link to the project's settings is followed (a dialog closes). */
   onNavigate?: () => void;
 }) {
   const state = importStateOf(view);
   const step = importProgressText(view);
   const name = <span className="font-medium text-foreground">{project.slug}</span>;
-  const missing = purpose === "chat" ? "no branch to start a chat on" : "no branch to start a new branch from";
+  const missing = purpose === "chat" ? "no branch to start a chat on" : purpose === "branch" ? "no branch to start a new branch from" : "no branches";
   const then = purpose === "chat" ? "a new chat can then start on its branch" : "its first branch then shows up";
   const settings = (
     <Link

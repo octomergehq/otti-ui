@@ -15,7 +15,7 @@ import { getMobileChatHeaderSessionName, type ChatHeaderRepositoryState } from "
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import { useArchivedBranch } from "@/app/archive/use-archive";
 import type { BranchMenuFacts } from "@/app/sidebar/BranchMenu";
-import { useBranchRowState, type BranchRowState } from "@/app/sidebar/branch-state";
+import { useBranchRowState, useProjectBranches, type BranchRowState } from "@/app/sidebar/branch-state";
 import { projectDisplayName } from "@/app/sidebar/project-names";
 import { sessionSharesOf, useOwnShareIndex, type OwnShare } from "@/app/teams/share-indicators";
 import { relativeTime, type TeamPerson } from "@/app/teams/team-ui";
@@ -105,6 +105,21 @@ export function useBranchFacts(projectId: string | undefined, branchName: string
 export function useAbsentBranch(projectId: string | undefined, branchName: string | undefined): boolean | undefined {
   const { state, archived, absent } = useBranchFacts(projectId, branchName);
   return state.known && archived !== undefined ? absent : undefined;
+}
+
+/**
+ * The repository view of a project without history, which has no branch at all, archived ones included: its remote's
+ * repository isn't imported, or it has no remote and no first commit. ProjectHistoryNotice says from it where the
+ * project stands. Null for a project with history or one that can't be read, undefined until that is known. The change
+ * feed keeps both reads current, so a page shows its branch once the project has it.
+ */
+export function useProjectWithoutHistory(projectId: string): RepositoryView | null | undefined {
+  const branches = useProjectBranches(projectId);
+  const repository = api.getProjectRepoConnection.useQuery({ queryKey: repositoryViewQueryKey(projectId), queryData: { params: { projectId } } });
+  const list = branches.data?.status === 200 ? branches.data.payload : undefined;
+  const view = repository.data?.status === 200 ? repository.data.payload : undefined;
+  if (!list || !view) return branches.isError || repository.isError ? null : undefined;
+  return view.initialized || list.branches.length || list.archived?.length ? null : view;
 }
 
 /** Processes running on a branch (a deletion is refused while one runs), from the query the sidebar's open menus and cards read too (processes.ts); the change feed's `processRuns` family refreshes it while it is read. */

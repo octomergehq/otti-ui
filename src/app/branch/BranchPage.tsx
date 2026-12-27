@@ -11,6 +11,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, CircleCheck, CloudDownload, CloudOff
 import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
+import { ProjectHistoryNotice } from "@/app/components/ProjectHistoryNotice";
 import { repositorySplitWords } from "@/app/components/RepositoryMatchNotice";
 import { fullyMerged, NEW_COMMITS_WORDS, remoteUnavailableWords, unpushedWords, unpushedWork } from "@/app/sidebar/branch-state";
 import { ShareDialog } from "@/app/teams/share-dialog";
@@ -37,6 +38,7 @@ import {
   useBranchRepositoryState,
   useBranchSessions,
   useProject,
+  useProjectWithoutHistory,
   type BranchReader,
 } from "./use-branch-data";
 
@@ -51,6 +53,9 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
   const project = useProject(projectId);
   const remote = useBranchRemote(projectId);
   const { state: branch, archived, absent } = useBranchFacts(projectId, branchName);
+  // A project without history has no branch yet: the page says where the project stands instead of what the branch lacks.
+  const history = useProjectWithoutHistory(projectId);
+  const withoutHistory = absent ? history : null;
   const processes = useBranchProcessRuns(projectId, branchName);
   const sessions = useBranchSessions(projectId, branchName);
   // Asked for only once the branch list and the archive say the project has the branch: a gone one has no state.
@@ -131,6 +136,9 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
       <BranchOverview
         label={`Branch ${branchName}`}
         heading={<h1 className="sr-only">{branchName}</h1>}
+        notice={
+          withoutHistory ? <ProjectHistoryNotice project={{ id: projectId, slug: project?.project.slug ?? "This project" }} view={withoutHistory} purpose="page" /> : null
+        }
         sessions={{
           id: "branch-sessions",
           title: "Sessions",
@@ -157,8 +165,8 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
                 manage={manage}
                 emptyText={unavailable ? "No session is on this branch." : "No session is on this branch yet. New chat starts one."}
               />
-              {/* Why New chat can't start one here, beside the list it would add to. */}
-              {unavailable ? <p className="mt-2 text-xs text-muted-foreground">{unavailable}</p> : null}
+              {/* Why New chat can't start one here, beside the list it would add to, unless the notice above says it. */}
+              {unavailable && !withoutHistory ? <p className="mt-2 text-xs text-muted-foreground">{unavailable}</p> : null}
             </>
           ) : (
             <p role="status" className="flex items-center gap-2 px-2 py-4 text-sm text-muted-foreground">
@@ -168,11 +176,11 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
           ),
         }}
         facts={[
-          // The review: a linked one wherever it is; none on a branch that could have one (not the primary branch, a project with a remote), with Create pull request where the provider can.
-          review || (!isPrimary && remote)
+          // The review: a linked one wherever it is; none on a branch that could have one (not the primary branch, a project with a remote and history), with Create pull request where the provider can.
+          review || (!isPrimary && remote && withoutHistory === null)
             ? { id: "branch-review", title: capitalized(noun), content: <ReviewDetails review={review} none={review ? null : { noun, facts: [], reviewFacts: [], ...(git.none?.unknown ? { unknown: git.none.unknown } : {}), create: git.none?.create }} branchName={branchName} /> }
             : null,
-          {
+          withoutHistory === null && {
             id: "branch-git",
             title: "Git",
             action: absent ? null : (

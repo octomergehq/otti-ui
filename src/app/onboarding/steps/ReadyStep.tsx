@@ -359,6 +359,10 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
     }
     if (choice?.kind === "new") {
       const slug = choice.slug.trim();
+      // A project an earlier task here made under this name, whose first commit was refused: the next task finishes it.
+      const taken = projects.find((candidate) => candidate.slug.toLowerCase() === slug.toLowerCase());
+      const made = taken && tracked.find((entry) => entry.newProject?.source === "none" && entry.newProject.projectId === taken.id)?.newProject;
+      if (made) return { destination: { project: { slug: taken.slug }, newProject: made }, problem: null };
       const problem = slugProblem(slug);
       return problem ? { destination: null, problem } : { destination: { project: { slug }, newProject: { source: "none" } }, problem: null };
     }
@@ -592,7 +596,10 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
                 onChange={(event) => update({ project: { kind: "new", slug: event.target.value } })}
               />
               <p id={`${fieldId}-project-note`} className={cn("text-xs", target.problem ? "text-destructive" : "text-muted-foreground")}>
-                {target.problem ?? `${PRODUCT_NAME} creates it when the task starts, with an initial commit on main and without a remote; add one later in its settings.`}
+                {target.problem ??
+                  (target.destination && "newProject" in target.destination && target.destination.newProject.projectId
+                    ? `${PRODUCT_NAME} makes its first commit when the task starts.`
+                    : `${PRODUCT_NAME} creates it when the task starts, with an initial commit on main and without a remote; add one later in its settings.`)}
               </p>
             </div>
           ) : (

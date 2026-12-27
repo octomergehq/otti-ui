@@ -64,21 +64,25 @@ function ProjectSourcePicker({ value, onChange, disabled, sources }: { value: st
 /** A project without a remote: an initial commit in r5d, created in the background like an import. */
 function NoRemoteProjectStarter({
   slugProblem,
+  added,
   busy,
   onCreate,
 }: {
   slugProblem: SlugProblem;
+  /** Whether a project was added from here under this name; its notice says how it stands. */
+  added: (slug: string) => boolean;
   busy: boolean;
   onCreate: (slug: string) => void;
 }) {
   const [slug, setSlug] = useState("");
-  const problem = slug.trim() ? slugProblem(slug) : null;
+  const addedHere = added(slug);
+  const problem = slug.trim() && !addedHere ? slugProblem(slug) : null;
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (slug.trim() && !problem && !busy) onCreate(slug.trim());
+        if (slug.trim() && !problem && !addedHere && !busy) onCreate(slug.trim());
       }}
     >
       <fieldset disabled={busy} className="grid min-w-0 gap-2">
@@ -103,7 +107,7 @@ function NoRemoteProjectStarter({
         {PRODUCT_NAME} creates the project with an initial commit on <code>main</code>. Agents work on it and on new branches as usual. Pull, Push and reviews
         need a remote, which you can add later in the project's settings.
       </p>
-      <Button type="submit" disabled={!slug.trim() || busy || Boolean(problem)}>
+      <Button type="submit" disabled={!slug.trim() || busy || addedHere || Boolean(problem)}>
         <FolderPlus className="mr-2 h-4 w-4" />
         {busy ? "Creating project…" : "Create project"}
       </Button>
@@ -159,6 +163,11 @@ export function NewProjectPage() {
 
   const busy = Boolean(pendingJob);
 
+  // A project without a remote that was added from here took the name itself: the notice below says whether its first
+  // commit was refused or it is ready, so the form doesn't call the name taken, and doesn't create it again.
+  const addedWithoutRemote = (slug: string) =>
+    jobs.some((job) => job.input.source === "none" && !!job.input.projectId && job.input.slug.toLowerCase() === slug.trim().toLowerCase());
+
   const handleCreateWithoutRemote = (slug: string) => {
     if (busy || slugProblem(slug)) return;
     start({ source: "none", name: slug, slug }, shouldOpenCreatedProject);
@@ -184,7 +193,7 @@ export function NewProjectPage() {
             return (
               <div key={entry.id} hidden={entry.id !== source.id}>
                 {!provider ? (
-                  <NoRemoteProjectStarter slugProblem={slugProblem} busy={busy} onCreate={handleCreateWithoutRemote} />
+                  <NoRemoteProjectStarter slugProblem={slugProblem} added={addedWithoutRemote} busy={busy} onCreate={handleCreateWithoutRemote} />
                 ) : Own ? (
                   <Own takenSlugs={takenSlugs} slugProblem={slugProblem} disabled={busy} />
                 ) : (

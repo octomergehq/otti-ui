@@ -129,11 +129,11 @@ export type NewChatSubmission = {
 } & ContextSelection;
 
 /** Where the chat goes: a branch of one of the account's projects (or a new branch of it), with a launch link's work
- * items and share for a launch's message, a new project of this name, which the entry creates first, or no project at
- * all: a workspace chat. */
+ * items and share for a launch's message, a new project of this name, which the entry creates first (or finishes, when
+ * an earlier entry left it without its first commit), or no project at all: a workspace chat. */
 export type NewChatDestination =
   | { project: { id: string; slug: string }; branchName: string; newBranch?: Omit<NewChatNewBranch, "requestId">; launch?: ChatLaunch }
-  | { project: { slug: string }; newProject: NewChatNewProject }
+  | { project: { slug: string }; newProject: NewChatProjectCreation }
   | { workspace: true };
 
 /** What only this tab knows about an entry it works on. */
@@ -367,9 +367,9 @@ const BRANCH_ANSWERS_LOST_TOLERATED = 12;
  * (`requested`), so a retry after a lost answer or a reload looks for the
  * project that attempt may have made (the account's project of that name:
  * without a remote, one without a remote; from a repository, one of the same
- * repository) instead of being refused the name; a refusal made nothing and
- * clears it. The project is kept once it is known, so a retry only finishes
- * what is left, such as an import refused after the project was made. An
+ * repository) instead of being refused the name; a refusal clears it. The
+ * project is kept once it is known, so a retry only finishes what is left,
+ * such as an import or a first commit refused after the project was made. An
  * import that outlasts its request goes on in the background: the step
  * follows it to its end, and the entry shows where it is meanwhile
  * (useImportProgressText), until the import ends or the entry is removed.
@@ -646,7 +646,9 @@ async function work(id: string, controller: AbortController) {
     // is gone before this wait ends, so its entry stays pending, and the next page continues it.
     if (!(error instanceof StepError) && requestOutcomeUnknown(error)) await sleep(LEAVING_PAGE_MS, signal).catch(() => undefined);
     if (signal.aborted || !entryOf(id)) return;
-    const fallback = step ? STEP_FAILURE[step] : "Something went wrong.";
+    // A new project exists by now when its import or its first commit is what was refused: its creation didn't fail.
+    const made = step === "project" && !!entryOf(id)?.newProject?.projectId;
+    const fallback = made ? "The project isn't ready yet." : step ? STEP_FAILURE[step] : "Something went wrong.";
     // A step's own explanation stands alone; a server's or a network's reason follows what failed.
     const reason = error instanceof StepError ? null : apiErrorMessage(error, "");
     updateEntry(id, { status: "failed", error: error instanceof StepError ? error.message : reason ? `${fallback} ${reason}` : fallback });

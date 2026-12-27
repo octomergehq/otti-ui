@@ -10,7 +10,7 @@ import type { GitProviderId } from "../../shared/git-providers";
 export type ProjectCreationInput =
   | { source: "repository"; provider: GitProviderId; repositoryId: string; name: string; slug: string; projectId?: string }
   | { source: "new-repository"; provider: GitProviderId; name: string; slug: string; description?: string; visibility: "private" | "public" }
-  /** `projectId` once an attempt is known to have created the project, so a retry only checks its initial commit. */
+  /** `projectId` once an attempt is known to have created the project, so a retry only makes the first commit it lacks. */
   | { source: "none"; name: string; slug: string; projectId?: string };
 
 export type ProjectCreationBody = { slug: string; remote: { type: "repository"; provider: GitProviderId; repositoryId: string } | { type: "none" } };
@@ -83,6 +83,10 @@ type CreationDependencies = {
   /** Retry import: starts the project's import again when it stopped before it finished, or waits for the one
    * that runs, in the request (up to the server's wait); answers the repository's state. */
   retryImport: (projectId: string) => Promise<ProjectRepositoryState>;
+  /** Start without a remote: makes the first commit of a project that has neither a remote nor history, in the
+   * request, or waits for the attempt that runs; answers once the project has its first branch, or rejects with why
+   * it has none. */
+  startWithoutRemote: (projectId: string) => Promise<unknown>;
   /** The account's project with this slug, or null. */
   findProject: (slug: string) => Promise<{ id: string } | null>;
   repository: (projectId: string) => Promise<ProjectRepositoryState>;
@@ -107,7 +111,10 @@ type CreationDependencies = {
  * only repeats what is left: a project recorded before its import was refused,
  * or created by an attempt whose answer was lost (an import can outlast the
  * edge's 100 s response limit), is found by its slug and source, and its
- * import is asked for again; the server continues the same import.
+ * import is asked for again; the server continues the same import. So is a
+ * project without a remote whose first commit was refused (storage has no room
+ * for it): a retry starts that project without a remote, and never adds it
+ * again, which its own name would refuse.
  */
 export async function createProjectInBackground(job: ProjectCreationJob, dependencies: CreationDependencies): Promise<{ id: string }> {
   let input = job.input;
@@ -136,21 +143,26 @@ export async function createProjectInBackground(job: ProjectCreationJob, depende
       }
       asked = true;
     } catch (error) {
-      // The project may exist: recorded before its import was refused, or
-      // created by an attempt whose answer was lost. It is this job's when
-      // its slug names a project of the same repository; without a remote,
-      // only once an answer was lost (a refusal creates nothing).
+      // The project may exist: recorded before its import or first commit was
+      // refused, or created by an attempt whose answer was lost. It is this
+      // job's when its slug names a project of the same repository. A job
+      // without a remote looks for a project without one: any after a lost
+      // answer, one without history after a refusal, and none when the
+      // refusal says that the name was taken before.
       const unknown = dependencies.outcomeUnknown(error);
       if (unknown) job.uncertain = true;
-      const existing = repositoryId || job.uncertain ? await dependencies.findProject(input.slug).catch(() => null) : null;
+      const taken = EXISTS.has(dependencies.errorCode(error) ?? "");
+      const existing = repositoryId || job.uncertain || !taken ? await dependencies.findProject(input.slug).catch(() => null) : null;
       const state = existing ? await dependencies.repository(existing.id).catch(() => null) : null;
-      const ours = !!existing && !!state && (repositoryId ? state.connection?.providerRepoId === repositoryId : !state.connection);
+      const ours =
+        !!existing && !!state && (repositoryId ? state.connection?.providerRepoId === repositoryId : !state.connection && (!!job.uncertain || !state.initialized));
       if (!ours) throw error;
       projectId = existing!.id;
       job.input = { ...input, projectId };
-      // A refused import keeps its reason, and Retry asks for it again; a
-      // project that exists already (an earlier attempt made it) continues.
-      if (!unknown && !EXISTS.has(dependencies.errorCode(error) ?? "")) throw error;
+      // A refused import or first commit keeps its reason, and Retry asks for
+      // it again; a project that exists already (an earlier attempt made it)
+      // continues.
+      if (!unknown && !taken) throw error;
       // The request ran the import and answered that it failed for now (the host didn't answer, or doesn't serve a
       // repository it has just created yet): that is this run's answer, unless the import runs again meanwhile.
       if (dependencies.errorCode(error) === "import_pending") asked = true;
@@ -159,8 +171,15 @@ export async function createProjectInBackground(job: ProjectCreationJob, depende
   // The project exists: finish what is left of it.
   const state = await readState(() => dependencies.repository(projectId), dependencies);
   if (!repository) {
-    if (!state.initialized) throw new Error("The project was created, but its initial commit is not done yet. Retry checks it again.");
     job.branchName = "main";
+    if (!state.initialized) {
+      job.message = "Making the project's first commit…";
+      dependencies.update();
+      await dependencies.startWithoutRemote(projectId).catch((error: unknown) => {
+        // Made meanwhile: by the attempt whose answer was lost, or by the server, which tries it again by itself.
+        if (dependencies.errorCode(error) !== "project_initialized") throw error;
+      });
+    }
     return { id: projectId };
   }
   job.branchName = await importedBranch(job, projectId, repository, state, asked, dependencies);
