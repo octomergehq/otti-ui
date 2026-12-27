@@ -33,9 +33,10 @@ export const RESOURCE_LEASE_MS = 45_000;
  */
 export const RESOURCE_HEARTBEAT_INTERVAL_MS = 20_000;
 /**
- * A healthy r5d-worker polls about every 250 ms; its longest healthy gap is one
- * poll timeout (10 s) plus the 250 ms retry delay. A healthy r5d-browser polls
- * about every 300 ms and heartbeats at least every 10 s while a long action
+ * A healthy r5d-worker polls again 250 ms after each answer, which the server
+ * holds for at most a few seconds while it has nothing to say; its longest
+ * healthy gap is one poll timeout (10 s) plus the 250 ms retry delay. A healthy
+ * r5d-browser polls alike and heartbeats at least every 10 s while a long action
  * runs. Its recorded heartbeat is therefore at most about 30 s old: the 20 s
  * recording interval plus that gap. Stale starts 5 s later, 10 s before the
  * lease expires at 45 s.
