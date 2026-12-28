@@ -221,10 +221,11 @@ const PRICING_RULES: readonly PricingRule[] = [
   { match: /^claude-3-opus(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 75.0, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75, cacheWrite1hPerMillion: 30.0 } },
 
   // --- OpenAI GPT-6 / Codex / GPT-5 / GPT-4 / o-series ---
-  // GPT-6.3 Astra, GPT-6.2 Sol and GPT-6 Sol at OpenAI's Standard list price for prompts of up to 272,000 input tokens.
+  // GPT-6.3 Astra, GPT-6.2 Sol, GPT-6 Sol and GPT-6 Luna at OpenAI's Standard list price for prompts of up to 272,000 input tokens.
   { match: /^gpt-6(?:[.-]\d+)?-astra(?:$|[.-])/, rate: { inputPerMillion: 8.0, outputPerMillion: 40.0, cacheReadPerMillion: 0.4, cacheWritePerMillion: 10.0 } },
   { match: /^gpt-6-sol(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 2.5 } },
   { match: /^gpt-6(?:[.-]\d+)?-sol(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 2.5 } },
+  { match: /^gpt-6(?:[.-]\d+)?-luna(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.5, cacheReadPerMillion: 0.01, cacheWritePerMillion: 0.125 } },
   { match: /^gpt-6(?:$|[.-])/, rate: { inputPerMillion: 2.5, outputPerMillion: 15.0, cacheReadPerMillion: 0.25, cacheWritePerMillion: null } },
   { match: /^gpt-5(?:[.-]\d+)?-nano(?:$|[.-])/, rate: { inputPerMillion: 0.05, outputPerMillion: 0.4, cacheReadPerMillion: 0.005, cacheWritePerMillion: null } },
   { match: /^gpt-5(?:[.-]\d+)?-mini(?:$|[.-])/, rate: { inputPerMillion: 0.25, outputPerMillion: 2.0, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },

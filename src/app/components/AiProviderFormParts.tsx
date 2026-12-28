@@ -113,6 +113,9 @@ export function HeadersEditor({ entries, onChange }: { entries: HeaderEntry[]; o
 const CLAUDE_OPUS = "Complex coding, long agentic tasks and careful review.";
 const CLAUDE_SONNET = "Fast and capable: everyday coding and most agent work.";
 const CLAUDE_HAIKU = "The fastest and cheapest: quick, simple tasks and short lookups.";
+const GPT_ASTRA = "Complex coding and reasoning, and long agentic tasks.";
+const GPT_SOL = "Everyday coding and most agent work.";
+const GPT_LUNA = "The cheapest: quick, simple tasks and short lookups.";
 
 /**
  * The models a new connection starts with, each by its own ID with
@@ -121,8 +124,12 @@ const CLAUDE_HAIKU = "The fastest and cheapest: quick, simple tasks and short lo
  * with Anthropic's current Opus, Sonnet and Haiku, each with the context
  * window, output limit, efforts and default effort Anthropic gives it: these
  * models think adaptively at every effort, so a large output limit leaves
- * room for thinking at the higher ones. An OpenAI-compatible endpoint
- * starts empty: its models come from Load models or are added by hand.
+ * room for thinking at the higher ones. An OpenAI connection starts with the
+ * three models OpenAI recommends, in the same way but for the context window:
+ * they have 1,050,000 tokens, and a request with more than 272,000 input tokens
+ * costs twice as much, so a chat is compacted before it gets there. An
+ * OpenAI-compatible endpoint starts empty: its models come from Load models or
+ * are added by hand.
  * Bedrock uses the US geo inference profiles; another region's profiles start
  * with its own prefix (`eu.`, `apac.`) or `global.`.
  */
@@ -139,22 +146,9 @@ export function defaultCatalog(kind: AiProviderType): ModelCatalog {
     case "openai_api_key":
       return {
         models: [
-          {
-            modelId: "gpt-5",
-            displayName: "GPT-5",
-            description: "OpenAI's flagship reasoning model: complex coding and agentic tasks.",
-            efforts: ["minimal", "low", "medium", "high"],
-            defaultEffort: "high",
-            contextWindow: 200_000,
-          },
-          {
-            modelId: "gpt-5-mini",
-            displayName: "GPT-5 mini",
-            description: "Faster and cheaper than GPT-5: well-defined, everyday tasks.",
-            efforts: ["minimal", "low", "medium", "high"],
-            defaultEffort: "medium",
-            contextWindow: 200_000,
-          },
+          { modelId: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", description: GPT_ASTRA, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 272_000, maxOutputTokens: 128_000 },
+          { modelId: "gpt-6.2-sol", displayName: "GPT-6.2 Sol", description: GPT_SOL, efforts: ["low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 272_000, maxOutputTokens: 128_000 },
+          { modelId: "gpt-6-luna", displayName: "GPT-6 Luna", description: GPT_LUNA, efforts: ["none", "low", "medium", "high", "xhigh", "max"], defaultEffort: "medium", contextWindow: 272_000, maxOutputTokens: 128_000 },
         ],
       };
     case "bedrock":

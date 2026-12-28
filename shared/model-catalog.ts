@@ -15,11 +15,11 @@ import type { AiProviderType } from "./model-selection";
 
 /** The efforts each connection kind's API accepts, as the installed AI SDKs
  * send them: OpenAI-compatible `reasoning_effort` (any value), OpenAI
- * `reasoningEffort` (`none`…`xhigh`), Anthropic `effort` and Bedrock
+ * `reasoningEffort` (`none`…`max`), Anthropic `effort` and Bedrock
  * `reasoningConfig.maxReasoningEffort` (`low`…`max`). */
 export const CONNECTION_KIND_EFFORTS: Record<AiProviderType, readonly ModelEffort[]> = {
   anthropic_api_key: ["low", "medium", "high", "xhigh", "max"],
-  openai_api_key: ["none", "minimal", "low", "medium", "high", "xhigh"],
+  openai_api_key: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   bedrock: ["low", "medium", "high", "xhigh", "max"],
   openai_compatible: MODEL_EFFORTS,
 };
