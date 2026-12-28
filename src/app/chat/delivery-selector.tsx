@@ -77,16 +77,13 @@ export function SendWithDelivery({
   delivery,
   setDelivery,
   disabled,
-  options,
   action,
 }: {
   send: ReactNode;
   delivery: MessageDelivery;
   setDelivery: (delivery: MessageDelivery) => void;
   disabled?: boolean;
-  /** The deliveries offered; all by default. A teammate's prompt with the owner's prompt access is never forced. */
-  options?: readonly MessageDelivery[];
-  /** The last item, which isn't a delivery: Save as draft in the chat input. None in a teammate's composer. */
+  /** The last item, which isn't a delivery: Save as draft. */
   action?: SendAction;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -134,7 +131,7 @@ export function SendWithDelivery({
             returnFocus();
           }}
         >
-          {MESSAGE_DELIVERY_OPTIONS.filter((option) => !options || options.includes(option.id)).map((option) => (
+          {MESSAGE_DELIVERY_OPTIONS.map((option) => (
             <SendMenuItem
               key={option.id}
               icon={option.icon}

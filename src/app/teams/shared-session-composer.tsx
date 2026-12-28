@@ -4,24 +4,29 @@
  * attachment bar with the context meter at its right, the text, the model and worker chips, delivery, Send and Stop; on
  * a phone it folds while the reader scrolls up, as the owner's does.
  *
- * They send the chat messages as its owner, with files, queued or steered while the agent works, and stop it. Each
+ * They send the chat messages as its owner, with files, queued, steered or forced while the agent works, and stop it. Each
  * message runs on the model and worker the owner chose, whose chips show here, locked; its files upload through the
  * team into the chat's artifacts folder, as the owner's do. The server checks the grant on
  * every request and records who wrote the message, which the agent reads and the transcript shows ("You" here, their
  * name for everyone else). A banner above the box says whose name they prompt in, and until when.
+ *
+ * The chat's drafts work for them as for its owner (drafts-banner.tsx): Save as draft is part of Send, and a chip opens
+ * its draft in the box's place, to change, send or discard.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
+import { FilePen, Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Composer, NAME_CHIP_CLASS } from "@/app/chat/composer";
+import { Composer, COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS, NAME_CHIP_CLASS } from "@/app/chat/composer";
+import { DraftsBanner, OpenDraft, type DraftActions } from "@/app/chat/drafts-banner";
+import type { TeammateEditing } from "@/app/chat/message-editor";
 import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter, useSessionMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { modelWithEffort, recordedModelChip } from "@/app/chat/model-selection";
-import { getMessageDeliveryInfo, SEND_SPLIT_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
+import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type SendAction } from "@/app/chat/delivery-selector";
 import { StopAgentControl } from "@/app/chat/stop-agent-control";
 import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
@@ -37,6 +42,7 @@ import type { ArtifactReferenceActions, PromptEditorHandle } from "@/app/chat/pr
 import type { SkillSource } from "@/app/chat/skill-data";
 import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
+import type { SessionDraft } from "../../../shared/session-draft";
 import type { MessageDelivery } from "../../../shared/user-message";
 import { isModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { promptAccessUntil } from "../../../shared/prompt-access";
@@ -45,23 +51,27 @@ import { refreshPromptAccess } from "./prompt-access";
 export type ReaderPromptGrant = NonNullable<ReaderPromptAccess["grant"]>;
 /** What the composer needs of the shared chat's transport (`useChat` with the team): it sends and stops on the team's
  * routes. */
-export type SharedChatHandle = Pick<ReturnType<typeof useChat>, "handleSendMessage" | "handleStop" | "agentRunning" | "state" | "readStopChoices" | "readContinueChoices">;
-
-/** A teammate's message is queued or steered, never forced. */
-const TEAMMATE_DELIVERIES: readonly MessageDelivery[] = ["queue", "steer"];
+export type SharedChatHandle = Pick<ReturnType<typeof useChat>, "handleSendMessage" | "handleStop" | "agentRunning" | "state" | "readStopChoices" | "readContinueChoices" | "saveDraft">;
 
 export function SharedSessionComposer({
   team,
   sessionId,
   ownerName,
+  viewerId,
   grant,
   chat,
+  draftActions,
+  editing,
 }: {
   team: string;
   sessionId: string;
   ownerName: string;
+  viewerId: string | null;
   grant: ReaderPromptGrant;
   chat: SharedChatHandle;
+  draftActions: DraftActions;
+  /** What the editor of a draft shows in the place of the owner's chips. */
+  editing: TeammateEditing;
 }) {
   // What is typed here survives a reload of the tab, and prompt access ending and coming back. Files stay on this page
   // until they are sent: a reload leaves their references in the text, unattached.
@@ -85,8 +95,16 @@ export function SharedSessionComposer({
   const { pendingFiles, addFiles, removeFile, clearFiles, uploadFiles, isUploading, hasPendingFiles } = upload;
   const previewArtifact = useArtifactPreview();
   const [sending, setSending] = useState(false);
-  const [uploadFailure, setUploadFailure] = useState<SendFailure | null>(null);
-  const [delivery, setDelivery] = useState<MessageDelivery>("queue");
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
+  // How the next message reaches a busy agent: Force is one message's choice, after which it is Queue or Steer again.
+  const [waiting, setWaiting] = useState<"queue" | "steer">("queue");
+  const [forced, setForced] = useState(false);
+  const delivery: MessageDelivery = forced ? "force" : waiting;
+  const setDelivery = (next: MessageDelivery) => {
+    setForced(next === "force");
+    if (next !== "force") setWaiting(next);
+  };
   const status = chat.state.status.status;
   const running = chat.agentRunning || isAgentStartupStatus(chat.state.status);
   // The server queues a message whenever a generation runs or the turn is unfinished: the delivery choice shows then.
@@ -106,6 +124,7 @@ export function SharedSessionComposer({
   const busy = sending || isUploading;
   const hasContent = !!text.trim() || hasPendingFiles;
   const canSend = hasContent && !busy && !stopping;
+  const canSaveDraft = hasContent && !busy;
 
   // Files chosen with the paperclip, dropped on the box or pasted into the text: their references go to the caret.
   const handleAddFiles = async (files: File[]) => {
@@ -158,13 +177,13 @@ export function SharedSessionComposer({
       return;
     }
     setSending(true);
-    setUploadFailure(null);
+    setFailure(null);
     let uploaded: UploadedFiles;
     try {
       // Sent again after a failure, a file resumes from what its worker acknowledged instead of uploading twice.
       uploaded = await uploadFiles(sessionId);
     } catch (error) {
-      setUploadFailure(sendFailure(error, "sent", "The files couldn't be uploaded."));
+      setFailure(sendFailure(error, "sent", "The files couldn't be uploaded."));
       setSending(false);
       return;
     }
@@ -179,6 +198,7 @@ export function SharedSessionComposer({
         ...(choices && Object.keys(choices).length ? { choices } : {}),
       });
       setSendChoices(null);
+      setForced(false);
       setText("");
       void clearFiles();
       editorRef.current?.focus();
@@ -192,6 +212,64 @@ export function SharedSessionComposer({
     }
   };
 
+  // The message as one of the chat's drafts instead: saved again after a failure, unchanged, it is the same draft.
+  const draftAttempt = useRef<{ content: string; id: string } | null>(null);
+  const saveAsDraft = async (): Promise<boolean> => {
+    if (!canSaveDraft) return false;
+    setSending(true);
+    setSavingDraft(true);
+    setFailure(null);
+    try {
+      const content = JSON.stringify([text, pendingFiles.map((file) => file.draftId)]);
+      if (draftAttempt.current?.content !== content) draftAttempt.current = { content, id: crypto.randomUUID() };
+      const uploaded = await uploadFiles(sessionId);
+      // Its model and worker are the grant's too, whatever this names.
+      await chat.saveDraft({ id: draftAttempt.current.id, expectedRevision: null, message: uploaded.inText(text), attachments: uploaded.attachments, context: {}, workerLabel: null });
+      draftAttempt.current = null;
+      setText("");
+      await clearFiles();
+      return true;
+    } catch (error) {
+      setFailure(sendFailure(error, "saved", "The draft was not saved. Save it again to retry."));
+      return false;
+    } finally {
+      setSending(false);
+      setSavingDraft(false);
+    }
+  };
+  // The chat's drafts wait as chips above the box. One opened takes the box's place, until it is sent, saved or
+  // cancelled; what the box held is saved as a draft of its own first, as in the owner's chat.
+  const drafts = chat.state.drafts ?? [];
+  const [draftInBox, setDraftInBox] = useState<SessionDraft | null>(null);
+  const openDraft = async (draft: SessionDraft) => {
+    if (draftInBox) return;
+    if (hasContent && !(await saveAsDraft())) return;
+    setFailure(null);
+    setDraftInBox(draft);
+  };
+  // Chosen with the keyboard, Save as draft gives the focus to the box once it is free again, as the owner's does.
+  const [focusBoxWhenFree, setFocusBoxWhenFree] = useState(false);
+  useEffect(() => {
+    if (!focusBoxWhenFree || busy) return;
+    setFocusBoxWhenFree(false);
+    if (document.activeElement === null || document.activeElement === document.body) editorRef.current?.focus();
+  }, [busy, focusBoxWhenFree]);
+  const saveDraftAction: SendAction = {
+    label: "Save as draft",
+    description: "Keep this message as one of this chat's drafts, a chip above the box, without sending it",
+    icon: FilePen,
+    disabled: !canSaveDraft,
+    pending: savingDraft,
+    onSelect: () => void saveAsDraft(),
+    returnFocus: () => setFocusBoxWhenFree(true),
+  };
+  const stopControl = <StopAgentControl sessionId={sessionId} onStop={(options) => chat.handleStop(options)} readStopChoices={chat.readStopChoices} offerWholeJob={false} />;
+  const stoppingButton = (
+    <Button disabled variant="destructive" size="sm" className="h-7 rounded-md px-3" aria-label="Stopping agent" title="Stopping agent...">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+    </Button>
+  );
+
   return (
     <div className="space-y-2">
       {/* Whose name they prompt in, and until when: above the box, opaque like the composer's other banners. */}
@@ -202,7 +280,35 @@ export function SharedSessionComposer({
           see that you wrote your messages.
         </p>
       </div>
-      {uploadFailure ? <ChatBanner type={uploadFailure.cancelled ? "info" : "error"} message={uploadFailure.text} onDismiss={() => setUploadFailure(null)} /> : null}
+      <DraftsBanner
+        drafts={drafts}
+        openId={draftInBox?.id ?? null}
+        disabled={busy}
+        onOpen={(draft) => void openDraft(draft)}
+        sessionId={sessionId}
+        actions={draftActions}
+        reader={{ ownerName, viewerId }}
+      />
+      {failure ? <ChatBanner type={failure.cancelled ? "info" : "error"} message={failure.text} onDismiss={() => setFailure(null)} /> : null}
+      {draftInBox ? (
+        <div className="space-y-1.5">
+          <OpenDraft
+            key={draftInBox.id}
+            draft={draftInBox}
+            current={drafts.find((draft) => draft.id === draftInBox.id) ?? null}
+            sessionId={sessionId}
+            target={chat.state.target}
+            sessionWorkerLabel={null}
+            workerFixed={false}
+            agentBusy={deliverySelectable}
+            actions={draftActions}
+            teammate={{ editing, viewerId, ownerName, delivery: waiting }}
+            onClose={() => setDraftInBox(null)}
+          />
+          {/* Stop stays at hand while the draft has the box's place. */}
+          {stopping || running || blocked ? <div className="flex justify-end px-1">{stopping ? stoppingButton : stopControl}</div> : null}
+        </div>
+      ) : (
       <Composer
         label="Message composer"
         collapsible
@@ -235,14 +341,27 @@ export function SharedSessionComposer({
         // Delivery and Send/Stop, as the owner's composer has them.
         actions={
           stopping ? (
-            <Button disabled variant="destructive" size="sm" className="h-7 rounded-md px-3" aria-label="Stopping agent" title="Stopping agent...">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            </Button>
+            <>
+              {hasContent ? (
+                <button
+                  type="button"
+                  onClick={() => void saveAsDraft()}
+                  disabled={!canSaveDraft}
+                  className={cn(COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS)}
+                  aria-label="Save as draft"
+                  title={`Save as draft: ${saveDraftAction.description}`}
+                >
+                  <FilePen aria-hidden className="size-3.5 shrink-0" />
+                  <span className="@max-[480px]/composer:sr-only">Save draft</span>
+                </button>
+              ) : null}
+              {stoppingButton}
+            </>
           ) : running && !hasContent && !busy ? (
-            <StopAgentControl sessionId={sessionId} onStop={(options) => chat.handleStop(options)} readStopChoices={chat.readStopChoices} offerWholeJob={false} />
+            stopControl
           ) : (
             <>
-              {blocked && !busy ? <StopAgentControl sessionId={sessionId} onStop={(options) => chat.handleStop(options)} readStopChoices={chat.readStopChoices} offerWholeJob={false} /> : null}
+              {blocked && !busy ? stopControl : null}
               {(() => {
                 const sendButton = (
                   <ContinueChoicePopover
@@ -259,25 +378,27 @@ export function SharedSessionComposer({
                       onClick={() => void send()}
                       disabled={!canSend}
                       size="sm"
-                      className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable && SEND_SPLIT_START_CLASS)}
+                      className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable ? SEND_SPLIT_START_CLASS : SEND_SPLIT_END_CLASS)}
                       aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
                       title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : `Send as ${ownerName}`}
                     >
-                      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                      {busy && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                     </Button>
                   </ContinueChoicePopover>
                 );
-                // While the agent is busy, Send's second half chooses how the message reaches it (never Force).
+                // While the agent is busy, Send's second half chooses how the message reaches it, its menu ending in Save
+                // as draft; else Save as draft is Send's first half, as in the owner's composer.
                 return deliverySelectable ? (
-                  <SendWithDelivery send={sendButton} delivery={delivery} setDelivery={setDelivery} options={TEAMMATE_DELIVERIES} disabled={busy} />
+                  <SendWithDelivery send={sendButton} delivery={delivery} setDelivery={setDelivery} disabled={busy} action={hasContent ? saveDraftAction : undefined} />
                 ) : (
-                  sendButton
+                  <SendWithAction send={sendButton} action={saveDraftAction} />
                 );
               })()}
             </>
           )
         }
       />
+      )}
     </div>
   );
 }

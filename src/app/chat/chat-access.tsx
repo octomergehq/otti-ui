@@ -30,7 +30,7 @@ export type ChatAccess =
       /** The signed-in reader: the messages they wrote with the owner's prompt access read "You". */
       viewerId?: string | null;
       /** The reader has the owner's prompt access: they answer the agent's questions, though not its requests for
-       * environment values, and pin messages. */
+       * environment values, pin messages, edit them and go back to an earlier point. */
       prompts?: boolean;
     };
 
@@ -49,6 +49,12 @@ export function useChatAccess(): ChatAccess {
  * without the owner's prompt access, and anyone reading a published conversation. */
 export function readsQuestionsOnly(access: ChatAccess): boolean {
   return access.readOnly && !access.prompts;
+}
+
+/** Whether the person at the transcript on screen may edit its messages and go back in it (Continue from here): its
+ * owner, and a teammate with the owner's prompt access; never in an archived chat or a preview of one. */
+export function mayRewind(access: ChatAccess): boolean {
+  return access.readOnly ? access.prompts === true : !access.archived && !access.preview;
 }
 
 /**

@@ -275,15 +275,15 @@ export function ShareDialog({
   const readers = target.kind === "session" ? "Those you share it with" : "Team members";
   const about = workspace ? (
     <>
-      {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output and its queued
-      messages. A chat without a project has no branch, so no code or Git history is shared with it. They can also open the files its messages link,
+      {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output, its queued
+      messages and its drafts. A chat without a project has no branch, so no code or Git history is shared with it. They can also open the files its messages link,
       attach, save and upload, as they were then: only the chat's own files. They can't prompt, stop or fork a chat, stop its
       commands or answer its questions, unless you give them prompt access below.
     </>
   ) : (
     <>
       {readers} can read the whole transcript, including tool output, and follow it live: its commands and their output, its queued
-      messages, and its branch's code and Git history. They can also open the files its messages link, attach, save and upload, as they were
+      messages and drafts, and its branch's code and Git history. They can also open the files its messages link, attach, save and upload, as they were
       then: only the chat's own files, and you can stop sharing any one of them in the chat's Files. They can't prompt, stop or fork a chat, stop its commands, change its code or answer its
       questions{target.kind === "session" ? ", unless you give them prompt access below" : ""}.
     </>
@@ -646,7 +646,7 @@ function PublishSection({ sessionId, branchless, open }: { sessionId: string; br
           </ul>
           <CodeOption label={codeLabel} checked={withCode} disabled={busy} onChange={setWithCode} />
           <p>
-            Your instructions stay out, except {withCode ? "an AGENTS.md in the code and " : ""}what the agent repeated in the chat.{" "}
+            Your instructions and drafts stay out, except {withCode ? "an AGENTS.md in the code and " : ""}what the agent repeated in the chat.{" "}
             <a
               href={userDocsUrl("platform/publish-chats", "what-anyone-with-the-link-reads")}
               target="_blank"

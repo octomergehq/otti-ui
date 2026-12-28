@@ -15,6 +15,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } fr
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { MessageAttachment } from "../../../shared/message-attachments";
+import { useNamesWorkers } from "./chat-access";
 import type { PendingFile } from "./pending-files";
 import { workerImageType } from "../../../shared/worker-file-types";
 import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage, ImageZoomToggle, type ImageDimensions } from "./image-viewer-stage";
@@ -196,7 +197,8 @@ export function UploadedFileChip({
   /** Delete the file from its worker as well; absent: no delete option. */
   onDelete?: () => void;
 }) {
-  const worker = attachment.worker?.label;
+  const namesWorkers = useNamesWorkers();
+  const worker = namesWorkers ? attachment.worker?.label : undefined;
   const Icon = workerImageType(attachment.filename) ? Image : File;
   return (
     <div

@@ -115,6 +115,12 @@ function isMessageSentBy(value: unknown): value is MessageSentBy {
   return isNonEmptyString(record.userId) && typeof record.name === "string" && typeof record.handle === "string";
 }
 
+/** The recognised fields of a persisted teammate: whoever saved a draft or moved the chat with the owner's prompt access;
+ * anything else is undefined. */
+export function normalizeMessageSentBy(value: unknown): MessageSentBy | undefined {
+  return isMessageSentBy(value) ? { userId: value.userId, name: value.name, handle: value.handle } : undefined;
+}
+
 export function isMessageOrigin(value: unknown): value is MessageOrigin {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;

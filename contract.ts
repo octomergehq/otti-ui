@@ -2817,7 +2817,8 @@ export const messageDeliverySchema = z.enum(["queue", "steer", "force"]);
  */
 export const messageOriginSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("unattributed") }),
-  z.object({ kind: z.literal("user") }),
+  // `sentBy`: the teammate who wrote it with the owner's prompt access.
+  z.object({ kind: z.literal("user"), sentBy: z.object({ userId: z.string().min(1), name: z.string(), handle: z.string() }).optional() }),
   z.object({ kind: z.literal("agent"), sessionId: z.string().min(1), sessionName: z.string().optional(), workerLabel: z.string().min(1) }),
   z.object({ kind: z.literal("worker"), workerLabel: z.string().min(1) }),
   z.object({ kind: z.literal("platform"), sessionId: z.string().min(1).optional(), sessionName: z.string().optional() }),
@@ -2983,9 +2984,13 @@ const chatSessionSchema = z.object({
   contextStepId: z.string().nullable().optional(),
   // The context reset whose fresh context's first request the panel shows while no request of it exists.
   contextResetId: z.string().nullable().optional(),
-  // Which agent of Your agents may run the next turn (shared/cli-binding.ts); never a team member's.
+  // Which agent of Your agents may run the next turn (shared/cli-binding.ts); a team member learns only that one runs it
+  // in a session of its own, which can't go back, and never on which computer.
   cliBinding: cliBindingSchema.optional(),
-  // The drafts saved in it instead of sent, by its owner or by an agent with otti, newest first; never a team member's.
+  // The teammate with prompt access who took it back to the point it continues from, until its next message.
+  headMovedBy: z.object({ userId: z.string(), name: z.string(), handle: z.string() }).nullable().optional(),
+  // The drafts saved in it instead of sent, newest first: by its owner, a teammate with prompt access or an agent with
+  // otti. For its owner and the members it is shared with, never for a published conversation's readers.
   drafts: z.array(sessionDraftSchema).optional(),
   // The messages pinned in it, for everyone who reads it (shared/chat-pins.ts).
   pins: z.array(z.object({ itemId: z.string(), detached: z.literal(true).optional() })).optional(),
@@ -11448,8 +11453,8 @@ export const contract = defineContract({
     },
   },
   // A conversation's drafts: otti lists them, saves one and withdraws one. A draft an agent saves
-  // is the agent's until the owner changes it, and only the owner sends a draft, in the chat: it is then the owner's
-  // message. A person's own credential does here what the chat does, but send.
+  // is the agent's until a person changes it, and only a person sends a draft, in the chat: the owner, or a teammate with
+  // their prompt access, whose message it then is. A person's own credential does here what the chat does, but send.
   r5dctlSessionDrafts: {
     type: "standard",
     method: "GET",

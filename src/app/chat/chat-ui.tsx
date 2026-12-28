@@ -55,14 +55,14 @@ import type { ChatOutline, ChatOutlineItem, ChatOutlineWork } from "../../../sha
 import { NO_REPLY_NOTE, outlineStepCallRoles } from "../../../shared/chat-outline";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import type { Message } from "../../../shared/chat-messages";
-import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin } from "../../../shared/message-origin";
+import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin, type MessageSentBy } from "../../../shared/message-origin";
 import { withSkillNames } from "../../../shared/skill-references";
 import { AgentMessageRow } from "./agent-message-row";
 import { PinnedMark } from "./chat-pins";
 import { SessionMentionMarkdown, UserMessageContent } from "./user-message-content";
 import { McpAppsProvider, type McpAppsToolState } from "./mcp-apps/context";
 import { McpAppsLayer } from "./mcp-apps/layer";
-import { ownerMessageLabel, readsQuestionsOnly, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
+import { mayRewind, ownerMessageLabel, readsQuestionsOnly, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
 import { autoMountToolCallId, isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
 import {
   getAgentCompactionStatusLabel,
@@ -123,7 +123,7 @@ import { agentWorkBefore, editCliBinding } from "./cli-availability";
 import type { DismissMode } from "./dismiss-request-button";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { MessageEdit } from "./edited-message";
-import { MessageEditor } from "./message-editor";
+import { MessageEditor, type TeammateEditing } from "./message-editor";
 import type { AvailableArtifact } from "./composer";
 
 interface ChatUIProps {
@@ -151,6 +151,8 @@ interface ChatUIProps {
   // Branch navigation
   activePath?: Set<string>;
   headNode?: ResponseNode;
+  /** The teammate who took the chat back to its head, which the transcript's marker there names. */
+  headMovedBy?: MessageSentBy | null;
   /** Point the conversation at another recorded node. Transcript only; no files change. */
   onMoveConversationHead?: (nodeId: string) => void;
   /** Copy the branch ending at a node into a new session. */
@@ -170,6 +172,8 @@ interface ChatUIProps {
   sessionWorkerLabel?: string | null;
   /** A workspace remediation chat: its messages can't choose a worker. */
   workerFixed?: boolean;
+  /** Who edits a message isn't the chat's owner: a teammate with prompt access (message-editor.tsx). The same from render to render. */
+  teammate?: TeammateEditing;
   /** The conversation's artifacts folder: new uploads never replace its files, and the composers' Select artifact offers them. */
   artifacts?: readonly AvailableArtifact[];
   /**
@@ -271,6 +275,7 @@ function WindowedChat({
   status,
   containerRef,
   headNode,
+  headMovedBy,
   onMoveConversationHead,
   onForkConversation,
   onEditUserMessage,
@@ -279,6 +284,7 @@ function WindowedChat({
   branchActionPending = false,
   sessionWorkerLabel = null,
   workerFixed = false,
+  teammate,
   artifacts,
   historyRows,
   responses = {},
@@ -310,7 +316,8 @@ function WindowedChat({
   const [jump, setJump] = useState<TranscriptJump | null>(null);
   const scope = sessionId ?? "chat";
   // A conversation a CLI agent runs in its own session can't move its head: why, for the actions that would.
-  const headMoveRefusal = cliHeadMoveRefusal(cliBinding);
+  const headMoveRefusal = cliHeadMoveRefusal(cliBinding, { forks: !access.readOnly });
+  const rewinds = mayRewind(access);
 
   useEffect(() => {
     setEditing(null);
@@ -344,7 +351,7 @@ function WindowedChat({
   // The embedded composer sends the edit; it stays open until the edit is accepted.
   const editor = useMemo(
     (): MessageEditing | null =>
-      onEditUserMessage && sessionId && !access.readOnly
+      onEditUserMessage && sessionId && rewinds
         ? {
             sessionId,
             target,
@@ -352,6 +359,7 @@ function WindowedChat({
             workerFixed,
             artifacts,
             cliBinding: editBinding,
+            teammate,
             send: async (nodeId: string, edit: MessageEdit) => {
               const outcome = await onEditUserMessage(nodeId, edit);
               if (outcome === "cancelled") return false;
@@ -362,7 +370,7 @@ function WindowedChat({
             ...(onLoadEditChoices ? { loadSendChoices: onLoadEditChoices } : {}),
           }
         : null,
-    [access.readOnly, artifacts, editBinding, onEditUserMessage, onLoadEditChoices, sessionId, sessionWorkerLabel, target, workerFixed],
+    [artifacts, editBinding, onEditUserMessage, onLoadEditChoices, rewinds, sessionId, sessionWorkerLabel, target, teammate, workerFixed],
   );
 
   // Every recorded result on the path, for the rows of their calls, and the
@@ -767,7 +775,7 @@ function WindowedChat({
           editor={editor}
           onEditStart={editor && item ? (nodeId) => setEditing({ id: nodeId, item }) : undefined}
           onEditCancel={() => setEditing(null)}
-          onContinueFromBranch={onMoveConversationHead && visibleBranchTipNodeId && !readOnly ? () => onMoveConversationHead(visibleBranchTipNodeId) : undefined}
+          onContinueFromBranch={onMoveConversationHead && visibleBranchTipNodeId && rewinds ? () => onMoveConversationHead(visibleBranchTipNodeId) : undefined}
           agentRunning={agentRunning}
           branchActionPending={branchActionPending}
           projectId={projectId}
@@ -792,7 +800,7 @@ function WindowedChat({
       onMoveConversationHead,
       onSelectBranch,
       projectId,
-      readOnly,
+      rewinds,
       sessionId,
       target,
       visibleBranchTipNodeId,
@@ -806,11 +814,11 @@ function WindowedChat({
       active,
       headOnPath,
       headId,
+      headMovedBy,
       turnDepth,
       agentRunning,
       branchActionPending,
-      readOnly,
-      onMoveHead: readOnly ? undefined : onMoveConversationHead,
+      onMoveHead: rewinds ? onMoveConversationHead : undefined,
       onFork: readOnly ? undefined : onForkConversation,
       headMoveRefusal,
       onSelectBranch,
@@ -820,7 +828,7 @@ function WindowedChat({
       branchName,
       sessionId,
     }),
-    [active, agentRunning, branchActionPending, branchName, headId, headMoveRefusal, headOnPath, items, onForkConversation, onLoadItemBodies, onMoveConversationHead, onSelectBranch, projectId, readOnly, renderItem, results, sessionId, turnDepth],
+    [active, agentRunning, branchActionPending, branchName, headId, headMovedBy, headMoveRefusal, headOnPath, items, onForkConversation, onLoadItemBodies, onMoveConversationHead, onSelectBranch, projectId, readOnly, renderItem, results, rewinds, sessionId, turnDepth],
   );
 
   const streamingStart = (status as { startedAt?: string }).startedAt;
@@ -1076,6 +1084,7 @@ type MessageEditing = {
   artifacts?: readonly AvailableArtifact[];
   /** The binding the edit of the message being edited runs under (`editCliBinding`): its model menu offers what it allows. */
   cliBinding?: CliBinding;
+  teammate?: TeammateEditing;
   send: (nodeId: string, edit: MessageEdit) => Promise<boolean>;
   /** What sending the edit of this message asks: its Send asks it in a popover. */
   loadSendChoices?: (nodeId: string) => Promise<ContinueChoicePlan>;
@@ -1262,6 +1271,7 @@ function ItemMessage({
                     offersSkills={!editor.workerFixed}
                     artifacts={editor.artifacts}
                     cliBinding={editor.cliBinding}
+                    teammate={editor.teammate}
                     onCancel={onEditCancel}
                     onSend={(edit) => editor.send(message.id, edit)}
                     sendChoices={editor.loadSendChoices ? { load: () => editor.loadSendChoices!(message.id), trigger: "edit" } : undefined}

@@ -1879,13 +1879,14 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             moveQueuedMessage={moveQueuedMessage}
             movingQueuedMessage={movingQueuedMessage}
             editing={
-              sessionId
+              sessionId && saveDraft
                 ? {
                     sessionId,
                     target,
                     sessionWorkerLabel: state.workerLabel,
                     workerFixed: isWorkspaceRemediationMode(state.fixedMode),
                     artifacts: availableArtifacts,
+                    saveDraft,
                   }
                 : undefined
             }

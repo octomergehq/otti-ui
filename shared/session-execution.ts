@@ -218,8 +218,8 @@ type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReaso
  * - `ownerName`: the reader is not the session's owner, such as a teammate
  *   reading a shared session. Texts that address the owner name them
  *   instead: "Waiting for Priya", never "Waiting for your answer", and
- *   nothing tells the reader to open the chat to answer or resume it. A
- *   draft is its owner's alone, so it never shows.
+ *   nothing tells the reader to open the chat to answer or resume it. That
+ *   a draft waits in it is its owner's alone to be told, so it never shows.
  * - `done`: a finished task shows the done check. Without it, a finished
  *   task looks idle, as the owner's chat page shows it.
  */

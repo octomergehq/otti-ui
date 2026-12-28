@@ -255,8 +255,8 @@ export function PromptAccessSection({
         <h3 className="flex items-center gap-2 text-sm font-medium"><MessageSquarePlus className="h-4 w-4" />Prompt access</h3>
         {/* What it allows, behind an info button: the paragraph crowded the dialog. */}
         <InfoPopover label="What prompt access allows">
-          Let a teammate who reads this chat prompt it: send messages and files, stop its agent, answer its questions and pin messages. They prompt as
-          you: the agent works with your account, secrets, worker and model provider, and runs on your plan. It knows who wrote each message, and so does
+          Let a teammate who reads this chat prompt it: send messages and files, edit messages and go back to earlier ones, change its drafts and its
+          queue, stop its agent, answer its questions and pin messages. They prompt as you: the agent works with your account, secrets, worker and model provider, and runs on your plan. It knows who wrote each message, and so does
           everyone who reads the chat. Their files go into this chat's files, on the worker it runs on.
         </InfoPopover>
       </div>

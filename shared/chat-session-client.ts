@@ -2,7 +2,7 @@ import type { ChatNotificationPreference, ChatSession } from "./chat-session";
 import type { ResponseNode } from "./conversation";
 import type { UserMessagePayload } from "./user-message";
 import type { SendChatSessionMessageAck } from "./chat-send";
-import type { QueuedMessageUpdate, SaveSessionDraft, SendSessionDraft, SessionDraft } from "./session-draft";
+import { DRAFT_CHANGED, type QueuedMessageUpdate, type SaveSessionDraft, type SendSessionDraft, type SessionDraft } from "./session-draft";
 import type { QueuedMessageHold } from "./queued-message-hold";
 import { isPinned, type ChatPin, type ChatPins } from "./chat-pins";
 import { chatReducer, initialState, type HeroChatAction } from "./chat-state";
@@ -66,6 +66,12 @@ export function choiceRefusalOf(error: unknown): StopChoiceRefusal | ContinueCho
   if (stop.success) return stop.data;
   const continuation = continueChoiceRefusalSchema.safeParse(error.data);
   return continuation.success ? continuation.data : null;
+}
+
+/** Whether a draft's save, send or discard was refused because somebody changed, sent or discarded it since the chat
+ * opened it. */
+export function isDraftChanged(error: unknown): boolean {
+  return error instanceof ChatSessionHttpError && (error.data as { code?: unknown } | null | undefined)?.code === DRAFT_CHANGED;
 }
 
 /**

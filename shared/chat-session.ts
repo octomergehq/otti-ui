@@ -101,12 +101,20 @@ export type ChatSession = {
    * Which agent of Your agents may run the next turn (shared/cli-binding.ts):
    * any (`fresh`), only the one whose own session holds the conversation
    * (`bound`, which also can't move its head), or none (`none`: API models
-   * only). Absent for a team member's read.
+   * only). A team member's read has it only while `bound`, without the
+   * computer: a teammate with prompt access can't go back in such a chat either.
    */
   cliBinding?: import("./cli-binding").CliBinding;
   /**
-   * The drafts saved in the conversation instead of sent, by its owner on any
-   * device or by an agent with otti, newest first. Absent for a team member.
+   * The teammate with prompt access who took the conversation back to the
+   * point it continues from, until its next message; null when its owner did,
+   * or nobody. Absent for a published conversation's readers.
+   */
+  headMovedBy?: import("./message-origin").MessageSentBy | null;
+  /**
+   * The drafts saved in the conversation instead of sent, newest first: by its
+   * owner on any device, a teammate with prompt access or an agent with otti.
+   * A team member's read has them too, a published conversation's hasn't.
    */
   drafts?: import("./session-draft").SessionDraft[];
   /**

@@ -407,7 +407,6 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
       turnDepth,
       agentRunning,
       branchActionPending: false,
-      readOnly: true,
       onSelectBranch: selectBranch,
       onLoadBodies: loadItemBodies,
       renderItem,

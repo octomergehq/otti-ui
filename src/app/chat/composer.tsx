@@ -97,8 +97,8 @@ export interface ComposerUploadedFiles {
   deleting: ReadonlySet<string>;
   /** Remove from this message; the file stays on its worker. */
   onRemove: (attachment: MessageAttachment) => void;
-  /** Delete the file from its worker as well. */
-  onDelete: (attachment: MessageAttachment) => void;
+  /** Delete the file from its worker as well. Absent: it is only removed from this message (a teammate's edit). */
+  onDelete?: (attachment: MessageAttachment) => void;
 }
 
 /** The model chip. The labels name what the choice applies to (the next message by default). */
@@ -460,7 +460,7 @@ export function Composer({
                     deleting={uploaded.deleting.has(attachment.filename)}
                     onPreview={() => previewArtifact?.(attachment.filename, attachment.worker ?? null)}
                     onRemove={() => uploaded.onRemove(attachment)}
-                    onDelete={() => uploaded.onDelete(attachment)}
+                    onDelete={uploaded.onDelete ? () => uploaded.onDelete?.(attachment) : undefined}
                   />
                 ))}
                 {pendingFiles.map((file) => (

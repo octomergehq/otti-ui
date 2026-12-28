@@ -24,12 +24,17 @@ import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
 import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
 import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/chat/open-questions";
-import { QueuedMessages } from "@/app/chat/queued-messages";
+import { QueuedMessages, type QueuedMessagesReader } from "@/app/chat/queued-messages";
+import { DraftsBanner } from "@/app/chat/drafts-banner";
+import type { TeammateEditing } from "@/app/chat/message-editor";
+import { useChatChanges } from "@/app/chat/use-chat-changes";
+import { isAgentStartupStatus } from "@/app/chat/agent-start-status";
 import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
 import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
 import { ChatPinsContext, useChatPinsValue, useReportedPins } from "@/app/chat/chat-pins";
 import { readerFileSource } from "@/lib/worker-file-cache";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { cliHeadMoveRefusal } from "../../../shared/cli-binding";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { readerSessionPath } from "../../../shared/public-sessions";
 import type { ChatSession } from "../../../shared/chat-session";
@@ -106,8 +111,12 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
  * composer's place, the driver bar says who drives the session and on which model, under the agent's open
  * questions, which wait as in the owner's chat, read-only (open-questions.tsx: a banner, and the Questions tab in the
  * sidebar or a dialog, where the reader steps through them and their options and the foot says who answers), the
- * session's queued and steered messages, read-only, and (below a large desktop) the commands it runs and the plan it
- * shows, read through the team.
+ * session's queued and steered messages, read-only, its drafts, whose chips show them whole, and (below a large desktop)
+ * the commands it runs and the plan it shows, read through the team.
+ *
+ * With the owner's prompt access the reader works in it as its owner does (use-chat-changes.ts): their composer stands in
+ * the bar's place, with the drafts to change, send and discard, the transcript has Edit message and Continue from here,
+ * and the queue its controls.
  *
  * On a large desktop the reader has the chat's sidebar, as its owner does: Plan, Commands (with their output, without Stop), Agents, Files,
  * Usage (the context and the cost) and the branch's Git and Code, read-only, all through the team.
@@ -141,7 +150,8 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   promptAccess?: ReaderPromptAccess | null;
 }) {
   const ownerName = ownChatHref ? null : info.session.owner.name;
-  const promptGrant = promptAccess?.grant ?? null;
+  // Nobody prompts an archived chat: the bar says so in the composer's place, as in its owner's chat.
+  const promptGrant = (!info.session.archived && promptAccess?.grant) || null;
   const prompts = !!promptGrant;
   const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId, prompts }), [team, ownerName, viewerId, prompts]);
   const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
@@ -186,7 +196,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   }, [chat.error, onUnavailable]);
   // Its pinned messages, as its owner's chat has them. A teammate with prompt access pins and unpins too, until it is
   // archived.
-  const pins = useChatPinsValue(chat.state.pins, prompts && !info.session.archived ? chat.setMessagePinned : undefined);
+  const pins = useChatPinsValue(chat.state.pins, prompts ? chat.setMessagePinned : undefined);
   useReportedPins(chat.state.pins);
   const target = chat.state.target;
   const projectId = target.type === "project" ? target.projectId : undefined;
@@ -205,9 +215,50 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   );
   // Below a large desktop the commands it runs show above the driver bar, as above the owner's composer: read-only.
   const processReader = useMemo(() => ({ team, sessionId }), [team, sessionId]);
-  const queueReader = useMemo(() => ({ team, sessionId, ownerName, viewerId }), [team, sessionId, ownerName, viewerId]);
   // The branch's Git state as the team reads it, for the sidebar's Git badge and card (none for a workspace chat).
   const git = useTeamSessionGitButton((besideSidebar || modal?.open) && !branchless ? team : null, sessionId);
+  // What prompt access changes in the chat. An agent may run it in a session of its own, which can't go back: the
+  // transcript says so.
+  const changes = useChatChanges({ sessionId, chat, headMoveRefusal: cliHeadMoveRefusal(chat.state.cliBinding, { forks: false }) });
+  const agentBusy = chat.agentRunning || isAgentStartupStatus(chat.state.status) || chat.state.status.status === "waiting";
+  const chatOwner = info.session.owner.name;
+  const editing = useMemo<TeammateEditing | undefined>(
+    () =>
+      promptGrant
+        ? {
+            team,
+            chips: <GrantChips team={team} sessionId={sessionId} ownerName={chatOwner} grant={promptGrant} />,
+            context: <GrantContextMeter team={team} sessionId={sessionId} />,
+          }
+        : undefined,
+    [chatOwner, promptGrant, sessionId, team],
+  );
+  const { editQueuedMessage, dequeueMessage, sendNowMessage, holdQueuedMessage, releaseQueuedMessage, moveQueuedMessage, movingQueuedMessage, saveDraft } = chat;
+  const { sentWithChoices } = changes;
+  const queueReader = useMemo(
+    (): QueuedMessagesReader => ({
+      team,
+      sessionId,
+      ownerName,
+      viewerId,
+      ...(editing
+        ? {
+            changes: {
+              editQueuedMessage,
+              dequeueMessage,
+              // Force now continues a stopped chat, and asks whether the sessions stopped with it continue too.
+              sendNowMessage: (id) => sentWithChoices((choices) => sendNowMessage(id, choices), { trigger: "send", confirmLabel: "Send now" }),
+              holdQueuedMessage,
+              releaseQueuedMessage,
+              moveQueuedMessage,
+              movingQueuedMessage,
+              editing: { sessionId, target, sessionWorkerLabel: null, workerFixed: false, teammate: editing, saveDraft },
+            },
+          }
+        : {}),
+    }),
+    [dequeueMessage, editQueuedMessage, editing, holdQueuedMessage, moveQueuedMessage, movingQueuedMessage, ownerName, releaseQueuedMessage, saveDraft, sendNowMessage, sentWithChoices, sessionId, target, team, viewerId],
+  );
   const displayName = readerSessionName(info);
   const sidebarReader = useMemo(() => ({ team, ownerName, displayName, git }), [team, ownerName, displayName, git]);
   // The model and effort it runs on, for the driver bar: its latest message's, as the owner's composer chip shows them.
@@ -276,6 +327,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       status={chat.state.status}
                       activePath={chat.activePath}
                       headNode={chat.headNode}
+                      headMovedBy={chat.state.headMovedBy}
                       historyRows={chat.historyRows}
                       responses={chat.responses}
                       outline={chat.outline}
@@ -291,6 +343,13 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       onFindToolCall={chat.findToolCallItem}
                       onFindNode={chat.findNodeItem}
                       link={link}
+                      onMoveConversationHead={prompts ? changes.moveHead : undefined}
+                      onEditUserMessage={prompts ? changes.editMessage : undefined}
+                      onLoadEditChoices={prompts ? changes.loadEditChoices : undefined}
+                      cliBinding={prompts ? chat.state.cliBinding : undefined}
+                      // A turn owns the head it started from, also while it starts or waits.
+                      branchActionPending={chat.branchActionPending || agentBusy}
+                      teammate={editing}
                     />
                   </Suspense>
                 </div>
@@ -328,10 +387,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         projectId={`team:${team}`}
                         sessionId={sessionId}
                         team={team}
-                        replyChips={{
-                          chips: <GrantChips team={team} sessionId={sessionId} ownerName={info.session.owner.name} grant={promptGrant} />,
-                          context: <GrantContextMeter team={team} sessionId={sessionId} />,
-                        }}
+                        replyChips={editing}
                         onSubmit={(toolCallId, questions, reply) =>
                           chat.handleSubmitAnswers({
                             pendingQuestions: questions,
@@ -366,12 +422,25 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         output a click away, without Stop), and the plan it shows, one of its own files. */}
                     {besideSidebar ? null : <RunningProcessesBanner sessionId={sessionId} reader={processReader} />}
                     {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={agentWorking} /> : null}
-                    {/* Its queued and steered messages, as its owner's composer lists them, read-only. */}
+                    {/* Its queued and steered messages, as its owner's composer lists them, read-only without prompt access. */}
                     <QueuedMessages state={chat.state} reader={queueReader} />
-                    {promptGrant ? (
-                      <SharedSessionComposer team={team} sessionId={sessionId} ownerName={info.session.owner.name} grant={promptGrant} chat={chat} />
+                    {promptGrant && editing ? (
+                      <SharedSessionComposer
+                        team={team}
+                        sessionId={sessionId}
+                        ownerName={chatOwner}
+                        viewerId={viewerId}
+                        grant={promptGrant}
+                        chat={chat}
+                        draftActions={changes.draftActions}
+                        editing={editing}
+                      />
                     ) : (
-                      bar(selection)
+                      <>
+                        {/* Its drafts, to read. An archived chat shows none, to its owner either. */}
+                        {info.session.archived ? null : <DraftsBanner drafts={chat.state.drafts ?? []} sessionId={sessionId} reader={{ ownerName, viewerId }} />}
+                        {bar(selection)}
+                      </>
                     )}
                   </div>
                 </div>
@@ -379,6 +448,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               {/* On a large desktop, the sidebar's strip and its conversation's tabs, read through the team, inside the
                   context meter's provider and the file viewer, as the owner's chat renders them. */}
               <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={agentWorking} questions={openQuestions.badge} reader={sidebarReader} />
+              {changes.dialog}
               </ChatPinsContext.Provider>
               </PendingRequestsContext.Provider>
               </OpenQuestionsContext.Provider>

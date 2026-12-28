@@ -21,6 +21,8 @@ export interface ChatBannerProps {
   };
   onDismiss?: () => void;
   className?: string;
+  /** How a screen reader hears it: at once (`alert`, the default), or when its person pauses. */
+  role?: "alert" | "status";
 }
 
 const icons = {
@@ -35,11 +37,12 @@ const bannerStyles = {
   error: "",
 };
 
-export function ChatBanner({ type, message, action, onDismiss, className }: ChatBannerProps) {
+export function ChatBanner({ type, message, action, onDismiss, className, role = "alert" }: ChatBannerProps) {
   const Icon = icons[type];
   return (
     <div className="bg-background rounded-lg">
       <Alert
+        role={role}
         variant={type === "error" ? "destructive" : "default"}
         className={cn("py-2! px-3! flex flex-row items-center", bannerStyles[type], className)}
       >

@@ -39,7 +39,7 @@ import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { ChatOutlineItem, ChatOutlineWork } from "../../../shared/chat-outline";
 import { outlineStepCallRoles, toolCallLineStats } from "../../../shared/chat-outline";
 import { toolEntries, isToolRecord } from "../../../shared/tool-display-data";
-import { withoutWorkerNames } from "../../../shared/message-origin";
+import { sentByName, withoutWorkerNames, type MessageSentBy } from "../../../shared/message-origin";
 import { contextSelectionOf } from "../../../shared/model-selection";
 import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
@@ -111,12 +111,13 @@ export type TranscriptContextValue = {
   /** The head is the path item at `active - 1` (no branch alternative is selected below it). */
   headOnPath: boolean;
   headId: string | null;
+  /** The teammate who took the chat back to its head; absent when its owner did, or nobody. */
+  headMovedBy?: MessageSentBy | null;
   /** Depth of the current turn's first item: calls below it without a result run while the agent works. */
   turnDepth: number;
   agentRunning: boolean;
   branchActionPending: boolean;
-  readOnly: boolean;
-  /** Point the conversation at another item (Continue from here). */
+  /** Point the conversation at another item (Continue from here). Absent: nobody goes back in it here (`mayRewind`). */
   onMoveHead?: (itemId: string) => void;
   /** Copy the branch ending at an item into a new chat. */
   onFork?: (itemId: string) => void;
@@ -299,12 +300,16 @@ function Outcome({ pieces }: { pieces: ToolRowOutcome[] }) {
   );
 }
 
-/** On the divider above the later messages the chat leaves behind (Continue from here). */
+/** On the divider above the later messages the chat leaves behind (Continue from here): who took it back, when a teammate
+ * with prompt access did. */
 function HeadMarker() {
+  const { headMovedBy } = useTranscript();
+  const access = useChatAccess();
+  const mover = headMovedBy ? (access.readOnly && access.viewerId === headMovedBy.userId ? "You" : sentByName(headMovedBy)) : null;
   return (
     <span className="flex shrink-0 items-center gap-[5px] whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300" title="The next message continues from here">
       <span aria-hidden className="size-1.5 rounded-full bg-primary/60" />
-      Continues from here
+      {mover ? `${mover} went back to here` : "Continues from here"}
     </span>
   );
 }
@@ -392,14 +397,14 @@ export function ItemMenu({
   onEdit?: () => void;
   className?: string;
 }) {
-  const { onMoveHead, onFork, headId, agentRunning, branchActionPending, readOnly, headMoveRefusal, projectId, branchName, sessionId } = useTranscript();
+  const { onMoveHead, onFork, headId, agentRunning, branchActionPending, headMoveRefusal, projectId, branchName, sessionId } = useTranscript();
   const access = useChatAccess();
   const { pinned, setPinned } = useChatPins();
   const isPinned = pinned.has(itemId);
   const isHead = headId === itemId;
   const reasonId = useId();
-  const showsEdit = !!onEdit && !readOnly;
-  const showsMoveHead = !!onMoveHead && !readOnly;
+  const showsEdit = !!onEdit;
+  const showsMoveHead = !!onMoveHead;
   // Why Edit message and Continue from here are off, said once under them (and in their titles).
   const refusal = headMoveRefusal && (showsEdit || showsMoveHead) ? headMoveRefusal : null;
   // The item's link, which opens the chat at it and which otti reads alone; its ID where the chat has no address.
@@ -448,7 +453,7 @@ export function ItemMenu({
             {refusal}
           </DropdownMenuLabel>
         ) : null}
-        {onFork && !readOnly ? (
+        {onFork ? (
           <DropdownMenuItem disabled={branchActionPending} onSelect={() => onFork(itemId)}>
             <GitBranch />
             Fork chat from here

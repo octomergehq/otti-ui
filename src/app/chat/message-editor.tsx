@@ -19,11 +19,18 @@
  *
  * A queued message's editor holds the message while it is open (`hold`,
  * queued-edit-hold.tsx): activity in the box renews the hold, and a countdown
- * left of Cancel says when the edit is cancelled without activity.
+ * left of Cancel says when the edit is cancelled without activity. Once the
+ * message left the queue meanwhile, its Save keeps what was written as a draft
+ * (`saveLabel`, queued-messages.tsx).
  *
  * A message that can't choose its worker names none (`workerFixed`): a
  * remediation chat's shows no worker chip, and a queued message sent with otti
  * shows the worker it keeps, locked (`fixedWorker`).
+ *
+ * A teammate with the owner's prompt access edits here too (`teammate`): the
+ * message runs on the model and worker the owner chose for them, whose chips
+ * show locked, its files upload through the team, and files already uploaded
+ * are only taken out of the message, never deleted.
  */
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -40,6 +47,7 @@ import { deleteArtifactFile } from "@/lib/worker-file";
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { attachmentReferenceText } from "./composer-handle";
 import { removeArtifactReferences } from "./artifact-reference";
+import { useNamesWorkers } from "./chat-access";
 import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
@@ -60,13 +68,17 @@ import { LockedChip } from "./locked-chip";
 
 export type MessageEditorMode = "draft" | "message" | "queued";
 
+/** A teammate with the owner's prompt access edits a message of the chat: the team they read it through, and what their
+ * composer shows in the place of the owner's chips and context meter (shared-session-composer.tsx). */
+export type TeammateEditing = { team: string; chips: ReactNode; context: ReactNode };
+
 /** What the editor leaves: the text, every file attached (kept, then new uploads), the model and the worker. */
 export type MessageEditorResult = {
   message: string;
   attachments: MessageAttachment[];
-  /** Null: the scope's default model (the message named none and none was chosen). */
+  /** Null: the scope's default model (the message named none and none was chosen), or a teammate's edit, which chooses none. */
   selection: ModelSelection | null;
-  /** Null: the conversation's worker. */
+  /** Null: the conversation's worker, or a teammate's edit, which chooses none. */
   workerLabel: string | null;
   /** What sending it decides where continuing the chat is a choice: Send's
    * popover's answer. Absent when nothing was asked. */
@@ -101,9 +113,16 @@ export interface MessageEditorProps {
    * every model.
    */
   cliBinding?: CliBinding;
+  /** The person at the editor isn't the chat's owner: a teammate with prompt access. */
+  teammate?: TeammateEditing;
   onCancel: () => void;
+  /** Told whether the text or the files differ from what the editor opened with. */
+  onChanged?: (changed: boolean) => void;
   /** Draft and queued message. Resolves true when saved (the caller closes the editor). */
   onSave?: (result: MessageEditorResult) => Promise<boolean>;
+  /** How Save names itself where it does something else than save the message. */
+  saveLabel?: string;
+  saveTitle?: string;
   /** Draft and earlier message. Resolves true when sent. */
   onSend?: (result: MessageEditorResult) => Promise<boolean>;
   /** Sending it can be a choice: `load` reads what sending asks when Send is
@@ -123,6 +142,7 @@ export interface MessageEditorProps {
 }
 
 const MAX_ATTACHMENTS = 32;
+const lineEnds = (text: string) => text.replace(/\r\n?/g, "\n");
 const NO_ARTIFACTS: readonly AvailableArtifact[] = [];
 const EDITOR_LABELS: Record<MessageEditorMode, { box: string; text: string }> = {
   draft: { box: "Draft editor", text: "Edit draft" },
@@ -144,8 +164,12 @@ export function MessageEditor({
   artifacts = NO_ARTIFACTS,
   offersSkills,
   cliBinding,
+  teammate,
   onCancel,
+  onChanged,
   onSave,
+  saveLabel,
+  saveTitle,
   onSend,
   sendChoices,
   sendLabel = "Send",
@@ -158,7 +182,8 @@ export function MessageEditor({
   const projectId = target?.type === "project" ? target.projectId : undefined;
   const branchName = target?.type === "project" ? target.branchName : undefined;
   const editorRef = useRef<PromptEditorHandle>(null);
-  const skills = useMemo<SkillSource | null>(() => (offersSkills ? { kind: "chat", sessionId } : null), [offersSkills, sessionId]);
+  const team = teammate?.team ?? null;
+  const skills = useMemo<SkillSource | null>(() => (offersSkills ? (team ? { kind: "teammate", team, sessionId } : { kind: "chat", sessionId }) : null), [offersSkills, sessionId, team]);
   const [text, setText] = useState(initialMessage);
   const [kept, setKept] = useState<MessageAttachment[]>(() => [...initialAttachments]);
   const [wanted, setWanted] = useState<WantedModelSelection>(() => contextSelectionOf(initialContext));
@@ -171,16 +196,19 @@ export function MessageEditor({
   const setError = (text: string | null) => setFailure(text === null ? null : { text, cancelled: false });
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
   const previewArtifact = useArtifactPreview();
+  const namesWorkers = useNamesWorkers();
 
-  const upload = useArtifactUpload();
+  const upload = useArtifactUpload({ team });
   const { pendingFiles, addFiles, removeFile, clearFiles, uploadFiles } = upload;
 
   const providersQuery = api.getModelProviders.useQuery({
     queryKey: ["getModelProviders", projectId ?? null, branchName ?? null],
     queryData: { query: { projectId, branchName } },
+    // A teammate has none of the owner's.
+    enabled: !team,
   });
   // Every model the account offers here, and those the message may run on, with why the others aren't there.
-  const allProviders = providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
+  const allProviders = !team && providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
   const providers = allProviders ? scopeProvidersToBinding(allProviders, cliBinding) : null;
   const modelNote = allProviders ? cliModelNote(allProviders, cliBinding) : null;
   const selection = providers ? resolveModelSelection(providers, wanted) : null;
@@ -197,13 +225,22 @@ export function MessageEditor({
   // While the chat can't move (`chatMoveLock`), a sent draft or edit goes to its own worker, whatever it named.
   const moveLock = mode === "queued" ? null : (chat?.moveLock ?? null);
   const shownWorker = resolvePromptWorkerSelection(workers, (moveLock ? null : workerLabel) ?? sessionWorkerLabel, null);
-  const moveNote = workerFixed || moveLock ? null : workerMoveNote({
+  const moveNote = workerFixed || team || moveLock ? null : workerMoveNote({
     subject: mode === "queued" ? "This message" : "Sending it",
     target: workerLabel,
     chatWorker: sessionWorkerLabel,
     chatSettled: mode !== "queued" && chat?.chatSettled === true,
     chatWorkerAway: chatWorkerAway(workers, workersQuery.loaded, sessionWorkerLabel),
   });
+
+  // The message can change under its editor: what was written is what differs from the text and files it opened with.
+  // The box gives line ends back as \n.
+  const [opened] = useState(() => ({ text: lineEnds(initialMessage), files: initialAttachments.map((attachment) => attachment.filename) }));
+  const changed =
+    lineEnds(text) !== opened.text || pendingFiles.length > 0 || kept.length !== opened.files.length || kept.some((attachment) => !opened.files.includes(attachment.filename));
+  useEffect(() => onChanged?.(changed), [changed, onChanged]);
+  // Save does something else now: why the last one failed no longer matters.
+  useEffect(() => setFailure(null), [saveLabel]);
 
   const disabled = busy !== null;
   useBackCloses(true, () => {
@@ -254,22 +291,26 @@ export function MessageEditor({
       describe: (filename) => {
         if (pendingFiles.some((file) => file.filename === filename)) return { state: "pending", title: `${filename}: on this device, uploaded when you save or send` };
         const attachment = kept.find((candidate) => candidate.filename === filename);
-        if (attachment) return { state: "uploaded", title: `${filename}: uploaded${attachment.worker ? ` to ${attachment.worker.label}` : ""}` };
+        if (attachment) return { state: "uploaded", title: `${filename}: uploaded${attachment.worker && namesWorkers ? ` to ${attachment.worker.label}` : ""}` };
         if (artifacts.some((artifact) => artifact.filename === filename)) return { state: "artifact", title: `${filename} in this chat's artifacts folder` };
-        return { state: "unknown", title: `${filename}: not attached to this message and not in this chat's artifacts folder` };
+        // A teammate's editor doesn't know what the folder holds.
+        return { state: "unknown", title: `${filename}: not attached to this message${team ? "" : " and not in this chat's artifacts folder"}` };
       },
       preview: (filename) => previewArtifact?.(filename, kept.find((candidate) => candidate.filename === filename)?.worker ?? null),
-      deleteFile: async (filename) => {
-        const pending = pendingFiles.find((file) => file.filename === filename);
-        if (pending) {
-          removePending(pending);
-          return true;
-        }
-        return deleteUploaded(filename);
-      },
+      // Files on a worker are the chat's owner's to delete: a teammate removes them from the message in the attachment bar.
+      deleteFile: team
+        ? undefined
+        : async (filename) => {
+            const pending = pendingFiles.find((file) => file.filename === filename);
+            if (pending) {
+              removePending(pending);
+              return true;
+            }
+            return deleteUploaded(filename);
+          },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [artifacts, kept, pendingFiles, previewArtifact, sessionId],
+    [artifacts, kept, namesWorkers, pendingFiles, previewArtifact, sessionId, team],
   );
 
   const submit = async (kind: "save" | "send", choices?: ContinueChoices) => {
@@ -304,7 +345,7 @@ export function MessageEditor({
     try {
       let message = text;
       let attachments = kept;
-      const messageWorker = workerFixed || (moveLock && kind === "send") ? null : workerLabel;
+      const messageWorker = workerFixed || team || (moveLock && kind === "send") ? null : workerLabel;
       if (pendingFiles.length) {
         // New files upload to the conversation first, on the worker the message is for; from then on they are
         // uploaded files of this message, also when saving fails.
@@ -373,10 +414,12 @@ export function MessageEditor({
             setKept((current) => current.filter((candidate) => candidate.filename !== attachment.filename));
             setText((current) => removeArtifactReferences(current, attachment.filename, sessionId));
           },
-          onDelete: (attachment) =>
-            void deleteUploaded(attachment.filename).then((deleted) => {
-              if (deleted) setText((current) => removeArtifactReferences(current, attachment.filename, sessionId));
-            }),
+          onDelete: team
+            ? undefined
+            : (attachment) =>
+                void deleteUploaded(attachment.filename).then((deleted) => {
+                  if (deleted) setText((current) => removeArtifactReferences(current, attachment.filename, sessionId));
+                }),
         }}
         artifacts={artifacts}
         model={
@@ -396,7 +439,7 @@ export function MessageEditor({
             : null
         }
         worker={
-          workerFixed
+          workerFixed || team
             ? null
             : {
                 workers,
@@ -410,7 +453,9 @@ export function MessageEditor({
               }
         }
         chips={
-          workerFixed && fixedWorker ? (
+          teammate ? (
+            teammate.chips
+          ) : workerFixed && fixedWorker ? (
             <LockedChip label={`Worker: ${fixedWorker.label}, which this message keeps`} className={NAME_CHIP_CLASS} note={fixedWorker.note}>
               <Monitor aria-hidden className="h-3.5 w-3.5 shrink-0 @max-[400px]/composer:hidden" />
               <span className="truncate">{fixedWorker.label}</span>
@@ -419,7 +464,7 @@ export function MessageEditor({
         }
         // A draft and a queued message continue the conversation's context. An earlier message's edit starts a branch
         // from where the original was sent, which the conversation's latest request doesn't describe: no meter.
-        context={mode !== "message" && providers ? <SessionContextMeter sessionId={sessionId} fallbackWindow={selectedModelContextWindow(providers, selection)} /> : null}
+        context={mode === "message" ? null : teammate ? teammate.context : providers ? <SessionContextMeter sessionId={sessionId} fallbackWindow={selectedModelContextWindow(providers, selection)} /> : null}
         actions={
           <>
             {hold ? <QueuedEditCountdown hold={hold} /> : null}
@@ -434,10 +479,10 @@ export function MessageEditor({
                 className="h-7 cursor-pointer rounded-md px-2.5 text-xs"
                 disabled={disabled || !hasContent}
                 onClick={() => void submit("save")}
-                title={mode === "draft" ? "Save the draft without sending it" : "Save the changes to this queued message (Ctrl/⌘+Enter)"}
+                title={saveTitle ?? (mode === "draft" ? "Save the draft without sending it" : "Save the changes to this queued message (Ctrl/⌘+Enter)")}
               >
                 {busy === "save" ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
-                Save
+                {saveLabel ?? "Save"}
               </Button>
             ) : null}
             {onSend ? (
@@ -468,13 +513,14 @@ export function MessageEditor({
           </>
         }
       />
+      {/* Opaque: docked over the transcript (a draft's editor), its lines would run through it. */}
       {failure && (
-        <p role="alert" className={cn("px-1 text-xs [overflow-wrap:anywhere]", failure.cancelled ? "text-muted-foreground" : "text-destructive")}>
+        <p role="alert" className={cn("rounded-md bg-background px-1 text-xs [overflow-wrap:anywhere]", failure.cancelled ? "text-muted-foreground" : "text-destructive")}>
           {failure.text}
         </p>
       )}
       {moveNote ? (
-        <p className="px-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
+        <p className="rounded-md bg-background px-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
           {moveNote}
         </p>
       ) : null}

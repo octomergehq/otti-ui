@@ -18,6 +18,7 @@ import {
   CircleHelp,
   CirclePause,
   Clock,
+  FilePen,
   GripVertical,
   Hourglass,
   Loader2,
@@ -31,11 +32,11 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import type { QueuedMessages as QueuedMessageEntries } from "../../../shared/chat-queue";
 import type { ChatSession } from "../../../shared/chat-session";
-import type { QueuedMessageUpdate } from "../../../shared/session-draft";
+import type { QueuedMessageUpdate, SaveSessionDraft } from "../../../shared/session-draft";
 import { QUEUED_EDIT_IDLE_MS, type QueuedMessageHold } from "../../../shared/queued-message-hold";
 import type { SessionTarget } from "../../../shared/session-target";
 import { describeMessageOriginParts, formatMessageAttribution, messageSentBy, sentByName, type MessageOriginParts } from "../../../shared/message-origin";
@@ -46,7 +47,8 @@ import { messageModelFields, recordedSelectionLabel, type ModelProviders } from 
 import { contextSelectionOf } from "../../../shared/model-selection";
 import { cliBindingRefusal, type CliBinding } from "../../../shared/cli-binding";
 import { contextAgent } from "./cli-availability";
-import { MessageEditor } from "./message-editor";
+import { ChatBanner } from "./chat-banner";
+import { MessageEditor, type MessageEditorResult, type TeammateEditing } from "./message-editor";
 import { useQueuedEditHold } from "./queued-edit-hold";
 import { useQueueReorder, type QueueReorderHandleProps } from "./queued-message-reorder";
 import type { AvailableArtifact } from "./composer";
@@ -60,7 +62,8 @@ type QueuedMessageEntry = QueuedMessageEntries[number];
 /** The two deliveries a queued item can wait with; Force is an action, never a stored state. */
 type PendingDelivery = "queue" | "steer";
 
-/** What editing a queued message in the embedded composer needs. */
+/** What editing a queued message in the embedded composer needs. `teammate`: it is edited by a teammate with prompt
+ * access, whose words run on the model and worker the owner chose for them. */
 export type QueuedMessageEditing = {
   sessionId: string;
   target: SessionTarget | null;
@@ -69,9 +72,12 @@ export type QueuedMessageEditing = {
   workerFixed: boolean;
   /** The conversation's artifacts folder, for the editor. */
   artifacts?: readonly AvailableArtifact[];
+  teammate?: TeammateEditing;
+  /** Saves a new draft of the chat: what was written for a message that left the queue meanwhile. */
+  saveDraft: (draft: SaveSessionDraft) => Promise<unknown>;
 };
 
-/** What the owner does to a queued message: change how it waits, deliver it now, take it out of the queue, hold it
+/** What the owner, and a teammate with prompt access, does to a queued message: change how it waits, deliver it now, take it out of the queue, hold it
  * while editing it, or move it in the queue. */
 export type QueuedMessageActions = {
   /** Rejects when the edit was refused (the session's error banner says why too). */
@@ -93,8 +99,15 @@ export type QueuedMessageActions = {
 
 /** A teammate reading a shared session's queue through its team: read-only,
  * with the models as the owner's catalog names them. `ownerName` names the owner's messages; null when the owner reads
- * their own session through the team, whose messages need no name, as in their chat. */
-export type QueuedMessagesReader = { team: string; sessionId: string; ownerName: string | null; viewerId?: string | null };
+ * their own session through the team, whose messages need no name, as in their chat. `changes`: with the owner's prompt
+ * access, they do to its messages what the owner does. */
+export type QueuedMessagesReader = {
+  team: string;
+  sessionId: string;
+  ownerName: string | null;
+  viewerId?: string | null;
+  changes?: QueuedMessageActions & { editing: QueuedMessageEditing; movingQueuedMessage: boolean };
+};
 
 type QueuedMessagesProps = { state: Pick<ChatSession, "queuedMessages" | "status" | "agentRunning" | "resumeState" | "cliBinding"> } & (
   | (QueuedMessageActions & {
@@ -142,6 +155,27 @@ export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editing
     if (hold === "editing" || hold === "held") heldAbove = true;
     return hold;
   });
+}
+
+/** The editor this tab has open: its queued message as it was when it opened, and whether its save is in flight. */
+type OpenEditor = { entry: QueuedMessageEntry; saving: boolean };
+/** A card of the list: its message's place in the queue, null for an editor whose message is gone from it. The editor
+ * keeps its `key` whatever the message's becomes. */
+type QueueCard = { key: string; entry: QueuedMessageEntry; index: number | null; edited: boolean };
+
+const queuedFiles = (entry: QueuedMessageEntry) => JSON.stringify(entry.value.attachments ?? []);
+
+/**
+ * Where the queue has the message an editor opened on. `waits`: itself, or what replaced it with the same text and files
+ * (somebody chose Queue or Steer for it), which the editor goes on editing. `changed`: what replaced it with other words.
+ * -1 where there is none: it was sent (Force now included) or taken out. What replaces a message keeps its `queuedAt`.
+ */
+export function editedMessage(entries: readonly QueuedMessageEntry[], opened: QueuedMessageEntry): { waits: number; changed: number } {
+  const own = entries.findIndex((entry) => entry.key === opened.key);
+  if (own >= 0) return { waits: own, changed: -1 };
+  const next = entries.findIndex((entry) => entry.queuedAt === opened.queuedAt && getPendingDelivery(entry) !== "force");
+  const same = next >= 0 && entries[next]!.value.message === opened.value.message && queuedFiles(entries[next]!) === queuedFiles(opened);
+  return same ? { waits: next, changed: -1 } : { waits: -1, changed: next };
 }
 
 /** What happens to a queued item next, in the words the delivery selector uses. */
@@ -275,14 +309,17 @@ export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMes
   };
 }
 
-/** What the owner can do to one queued item. */
+/** What the owner, and a teammate with prompt access, can do to one queued item. */
 export type QueuedMessageItemActions = {
   onSetDelivery: (delivery: PendingDelivery) => void;
   onForceNow: () => void;
   onRemove: () => void;
+  /** Taken out of the queue, it stays as one of the chat's drafts: a person's message that a teammate takes out, whose
+   * writer thinks it is on its way. */
+  keepsAsDraft?: boolean;
 };
 
-/** Moving one queued item in the owner's queue of two or more (queued-message-reorder.ts). */
+/** Moving one queued item in a queue of two or more (queued-message-reorder.ts). */
 export type QueuedMessageItemReorder = {
   /** The drag handle's pointer drag (mouse, pen, touch) and arrow keys. */
   handle: QueueReorderHandleProps;
@@ -307,13 +344,15 @@ export interface QueuedMessageItemProps {
   editor: ReactNode | null;
   /** Absent: the item can't be edited here. */
   onStartEdit?: () => void;
-  /** Absent: a teammate's read-only queue (`reader`): how it waits shows, nothing changes it. */
+  /** Another editor holds text for a message that left the queue: it is saved or cancelled first. */
+  editWaits?: boolean;
+  /** Absent: read-only, a teammate's read without prompt access (`reader`): how it waits shows, nothing changes it. */
   actions?: QueuedMessageItemActions;
   /** A teammate reads it through the team: the owner's name over the owner's messages, no worker in its sender line. */
   reader?: { ownerName: string | null; viewerId?: string | null };
   /** How a hold shows on it (`queuedHoldStates`): held by an editor elsewhere, or waiting for one above it. */
   hold?: QueuedHoldState;
-  /** Absent: it doesn't move (a teammate's queue, a queue of one). */
+  /** Absent: it doesn't move (a read-only queue, a queue of one). */
   reorder?: QueuedMessageItemReorder;
 }
 
@@ -350,6 +389,7 @@ export function QueuedMessageItem({
   gate,
   editor,
   onStartEdit,
+  editWaits = false,
   actions,
   reader,
   hold = null,
@@ -358,6 +398,7 @@ export function QueuedMessageItem({
   const sender = getQueuedSender(entry, reader);
   const SenderIcon = sender ? SENDER_ICONS[sender.kind] : null;
   const response = getQueuedInteractiveResponse(entry);
+  const whose = !reader || sender?.label === "You" ? "Your" : sender ? `${sender.label}'s` : "Its owner's";
   // A quiet dismissal runs nowhere and must never be forced: it would be delivered.
   const quiet = response?.kind === "dismissal" && response.quiet === true;
   const delivery = getPendingDelivery(entry);
@@ -495,7 +536,7 @@ export function QueuedMessageItem({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44">
                     {onStartEdit ? (
-                      <DropdownMenuItem onSelect={onStartEdit} aria-label="Edit message">
+                      <DropdownMenuItem disabled={editWaits} onSelect={onStartEdit} aria-label="Edit message">
                         <PenLine aria-hidden="true" />
                         Edit
                       </DropdownMenuItem>
@@ -513,10 +554,17 @@ export function QueuedMessageItem({
                       </>
                     ) : null}
                     {onStartEdit || reorder ? <DropdownMenuSeparator /> : null}
-                    <DropdownMenuItem variant="destructive" onSelect={actions.onRemove} aria-label="Remove from queue">
-                      <Trash2 aria-hidden="true" />
-                      Remove from queue
-                    </DropdownMenuItem>
+                    {actions.keepsAsDraft ? (
+                      <DropdownMenuItem onSelect={actions.onRemove}>
+                        <FilePen aria-hidden="true" />
+                        Move to drafts
+                      </DropdownMenuItem>
+                    ) : (
+                      <DropdownMenuItem variant="destructive" onSelect={actions.onRemove} aria-label="Remove from queue">
+                        <Trash2 aria-hidden="true" />
+                        Remove from queue
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
@@ -528,15 +576,15 @@ export function QueuedMessageItem({
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 font-medium text-primary"
                 title={
                   quiet
-                    ? `${reader ? "Its owner's" : "Your"} dismissal: it closes the request at the agent's next step without telling the agent`
-                    : `${reader ? "Its owner's" : "Your"} reply to the agent's request: the agent reads it at its next step`
+                    ? `${whose} dismissal: it closes the request at the agent's next step without telling the agent`
+                    : `${whose} reply to the agent's request: the agent reads it at its next step`
                 }
               >
                 <MessageSquareReply className="h-3 w-3" aria-hidden="true" />
                 {response.kind === "answers" ? "Answer" : response.kind === "environment" ? "Env response" : "Dismissal"}
               </span>
             ) : !actions ? (
-              // Read-only: how it waits, which only its owner changes.
+              // Read-only: how it waits.
               <DeliveryChip delivery={delivery} gate={gate} />
             ) : (
               <div
@@ -691,11 +739,13 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
 }
 
 /**
- * The queued and steered messages above the composer: each with how it waits and what it runs on. The owner edits,
- * removes, re-chooses, forces and rearranges them (a drag handle and Move up / Move down, queued-message-reorder.ts);
- * a message being edited holds itself and the Queue and Steer messages after it (queued-edit-hold.tsx), which the
- * list shows. A teammate reading the shared session (`reader`) follows them
- * above the driver bar, read-only.
+ * The queued and steered messages above the composer: each with how it waits and what it runs on. The owner, and a
+ * teammate with prompt access, edits, removes, re-chooses, forces and rearranges them (a drag handle and Move up / Move
+ * down, queued-message-reorder.ts); a message being edited holds itself and the Queue and Steer messages after it
+ * (queued-edit-hold.tsx), which the list shows. A message can leave the queue while it is edited here (the agent got it,
+ * or somebody else, or its writer on another device, changed or removed it): its editor then stays in its place with what
+ * was written, which Save keeps as a draft. A teammate reading the shared session (`reader`) without prompt access
+ * follows them above the driver bar, read-only.
  */
 export function QueuedMessages(props: QueuedMessagesProps) {
   const { state } = props;
@@ -706,17 +756,24 @@ export function QueuedMessages(props: QueuedMessagesProps) {
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const isExpanded = expanded ?? !isMobile;
   const contentId = useId();
-  const [editingQueueId, setEditingQueueId] = useState<string | null>(null);
+  const [opened, setOpened] = useState<OpenEditor | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
   const legendId = useId();
   const keys = state.queuedMessages.map((entry) => entry.key);
-  const moving = !props.reader && !!props.movingQueuedMessage;
+  // Who may change the queue: its owner, and a reader with prompt access.
+  const changes = props.reader ? props.reader.changes : props;
+  // Where the message this tab edits is: in the queue, or gone from it, with the editor left in the place it had.
+  const edited = opened && changes ? editedMessage(state.queuedMessages, opened.entry) : null;
+  const gone = !!edited && edited.waits < 0;
+  const place = useRef(0);
+  if (edited && edited.waits >= 0) place.current = edited.waits;
+  const moving = !!changes?.movingQueuedMessage || gone;
   const reorder = useQueueReorder({
     keys,
     listRef,
     scrollRef,
-    disabled: !!props.reader || moving,
-    onMove: (key, before) => (props.reader ? Promise.resolve() : props.moveQueuedMessage(key, before)),
+    disabled: !changes || moving,
+    onMove: (key, before) => (changes ? changes.moveQueuedMessage(key, before) : Promise.resolve()),
   });
 
   useEffect(() => {
@@ -733,18 +790,54 @@ export function QueuedMessages(props: QueuedMessagesProps) {
     return () => document.removeEventListener("focusin", collapseForInput);
   }, [isMobile]);
 
-  if (state.queuedMessages.length === 0) return null;
+  if (state.queuedMessages.length === 0 && !gone) return null;
   const gate = queueGate(state);
   // A held chat's own status says what it waits for.
   const paused = gate !== null && gate !== "held";
   const StateIcon = paused ? CirclePause : state.agentRunning ? Loader2 : Clock;
-  const stopEditing = () => setEditingQueueId(null);
-  // The message this tab edits, while it is queued. The embedded composer needs the room of the whole list while it is open.
-  const editingKey = editingQueueId !== null && keys.includes(editingQueueId) ? editingQueueId : null;
-  const holds = queuedHoldStates(state.queuedMessages, editingKey);
+  // The queue's cards, with the editor in its message's place. For a message that is gone it is a card of its own, after
+  // what replaced it; while its own save is in flight it still stands for that.
+  const cards = state.queuedMessages.map((entry, index): QueueCard => {
+    const here = !!opened && index === edited?.waits;
+    return { key: here ? opened.entry.key : entry.key, entry, index, edited: here };
+  });
+  if (gone && opened && edited) {
+    const card: QueueCard = { key: opened.entry.key, entry: opened.entry, index: null, edited: true };
+    if (edited.changed >= 0) cards.splice(edited.changed + (opened.saving ? 0 : 1), opened.saving ? 1 : 0, card);
+    else cards.splice(Math.min(place.current, cards.length), 0, card);
+  }
+  const startEditing = (entry: QueuedMessageEntry) => setOpened({ entry, saving: false });
+  const editorOf = (entry: QueuedMessageEntry, editing: QueuedMessageEditing, actions: QueuedMessageActions, cliBinding?: CliBinding) =>
+    opened ? (
+      <QueuedMessageEditor
+        entry={entry}
+        editing={editing}
+        cliBinding={cliBinding}
+        actions={actions}
+        gone={gone}
+        replacedBy={gone ? (state.queuedMessages[edited!.changed]?.value.message ?? null) : null}
+        saving={opened.saving}
+        onSaving={(saving) => setOpened((current) => current && { ...current, saving })}
+        // What was written shows, also where the queue is collapsed, as on a phone after a tap in the chat input.
+        onKept={() => setExpanded(true)}
+        onClose={() => setOpened(null)}
+      />
+    ) : null;
+  const holds = queuedHoldStates(state.queuedMessages, edited && edited.waits >= 0 ? keys[edited.waits]! : null);
   const holding = holds.some((hold) => hold === "editing" || hold === "held");
-  // The owner's queue of two or more rearranges; the card this tab edits has its editor in its place, no handle.
-  const reorderable = !props.reader && keys.length > 1;
+  // A queue of two or more rearranges; the card this tab edits has its editor in its place, no handle.
+  const reorderOf = (key: string, index: number): QueuedMessageItemReorder | undefined =>
+    changes && keys.length > 1
+      ? {
+          handle: reorder.handleProps(key),
+          canMoveUp: index > 0,
+          canMoveDown: index < keys.length - 1,
+          onMoveUp: () => reorder.moveBy(key, -1),
+          onMoveDown: () => reorder.moveBy(key, 1),
+          disabled: moving,
+          dragging: reorder.dragging === key,
+        }
+      : undefined;
   return (
     <div ref={queueRef} className="min-w-0 rounded-lg border border-border bg-background px-3 mb-2">
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -799,24 +892,35 @@ export function QueuedMessages(props: QueuedMessagesProps) {
         id={contentId}
         ref={scrollRef}
         hidden={!isExpanded}
-        className={cn("mt-2 mb-2.5 overflow-y-auto overscroll-contain", editingKey ? "max-h-[min(36rem,70svh)]" : "max-h-[min(15rem,30svh)] md:max-h-60")}
+        // The embedded composer gets what the window leaves beside the rest of the dock, whose top is cut off where it is
+        // taller than the page.
+        className={cn("mt-2 mb-2.5 overflow-y-auto overscroll-contain", cards.some((card) => card.edited) ? "max-h-[clamp(15rem,calc(100svh-25rem),36rem)]" : "max-h-[min(15rem,30svh)] md:max-h-60")}
       >
         {legendOpen && <QueuedDeliveryLegend id={legendId} gate={gate} />}
         {/* Positioned: the drag reads its cards' offsets in it (queued-message-reorder.ts). */}
         <ul ref={listRef} className="relative space-y-1.5">
-          {state.queuedMessages.map((entry, index) => {
-            const hold = holds[index] ?? null;
+          {cards.map(({ key, entry, index, edited }) => {
+            const hold = index === null ? null : (holds[index] ?? null);
+            const cardReorder = index === null ? undefined : reorderOf(entry.key, index);
+            // A quiet dismissal has no text to edit (the server refuses it).
+            const quietDismissal = entry.value.reply?.dismissed === true && entry.value.reply.quiet === true;
             if (props.reader) {
               const reader = props.reader;
+              const { changes } = reader;
+              const own = !!reader.viewerId && messageSentBy({ origin: entry.value.origin })?.userId === reader.viewerId;
               return (
                 <QueuedMessageItem
-                  key={entry.key}
+                  key={key}
                   entry={entry}
                   executionLabel={<ReaderExecutionLabel entry={entry} reader={reader} />}
                   gate={gate}
-                  editor={null}
+                  editor={changes && edited ? editorOf(entry, changes.editing, changes) : null}
+                  onStartEdit={changes && !quietDismissal ? () => startEditing(entry) : undefined}
+                  editWaits={gone}
+                  actions={changes ? { ...queuedItemHandlers(entry, changes), keepsAsDraft: !own && entry.value.origin?.kind === "user" && !entry.value.reply } : undefined}
                   reader={{ ownerName: reader.ownerName, viewerId: reader.viewerId ?? null }}
                   hold={hold}
+                  reorder={cardReorder}
                 />
               );
             }
@@ -827,37 +931,20 @@ export function QueuedMessages(props: QueuedMessagesProps) {
             // why, and what can run it (shared/cli-binding.ts).
             const agent = contextAgent(providers, contextSelectionOf(entry.value.context));
             const refusal = agent ? cliBindingRefusal(state.cliBinding, agent) : null;
-            // A quiet dismissal has no text to edit (the server refuses it).
-            const quietDismissal = entry.value.reply?.dismissed === true && entry.value.reply.quiet === true;
             const editable = !!editing && !quietDismissal;
             return (
               <QueuedMessageItem
-                key={entry.key}
+                key={key}
                 entry={entry}
                 executionLabel={<ExecutionLabel provider={model.provider} model={model.model} maker={model.maker} worker={entry.value.workerLabel} />}
                 executionNote={refusal ? `${refusal}${editable ? " Edit it to choose one." : ""}` : null}
                 gate={gate}
-                editor={
-                  editing && editingKey === entry.key ? (
-                    <QueuedMessageEditor entry={entry} editing={editing} cliBinding={state.cliBinding} actions={props} onClose={stopEditing} />
-                  ) : null
-                }
-                onStartEdit={editable ? () => setEditingQueueId(entry.key) : undefined}
+                editor={editing && edited ? editorOf(entry, editing, props, state.cliBinding) : null}
+                onStartEdit={editable ? () => startEditing(entry) : undefined}
+                editWaits={gone}
                 actions={queuedItemHandlers(entry, props)}
                 hold={hold}
-                reorder={
-                  reorderable
-                    ? {
-                        handle: reorder.handleProps(entry.key),
-                        canMoveUp: index > 0,
-                        canMoveDown: index < keys.length - 1,
-                        onMoveUp: () => reorder.moveBy(entry.key, -1),
-                        onMoveDown: () => reorder.moveBy(entry.key, 1),
-                        disabled: moving,
-                        dragging: reorder.dragging === entry.key,
-                      }
-                    : undefined
-                }
+                reorder={cardReorder}
               />
             );
           })}
@@ -876,18 +963,36 @@ export function QueuedMessages(props: QueuedMessagesProps) {
  * (queued-edit-hold.tsx): opening it holds the message, activity in the box renews the hold, and closing it without
  * a successful save (Cancel, Escape, the idle deadline, the chat left) releases it. A save replaces the message,
  * which keeps its place in the queue, and its hold with it.
+ *
+ * Once the message is `gone`, the editor closes when nothing was written. Else a banner says what became of the
+ * message, and Save keeps what was written as one of the chat's drafts: nobody's words are lost for somebody else's
+ * change, and nobody's change is overwritten.
  */
 function QueuedMessageEditor({
   entry,
   editing,
   cliBinding,
   actions,
+  gone,
+  replacedBy,
+  saving,
+  onSaving,
+  onKept,
   onClose,
 }: {
   entry: QueuedMessageEntry;
   editing: QueuedMessageEditing;
   cliBinding: CliBinding | undefined;
   actions: QueuedMessageActions;
+  /** The message can't be saved any more: it was changed, or it left the queue. */
+  gone: boolean;
+  /** The text of what replaced it; null once it left the queue (sent or removed). */
+  replacedBy: string | null;
+  /** This editor's save is in flight: what the queue shows of the message may be its own doing. */
+  saving: boolean;
+  onSaving: (saving: boolean) => void;
+  /** The message is gone, and what was written stays. */
+  onKept: () => void;
   onClose: () => void;
 }) {
   const key = entry.key;
@@ -896,41 +1001,116 @@ function QueuedMessageEditor({
   // sent.
   const keptWorker = editing.workerFixed ? undefined : entry.fixedWorker;
   const workerFixed = editing.workerFixed || !!entry.fixedWorker || (!!entry.value.origin && entry.value.origin.kind !== "user");
+  // Whether something was written: the text or the files differ from what the editor opened with.
+  const changed = useRef(false);
+  const onChanged = useCallback((now: boolean) => {
+    changed.current = now;
+  }, []);
+  // Held already, by somebody else's editor or one on another device: it stays held for that one when this one closes,
+  // unless that one closed first.
+  const heldByOther = useRef(!!entry.heldUntil);
   const hold = useQueuedEditHold({
     hold: ({ report }) => actions.holdQueuedMessage(key, { report }),
-    release: ({ keepalive }) => actions.releaseQueuedMessage(key, { keepalive }),
+    release: async ({ keepalive }) => {
+      if (!heldByOther.current) await actions.releaseQueuedMessage(key, { keepalive });
+    },
+    refused: () => {
+      if (!changed.current) onClose();
+    },
     cancel: onClose,
   });
+  const held = !!entry.heldUntil;
+  const shown = useRef({ key, held });
+  useEffect(() => {
+    if (gone || saving) return;
+    const { current } = shown;
+    shown.current = { key, held };
+    if (current.key === key && (held || !current.held)) return;
+    heldByOther.current = false;
+    hold.again();
+  }, [gone, held, hold, key, saving]);
+  /** The text of this editor's last save. */
+  const saved = useRef<string | null>(null);
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    if (!gone || saving || kept) return;
+    hold.over();
+    // Nothing to keep: nothing was written, or this editor's own save replaced the message and only its answer was lost.
+    if (!changed.current || (replacedBy !== null && replacedBy === saved.current)) return onClose();
+    setKept(true);
+    onKept();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gone, saving, kept]);
+  const asDraft = gone && kept;
+  // In a long queue the notice comes above the part that shows.
+  const notice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (asDraft) notice.current?.scrollIntoView({ block: "nearest" });
+  }, [asDraft]);
+  // Saved again after a failure, unchanged, it is the same draft.
+  const draftAttempt = useRef<{ content: string; id: string } | null>(null);
+  const saveDraft = async (edit: MessageEditorResult) => {
+    const content = {
+      message: edit.message,
+      attachments: edit.attachments,
+      // A teammate's draft gets the model and worker of their grant, whatever this names.
+      ...(editing.teammate ? { context: {}, workerLabel: null } : { context: messageModelFields(edit.selection), workerLabel: edit.workerLabel ?? keptWorker ?? null }),
+    };
+    const same = JSON.stringify(content);
+    if (draftAttempt.current?.content !== same) draftAttempt.current = { content: same, id: crypto.randomUUID() };
+    await editing.saveDraft({ id: draftAttempt.current.id, expectedRevision: null, ...content });
+  };
   return (
-    <MessageEditor
-      sessionId={editing.sessionId}
-      target={editing.target ?? undefined}
-      mode="queued"
-      initialMessage={entry.value.message}
-      initialAttachments={entry.value.attachments ?? []}
-      initialContext={entry.value.context}
-      initialWorkerLabel={entry.value.workerLabel ?? null}
-      sessionWorkerLabel={editing.sessionWorkerLabel}
-      workerFixed={workerFixed}
-      fixedWorker={keptWorker ? { label: keptWorker, note: fixedWorkerNote(keptWorker) } : undefined}
-      offersSkills={!editing.workerFixed && entry.value.origin?.kind === "user"}
-      artifacts={editing.artifacts}
-      cliBinding={cliBinding}
-      hold={hold}
-      onCancel={onClose}
-      onSave={async (edit) => {
-        await actions.editQueuedMessage(key, {
-          message: edit.message,
-          attachments: edit.attachments,
-          ...(edit.selection ? { context: messageModelFields(edit.selection) } : {}),
-          ...(!workerFixed ? { workerLabel: edit.workerLabel } : {}),
-        });
-        // Saved: the server replaced the message, and its hold with it.
-        hold.saved();
-        onClose();
-        return true;
-      }}
-    />
+    <div className="space-y-2">
+      {asDraft ? (
+        <div ref={notice} className="scroll-mt-8">
+          <ChatBanner type="warning" role="status" message={replacedBy !== null ? "This message was changed since you opened it." : "This message was sent or removed since you opened it."} />
+        </div>
+      ) : null}
+      <MessageEditor
+        sessionId={editing.sessionId}
+        target={editing.target ?? undefined}
+        mode="queued"
+        initialMessage={entry.value.message}
+        initialAttachments={entry.value.attachments ?? []}
+        initialContext={entry.value.context}
+        initialWorkerLabel={entry.value.workerLabel ?? null}
+        sessionWorkerLabel={editing.sessionWorkerLabel}
+        workerFixed={workerFixed}
+        fixedWorker={keptWorker ? { label: keptWorker, note: fixedWorkerNote(keptWorker) } : undefined}
+        offersSkills={!editing.workerFixed && entry.value.origin?.kind === "user"}
+        artifacts={editing.artifacts}
+        cliBinding={cliBinding}
+        teammate={editing.teammate}
+        hold={gone ? undefined : hold}
+        onCancel={onClose}
+        onChanged={onChanged}
+        saveLabel={asDraft ? "Save as draft" : undefined}
+        saveTitle={asDraft ? "Keep this message as one of this chat's drafts, without sending it (Ctrl/⌘+Enter)" : undefined}
+        onSave={async (edit) => {
+          if (asDraft) {
+            await saveDraft(edit);
+          } else {
+            saved.current = edit.message;
+            onSaving(true);
+            try {
+              await actions.editQueuedMessage(key, {
+                message: edit.message,
+                attachments: edit.attachments,
+                ...(edit.selection ? { context: messageModelFields(edit.selection) } : {}),
+                ...(!workerFixed && !editing.teammate ? { workerLabel: edit.workerLabel } : {}),
+              });
+            } finally {
+              onSaving(false);
+            }
+            // The server replaced the message, and its hold with it.
+            hold.over();
+          }
+          onClose();
+          return true;
+        }}
+      />
+    </div>
   );
 }
 

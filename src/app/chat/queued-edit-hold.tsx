@@ -3,7 +3,7 @@
  * message on the server: the agent receives neither it nor the Queue and Steer messages queued after it until the
  * edit is saved or cancelled. The hold follows activity in the editor's box:
  * - The editor shows at once and takes the hold in the background. When that first hold fails (the message went
- *   meanwhile), the editor closes and the error banner says why.
+ *   meanwhile), the error banner says why, and the editor closes unless something was written already.
  * - Activity (keys, input, paste, drop, pointer, wheel, focus, composition: capture handlers on the editor's root,
  *   which also hear its model and worker menus, whose portals React events bubble through) renews the hold at most
  *   every `QUEUED_EDIT_RENEW_MS`, and once more after the last activity. So the last renewal is at or after the last
@@ -12,7 +12,11 @@
  *   flight. Once the box has been idle a few seconds, a countdown left of Cancel shows when.
  * - Closing the editor without a successful save releases the hold, after any hold request still in flight so that
  *   the release can't overtake it; leaving the page releases it with a keepalive request. A saved edit replaces the
- *   message, and its hold with it: nothing to release.
+ *   message, and its hold with it: nothing to release. A message has one hold, whoever edits it: an editor that opened on
+ *   a message held already leaves the hold to the other, and one whose hold somebody released takes it again at once.
+ * - The message can leave the queue while it is edited (sent, changed or removed by somebody else or on another
+ *   device): nothing is held any more, and no deadline cancels what was written (queued-messages.tsx). One that only
+ *   got a new key, as when somebody chose Queue or Steer for it, is held again under that.
  */
 import { useEffect, useState, type DOMAttributes } from "react";
 import { cn } from "@/lib/utils";
@@ -33,8 +37,11 @@ export type QueuedEditHold = {
   lastActivity(): number;
   /** A save is in flight, uploads included: the countdown doesn't cancel the edit meanwhile. */
   setBusy(busy: boolean): void;
-  /** The edit was saved: the server replaced the message, and its hold with it, so closing releases nothing. */
-  saved(): void;
+  /** The message isn't held any more, though it is still edited: it has another key now, or another editor of it closed. */
+  again(): void;
+  /** Nothing is held any more, so closing releases nothing and no deadline cancels the edit: it was saved (the server
+   * replaced the message, and its hold with it), or the message left the queue. */
+  over(): void;
   /** Told when activity resumes after a pause long enough to show the countdown. */
   subscribe(listener: () => void): () => void;
 };
@@ -44,7 +51,9 @@ type HoldOptions = {
   hold: (options: { report: boolean }) => Promise<unknown>;
   /** Release the hold. `keepalive`: the page is going away. */
   release: (options: { keepalive: boolean }) => Promise<unknown>;
-  /** Cancel the edit, as Cancel does: the first hold failed, or the box was idle until the deadline. */
+  /** The first hold failed: the message isn't held. */
+  refused: () => void;
+  /** Cancel the edit, as Cancel does: the box was idle until the deadline. */
   cancel: () => void;
 };
 
@@ -59,7 +68,7 @@ class QueuedEditHoldController implements QueuedEditHold {
   /** Settles once every hold request sent so far has: a release goes after it. */
   private requests: Promise<unknown> = Promise.resolve();
   private busy = false;
-  private state: "new" | "open" | "saved" | "closed" = "new";
+  private state: "new" | "open" | "over" | "closed" = "new";
   private listeners = new Set<() => void>();
 
   constructor(options: HoldOptions) {
@@ -84,7 +93,7 @@ class QueuedEditHoldController implements QueuedEditHold {
     window.addEventListener("pageshow", this.onPageShow);
   }
 
-  /** The editor closed (Cancel, Escape, the deadline, a save, its message gone, the chat left): release unless saved. */
+  /** The editor closed (Cancel, Escape, the deadline, a save, the chat left): release unless nothing is held any more. */
   close() {
     clearTimeout(this.renewTimer);
     this.renewTimer = undefined;
@@ -124,8 +133,13 @@ class QueuedEditHoldController implements QueuedEditHold {
     }
   };
 
-  saved = () => {
-    if (this.state === "open") this.state = "saved";
+  again = () => {
+    // Not past the deadline, which cancels the edit.
+    if (this.state === "open" && Date.now() < this.last + QUEUED_EDIT_IDLE_MS) this.request(false);
+  };
+
+  over = () => {
+    if (this.state === "open") this.state = "over";
   };
 
   subscribe = (listener: () => void) => {
@@ -154,8 +168,8 @@ class QueuedEditHoldController implements QueuedEditHold {
     this.requests = Promise.allSettled([this.requests, sent]);
     sent.catch(() => {
       // The first hold failed: the message went before the edit could hold it, which the error banner says. A
-      // renewal's failure is silent: the queue shows when the message went, which closes the editor.
-      if (first && this.state === "open") this.options.cancel();
+      // renewal's failure is silent: the queue shows when the message went, and the editor what was written.
+      if (first && this.state === "open") this.options.refused();
     });
   }
 

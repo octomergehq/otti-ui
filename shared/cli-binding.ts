@@ -107,10 +107,11 @@ export function cliBindingRefusal(binding: CliBinding | null | undefined, agent:
 /**
  * Why a bound conversation can't move its head (Continue from here, Edit
  * message, another branch of it): its agent's session can't go back. Null
- * when it can.
+ * when it can. `forks`: whoever reads it can fork the chat instead, which a
+ * teammate with the owner's prompt access can't.
  */
-export function cliHeadMoveRefusal(binding: CliBinding | null | undefined): string | null {
+export function cliHeadMoveRefusal(binding: CliBinding | null | undefined, { forks = true }: { forks?: boolean } = {}): string | null {
   if (binding?.state !== "bound") return null;
-  const label = AGENT_LABELS[binding.agent];
-  return `${label} runs this chat in its own session, which can't go back to an earlier point. Fork the chat from there instead: the fork continues on an API model.`;
+  const refusal = `${AGENT_LABELS[binding.agent]} runs this chat in its own session, which can't go back to an earlier point.`;
+  return forks ? `${refusal} Fork the chat from there instead: the fork continues on an API model.` : refusal;
 }

@@ -27,7 +27,6 @@ import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { chatIsSettled, PromptTargetContext, promptTargetFields, type ComposerChoice, type PromptTarget, type PromptTargetDefaults } from "./prompt-target";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
-import type { DraftActions } from "./drafts-banner";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
 import { ARCHIVED_OWNER, ARCHIVED_SESSION_OWNER, ChatAccessContext } from "./chat-access";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
@@ -36,10 +35,7 @@ import { useArchivedBranch } from "@/app/archive/use-archive";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshChatLists } from "@/app/components/ChatActionsMenu";
 import { useBranchSwitchConfirm, type BranchSwitchDecision } from "./branch-switch-confirm";
-import type { MessageEdit } from "./edited-message";
-import type { ContinueChoicePlan, ContinueChoices } from "../../../shared/session-choices";
-import { choiceRefusalOf } from "../../../shared/chat-session-client";
-import { useContinueWithChoices, type ContinueTrigger } from "./session-choices-ui";
+import { useChatChanges } from "./use-chat-changes";
 import { cliHeadMoveRefusal } from "../../../shared/cli-binding";
 import { useSearchConversationShortcut } from "./chat-search-state";
 import { ChatSidebarTabs } from "./chat-sidebar/chat-sidebar-tabs";
@@ -59,6 +55,11 @@ export function Chat({
   // answers to the agent's requests and MCP App messages start from it, each
   // with selectors of its own.
   const [composerChoice, setComposerChoice] = useState<ComposerChoice | null>(null);
+  const chat = useChat({
+    sessionId,
+    session,
+    optimisticUserMessage,
+  });
   const {
     messageGroups,
     streamingText,
@@ -108,20 +109,12 @@ export function Chat({
     followHead,
     // Branch navigation
     activePath,
-    moveConversationHead,
     forkConversation,
-    editUserMessage,
     branchActionPending,
     // The conversation's drafts
     saveDraft,
-    discardDraft,
-    sendDraft,
     setMessagePinned,
-  } = useChat({
-    sessionId,
-    session,
-    optimisticUserMessage,
-  });
+  } = chat;
 
   const navigate = useNavigate();
 
@@ -176,29 +169,20 @@ export function Chat({
   const agentExecutionActive = agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
   // What the transcript and the sidebar show as work going on; the composer reads an interrupted run by its status.
   const agentWorking = agentExecutionActive || isRecoveringStatus(state.status);
-  // Inputs that continue the chat from a control without room for a popover ask, in a dialog, what the server refused
-  // them for leaving open; a rollback asks before it moves.
-  const { run: continueWithChoices, ask: askContinueChoices, dialog: continueChoiceDialog } = useContinueWithChoices(sessionId);
-  /** Sends with what the dialog chose; a cancelled dialog leaves the form as it is. */
-  const sentWithChoices = useCallback(
-    async (action: (choices?: ContinueChoices) => Promise<unknown>, options: { trigger: ContinueTrigger; confirmLabel: string }) => {
-      if (!(await continueWithChoices(action, options))) throw new Error("Not sent: choose how continuing this chat goes to send it.");
+  // A conversation a CLI agent runs in its own session can't move its head: that session holds exactly the
+  // conversation's history, and it can't go back. The transcript disables Continue from here and Edit message and says
+  // why; Fork stays.
+  const headMoveRefusal = cliHeadMoveRefusal(state.cliBinding);
+  const handleBranchSwitched = useCallback(
+    (nodeBranch: string) => {
+      if (target.type !== "project") return;
+      void refreshChatLists(target);
+      void refreshChatLists({ ...target, branchName: nodeBranch });
     },
-    [continueWithChoices],
+    [target],
   );
-  const draftActions = useMemo(
-    (): DraftActions => ({
-      save: (draft, content) => saveDraft({ id: draft.id, expectedRevision: draft.revision, ...content }),
-      send: async (draft, delivery) => {
-        await sentWithChoices(
-          (choices) => sendDraft({ id: draft.id, revision: draft.revision, ...(delivery ? { delivery } : {}), ...(choices ? { choices } : {}) }),
-          { trigger: "send", confirmLabel: "Send" },
-        );
-      },
-      discard: (draft) => discardDraft(draft),
-    }),
-    [discardDraft, saveDraft, sendDraft, sentWithChoices],
-  );
+  // The drafts, going back to an earlier point and editing an earlier message, with what each decides asked first.
+  const { sentWithChoices, draftActions, moveHead, editMessage, loadEditChoices, dialog: continueChoiceDialog } = useChatChanges({ sessionId, chat, headMoveRefusal, onBranchSwitched: handleBranchSwitched });
   // The transfer banner above the composer scrolls to the call that started a
   // transfer, and the requests banner's Answer to a request's form,
   // learning whether the transcript could show it.
@@ -243,47 +227,6 @@ export function Chat({
     hasBranchHistory: Boolean(state.hasBranchHistory),
   });
 
-  // A conversation a CLI agent runs in its own session can't move its head: that session holds exactly the
-  // conversation's history, and it can't go back. The transcript disables Continue from here and Edit message and says
-  // why; Fork stays.
-  const headMoveRefusal = cliHeadMoveRefusal(state.cliBinding);
-
-  // Continue from here asks what a rollback decides: the branch the conversation
-  // was on there and the subagents started after it, in a dialog, before anything moves.
-  const handleMoveConversationHead = useCallback(
-    async (nodeId: string) => {
-      if (headMoveRefusal) {
-        reportError(headMoveRefusal);
-        return;
-      }
-      let plan: ContinueChoicePlan;
-      try {
-        plan = await readContinueChoices("head", nodeId);
-      } catch (cause) {
-        reportError(apiErrorMessage(cause, "Could not check what continuing from here does"));
-        return;
-      }
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const choices = await askContinueChoices(plan, { sessionId, trigger: "rollback", confirmLabel: "Continue from here" });
-        if (!choices) return;
-        try {
-          const moved = await moveConversationHead(nodeId, choices);
-          if (moved && choices.branch === "switch" && plan.branch && target.type === "project") {
-            void refreshChatLists(target);
-            void refreshChatLists({ ...target, branchName: plan.branch.nodeBranch });
-          }
-          return;
-        } catch (cause) {
-          // A choice that appeared meanwhile: ask it.
-          const refusal = choiceRefusalOf(cause);
-          if (!refusal || "workingSubagents" in refusal.choices) return;
-          plan = refusal.choices;
-        }
-      }
-    },
-    [askContinueChoices, headMoveRefusal, moveConversationHead, readContinueChoices, reportError, sessionId, target],
-  );
-
   const handleForkConversation = useCallback(
     async (nodeId: string) => {
       let decision: BranchSwitchDecision;
@@ -301,40 +244,6 @@ export function Chat({
       }
     },
     [confirmBranchSwitch, forkConversation, navigate, reportError],
-  );
-
-  const handleEditUserMessage = useCallback(
-    async (nodeId: string, edit: MessageEdit): Promise<"sent" | "cancelled" | "failed"> => {
-      if (headMoveRefusal) {
-        reportError(headMoveRefusal);
-        return "failed";
-      }
-      const node = state.conversation.responses[nodeId];
-      if (!node || node.type !== "user_message") {
-        reportError("The message is no longer available to edit");
-        return "failed";
-      }
-      // What sending it decides was asked in its Send's popover; a refusal for a
-      // choice that appeared meanwhile goes back to the editor, which asks it.
-      const sent = await editUserMessage(nodeId, edit, edit.choices);
-      const plan = editPlans.current.get(nodeId);
-      if (sent && edit.choices?.branch === "switch" && plan?.branch && target.type === "project") {
-        void refreshChatLists(target);
-        void refreshChatLists({ ...target, branchName: plan.branch.nodeBranch });
-      }
-      return sent ? "sent" : "failed";
-    },
-    [editUserMessage, headMoveRefusal, reportError, state.conversation.responses, target],
-  );
-  // What sending an edit of a message asks: from the edited message's parent, where its new branch starts.
-  const editPlans = useRef(new Map<string, ContinueChoicePlan>());
-  const loadEditChoices = useCallback(
-    async (nodeId: string) => {
-      const plan = await readContinueChoices("message", state.conversation.responses[nodeId]?.parent ?? null);
-      editPlans.current.set(nodeId, plan);
-      return plan;
-    },
-    [readContinueChoices, state.conversation.responses],
   );
 
   // A `ui/message` from an MCP App view, after the user confirmed it: sent as
@@ -442,6 +351,7 @@ export function Chat({
       status={state.status}
       activePath={activePath}
       headNode={headNode}
+      headMovedBy={state.headMovedBy}
       historyRows={historyRows}
       responses={responses}
       outline={outline}
@@ -459,9 +369,9 @@ export function Chat({
       onRevealReady={handleRevealReady}
       link={link}
       // The same functions from render to render, as every one here is: the transcript's rows render again with them.
-      onMoveConversationHead={readOnly ? undefined : handleMoveConversationHead}
+      onMoveConversationHead={readOnly ? undefined : moveHead}
       onForkConversation={archived ? undefined : handleForkConversation}
-      onEditUserMessage={readOnly ? undefined : handleEditUserMessage}
+      onEditUserMessage={readOnly ? undefined : editMessage}
       onLoadEditChoices={readOnly ? undefined : loadEditChoices}
       cliBinding={state.cliBinding}
       branchActionPending={branchActionPending || branchSwitchChecking}
