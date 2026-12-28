@@ -11,6 +11,8 @@
  *   and a header patch, and the models.
  * - Clone (OpenAI-compatible): a create form with the source's base URL,
  *   header names and models; the server copies the header values.
+ * - Either with another scheme, host or port in the base URL: the saved header
+ *   values don't go there, so they are entered again (saved-key-address.ts).
  *
  * The models are checked with the server's rules before a save
  * (`catalogForSave`), which lists what to fix, including an ID another of the
@@ -31,6 +33,7 @@ import { useBackCloses } from "@/app/navigation/use-app-history";
 import { MoreDetails, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { focusFirstField, providerLabel, type ApiFormProvider, type ConnectionOf, type SavedConnection } from "./connections";
 import { useLoadModels, useModelTest, useTakenModelIds } from "./provider-api";
+import { addressOrigin, savedKeyStaysWith } from "../../../../shared/saved-key-address";
 
 export type ApiFormTarget =
   | { mode: "create"; provider: ApiFormProvider; source?: ConnectionOf<"openai_compatible"> }
@@ -121,7 +124,10 @@ export function ApiConnectionSheet({
     focusFirstField(stepRef.current);
   }, [step]);
 
-  const headerResult = endpoint ? providerHeaderChanges(headers) : {};
+  // What the saved header values stay with, once the base URL is another origin's.
+  const savedUrl = target.mode === "edit" && target.provider === "openai_compatible" ? target.connection.baseUrl : source?.baseUrl;
+  const staysWith = savedUrl && addressOrigin(baseUrl) ? savedKeyStaysWith(savedUrl, baseUrl) : null;
+  const headerResult = endpoint ? providerHeaderChanges(headers, staysWith) : {};
   const credentialReady = endpoint ? !!baseUrl.trim() && !headerResult.error : !!apiKey.trim();
   const trimmedName = name.trim();
   const validation = useMemo(() => catalogForSave(catalog, provider, taken), [catalog, provider, taken]);
@@ -129,7 +135,6 @@ export function ApiConnectionSheet({
 
   const runTest = async ({ modelId, prompt }: { modelId: string; prompt: string }) => {
     if (endpoint) {
-      if (headerResult.error) return { success: false, error: headerResult.error };
       return test({
         provider,
         modelId,
@@ -251,8 +256,8 @@ export function ApiConnectionSheet({
           onChange={(event) => setBaseUrl(event.target.value)}
         />
       </div>
-      {source ? <p className="text-xs text-muted-foreground">The server copies the saved header values; they stay hidden unless you choose Reveal.</p> : null}
-      <ProviderHeadersEditor key={editing?.id ?? source?.id ?? "new"} connectionId={editing?.id ?? source?.id} draft={headers} onChange={setHeaders} />
+      {source && staysWith === null ? <p className="text-xs text-muted-foreground">The server copies the saved header values; they stay hidden unless you choose Reveal.</p> : null}
+      <ProviderHeadersEditor key={editing?.id ?? source?.id ?? "new"} connectionId={editing?.id ?? source?.id} draft={headers} onChange={setHeaders} staysWith={staysWith} />
     </>
   ) : (
     <div className="space-y-1.5">
@@ -277,7 +282,7 @@ export function ApiConnectionSheet({
       kind={provider}
       connectionName={trimmedName}
       modelIdPlaceholder={spec.modelIdPlaceholder}
-      disableTesting={(creating && !(endpoint ? baseUrl.trim() : apiKey.trim())) || testing}
+      disableTesting={(creating && !(endpoint ? baseUrl.trim() : apiKey.trim())) || !!headerResult.error || testing}
       testHint={
         creating
           ? endpoint
@@ -288,7 +293,7 @@ export function ApiConnectionSheet({
             : "Test model uses the saved key, or the new one entered above."
       }
       onTestModel={runTest}
-      {...(endpoint ? { onLoadModels: loadModels, loadModelsBlocked } : {})}
+      {...(endpoint ? { onLoadModels: loadModels, loadModelsBlocked, loadModelsReasonShown: !!headerResult.error } : {})}
       problems={problems}
       unreadable={unreadable}
       taken={taken}

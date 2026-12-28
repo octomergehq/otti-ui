@@ -7,6 +7,7 @@ import { client } from "@/api/client";
 import { apiErrorCode } from "@/api/api-error";
 import { isRecentSignInRefusal, useRecentSignInGuard } from "@/app/recent-sign-in";
 import { headerChangesSchema, type HeaderChanges } from "../../../shared/ai-provider-headers";
+import { enterHeadersAgain } from "../../../shared/saved-key-address";
 
 /** Reveal state is separate from the draft: viewing a value never replaces it. */
 type HeaderRow = { id: string; name: string; value: string; stored: boolean; replace: boolean };
@@ -17,9 +18,12 @@ export function createProviderHeadersDraft(names: string[] = []): ProviderHeader
   return { originalNames: names, rows: names.map((name) => newRow(name, true)), clear: false };
 }
 
-export function providerHeaderChanges(draft: ProviderHeadersDraft): { headerChanges?: HeaderChanges; error?: string } {
+/** The draft as the server's header patch. `staysWith` names the origin the saved values are only sent to, once the form's
+ * address is another one: each has to be entered again then, or removed. */
+export function providerHeaderChanges(draft: ProviderHeadersDraft, staysWith: string | null = null): { headerChanges?: HeaderChanges; error?: string } {
   const set: Record<string, string> = Object.create(null);
   const present = new Set<string>();
+  const again: string[] = [];
   for (const row of draft.rows) {
     const name = row.name.trim();
     if (!name && !row.value) continue;
@@ -28,7 +32,9 @@ export function providerHeaderChanges(draft: ProviderHeadersDraft): { headerChan
     if (present.has(normalized)) return { error: "Header names must be unique (case-insensitive)." };
     present.add(normalized);
     if (!row.stored || row.replace) set[name] = row.value;
+    else if (staysWith !== null) again.push(name);
   }
+  if (staysWith !== null && again.length) return { error: enterHeadersAgain(again, staysWith) };
   const remove = draft.clear ? [] : draft.originalNames.filter((name) => !present.has(name.toLowerCase()));
   if (!draft.clear && !remove.length && !Object.keys(set).length) return {};
   const parsed = headerChangesSchema.safeParse({
@@ -40,7 +46,7 @@ export function providerHeaderChanges(draft: ProviderHeadersDraft): { headerChan
   return { headerChanges: parsed.data };
 }
 
-function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; index: number; connectionId?: string; onChange: (value: string) => void }) {
+function HeaderValue({ row, index, connectionId, again, onChange }: { row: HeaderRow; index: number; connectionId?: string; again: boolean; onChange: (value: string) => void }) {
   const [revealed, setRevealed] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -94,7 +100,7 @@ function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; i
   return (
     <div className="min-w-0 space-y-1">
       <div className="flex min-w-0 gap-1">
-        <Input className="min-w-0" type={revealed === undefined ? "password" : "text"} autoComplete="new-password" spellCheck={false} aria-label={`Header value ${index + 1}`} placeholder={row.stored && !row.replace ? "•••••••• (saved)" : "Header value"} value={revealed ?? row.value} onChange={(event) => { hide(); onChange(event.target.value); }} />
+        <Input className="min-w-0" type={revealed === undefined ? "password" : "text"} autoComplete="new-password" spellCheck={false} aria-label={`Header value ${index + 1}`} placeholder={again ? "Enter it again" : row.stored && !row.replace ? "•••••••• (saved)" : "Header value"} aria-invalid={again || undefined} value={revealed ?? row.value} onChange={(event) => { hide(); onChange(event.target.value); }} />
         {canReveal ? (
           <Button type="button" variant="ghost" size="sm" className="h-11 shrink-0 md:h-9" aria-label={`${revealed !== undefined || loading ? "Hide" : "Reveal"} header ${index + 1}`} onClick={revealed !== undefined || loading ? hide : reveal}>
             {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : revealed !== undefined ? <EyeOff className="mr-1 h-3 w-3" /> : <Eye className="mr-1 h-3 w-3" />}
@@ -108,9 +114,9 @@ function HeaderValue({ row, index, connectionId, onChange }: { row: HeaderRow; i
   );
 }
 
-export function ProviderHeadersEditor({ draft, onChange, connectionId }: { draft: ProviderHeadersDraft; onChange: (draft: ProviderHeadersDraft) => void; connectionId?: string }) {
+export function ProviderHeadersEditor({ draft, onChange, connectionId, staysWith = null }: { draft: ProviderHeadersDraft; onChange: (draft: ProviderHeadersDraft) => void; connectionId?: string; staysWith?: string | null }) {
   const updateRow = (id: string, update: Partial<HeaderRow>) => onChange({ ...draft, rows: draft.rows.map((row) => row.id === id ? { ...row, ...update } : row) });
-  const error = providerHeaderChanges(draft).error;
+  const error = providerHeaderChanges(draft, staysWith).error;
   return (
     <div className="min-w-0 space-y-2 rounded-md border bg-background/40 p-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -129,12 +135,12 @@ export function ProviderHeadersEditor({ draft, onChange, connectionId }: { draft
         <div key={row.id} className="space-y-1">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
             <Input className="col-span-2 min-w-0 sm:col-span-1" aria-label={`Header name ${index + 1}`} placeholder="Header name" value={row.name} readOnly={row.stored} onChange={(event) => updateRow(row.id, { name: event.target.value })} />
-            <HeaderValue row={row} index={index} connectionId={connectionId} onChange={(value) => updateRow(row.id, { value, replace: true })} />
+            <HeaderValue row={row} index={index} connectionId={connectionId} again={staysWith !== null && row.stored && !row.replace} onChange={(value) => updateRow(row.id, { value, replace: true })} />
             <Button type="button" size="icon" variant="ghost" className="size-11 text-destructive hover:text-destructive md:size-9" aria-label={`Remove header ${index + 1}`} onClick={() => onChange({ ...draft, rows: draft.rows.filter((current) => current.id !== row.id) })}>
               <Trash2 className="h-4 w-4" />
             </Button>
           </div>
-          {row.stored && row.replace ? (
+          {row.stored && row.replace && staysWith === null ? (
             <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
               <span>{row.value ? "Replacement pending" : "Will replace with an empty value"}</span>
               <Button type="button" variant="ghost" size="sm" className="h-11 text-xs md:h-6" onClick={() => updateRow(row.id, { value: "", replace: false })}>Keep saved value</Button>

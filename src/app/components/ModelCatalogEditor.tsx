@@ -328,6 +328,8 @@ interface ModelCatalogEditorProps {
   onLoadModels?: () => Promise<ListedModel[]>;
   /** Why Load models can't run yet, such as a missing base URL. */
   loadModelsBlocked?: string | null;
+  /** The form says that reason at its own field already: here it is only the button's tooltip. */
+  loadModelsReasonShown?: boolean;
   /** What the last save attempt found, while it is not fixed. */
   problems?: readonly string[];
   /** The stored models could not be read: the list starts empty and replaces them when saved. */
@@ -348,6 +350,7 @@ export function ModelCatalogEditor({
   testHint,
   onLoadModels,
   loadModelsBlocked,
+  loadModelsReasonShown,
   problems,
   unreadable,
   taken: takenProp,
@@ -490,7 +493,7 @@ export function ModelCatalogEditor({
           </Button>
         </div>
       </div>
-      {onLoadModels && loadModelsBlocked ? <p className="text-xs text-muted-foreground">{loadModelsBlocked}</p> : null}
+      {onLoadModels && loadModelsBlocked && !loadModelsReasonShown ? <p className="text-xs text-muted-foreground">{loadModelsBlocked}</p> : null}
 
       {listed ? <ListedModelsPanel key={loads} listed={listed} present={new Set(models.map((model) => model.modelId.trim()))} onAdd={addListed} onClose={() => setListed(null)} /> : null}
 

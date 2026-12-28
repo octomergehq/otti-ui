@@ -115,8 +115,9 @@ export const mcpServerCreateSchema = z.object({
 });
 
 /** Omitted fields are unchanged. Changing the URL or auth type clears the
- * cached discovery, tool list and OAuth authorization (the bearer token is
- * kept). */
+ * cached discovery, tool list and OAuth authorization. The saved bearer token
+ * goes only to the origin it was saved for: with another scheme, host or port
+ * the change has to bring the token (saved-key-address.ts). */
 export const mcpServerUpdateSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
   slug: mcpSlugSchema.optional(),
@@ -127,6 +128,8 @@ export const mcpServerUpdateSchema = z.object({
   projectIds: z.array(z.string().min(1)).max(500).optional(),
   /** Original MCP tool names to hide from agents. */
   disabledTools: z.array(z.string().min(1).max(512)).max(2000).optional(),
+  /** Write-only. Only for `bearer` servers. */
+  bearerToken: z.string().min(1).max(16_384).optional(),
 });
 
 /** `null` removes the saved token. */

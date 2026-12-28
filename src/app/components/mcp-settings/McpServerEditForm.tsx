@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { TOUCH_BUTTON, TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import { mcpServerUpdateSchema, type McpAuthType, type McpServerUpdate, type McpServerView } from "../../../../shared/mcp-servers";
+import { addressOrigin, enterTokenAgain, savedKeyStaysWith } from "../../../../shared/saved-key-address";
 import { McpProjectScopeField, type McpProjectOption, type McpProjectScopeValue } from "./McpProjectScopeField";
 import { AUTH_TYPE_LABELS, firstIssueMessage, sameMembers } from "./mcp-settings-model";
 
@@ -14,6 +15,7 @@ type EditDraft = McpProjectScopeValue & {
   slug: string;
   url: string;
   authType: McpAuthType;
+  bearerToken: string;
   enabled: boolean;
 };
 
@@ -22,8 +24,15 @@ const EDIT_FIELD_LABELS: Record<string, string> = {
   slug: "Slug",
   url: "Server URL",
   authType: "Authentication",
+  bearerToken: "Bearer token",
   projectIds: "Projects",
 };
+
+/** What the saved token stays with, once the draft's URL is another origin's and the token has to be entered again. */
+function tokenStaysWith(server: McpServerView, draft: EditDraft): string | null {
+  if (draft.authType !== "bearer" || server.authType !== "bearer" || !server.credential.bearerConfigured || !addressOrigin(draft.url)) return null;
+  return savedKeyStaysWith(server.url, draft.url);
+}
 
 /** Only the changed fields; an empty object means nothing changed. */
 export function mcpServerUpdateBody(server: McpServerView, draft: EditDraft): McpServerUpdate {
@@ -32,6 +41,7 @@ export function mcpServerUpdateBody(server: McpServerView, draft: EditDraft): Mc
   if (draft.slug.trim() !== server.slug) body.slug = draft.slug.trim();
   if (draft.url.trim() !== server.url) body.url = draft.url;
   if (draft.authType !== server.authType) body.authType = draft.authType;
+  if (tokenStaysWith(server, draft) !== null) body.bearerToken = draft.bearerToken;
   if (draft.enabled !== server.enabled) body.enabled = draft.enabled;
   if (draft.projectScope !== server.projectScope) body.projectScope = draft.projectScope;
   if (draft.projectScope === "selected" && !sameMembers(draft.projectIds, server.projectIds)) body.projectIds = draft.projectIds;
@@ -54,6 +64,7 @@ export function McpServerEditForm({ server, servers, projects, projectsError, bu
     slug: server.slug,
     url: server.url,
     authType: server.authType,
+    bearerToken: "",
     enabled: server.enabled,
     projectScope: server.projectScope,
     projectIds: server.projectIds,
@@ -63,6 +74,7 @@ export function McpServerEditForm({ server, servers, projects, projectsError, bu
   const slugOwner = servers.find((other) => other.id !== server.id && other.slug === draft.slug.trim());
   const connectionChanged = draft.url.trim() !== server.url || draft.authType !== server.authType;
   const slugChanged = draft.slug.trim() !== server.slug;
+  const staysWith = tokenStaysWith(server, draft);
 
   function update(patch: Partial<EditDraft>) {
     setError(null);
@@ -168,10 +180,29 @@ export function McpServerEditForm({ server, servers, projects, projectsError, bu
           ))}
         </select>
       </div>
+      {staysWith !== null && (
+        <div className="space-y-2">
+          <Label htmlFor={`${idPrefix}-token`}>Bearer token</Label>
+          <Input
+            id={`${idPrefix}-token`}
+            type="password"
+            value={draft.bearerToken}
+            maxLength={16384}
+            autoComplete="new-password"
+            spellCheck={false}
+            required
+            disabled={busy}
+            aria-describedby={`${idPrefix}-token-help`}
+            onChange={(event) => update({ bearerToken: event.target.value })}
+          />
+          <p id={`${idPrefix}-token-help`} className="text-xs text-muted-foreground">
+            {enterTokenAgain(staysWith)}
+          </p>
+        </div>
+      )}
       {connectionChanged && (
         <p role="note" className="text-xs text-amber-700 dark:text-amber-400">
-          Changing the URL or authentication clears the cached discovery, the tool list and any OAuth authorization. A saved bearer token is
-          kept. The server is checked again after saving.
+          Changing the URL or authentication clears the tool list and any OAuth authorization. The server is checked again after saving.
         </p>
       )}
       <div className="flex items-center justify-between gap-4 rounded-md border bg-background p-3">
