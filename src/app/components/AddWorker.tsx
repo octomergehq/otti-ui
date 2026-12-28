@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useDevicePairing, pairingProgress } from "@/app/components/PairedSignIn";
 import { useGrantableScopes } from "@/app/components/CredentialAccessChoices";
+import { isApple } from "@/app/takeover/device";
 import {
   ChoiceCards,
   ConnectDialogBody,
@@ -84,10 +85,11 @@ const ACCESS_CHOICES_WITH_SECRETS: ReadonlyArray<ConnectChoice<Access>> = ACCESS
   choice.value === "remote" ? { ...choice, description: "Runs agents' commands and file tools only: no workspace, and your secrets only if you give them below." } : choice,
 );
 
-/** The name suggested for the user's everyday Mac: the first name's possessive and "macbook", such as `sams-macbook`. */
+/** The name suggested for the user's everyday computer: the first name's possessive and what the page is open on, such as
+ * `sams-macbook` on a Mac and `sams-laptop` on Windows or Linux. */
 function suggestedMachineName(name: string | null | undefined): string {
   const first = String(name ?? "").trim().split(/\s+/)[0]!.toLowerCase().replace(/[^a-z0-9]/g, "");
-  return first ? `${first}s-macbook` : "my-macbook";
+  return `${first ? `${first}s` : "my"}-${isApple() ? "macbook" : "laptop"}`;
 }
 
 /** `base`, or `base-2`, `base-3`… when a machine of the account has it already. */

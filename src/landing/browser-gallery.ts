@@ -17,8 +17,8 @@ import { FILM_MEDIA_ORIGIN } from "./film";
 export const GALLERY_FILM_PATHS = {
   takeover: "/landing/browser/takeover-4505c1698301.mp4",
   "port-forward": "/landing/browser/port-forward-d2020cc159ef.mp4",
-  "signed-in": "/landing/browser/signed-in-b6334063a067.mp4",
-  "not-blocked": "/landing/browser/not-blocked-a1c2b743c1ac.mp4",
+  "signed-in": "/landing/browser/signed-in-775e68ebb5a4.mp4",
+  "not-blocked": "/landing/browser/not-blocked-9fce7f5c288a.mp4",
   debug: "/landing/browser/debug-1822af3b4e75.mp4",
   automate: "/landing/browser/automate-018811fde1dd.mp4",
 } as const;
