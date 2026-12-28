@@ -7,54 +7,18 @@ import { rehypeMarkdownLocations } from "../markdown-location";
 import type { CodeSource } from "../branch-code-loader";
 import { codeRawUrl } from "./code-file";
 
-type Point = { line: number; column: number; offset?: number };
-type HastNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[]; position?: { start: Point; end: Point } };
-
-/**
- * Streamdown renders an element again only when its place in the source changes (its components are memoized on the
- * node's start and end positions): it was made for streamed text, which only grows. An edit inside a paragraph keeps
- * the paragraph where it was, and its old text would stay. This rehype step, last, writes a hash of each element's
- * content (its text, its properties and its children's hashes) into its position's end column, so that an edit renders
- * again exactly the elements it changed, and nothing else (a code block elsewhere keeps its highlighting).
- */
-function rehypeContentPositions() {
-  const visit = (node: HastNode): number => {
-    let hash = 2166136261;
-    const mix = (text: string) => {
-      for (let index = 0; index < text.length; index++) {
-        hash ^= text.charCodeAt(index);
-        hash = Math.imul(hash, 16777619);
-      }
-    };
-    mix(`${node.type}:${node.tagName ?? ""}`);
-    if (typeof node.value === "string") mix(node.value);
-    if (node.properties) mix(JSON.stringify(node.properties));
-    for (const child of node.children ?? []) mix(String(visit(child)));
-    hash >>>= 0;
-    if (node.type === "element") {
-      const start = node.position?.start ?? { line: 0, column: 0 };
-      const end = node.position?.end ?? { line: 0, column: 0 };
-      node.position = { start: { ...start }, end: { ...end, column: hash } };
-    }
-    return hash;
-  };
-  return (tree: HastNode) => {
-    visit(tree);
-  };
-}
 /**
  * The live preview's steps: Streamdown's HTML sanitizer and the rest of its defaults, but not rehype-harden, which
  * marks bare relative links (`src/app.ts#L5`) as blocked, as the file viewer leaves it out for the same reason
  * (worker-file-view.tsx). Links open through the preview's own link (the checkout's files in the editor; the rest in
  * a new tab, where `MarkdownLink` keeps scripts and inline documents inert), and `defaultUrlTransform` still filters
- * unsafe schemes. Then `rehypeContentPositions`, last.
+ * unsafe schemes.
  */
 const LIVE_REHYPE_PLUGINS: NonNullable<MarkdownRenderOptions["rehypePlugins"]> = [
   ...Object.entries(defaultRehypePlugins)
     .filter(([name]) => name !== "harden")
     .map(([, plugin]) => plugin),
   rehypeMarkdownLocations,
-  rehypeContentPositions,
 ];
 
 /** A live preview's failure shows the plain source until the text changes again: the next keystroke may well mend it. */

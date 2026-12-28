@@ -194,12 +194,9 @@ export function AgentsFileCard({ scope, root, texts }: { scope: AgentFileScope; 
             ) : null}
           </div>
           {file && content.trim() ? (
-            // A preview only: its links and text are not interactive here. Keyed
-            // by the version: Streamdown's memoized nodes compare their source
-            // positions, so an edit that keeps them ("v1" to "v2") would keep
-            // showing the old text.
+            // A preview only: its links and text are not interactive here.
             <div inert className="relative max-h-56 overflow-hidden px-4 py-3 text-sm">
-              <Streamdown key={file.sha256} mode="static" {...QUIET_MARKDOWN} className="min-w-0 [overflow-wrap:anywhere]">
+              <Streamdown mode="static" {...QUIET_MARKDOWN} className="min-w-0 [overflow-wrap:anywhere]">
                 {excerpt(content)}
               </Streamdown>
               <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-card to-transparent" />

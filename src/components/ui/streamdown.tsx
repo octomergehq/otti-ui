@@ -4,7 +4,8 @@ import { namesRetiredRoot, TEXT_ONLY, workerMarkdownLink } from "../../../shared
 import { browserTabLinkId } from "../../../shared/browser-tab-link";
 import { computerScreenLinkName } from "../../../shared/computer-screen-link";
 import { WorkerMarkdownImage } from "./worker-markdown-image";
-import { createContext, useContext, type ComponentProps } from "react";
+import { rehypeContentPositions } from "./markdown-content-positions";
+import { createContext, useContext, useMemo, type ComponentProps } from "react";
 import { defaultRehypePlugins, Streamdown as StreamdownPrimitive, type LinkSafetyConfig, type StreamdownProps } from "streamdown";
 import { cn } from "@/lib/utils";
 
@@ -131,6 +132,12 @@ export function WorkerAwareLink({ href, children, node: _node, ...props }: Compo
   );
 }
 
+/** A task's box. Markdown gives an open task's box no `checked`, and one that loses it keeps its tick on screen: it is
+ * always told whether it is ticked. */
+function TaskBox({ checked, node: _node, ...props }: ComponentProps<"input"> & { node?: unknown }) {
+  return <input {...props} checked={checked === true} />;
+}
+
 /** Links open where they point, without asking first: `MarkdownLink` renders them. */
 const linkSafety: LinkSafetyConfig = { enabled: false };
 
@@ -146,6 +153,7 @@ const rehypePlugins: StreamdownProps["rehypePlugins"] = Object.entries(defaultRe
 
 const preserveUrl = (url: string) => url;
 
+/** Markdown as the app shows it. Text that changes in place shows as it is now, whatever its length (`rehypeContentPositions`). */
 export function Streamdown({
   rehypePlugins: rehypePluginsOverride = rehypePlugins,
   urlTransform = preserveUrl,
@@ -155,12 +163,14 @@ export function Streamdown({
   const openFile = useContext(WorkerFileLinkContext);
   // A chat's links: to browser tabs and computers, and to its worker files when it has a viewer.
   const chatLinks = useContext(ChatLinksContext) !== null;
+  // Last, after the caller's own steps, whose changes it takes in too.
+  const rehypeSteps = useMemo(() => [...(rehypePluginsOverride ?? []), rehypeContentPositions], [rehypePluginsOverride]);
   return (
     <StreamdownPrimitive
       linkSafety={linkSafety}
-      rehypePlugins={rehypePluginsOverride}
+      rehypePlugins={rehypeSteps}
       urlTransform={urlTransform}
-      components={{ a: openFile || chatLinks ? WorkerAwareLink : MarkdownLink, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
+      components={{ a: openFile || chatLinks ? WorkerAwareLink : MarkdownLink, input: TaskBox, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
       {...props}
     />
   );

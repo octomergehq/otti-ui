@@ -163,7 +163,7 @@ const COMPONENTS: StreamdownProps["components"] = { a: PromptLink };
 
 /**
  * A context part's text as Markdown (`partId` says whose text it is), or its source with why when rendering fails.
- * Key it by the text: Streamdown's memoized nodes compare source positions, which the paragraphs made of lines lack.
+ * Key it by the text, so that a text that failed doesn't keep the next one from rendering.
  */
 export function ContextTextPreview({ partId, text }: { partId: string; text: string }) {
   return (
