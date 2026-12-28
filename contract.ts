@@ -9459,6 +9459,88 @@ export const contract = defineContract({
       [Status.TooManyRequests]: z.object({ error: z.string() }),
     },
   },
+  // The desktop app's sign-in: one question in the browser on its computer,
+  // and no code. `callback` is where the app waits for the answer, an address
+  // on 127.0.0.1: the browser of whoever authorizes it takes half of the
+  // device code there, so nobody else can collect the sign-in. The app polls
+  // `authDevicePoll` with both halves (`<deviceCode>.<code>`). It gets Full
+  // access; with `agents`, the coding agents on that computer get a sign-in of
+  // their own along with it. The sign-in that the computer has already is
+  // sent as the bearer and added to in place.
+  authDesktopSignInStart: {
+    type: "standard",
+    method: "POST",
+    path: "/auth/device/desktop",
+    body: z.object({ deviceName: z.string().min(1).max(80), callback: z.string(), agents: z.boolean().optional() }),
+    responses: {
+      [Status.Created]: z.object({
+        requestId: z.string(),
+        deviceCode: z.string(),
+        // The page that asks, which the app opens in the browser.
+        url: z.string(),
+        expiresAt: z.string(),
+        // Absent where the server connects no agents yet.
+        agents: z.object({ requestId: z.string(), deviceCode: z.string() }).optional(),
+      }),
+    },
+    errorResponses: {
+      [Status.BadRequest]: z.object({ error: z.string() }),
+      [Status.TooManyRequests]: z.object({ error: z.string() }),
+    },
+  },
+  // What its page shows, for a signed-in browser only: to any account while it
+  // waits, then to the one that decided it.
+  authDesktopSignInGet: {
+    type: "standard",
+    method: "GET",
+    path: "/auth/device/desktop/:requestId",
+    params: z.object({ requestId: z.string() }),
+    responses: {
+      [Status.OK]: z.object({
+        requestId: z.string(),
+        deviceName: z.string(),
+        // Whether it signs in the coding agents on that computer too.
+        agents: z.boolean(),
+        // `approved`: the app has yet to collect it; `consumed`: it signed in.
+        status: z.enum(["pending", "approved", "denied", "expired", "consumed"]),
+      }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
+  // Authorizes it: the browser then goes to `redirectTo`, the app's address
+  // with the half of the code that completes the sign-in.
+  authDesktopSignInApprove: {
+    type: "standard",
+    method: "POST",
+    path: "/auth/device/desktop/:requestId/approve",
+    params: z.object({ requestId: z.string() }),
+    body: z.object({}),
+    responses: {
+      [Status.OK]: z.object({ redirectTo: z.string() }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      // `recent_sign_in_required`: the browser session signs in again first.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
+  authDesktopSignInDeny: {
+    type: "standard",
+    method: "POST",
+    path: "/auth/device/desktop/:requestId/deny",
+    params: z.object({ requestId: z.string() }),
+    body: z.object({}),
+    responses: {
+      [Status.OK]: z.object({ redirectTo: z.string() }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+    },
+  },
   // A page's pairing: the one-time `--pair` token of the `auth`
   // command it shows, bound to the signed-in account and to the client and
   // access that command asks for (`remote`: `r5d-worker auth --remote`;

@@ -4,7 +4,7 @@
  * otti-worker and otti-browser on this computer share, and Sign out.
  */
 import { useState } from "react";
-import { ExternalLink, Loader2, LogOut } from "lucide-react";
+import { Loader2, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/app/onboarding/onboarding-ui";
@@ -14,6 +14,7 @@ import { desktop, desktopErrorText } from "../bridge";
 import { clientName } from "../clients";
 import { chooseServer } from "../sign-in";
 import { setDesktopState, useDesktopAccount, useDesktopSignIn } from "../state";
+import { WaitingForBrowser } from "../waiting-for-browser";
 import { hostOf, Row, Rows } from "./parts";
 
 export function AccountSection() {
@@ -29,7 +30,7 @@ export function AccountSection() {
   // An app from before the server picker offers it in its menu only.
   const canChooseServer = typeof desktop?.chooseServer === "function";
 
-  // Full access: the same device sign-in, approved in the browser, adds what running a worker here needs.
+  // Full access: signing in again, authorized in the browser, adds what running a worker here needs.
   const addFullAccess = async () => {
     if (!desktop) return;
     setAsking(true);
@@ -97,26 +98,11 @@ export function AccountSection() {
           }
         />
         {waiting ? (
-          <div role="status" className="space-y-2 py-3">
-            <p className="text-sm">Your browser opened {hostOf(account.baseUrl)}'s approval page. Approve the sign-in there if it shows this code:</p>
-            <p className="select-all rounded-md border bg-muted/40 py-2 text-center font-mono text-lg font-semibold tracking-[0.2em]">{waiting.userCode}</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 aria-hidden className="size-4 animate-spin" />
-                Waiting for the approval…
-              </span>
-              <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={() => void desktop?.openExternal(waiting.verificationUriComplete)}>
-                <ExternalLink aria-hidden />
-                Open the page again
-              </Button>
-              <Button type="button" variant="ghost" size="sm" className={TOUCH_BUTTON} onClick={() => void desktop?.cancelSignIn()}>
-                Cancel
-              </Button>
-            </div>
-          </div>
+          <WaitingForBrowser waiting={waiting} host={hostOf(account.baseUrl)} className="py-3" />
         ) : signIn.state === "failed" && !account.canRunWorker ? (
           <p role="alert" className="py-3 text-sm text-destructive">
-            {signIn.reason === "denied" ? "The approval was denied." : signIn.reason === "expired" ? "The code expired." : "Couldn't ask for Full access."} {signIn.message}
+            {signIn.reason === "error" ? "Couldn't ask for Full access. " : null}
+            {signIn.message}
           </p>
         ) : null}
         {account.credentialFile ? (

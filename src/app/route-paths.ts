@@ -91,6 +91,8 @@ export const APP_ROUTE_PATHS = {
   deviceAuthorization: "/auth" as const,
   // A request that waits for the account's owner: an agent's, an API key's or a program's.
   approval: "/approve/$approvalId" as const,
+  // The page that authorizes the desktop app, which the app opens in the browser.
+  desktopAuthorization: "/auth/desktop/$requestId" as const,
   // The MCP server's consent page: an app's authorization request, which /oauth/authorize sends here.
   mcpAuthorization: "/auth/connect/$authorizationId" as const,
   workspaceChat: "/workspace/chat/$sessionId" as const,

@@ -5,7 +5,7 @@
  *
  * Inside the desktop app the web app calls its API as it does in a browser: the app adds its
  * sign-in to the page's requests to `/api/` itself, and the page holds no cookie and never sees a
- * token. The bridge is for what only the app can do: the sign-in (a device code, approved in the
+ * token. The bridge is for what only the app can do: the sign-in (authorized in the
  * system browser), this computer's worker, browser and Otti Connect, native notifications and the
  * app's own settings.
  */
@@ -137,8 +137,11 @@ export type SignInState =
   | { state: "idle" }
   | {
       state: "waiting";
-      userCode: string;
+      /** The code that the page in the browser shows too, for the person to compare. Null where the page asks without
+       * one (from bridge 9, with a server that has that page) and brings the answer back to the app by itself. */
+      userCode: string | null;
       verificationUri: string;
+      /** The page that asks the person, which the app opened. */
       verificationUriComplete: string;
       expiresAt: string;
     }
@@ -320,7 +323,7 @@ export interface OttiDesktopBridge {
    * a server's own web app doesn't learn); keeping the server shows the page's server again. A new install uses the
    * default server, so the picker is for people who mean to use another one. */
   chooseServer(): Promise<void>;
-  /** Starts the device sign-in: opens the approval page in the system browser and reports
+  /** Signs in through the system browser: opens the server's page there, which asks the person, and reports
    * progress as "sign-in" events. Never signs in inside the app. */
   signIn(): Promise<SignInState>;
   cancelSignIn(): Promise<void>;

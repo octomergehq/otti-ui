@@ -65,7 +65,7 @@ export const authClient = {
       options: { callbackURL?: string },
       _callbacks?: { onError?: (context: { error: { message: string } }) => void },
     ) {
-      // The desktop app signs in with a device code in the system browser, never with a web sign-in in its window; the
+      // The desktop app signs in through the system browser, never with a web sign-in in its window; the
       // iPhone app with one approved in the system's sign-in sheet, which gives its web view this browser's session.
       if (desktop) {
         await desktop.signIn();

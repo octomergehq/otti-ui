@@ -1,19 +1,18 @@
 /**
- * The sign-in inside the desktop app: a device code the person approves in the system browser (the app opens the
- * server's approval page there). The web app never shows its web sign-in or the landing page inside the app. The
- * sign-in is the computer's shared otti sign-in: otti, otti-worker and otti-browser on this computer use it too.
+ * The sign-in inside the desktop app: a page in the system browser asks the person whether to authorize the app. The web
+ * app never shows its web sign-in or the landing page inside the app. The sign-in is the computer's shared one: otti,
+ * otti-worker and otti-browser on this computer use it too.
  *
  * So the computer may be signed in already, with a sign-in that can't show the chats: a remote's (Remote) or a
- * browser's (Browser). The page then says so, and signing in adds access to that same sign-in: the approval page asks
- * for Full access and the person may choose less. Full access also gives a remote on this computer what a worker
- * gets, which the page says before anything is approved.
+ * browser's (Browser). The page then says so, and signing in gives that same sign-in Full access. A remote on this
+ * computer then gets what a worker gets, which the page says before anything is authorized.
  *
  * A new install uses the app's default server, so the page asks for no server. Holding the logo for a moment (a
  * pointer, a finger, or Enter or Space on it) shows the app's server picker, for people who mean to use another one;
  * the app's Server menu shows it too (Other Server…; Change Server… in apps from before it).
  */
 import { useState } from "react";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { CREDENTIAL_SCOPE_LABELS, credentialAllows, normalizeCredentialScopes, type CredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/bin-components/logo";
@@ -25,6 +24,7 @@ import { desktop, desktopErrorText, type ServerAccount } from "./bridge";
 import { useHold } from "./hold";
 import { desktopSignInShowsChats, type ChatAccessRefusal } from "./session";
 import { setDesktopState, useDesktopAccount, useDesktopSignIn } from "./state";
+import { WaitingForBrowser } from "./waiting-for-browser";
 
 const hostOf = (origin: string) => {
   try {
@@ -90,8 +90,7 @@ function LimitedSignInNote({ account, refusal, approved }: { account: ServerAcco
       {refusal
         ? `This computer's sign-in as ${who} doesn't show your chats.`
         : `This computer is signed in as ${who} with ${scopeList(scopes)} only, which doesn't show your chats.`}{" "}
-      Signing in adds access to that sign-in. Your browser asks for Full access, which also runs this computer's worker
-      {remoteHere ? " and gives a remote on this computer what a worker gets, your secrets included. To keep a remote as it is, choose otti there instead." : "."}
+      Signing in gives it full access.{remoteHere ? " A remote on this computer then gets what a worker gets, your secrets included." : ""}
     </Callout>
   );
 }
@@ -127,9 +126,6 @@ export function DesktopSignIn({ refusal = null }: { refusal?: ChatAccessRefusal 
       <div className="w-full max-w-[420px] rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
         <HeldLogo />
         <h1 className="text-balance text-2xl font-semibold leading-8 tracking-tight">Sign in to {PRODUCT_NAME}</h1>
-        <p className="mt-1.5 text-muted-foreground">
-          You approve the sign-in in your browser. otti, otti-worker and otti-browser on this computer share it.
-        </p>
 
         <div className="mt-5 space-y-4">
           {account?.problem ? (
@@ -139,28 +135,12 @@ export function DesktopSignIn({ refusal = null }: { refusal?: ChatAccessRefusal 
           ) : null}
           {account && limited ? <LimitedSignInNote account={account} refusal={refusal} approved={approved} /> : null}
           {signIn.state === "failed" ? (
-            <Callout tone="error" title={signIn.reason === "denied" ? "The sign-in was denied" : signIn.reason === "expired" ? "The code expired" : "Couldn't sign in"}>
-              {signIn.message}
+            <Callout tone="error" title={signIn.reason === "denied" ? "The sign-in was denied" : signIn.reason === "expired" ? "The sign-in expired" : "Couldn't sign in"}>
+              {signIn.reason === "error" ? signIn.message : null}
             </Callout>
           ) : null}
           {waiting ? (
-            <div className="space-y-3" role="status">
-              <p className="text-sm">
-                Your browser opened {hostOf(server)}'s approval page. Approve the sign-in there if it shows this code:
-              </p>
-              <div className="rounded-lg border border-border bg-muted/40 py-3 text-center font-mono text-2xl font-semibold tracking-[0.2em] select-all">{waiting.userCode}</div>
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Waiting for the approval…
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={() => void desktop?.openExternal(waiting.verificationUriComplete)}>
-                  <ExternalLink /> Open the page again
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => void desktop?.cancelSignIn()}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
+            <WaitingForBrowser waiting={waiting} host={hostOf(server)} />
           ) : approved && !limited ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <Loader2 className="size-4 animate-spin" /> Signed in. Opening {PRODUCT_NAME}…

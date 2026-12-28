@@ -26,6 +26,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { SignInMark } from "@/app/sign-in";
 import { desktop } from "@/app/desktop/bridge";
 import { PHONE_CONFIRM_BRIDGE_VERSION, phone, phoneErrorText } from "@/app/phone/bridge";
+import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { authClient } from "@/platform-lib/auth-client";
 import { CONFIRM_ERROR_PARAM, CONFIRM_PATH, isConfirmError, type ConfirmError, type SignInChoice } from "../../shared/signup";
 import {
@@ -148,6 +149,7 @@ export function RecentSignInDialog() {
   const request = useSyncExternalStore(subscribeToRecentSignInRequests, recentSignInRequest, () => null);
   const { choices } = useRecentSignIn();
   const [pending, setPending] = useState<string | null>(null);
+  useReloadHold(pending !== null && "leaving");
   const [error, setError] = useState("");
   // Inside the iPhone app: whether the app can confirm in its sheet (bridge version 2); null while it says.
   const [appConfirms, setAppConfirms] = useState<boolean | null>(null);

@@ -16,7 +16,7 @@ import { publicSessionTextId } from "../../../shared/public-sessions";
 
 /** The first segments of the addresses the app shows itself: a chat's, a project's, a setting's, a browser tab's, a computer's screen's. The
  * rest of the site is the server's: signing in, its files, its own documents. */
-const SIGN_IN_PAGES: readonly string[] = [APP_ROUTE_PATHS.signIn, APP_ROUTE_PATHS.welcome, APP_ROUTE_PATHS.waitlist, APP_ROUTE_PATHS.accountDeleted, APP_ROUTE_PATHS.deviceAuthorization, APP_ROUTE_PATHS.mcpAuthorization];
+const SIGN_IN_PAGES: readonly string[] = [APP_ROUTE_PATHS.signIn, APP_ROUTE_PATHS.welcome, APP_ROUTE_PATHS.waitlist, APP_ROUTE_PATHS.accountDeleted, APP_ROUTE_PATHS.deviceAuthorization, APP_ROUTE_PATHS.desktopAuthorization, APP_ROUTE_PATHS.mcpAuthorization];
 const APP_SEGMENTS: ReadonlySet<string> = new Set(
   [...Object.values(APP_ROUTE_PATHS), BROWSER_TAB_LINK_PATH, COMPUTER_SCREEN_PATH]
     .filter((path) => !SIGN_IN_PAGES.includes(path))

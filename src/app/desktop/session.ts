@@ -1,6 +1,6 @@
 /**
- * Who is signed in, inside the desktop app. The app signs in with a device code approved in the
- * system browser and keeps the sign-in itself: the page has no browser session, so the web app's
+ * Who is signed in, inside the desktop app. The app signs in through the system browser, where the
+ * person authorizes it, and keeps the sign-in itself: the page has no browser session, so the web app's
  * session comes from the app's account instead of `/api/auth/session`. It has no web sign-in and no
  * sign-in methods (those are a browser session's).
  *

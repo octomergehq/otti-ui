@@ -16,6 +16,7 @@ import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { cn } from "@/lib/utils";
+import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { readJsonResponse } from "../../shared/http-response";
 import { signInChoices, signInUrl, type SignInChoice, type SignInProvidersView, type SignInProviderView } from "../../shared/signup";
 import type { Attribution } from "../../shared/analytics";
@@ -95,6 +96,7 @@ export function SignInMark({ mark, className }: { mark: string | null | undefine
  */
 export function useSignIn(returnTo: string = APP_ROUTE_PATHS.home, attribution?: Attribution) {
   const [pending, setPending] = useState<{ choice: SignInChoice | null } | null>(null);
+  useReloadHold(pending !== null && "leaving");
   const [error, setError] = useState("");
   useEffect(() => {
     const restored = (event: PageTransitionEvent) => {

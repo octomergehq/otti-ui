@@ -130,7 +130,7 @@ export function RootLayout() {
   useSyncAccountTheme({ enabled: isLoggedIn, signedOut: !session.isPending && !session.isError && session.data === null });
 
   // Get params if we're on a project route (will be undefined on home/settings)
-  const { params, pathname } = useActiveRoute<{ projectId?: string; sessionId?: string; branchName?: string; team?: string }>();
+  const { params, pathname } = useActiveRoute<{ projectId?: string; sessionId?: string; branchName?: string; team?: string; requestId?: string }>();
   const projectId = params.projectId;
   const sessionId = params.sessionId;
 
@@ -238,7 +238,7 @@ export function RootLayout() {
     );
   }
 
-  // Inside Otti Desktop, signed out: the app's own sign-in (a device code approved in the browser), on every page;
+  // Inside Otti Desktop, signed out: the app's own sign-in (authorized in the browser), on every page;
   // never the web sign-in or the landing page. So with a sign-in that can't show the chats: the app's session leaves
   // out one whose access says so (src/app/desktop/session.ts), and the server refuses the others.
   const desktopRefusal = inDesktop && session.data ? chatAccessRefusal(currentUserQuery.error) : null;
@@ -265,6 +265,20 @@ export function RootLayout() {
         ) : (
           <PhoneSignIn />
         )}
+        <Toaster />
+      </>
+    );
+
+  // What asks the person before something risky: "Confirm it's you" in a browser, and inside the desktop app the approval
+  // of the account's owner.
+  const questions = isLoggedIn ? inDesktop ? <ApprovalDialog /> : <RecentSignInDialog /> : null;
+
+  // The page that authorizes the desktop app is one question on its own.
+  if (isRoutePathActive(pathname, APP_ROUTE_PATHS.desktopAuthorization, params))
+    return (
+      <>
+        <Outlet />
+        {questions}
         <Toaster />
       </>
     );
@@ -436,9 +450,7 @@ export function RootLayout() {
         {isLoggedIn && <TeamProjectDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
         {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
-        {/* "Confirm it's you": the riskiest actions ask for a recent sign-in. */}
-        {isLoggedIn && !inDesktop ? <RecentSignInDialog /> : null}
-        {isLoggedIn && inDesktop ? <ApprovalDialog /> : null}
+        {questions}
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>

@@ -36,6 +36,10 @@
  * loops: a reload that comes back with the same bundle does not repeat by
  * itself; the notice still offers it.
  *
+ * A page that leaves for another address stops what it still loads, in Safari
+ * as soon as it starts to leave. Nothing is missing then, and a reload would
+ * keep the person here: a page that sends them on holds `leaving` meanwhile.
+ *
  * There is no service worker and no retained-asset scheme: reloading at a safe
  * point is the declared strategy.
  */
@@ -45,7 +49,7 @@ import { FRONTEND_REVISION_PATH, RESTORE_META_NAME, type FrontendRevisionAnswer 
 declare const __R5D_BUILD_LABEL__: string | undefined;
 
 /** Work in the page that an automatic reload must not interrupt. */
-export type ReloadHoldReason = "responding" | "sending" | "uploading" | "unsaved" | "reading";
+export type ReloadHoldReason = "responding" | "sending" | "uploading" | "unsaved" | "reading" | "leaving";
 /** Why an automatic reload is waiting. */
 export type ReloadBlocker = ReloadHoldReason | "input" | "dialog" | "editing" | "offline";
 
@@ -298,7 +302,7 @@ export class FrontendRelease {
 
   /** A dynamic import, script or stylesheet of this bundle failed to load. */
   assetLoadFailed() {
-    if (this.assetFailed) return;
+    if (this.assetFailed || this.guard.reasons().includes("leaving")) return;
     this.assetFailed = true;
     // Reload only once the server answers: reloading while it is unreachable
     // would replace the page with the browser's error page.
