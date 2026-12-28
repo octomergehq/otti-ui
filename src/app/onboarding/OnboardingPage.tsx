@@ -147,8 +147,8 @@ function StepSummary({ step, status, facts }: { step: OnboardingStep; status: St
         <>
           {model ? `${modelLabel(model)} on ` : ""}
           {entry.connection.name}
-          {models.length ? ` · ${models.length} ${models.length === 1 ? "model" : "models"}` : ""}
-          {more ? ` · ${more} more enabled` : ""}
+          {models.length ? `, ${models.length} ${models.length === 1 ? "model" : "models"}` : ""}
+          {more ? `, ${more} more enabled` : ""}
         </>
       );
     }
@@ -180,11 +180,11 @@ function StepSummary({ step, status, facts }: { step: OnboardingStep; status: St
         return (
           <>
             Your browser on <NameCode>{browserName(browser)}</NameCode>
-            {chrome ? ` · Chrome ${chrome.split(".")[0]}` : ""}
+            {chrome ? `, Chrome ${chrome.split(".")[0]}` : ""}
           </>
         );
       }
-      if (status === "skipped") return <>Skipped · connect a browser later in Settings → Browser.</>;
+      if (status === "skipped") return <>Skipped. Connect a browser later in Settings → Browser.</>;
       return <>Your own Chrome profile, whenever you want agents to open local apps or signed-in pages. Skip anytime.</>;
     }
     case "ready":

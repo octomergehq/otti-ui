@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { desktop, desktopErrorText, type DesktopPlatform, type LocalClientKind, type LocalClientStatus } from "@/app/desktop/bridge";
+import { useAgentsComing } from "@/app/desktop/approved-agents";
 import { refreshAppSettings } from "@/app/desktop/clients";
 import { desktopState, setDesktopState, useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
 import { latestRun, startBegan } from "./client-log";
@@ -35,6 +36,8 @@ export type ClientHere = {
   problem: string | null;
   /** Whether this window started it. */
   startedHere: boolean;
+  /** Whether it starts by itself within moments: the person authorized it with the app. */
+  coming: boolean;
   start: () => void;
   /** Stops it first, for what it only looks at when it starts. */
   restart: () => void;
@@ -106,6 +109,7 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [started, setStarted] = useState(false);
+  const agentsComing = useAgentsComing();
   const state = status?.state;
   const busy = pending || state === "installing" || state === "starting";
 
@@ -158,8 +162,9 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   const latest = useMemo(() => latestRun(log ?? ""), [log]);
   // Until the app answered the click, it is about to ask, or stops the client first.
   const answering = pending && state !== "installing" && state !== "starting" && state !== "stopping";
-  const phase = answering ? (allowed ? "installing" : "asking") : phaseOf(status, log, problem, allowed);
-  return { phase, status, run: latest, problem, startedHere: started, start: () => void run(false), restart: () => void run(true) };
+  const coming = kind === "connect" && agentsComing && !answering && !problem && (state === "not-installed" || state === "stopped");
+  const phase = answering || coming ? (allowed ? "installing" : "asking") : phaseOf(status, log, problem, allowed);
+  return { phase, status, run: latest, problem, startedHere: started, coming, start: () => void run(false), restart: () => void run(true) };
 }
 
 function apply(status: LocalClientStatus) {

@@ -143,7 +143,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
       {agents.code ? (
         <ApproveAgents key={agents.code} code={agents.code} opened={approvalOpened === agents.code} />
       ) : agents.underWay ? (
-        <Tasks label="Connecting your agents" tasks={[{ state: "now", text: workingText(phase, agents.progress) }]} />
+        <Tasks label="Connecting your agents" tasks={[{ state: "now", text: here.connect.coming ? "Connecting" : workingText(phase, agents.progress) }]} />
       ) : phase === "failed" ? (
         <Trouble title="Your agents didn't connect" actions={<TryAgain onClick={start} />}>
           <p className="select-text break-words">{problem}</p>

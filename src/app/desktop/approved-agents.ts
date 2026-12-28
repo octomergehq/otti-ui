@@ -12,6 +12,7 @@
  * The page isn't told what was approved. Their sign-in in the account's list says it: the app collected it, and nothing
  * has used it yet.
  */
+import { useSyncExternalStore } from "react";
 import { AGENT_HOST_CLIENT } from "@ricsam/r5d-api/credential-scopes";
 import { client } from "@/api/client";
 import { workspaceWorkers } from "@/app/onboarding/onboarding-state";
@@ -47,13 +48,42 @@ function asksForAgents(page: string): boolean {
   }
 }
 
+/** Whether the agents that were just authorized are about to be started here. */
+let coming = false;
+const watchers = new Set<() => void>();
+function setComing(value: boolean): void {
+  if (coming === value) return;
+  coming = value;
+  for (const watcher of watchers) watcher();
+}
+const watch = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+};
+
+/** Whether the agents that were just authorized start by themselves within moments. A button for it would be in the way,
+ * and would have the app ask about them alone. */
+export const useAgentsComing = (): boolean => useSyncExternalStore(watch, () => coming);
+
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function startApprovedAgents(): Promise<void> {
+  setComing(true);
+  try {
+    await startOnceCollected();
+  } finally {
+    setComing(false);
+  }
+}
+
+async function startOnceCollected(): Promise<void> {
   for (let look = 0; look < LOOKS; look++) {
     await pause(look ? LOOK_EVERY_MS : FIRST_LOOK_MS);
+    const { account, clients } = desktopState();
+    // Less than Full access can't read the sign-ins: the person starts the agents then.
+    if (account?.signedIn && !account.canRunWorker) return;
     // Started by the person or by the app meanwhile, or nothing this app runs.
-    const state = desktopState().clients.find((status) => status.kind === "connect")?.state;
+    const state = clients.find((status) => status.kind === "connect")?.state;
     if (state !== "not-installed" && state !== "stopped") return;
     if (!(await agentsApproved())) continue;
     const together = await needsThisComputer();
@@ -90,7 +120,6 @@ async function agentsApproved(): Promise<boolean> {
     const { payload } = await client.authDeviceList({});
     return payload.devices.some((device) => device.deviceName === hostname && !device.lastUsedAt && device.clients.includes(AGENT_HOST_CLIENT));
   } catch {
-    // Less than Full access doesn't read it, and then the person starts them.
     return false;
   }
 }

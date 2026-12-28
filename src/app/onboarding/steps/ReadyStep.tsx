@@ -361,6 +361,10 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
     return id;
   };
 
+  // The project a task here makes is empty, also once the account's projects list it, which is before the queue's entry
+  // has its ID.
+  const empty = choice?.kind === "new" || tracked.some((entry) => entry.newProject?.source === "none" && !!project && entry.project?.slug.toLowerCase() === project.slug.toLowerCase());
+
   const missing = [!models ? "models" : null, !hasWorker ? "host" : null].filter((step): step is "models" | "host" => !!step);
   /** The step to do first, by what its button is called there. */
   const connectLabel = (step: "models" | "host") =>
@@ -531,7 +535,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
         </div>
 
         <div role="group" aria-label="Example tasks" className="flex flex-wrap gap-2">
-          {(choice?.kind === "new" ? NEW_PROJECT_EXAMPLES : EXAMPLES).map((example) => (
+          {(empty ? NEW_PROJECT_EXAMPLES : EXAMPLES).map((example) => (
             <button
               key={example}
               type="button"
