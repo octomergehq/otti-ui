@@ -4,17 +4,15 @@
  * sub-agent on another branch does), the most recently active first. Sub-agents are the sidebar's tree
  * (subagent-tree.ts, the one rule): a chevron in the column before a row's icon opens its 5 latest, then "n more";
  * a closed row's mark opens the way to every sub-agent at work under it; the groups opened are remembered on the device
- * (subagent-groups.ts, the pages' own). Pointing at a row shows its card, as in the list. The rows take the list's
+ * (subagent-groups.ts, the pages' own). A row's menu has its Details, as in the list. The rows take the list's
  * keyboard (`useRowsKeyboard`): one tab stop, Up and Down along them, Home and End to their ends, Right into an open
  * row and Left to its parent; a row opens and closes its sub-agents on Right and Left itself, Enter opens its session
  * and the menu key its menu. Teammates' sessions archived for you are here too, as the branch has them: a team's
- * archive marks the row, and the card says why and offers Unarchive for me.
+ * archive marks the row, and its menu says why, in Details, and offers Unarchive for me.
  */
 import { useCallback, useMemo } from "react";
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import type { TeammateSession } from "@/app/components/TeammateSessions";
-import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
-import { SessionCard, useCardHost } from "@/app/sidebar/RowCard";
 import { SessionRow } from "@/app/sidebar/SessionRow";
 import { SubagentsMoreRow } from "@/app/sidebar/QuietRows";
 import { ownSession, sessionPlace, teammateSession, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
@@ -90,7 +88,6 @@ export function BranchSessionList({
   manage: readonly string[];
   emptyText: string;
 }) {
-  const phone = useSidebarLayout() === "phone";
   const groups = useSubagentGroups(PAGE_SUBAGENTS_KEY, NO_REVEAL, "");
   const ownSessions = useMemo(() => projectChats.map((chat) => ownSession(chat)), [projectChats]);
   const ownFamilies = useMemo(() => buildSessionFamilies(ownSessions), [ownSessions]);
@@ -138,13 +135,8 @@ export function BranchSessionList({
     for (const root of roots) root.add(into);
     return into;
   }, [ownRoots, teammateRoots, ownById, teammateById, ownFacts, teammateFacts, groups.isOpen, groups.more]);
-  const byKey = useMemo(() => new Map(entries.map((entry) => [entry.key, entry])), [entries]);
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
   const keyboard = useRowsKeyboard(keys);
-  const host = useCardHost((key, close) => {
-    const entry = byKey.get(key);
-    return entry?.kind === "row" ? <SessionCard session={entry.session} onClose={close} /> : null;
-  }, !phone);
   const familiesOf = useCallback((session: ListSession) => (session.kind === "own" ? ownFamilies : teammates) as SessionFamilies<ListSession>, [ownFamilies, teammates]);
   const { setGroups, showMore } = groups;
   const value = useMemo<Partial<RowsContext>>(
@@ -159,13 +151,12 @@ export function BranchSessionList({
       toggleGroup: (session, open, deep) => setGroups(deep ? groupsUnder(familyFacts(familiesOf(session), session), session.id) : [session.id], !open),
       openWork: (session) => setGroups(groupsToWork(familyFacts(familiesOf(session), session), session.id), true),
       showMore,
-      card: phone ? undefined : { show: host.show, hide: host.hide },
       tabStopKey: keyboard.tabStopKey,
       onRowFocus: keyboard.onRowFocus,
       teams: new Map(teams.map((team) => [team.slug, { name: team.name, role: team.role }])),
       repositoryKey: (projectId) => (projectId === project.id ? repositoryKey : null),
     }),
-    [project, branchName, ownFamilies, teammates, facts, familiesOf, setGroups, showMore, phone, host.show, host.hide, keyboard.tabStopKey, keyboard.onRowFocus, teams, repositoryKey],
+    [project, branchName, ownFamilies, teammates, facts, familiesOf, setGroups, showMore, keyboard.tabStopKey, keyboard.onRowFocus, teams, repositoryKey],
   );
 
   if (!entries.length) return <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
@@ -208,7 +199,6 @@ export function BranchSessionList({
           ),
         )}
       </div>
-      {host.card}
     </SessionRowsProvider>
   );
 }

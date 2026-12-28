@@ -1,5 +1,5 @@
 /**
- * A branch's name where it may not fit: in a row's card, the menu's branch caption, the
+ * A branch's name where it may not fit: in the menu's branch caption, the
  * headings of the grouping by branch and the branch header. Its namespace gives way first: `issue/alices-workspace/`
  * becomes `…/` and the last segment stays (`…/checkout-totals`). A namespace of two or three letters (`ft/`) is not
  * shortened, as `…/` is no shorter. A last segment that doesn't fit either keeps its `…/` and is cut at its end.

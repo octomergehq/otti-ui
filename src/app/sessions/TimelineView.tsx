@@ -407,7 +407,7 @@ type TimelineRowProps = {
  * percents of the axis) as a faint band behind it. A bar that started before the axis fades in at its edge with its
  * age, one that ended before it says when. `span` puts how long it lasted after a bar that ends early on the axis.
  * `pointed`: the event the pointer rests on, lifted and outlined. It fills its lane (centred in it): the timeline's
- * rows, and the sidebar card's.
+ * rows, and those of a chat's Details (DetailsTimeline.tsx).
  */
 export function TimelineBar({
   created,
@@ -676,7 +676,7 @@ export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, la
 
 /** The timeline's axis over its rows, at its scale (`useTimelineScale`, which measures this axis through `ref`): the
  * days in bold, the hours between them, now; each label where it has room, a day's before now's. Every tick keeps its
- * line (`TimelineGrid`). The compact axis (the sidebar card's) names the days alone. */
+ * line (`TimelineGrid`). The compact axis (Details') names the days alone. */
 export function TimelineAxis({ scale, className = "mx-4" }: { scale: TimelineScale; className?: string }) {
   const { from, to, now, compact } = scale;
   return (
@@ -700,8 +700,8 @@ export function TimelineAxis({ scale, className = "mx-4" }: { scale: TimelineSca
   );
 }
 
-/** The axis's lines behind the rows, at its scale: a line a tick, the days' darker, now dashed. The compact grid (the
- * sidebar card's) has the days' lines alone. */
+/** The axis's lines behind the rows, at its scale: a line a tick, the days' darker, now dashed. The compact grid
+ * (Details') has the days' lines alone. */
 export function TimelineGrid({ scale, className = "mx-4" }: { scale: TimelineScale; className?: string }) {
   const { from, to, now, ticks } = scale;
   return (

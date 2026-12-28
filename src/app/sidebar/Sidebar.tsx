@@ -66,7 +66,7 @@ function SidebarContent({ isExpanded, layout, tab: controlledTab, onTabChange, o
   const user = userQuery.data?.payload ?? null;
   // The user's change feed: the list and everything else the sidebar shows follow it.
   useUserEvents();
-  // The user's shares, which the cards and chips read, come from the root layout (`OwnSharesProvider`).
+  // The user's shares, which the rows' Details and the projects' chips read, come from the root layout (`OwnSharesProvider`).
   return layout === "phone" ? (
     <PhoneSidebar shown={isExpanded} tab={controlledTab ?? localTab} onTabChange={onTabChange ?? setLocalTab} user={user} onOpenUsage={onOpenUsage} />
   ) : (

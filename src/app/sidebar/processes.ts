@@ -1,6 +1,6 @@
 /**
  * The processes running on the user's workers, counted by session and by project branch, for what shows them: a row's
- * menu while it is open (a branch whose process runs isn't deleted) and the card. The list itself doesn't read them,
+ * menu while it is open (a branch whose process runs isn't deleted) and its Details. The list itself doesn't read them,
  * so the change feed's `processRuns` family, which moves whenever a worker's snapshot does, refreshes nothing while
  * neither shows. The counts are plain objects in a `select`, so a snapshot that moved without changing them keeps
  * their reference and re-renders nothing (structural sharing).

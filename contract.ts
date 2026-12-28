@@ -3814,8 +3814,8 @@ export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
  * conversation on a main session's row, the session's own on a subagent's:
  * created, a message accepted, a run started or ended. `teamArchives`: the
  * archives of the user's teams that cover it (its conversation's, or its
- * branch's), which never take the user's own work out of their lists: its card
- * says them, for the teams that read it. `unseen`: a main session its owner
+ * branch's), which never take the user's own work out of their lists: Details in
+ * its menu says them, for the teams that read it. `unseen`: a main session its owner
  * hasn't seen, as this answer's counts take it; absent on the others. `folderId`: the folder of the user's sidebar a
  * main session's conversation is in; absent in none. */
 const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional() });
@@ -9272,7 +9272,7 @@ export const contract = defineContract({
   // top-level rows `roots` names (`own:<session>` or `teammate:<session>`,
   // comma-separated, at most 60) in the table's scope (`project`), down to
   // `depth` levels under them (every level without it; 0 for the sessions
-  // named alone, as the sidebar card's timeline asks for the sessions it
+  // named alone, as the timeline in a chat's Details asks for the sessions it
   // draws), those in the range from `from` to `to` (epoch milliseconds), how
   // many runs each made and for how long, and when its latest run started or
   // ended. With `team` (a team the caller reads, by slug or ID; `depth` 0), a

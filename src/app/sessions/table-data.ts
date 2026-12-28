@@ -9,7 +9,8 @@
  *   group, or the page, with every level under it (`fetchDeepGroup`, `fetchDeepPage`) and open its groups once that
  *   answer is there: a single request each.
  * - `getSessionTableRuns`, the timeline's runs and the waits between them (`useTableRuns`), keyed by the top-level rows
- *   as a set: a new order of the same rows reads nothing; and the sidebar card's (`useCardRuns`), the sessions it draws.
+ *   as a set: a new order of the same rows reads nothing; and those of a session's Details (`useDetailsRuns`), the
+ *   sessions its timeline draws.
  * - `getSessionTableRunEvents`, what started the runs of a stretch of a bar and what reached them while they ran
  *   (`useRunEvents`), and `getSessionTableWait`, what a wait waited for and what ended it (`useWait`): read while the
  *   card of the run or the wait the pointer rests on shows, and by a click on one (`fetchTimelineLink`), for where its
@@ -165,16 +166,16 @@ export function useTableRuns(project: string | undefined, roots: readonly string
 }
 
 /**
- * The runs of the sessions a sidebar card draws (its timeline: the session and its 5 latest sub-agents, by their row
- * keys, `own:<id>` or `teammate:<id>`, read alone: `depth` 0), read when the card opens (it mounts only while it
- * shows) and ended when it closes (the query's signal), refreshed as the table's are, by the change feed. A teammate's
- * are read through the team that reads them (`team`), wherever their repository is. Fit reads from the earliest of
- * them, to the hour, so that the key changes only when that does.
+ * The runs of the sessions the timeline in a session's Details draws (DetailsTimeline.tsx: the session and its 5 latest
+ * sub-agents, by their row keys, `own:<id>` or `teammate:<id>`, read alone: `depth` 0), read when Details opens (it
+ * mounts only while it shows) and ended when it closes (the query's signal), refreshed as the table's are, by the change
+ * feed. A teammate's are read through the team that reads them (`team`), wherever their repository is. Fit reads from the
+ * earliest of them, to the hour, so that the key changes only when that does.
  */
-export function useCardRuns(keys: readonly string[], range: SessionTimelineRange, earliest: number | null, team?: string) {
+export function useDetailsRuns(keys: readonly string[], range: SessionTimelineRange, earliest: number | null, team?: string) {
   const fitHour = range === "fit" && earliest !== null ? Math.floor(earliest / 3_600_000) * 3_600_000 : null;
   return useQuery({
-    queryKey: [...TABLE_KEY, "runs", "card", keys.join(","), team ?? "", range, fitHour],
+    queryKey: [...TABLE_KEY, "runs", "details", keys.join(","), team ?? "", range, fitHour],
     queryFn: async ({ signal }): Promise<SessionTableRunsResponse> => {
       const now = Date.now();
       // A margin on both sides, as the table's: the axis moves on with the minute between reads.

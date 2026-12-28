@@ -5,7 +5,7 @@
  * status has its colour here: whose a session is stands in words, so a teammate's row is not the sidebar's lightest
  * grey (that is the sidebar's member view; this is the team's).
  *
- * Built from the sidebar's parts (row-parts.tsx, its card, menus and keyboard) rather than `SessionRow`, whose
+ * Built from the sidebar's parts (row-parts.tsx, its menus and keyboard) rather than `SessionRow`, whose
  * teammate's row is grey by design and has no wide columns. The reader's own session opens their chat and has their
  * menu (`ChatActionsMenu`) with "For everyone in <team>": Archive for <team>… and Remove from <team>… (its owner may)
  * and, where they may, Archive branch for <team>…; another member's opens read-only in the team and has a teammate's
@@ -20,13 +20,13 @@
  *
  * Columns give way as the page narrows: the branch first, then the owner's name and status words (the initial stays);
  * on the Archive tab, who archived it gives way to when. The branch's column is 190 px, 240 px where no
- * heading names the repository and it names it too. On a phone the menu button always shows and there is no card. The
- * card is the sidebar's, with what it says of the reader's own sessions read as the sidebar reads it (their shares,
- * their processes); it opens under the row, right of the names, so it never covers the row it describes.
+ * heading names the repository and it names it too. On a phone the menu button always shows. Every session's menu has
+ * the sidebar's Details, with what it says of the reader's own sessions read as the sidebar reads it (their shares,
+ * their processes), and the sub-agents the team can't read, which the page doesn't list.
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { Archive, ArchiveRestore, ArrowUpRight, Bot, CircleCheck, ExternalLink, EyeOff, FolderGit2, GitBranch, LoaderCircle, MessageCircleQuestion, MessageSquare, MessagesSquare, MoreHorizontal } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowUpRight, Bot, CircleCheck, ExternalLink, FolderGit2, GitBranch, LoaderCircle, MessageCircleQuestion, MessageSquare, MessagesSquare, MoreHorizontal } from "lucide-react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -35,14 +35,13 @@ import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { ChatActionsMenu, type ChatMenuSubagent } from "@/app/components/ChatActionsMenu";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { buildSessionFamilies, subagentLocation } from "@/app/components/session-family";
-import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, teammateGitMark, useBranchRowState, type BranchGitMark } from "@/app/sidebar/branch-state";
 import { sessionDisplayName, type ListSession, type OwnListSession } from "@/app/sidebar/list-data";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
-import { Cell, GitMarkView, HOVER_BUTTON, Indent, mouseEnteredRow, OwnerInitial, RowName, SubagentsMarkButton, subagentsWords } from "@/app/sidebar/row-parts";
-import { SessionCard, useCardHost, type CardPlacement } from "@/app/sidebar/RowCard";
+import { Cell, GitMarkView, HOVER_BUTTON, Indent, mouseEnteredRow, OwnerInitial, RowName, showWholeName, SubagentsMarkButton, subagentsWords } from "@/app/sidebar/row-parts";
 import { SessionRowsProvider, useRows, type RowsContext } from "@/app/sidebar/rows-context";
+import { DetailsMenuSub } from "@/app/sidebar/SessionDetails";
 import type { SubagentGroups } from "@/app/sidebar/subagent-groups";
 import { familyFacts, groupsToWork, groupsUnder, subagentTree, type TreePlace } from "@/app/sidebar/subagent-tree";
 import { Chevron, TreeLines } from "@/app/sessions/table-row-parts";
@@ -77,7 +76,6 @@ type TeamRows = {
   viewerId: string | null;
   tabStopKey: string | null;
   onRowFocus: (key: string) => void;
-  card?: { show: (key: string, element: HTMLElement) => void; hide: (key: string) => void };
   /** A session's sub-agents' group (subagent-tree.ts): its chevron opens or closes it (`deep`, Alt-click: every level
    * under it), its mark opens the way to every sub-agent at work under it, its "n more" shows ten more. */
   toggleGroup: (session: ListSession, open: boolean, deep: boolean) => void;
@@ -90,6 +88,8 @@ type TeamRows = {
   /** All of a session's sub-agents the page has, each with its depth under it, for Sub-agents (n) in the reader's own
    * session's menu. */
   descendants: (sessionId: string) => Array<{ item: TeamItem; depth: number }>;
+  /** How many of a session's sub-agents the team can't read, which the page doesn't list: its Details says so. */
+  unreadable: (sessionId: string) => number;
   parentName: (sessionId: string) => string | undefined;
   /** "n more": a group's next page. */
   onMore: (group: string) => void;
@@ -148,8 +148,8 @@ function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePl
 /**
  * What a row shows in its review column, as the sidebar's rows draw it: the reader's own session its
  * branch's git mark (the review, its state's icon and label in its colour, with the amber dot while something isn't
- * pushed; else what the remote doesn't have, or the merge), a teammate's session its branch's review alone. Its card
- * says it in words and links the review.
+ * pushed; else what the remote doesn't have, or the merge), a teammate's session its branch's review alone. Details
+ * in its menu says it in words and links the review.
  */
 function useRowGitMark(session: ListSession, branch: TeamBranchInfo | undefined, shown: boolean): BranchGitMark | null {
   const rows = useTeamRows();
@@ -221,9 +221,6 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
   const { row, session } = item;
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement>(null);
-  // The card opens under the row from its sub-agents' column (above it where there is no room below): beside the name
-  // it would cover what the row offers, the sub-agents' disclosure first.
-  const cardAnchor = useRef<HTMLSpanElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [teamDialog, setTeamDialog] = useState<TeamMenuDialog | null>(null);
   const sessionArchive = useSessionArchive();
@@ -247,7 +244,6 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
   const mark = !tree.open && work ? work : undefined;
   const subagentWords = mark ? subagentsWords(mark, own ? "your answer" : `${row.owner.name}'s answer`) : "";
   const toggle = (deep: boolean) => rows.toggleGroup(session, tree.open, deep);
-  const anchor = () => cardAnchor.current ?? element.current;
   // E, the sidebar's key: on Active a conversation's row archives it, the reader's
   // own (read-only: Archive chat, a main session's) or another member's for the reader alone (Archive for me), and
   // unarchives it again. Neither takes it off this page. A sub-agent archives with its conversation; the Archive tab's
@@ -259,11 +255,8 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       : teammate
         ? () => void toggleArchiveForMe(teammate, name)
         : () => void (ownArchived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
-  // Closed, the menu gives the focus back to the row itself (`RowMenu`).
-  const onMenuOpenChange = (open: boolean) => {
-    setMenuOpen(open);
-    if (open) rows.card?.hide(entry.key);
-  };
+  // The menu of the reader's own session lists its sub-agents, but on the Archive tab.
+  const details = <DetailsMenuSub session={session} subagentsListed={own && !archive} unshared={{ count: rows.unreadable(row.id), team: rows.team.name }} />;
   return (
     <div
       ref={element}
@@ -290,13 +283,8 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       data-menu={menuOpen ? "open" : undefined}
       className={cn(TEAM_ROW, nested ? "h-7 touch:h-9" : "h-[30px] touch:h-9")}
       style={NAME_ROOM}
-      onFocus={(event) => {
-        rows.onRowFocus(entry.key);
-        if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) rows.card?.show(entry.key, anchor()!);
-      }}
-      onBlur={() => rows.card?.hide(entry.key)}
-      onPointerEnter={(event) => mouseEnteredRow(event) && rows.card?.show(entry.key, anchor()!)}
-      onPointerLeave={(event) => event.pointerType === "mouse" && rows.card?.hide(entry.key)}
+      onFocus={() => rows.onRowFocus(entry.key)}
+      onPointerEnter={(event) => mouseEnteredRow(event) && showWholeName(event.currentTarget, link.current, name)}
       onKeyDown={(event) => {
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
         rowKeys(event, link.current, () => setMenuOpen(true), archiveKey);
@@ -310,7 +298,6 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           tabIndex={-1}
           aria-hidden="true"
           draggable={false}
-          onClick={() => rows.card?.hide(entry.key)}
           className="absolute inset-0"
         />
       ) : (
@@ -321,7 +308,6 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           tabIndex={-1}
           aria-hidden="true"
           draggable={false}
-          onClick={() => rows.card?.hide(entry.key)}
           className="absolute inset-0"
         />
       )}
@@ -342,7 +328,9 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       {archive?.activeAgain && !nested ? (
         // Active again right after the name, which gives way to it.
         <span className="pointer-events-none flex min-w-0 flex-1 items-center pl-0.5 pr-2.5">
-          <span className={cn("list-caps min-w-0 truncate", TONE.t1)}>{name}</span>
+          <span data-row-name="" className={cn("list-caps min-w-0 truncate", TONE.t1)}>
+            {name}
+          </span>
           <ActiveAgainMark />
         </span>
       ) : (
@@ -364,7 +352,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
         </span>
       )}
       {/* The sub-agents at work, right after the name: the time is the last place here. */}
-      <span ref={cardAnchor} className="flex w-[26px] shrink-0 items-center justify-end self-stretch">
+      <span className="flex w-[26px] shrink-0 items-center justify-end self-stretch">
         {mark ? (
           <span className="relative z-[1] flex">
             <SubagentsMarkButton active={mark.active} running={mark.running} asking={mark.asking} grey={false} onToggle={() => rows.openWork(session)} label={`Show ${subagentWords}`} />
@@ -426,7 +414,8 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           frozen={!!row.archived}
           nested={nested}
           open={menuOpen}
-          onOpenChange={onMenuOpenChange}
+          onOpenChange={setMenuOpen}
+          details={details}
           onTeamDialog={setTeamDialog}
         />
       ) : session.kind === "own" ? (
@@ -437,12 +426,13 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           frozen={!!row.archived}
           nested={nested}
           open={menuOpen}
-          onOpenChange={onMenuOpenChange}
+          onOpenChange={setMenuOpen}
           branch={branch}
+          details={details}
           onTeamDialog={setTeamDialog}
         />
       ) : (
-        <TeammateSessionMenu session={session} displayName={name} open={menuOpen} onOpenChange={onMenuOpenChange} nested={nested} teamPage />
+        <TeammateSessionMenu session={session} displayName={name} open={menuOpen} onOpenChange={setMenuOpen} nested={nested} teamPage details={details} />
       )}
       <TeamMenuDialogs dialog={teamDialog} onClose={() => setTeamDialog(null)} />
     </div>
@@ -463,6 +453,7 @@ function OwnSessionMenu({
   open,
   onOpenChange,
   branch,
+  details,
   onTeamDialog,
 }: {
   session: OwnListSession;
@@ -474,6 +465,7 @@ function OwnSessionMenu({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   branch?: TeamBranchInfo;
+  details: ReactNode;
   onTeamDialog: (dialog: TeamMenuDialog) => void;
 }) {
   const rows = useTeamRows();
@@ -500,6 +492,7 @@ function OwnSessionMenu({
       displayName={name}
       open={open}
       onOpenChange={onOpenChange}
+      details={details}
       subagents={subagents}
       branch={
         target
@@ -527,7 +520,7 @@ function OwnSessionMenu({
 }
 
 /**
- * A conversation's menu on the Archive tab: Open; for another member's, Unarchive for me (back in the
+ * A conversation's menu on the Archive tab: Open; Details; for another member's, Unarchive for me (back in the
  * reader's own list, still in the team's archive), or Archive for me where the reader keeps it in their list; and, for
  * the team's admins and its owner (`canManage`), "For everyone in <team>": Unarchive for <team> and Remove from
  * <team>…. A sub-agent's row opens it; its conversation's actions are on the conversation's row.
@@ -541,6 +534,7 @@ function TeamArchiveSessionMenu({
   nested,
   open,
   onOpenChange,
+  details,
   onTeamDialog,
 }: {
   session: ListSession;
@@ -552,6 +546,7 @@ function TeamArchiveSessionMenu({
   nested: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  details: ReactNode;
   onTeamDialog: (dialog: TeamMenuDialog) => void;
 }) {
   const rows = useTeamRows();
@@ -584,6 +579,7 @@ function TeamArchiveSessionMenu({
       <MenuItem icon={<ArrowUpRight />} href={href}>
         Open
       </MenuItem>
+      {details}
       {teammate && !nested ? (
         // Archived for the reader unless they kept it in their list (Unarchive for me): the team page's place says which.
         teammate.place.archived ? (
@@ -777,28 +773,6 @@ export function MoreRow({
   );
 }
 
-/** A row's card: the sidebar's, and the sub-agents the team can't read, which the list doesn't show. */
-function TeamCard({ item, unreadable, teamName, onClose }: { item: TeamItem; unreadable: number; teamName: string; onClose?: () => void }) {
-  return (
-    <div className="flex flex-col gap-2">
-      <SessionCard session={item.session} onClose={onClose} />
-      {unreadable > 0 ? (
-        <div className="flex items-center gap-2">
-          <span className="flex w-3 shrink-0 justify-center">
-            <EyeOff className={cn("size-3", TONE.dim)} aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1 leading-4">
-            {unreadable === 1 ? "1 sub-agent isn't" : `${unreadable} sub-agents aren't`} shared with {teamName}
-          </span>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** The card under its row (`useCardHost`), as wide rows need it. */
-const CARD_BELOW: CardPlacement = { side: "bottom" };
-
 /**
  * The team page's rows, as one tree: the list is one stop in the tab order; Up and Down move through its rows,
  * Home and End to its ends, Right into a session's open sub-agents and Left back to the row above them; Enter opens a
@@ -826,10 +800,9 @@ export function TeamTree({
   onMore: (group: string) => void;
   now: number;
 }) {
-  const phone = useSidebarLayout() === "phone";
   const ownListed = useMemo(() => [...items.values()].some(({ session }) => session.kind === "own"), [items]);
   // The processes of the reader's own sessions, for their branch's menu: the sidebar's query (processes.ts,
-  // use-branch-data.ts), whose answer the same key shares and the change feed refreshes. The card reads it itself.
+  // use-branch-data.ts), whose answer the same key shares and the change feed refreshes. Details reads it itself.
   const processesQuery = api.getActiveProcessRuns.useQuery({ queryKey: ["getActiveProcessRuns", "sidebar"], queryData: { query: {} }, enabled: ownListed });
   const processes = useMemo(() => {
     const bySession = new Map<string, number>();
@@ -849,12 +822,7 @@ export function TeamTree({
     [items],
   );
   const entries = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
-  const byKey = useMemo(() => new Map(entries.map((entry) => [entry.key, entry])), [entries]);
   const keyboard = useRowsKeyboard(useMemo(() => entries.map((entry) => entry.key), [entries]));
-  const host = useCardHost((key, close) => {
-    const entry = byKey.get(key);
-    return entry?.kind === "session" ? <TeamCard item={entry.item} unreadable={unreadable[entry.item.row.id] ?? 0} teamName={team.name} onClose={close} /> : null;
-  }, !phone, CARD_BELOW);
   const families = useMemo(() => {
     const all = [...items.values()];
     return {
@@ -864,7 +832,7 @@ export function TeamTree({
     };
   }, [items]);
   const rowsValue = useMemo<Partial<RowsContext>>(() => {
-    // What the card calls a session's project: the reader's own by its slug, a teammate's by its repository.
+    // What Details calls a session's project: the reader's own by its slug, a teammate's by its repository.
     const labels = new Map<string, string>();
     for (const { row, session } of items.values()) {
       if (session.kind === "own" && session.target.type === "project" && row.projectSlug !== null) labels.set(session.target.projectId, row.projectSlug);
@@ -875,7 +843,7 @@ export function TeamTree({
       teammateFamilies: families.teammates,
       projectLabel: (projectId) => (projectId === null ? "No project" : (labels.get(projectId) ?? "Project")),
       projectSlug: (projectId) => labels.get(projectId),
-      // What the card says of an own session's branch: whether one of the reader's listed sessions still works on it.
+      // What Details says of an own session's branch: whether one of the reader's listed sessions still works on it.
       branchFacts: (projectId, branchName) => ({ sessions: null, busy: ownBusy(projectId, branchName), archiving: false, state: null }),
       teams: new Map([[team.slug, { name: team.name, role: team.role }]]),
     };
@@ -887,7 +855,6 @@ export function TeamTree({
       viewerId,
       tabStopKey: keyboard.tabStopKey,
       onRowFocus: keyboard.onRowFocus,
-      card: phone ? undefined : { show: host.show, hide: host.hide },
       toggleGroup: (session, open, deep) => setGroups(deep ? groupsUnder(familyFacts(families.all, session), session.id) : [session.id], !open),
       openWork: (session) => setGroups(groupsToWork(familyFacts(families.all, session), session.id), true),
       showMore,
@@ -897,6 +864,7 @@ export function TeamTree({
         const item = items.get(session.id);
         return item ? [{ item, depth }] : [];
       }),
+      unreadable: (sessionId) => unreadable[sessionId] ?? 0,
       parentName: (sessionId) => {
         const parent = families.all.parentOf(sessionId);
         return parent ? sessionDisplayName(parent) : undefined;
@@ -904,9 +872,9 @@ export function TeamTree({
       onMore,
       now,
     }),
-    [team.slug, team.name, team.role, viewerId, keyboard.tabStopKey, keyboard.onRowFocus, phone, host.show, host.hide, setGroups, showMore, ownBusy, processes, items, families, onMore, now],
+    [team.slug, team.name, team.role, viewerId, keyboard.tabStopKey, keyboard.onRowFocus, setGroups, showMore, ownBusy, processes, items, families, unreadable, onMore, now],
   );
-  // The user's shares, for what the card says an own session is shared with: the sidebar's query, shared by its key.
+  // The user's shares, for what Details says an own session is shared with: the sidebar's query, shared by its key.
   return (
     <OwnSharesProvider>
       <SessionRowsProvider value={rowsValue}>
@@ -920,7 +888,6 @@ export function TeamTree({
               </div>
             ))}
           </div>
-          {host.card}
         </RowsContextOfTeam.Provider>
       </SessionRowsProvider>
     </OwnSharesProvider>

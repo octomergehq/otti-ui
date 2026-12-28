@@ -77,7 +77,6 @@ import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, tea
 import { BranchHeadingRow, NewProjectRow, QuietRow, SubagentsMoreRow } from "./QuietRows";
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
-import { SessionCard, useCardHost } from "./RowCard";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
 import { ListRowsProvider, type BranchFacts, type RowsContext } from "./rows-context";
 import { SessionRowView, type RowProject } from "./SessionRow";
@@ -649,19 +648,6 @@ export function SessionList({
   const selection = useListSelection({ rows: chatRows, mainRow, enabled: !phone, openId: activeSessionId ?? activeTeamSessionId, openPath: activePath, view: pagingKey });
   const chosen = useMemo(() => ({ chats: selection.chats, clear: selection.clear }), [selection.chats, selection.clear]);
 
-  const card = useCardHost(
-    (key, close) => {
-      const row = rowByKey.get(key);
-      return row?.kind === "session" ? <SessionCard session={row.session} onClose={close} /> : null;
-    },
-    !phone,
-    undefined,
-    selection.clear,
-  );
-
-  // The card's handle stays the same object while the list's other facts change, as rows hide their card when it
-  // changes (a row that leaves the list hides its card).
-  const cardHandle = useMemo(() => (phone ? undefined : { show: card.show, hide: card.hide }), [phone, card.show, card.hide]);
   // A chevron opens or closes one level (Alt-click: every level under it), the mark the way to every sub-agent at work
   // under it; the session's facts are its subtree's, read as the reader acts.
   const familiesOf = (session: ListSession) => (session.kind === "own" ? ownFamilies : teammateFamilies) as SessionFamilies<ListSession>;
@@ -670,7 +656,7 @@ export function SessionList({
   );
   const openWork = useStableCallback((session: ListSession) => subagentGroups.setGroups(groupsToWork(familyFacts(familiesOf(session), session), session.id), true));
   const showMore = subagentGroups.showMore;
-  // The whole value, for a row's open menu and the card; rows read their props and the list's actions instead.
+  // The whole value, for a row's open menu and its Details; rows read their props and the list's actions instead.
   const rowsContext = useMemo<RowsContext>(
     () => ({
       activeSessionId,
@@ -685,7 +671,6 @@ export function SessionList({
       showMore,
       onPreview: openPreview,
       previewDisabled: preview.disabled,
-      card: cardHandle,
       tabStopKey,
       onRowFocus: setFocusedKey,
       teams,
@@ -694,7 +679,7 @@ export function SessionList({
       choose: selection.choose,
       archiveChosen: selection.archive,
     }),
-    [chosen, selection.choose, selection.archive, activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, cardHandle, tabStopKey, setFocusedKey, teams, repositoryKeys],
+    [chosen, selection.choose, selection.archive, activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, tabStopKey, setFocusedKey, teams, repositoryKeys],
   );
 
   // "n more": the page it names grows, from the page the list has now.
@@ -738,7 +723,6 @@ export function SessionList({
     placeProject: projectOrder.place,
     placePin: (id, target) => pinnedOrder.place(id, sidebarOrderScope("pins"), target),
     openGroup: (group) => groups.reveal([group]),
-    onStart: card.hide,
     chosen: selection.chats,
     onMoved: selection.clear,
   });
@@ -1059,7 +1043,6 @@ export function SessionList({
             >
               {model?.rows.map(renderRow)}
             </div>
-            {card.card}
           </ListRowsProvider>
         </div>
       </div>

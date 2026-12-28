@@ -22,7 +22,7 @@
  * row has a plain button. The branch page and the team page list sessions in the same rows through `SessionRow`,
  * which reads the same props from their `SessionRowsProvider`.
  */
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { memo, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { Archive, Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -43,9 +43,10 @@ import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
 import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
-import { COLUMN, GitMarkView, gitMarkWidth, Indent, lineReach, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
+import { COLUMN, GitMarkView, gitMarkWidth, Indent, lineReach, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, showWholeName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
 import { useOpenRow, useShownOpen } from "./opening-row";
 import { useRowActions, useRows, type BranchFacts } from "./rows-context";
+import { DetailsMenuSub } from "./SessionDetails";
 import { CHOSEN_ROW, QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { sameTreePlace, sameWork, subagentTree, type RowSubagents, type TreePlace } from "./subagent-tree";
 import { TeammateSessionMenu, toggleArchiveForMe } from "./TeammateSessionMenu";
@@ -78,7 +79,7 @@ export type SessionRowProps = {
   work?: RowSubagents;
   /** Its git mark says what the row above it in the tree doesn't: a main session's, or a sub-agent's on another branch. */
   gitNew?: boolean;
-  /** The row's key in the list (its keyboard focus and its card). */
+  /** The row's key in the list (its keyboard focus). */
   rowKey: string;
   /** The key of the row above it in the tree: a sub-agent's parent, a session's project. */
   parentKey?: string;
@@ -294,7 +295,7 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
   const openRow = useOpenRow(session.id, open);
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
-  const menu = useRowMenu(element, () => actions.hideCard(rowKey));
+  const menu = useRowMenu(element);
   const several = useSeveral(chosen, menu.mounted);
   const [renaming, setRenaming] = useState(false);
   const name = sessionDisplayName(session);
@@ -316,7 +317,6 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
   // archived one, as the menu's Archive chat does: the row shows no Archive button of its own.
   const archivable = isMain && !nested;
   const toggleArchive = () => {
-    actions.hideCard(rowKey);
     if (actions.archiveChosen(session.id)) return;
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
@@ -325,7 +325,6 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
     session.target.type === "project"
       ? { to: APP_ROUTE_PATHS.branchChat, params: { projectId: session.target.projectId, branchName: session.target.branchName, sessionId: session.id } }
       : { to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: session.id } };
-  useCardHide(rowKey);
   const toggle = (deep: boolean) => actions.toggleGroup(session, tree.open, deep);
   if (renaming)
     return (
@@ -356,25 +355,16 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
       style={roomStyle(marks.room)}
       onFocus={(event) => {
         actions.onRowFocus(rowKey);
-        if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) {
-          actions.showCard(rowKey, event.currentTarget);
-          // The keyboard resting on a chat loads it, as the pointer does (chat-prefetch.ts).
-          if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
-        }
+        // The keyboard resting on a chat loads it, as the pointer does (chat-prefetch.ts).
+        if (!onScreen && event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
-      onBlur={() => {
-        actions.hideCard(rowKey);
-        cancelChatPrefetch(session.id);
-      }}
+      onBlur={() => cancelChatPrefetch(session.id)}
       onPointerEnter={(event) => {
         if (!mouseEnteredRow(event)) return;
-        actions.showCard(rowKey, event.currentTarget);
+        showWholeName(event.currentTarget, link.current, name);
         if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
-      onPointerLeave={(event) => {
-        cancelChatPrefetch(session.id);
-        if (event.pointerType === "mouse") actions.hideCard(rowKey);
-      }}
+      onPointerLeave={() => cancelChatPrefetch(session.id)}
       onKeyDown={(event) => {
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
         rowKeys(event, link.current, () => menu.onOpenChange(true), archivable ? toggleArchive : undefined);
@@ -389,7 +379,6 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
         draggable={false}
         aria-current={active ? "page" : undefined}
         onClick={(event) => {
-          actions.hideCard(rowKey);
           // The click chooses the row, or opens its chat.
           if (actions.choose(event, rowKey)) return event.preventDefault();
           openRow(event, destination, { projectId, branchName });
@@ -404,7 +393,7 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
       {/* One weight for every row: the selected background says which is open, the dot what is unseen, and the
           name's tone what is at rest; a name that turned bold reflowed its row on every switch. An archived row is
           dimmed, also while it is open. */}
-      <RowName className={archived ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1} title={undefined}>
+      <RowName className={archived ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1}>
         {name}
       </RowName>
       {archived && marks.git ? (
@@ -501,6 +490,7 @@ function OwnSessionMenu({
       open={open}
       onOpenChange={onOpenChange}
       onActiveChange={onActiveChange}
+      details={<DetailsMenuSub session={session} subagentsListed />}
       subagents={subagents}
       branch={
         projectId && branchName
@@ -523,7 +513,7 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
   const viewerId = useViewerId();
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
-  const menu = useRowMenu(element, () => actions.hideCard(rowKey));
+  const menu = useRowMenu(element);
   const several = useSeveral(chosen, menu.mounted);
   const name = sessionDisplayName(session);
   const status = teamStatusPresentation(session, viewerId);
@@ -534,21 +524,15 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
   const team = nested ? null : teamArchiveMark(session.place);
   // A teammate's git mark is their branch's review alone: no dot, `↑n` or merge mark, since what they haven't
   // pushed or merged is about their checkout, not the user's. A sub-agent's only where it is on another branch.
-  // The team archive mark takes its place; the card says the review.
+  // The team archive mark takes its place; Details in its menu says the review.
   const git = !team && (nested ? gitNew : context !== "branch") ? teammateGitMark(session.review) : null;
   const mark = !tree.open && work ? work : undefined;
   const marks = places({ age, project: !!project, initial: !nested, git: git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null, team: !!team });
-  useCardHide(rowKey);
   // One of them asks the teammate, not the reader.
   const subagentWords = mark ? subagentsWords(mark, `${session.owner.name}'s answer`) : "";
   const toggle = (deep: boolean) => actions.toggleGroup(session, tree.open, deep);
   // E: Archive for me (or Unarchive for me), as the row's menu does it, on a conversation's main row.
-  const toggleForMe = nested
-    ? undefined
-    : () => {
-        actions.hideCard(rowKey);
-        void toggleArchiveForMe(session, name);
-      };
+  const toggleForMe = nested ? undefined : () => void toggleArchiveForMe(session, name);
   return (
     <div
       ref={element}
@@ -570,13 +554,8 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
       draggable={draggable || undefined}
       className={cn(ROW_FRAME, nested ? ROW_HEIGHT.sub : ROW_HEIGHT.session, apart && "mt-1", active && SELECTED_ROW, chosen > 0 && CHOSEN_ROW)}
       style={roomStyle(marks.room)}
-      onFocus={(event) => {
-        actions.onRowFocus(rowKey);
-        if (event.target === event.currentTarget && event.currentTarget.matches(":focus-visible")) actions.showCard(rowKey, event.currentTarget);
-      }}
-      onBlur={() => actions.hideCard(rowKey)}
-      onPointerEnter={(event) => mouseEnteredRow(event) && actions.showCard(rowKey, event.currentTarget)}
-      onPointerLeave={(event) => event.pointerType === "mouse" && actions.hideCard(rowKey)}
+      onFocus={() => actions.onRowFocus(rowKey)}
+      onPointerEnter={(event) => mouseEnteredRow(event) && showWholeName(event.currentTarget, link.current, name)}
       onKeyDown={(event) => {
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
         rowKeys(event, link.current, () => menu.onOpenChange(true), toggleForMe);
@@ -591,7 +570,6 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
         draggable={false}
         aria-current={active ? "page" : undefined}
         onClick={(event) => {
-          actions.hideCard(rowKey);
           if (actions.choose(event, rowKey)) return event.preventDefault();
           openRow(event, destination);
         }}
@@ -626,7 +604,7 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
       {menu.mounted && several ? (
         <ChosenMenu label={`Actions for ${name} and the others selected`} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
       ) : menu.mounted ? (
-        <TeammateSessionMenu session={session} displayName={name} nested={nested} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
+        <TeammateSessionMenu session={session} displayName={name} nested={nested} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} details={<DetailsMenuSub session={session} />} />
       ) : (
         <MenuButton label={`Actions for ${session.owner.name}'s ${nested ? "sub-agent" : "chat"} ${name}`} title="Actions" onOpen={() => menu.onOpenChange(true)} />
       )}
@@ -665,10 +643,4 @@ function useSeveral(chosen: number, mounted: boolean): boolean {
   const several = useRef(false);
   if (!mounted) several.current = chosen > 1;
   return several.current;
-}
-
-/** A row that leaves the list hides its card. */
-function useCardHide(rowKey: string) {
-  const actions = useRowActions();
-  useEffect(() => () => actions.hideCard(rowKey), [actions, rowKey]);
 }

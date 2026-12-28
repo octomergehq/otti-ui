@@ -245,9 +245,9 @@ export function branchGitMark(state: BranchRowState, { working = false }: { work
   return null;
 }
 
-/** What a line of the card says: what decides its icon. */
+/** What a line of Details says of the branch: what decides its icon. */
 export type GitLineKind = "missing" | "unpushed" | "behind" | "new-commits" | "unavailable" | "not-in-primary" | "merged";
-/** One line the card says of the branch's git state; `warn` asks for attention. */
+/** One line Details says of the branch's git state; `warn` asks for attention. */
 export type GitLine = { kind: GitLineKind; tone: "warn" | "muted"; text: string };
 
 /** When something happened, in words: "5 min ago". */
@@ -262,7 +262,7 @@ export function teammateGitMark(review: BranchReview | null | undefined): Branch
   return review ? { kind: "review", review, dot: false, label: reviewWords(review) } : null;
 }
 
-/** The words of a stored state's new commits on the remote, for the card and the Git page. */
+/** The words of a stored state's new commits on the remote, for Details and the Git page. */
 export const NEW_COMMITS_WORDS = "The remote has commits this branch doesn't have. Pull to get them; if the branch has commits of its own, merge or rebase in its checkout instead.";
 
 /**
@@ -275,9 +275,9 @@ export function remoteUnavailableWords(remote: BranchRemote, relative: RelativeT
 }
 
 /**
- * What a branch's card says of its git state: a branch the remote doesn't have, what isn't pushed and what the
- * remote has that the branch doesn't, a remote that couldn't be read with why and when it last was, and the merge
- * into the primary branch.
+ * What a session's Details says of its branch's git state: a branch the remote doesn't have, what isn't pushed and what
+ * the remote has that the branch doesn't, a remote that couldn't be read with why and when it last was, and the merge
+ * into the primary branch, unless the branch's review, which stands beside, says it (merged into that branch).
  */
 export function branchGitLines(state: BranchRowState, relative: RelativeTime): GitLine[] {
   const git = state.git;
@@ -301,7 +301,9 @@ export function branchGitLines(state: BranchRowState, relative: RelativeTime): G
     const away = notInPrimaryWords(state, git);
     if (away) lines.push({ kind: "not-in-primary", tone: "warn", text: `${away}.` });
   }
-  if (fullyMerged(git)) lines.push({ kind: "merged", tone: "muted", text: `Merged into ${primaryName(state)}.` });
+  const review = branchReviewOf(git);
+  const said = review?.state === "merged" && (review.target === null || review.target === state.primaryBranch);
+  if (fullyMerged(git) && !said) lines.push({ kind: "merged", tone: "muted", text: `Merged into ${primaryName(state)}.` });
   return lines;
 }
 

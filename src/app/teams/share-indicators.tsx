@@ -5,9 +5,9 @@ import { OWN_SHARES_QUERY_KEY, type ShareReach } from "./share-dialog";
 import type { TeamPerson } from "./team-ui";
 
 /**
- * Where sharing shows. The owner's chat header has a "Shared" indicator (MobileChatHeader), and in the sidebar a
- * row's card says who reads a session, teams and single members, and the project's chip names its team (a row has no
- * share mark of its own).
+ * Where sharing shows. The owner's chat header has a "Shared" indicator (MobileChatHeader), and in the sidebar Details
+ * in a row's menu says who reads a session, teams and single members, and the project's chip names its team (a row has
+ * no share mark of its own).
  *
  * The app reads every share of the user's work once (`listOwnShares`, `OwnSharesProvider` in the root layout, so the
  * sidebar and the branch pages share it) and derives what reaches a session the way the server's coverage does
@@ -60,7 +60,7 @@ function indexShares(shares: readonly OwnShare[], memberShares: readonly OwnMemb
 
 const OwnSharesContext = createContext<OwnShareIndex | null>(null);
 
-/** Reads the user's shares once for everything below it: the sidebar's rows, cards and chips, and the branch pages.
+/** Reads the user's shares once for everything below it: the sidebar's rows and chips, and the branch pages.
  * `enabled`: signed in. */
 export function OwnSharesProvider({ enabled = true, children }: { enabled?: boolean; children: ReactNode }) {
   const query = api.listOwnShares.useQuery({ queryKey: [...OWN_SHARES_QUERY_KEY], queryData: {}, retry: false, enabled });

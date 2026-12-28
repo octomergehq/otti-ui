@@ -1,7 +1,8 @@
 /**
  * A teammate's session's menu, in the sidebar, the session table and on the team page. None of the owner's actions:
- * they are absent, not disabled. Open in each team that reads it (on the team's own page: Open) and Copy link (its
- * team link); then the reader's own choices, which only their own lists follow and nobody else sees
+ * they are absent, not disabled. Open in each team that reads it (on the team's own page: Open), Details (what its row
+ * leaves out, on the rows of the sidebar, the branch page and the team page: SessionDetails.tsx) and Copy link (its team
+ * link); then the reader's own choices, which only their own lists follow and nobody else sees
  * (reader-choices.ts): Archive for me (E), or Unarchive for me where it is archived for them (by their own choice, or
  * by their teams); Archive branch for me (the owner's sessions on that branch, now and later), or Unarchive branch for
  * me where that choice is what archived it for them; and Unarchive my branch… where the reader's own branch of that
@@ -18,7 +19,7 @@
  * with what the page reads of the session and of the reader (`getTeamSessionReaderMenu`), without Open in the team it
  * shows the session in.
  */
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import { useNavigate } from "@richie-router/react";
 import { Archive, ArchiveRestore, ArrowUpRight, Link as LinkIcon, MoreHorizontal, Users } from "lucide-react";
@@ -73,8 +74,9 @@ export function toggleArchiveForMe(session: TeammateMenuSession, displayName: st
 
 /**
  * The menu's items, for a row's menu and a shared session's page's ⋮ (`pageTeam`: the team the page shows it in, whose
- * Open in… it leaves out). `open`: the menu shows, so the reader's own branch is read. Team dialogs open through
- * `onTeamDialog`, which the menu's owner renders (`TeamMenuDialogs`) outside the menu as it closes.
+ * Open in… it leaves out). `open`: the menu shows, so the reader's own branch is read. `details`: Details
+ * (`DetailsMenuSub`), on a row that leaves them out. Team dialogs open through `onTeamDialog`, which the menu's owner
+ * renders (`TeamMenuDialogs`) outside the menu as it closes.
  */
 export function TeammateSessionMenuItems({
   session,
@@ -83,6 +85,7 @@ export function TeammateSessionMenuItems({
   nested = false,
   teamPage = false,
   pageTeam = null,
+  details,
   onTeamDialog,
 }: {
   session: TeammateMenuSession;
@@ -91,6 +94,7 @@ export function TeammateSessionMenuItems({
   nested?: boolean;
   teamPage?: boolean;
   pageTeam?: string | null;
+  details?: ReactNode;
   onTeamDialog: (dialog: TeamMenuDialog) => void;
 }) {
   const rows = useRows();
@@ -140,6 +144,7 @@ export function TeammateSessionMenuItems({
           </MenuItem>
         ))
       )}
+      {details}
       <MenuItem icon={<LinkIcon />} onSelect={() => void copyTeamSessionLink(pageTeam ?? linkTeam.slug, session.id)}>
         Copy link
       </MenuItem>
@@ -213,6 +218,7 @@ export function TeammateSessionMenu({
   onActiveChange,
   nested = false,
   teamPage = false,
+  details,
 }: {
   session: TeammateListSession;
   displayName: string;
@@ -224,6 +230,8 @@ export function TeammateSessionMenu({
   nested?: boolean;
   /** On the team's own page (one team, `session.team`): Open opens it there. */
   teamPage?: boolean;
+  /** Details (`DetailsMenuSub`), on a row that leaves them out. */
+  details?: ReactNode;
 }) {
   const [teamDialog, setTeamDialog] = useState<TeamMenuDialog | null>(null);
   const active = open || teamDialog !== null;
@@ -252,7 +260,7 @@ export function TeammateSessionMenu({
           </button>
         }
       >
-        <TeammateSessionMenuItems session={session} displayName={displayName} open={open} nested={nested} teamPage={teamPage} onTeamDialog={setTeamDialog} />
+        <TeammateSessionMenuItems session={session} displayName={displayName} open={open} nested={nested} teamPage={teamPage} details={details} onTeamDialog={setTeamDialog} />
       </RowMenu>
       <TeamMenuDialogs dialog={teamDialog} onClose={() => setTeamDialog(null)} />
     </>

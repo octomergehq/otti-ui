@@ -87,7 +87,7 @@ export function sessionTableHref(link: Partial<TableLink>, project?: string): st
 }
 
 /** All chats showing a session with its sub-agents at any depth (`family`): the sub-agents menus' Open in All chats,
- * and in the Timeline view (`view`) the card's Open in Timeline. */
+ * and in the Timeline view (`view`) Details' Open in Timeline. */
 export function sessionFamilyHref(sessionId: string, view?: SessionTableView): string {
   return sessionTableHref({ filter: { join: "and", conditions: [{ field: "family", values: [sessionId] }] }, view });
 }

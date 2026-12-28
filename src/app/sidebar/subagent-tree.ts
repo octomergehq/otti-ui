@@ -136,7 +136,7 @@ export function useConversationFacts<T extends TreeSession>(families: SessionFam
   }, [cache, families]);
 }
 
-/** The facts of a session and the sessions under it, without a list's cache (one session's: its card). */
+/** The facts of a session and the sessions under it, without a list's cache (one session's: its Details). */
 export function familyFacts<T extends TreeSession>(families: SessionFamilies<T>, session: T): ConversationFacts<T> {
   return conversationFacts([session, ...families.descendantsOf(session.id)], families);
 }
@@ -251,7 +251,7 @@ export function subagentTree<T extends SessionFamilyRow>(families: SessionFamili
 }
 
 /**
- * All of a session's sub-agents in words, for its card and its chat header: "44 sub-agents, 4 at work, 2 running, one
+ * All of a session's sub-agents in words, for its menu and its chat header: "44 sub-agents, 4 at work, 2 running, one
  * asks for your answer" (all of them at any depth; at work and running as the mark counts them). `answer` is whose
  * answer one of them waits for, for a reader who isn't the owner ("Priya Shah's answer").
  */

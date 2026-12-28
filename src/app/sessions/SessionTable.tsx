@@ -12,7 +12,7 @@
  *   a bar; pointing at one shows what started it or what it waited for (TimelineEvents.tsx), a click shows it in the
  *   session's chat.
  *
- * No view shows a row's card (the sidebar's, RowCard.tsx): a row says what it is in its cells.
+ * A row says what it is in its cells, so its menu has no Details (the sidebar's, SessionDetails.tsx).
  *
  * - **Toolbar**: the page's heading, where the page gives one (`heading`: All chats' stands first in the row on a
  *   desktop and on a line of its own above the search on a phone); the search (each word found in a session's name,
@@ -225,8 +225,8 @@ export function SessionTable({
 
   // The link the page opened with is applied already; a later one is applied now. Either then leaves the address, so
   // that a reload or Back shows what was chosen since, and the same link can be followed again. The table takes the
-  // focus: a link followed from a row's menu in the sidebar beside it would leave it on that row, whose card would
-  // then cover the table.
+  // focus: a link followed from a row's menu in the sidebar beside it would leave it on that row, whose own keys those
+  // typed next would be.
   const tableRef = useRef<HTMLDivElement>(null);
   const appliedLink = useRef(link ? searchStr : null);
   useEffect(() => {

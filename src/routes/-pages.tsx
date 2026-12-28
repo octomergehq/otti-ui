@@ -318,7 +318,7 @@ export function RootLayout() {
       {/* A published chat's page is a teammate's shared session's, read through its public routes. */}
       <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? "branch" : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute || isPublicChatRoute ? "shared" : null}>
       <SidebarPinsProvider enabled={isLoggedIn}>
-      {/* Who reads what of the user's: the sidebar's cards and chips and the branch pages read one query. */}
+      {/* Who reads what of the user's: the sidebar's rows and chips and the branch pages read one query. */}
       <OwnSharesProvider enabled={isLoggedIn}>
       {/* The archive dialogs, opened from the sidebar, the branch pages and the Archived view. */}
       <ArchiveDialogsProvider>

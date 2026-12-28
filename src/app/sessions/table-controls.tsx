@@ -59,29 +59,20 @@ export function KindSwitch({ value, onChange }: { value: SessionTableKind; onCha
   );
 }
 
-const RANGES: ReadonlyArray<{ id: SessionTimelineRange; label: string; title: string }> = [
+/** The timeline's ranges, which the timeline in a chat's Details offers too (DetailsTimeline.tsx). */
+export const TIMELINE_RANGES: ReadonlyArray<{ id: SessionTimelineRange; label: string; title: string }> = [
   { id: "24h", label: "24 h", title: "The last 24 hours" },
   { id: "2d", label: "2 d", title: "The last 2 days" },
   { id: "7d", label: "7 d", title: "The last 7 days" },
   { id: "fit", label: "Fit", title: "From the earliest of the rows shown to now" },
 ];
 
-/** The timeline's range; `ranges` the ones it offers (the sidebar card's: 24 h, 2 d and 7 d), `compact` its card size. */
-export function RangeSwitch<R extends SessionTimelineRange>({
-  value,
-  onChange,
-  ranges,
-  compact = false,
-}: {
-  value: R;
-  onChange: (range: R) => void;
-  ranges?: readonly R[];
-  compact?: boolean;
-}) {
+/** The timeline's range. */
+export function RangeSwitch({ value, onChange }: { value: SessionTimelineRange; onChange: (range: SessionTimelineRange) => void }) {
   return (
-    <div role="radiogroup" aria-label="Time range" className={cn(SEGMENTS, compact && "h-6 text-[11px] max-md:h-6")}>
-      {RANGES.filter((range) => !ranges || (ranges as readonly SessionTimelineRange[]).includes(range.id)).map((range) => (
-        <button key={range.id} type="button" role="radio" aria-checked={value === range.id} title={range.title} onClick={() => onChange(range.id as R)} className={cn(segment(value === range.id), compact && "px-1.5")}>
+    <div role="radiogroup" aria-label="Time range" className={SEGMENTS}>
+      {TIMELINE_RANGES.map((range) => (
+        <button key={range.id} type="button" role="radio" aria-checked={value === range.id} title={range.title} onClick={() => onChange(range.id)} className={segment(value === range.id)}>
           {range.label}
         </button>
       ))}

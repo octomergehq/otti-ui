@@ -136,8 +136,7 @@ export function useListSelection({ rows, mainRow, enabled, openId, openPath, vie
     if (chosen.every((chat) => chat.own)) void sessionArchive.archive(chosen.map((chat) => chat.id));
     return true;
   });
-  // Escape, wherever the focus is: a click with Shift leaves it where it was. What uses it itself says so; a row's card
-  // passes it on (`useCardHost`).
+  // Escape, wherever the focus is: a click with Shift leaves it where it was. What uses it itself says so.
   const some = ids.size > 0;
   useEffect(() => {
     if (!some) return;

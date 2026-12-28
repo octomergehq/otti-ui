@@ -8,7 +8,7 @@
  * team-session-actions.tsx invalidate `["getTeamWork", team]`), the reader's own choices (reader-choices.ts) and
  * Members and shares. Nothing polls. The rows stay on screen while a new filter or page loads.
  *
- * A row is the list's own session (`ListSession`, src/app/sidebar/list-data.ts) for the sidebar's card and menus:
+ * A row is the list's own session (`ListSession`, src/app/sidebar/list-data.ts) for the sidebar's menus and their Details:
  * the reader's own session as theirs (it opens their chat and has their menu), another member's as a teammate's (it
  * opens read-only in the team), with the team page's own facts beside it.
  */
@@ -97,7 +97,7 @@ export function useTeamTabCounts(team: string) {
   return query.data?.status === 200 ? query.data.payload.tabs : undefined;
 }
 
-/** A row of the team page: the server's row, and the list's own session for the sidebar's card and menus. */
+/** A row of the team page: the server's row, and the list's own session for the sidebar's menus and their Details. */
 export type TeamItem = { row: TeamListRow; session: ListSession };
 
 /** What the page knows of a row beyond the row itself. */
@@ -137,12 +137,12 @@ function teamPagePlace(context: TeamItemContext): ReaderPlace {
 /**
  * The list's session of a row. The reader's own (`own`) is theirs: its target is their project's branch, or their
  * account workspace (a workspace chat they shared with the team), its `archive` their own archive of it (frozen), which
- * their menu offers to unarchive, and `teamArchives` the team's that covers it, which its card says (it never takes the
+ * their menu offers to unarchive, and `teamArchives` the team's that covers it, which its Details says (it never takes the
  * reader's own work out of their lists). Another member's is a teammate's, read through this team: `readerProjectId` is
  * the reader's own project for its repository (where Unarchive my branch… acts), `place` where it is for the reader,
  * `manage` names the team when the reader may archive its branch for the team, `manageSession` when they may archive or
  * remove the conversation for it (the team's admins; its owner is the other who may), and `review` is its branch's
- * review, which its card says.
+ * review, which its Details says.
  */
 export function teamItem(row: TeamListRow, context: TeamItemContext): TeamItem {
   if (row.own) {

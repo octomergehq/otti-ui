@@ -1,15 +1,16 @@
 /**
  * One menu for the list's rows: a `DropdownMenu` on desktop, with Radix's keyboard support, and a sheet from the bottom
- * on a phone, where the sidebar is the whole screen and a dropdown would be cramped. Items, captions, separators and
- * submenus are written once (`MenuItem`, `MenuCaption`, `MenuSeparator`, `MenuSub`) and render as the surface they are
- * in. A disabled item says why, in the menu: its reason stands under its label, in the menu's quiet tone, never as a
- * tooltip.
+ * on a phone, where the sidebar is the whole screen and a dropdown would be cramped. Items, captions, separators,
+ * choices side by side and submenus are written once (`MenuItem`, `MenuCaption`, `MenuSeparator`, `MenuSegments`,
+ * `MenuSub`) and render as the surface they are in. A disabled item says why, in the menu: its reason stands under its
+ * label, in the menu's quiet tone, never as a tooltip.
  *
  * A list's rows mount their menu only while it shows (`useMenuMount`): until then a row has a plain button
  * (`MenuButton`), so a row is a few elements, without the sheet's listeners or the menu's hooks.
  */
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useRouter } from "@richie-router/react";
+import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { ChevronDown, ChevronRight, MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
@@ -98,20 +99,15 @@ const rowsLeft = new WeakSet<Element>();
  * A list row's menu: open or closed (the row's button, its menu key), mounted while it shows or holds something
  * open (`useMenuMount`). As it closes, it gives the focus back to the row, or a sheet to its trigger (`RowMenu`). Once
  * it leaves, its plain button replaces that trigger, so the focus goes on to it where it shows (a phone), else to the
- * row (`row`), as after a dialog the menu opened; not to a row left behind (`rowsLeft`). `onOpen` runs as it opens (the
- * row hides its card).
+ * row (`row`), as after a dialog the menu opened; not to a row left behind (`rowsLeft`).
  */
-export function useRowMenu(row: RefObject<HTMLElement | null>, onOpen?: () => void) {
+export function useRowMenu(row: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState(false);
   const { mounted, setActive } = useMenuMount(open);
-  const opened = useRef(onOpen);
-  opened.current = onOpen;
   const onOpenChange = useCallback(
     (next: boolean) => {
       setOpen(next);
-      if (!next) return;
-      if (row.current) rowsLeft.delete(row.current);
-      opened.current?.();
+      if (next && row.current) rowsLeft.delete(row.current);
     },
     [row],
   );
@@ -323,7 +319,7 @@ const DROPDOWN_REASON = "data-[disabled]:opacity-100 data-[disabled]:text-muted-
  * chooses it while its menu has the focus (Archive chat's E), shown at its end; on a phone's sheet, which no keyboard
  * reaches, neither. `keys` is the page's shortcut that does the same outside the menu (Search chat's ⌘⇧F): shown at
  * its end too, and named for assistive technology (`label` as the keyboard writes it, `aria` as `aria-keyshortcuts`
- * does).
+ * does). `stay` keeps the menu open as it is chosen: what it does shows in the menu.
  */
 export function MenuItem({
   icon,
@@ -337,6 +333,7 @@ export function MenuItem({
   external,
   shortcut,
   keys,
+  stay = false,
   className,
 }: {
   icon?: ReactNode;
@@ -350,6 +347,7 @@ export function MenuItem({
   external?: boolean;
   shortcut?: string;
   keys?: { label: string; aria: string };
+  stay?: boolean;
   className?: string;
 }) {
   const surface = useContext(SurfaceContext);
@@ -424,7 +422,7 @@ export function MenuItem({
         aria-disabled={off || undefined}
         className={classes}
         onClick={() => {
-          surface.close();
+          if (!stay) surface.close();
           onSelect?.();
         }}
       >
@@ -459,7 +457,10 @@ export function MenuItem({
       disabled={off}
       variant={destructive && !off ? "destructive" : undefined}
       className={classes}
-      onSelect={onSelect}
+      onSelect={(event) => {
+        if (stay) event.preventDefault();
+        onSelect?.();
+      }}
       aria-keyshortcuts={off ? undefined : shortcut ? shortcut.toUpperCase() : keys?.aria}
     >
       {body}
@@ -488,7 +489,8 @@ export function MenuSeparator() {
 
 /**
  * A submenu: a dropdown's sub-menu, or a section of the sheet that opens in place. `count` follows the label.
- * `contentClassName` sizes the dropdown's sub-menu (the sub-agents' is wider, `subagent-list.tsx`).
+ * `contentClassName` sizes the dropdown's sub-menu (the sub-agents' is wider, `subagent-list.tsx`). `describedBy`: the IDs
+ * of the text in it, which assistive technology then reads with its name: a menu's keyboard reaches its items alone.
  */
 export function MenuSub({
   icon,
@@ -496,12 +498,14 @@ export function MenuSub({
   children,
   disabled,
   contentClassName,
+  describedBy,
 }: {
   icon?: ReactNode;
   label: ReactNode;
   children: ReactNode;
   disabled?: boolean;
   contentClassName?: string;
+  describedBy?: string;
 }) {
   const surface = useContext(SurfaceContext);
   const [open, setOpen] = useState(false);
@@ -527,10 +531,43 @@ export function MenuSub({
         {icon}
         <span className="min-w-0 flex-1">{label}</span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent collisionPadding={8} className={cn("max-h-80 w-64 overflow-y-auto", contentClassName)}>
+      <DropdownMenuSubContent collisionPadding={8} aria-describedby={describedBy} className={cn("max-h-80 w-64 overflow-y-auto", contentClassName)}>
         {children}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+  );
+}
+
+/**
+ * Choices side by side, one of them on (the range of Details' timeline). Choosing one keeps the menu open, as what it
+ * changes is in the menu. Up and Down move along them as along items: Left closes a submenu.
+ */
+export function MenuSegments<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (value: T) => void; options: ReadonlyArray<{ id: T; label: string; title?: string }> }) {
+  const surface = useContext(SurfaceContext);
+  const frame = "inline-flex h-6 shrink-0 overflow-hidden rounded-md border border-border text-[11px] touch:h-9 touch:text-[13px]";
+  const segment = (on: boolean) =>
+    cn(
+      "inline-flex cursor-pointer select-none items-center px-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 touch:px-3 [&+*]:border-l [&+*]:border-border",
+      on ? "bg-muted font-medium text-foreground" : "text-slate-600 hover:text-foreground dark:text-slate-300",
+    );
+  if (surface.kind === "sheet")
+    return (
+      <div role="group" aria-label={label} className={frame}>
+        {options.map((option) => (
+          <button key={option.id} type="button" role="menuitemradio" aria-checked={value === option.id} title={option.title} onClick={() => onChange(option.id)} className={segment(value === option.id)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+    );
+  return (
+    <DropdownMenuPrimitive.RadioGroup aria-label={label} value={value} onValueChange={(next) => onChange(next as T)} className={frame}>
+      {options.map((option) => (
+        <DropdownMenuPrimitive.RadioItem key={option.id} value={option.id} title={option.title} onSelect={(event) => event.preventDefault()} className={segment(value === option.id)}>
+          {option.label}
+        </DropdownMenuPrimitive.RadioItem>
+      ))}
+    </DropdownMenuPrimitive.RadioGroup>
   );
 }
 

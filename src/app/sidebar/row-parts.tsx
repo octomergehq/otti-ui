@@ -28,13 +28,23 @@ export const COLUMN = 24;
 export const ROW_ICON = "size-4 stroke-[1.75]";
 
 /**
- * Whether the mouse entered a row itself, which shows the row's card after a pause (RowCard.tsx). React also enters
- * a row when the pointer enters one of its portaled children, its menu: while the menu shows, and while it closes
- * under a pointer that chose from it, where no leave follows once it unmounts, so the card would show afterwards and
- * stay, over what the choice opened. Those don't count.
+ * Whether the mouse entered a row itself. React also enters a row when the pointer enters one of its portaled children,
+ * its menu, which doesn't count: the reader isn't pointing at the row.
  */
 export function mouseEnteredRow(event: PointerEvent<Element>): boolean {
   return event.pointerType === "mouse" && event.target instanceof Node && event.currentTarget.contains(event.target);
+}
+
+/**
+ * A row's whole name in its tooltip while the row cuts it: set as the mouse enters, when the name has the room it keeps
+ * beside the row's buttons. A name that fits has no tooltip, which would only repeat it. The row's `link` carries it, as
+ * it covers the name; the name is the element marked `data-row-name`.
+ */
+export function showWholeName(row: Element, link: HTMLElement | null, name: string) {
+  const shown = row.querySelector("[data-row-name]");
+  if (!link || !shown) return;
+  if (shown.scrollWidth > shown.clientWidth) link.title = name;
+  else link.removeAttribute("title");
 }
 
 /**

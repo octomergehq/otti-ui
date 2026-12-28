@@ -48,7 +48,6 @@ type DragInput = {
   placeProject: (id: string, scope: string, target: { id: string; position: Side }) => void;
   placePin: (id: string, target: { id: string; position: Side }) => void;
   openGroup: (group: string) => void;
-  onStart: (rowKey: string) => void;
   /** The chats chosen, which go with any of them, and what ends that once they are moved. */
   chosen: readonly ListedChat[];
   onMoved: () => void;
@@ -226,7 +225,6 @@ export function useListDrag(input: DragInput) {
     const dragged: Item = several ? { kind: "chats", chats: input.chosen } : own;
     const elements = several ? [...from.element.parentElement!.querySelectorAll<HTMLElement>("[data-chosen]")] : [from.element];
     item.current = { item: dragged, elements };
-    input.onStart(from.row.key);
     return { dragged, elements, several };
   };
   const dim = (elements: readonly HTMLElement[]) => {

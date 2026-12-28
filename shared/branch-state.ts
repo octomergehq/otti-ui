@@ -54,8 +54,8 @@ export type BranchReview = z.infer<typeof branchReviewSchema>;
  *   contents out of a fetch). The remote has commits the branch lacks;
  *   nothing is counted, neither behind nor not pushed (`ahead` and `behind`
  *   are null), until a Pull brings them. The header says "New commits on the
- *   remote"; a row's card "The remote has commits this branch doesn't have.
- *   Pull to get them; if the branch has commits of its own, merge or rebase
+ *   remote"; Details in a chat's menu "The remote has commits this branch
+ *   doesn't have. Pull to get them; if the branch has commits of its own, merge or rebase
  *   in its checkout instead." (`NEW_COMMITS_WORDS`);
  * - `unknown`: the remote's heads were not read yet, or every read so far
  *   failed, or the branch could not be compared (no history in storage yet,

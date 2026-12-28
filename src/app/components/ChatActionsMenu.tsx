@@ -1,7 +1,8 @@
 /**
  * The one chat menu: on every session row of the sidebar's list, in the chat's
  * header and in Latest's preview. Rename, Pin, Mark as unread/read, Archive chat (E; a main session's,
- * with its sub-agents), Preview, Sub-agents (n) (a wide
+ * with its sub-agents), Preview, Details (what a row leaves out of its session, on the rows of the sidebar, the branch
+ * page and the team page: `SessionDetails.tsx`), Sub-agents (n) (a wide
  * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork chat, New chat in same
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
  * own address), Commands… (the chat's commands, running and the last finished,
@@ -205,6 +206,7 @@ export function ChatActionsMenu({
   extraItems,
   className,
   branch,
+  details,
   subagents,
   sidebar = false,
   modal = false,
@@ -241,6 +243,8 @@ export function ChatActionsMenu({
   className?: string;
   /** The branch's group: the session's branch, its state and what the caller knows of its sessions. */
   branch?: ChatMenuBranch;
+  /** Details (`DetailsMenuSub`), on a row that leaves them out. */
+  details?: ReactNode;
   /** The session's sub-agents, all of them: Sub-agents (n). */
   subagents?: readonly ChatMenuSubagent[];
   /** The header's menu beside the chat's sidebar on a large desktop: without what the sidebar and the header hold. */
@@ -528,6 +532,7 @@ export function ChatActionsMenu({
           Preview
         </MenuItem>
       ) : null}
+      {details}
       {subagentEntries.length ? (
         // Every sub-agent at any depth, each under the one that started it: the row's mark opens only those at work.
         // Its item is a link, which takes the click, so opening one closes the menu here.

@@ -1,43 +1,39 @@
 /**
- * The card's timeline: on the card of a session with sub-agents, below its facts, the session and its 5 latest
- * sub-agents (subagent-tree.ts's order: the latest activity in their subtree first) as the session table's Timeline
- * draws them (`TimelineBar`: runs solid, waits amber, colour strongest on what goes on now, a dashed now), over the
- * last 24 h, 2 d or 7 d, or Fit (the default: from the earliest of them to now, as the Timeline's Fit), remembered on
- * the device; and, where All chats can show the session (the user's own, or a teammate's on a repository the user
- * has a project for), Open in Timeline: All chats in the Timeline view with the session's "Chat and sub-agents"
- * chip.
+ * Details' timeline: in the details of a session with sub-agents (SessionDetails.tsx), below its facts, the session and
+ * its 5 latest sub-agents (subagent-tree.ts's order: the latest activity in their subtree first) as the session table's
+ * Timeline draws them (`TimelineBar`: runs solid, waits amber, colour strongest on what goes on now, a dashed now), over
+ * the last 24 h, 2 d or 7 d, or Fit (the default: from the earliest of them to now, as the Timeline's Fit), remembered on
+ * the device.
  *
- * Its runs are read when the card opens (the card mounts while it shows): the Timeline's endpoint for the sessions it
- * draws (`useCardRuns`), a teammate's through the team that reads them, keyed under the list's family, so the change
- * feed refreshes them while the card shows and nothing polls. A session the answer doesn't hold (none of its runs can be
- * read, or it never ran) has no bar: a bar without runs would read as a session that only waited. A phone has no
- * card, so no timeline.
+ * Its runs are read when the details open (they mount while they show): the Timeline's endpoint for the sessions it
+ * draws (`useDetailsRuns`), a teammate's through the team that reads them, keyed under the list's family, so the change
+ * feed refreshes them while the details show and nothing polls. A session the answer doesn't hold (none of its runs can
+ * be read, or it never ran) has no bar: a bar without runs would read as a session that only waited.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Bot, ChartGantt, MessageSquare } from "lucide-react";
+import { Bot, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import type { SessionFamilies } from "@/app/components/session-family";
-import { useCardRuns } from "@/app/sessions/table-data";
-import { RangeSwitch } from "@/app/sessions/table-controls";
-import { sessionFamilyHref } from "@/app/sessions/table-link";
+import { useDetailsRuns } from "@/app/sessions/table-data";
+import { TIMELINE_RANGES } from "@/app/sessions/table-controls";
 import { liveStateOf, useRowStatus } from "@/app/sessions/table-row-parts";
 import { TimelineAxis, TimelineBar, TimelineGrid, timelineWindow, useTimelineScale, type SessionRuns } from "@/app/sessions/TimelineView";
-import { AppLink } from "@/app/teams/team-ui";
+import type { SessionTimelineRange } from "../../../shared/session-table";
 import { sessionActiveAt, sessionDisplayName, type ListSession } from "./list-data";
+import { MenuSegments, MenuSeparator } from "./menu";
 import { familyFacts, SUBAGENTS_FIRST } from "./subagent-tree";
 import { TONE } from "./tones";
 
-const RANGES = ["24h", "2d", "7d", "fit"] as const;
-type CardRange = (typeof RANGES)[number];
-const RANGE_WORDS: Record<Exclude<CardRange, "fit">, string> = { "24h": "24 hours", "2d": "2 days", "7d": "7 days" };
+const RANGE_WORDS: Record<Exclude<SessionTimelineRange, "fit">, string> = { "24h": "24 hours", "2d": "2 days", "7d": "7 days" };
+/** The key devices remember it under since the timeline was on a row's card. */
 const STORAGE_KEY = "r5d:card-timeline";
 
 /** The range remembered on the device, Fit at first. */
-function readRange(): CardRange {
+function readRange(): SessionTimelineRange {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null") as { range?: unknown } | null;
-    return RANGES.includes(stored?.range as CardRange) ? (stored!.range as CardRange) : "fit";
+    return TIMELINE_RANGES.find((range) => range.id === stored?.range)?.id ?? "fit";
   } catch {
     return "fit";
   }
@@ -50,7 +46,7 @@ function fitWords(ms: number): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
-/** Now, to the half minute: the axis and the bars of live sessions move on while the card shows. */
+/** Now, to the half minute: the axis and the bars of live sessions move on while the details show. */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -67,13 +63,10 @@ const LANE_INSET = "mx-2";
 
 const createdOf = (session: ListSession) => Date.parse(session.createdAt ?? "") || Date.parse(session.updatedAt);
 
-/**
- * `team`: the team a teammate's sessions are read through (the one that reads them); `openInTable`: whether All
- * chats can show the session, which Open in Timeline opens.
- */
-export function CardTimeline({ session, families, onOpen, team, openInTable }: { session: ListSession; families: SessionFamilies<ListSession>; onOpen?: () => void; team?: string; openInTable: boolean }) {
-  const [range, setRange] = useState<CardRange>(readRange);
-  const choose = (next: CardRange) => {
+/** `team`: the team a teammate's sessions are read through (the one that reads them). */
+export function DetailsTimeline({ session, families, team }: { session: ListSession; families: SessionFamilies<ListSession>; team?: string }) {
+  const [range, setRange] = useState<SessionTimelineRange>(readRange);
+  const choose = (next: SessionTimelineRange) => {
     setRange(next);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ range: next }));
@@ -85,7 +78,7 @@ export function CardTimeline({ session, families, onOpen, team, openInTable }: {
   const shown = useMemo(() => (facts.children.get(session.id) ?? []).slice(0, SUBAGENTS_FIRST), [facts, session.id]);
   const drawn = useMemo(() => [session, ...shown], [session, shown]);
   const earliest = useMemo(() => Math.min(...drawn.map(createdOf)), [drawn]);
-  const query = useCardRuns(drawn.map((entry) => `${entry.kind}:${entry.id}`), range, earliest, team);
+  const query = useDetailsRuns(drawn.map((entry) => `${entry.kind}:${entry.id}`), range, earliest, team);
   const runs = useMemo(() => new Map<string, SessionRuns & { lastAt?: number | null }>((query.data?.sessions ?? []).map((entry) => [entry.id, entry])), [query.data]);
   // Until an answer is there, no bars: they'd draw every session as if it only waited. (Another range's answer, kept
   // while this one loads, holds the same runs.)
@@ -95,13 +88,13 @@ export function CardTimeline({ session, families, onOpen, team, openInTable }: {
   const scale = useTimelineScale(from, to, now, true);
   const span = range === "fit" ? `Last ${fitWords(now - Math.min(earliest, now - 3_600_000))}` : `Last ${RANGE_WORDS[range]}`;
   return (
-    <div className="flex flex-col gap-1.5" aria-busy={query.isPending || undefined}>
-      <div className="h-px bg-border" />
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-muted-foreground">{span}</span>
-        <RangeSwitch value={range} onChange={choose} ranges={RANGES} compact />
+    <div aria-busy={query.isPending || undefined}>
+      <MenuSeparator />
+      <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-1.5">
+        <span className="text-[11px] font-medium text-muted-foreground touch:text-xs">{span}</span>
+        <MenuSegments label="Time range" value={range} onChange={choose} options={TIMELINE_RANGES} />
       </div>
-      <div className="relative" role="group" aria-label={`${sessionDisplayName(session)} and its latest sub-agents, ${span.toLowerCase()}`}>
+      <div className="relative mx-2 mb-1" role="group" aria-label={`${sessionDisplayName(session)} and its latest sub-agents, ${span.toLowerCase()}`}>
         <div className="flex h-3.5">
           <span className={cn(NAMES, "shrink-0")} />
           <span className="relative ml-1.5 min-w-0 flex-1">
@@ -113,23 +106,16 @@ export function CardTimeline({ session, families, onOpen, team, openInTable }: {
             <TimelineGrid scale={scale} className={LANE_INSET} />
           </div>
           {drawn.map((entry, index) => (
-            <CardRow key={entry.id} session={entry} depth={index ? 1 : 0} known={known} runs={runs.get(entry.id)} from={from} to={to} now={now} />
+            <TimelineLine key={entry.id} session={entry} depth={index ? 1 : 0} known={known} runs={runs.get(entry.id)} from={from} to={to} now={now} />
           ))}
         </div>
       </div>
-      {openInTable ? (
-        <AppLink href={sessionFamilyHref(session.id, "timeline")} onClick={() => onOpen?.()} className="inline-flex items-center gap-1 self-start whitespace-nowrap font-medium text-foreground hover:underline">
-          <ChartGantt className={cn("size-3", TONE.dim)} aria-hidden="true" />
-          Open in Timeline
-          <ArrowRight className="size-3" aria-hidden="true" />
-        </AppLink>
-      ) : null}
     </div>
   );
 }
 
-/** A session's line of the card's timeline: its status icon and name, and its bar where its runs are known. */
-function CardRow({ session, depth, known, runs, from, to, now }: { session: ListSession; depth: number; known: boolean; runs: (SessionRuns & { lastAt?: number | null }) | undefined; from: number; to: number; now: number }) {
+/** A session's line of the timeline: its status icon and name, and its bar where its runs are known. */
+function TimelineLine({ session, depth, known, runs, from, to, now }: { session: ListSession; depth: number; known: boolean; runs: (SessionRuns & { lastAt?: number | null }) | undefined; from: number; to: number; now: number }) {
   const status = useRowStatus(session);
   const live = liveStateOf(status.indicator.kind);
   const name = sessionDisplayName(session);
