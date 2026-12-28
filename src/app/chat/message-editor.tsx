@@ -54,6 +54,7 @@ import { selectedModelContextWindow } from "./context-window";
 import { cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
 import { resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { usePromptWorkers } from "./use-prompt-workers";
+import { useShownWhole } from "./use-shown-whole";
 import { resolvePromptWorkerSelection } from "./worker-selection";
 import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
@@ -182,6 +183,9 @@ export function MessageEditor({
   const projectId = target?.type === "project" ? target.projectId : undefined;
   const branchName = target?.type === "project" ? target.branchName : undefined;
   const editorRef = useRef<PromptEditorHandle>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // A draft's and a queued message's stand in the message box's place, or over it.
+  useShownWhole(box, mode === "message");
   const team = teammate?.team ?? null;
   const skills = useMemo<SkillSource | null>(() => (offersSkills ? (team ? { kind: "teammate", team, sessionId } : { kind: "chat", sessionId }) : null), [offersSkills, sessionId, team]);
   const [text, setText] = useState(initialMessage);
@@ -387,7 +391,7 @@ export function MessageEditor({
   return (
     // Never a scroll container, whatever gives it its width (`chat-max-width` scrolls): its text field scrolls itself,
     // and the field's `@` list opens past the editor's edges (mention-list-placement.ts).
-    <div className={cn("w-full space-y-1", className, "overflow-visible!")} {...activityHandlers}>
+    <div ref={box} className={cn("w-full space-y-1", className, "overflow-visible!")} {...activityHandlers}>
       <Composer
         label={labels.box}
         busy={disabled}
