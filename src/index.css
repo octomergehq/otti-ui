@@ -18,11 +18,15 @@
        padding, and in the offsets and padding of fixed boxes and of boxes
        positioned in a full-width fixed one (the app's header). */
     --scrollbar-compensation: max(0px, var(--scrollbar-width) - (100vw - 100%));
-    /* The height of the notice stuck under the app's header on a chat (the
-       maintenance notice), which the chat's other sticky parts keep
-       clear of: the search panel, the side panel and the outline. Published
-       by maintenance-banner.tsx while it sticks; 0 without one. */
-    --sticky-notice-height: 0px;
+    /* The height of the notices stuck under the app's header on a chat (the
+       maintenance notice, and below it the line for a request that waits for
+       the user's approval), which the chat's other sticky parts keep clear of:
+       the search panel, the side panel and the outline. Each part is published
+       by its banner while it sticks (maintenance-banner.tsx,
+       ApprovalBanner.tsx); 0 without one. */
+    --sticky-maintenance-height: 0px;
+    --sticky-approval-height: 0px;
+    --sticky-notice-height: calc(var(--sticky-maintenance-height) + var(--sticky-approval-height));
     /* The width of the chat's sidebar on a large desktop,
        fixed at the window's right edge: the page beside the app's sidebar keeps
        it free (ChatPanelRoom), and the app's header ends where it starts.

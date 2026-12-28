@@ -20,7 +20,7 @@ import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
 import { ContextMeter, useSessionMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
-import { recordedModelChip } from "@/app/chat/model-selection";
+import { modelWithEffort, recordedModelChip } from "@/app/chat/model-selection";
 import { getMessageDeliveryInfo, SEND_SPLIT_START_CLASS, SendWithDelivery } from "@/app/chat/delivery-selector";
 import { StopAgentControl } from "@/app/chat/stop-agent-control";
 import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
@@ -38,7 +38,7 @@ import type { SkillSource } from "@/app/chat/skill-data";
 import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
 import type { MessageDelivery } from "../../../shared/user-message";
-import { isModelEffort, MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
+import { isModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { promptAccessUntil } from "../../../shared/prompt-access";
 import { refreshPromptAccess } from "./prompt-access";
 
@@ -304,10 +304,10 @@ export function GrantChips({ team, sessionId, ownerName, grant }: { team: string
   const shared = useGrantModel(team, sessionId, grant.model);
   const model = useMemo(() => {
     const effort = isModelEffort(grant.effort) ? grant.effort : undefined;
-    return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}) }, shared);
-  }, [grant.effort, grant.model, shared]);
+    return recordedModelChip(null, { model: grant.model, ...(effort ? { effort } : {}), ...(grant.speed ? { speed: grant.speed } : {}) }, shared);
+  }, [grant.effort, grant.model, grant.speed, shared]);
   // In words, as the chip reads: "Claude Opus 5.6 · Max".
-  const modelText = model ? `${model.name}${model.effort ? ` · ${MODEL_EFFORT_LABELS[model.effort]}` : ""}` : null;
+  const modelText = model ? modelWithEffort(model.name, model.effort, model) : null;
   return (
     <>
       {model ? (
@@ -320,7 +320,7 @@ export function GrantChips({ team, sessionId, ownerName, grant }: { team: string
             </>
           }
         >
-          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} nameClassName="text-foreground/80" />
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} speed={model.speed} nameClassName="text-foreground/80" />
         </LockedChip>
       ) : null}
       <LockedChip

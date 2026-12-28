@@ -12,7 +12,7 @@ import { api, client, queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/api/api-error";
 import { ModelChipLabel, ModelSelector } from "@/app/chat/model-selector";
-import { modelProvidersQueryKey, recordedModelChip, resolveModelSelection, type ModelProviders } from "@/app/chat/model-selection";
+import { modelProvidersQueryKey, recordedModelChip, resolveModelSelection, withoutDaybreak, type ModelProviders } from "@/app/chat/model-selection";
 import { WorkerSelector } from "@/app/chat/worker-selector";
 import { promptWorkers } from "@/app/chat/worker-selection";
 import { chatSessionQueryKey, connectedChatSessionClient } from "@/app/chat/chat-session-registry";
@@ -116,7 +116,7 @@ function GrantModel({ providers, selection }: { providers: ModelProviders | null
   if (!chip) return null;
   return (
     <span className="flex min-w-0 text-muted-foreground" title={chip.title}>
-      <ModelChipLabel maker={chip.maker} name={chip.name} efforts={chip.efforts} effort={chip.effort} />
+      <ModelChipLabel maker={chip.maker} name={chip.name} efforts={chip.efforts} effort={chip.effort} speed={chip.speed} />
     </span>
   );
 }
@@ -156,7 +156,8 @@ export function PromptAccessSection({
     queryData: { query: { projectId: projectId ?? undefined, branchName: branchName ?? undefined } },
     enabled: open,
   });
-  const providers = providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
+  const offered = providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
+  const providers = useMemo(() => offered && withoutDaybreak(offered), [offered]);
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: open, refetchInterval: open ? 5_000 : false });
   const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
   const [grantee, setGrantee] = useState("");

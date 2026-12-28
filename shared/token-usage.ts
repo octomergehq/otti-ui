@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { modelSpeedSchema } from "@ricsam/r5d-api/model-options";
 import { modelMakerSchema } from "./model-maker";
 import {
   modelCostRateSchema,
@@ -97,6 +98,16 @@ export const tokenUsageModelRowSchema = z.object({
   byEffort: z.array(
     z.object({
       effort: z.string(),
+      label: z.string(),
+      costUsd: z.number(),
+      tokens: z.number(),
+      steps: z.number().int().nonnegative(),
+    }),
+  ),
+  /** By the speed it ran at. `rate` is Standard's: another speed costs a multiple of it (`speedPriceMultiplier`). */
+  bySpeed: z.array(
+    z.object({
+      speed: modelSpeedSchema,
       label: z.string(),
       costUsd: z.number(),
       tokens: z.number(),

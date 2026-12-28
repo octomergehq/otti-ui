@@ -51,6 +51,8 @@ export const CATALOG_QUERY_FAMILIES = [
   "listShares",
   // Unseen chats.
   "getUnseenChats",
+  // The requests that wait for the account's owner.
+  "listApprovals",
   // What the model menus offer and Settings → Models lists, Your agents' included.
   "getModelProviders",
   "getAiProviderSettings",

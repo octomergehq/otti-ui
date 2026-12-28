@@ -60,6 +60,7 @@ import { cn } from "@/lib/utils";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { modelMakerOf } from "../../../shared/model-maker";
+import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { APP_ROUTE_PATHS } from "../route-paths";
 import { PlanLinkText, usePlanRefusalRefresh } from "../billing/ComposerPlanNotice";
 import { withReferenceNames } from "./artifact-reference";
@@ -446,7 +447,7 @@ function QueuedEntry({
               <>
                 <span aria-hidden="true">·</span>
                 <ModelMakerMark maker={modelMakerOf({ modelId: entry.model, connectionKind: entry.connection?.provider })} />
-                <span className="[overflow-wrap:anywhere]">{[entry.model, entry.effort].filter(Boolean).join(" ")}</span>
+                <span className="[overflow-wrap:anywhere]">{[entry.model, entry.effort, ...runOptionLabels(entry)].filter(Boolean).join(" ")}</span>
               </>
             ) : null}
           </p>

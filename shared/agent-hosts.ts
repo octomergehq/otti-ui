@@ -33,6 +33,14 @@ export const CONNECTOR_PROTOCOL_VERSION = 1;
 /** The agent CLIs the connector protocol names. */
 export type AgentKind = "claude-code" | "codex" | "antigravity";
 
+/** What one of an agent's models offers beside its efforts, as the agent says for the account it is signed in to. */
+export type ModelOptions = {
+  /** The speeds beside the standard one: `fast`, with the agent's own words for it. */
+  speeds?: Array<{ speed: "fast"; description?: string }>;
+  /** OpenAI's Daybreak: `choice`, each turn chooses it or not; `always`, OpenAI keeps it on for this account. */
+  daybreak?: "choice" | "always";
+};
+
 /** What a connector says about one agent on its computer. */
 export type AgentReport = {
   kind: AgentKind;
@@ -44,6 +52,8 @@ export type AgentReport = {
   signedIn?: boolean | null;
   /** The models the connector offers for it, by the agent's own names (Claude Code's aliases, Antigravity's models). */
   models?: string[];
+  /** What some of `models` offer beside their efforts, by the model's name; a model that offers nothing more is left out. */
+  modelOptions?: Record<string, ModelOptions>;
   /** A short note for the person: why it isn't usable, what to run. Never a credential or an account's identity. */
   detail?: string;
 };
@@ -91,6 +101,13 @@ export function agentModelName(name: string): string {
     .filter(Boolean)
     .map((word) => (UPPERCASE_WORDS.has(word) ? word.toUpperCase() : /^[a-z]/.test(word) && !/^o\d/.test(word) ? word[0]!.toUpperCase() + word.slice(1) : word))
     .join(" ");
+}
+
+/** The agent a model of Your agents runs, by its ID, as the server names them: `claude-code-<alias>`, `codex-<model>`, or `antigravity-<model>`. */
+export function agentOfModel(modelId: string): AgentKind | null {
+  if (/^codex(?:-|$)/.test(modelId)) return "codex";
+  if (/^claude-code-/.test(modelId)) return "claude-code";
+  return /^antigravity(?:-|$)/.test(modelId) ? "antigravity" : null;
 }
 
 export type AgentHostView = {

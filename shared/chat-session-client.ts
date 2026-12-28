@@ -146,7 +146,7 @@ function queuedValueWith(value: UserMessagePayload, update: QueuedMessageUpdate)
     else delete next.attachments;
   }
   if (context) {
-    const { connection: _connection, model: _model, effort: _effort, ...recorded } = value.context;
+    const { connection: _connection, model: _model, effort: _effort, speed: _speed, daybreak: _daybreak, ...recorded } = value.context;
     next.context = { ...recorded, ...context };
   }
   if (workerLabel !== undefined) {

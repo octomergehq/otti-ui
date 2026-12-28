@@ -9,7 +9,7 @@ import { restoreBannerText, type RestoreNoticeView } from "../../shared/restore-
 export const MAINTENANCE_STATUS_QUERY_KEY = ["getMaintenanceStatus"] as const;
 
 /** The height of the notice stuck under the app's header, which the chat's other sticky parts keep clear of (index.css). */
-const STICKY_NOTICE_HEIGHT = "--sticky-notice-height";
+const STICKY_NOTICE_HEIGHT = "--sticky-maintenance-height";
 
 const at = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -66,7 +66,7 @@ export function MaintenanceBanner({
  * A maintenance pause that affects this account. On a chat,
  * whose page scrolls, it sticks under the app's header, so it stays in view
  * however far the reader scrolls, and publishes its height
- * (`--sticky-notice-height`) for what else sticks there. The reader can
+ * (`--sticky-maintenance-height`) for what else sticks there. The reader can
  * dismiss it to read without it while the page is on screen: mounted anew for
  * the next page they open (MaintenanceBanner keys it by the page) and after a
  * reload, it shows again, and so does another pause. Nothing records the

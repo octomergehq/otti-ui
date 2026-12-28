@@ -28,6 +28,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { ArchivedChip } from "@/app/archive/session-archive";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { recordedModelChip } from "@/app/chat/model-selection";
+import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import type { ContextSelection } from "../../../shared/model-selection";
 import type { ReaderPromptAccess } from "../../../contract";
@@ -76,7 +77,7 @@ export function SharedSessionDriverBar({
   const prompting = prompters.length ? `${prompters.map((entry) => `${promptGranteeName(entry)} (${promptAccessUntil(entry.expiresAt, owner.name)})`).join(", ")} can prompt it` : null;
   const label = [
     `${own ? "You drive" : `${owner.name} drives`} this chat`,
-    model ? `on ${model.name}${model.effort ? `, ${MODEL_EFFORT_LABELS[model.effort]} effort` : ""}` : null,
+    model ? [`on ${model.name}`, ...(model.effort ? [`${MODEL_EFFORT_LABELS[model.effort]} effort`] : []), ...runOptionLabels(model)].join(", ") : null,
     prompting,
     frozen,
   ]
@@ -92,7 +93,7 @@ export function SharedSessionDriverBar({
       <span className="min-w-0 shrink truncate font-medium">{owner.name}</span>
       {model ? (
         <span className="flex min-w-0 shrink-[2] text-xs text-muted-foreground" title={model.title}>
-          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} />
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} speed={model.speed} daybreak={model.daybreak} />
         </span>
       ) : null}
       {frozen ? <ArchivedChip title={frozen} /> : null}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { RuntimeId } from "./runtime/protocol";
 import { messageAttachmentsSchema, type MessageAttachment } from "./message-attachments";
 import { modelConnectionSchema, modelIdSchema, type ContextSelection } from "./model-selection";
-import { modelEffortSchema } from "@ricsam/r5d-api/model-efforts";
+import { modelRunOptionFields } from "@ricsam/r5d-api/model-options";
 import { continueChoicesSchema } from "./session-choices";
 
 /**
@@ -29,7 +29,7 @@ export type SessionDraft = {
   message: string;
   /** Files uploaded with the draft, each with the worker that holds it. */
   attachments: MessageAttachment[];
-  /** The provider, model and effort the message is sent with; empty: the scope's default model. */
+  /** The provider, model and options the message is sent with; empty: the scope's default model. */
   context: ContextSelection;
   /** The worker the message is sent to; null: the conversation's worker. */
   workerLabel: string | null;
@@ -62,7 +62,7 @@ export const messageWorkerLabelSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9
 
 /** The model fields of a draft or a queued-message edit: a model is always named with its connection. */
 export const messageSelectionSchema = z
-  .object({ connection: modelConnectionSchema.optional(), model: modelIdSchema.optional(), effort: modelEffortSchema.optional() })
+  .object({ connection: modelConnectionSchema.optional(), model: modelIdSchema.optional(), ...modelRunOptionFields })
   .strict()
   .refine((selection) => !selection.model || !!selection.connection, { message: "A model is named with its connection", path: ["connection"] });
 
@@ -72,7 +72,7 @@ export const sessionDraftSchema = z.object({
   revision: z.number().int().min(1),
   message: z.string(),
   attachments: messageAttachmentsSchema,
-  context: z.object({ connection: modelConnectionSchema.optional(), model: z.string().optional(), effort: modelEffortSchema.optional() }),
+  context: z.object({ connection: modelConnectionSchema.optional(), model: z.string().optional(), ...modelRunOptionFields }),
   workerLabel: z.string().nullable(),
   author: sessionDraftAuthorSchema.nullable(),
   editedByOwner: z.boolean(),
@@ -118,7 +118,7 @@ export type SendSessionDraft = z.infer<typeof sendSessionDraftSchema>;
 /**
  * `PATCH /api/sessions/:id/queue/:key`: what an edit of a queued message
  * changes. Each field replaces the recorded one: the text, the
- * delivery, the files attached (empty: none), the provider, model and effort
+ * delivery, the files attached (empty: none), the provider, model and options
  * (empty: the scope's default model) and the worker (null: the
  * conversation's). The edit is a new input that keeps the card's queue time.
  */

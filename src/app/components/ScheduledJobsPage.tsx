@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { R5dctlSchedule } from "@ricsam/r5d-api";
+import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { useDocumentTitle } from "@/app/document-title";
 import { AutomationsNav } from "@/app/components/AutomationsNav";
 
@@ -77,13 +78,14 @@ function Detail({ label, children }: { label: string; children: ReactNode }) {
  * that offers it; without a model, each run uses its branch's default model. An older
  * schedule names a tier, shown as it is. */
 function modelSummary(job: R5dctlSchedule): string {
-  return [job.model ?? "Default model", job.effort, job.provider].filter(Boolean).join(" · ");
+  return [job.model ?? "Default model", job.effort, ...runOptionLabels(job), job.provider].filter(Boolean).join(" · ");
 }
 
 function ScheduleModel({ job }: { job: R5dctlSchedule }) {
   return <>
     {job.model ? <code className="break-all">{job.model}</code> : "Default model"}
     {job.effort ? <> · {job.effort}</> : null}
+    {runOptionLabels(job).map((option) => ` · ${option}`)}
     {job.provider || !job.model ? (
       <span className="mt-1 block text-xs text-muted-foreground">{job.provider ? `On ${job.provider}` : "Each run uses its branch's default model"}</span>
     ) : null}

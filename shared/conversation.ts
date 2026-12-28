@@ -465,8 +465,8 @@ export interface UserAnswer {
 }
 
 /**
- * Context attached to a conversation node: the mode, provider, model and
- * effort a message was sent with; a message without a model ran
+ * Context attached to a conversation node: the mode, provider, model and its
+ * options (effort, speed, Daybreak) a message was sent with; a message without a model ran
  * on its connection's or its project and branch's default model. Persisted
  * messages are display data: an old message may name a mode that no longer
  * exists (Plan mode, since removed), a tier instead of a model (from before
@@ -477,8 +477,7 @@ export type MessageContext = {
   workspaceStartCommitHash?: string;
   connection?: import("./model-selection").ModelConnectionRef;
   model?: string;
-  effort?: import("@ricsam/r5d-api/model-efforts").ModelEffort;
-};
+} & import("@ricsam/r5d-api/model-options").ModelRunOptions;
 
 type ResponseNodeBase = {
   id: string;

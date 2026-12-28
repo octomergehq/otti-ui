@@ -11,11 +11,10 @@
  * allows. A menu that leaves an agent out says why (`cliModelNote`). A new chat
  * has no binding yet: its menus offer everything.
  */
-import { AGENT_KINDS, AGENT_LABELS, type AgentKind } from "../../../shared/agent-hosts";
+import { AGENT_KINDS, AGENT_LABELS, agentOfModel, type AgentKind } from "../../../shared/agent-hosts";
 import { cliBindingAllows, cliBindingNote, type CliBinding } from "../../../shared/cli-binding";
 import type { ChatOutline, ChatOutlineItemKind } from "../../../shared/chat-outline";
 import { sameConnection, type ContextSelection } from "../../../shared/model-selection";
-import { agentOfModel } from "../settings/models/connections";
 import { listText } from "../settings/agents/agent-names";
 import { offeredModel, providerOf, type ModelProviderOption, type ModelProviders } from "./model-selection";
 import type { TranscriptItem } from "./transcript-model";

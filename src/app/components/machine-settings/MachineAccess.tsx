@@ -234,7 +234,7 @@ export function LowerAccessPanel({
             ceiling={current}
             offered={offered}
             disabled={busy}
-            fullWarning="Whoever holds this sign-in can do everything you can, including approving sign-ins and creating API keys."
+            fullWarning="Whoever holds this sign-in can do everything you can. Only a new key, sign-in or person waits for your approval."
           />
         </>
       )}

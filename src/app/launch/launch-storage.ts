@@ -1,6 +1,7 @@
 import { parseLaunchPayload, type LaunchPayload } from "../../../shared/launch-link";
 import { discardComposerDraft, launchDraftOwner } from "../chat/draft-storage";
 import { modelSelectionOf, type ModelSelection } from "../../../shared/model-selection";
+import { runOptionsOf } from "@ricsam/r5d-api/model-options";
 
 /**
  * The launch link being confirmed lives in sessionStorage: it survives
@@ -61,14 +62,14 @@ export function saveLaunchEntry(linkId: string, entryId: string | null) {
   if (current?.id === linkId) write({ ...current, entryId });
 }
 
-/** The user's last model, effort and worker in the launch dialog: the
+/** The user's last model, its options and worker in the launch dialog: the
  * fallback after the link and the project's launch defaults. Stored as
- * `{ connection, model, effort?, workerLabel }`; a value stored with a tier
+ * `{ connection, model, effort?, speed?, daybreak?, workerLabel }`; a value stored with a tier
  * (by an earlier version of the app) names no model. */
 export function loadLaunchSelection(): { selection?: ModelSelection; workerLabel?: string } {
   try {
     const value = JSON.parse(localStorage.getItem(SELECTION_KEY) ?? "null") as Record<string, unknown> | null;
-    const selection = value ? modelSelectionOf({ connection: value.connection, model: value.model, ...(value.effort !== undefined ? { effort: value.effort } : {}) }) : undefined;
+    const selection = value ? modelSelectionOf({ connection: value.connection, model: value.model, ...runOptionsOf(value) }) : undefined;
     return {
       ...(selection ? { selection } : {}),
       ...(typeof value?.workerLabel === "string" && value.workerLabel ? { workerLabel: value.workerLabel } : {}),

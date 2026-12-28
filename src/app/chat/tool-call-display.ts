@@ -3,6 +3,7 @@ import { shortShellRunId, shellResultFailed, shellRunRemote } from "../../../sha
 import { ShellDescription, shellDescriptionLabel } from "../../../shared/shell-description";
 import { SHELL_POLL_DEFAULT_WAIT_MS, SHELL_POLL_MAX_WAIT_MS } from "../../../shared/shell-poll";
 import type { ToolCall } from "../../../shared/conversation";
+import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import type { StreamingToolCall } from "./use-chat";
 import { isToolRecord, isQuestionToolCall, isEnvToolCall } from "../../../shared/tool-display-data";
 import { isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
@@ -204,7 +205,7 @@ const renderedStringFields = new Map<string, readonly string[]>([
   ["wait", ["reason"]],
   ["switch_worker", ["worker"]],
   ["switch_branch", ["branchName", "workingTree", "sourceBranch", "remoteBranch", "reason"]],
-  ["start_subagent", ["project", "branchName", "workingTree", "model", "effort", "provider"]],
+  ["start_subagent", ["project", "branchName", "workingTree", "model", "effort", "speed", "provider"]],
   ["web_fetch", ["url"]],
   ["web_search", ["query"]],
   ["web_read", ["url"]],
@@ -602,7 +603,7 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
         icon: "git-branch",
         label: isStreaming ? "Starting sub-agent" : "Started sub-agent",
         // Another project leads, so the destination reads project · branch · mode, then the model,
-        // effort and provider asked for (an older call names a tier as its model).
+        // its options and provider asked for (an older call names a tier as its model).
         detail:
           [
             getToolInputString(toolCall.input, "project"),
@@ -610,6 +611,7 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
             getToolInputString(toolCall.input, "workingTree"),
             getToolInputString(toolCall.input, "model"),
             getToolInputString(toolCall.input, "effort"),
+            ...runOptionLabels(runOptionsOf(toolCall.input)),
             getToolInputString(toolCall.input, "provider"),
           ]
             .filter((part): part is string => part !== undefined)

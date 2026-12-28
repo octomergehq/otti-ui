@@ -47,6 +47,7 @@ import { remediationHeadLabel } from "../../../shared/workspace-remediation";
 import { isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
 import { cliToolOutcome, cliToolSummary, isCliToolName } from "./cli-tool-display";
 import { formatCount } from "./transcript-words";
+import { runOptionsOf, settledRunOptions } from "@ricsam/r5d-api/model-options";
 import { modelWithEffort } from "./model-selection";
 import { useStartedTransfer, useTransfers } from "./transfer-progress";
 import { useTransferCallOf } from "./saved-file-preview";
@@ -93,12 +94,12 @@ export type ToolRowOutcome = {
   /** Left out where the row has no room for it, on a phone: the opened parts say it. */
   roomy?: true;
   /**
-   * The model the piece names (a subagent's), by its ID, the name of its connection and its effort as recorded:
+   * The model the piece names (a subagent's), by its ID, the name of its connection and its options as recorded:
    * the row names it as the composer's chip does, by the display name its reader's providers or the shared
-   * session's owner's catalog give the ID, with the effort's label and its maker's mark before it. `text` is how
+   * session's owner's catalog give the ID, with its options' labels and its maker's mark before it. `text` is how
    * it reads by its ID alone.
    */
-  model?: { id: string; connection?: string; effort?: string };
+  model?: { id: string; connection?: string; effort?: string; speed?: string; daybreak?: boolean };
 };
 
 export type ToolRowSummary = {
@@ -622,17 +623,19 @@ function describeCall(
     case "start_subagent": {
       const status = str(out?.status);
       const bad = status === "failed" || status === "stopped";
-      // The model and effort the child runs on: the result's, else what the call asked for. An
+      // The model and options the child runs on: the result's, else what the call asked for. An
       // older result names a tier as its model; it reads as it was recorded. The row names the
       // model as the composer's chip does: the transcript looks its ID up.
       const model = str(out?.model) ?? str(input.model);
       const effort = str(out?.effort) ?? (str(out?.model) ? undefined : str(input.effort));
+      const { speed, daybreak } = settledRunOptions(runOptionsOf(str(out?.model) ? out : input));
+      const options = { ...(speed ? { speed } : {}), ...(daybreak ? { daybreak } : {}) };
       const connection = str(out?.provider) ?? str(input.provider);
       return {
         verb: tense("Started sub-agent", "Starting sub-agent"),
         argument: str(out?.branchName) ?? str(input.branchName) ?? str(input.project),
         outcome: [
-          ...(model ? [muted(modelWithEffort(model, effort), { model: { id: model, ...(connection ? { connection } : {}), ...(effort ? { effort } : {}) } })] : []),
+          ...(model ? [muted(modelWithEffort(model, effort, options), { model: { id: model, ...(connection ? { connection } : {}), ...(effort ? { effort } : {}), ...options } })] : []),
           ...(status ? [bad ? failure(status) : muted(status)] : []),
         ],
         failed: status === "failed",

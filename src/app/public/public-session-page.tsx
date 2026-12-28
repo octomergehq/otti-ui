@@ -15,6 +15,7 @@ import { useSignedInUserId } from "./signed-in-user";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { PUBLIC_READ_TEAM } from "../../../shared/public-sessions";
 import type { ContextSelection } from "../../../shared/model-selection";
+import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import type { ChatSession } from "../../../shared/chat-session";
 
@@ -111,7 +112,7 @@ function PublicSessionBar({ sessionId, info, ownChatHref, selection }: {
   const model = selection ? recordedModelChip(null, selection, named) : null;
   const label = [
     `${ownChatHref ? "You published" : `${owner.name} published`} this chat, read-only`,
-    model ? `on ${model.name}${model.effort ? `, ${MODEL_EFFORT_LABELS[model.effort]} effort` : ""}` : null,
+    model ? [`on ${model.name}`, ...(model.effort ? [`${MODEL_EFFORT_LABELS[model.effort]} effort`] : []), ...runOptionLabels(model)].join(", ") : null,
   ]
     .filter(Boolean)
     .join(", ");
@@ -125,7 +126,7 @@ function PublicSessionBar({ sessionId, info, ownChatHref, selection }: {
       <span className="min-w-0 shrink truncate font-medium">{owner.name}</span>
       {model ? (
         <span className="flex min-w-0 shrink-[2] text-xs text-muted-foreground" title={model.title}>
-          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} />
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} speed={model.speed} daybreak={model.daybreak} />
         </span>
       ) : null}
       <span className="flex-1" aria-hidden="true" />

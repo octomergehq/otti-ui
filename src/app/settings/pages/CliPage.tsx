@@ -224,7 +224,7 @@ function CreateApiKeySheet({
               onChange={setSelection}
               offered={offered}
               disabled={busy}
-              fullWarning="Whoever holds this key can do everything you can, including approving sign-ins and creating more keys."
+              fullWarning="Whoever holds this key can do everything you can. Only a new key, sign-in or person waits for your approval."
             />
             <p className="text-xs text-muted-foreground">
               {scopes.length ? `The key will allow ${describeCredentialScopes(scopes)}. Its access can be narrowed later, never widened.` : "Choose at least one."}

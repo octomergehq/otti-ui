@@ -1,15 +1,18 @@
 import type { z } from "zod";
 import type { contract } from "../../../contract";
 import { MODEL_EFFORT_LABELS, isModelEffort, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
-import { modelEffortFor, modelLabel } from "../../../shared/model-catalog";
+import { runOptionLabels, runOptionsOf, settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
+import { availableRunOptions, modelEffortFor, modelLabel } from "../../../shared/model-catalog";
 import { contextSelectionOf, sameConnection, type ContextSelection, type ModelConnectionRef, type ModelSelection } from "../../../shared/model-selection";
+import { agentOfModel } from "../../../shared/agent-hosts";
 import { modelMakerOf, type ModelMaker } from "../../../shared/model-maker";
 import { listText, OTTI_CONNECT, runsOttiConnect } from "../settings/agents/agent-names";
 
 /**
- * The composer's model and effort. The server lists the providers a project
- * and branch may choose (`getModelProviders`): the enabled connections and the
- * default, each with its models and the efforts each model accepts. A chat
+ * The composer's model and its options: the effort, and for a model that
+ * offers them the speed (Fast) and OpenAI's Daybreak. The server lists the
+ * providers a project and branch may choose (`getModelProviders`): the enabled
+ * connections and the default, each with its models and what each accepts. A chat
  * shows what its last message ran on; a new chat what the server's `initial`
  * says (the account's last choice, else the scope's default model at its
  * default effort).
@@ -94,9 +97,9 @@ export function effortText(effort: string): string {
   return isModelEffort(effort) ? MODEL_EFFORT_LABELS[effort] : effort;
 }
 
-/** A model's name with its effort, "Claude Opus 5.6 · High", or the name alone without one. */
-export function modelWithEffort(name: string, effort: string | undefined): string {
-  return effort ? `${name} · ${effortText(effort)}` : name;
+/** A model's name with its effort, "Claude Opus 5.6 · High", or the name alone without one; then its speed and Daybreak, when it runs with them. */
+export function modelWithEffort(name: string, effort: string | undefined, options: Pick<ModelRunOptions, "speed" | "daybreak"> = {}): string {
+  return [name, ...(effort ? [effortText(effort)] : []), ...runOptionLabels(options)].join(" · ");
 }
 
 /** How a transcript names the model an ID recorded: its name (the ID when no display name is known), the efforts it takes and who makes it. */
@@ -137,45 +140,65 @@ export function offeredEffort(model: Pick<OfferedModel, "modelId" | "efforts" | 
   return "effort" in result ? result.effort : undefined;
 }
 
-/** A model of a provider, at the wanted effort when it accepts it, else at its default effort. */
-export function selectionOn(provider: ModelProviderOption, model: OfferedModel, wantedEffort: ModelEffort | undefined): ModelSelection {
-  const effort = offeredEffort(model, wantedEffort);
-  return { connection: provider.connection, model: model.modelId, ...(effort ? { effort } : {}) };
+/** A model of a provider, at the wanted effort when it accepts it, else at its default effort, and with the wanted speed and Daybreak where it offers them. */
+export function selectionOn(provider: ModelProviderOption, model: OfferedModel, wanted: ModelRunOptions): ModelSelection {
+  const effort = offeredEffort(model, wanted.effort);
+  return { connection: provider.connection, model: model.modelId, ...(effort ? { effort } : {}), ...availableRunOptions(model, wanted) };
+}
+
+/** The providers without the offer of OpenAI's Daybreak, for messages other people send: its terms let an approved
+ * account use it for its own work and not extend it to others. */
+export function withoutDaybreak(providers: ModelProviders): ModelProviders {
+  return { ...providers, providers: providers.providers.map((provider) => ({ ...provider, models: provider.models.map(({ daybreak: _daybreak, ...model }) => model) })) };
 }
 
 /** The wanted connection and model as these providers offer them, or null when they don't. */
 export function offeredSelection(providers: ModelProviders, wanted: ContextSelection): ModelSelection | null {
   const provider = providerOf(providers, wanted.connection);
   const model = offeredModel(provider, wanted.model);
-  return provider && model ? selectionOn(provider, model, wanted.effort) : null;
+  return provider && model ? selectionOn(provider, model, wanted) : null;
+}
+
+/**
+ * For a model of Your agents that its agent no longer offers (one that came
+ * with an account's Daybreak, say), that agent's first model: it goes on with
+ * the chat's session, which a model of another provider would end for good.
+ */
+function sameAgentSelection(providers: ModelProviders, wanted: ContextSelection): ModelSelection | null {
+  const provider = providerOf(providers, wanted.connection);
+  const agent = provider?.agentHosts && wanted.model ? agentOfModel(wanted.model) : null;
+  const model = agent ? provider?.models.find((candidate) => agentOfModel(candidate.modelId) === agent) : undefined;
+  return provider && model ? selectionOn(provider, model, wanted) : null;
 }
 
 /**
  * The selection a composer shows and sends: the wanted connection and model
  * when the project and branch offer them, at the wanted effort when the model
- * accepts it (else at the model's default effort). A connection named without
- * a model (an older context) runs that connection's default model.
- * Otherwise the scope's default model at its default effort, or at an effort
- * named alone. A model without efforts has none. Null without providers.
+ * accepts it (else at the model's default effort), with the wanted speed and
+ * Daybreak where it offers them. For an agent's model that is no longer
+ * offered, another one of that agent. A connection named without a model (an older
+ * context) runs that connection's default model. Otherwise the scope's default
+ * model at its default effort, or with the options named alone. A model
+ * without efforts has none. Null without providers.
  */
 export function resolveModelSelection(providers: ModelProviders, wanted: WantedModelSelection | null | undefined): ModelSelection | null {
-  const named = wanted?.model && wanted.connection ? offeredSelection(providers, wanted) : null;
+  const named = wanted?.model && wanted.connection ? (offeredSelection(providers, wanted) ?? sameAgentSelection(providers, wanted)) : null;
   if (named) return named;
   if (wanted?.connection && !wanted.model) {
     const provider = providerOf(providers, wanted.connection);
     const model = provider && providerDefaultModel(provider);
-    if (provider && model) return selectionOn(provider, model, wanted.effort);
+    if (provider && model) return selectionOn(provider, model, wanted);
   }
-  // An effort named alone keeps the default model at that effort.
-  const effortAlone = wanted && !wanted.model ? wanted.effort : undefined;
+  // Options named alone keep the default model with them.
+  const optionsAlone = wanted && !wanted.model ? runOptionsOf(wanted) : {};
   const scopeDefault = providers.defaultSelection;
   if (scopeDefault) {
-    const offered = offeredSelection(providers, { ...scopeDefault, ...(effortAlone ? { effort: effortAlone } : {}) });
+    const offered = offeredSelection(providers, { ...scopeDefault, ...optionsAlone });
     if (offered) return offered;
   }
   const provider = providers.providers.find((candidate) => sameConnection(candidate.connection, providers.defaultConnection)) ?? providers.providers[0];
   const model = provider && providerDefaultModel(provider);
-  return provider && model ? selectionOn(provider, model, effortAlone) : null;
+  return provider && model ? selectionOn(provider, model, optionsAlone) : null;
 }
 
 /** The scope's default: what a message that names no model runs on. */
@@ -183,18 +206,17 @@ export function defaultModelSelection(providers: ModelProviders): ModelSelection
   return resolveModelSelection(providers, providers.defaultSelection ?? {});
 }
 
-/** "Claude Opus 4.6 · High", or the model's name alone when it takes no effort. */
+/** "Claude Opus 4.6 · High", or the model's name alone when it takes no effort; its speed and Daybreak follow when it runs with them. */
 export function modelSelectionText(providers: ModelProviders, selection: ModelSelection): string {
   const model = offeredModel(providerOf(providers, selection.connection), selection.model);
-  const name = model ? modelLabel(model) : selection.model;
-  return selection.effort ? `${name} · ${MODEL_EFFORT_LABELS[selection.effort]}` : name;
+  return modelWithEffort(model ? modelLabel(model) : selection.model, selection.effort, selection);
 }
 
-/** The context fields a message sends for a selection: a model only with its connection, an effort only with a model. */
+/** The context fields a message sends for a selection: a model only with its connection, options only with a model. */
 export function messageModelFields(selection: ContextSelection | null | undefined): ContextSelection {
   if (!selection?.connection) return {};
   if (!selection.model) return { connection: selection.connection };
-  return { connection: selection.connection, model: selection.model, ...(selection.effort ? { effort: selection.effort } : {}) };
+  return { connection: selection.connection, model: selection.model, ...settledRunOptions(selection) };
 }
 
 /** The selection a recorded context or a stored draft names, when it names a model or a connection. */
@@ -216,12 +238,9 @@ export function recordedSelectionLabel(providers: ModelProviders | null | undefi
   const providerName = selection.connection
     ? (provider?.name ?? (providers ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
     : "Default provider";
-  if (!selection.model) {
-    const effort = selection.effort ? ` · ${MODEL_EFFORT_LABELS[selection.effort]}` : "";
-    return { provider: providerName, model: `Default model${effort}`, maker: null };
-  }
+  if (!selection.model) return { provider: providerName, model: modelWithEffort("Default model", selection.effort, selection), maker: null };
   const named = recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) });
-  return { provider: providerName, model: modelWithEffort(named.name, selection.effort), maker: named.maker };
+  return { provider: providerName, model: modelWithEffort(named.name, selection.effort, selection), maker: named.maker };
 }
 
 /**
@@ -230,24 +249,26 @@ export function recordedSelectionLabel(providers: ModelProviders | null | undefi
  * (its display name as the reader's providers offer it, else as the session's
  * owner's catalog names it (`shared`), else its ID; "Default model" when
  * the selection names none), the efforts the model takes, for the chip's
- * effort mark, the effort, and who makes the model, for its mark; the title
- * names the provider, the model's ID and the effort, as the chip's does. Null
- * when the selection names neither a model nor an effort.
+ * effort mark, the effort, the speed and Daybreak it ran with, and who makes
+ * the model, for its mark; the title names the provider, the model's ID and
+ * its options, as the chip's does. Null when the selection names neither a
+ * model nor an option.
  */
 export function recordedModelChip(
   providers: ModelProviders | null | undefined,
   selection: ContextSelection,
   shared?: SharedSessionModel | null,
-): { name: string; efforts: readonly ModelEffort[]; effort?: ModelEffort; title: string; maker: ModelMaker | null } | null {
-  if (!selection.model && !selection.effort) return null;
+): ({ name: string; efforts: readonly ModelEffort[]; title: string; maker: ModelMaker | null } & ModelRunOptions) | null {
+  const options = settledRunOptions(selection);
+  if (!selection.model && !Object.keys(options).length) return null;
   const provider = providers ? providerOf(providers, selection.connection) : undefined;
   const providerName = provider?.name ?? (selection.connection ? PROVIDER_KIND_LABELS[selection.connection.provider] : "Default provider");
-  const title = [providerName, selection.model ?? "default model", ...(selection.effort ? [`effort ${selection.effort}`] : [])].join(" · ");
+  const title = [providerName, selection.model ?? "default model", ...(selection.effort ? [`effort ${selection.effort}`] : []), ...runOptionLabels(options)].join(" · ");
   const model = selection.model ? recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) }) : undefined;
   return {
     name: model?.name ?? "Default model",
     efforts: model?.efforts ?? [],
-    ...(selection.effort ? { effort: selection.effort } : {}),
+    ...options,
     title,
     maker: model?.maker ?? null,
   };

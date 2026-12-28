@@ -1,6 +1,7 @@
 import { headerChangesSchema } from "./shared/ai-provider-headers";
 import { KeptAsideReport, WorkerWorkspaceReport } from "@ricsam/r5d-api/worker-state";
 import { isModelEffort, modelEffortSchema } from "@ricsam/r5d-api/model-efforts";
+import { isModelSpeed, modelRunOptionFields, modelSpeedSchema } from "@ricsam/r5d-api/model-options";
 import { credentialClientSchema, credentialScopeSchema, credentialScopesSchema, pairableClientSchema, remoteAccessSchema, workerEnrollmentAccessSchema } from "@ricsam/r5d-api/credential-scopes";
 import { BRANCH_NAME_MAX_BYTES } from "@ricsam/r5d-api/branch-names";
 import { messageSenderSchema } from "@ricsam/r5d-api/message-sender";
@@ -8,7 +9,7 @@ import { AGENT_MESSAGE_KINDS } from "@ricsam/r5d-api/message-kind";
 import { COMPACTION_INSTRUCTIONS_MAX_CHARS } from "@ricsam/r5d-api/context-compaction";
 import { IMPORT_PHASES, IMPORT_STEPS } from "@ricsam/r5d-api/import-progress";
 import { aiProviderTypeSchema, modelConnectionOf, modelConnectionSchema, modelIdSchema, modelSelectionSchema } from "./shared/model-selection";
-import { MAX_CONTEXT_WINDOW, MAX_OUTPUT_TOKENS, MODEL_DESCRIPTION_MAX_LENGTH, MODEL_DISPLAY_NAME_MAX_LENGTH, defaultEffortsSchema, modelCatalogSchema } from "./shared/model-catalog";
+import { MAX_CONTEXT_WINDOW, MAX_OUTPUT_TOKENS, MODEL_DESCRIPTION_MAX_LENGTH, MODEL_DISPLAY_NAME_MAX_LENGTH, defaultEffortsSchema, modelCatalogSchema, offeredOptionsSchema } from "./shared/model-catalog";
 import { modelMakerSchema } from "./shared/model-maker";
 import { modelCostRateSchema } from "./shared/model-pricing";
 import {
@@ -30,6 +31,7 @@ import { TransferProgress } from "./shared/artifact-transfer-progress";
 import { messageAttachmentsSchema } from "./shared/message-attachments";
 import { ICON_COLORS } from "./shared/project-icon";
 import { PROMPT_ACCESS_DURATIONS, PROMPT_REQUEST_NOTE_MAX } from "./shared/prompt-access";
+import { approvalReferenceSchema, approvalSummarySchema, approvalViewSchema } from "./shared/approvals";
 import { messageWorkerLabelSchema, SESSION_DRAFT_MAX_CHARS, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
 import { cliBindingSchema } from "./shared/cli-binding";
@@ -237,12 +239,12 @@ const r5dctlScheduleTimingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("once"), at: z.string().trim().min(1) }).strict(),
   z.object({ kind: z.literal("cron"), expression: z.string().trim().min(1), timezone: z.string().trim().min(1) }).strict(),
 ]);
-// A schedule's model: the model ID, effort and provider it was created
+// A schedule's model: the model ID, options and provider it was created
 // with, resolved once; without a model, each occurrence runs on its branch's
-// default model (at `effort` when one was given).
+// default model (with the options that were given).
 const r5dctlScheduleSchema = z.object({
   id: z.string(), projectId: z.string(), projectPath: z.string(), worker: z.string(), worktree: z.string(),
-  model: z.string().optional(), effort: modelEffortSchema.optional(), provider: z.string().optional(), prompt: z.string(), parentSessionId: z.string().optional(),
+  model: z.string().optional(), ...modelRunOptionFields, provider: z.string().optional(), prompt: z.string(), parentSessionId: z.string().optional(),
   // `paused` while its branch is archived.
   timing: r5dctlScheduleTimingSchema, timezone: z.string(), status: z.enum(["active", "paused", "completed", "failed", "removed"]),
   nextRunAt: z.string().nullable(), lastRunAt: z.string().nullable(), lastResult: z.string().nullable(),
@@ -279,7 +281,7 @@ const workQueueJobSchema = z.object({
   message: z.string().nullable(), messageKind: z.enum(AGENT_MESSAGE_KINDS).nullable(),
   start: z.object({
     projectId: z.string(), projectPath: z.string(), worker: z.string(), worktree: z.string(),
-    model: z.string().optional(), effort: modelEffortSchema.optional(), provider: z.string().optional(), parentSessionId: z.string().optional(),
+    model: z.string().optional(), ...modelRunOptionFields, provider: z.string().optional(), parentSessionId: z.string().optional(),
     prompt: z.string(),
   }).nullable(),
   ttlSeconds: z.number().int(),
@@ -2661,8 +2663,11 @@ const streamingStateSchema = z
   })
   .nullable();
 
-// Message context schema: the mode, provider, model and effort a message is
-// sent with. A model is named with its connection; a message
+// The speed and Daybreak a session runs with, named only when they aren't the default (Standard, off).
+const chosenOptionFields = { speed: modelSpeedSchema.optional(), daybreak: z.boolean().optional() };
+
+// Message context schema: the mode, provider, model and its options (effort,
+// speed, Daybreak) a message is sent with. A model is named with its connection; a message
 // that names no model runs on its project and branch's default model at its
 // default effort.
 const messageContextSchema = z
@@ -2671,7 +2676,7 @@ const messageContextSchema = z
     workspaceStartCommitHash: z.string().optional(),
     connection: modelConnectionSchema.optional(),
     model: modelIdSchema.optional(),
-    effort: modelEffortSchema.optional(),
+    ...modelRunOptionFields,
   })
   .refine((context) => !context.model || !!context.connection, { message: "A model is named with its connection", path: ["connection"] });
 // The context of a recorded message is display data: one queued before Plan
@@ -2684,6 +2689,8 @@ const recordedMessageContextSchema = z.object({
   connection: z.unknown().optional().transform(modelConnectionOf),
   model: z.unknown().optional().transform((model) => (typeof model === "string" && model.trim() ? model : undefined)),
   effort: z.unknown().optional().transform((effort) => (isModelEffort(effort) ? effort : undefined)),
+  speed: z.unknown().optional().transform((speed) => (isModelSpeed(speed) ? speed : undefined)),
+  daybreak: z.unknown().optional().transform((daybreak) => (typeof daybreak === "boolean" ? daybreak : undefined)),
 });
 
 const envVarInputSchema = z
@@ -2823,13 +2830,15 @@ const storedConnectionCatalogFields = {
 };
 // A model as the composer, the launch dialog and settings offer it: its
 // `defaultEffort` is the one it runs at when a message names none, the
-// default effort chosen for it in Settings → Models, else the provider's.
+// default effort chosen for it in Settings → Models, else the provider's, and
+// `speeds` and `daybreak` are what it offers beside Standard speed.
 const offeredModelSchema = z.object({
   modelId: z.string(),
   displayName: z.string().optional(),
   description: z.string().max(MODEL_DESCRIPTION_MAX_LENGTH).optional(),
   efforts: z.array(modelEffortSchema),
   defaultEffort: modelEffortSchema.optional(),
+  ...offeredOptionsSchema.shape,
   contextWindow: z.number(),
 });
 // Chat session schema (full session state)
@@ -3161,6 +3170,7 @@ const r5dctlSessionDescriptionSchema = z.object({
   lastActivityAt: z.string().optional(),
   model: z.string().nullable().optional(),
   effort: modelEffortSchema.nullable().optional(),
+  ...chosenOptionFields,
   provider: z.string().nullable().optional(),
 });
 
@@ -3303,7 +3313,7 @@ const r5dctlConversationLastMessageResponseSchema = z.object({
 const sessionProgressSchema = z.object({ nodeId: z.string(), type: z.string(), at: z.string(), toolName: z.string().optional() });
 // What a queued input changes the conversation's model to once it is delivered; a teammate's or a published
 // session's reader gets no provider: a connection's name stays its owner's.
-const queuedInputModelSchema = z.object({ id: z.string(), effort: modelEffortSchema.nullable(), provider: z.string().nullable().optional() });
+const queuedInputModelSchema = z.object({ id: z.string(), effort: modelEffortSchema.nullable(), ...chosenOptionFields, provider: z.string().nullable().optional() });
 // The model, effort and provider a conversation's head runs on (R5dctlSessionModel in r5d-api): `resolved`
 // (a null effort: the model takes none), `unavailable` (what the head selects can't run, `reason`; nulls are not
 // known) or `unknown` (its history can't be read, `reason`). `source`: an input on the head's path chose the
@@ -3312,6 +3322,7 @@ const sessionModelSchema = z.object({
   state: z.enum(["resolved", "unavailable", "unknown"]),
   id: z.string().nullable(),
   effort: modelEffortSchema.nullable(),
+  ...chosenOptionFields,
   provider: z.string().nullable().optional(),
   source: z.enum(["input", "default"]).nullable(),
   reason: z.string().optional(),
@@ -3522,7 +3533,7 @@ const r5dctlUserRequestStatusSchema = z.object({
  * `otti session draft`: save one of a conversation's drafts. `id` is the draft's identity, which becomes its
  * message's input ID once the owner sends it: with `expectedRevision` null it creates the draft (a retry finds the
  * draft it created), else it replaces exactly that revision of draft `id`. The model is resolved like an input's
- * (`model`, `effort`, `provider`); `worker` is the worker the message is sent to (null: the conversation's). A
+ * (`model`, its options, `provider`); `worker` is the worker the message is sent to (null: the conversation's). A
  * replacement keeps what it doesn't name: the draft's files, model and worker. A draft from otti carries text only.
  */
 const r5dctlSessionDraftSaveBodySchema = z
@@ -3531,7 +3542,7 @@ const r5dctlSessionDraftSaveBodySchema = z
     expectedRevision: z.number().int().min(1).nullable(),
     message: z.string().max(SESSION_DRAFT_MAX_CHARS).refine((message) => !!message.trim(), { message: "A draft needs text" }),
     model: modelIdSchema.optional(),
-    effort: modelEffortSchema.optional(),
+    ...modelRunOptionFields,
     provider: z.string().trim().min(1).max(200).optional(),
     worker: messageWorkerLabelSchema.nullable().optional(),
   })
@@ -4385,8 +4396,11 @@ const sharedMemberSchema = z.object({
   emailDelivery: teamInvitationEmailSchema.nullable(),
 });
 export type SharedMember = z.infer<typeof sharedMemberSchema>;
-const teamErrorSchema = z.object({ error: z.string(), code: z.string().optional() });
+/** A refusal with `approval_required` names the request that waits for the account's owner (`approval`). */
+const teamErrorSchema = z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() });
 const teamErrorResponses = { 400: teamErrorSchema, 403: teamErrorSchema, 404: teamErrorSchema, 409: teamErrorSchema };
+const approvalErrorResponses = { 400: teamErrorSchema, 403: teamErrorSchema, 404: teamErrorSchema, 409: teamErrorSchema, 429: teamErrorSchema, 503: teamErrorSchema };
+const approvalParamsSchema = z.object({ approvalId: z.string().min(1).max(100) });
 const teamParamsSchema = z.object({ team: z.string().min(1).max(100) });
 const teamSessionParamsSchema = teamParamsSchema.extend({ sessionId: z.string() });
 /** A published conversation, by its session's ID. */
@@ -4439,13 +4453,14 @@ const prompterSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("team"), team: z.object({ slug: z.string(), name: z.string() }), expiresAt: z.string().nullable() }),
   z.object({ kind: z.literal("member"), person: teamPersonSchema, expiresAt: z.string().nullable() }),
 ]);
-/** A reader's prompt access to a teammate's conversation: their grant (the model by its ID and effort, never the
+/** A reader's prompt access to a teammate's conversation: their grant (the model by its ID, effort and speed, never the
  * owner's connection), else their pending request, and who may prompt it now. */
 const readerPromptAccessSchema = z.object({
   grant: z.object({
     id: z.string(),
     model: z.string(),
     effort: z.string().nullable(),
+    speed: modelSpeedSchema.optional(),
     workerLabel: z.string(),
     expiresAt: z.string().nullable(),
     via: z.discriminatedUnion("kind", [z.object({ kind: z.literal("team"), team: z.object({ slug: z.string(), name: z.string() }) }), z.object({ kind: z.literal("member") })]),
@@ -5564,6 +5579,48 @@ export const contract = defineContract({
     params: z.object({ sessionId: z.string().min(1), requestId: z.string().min(1) }),
     responses: { [Status.OK]: sessionPromptAccessSchema.extend({ declined: z.boolean() }) },
     errorResponses: teamErrorResponses,
+  },
+  // Requests that wait for the account's owner: what an agent, an API key, the command-line tool or the desktop app asked
+  // that gives lasting access (shared/approvals.ts). The waiting ones; one with what its page shows; the code that
+  // confirms it's the owner, sent to their email; and the decision, which only a person makes, never an agent's
+  // credential. Approving takes the code, or a sign-in made after the request where the installation asks for that.
+  listApprovals: {
+    type: "standard", method: "GET", path: "/approvals",
+    responses: { [Status.OK]: z.object({ approvals: z.array(approvalSummarySchema) }) },
+    errorResponses: approvalErrorResponses,
+  },
+  getApproval: {
+    type: "standard", method: "GET", path: "/approvals/:approvalId",
+    params: approvalParamsSchema,
+    responses: { [Status.OK]: approvalViewSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  sendApprovalCode: {
+    type: "standard", method: "POST", path: "/approvals/:approvalId/code",
+    params: approvalParamsSchema,
+    // `uncertain`: the mail service didn't say whether it took the email.
+    responses: { [Status.OK]: z.object({ email: z.string(), expiresAt: z.string(), uncertain: z.boolean() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  approveApproval: {
+    type: "standard", method: "POST", path: "/approvals/:approvalId/approve",
+    params: approvalParamsSchema,
+    body: z.object({ code: z.string().max(20).optional() }).strict(),
+    responses: { [Status.OK]: approvalViewSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  denyApproval: {
+    type: "standard", method: "POST", path: "/approvals/:approvalId/deny",
+    params: approvalParamsSchema,
+    responses: { [Status.OK]: approvalViewSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  // The asker's own look at its request, for a command that waits until it is decided.
+  r5dctlApproval: {
+    type: "standard", method: "GET", path: "/otti/approvals/:approvalId",
+    params: approvalParamsSchema,
+    responses: { [Status.OK]: approvalReferenceSchema.extend({ what: z.string() }) },
+    errorResponses: approvalErrorResponses,
   },
   // A member's prompt access to a teammate's conversation they read through `team`:
   // members only, never a team API key or an agent's credential. Their grant, else their request; asking for it (201
@@ -9194,7 +9251,8 @@ export const contract = defineContract({
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
+      // A launch's share that a credential asks waits for the account's owner (`approval`).
+      [Status.Forbidden]: teamErrorSchema,
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Conflict]: z.object({ error: z.string() }),
     },
@@ -9347,8 +9405,9 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
+      // waits for the account's owner.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
@@ -9445,8 +9504,9 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
-      // `recent_sign_in_required`: the browser session signs in again first.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
+      // waits for the account's owner.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
     },
   },
@@ -9676,8 +9736,9 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
+      // waits for the account's owner.
+      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
     },
@@ -10502,7 +10563,8 @@ export const contract = defineContract({
     },
   },
   // The models the account's enabled providers offer: the --model,
-  // --effort and --provider values of session start, prompt and schedules.
+  // --effort, --speed, --daybreak and --provider values of session start,
+  // prompt and schedules.
   // With a project (and branch), `default` is the model a session there runs
   // on without --model, at its default effort.
   r5dctlModelsList: {
@@ -10523,6 +10585,9 @@ export const contract = defineContract({
             description: z.string().optional(),
             efforts: z.array(modelEffortSchema),
             defaultEffort: modelEffortSchema.optional(),
+            // The speeds it runs at beside Standard, and OpenAI's Daybreak: a session's choice, or always on.
+            speeds: z.array(modelSpeedSchema).optional(),
+            daybreak: z.enum(["choice", "always"]).optional(),
             contextWindow: z.number(),
             // The scope's default model, and whether the scope's default provider offers it.
             default: z.boolean(),
@@ -10882,11 +10947,11 @@ export const contract = defineContract({
       kind: z.enum(AGENT_MESSAGE_KINDS).optional(),
       ...r5dctlInputWorkerFields,
       // Input to an existing session: an omitted model keeps the
-      // recipient's model and effort when the input is delivered; an effort
-      // alone keeps its model at that effort. --provider is needed only when
-      // two providers offer the model's ID.
+      // recipient's model and options when the input is delivered; an option
+      // alone keeps its model with that option. --provider is needed only
+      // when two providers offer the model's ID.
       model: modelIdSchema.optional(),
-      effort: modelEffortSchema.optional(),
+      ...modelRunOptionFields,
       provider: z.string().trim().min(1).max(200).optional(),
       requestId: z.string().uuid(),
       // Absent means `steer` here (older CLIs): an r5dctl prompt wants to be heard within the current turn.
@@ -10913,7 +10978,7 @@ export const contract = defineContract({
       answers: z.array(z.string()).min(1),
       ...r5dctlInputWorkerFields,
       model: modelIdSchema.optional(),
-      effort: modelEffortSchema.optional(),
+      ...modelRunOptionFields,
       provider: z.string().trim().min(1).max(200).optional(),
       requestId: z.string().uuid(),
       group: groupChoiceSchema.optional(),
@@ -10939,7 +11004,7 @@ export const contract = defineContract({
         additionalContext: z.string().optional(),
         ...r5dctlInputWorkerFields,
         model: modelIdSchema.optional(),
-        effort: modelEffortSchema.optional(),
+        ...modelRunOptionFields,
         provider: z.string().trim().min(1).max(200).optional(),
         requestId: z.string().uuid(),
         group: groupChoiceSchema.optional(),
@@ -10969,7 +11034,7 @@ export const contract = defineContract({
   // as the chat's Dismiss does: the call `toolCallId` names, else the
   // newest open one. The note reaches the asking agent with the dismissal.
   // `quiet` closes it without telling the asking agent: nothing wakes or
-  // reaches it, so it takes no note, model, effort or provider.
+  // reaches it, so it takes no note and no choice of a model.
   r5dctlSessionDismissRequest: {
     type: "standard",
     method: "POST",
@@ -10981,7 +11046,7 @@ export const contract = defineContract({
       quiet: z.boolean().optional(),
       ...r5dctlInputWorkerFields,
       model: modelIdSchema.optional(),
-      effort: modelEffortSchema.optional(),
+      ...modelRunOptionFields,
       provider: z.string().trim().min(1).max(200).optional(),
       requestId: z.string().uuid(),
       group: groupChoiceSchema.optional(),
@@ -11053,7 +11118,7 @@ export const contract = defineContract({
     body: z.object({
       requestId: z.string().uuid(), worker: z.string().trim().min(1), worktree: z.string().trim().min(1),
       // Resolved once: omitted, each occurrence runs on the branch's default model.
-      model: modelIdSchema.optional(), effort: modelEffortSchema.optional(), provider: z.string().trim().min(1).max(200).optional(),
+      model: modelIdSchema.optional(), ...modelRunOptionFields, provider: z.string().trim().min(1).max(200).optional(),
       prompt: z.string().trim().min(1), parentSessionId: z.string().uuid().optional(),
       timing: r5dctlScheduleTimingSchema,
     }).strict(),
@@ -11121,7 +11186,7 @@ export const contract = defineContract({
         z.object({ kind: z.literal("wake"), sessionId: z.string().trim().min(1), message: z.string().trim().min(1).optional(), messageKind: z.enum(AGENT_MESSAGE_KINDS).optional() }).strict(),
         z.object({
           kind: z.literal("start"), project: z.string().trim().min(1), worker: z.string().trim().min(1), worktree: z.string().trim().min(1),
-          model: modelIdSchema.optional(), effort: modelEffortSchema.optional(), provider: z.string().trim().min(1).max(200).optional(),
+          model: modelIdSchema.optional(), ...modelRunOptionFields, provider: z.string().trim().min(1).max(200).optional(),
           parentSessionId: z.string().uuid().optional(), prompt: z.string().trim().min(1),
         }).strict(),
       ]),
@@ -11284,7 +11349,7 @@ export const contract = defineContract({
       prompt: z.string().trim().min(1),
       worker: z.string().trim().min(1).optional(),
       model: modelIdSchema.optional(),
-      effort: modelEffortSchema.optional(),
+      ...modelRunOptionFields,
       provider: z.string().trim().min(1).max(200).optional(),
       requestId: z.string().uuid().optional(),
       parentSessionId: z.string().uuid().optional(),
@@ -11330,10 +11395,11 @@ export const contract = defineContract({
         prompt: z.string().trim().min(1),
         worker: z.string().min(1),
         // A model ID (`r5dctl get models`); omitted, the project and branch's
-        // default model. The effort defaults to the model's; the
-        // provider is needed only when two providers offer the ID.
+        // default model. The effort defaults to the model's, the speed to
+        // Standard and Daybreak to off; the provider is needed only when two
+        // providers offer the ID.
         model: modelIdSchema.optional(),
-        effort: modelEffortSchema.optional(),
+        ...modelRunOptionFields,
         provider: z.string().trim().min(1).max(200).optional(),
         requestId: z.string().uuid(),
         worktree: z.string().trim().min(1).optional(),

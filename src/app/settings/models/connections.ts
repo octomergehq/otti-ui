@@ -19,7 +19,7 @@ import { defaultEffortsOf, withDefaultEfforts, type CatalogModel, type DefaultEf
 import type { OpenLlmRouterConnectionView, OpenLlmRouterState } from "../../../../shared/open-llm-router";
 import type { TakenModelIds } from "@/app/components/ModelCatalogEditor";
 import { MODEL_MAKER_NAMES, modelMakerOf, type ModelMaker } from "../../../../shared/model-maker";
-import { AGENT_KINDS, type AgentKind } from "../../../../shared/agent-hosts";
+import { AGENT_KINDS, agentOfModel, type AgentKind } from "../../../../shared/agent-hosts";
 import type { StatusTone } from "../settings-ui";
 import { AI_PROVIDER_LABELS } from "../settings-status";
 import { AGENT_MAKERS, agentLabel, listText } from "../agents/agent-names";
@@ -87,13 +87,6 @@ export const YOUR_AGENTS_KIND = "Your agents";
  * boolean, not a type guard: an OpenAI-compatible connection that isn't Your agents stays OpenAI-compatible. */
 export function isYourAgents(entry: ConnectionEntry): boolean {
   return entry.type === "openai_compatible" && entry.connection.yourAgents === true;
-}
-
-/** The agent a model of Your agents runs, by its ID, as the server names them: `claude-code-<alias>`, `codex-<model>`, or `antigravity-<model>`. */
-export function agentOfModel(modelId: string): AgentKind | null {
-  if (/^codex(?:-|$)/.test(modelId)) return "codex";
-  if (/^claude-code-/.test(modelId)) return "claude-code";
-  return /^antigravity(?:-|$)/.test(modelId) ? "antigravity" : null;
 }
 
 /** The agents Your agents offers, in the agents' order. */

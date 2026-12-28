@@ -1,7 +1,7 @@
 /**
  * Bars over an edge of the page: the app's fixed header
- * (`data-page-cover="top"`, ProductNavbar.tsx), the maintenance notice stuck
- * under it on a chat (maintenance-banner.tsx) and a chat's sticky composer
+ * (`data-page-cover="top"`, ProductNavbar.tsx), the notices stuck under it on a
+ * chat (maintenance-banner.tsx, ApprovalBanner.tsx) and a chat's sticky composer
  * (`data-page-cover="bottom"`, chat.tsx). What opens beside a field or a chip
  * keeps clear of them, since they hide what passes under them: the `@` list
  * (mention-list-placement.ts) and the menus of the composer's chips

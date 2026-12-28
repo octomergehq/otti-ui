@@ -41,6 +41,7 @@ import { outlineStepCallRoles, toolCallLineStats } from "../../../shared/chat-ou
 import { toolEntries, isToolRecord } from "../../../shared/tool-display-data";
 import { withoutWorkerNames } from "../../../shared/message-origin";
 import { contextSelectionOf } from "../../../shared/model-selection";
+import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
 import { useChatPins } from "./chat-pins";
 import { ChatExpansionLoader, ChatExpansionScope, useTranscriptOpen } from "./chat-expansion-state";
@@ -247,18 +248,19 @@ const TONE: Record<ToolRowOutcome["tone"], string> = {
 /**
  * An outcome piece that names a model (a subagent's) names it as the
  * composer's chip does: its display name as the reader's providers or
- * the shared session's owner's catalog have it, then its effort's label, with
+ * the shared session's owner's catalog have it, then its options' labels, with
  * its maker's mark before it; its title names the connection, the model's ID
- * and the effort as recorded.
+ * and the options as recorded.
  */
 function ModelOutcomePiece({ piece, recorded }: { piece: ToolRowOutcome; recorded: NonNullable<ToolRowOutcome["model"]> }) {
   const model = useRecordedModel({ model: recorded.id, ...(recorded.connection ? { connectionName: recorded.connection } : {}) });
-  const title = [recorded.connection, recorded.id, ...(recorded.effort ? [`effort ${recorded.effort}`] : [])].filter(Boolean).join(" · ");
+  const options = runOptionsOf(recorded);
+  const title = [recorded.connection, recorded.id, ...(recorded.effort ? [`effort ${recorded.effort}`] : []), ...runOptionLabels(options)].filter(Boolean).join(" · ");
   return (
     <span className="contents">
       <ModelMakerMark maker={model.maker} className={TONE[piece.tone]} />
       <span title={title} className={cn("min-w-0 truncate", TONE[piece.tone], piece.code && "font-mono text-xs")}>
-        {modelWithEffort(model.name, recorded.effort)}
+        {modelWithEffort(model.name, recorded.effort, options)}
       </span>
     </span>
   );
@@ -354,7 +356,7 @@ function ItemMenuHeader({ itemId, depth, time }: { itemId: string; depth?: numbe
         {stamp ? <span className="tabular-nums">{stamp}</span> : null}
         {model ? (
           <span className="flex min-w-0 max-w-full whitespace-nowrap" title={model.title}>
-            <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} />
+            <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} speed={model.speed} daybreak={model.daybreak} className="flex-wrap" />
           </span>
         ) : null}
         {worker ? (
@@ -1102,7 +1104,7 @@ export function TurnDivider({ row }: { row: Extract<TranscriptRow, { type: "divi
       <span aria-hidden className="h-px min-w-4 flex-1 bg-border" />
       {model ? (
         <span className="flex min-w-0 max-w-full whitespace-nowrap" title={model.title}>
-          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} />
+          <ModelChipLabel maker={model.maker} name={model.name} efforts={model.efforts} effort={model.effort} speed={model.speed} daybreak={model.daybreak} />
         </span>
       ) : null}
       {worker ? (

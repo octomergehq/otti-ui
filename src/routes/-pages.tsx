@@ -36,6 +36,8 @@ import { ACCOUNT_DELETED_PATH, isAccountDeletedReturn } from "../../shared/accou
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { WorkspaceRemediationBanner, WorkspaceRemediationProvider } from "@/app/workspace-remediation";
 import { MaintenanceBanner } from "@/app/maintenance-banner";
+import { ApprovalBanner } from "@/app/approvals/ApprovalBanner";
+import { ApprovalDialog } from "@/app/approvals/ApprovalDialog";
 import { BillingBanners } from "@/app/billing/BillingBanners";
 import { navigateToChatSession, searchRecord } from "@/app/chat/session-navigation";
 import { resumeNewChatQueue } from "@/app/chat/new-chat-queue";
@@ -360,6 +362,9 @@ export function RootLayout() {
             <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
             {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}
             <WorkspaceRemediationBanner openChatId={isChatRoute ? sessionId : undefined} mobileHeaderOffsetReserved />
+            {/* What an agent, an API key or a program asked that only the account's owner lets happen. On a chat it sticks
+                under the header, as the maintenance notice does. */}
+            <ApprovalBanner enabled={isLoggedIn} sticky={isChatLayout} />
             {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
             <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
             {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
@@ -433,6 +438,7 @@ export function RootLayout() {
         {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
         {/* "Confirm it's you": the riskiest actions ask for a recent sign-in. */}
         {isLoggedIn && !inDesktop ? <RecentSignInDialog /> : null}
+        {isLoggedIn && inDesktop ? <ApprovalDialog /> : null}
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>

@@ -1,6 +1,7 @@
 import { Bot, Cloud, KeyRound, Route, Server } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { queryClient } from "@/api/client";
+import type { ModelSpeed } from "@ricsam/r5d-api/model-options";
 import type { ModelUsageConnectionKind } from "../../../shared/model-pricing";
 import type { TokenUsageWindow } from "../../../shared/token-usage";
 
@@ -122,6 +123,8 @@ export const EFFORT_COLORS: Record<string, string> = {
 export function effortColor(effort: string): string {
   return EFFORT_COLORS[effort.toLowerCase()] ?? "#64748b";
 }
+
+export const SPEED_COLORS: Record<ModelSpeed, string> = { standard: "#64748b", fast: "#f59e0b" };
 
 export const PROJECT_COLORS = ["#8b5cf6", "#10b981", "#d97757", "#3b82f6", "#f59e0b", "#64748b"] as const;
 

@@ -89,6 +89,8 @@ export const APP_ROUTE_PATHS = {
   // A project's Chats page: the session table of the project, where the project's page opens.
   projectSessions: "/project/$projectId/sessions" as const,
   deviceAuthorization: "/auth" as const,
+  // A request that waits for the account's owner: an agent's, an API key's or a program's.
+  approval: "/approve/$approvalId" as const,
   // The MCP server's consent page: an app's authorization request, which /oauth/authorize sends here.
   mcpAuthorization: "/auth/connect/$authorizationId" as const,
   workspaceChat: "/workspace/chat/$sessionId" as const,

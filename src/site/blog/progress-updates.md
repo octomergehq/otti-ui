@@ -62,7 +62,7 @@ This section for AGENTS.md is built from them, with one point added for Octomerg
 ```markdown
 ## Progress updates
 
-I follow your work in the session, and your updates are how I keep up.
+I follow your work in the chat, and your updates are how I keep up.
 
 - Before your first tool call, say in a line what you're about to do.
 - Every few tool calls, give me a one-line update on where things stand: what you found or finished, and what you're doing next.
@@ -115,14 +115,14 @@ Set up progress updates for my agents in Octomerge, from the three texts below.
 
 1. Add the section in <section> to my account instructions ($OTTI_ROOT/AGENTS.md). Keep everything already in the file, and create the file if I don't have one. If it already says how you should keep me updated while you work, merge this into that part instead of adding a second section.
 2. Create the account skill progress-reminders from <skill> and <script>, exactly as written, at $OTTI_ROOT/skills/progress-reminders/SKILL.md and $OTTI_ROOT/skills/progress-reminders/scripts/watch.mjs.
-3. Follow the skill to start the watcher in this session.
+3. Follow the skill to start the watcher in this chat.
 
 Then show me the section as my AGENTS.md now has it, and tell me where the watcher runs.
 
 <section>
 ## Progress updates
 
-I follow your work in the session, and your updates are how I keep up.
+I follow your work in the chat, and your updates are how I keep up.
 
 - Before your first tool call, say in a line what you're about to do.
 - Every few tool calls, give me a one-line update on where things stand: what you found or finished, and what you're doing next.
@@ -138,31 +138,31 @@ description: Runs a watcher that reminds a working agent to say what it's doing 
 
 # Progress reminders
 
-`scripts/watch.mjs` looks at your running sessions every 30 seconds. When an agent on Claude has worked for 3
-minutes, over at least two model steps, without writing anything you can read, it sends that session this message,
+`scripts/watch.mjs` looks at your running chats every 30 seconds. When an agent on Claude has worked for 3
+minutes, over at least two model steps, without writing anything you can read, it sends that chat this message,
 titled "Progress reminder":
 
 > The user hasn't heard from you in a while. In the same message as your next tool call, say in a few words what
 > you're doing, then carry on. This is an automatic reminder: don't reply to its sender.
 
 It sends one only while a tool call is running, so the agent reads it after that call's result, inside its turn,
-and a session whose turn has ended is never woken. A session that stays quiet gets at most two in a row. It leaves
-alone sub-agents (they report to the agent that started them), sessions that are waiting or run on Claude Code, and
-the session it runs in.
+and a chat whose turn has ended is never woken. A chat that stays quiet gets at most two in a row. It leaves
+alone sub-agents (they report to the agent that started them), chats that are waiting or run on Claude Code, and
+the chat it runs in.
 
 ## Start it
 
 Run one watcher only. If `otti ps list` shows a command running `watch.mjs`, tell the user where it runs instead of
 starting another.
 
-Start it from this session as a command that keeps running, with the shell tool's `nowait: true` and
+Start it from this chat as a command that keeps running, with the shell tool's `nowait: true` and
 `wakeOnExit: true`:
 
     node "$OTTI_ROOT/skills/progress-reminders/scripts/watch.mjs"
 
 If `node` isn't found, use `bun`. If neither is, use the full path of the Bun or Node.js on the computer, such as
-`~/.bun/bin/bun`. The first line it prints says what it watches. Tell the user that it runs in this session, on the
-computer this session runs on, and keeps running after your turn ends.
+`~/.bun/bin/bun`. The first line it prints says what it watches. Tell the user that it runs in this chat, on the
+computer this chat runs on, and keeps running after your turn ends.
 
 ## When it ends
 
@@ -175,15 +175,15 @@ stopped it.
 Stop it with shell_cancel on its run. To change an option, stop it and start it again with the option:
 
 - `--quiet <minutes>`: how long an agent may stay quiet (3).
-- `--max <n>`: reminders in a row to a session that stays quiet (2).
+- `--max <n>`: reminders in a row to a chat that stays quiet (2).
 - `--every <seconds>`: how often it looks (30).
 - `--models <regex>`: the model IDs it reminds (`claude(?!-code)`: Claude, not Claude Code; `.` for every model).
-- `--session <id>`: watch only this session, sub-agents included; repeat it for more.
+- `--session <id>`: watch only this chat or sub-agent; repeat it for more.
 - `--dry-run` logs what it would send and sends nothing; `--verbose` logs every check.
 </skill>
 
 <script>
-// Progress reminders for Octomerge: when an agent in one of your sessions has worked for a while
+// Progress reminders for Octomerge: when an agent in one of your chats has worked for a while
 // without a word to you, send it a short reminder to say what it's doing. Runs until stopped.
 // Needs Node.js 18+ or Bun, and the `otti` command every agent's shell has.
 import { execFile } from "node:child_process";
@@ -209,7 +209,7 @@ const json = async (...args) => JSON.parse(await otti(["--json", ...args]));
 const log = (line) => console.log(`${new Date().toISOString()} ${line}`);
 const time = (value) => (value ? Date.parse(value) || 0 : 0);
 
-// Per working session: when it was first seen working, its latest model step, when its agent last wrote
+// Per working chat: when it was first seen working, its latest model step, when its agent last wrote
 // something the user can read, the reminders since then, and the model steps since it went quiet.
 const watched = new Map();
 
@@ -222,7 +222,7 @@ async function runningSessions() {
 async function check(id) {
   const status = await json("session", "status", id);
   const note = (line) => { if (opts.verbose) log(`${id}: ${line}`); };
-  // A session that stops working starts a new quiet stretch when it works again.
+  // A chat that stops working starts a new quiet stretch when it works again.
   if ((status.runStatus ?? status.status) !== "running") return watched.delete(id), note("not running");
   if (status.wait) return watched.delete(id), note("waiting");
   // Sub-agents report to the agent that started them.
@@ -244,7 +244,7 @@ async function check(id) {
   const quiet = Date.now() - since;
   note(`quiet ${Math.round(quiet / 1000)} s, ${w.steps.size} steps, ${w.reminders} reminders, ${status.execution?.phase}`);
   // Sent while a tool call runs, a reminder arrives after that call's result, inside the agent's turn,
-  // and never wakes a session whose turn has ended.
+  // and never wakes a chat whose turn has ended.
   if (status.execution?.phase !== "tool" || quiet < QUIET_MS || w.steps.size < 2 || w.reminders >= MAX) return;
   w.reminders++;
   w.remindedAt = Date.now();
@@ -254,7 +254,7 @@ async function check(id) {
   log(`reminded ${what}: ${receipt.trim().split("\n")[0]}`);
 }
 
-log(`Watching ${opts.session.length ? opts.session.join(", ") : "your running sessions"} every ${opts.every} s: ` +
+log(`Watching ${opts.session.length ? opts.session.join(", ") : "your running chats"} every ${opts.every} s: ` +
   `a reminder after ${opts.quiet} min without a word, at most ${MAX} in a row, for models matching /${opts.models}/i` +
   `${opts.dryRun ? " (dry run)" : ""}.`);
 let failures = 0;
@@ -265,7 +265,7 @@ for (;;) {
     for (const id of watched.keys()) if (!ids.includes(id)) watched.delete(id);
     failures = 0;
   } catch (error) {
-    log(`Couldn't list sessions: ${error.message}`);
+    log(`Couldn't list chats: ${error.message}`);
     if (++failures >= 10) process.exit(1);
   }
   await new Promise((resolve) => setTimeout(resolve, EVERY_MS));

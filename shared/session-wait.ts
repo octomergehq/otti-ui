@@ -21,6 +21,8 @@ export const SESSION_WAKE_EVENT_REASONS = [
   // A work queue's job: its turn came, or its lease passed, or someone else marked it done or removed it.
   "queue_turn",
   "queue_job",
+  // The user approved or denied a request of the agent's that waited for them, or it ended undecided.
+  "approval_decided",
 ] as const;
 export type SessionWakeEventReason = (typeof SESSION_WAKE_EVENT_REASONS)[number];
 /** `user_reply`: the user answered or dismissed one of the agent's requests. */

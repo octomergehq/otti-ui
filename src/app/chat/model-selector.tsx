@@ -1,10 +1,10 @@
 /**
- * The model and effort picker.
+ * The picker of a model and its options.
  *
  * `ModelSelector` is the composer's chip: it names the model and effort the
  * next message is sent with ("Claude Opus 4.6 · High"; a model without
- * efforts shows its name alone), with the mark of the model's maker when its
- * names tell (shared/model-maker.ts), and opens `ModelPicker` in a popover.
+ * efforts shows its name alone), then Fast and Daybreak when it runs with
+ * them, with the mark of the model's maker when its names tell (shared/model-maker.ts), and opens `ModelPicker` in a popover.
  * `ModelPicker` lists the models of every provider offered, grouped by
  * provider, each group with what its connection is beside its name (its kind,
  * or the connector and computers of Your agents: `providerNote`), each model
@@ -15,13 +15,16 @@
  * (cli-availability.ts): a note under the list says why the others aren't
  * there.
  * Below the list, the selected model's efforts are a segmented control; a
- * model without efforts says it takes no effort setting.
+ * model without efforts says it takes no effort setting. A model that offers
+ * a faster speed has another for its speed, and one that offers OpenAI's
+ * Daybreak a switch, which stays on, disabled, where OpenAI keeps it on.
  * The last line names what is sent: the model ID and the effort ("· applies
  * to the next message" in the composer). Other pages can embed `ModelPicker`,
  * or `ModelSelector` with their own labels and footer note.
  *
  * Keyboard: the model list is a listbox whose selection follows focus (Up,
- * Down, Home, End); the efforts are a radio group (arrow keys, Home, End).
+ * Down, Home, End); the efforts and the speeds are radio groups (arrow keys,
+ * Home, End), and Space turns the Daybreak switch.
  * Tab moves between them; in the popover, Enter closes it, Escape too, and
  * focus returns to the chip. The chip's name is at most 11rem wide, except in
  * the composer, whose row gives it the room it has (composer.tsx). The
@@ -34,19 +37,20 @@
  */
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import { queryClient } from "@/api/client";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import type { ModelMaker } from "../../../shared/model-maker";
 import { cn } from "@/lib/utils";
-import { Box, Check, ChevronDown } from "lucide-react";
+import { Box, Check, ChevronDown, Sunrise, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { usePopoverRoom } from "./popover-room";
 import { MODEL_EFFORT_LABELS, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
+import { MODEL_SPEED_LABELS, MODEL_SPEEDS, runOptionLabels, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { effortSummary, modelLabel } from "../../../shared/model-catalog";
 import { sameConnection, type ModelSelection } from "../../../shared/model-selection";
 import {
   modelSelectionText,
-  offeredEffort,
   offeredModel,
   offeredModelMaker,
   providerNote,
@@ -78,11 +82,11 @@ function arrowIndex(event: KeyboardEvent, current: number, count: number): numbe
   }
 }
 
-/** "Claude Opus 4.6, efforts Low, Medium, High, Max", as the option is announced. */
+/** "Claude Opus 4.6, efforts Low, Medium, High, Max", as the option is announced; a model that offers Daybreak says so. */
 function optionLabel(model: OfferedModel, scopeDefault: boolean): string {
   const name = modelLabel(model);
   const efforts = model.efforts.length ? `efforts ${model.efforts.map((effort) => MODEL_EFFORT_LABELS[effort]).join(", ")}` : "no effort setting";
-  return `${name}, ${efforts}${scopeDefault ? ", the default model" : ""}`;
+  return `${name}, ${efforts}${model.daybreak ? ", offers Daybreak" : ""}${scopeDefault ? ", the default model" : ""}`;
 }
 
 /**
@@ -137,9 +141,36 @@ function EffortMark({ efforts, effort, className }: { efforts: readonly ModelEff
 }
 
 /**
- * A model and effort as the chip shows them, and a turn's divider after it:
- * the mark of the model's maker, the model's name and "· ▂▄▆ High",
- * like the landing page's chip. Without a maker and without an effort, a
+ * A model's name in a chip. Where options are named after it, a narrow
+ * composer has no room for all of "Codex · GPT 6 Sol": it shows the model's
+ * own part, the last. The chip's accessible name still has all of it.
+ */
+function ChipName({ name, shortens }: { name: string; shortens: boolean }) {
+  const own = shortens ? name.lastIndexOf(" · ") : -1;
+  if (own < 0) return name;
+  return (
+    <>
+      <span className="@max-[400px]/composer:hidden">{name.slice(0, own + 3)}</span>
+      {name.slice(own + 3)}
+    </>
+  );
+}
+
+/** An option a chip names beside the effort, with its icon; in a narrow composer, the icon alone. */
+function ChipOption({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+  return (
+    <span className="ml-1 flex shrink-0 items-center gap-1 self-center @max-[400px]/composer:ml-0.5">
+      <Icon aria-hidden className="size-3" />
+      <span className="@max-[400px]/composer:hidden">{label}</span>
+    </span>
+  );
+}
+
+/**
+ * A model and its options as the chip shows them, and a turn's divider after
+ * it: the mark of the model's maker, the model's name and "· ▂▄▆ High",
+ * like the landing page's chip, then Fast and Daybreak when it runs with
+ * them. Without a maker and without an effort, a
  * plain model mark leads, so the chip keeps an icon. Baseline-aligned, so the
  * effort's bars stand on the text's baseline; the marks are centred. In a
  * narrow composer (a phone's) the effort is its bars alone; the chip's
@@ -150,20 +181,23 @@ export function ModelChipLabel({
   name,
   efforts,
   effort,
+  speed,
+  daybreak,
   nameClassName,
   className,
 }: {
   maker: ModelMaker | null;
   name: string;
   efforts: readonly ModelEffort[];
-  effort: ModelEffort | undefined;
   nameClassName?: string;
   className?: string;
-}) {
+} & ModelRunOptions) {
   return (
     <span className={cn("flex min-w-0 items-baseline gap-1", className)}>
       {maker ? <ModelMakerMark maker={maker} className="self-center" /> : !effort ? <Box aria-hidden className="size-3.5 shrink-0 self-center" /> : null}
-      <span className={cn("min-w-0 truncate", nameClassName)}>{name}</span>
+      <span className={cn("min-w-0 truncate", nameClassName)}>
+        <ChipName name={name} shortens={speed === "fast" || daybreak === true} />
+      </span>
       {effort ? (
         <span className="flex shrink-0 items-baseline gap-1">
           <span aria-hidden className="mx-px @max-[400px]/composer:hidden">
@@ -173,7 +207,74 @@ export function ModelChipLabel({
           <span className="@max-[400px]/composer:hidden">{MODEL_EFFORT_LABELS[effort]}</span>
         </span>
       ) : null}
+      {speed === "fast" ? <ChipOption icon={Zap} label={MODEL_SPEED_LABELS.fast} /> : null}
+      {daybreak ? <ChipOption icon={Sunrise} label="Daybreak" /> : null}
     </span>
+  );
+}
+
+/**
+ * One of a few values as a segmented control: a radio group whose selection
+ * follows focus (arrow keys, Home, End). The default value carries a dot.
+ */
+function SegmentedChoice<Value extends string>({ labelledBy, values, value, defaultValue, label, title, onChoose }: {
+  labelledBy: string;
+  values: readonly Value[];
+  value: Value | undefined;
+  defaultValue?: Value;
+  label: (value: Value) => string;
+  title: (value: Value) => string;
+  onChoose: (value: Value) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const choose = (next: Value) => {
+    onChoose(next);
+    ref.current?.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus();
+  };
+  return (
+    <div
+      ref={ref}
+      role="radiogroup"
+      aria-labelledby={labelledBy}
+      onKeyDown={(event) => {
+        const next = arrowIndex(event, Math.max(0, value ? values.indexOf(value) : 0), values.length);
+        if (next === null) return;
+        event.preventDefault();
+        const chosen = values[next];
+        if (chosen) choose(chosen);
+      }}
+      className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
+    >
+      {values.map((option) => {
+        const checked = option === value;
+        const isDefault = option === defaultValue;
+        return (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            data-value={option}
+            tabIndex={checked ? 0 : -1}
+            title={title(option)}
+            onClick={() => choose(option)}
+            className={cn(
+              "relative h-7 rounded-md px-2.5 text-xs font-medium outline-none transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
+              "focus-visible:ring-2 focus-visible:ring-ring/60",
+              checked ? "bg-background text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label(option)}
+            {isDefault ? (
+              <>
+                <span aria-hidden className="absolute bottom-1 left-1/2 size-[3px] -translate-x-1/2 rounded-full bg-current opacity-60" />
+                <span className="sr-only">, default</span>
+              </>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -193,11 +294,10 @@ export interface ModelPickerProps {
   className?: string;
 }
 
-/** The models grouped by provider, the selected model's efforts and what is sent. */
+/** The models grouped by provider, the selected model's options and what is sent. */
 export function ModelPicker({ providers, selection, onSelect, onDone, footerNote = "applies to the next message", note, listClassName, className }: ModelPickerProps) {
   const id = useId();
   const listRef = useRef<HTMLDivElement>(null);
-  const effortsRef = useRef<HTMLDivElement>(null);
   const provider = providerOf(providers, selection.connection);
   const model = offeredModel(provider, selection.model);
   const shown = Boolean(provider && model);
@@ -231,19 +331,17 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
   // What a message that names no model runs on.
   const isScopeDefault = (option: Option) => sameConnection(option.provider.connection, providers.defaultSelection?.connection) && option.model.modelId === providers.defaultSelection?.model;
   const selectedIndex = Math.max(0, options.findIndex(isSelected));
-  const effort = selection.effort;
+  const { effort, daybreak } = selection;
+  const fast = model.speeds?.find((offered) => offered.speed === "fast");
 
-  // A new model keeps the current effort when it accepts it, else runs at its default.
+  // A new model keeps the current options it accepts, else runs at its defaults.
   const chooseModel = (index: number) => {
     const option = options[index];
     if (!option) return;
-    onSelect(selectionOn(option.provider, option.model, effort));
+    onSelect(selectionOn(option.provider, option.model, selection));
     document.getElementById(optionId(option))?.focus();
   };
-  const chooseEffort = (next: ModelEffort) => {
-    onSelect(selectionOn(provider, model, offeredEffort(model, next)));
-    effortsRef.current?.querySelector<HTMLElement>(`[data-effort="${next}"]`)?.focus();
-  };
+  const chooseOptions = (options: ModelRunOptions) => onSelect(selectionOn(provider, model, { ...selection, ...options }));
 
   const onListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Space chooses the focused model, which focus already chose.
@@ -255,14 +353,6 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
     if (next === null) return;
     event.preventDefault();
     chooseModel(next);
-  };
-  const onEffortsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const current = effort ? model.efforts.indexOf(effort) : 0;
-    const next = arrowIndex(event, Math.max(0, current), model.efforts.length);
-    if (next === null) return;
-    event.preventDefault();
-    const chosen = model.efforts[next];
-    if (chosen) chooseEffort(chosen);
   };
 
   return (
@@ -323,6 +413,11 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
                           default
                         </span>
                       ) : null}
+                      {option.model.daybreak ? (
+                        <span aria-hidden title="Offers Daybreak" className="shrink-0 text-muted-foreground">
+                          <Sunrise className="size-3.5" />
+                        </span>
+                      ) : null}
                       <span className="shrink-0 text-[11px] text-muted-foreground">{effortSummary(option.model.efforts)}</span>
                       <Check aria-hidden className={cn("h-3.5 w-3.5 shrink-0 text-primary", !selected && "invisible")} />
                     </span>
@@ -341,52 +436,57 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
         </p>
       ) : null}
 
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t px-1 pt-2.5">
-        <span id={`${id}-effort`} className="text-xs font-semibold text-muted-foreground">
-          Effort
-        </span>
-        {model.efforts.length ? (
-          <div
-            ref={effortsRef}
-            role="radiogroup"
-            aria-labelledby={`${id}-effort`}
-            onKeyDown={onEffortsKeyDown}
-            className="inline-flex max-w-full flex-wrap gap-0.5 rounded-lg bg-muted p-0.5"
-          >
-            {model.efforts.map((option) => {
-              const checked = option === effort;
-              const isDefault = option === model.defaultEffort;
-              return (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  data-effort={option}
-                  tabIndex={checked ? 0 : -1}
-                  title={isDefault ? `${MODEL_EFFORT_LABELS[option]}: this model's default` : MODEL_EFFORT_LABELS[option]}
-                  onClick={() => chooseEffort(option)}
-                  className={cn(
-                    "relative h-7 rounded-md px-2.5 text-xs font-medium outline-none transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none",
-                    "focus-visible:ring-2 focus-visible:ring-ring/60",
-                    checked ? "bg-background text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {MODEL_EFFORT_LABELS[option]}
-                  {/* The model's default effort carries a dot. */}
-                  {isDefault ? (
-                    <>
-                      <span aria-hidden className="absolute bottom-1 left-1/2 size-[3px] -translate-x-1/2 rounded-full bg-current opacity-60" />
-                      <span className="sr-only">, default</span>
-                    </>
-                  ) : null}
-                </button>
-              );
-            })}
+      <div className="grid gap-2 border-t px-1 pt-2.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <span id={`${id}-effort`} className="min-w-10 text-xs font-semibold text-muted-foreground">
+            Effort
+          </span>
+          {model.efforts.length ? (
+            <SegmentedChoice
+              labelledBy={`${id}-effort`}
+              values={model.efforts}
+              value={effort}
+              defaultValue={model.defaultEffort}
+              label={(value) => MODEL_EFFORT_LABELS[value]}
+              title={(value) => (value === model.defaultEffort ? `${MODEL_EFFORT_LABELS[value]}: this model's default` : MODEL_EFFORT_LABELS[value])}
+              onChoose={(value) => chooseOptions({ effort: value })}
+            />
+          ) : (
+            <p className="text-xs text-muted-foreground">This model takes no effort setting.</p>
+          )}
+        </div>
+        {fast || model.daybreak ? (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+            {fast ? (
+              <div className="flex items-center gap-x-2.5">
+                <span id={`${id}-speed`} className="min-w-10 text-xs font-semibold text-muted-foreground">
+                  Speed
+                </span>
+                <SegmentedChoice
+                  labelledBy={`${id}-speed`}
+                  values={MODEL_SPEEDS}
+                  value={selection.speed ?? "standard"}
+                  label={(value) => MODEL_SPEED_LABELS[value]}
+                  title={(value) => (value === "fast" && fast.description ? fast.description : MODEL_SPEED_LABELS[value])}
+                  onChoose={(value) => chooseOptions({ speed: value })}
+                />
+              </div>
+            ) : null}
+            {model.daybreak ? (
+              <label
+                title={model.daybreak === "always" ? "OpenAI keeps Daybreak on for your ChatGPT account" : "Fewer refusals in authorized security work, for accounts OpenAI approved"}
+                className={cn("flex items-center gap-x-2.5 text-xs font-semibold text-muted-foreground", model.daybreak === "choice" && "cursor-pointer")}
+              >
+                Daybreak
+                <Switch
+                  checked={model.daybreak === "always" || daybreak === true}
+                  disabled={model.daybreak === "always"}
+                  onCheckedChange={(checked) => chooseOptions({ daybreak: checked })}
+                />
+              </label>
+            ) : null}
           </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">This model takes no effort setting.</p>
-        )}
+        ) : null}
       </div>
 
       {footerNote !== null ? (
@@ -466,7 +566,7 @@ export function ModelSelector({
           type="button"
           disabled={disabled}
           aria-label={`${label}: ${text}. Choose the ${popoverLabel.charAt(0).toLowerCase()}${popoverLabel.slice(1)}`}
-          title={`${provider.name} · ${model.modelId}${effort ? ` · effort ${effort}` : ""}`}
+          title={[provider.name, model.modelId, ...(effort ? [`effort ${effort}`] : []), ...runOptionLabels(selection)].join(" · ")}
           className={cn(
             "inline-flex min-w-0 shrink items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 transition-colors cursor-pointer",
             "text-xs font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted/60 data-[state=open]:text-foreground",
@@ -474,7 +574,7 @@ export function ModelSelector({
             className,
           )}
         >
-          <ModelChipLabel maker={maker} name={name} efforts={model.efforts} effort={effort} nameClassName={cn("max-w-44 text-foreground/80", nameClassName)} />
+          <ModelChipLabel maker={maker} name={name} efforts={model.efforts} effort={effort} speed={selection.speed} daybreak={selection.daybreak} nameClassName={cn("max-w-44 text-foreground/80", nameClassName)} />
           <ChevronDown aria-hidden className="h-3 w-3 shrink-0 opacity-50 @max-[400px]/composer:hidden" />
         </button>
       </PopoverTrigger>

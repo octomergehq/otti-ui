@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MODEL_EFFORTS, MODEL_EFFORT_LABELS, isModelEffort, modelEffortSchema, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
+import { settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { modelCostRateSchema, parseModelCostRate, type ModelCostRate } from "./model-pricing";
 import type { AiProviderType } from "./model-selection";
 
@@ -66,9 +67,24 @@ export const catalogModelSchema = z
     pricing: modelCostRateSchema.optional(),
   })
   .strict();
-export type CatalogModel = z.infer<typeof catalogModelSchema>;
+/**
+ * What a model offers beside its efforts (packages/r5d-api/src/model-options.ts),
+ * as its agent says for the account it is signed in to there: Codex, through
+ * Otti Connect. It depends on the account's plan, and Daybreak on OpenAI's
+ * approval of the account.
+ */
+export const offeredOptionsSchema = z.object({
+  /** The speeds it runs at beside Standard, each with the agent's own words for it ("1.5x speed, increased usage"). */
+  speeds: z.array(z.object({ speed: z.literal("fast"), description: z.string().max(200).optional() })).max(4).optional(),
+  /** OpenAI's Daybreak: `choice`, a message turns it on or off; `always`, OpenAI keeps it on for the account. */
+  daybreak: z.enum(["choice", "always"]).optional(),
+});
+export type OfferedOptions = z.infer<typeof offeredOptionsSchema>;
+/** A model as reads take it: the stored one with the options it offers, which are never part of the stored catalog
+ * (`withOfferedOptions`). */
+export type CatalogModel = z.infer<typeof catalogModelSchema> & OfferedOptions;
 export const modelCatalogSchema = z.object({ models: z.array(catalogModelSchema).max(MAX_CATALOG_MODELS) }).strict();
-export type ModelCatalog = z.infer<typeof modelCatalogSchema>;
+export type ModelCatalog = { models: CatalogModel[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 
@@ -245,6 +261,52 @@ export function modelEffortFor(model: Pick<CatalogModel, "modelId" | "efforts" |
   if (!model.efforts.length) return wanted ? { refused: `Model ${model.modelId} takes no effort` } : {};
   if (!wanted) return { effort: effectiveDefaultEffort(model, undefined)! };
   return model.efforts.includes(wanted) ? { effort: wanted } : { refused: `Model ${model.modelId} takes the efforts ${model.efforts.join(", ")}, not ${wanted}` };
+}
+
+/**
+ * The options each of a connection's models offers, by model ID
+ * (`user_ai_provider_connections."offeredOptions"`). They are kept beside the
+ * catalog, whose stored form is strict: a server that doesn't know them reads
+ * the catalog as before.
+ */
+export type OfferedOptionsByModel = Record<string, OfferedOptions>;
+
+/** The offered options a stored value holds: its well-formed entries (a stored value is read, never refused). */
+export function offeredOptionsOf(value: unknown): OfferedOptionsByModel {
+  if (!isRecord(value)) return {};
+  const offered: OfferedOptionsByModel = {};
+  for (const [modelId, options] of Object.entries(value)) {
+    const parsed = offeredOptionsSchema.safeParse(options);
+    if (parsed.success && (parsed.data.speeds?.length || parsed.data.daybreak)) offered[modelId] = parsed.data;
+  }
+  return offered;
+}
+
+/** A catalog with the options its models offer. */
+export function withOfferedOptions(catalog: ModelCatalog, offered: OfferedOptionsByModel): ModelCatalog {
+  if (!Object.keys(offered).length) return catalog;
+  return { models: catalog.models.map((model) => (offered[model.modelId] ? { ...model, ...offered[model.modelId] } : model)) };
+}
+
+/** Whether a model runs at `fast`. */
+export function offersFast(model: OfferedOptions | undefined): boolean {
+  return !!model?.speeds?.some((offered) => offered.speed === "fast");
+}
+
+/** The speed and Daybreak of a selection as `model` runs them: without the ones it doesn't offer, or, for a Daybreak
+ * that OpenAI keeps on, leaves no choice of. For a selection that was made earlier: what an account is offered changes,
+ * and a model it still has runs without them. */
+export function availableRunOptions(model: OfferedOptions, wanted: ModelRunOptions): Pick<ModelRunOptions, "speed" | "daybreak"> {
+  const { speed, daybreak } = settledRunOptions(wanted);
+  return { ...(speed && offersFast(model) ? { speed } : {}), ...(daybreak && model.daybreak === "choice" ? { daybreak } : {}) };
+}
+
+/** Why `model` can't take the speed or Daybreak a message names for it, or null when it can. */
+export function runOptionRefusal(model: Pick<CatalogModel, "modelId"> & OfferedOptions, wanted: ModelRunOptions): string | null {
+  if (wanted.speed === "fast" && !offersFast(model)) return `Model ${model.modelId} runs at Standard speed only`;
+  if (wanted.daybreak && !model.daybreak) return `Daybreak isn't offered for ${model.modelId} on this account`;
+  if (wanted.daybreak === false && model.daybreak === "always") return `OpenAI keeps Daybreak on for ${model.modelId} on this account`;
+  return null;
 }
 
 /** A model ID listed by an OpenAI-compatible endpoint (`GET /models`), as r5d's

@@ -44,11 +44,10 @@ function recordedAnswerIds(answer: unknown): Pick<AnsweredQuestion, "questionId"
 
 export type MessageMeta = {
   mode: ChatMode;
-  /** The provider, model and effort the message ran on; absent: the default. */
+  /** The provider, model and options the message ran on; absent: the default. */
   connection?: import("./model-selection").ModelConnectionRef;
   model?: string;
-  effort?: import("@ricsam/r5d-api/model-efforts").ModelEffort;
-};
+} & import("@ricsam/r5d-api/model-options").ModelRunOptions;
 
 export type MessageGroup = {
   startTime: string;

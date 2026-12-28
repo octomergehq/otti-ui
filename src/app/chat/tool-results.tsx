@@ -438,6 +438,8 @@ export function StartSubagentResultView({ result, branchName }: { result: StartS
         ["provider", typeof result.provider === "string" ? result.provider : undefined],
         ["model", typeof result.model === "string" ? result.model : undefined],
         ["effort", typeof result.effort === "string" ? result.effort : undefined],
+        ["speed", typeof result.speed === "string" ? result.speed : undefined],
+        ["Daybreak", result.daybreak === true ? "on" : undefined],
         ["worker", namesWorkers ? result.worker : undefined],
         ["checkout", checkout],
       ]} />

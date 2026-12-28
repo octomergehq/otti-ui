@@ -15,6 +15,7 @@ import {
   ZERO_COST_RATE,
   cacheWriteLifetimeRates,
   isSubscriptionConnectionKind,
+  speedPriceMultiplier,
   type ModelCostRate,
   type ModelPriceSource,
 } from "../../../shared/model-pricing";
@@ -628,7 +629,7 @@ export function ModelCostParametersDialog({
                 )}
 
                 <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  Blank cache rates fall back to the model&apos;s Input rate. Enter <code className="font-mono text-foreground">0</code> for local or subscription-included models you want excluded from estimated cost. Editing any preset cell creates a per-model override that survives future router or Otti Connect syncs.
+                  Blank cache rates fall back to the model&apos;s Input rate. Enter <code className="font-mono text-foreground">0</code> for local or subscription-included models you want excluded from estimated cost. Editing any preset cell creates a per-model override that survives future router or Otti Connect syncs. Codex&apos;s Fast mode costs {speedPriceMultiplier("fast")}× these rates.
                 </p>
               </>
             ) : (

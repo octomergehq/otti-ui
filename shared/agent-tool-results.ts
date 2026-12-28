@@ -92,6 +92,9 @@ export type StartSubagentResult = {
   model?: string;
   /** Its effort; absent for a model without efforts. */
   effort?: string;
+  /** Its speed and OpenAI's Daybreak, when it runs with them. */
+  speed?: string;
+  daybreak?: boolean;
   /** The model provider (connection name) the child runs on; absent on older results. */
   provider?: string;
   status: "provisioning" | "queued" | "running" | "waiting" | "stopping" | "completed" | "failed" | "stopped";

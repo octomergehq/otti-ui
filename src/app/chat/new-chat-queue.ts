@@ -39,7 +39,7 @@ import { lostAnswerReason, operationGoesOn, requestOutcomeUnknown } from "@/api/
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { messageAttachmentsSchema } from "../../../shared/message-attachments";
 import { modelConnectionOf, type ContextSelection, type ModelConnectionRef } from "../../../shared/model-selection";
-import { isModelEffort, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
+import { runOptionsOf, settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { isProjectWorktreeWorkingTreeMode, type ProjectWorktreeWorkingTreeMode } from "../../../shared/project-worktree";
 import type { SaveSessionDraft, SendSessionDraft } from "../../../shared/session-draft";
 import { gitProviderIdSchema, type GitProviderId } from "../../../shared/git-providers";
@@ -100,7 +100,9 @@ export type NewChatQueueEntry = {
   browserId?: string;
   connection?: ModelConnectionRef;
   model?: string;
-  effort?: ModelEffort;
+  effort?: ModelRunOptions["effort"];
+  speed?: ModelRunOptions["speed"];
+  daybreak?: boolean;
   /** A launch link's message (the launch dialog): the work items and share its chat is created with. */
   launch?: ChatLaunch;
   /** The step it is at; "done" once sent (or saved, or an empty chat created). */
@@ -223,7 +225,7 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
       : {}),
     workerLabel: v.workerLabel,
     ...(typeof v.browserId === "string" && v.browserId ? { browserId: v.browserId } : {}),
-    ...(connection && typeof v.model === "string" ? { connection, model: v.model, ...(isModelEffort(v.effort) ? { effort: v.effort } : {}) } : {}),
+    ...(connection && typeof v.model === "string" ? { connection, model: v.model, ...settledRunOptions(runOptionsOf(v)) } : {}),
     ...(launch ? { launch } : {}),
     step: v.step as NewChatQueueEntry["step"],
     status: v.status as NewChatQueueEntry["status"],

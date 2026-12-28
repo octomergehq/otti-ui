@@ -118,7 +118,7 @@ const accessWords = (scopes: readonly CredentialScope[]) => {
   return /access$/i.test(words) ? <b>{words}</b> : <><b>{words}</b> access</>;
 };
 
-const FULL_WARNING = "Whoever holds this sign-in can do everything you can, including approving more sign-ins. Choose it only for a machine of your own that you trust.";
+const FULL_WARNING = "Whoever holds this sign-in can do everything you can. Only a new key, sign-in or person waits for your approval. Choose it only for a machine of your own that you trust.";
 
 /** What an agent host's sign-in is for, as Otti Connect asks it: who asks, what it does, and what it can't. */
 function AgentHostAsk({ deviceName }: { deviceName: string }) {

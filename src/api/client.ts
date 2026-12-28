@@ -11,6 +11,7 @@ import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
 import { leaveForSignIn } from "@/app/sign-in-return";
 import { noticeRecentSignInRefusal } from "@/app/recent-sign-in-requests";
+import { withApproval } from "@/app/approvals/approval-requests";
 import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
 
@@ -89,7 +90,8 @@ function scopedRpcClient(sessionId?: string, fixed = false): typeof rpcClient {
       : branchWorkspaceHeaders(endpoint.path, options.params);
     const headers = new Headers(context);
     new Headers(options.headers).forEach((value, key) => headers.set(key, value));
-    const send = () => (method as (...args: any[]) => unknown)({ ...options, headers });
+    // Inside Otti Desktop, what waits for the account's owner is asked in the window, and then goes on.
+    const send = () => withApproval(async () => (method as (...args: any[]) => unknown)({ ...options, headers }));
     const chat = endpoint.type === "standard" && endpoint.method === "GET" ? namedChat(options) : null;
     if (!chat || !chatReadsHeld(chat)) return send();
     return chatReadable(chat).then((readable) => (readable ? send() : Promise.reject(goneChatError())));

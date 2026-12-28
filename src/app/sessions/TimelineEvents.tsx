@@ -34,6 +34,7 @@ import {
   Plug,
   RotateCw,
   Server,
+  ShieldCheck,
   SquareTerminal,
   Timer,
   Unlink,
@@ -140,6 +141,7 @@ const NOTICE_VIEWS: Record<NonNullable<SessionTableRunEvent["notice"]>, { icon: 
   operation_completed: { icon: CircleCheck, title: "Operation completed" },
   queue_turn: { icon: ListOrdered, title: "Its turn in a queue" },
   queue_job: { icon: ListOrdered, title: "Queued job" },
+  approval_decided: { icon: ShieldCheck, title: "Your decision on its request" },
 };
 
 /** An event as the card says it. `owner` is whose the session is: "You", or the teammate. */

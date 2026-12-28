@@ -72,6 +72,7 @@ import { useRememberDelivery, useRememberedDelivery } from "./delivery-preferenc
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import type { ChatSession } from "../../../shared/chat-session";
 import { contextSelectionOf, sameSelection, type ModelSelection } from "../../../shared/model-selection";
+import { settledRunOptions } from "@ricsam/r5d-api/model-options";
 import { ChatBanner } from "./chat-banner";
 import type { HeroChatAction } from "./chat-state";
 import { ModelSelector } from "./model-selector";
@@ -1072,9 +1073,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       setSendChoices(null);
 
       if (promptHistoryKey) recordSentPrompt(promptHistoryKey, { id: pending.optimisticResponseId, message: result.message });
-      // A new chat starts with the model and effort sent last.
-      if (pending.connection && pending.model)
-        rememberModelSelection({ connection: pending.connection, model: pending.model, ...(pending.effort ? { effort: pending.effort } : {}) });
+      // A new chat starts with the model and options sent last.
+      if (pending.connection && pending.model) rememberModelSelection({ connection: pending.connection, model: pending.model, ...settledRunOptions(pending) });
       saveChatPendingSend(draftScopeKey, draftSessionId, null);
       setPendingImmediateSend(null);
       setMessageDelivery(null);
@@ -1195,8 +1195,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       composer.onSendingChange(false);
     }
     if (kind === "send" && promptHistoryKey) recordSentPrompt(promptHistoryKey, { id: entryId, message: text });
-    // A new chat starts with the model and effort sent last.
-    if (sent.connection && sent.model) rememberModelSelection({ connection: sent.connection, model: sent.model, ...(sent.effort ? { effort: sent.effort } : {}) });
+    // A new chat starts with the model and options sent last.
+    if (sent.connection && sent.model) rememberModelSelection({ connection: sent.connection, model: sent.model, ...settledRunOptions(sent) });
     saveChatPendingSend(draftScopeKey, draftSessionId, null);
     setPendingImmediateSend(null);
     // The queue holds the message now: the draft goes, and its chip with it (new-chat-drafts.ts), unless another tab

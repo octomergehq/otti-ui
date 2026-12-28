@@ -13,6 +13,7 @@
  */
 
 import { normalizeAgentMessageKind } from "@ricsam/r5d-api/message-kind";
+import type { ModelSpeed } from "@ricsam/r5d-api/model-options";
 
 /**
  * The teammate who wrote a person's message with the owner's prompt access: the message is the owner's, sent as the
@@ -47,10 +48,11 @@ export type MessageWorkerMove = { from: string | null; to: string };
 
 /**
  * A model a conversation runs on, as an agent names it: the catalog model's
- * ID, the effort it runs at (absent for a model without efforts) and its
- * provider, the connection's name (`otti get models` lists all three).
+ * ID, the effort it runs at (absent for a model without efforts), its speed
+ * and Daybreak when they aren't the default, and its provider, the
+ * connection's name (`otti get models` lists them all).
  */
-export type MessageModelRun = { model: string; effort?: string; provider?: string };
+export type MessageModelRun = { model: string; effort?: string; speed?: ModelSpeed; daybreak?: boolean; provider?: string };
 
 /**
  * A delivered message that changed the model, effort or provider its
@@ -147,11 +149,13 @@ export function normalizeMessageWorkerMove(value: unknown): MessageWorkerMove | 
 
 function normalizeMessageModelRun(value: unknown): MessageModelRun | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const { model, effort, provider } = value as Record<string, unknown>;
+  const { model, effort, speed, daybreak, provider } = value as Record<string, unknown>;
   if (!isNonEmptyString(model)) return undefined;
   return {
     model,
     ...(typeof effort === "string" && /^[a-z]{1,16}$/.test(effort) ? { effort } : {}),
+    ...(speed === "fast" ? { speed } : {}),
+    ...(daybreak === true ? { daybreak } : {}),
     ...(isNonEmptyString(provider) ? { provider } : {}),
   };
 }
@@ -163,7 +167,7 @@ export function normalizeMessageModelChange(value: unknown): MessageModelChange 
   const to = normalizeMessageModelRun(record.to);
   if (!to) return undefined;
   const from = normalizeMessageModelRun(record.from);
-  if (from && from.model === to.model && from.effort === to.effort && from.provider === to.provider) return undefined;
+  if (from && from.model === to.model && from.effort === to.effort && from.speed === to.speed && from.daybreak === to.daybreak && from.provider === to.provider) return undefined;
   return { ...(from ? { from } : {}), to };
 }
 
@@ -423,7 +427,7 @@ export function formatMessageModelChange(value: unknown): string | null {
   if (!change) return null;
   const providers = !!change.from && change.from.provider !== change.to.provider;
   const run = (model: MessageModelRun) =>
-    `${sanitizeIdentifier(model.model)}${model.effort ? ` at effort ${model.effort}` : ""}${providers && model.provider ? ` (provider ${quoteTitle(model.provider)})` : ""}`;
+    `${sanitizeIdentifier(model.model)}${model.effort ? ` at effort ${model.effort}` : ""}${model.speed ? ` at speed ${model.speed}` : ""}${model.daybreak ? " with Daybreak" : ""}${providers && model.provider ? ` (provider ${quoteTitle(model.provider)})` : ""}`;
   return `[Model: from this message on, this conversation runs on ${run(change.to)}${change.from ? ` instead of ${run(change.from)}` : ""}. Anything you looked up about this conversation's model before this message is out of date.]`;
 }
 

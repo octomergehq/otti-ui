@@ -1,7 +1,7 @@
 import { createPendingFileFromStoredMeta, type PendingFile, type StoredDraftFileMeta } from "./pending-files";
 import type { ChatSession } from "../../../shared/chat-session";
 import type { MessageDelivery } from "../../../shared/user-message";
-import { isModelEffort, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
+import { runOptionsOf, settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { modelConnectionOf, type ModelConnectionRef } from "../../../shared/model-selection";
 import { isProjectWorktreeWorkingTreeMode, type ProjectWorktreeWorkingTreeMode } from "../../../shared/project-worktree";
 import { chatLaunchKey, chatLaunchOf, type ChatLaunch } from "./chat-launch";
@@ -90,14 +90,13 @@ export function chatDraftTargetKey(target: ChatDraftTarget | null | undefined): 
   ]);
 }
 
-export interface StoredChatDraft {
+export interface StoredChatDraft extends ModelRunOptions {
   message: string;
   pendingFiles: StoredDraftFileMeta[];
   /** Explicit next-message choices survive a draft reload without changing the running session: the
-   * provider, model and effort. A draft saved with a tier, as older versions saved it, has none of them. */
+   * provider, model and its options. A draft saved with a tier, as older versions saved it, has none of them. */
   connection?: ModelConnectionRef;
   model?: string;
-  effort?: ModelEffort;
   workerLabel?: string;
   /** New Chat only: where the draft goes (the project, branch and new branch selected for it when it was last saved, or no project: a workspace chat); opening the draft selects them again. */
   target?: ChatDraftTarget;
@@ -118,23 +117,22 @@ export function chatDraftContent(draft: StoredChatDraft | null): ChatDraftConten
     pendingFiles: draft.pendingFiles,
     ...(draft.connection ? { connection: draft.connection } : {}),
     ...(draft.model ? { model: draft.model } : {}),
-    ...(draft.effort ? { effort: draft.effort } : {}),
+    ...settledRunOptions(draft),
     ...(draft.workerLabel ? { workerLabel: draft.workerLabel } : {}),
     ...(draft.target ? { target: draft.target } : {}),
   };
 }
 
-export interface StoredPendingSend {
+export interface StoredPendingSend extends ModelRunOptions {
   optimisticResponseId: string;
   draftRevisionAtSend: string | null;
   message: string;
   /** Draft ids of the files sent with the message; other files make a new message. */
   files?: string[];
-  /** The provider, model and effort the message runs on; without a model, the project and
+  /** The provider, model and options the message runs on; without a model, the project and
    * branch's default model. A send recorded with a tier, as older versions recorded it, has none of them. */
   connection?: ModelConnectionRef;
   model?: string;
-  effort?: ModelEffort;
   /** How the send reaches a busy agent; absent for a plain send or a record from an older client. */
   delivery?: MessageDelivery;
   /** Execution binding captured before sending; retained after an uncertain ACK. */
@@ -299,13 +297,13 @@ function isPendingSendTarget(value: unknown): value is { projectId: string; bran
   return !!candidate && typeof candidate === "object" && typeof candidate.projectId === "string" && typeof candidate.branchName === "string";
 }
 
-/** The model a stored draft or send names: a connection and a model, with its effort when it has one; a
+/** The model a stored draft or send names: a connection and a model, with the options it has; a
  * record without both (one saved with a tier by an older version) names none. */
-function storedModelFields(parsed: Record<string, unknown>): { connection?: ModelConnectionRef; model?: string; effort?: ModelEffort } {
+function storedModelFields(parsed: Record<string, unknown>): { connection?: ModelConnectionRef; model?: string } & ModelRunOptions {
   const connection = modelConnectionOf(parsed.connection);
   const model = typeof parsed.model === "string" && parsed.model.trim() ? parsed.model : undefined;
   if (!connection || !model) return {};
-  return { connection, model, ...(isModelEffort(parsed.effort) ? { effort: parsed.effort } : {}) };
+  return { connection, model, ...settledRunOptions(runOptionsOf(parsed)) };
 }
 
 function parsePendingSend(raw: string | null): StoredPendingSend | null {
@@ -377,7 +375,7 @@ export function chatDraftContentKey(draft: ChatDraftContent | null | undefined):
     draft.pendingFiles.map((file) => [file.draftId, file.filename, file.originalName, file.mimeType, file.type, file.lastModified]),
     draft.connection ? [draft.connection.provider, draft.connection.connectionId] : null,
     draft.model ?? null,
-    draft.effort ?? null,
+    settledRunOptions(draft),
     draft.workerLabel ?? null,
     chatDraftTargetKey(draft.target),
   ]);

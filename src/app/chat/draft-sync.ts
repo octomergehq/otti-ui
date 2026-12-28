@@ -4,6 +4,7 @@
  * changed between two versions of a text, where a caret goes when another tab's version replaces the text, and the
  * three-way merge of two tabs' edits made at the same time.
  */
+import { settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { chatDraftTargetKey, type ChatDraftContent } from "./draft-storage";
 
 /** The one span in which two versions of a text differ: `before.slice(start, beforeEnd)` became `after.slice(start, afterEnd)`. */
@@ -59,11 +60,11 @@ export function mergeText(base: string, ours: string, theirs: string): string | 
 
 const EMPTY_DRAFT: ChatDraftContent = { message: "", pendingFiles: [] };
 
-const modelKey = (draft: ChatDraftContent) => JSON.stringify([draft.connection ?? null, draft.model ?? null, draft.effort ?? null]);
-const modelOf = (draft: ChatDraftContent): Pick<ChatDraftContent, "connection" | "model" | "effort"> => ({
+const modelKey = (draft: ChatDraftContent) => JSON.stringify([draft.connection ?? null, draft.model ?? null, settledRunOptions(draft)]);
+const modelOf = (draft: ChatDraftContent): Pick<ChatDraftContent, "connection" | "model" | keyof ModelRunOptions> => ({
   ...(draft.connection ? { connection: draft.connection } : {}),
   ...(draft.model ? { model: draft.model } : {}),
-  ...(draft.effort ? { effort: draft.effort } : {}),
+  ...settledRunOptions(draft),
 });
 
 /**

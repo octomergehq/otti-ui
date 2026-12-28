@@ -44,7 +44,7 @@ export function launchModelSelection(
     const provider = offering.find((candidate) => sameConnection(candidate.connection, providers.defaultConnection)) ?? offering[0];
     const model = offeredModel(provider, link.model);
     if (provider && model) {
-      const selection = selectionOn(provider, model, wantedEffort);
+      const selection = selectionOn(provider, model, wantedEffort ? { effort: wantedEffort } : {});
       effortNotice(selection);
       return { selection, notices };
     }

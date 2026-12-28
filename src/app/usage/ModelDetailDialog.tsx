@@ -5,7 +5,7 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { MODEL_PRICE_SOURCE_LABELS, type ModelCostRate } from "../../../shared/model-pricing";
+import { billedSpeedOf, MODEL_PRICE_SOURCE_LABELS, speedPriceMultiplier, type ModelCostRate } from "../../../shared/model-pricing";
 import type { TokenUsageModelRow } from "../../../shared/token-usage";
 import {
   connectionColor,
@@ -19,6 +19,7 @@ import {
   formatTokens,
   formatUsd,
   projectColor,
+  SPEED_COLORS,
 } from "./format";
 import { UsageChart } from "./UsageChart";
 import { UsageShareBar } from "./UsageShareBar";
@@ -78,6 +79,20 @@ export function ModelDetailDialog({
     color: effortColor(e.effort),
     monoLabel: true,
   }));
+
+  // A model that only ran at Standard has no split to show. Another speed's price is a multiple of the rate below.
+  const speedSegments = model.bySpeed.some((entry) => entry.speed !== "standard")
+    ? model.bySpeed.map((entry) => {
+        const multiplier = speedPriceMultiplier(billedSpeedOf(entry.speed));
+        return {
+          id: entry.speed,
+          label: multiplier === 1 ? entry.label : `${entry.label} (${multiplier}× rate)`,
+          value: isCost ? entry.costUsd : entry.tokens,
+          displayValue: isCost ? formatUsd(entry.costUsd) : formatTokens(entry.tokens),
+          color: SPEED_COLORS[entry.speed],
+        };
+      })
+    : null;
 
   const topProjects = (() => {
     const top = model.byProject.slice(0, 3);
@@ -222,7 +237,7 @@ export function ModelDetailDialog({
               />
             </div>
 
-            {/* 2×2 Share Bars */}
+            {/* Share bars, two in a row */}
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-x-9">
               <UsageShareBar
                 title="Cost by token type"
@@ -234,6 +249,7 @@ export function ModelDetailDialog({
                 title={isCost ? "Cost by reasoning effort" : "Tokens by reasoning effort"}
                 segments={effortSegments}
               />
+              {speedSegments ? <UsageShareBar title={isCost ? "Cost by speed" : "Tokens by speed"} segments={speedSegments} /> : null}
               <UsageShareBar title="Top projects" segments={topProjects} />
             </div>
           </div>

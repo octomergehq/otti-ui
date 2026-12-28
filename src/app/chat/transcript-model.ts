@@ -29,6 +29,7 @@
 import type { ResponseNode } from "../../../shared/conversation";
 import type { ChatWindowItemMeta } from "../../../shared/chat-window";
 import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import { namesRunOption } from "@ricsam/r5d-api/model-options";
 import {
   blockSpan,
   buildChatOutline,
@@ -189,7 +190,7 @@ export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number)
  */
 export function turnRun(items: readonly TranscriptItem[], first: number, last: number): { run?: TurnRun; needs?: number } {
   let selection: ContextSelection | undefined;
-  const known = (): { run?: TurnRun } => (selection && (selection.model || selection.effort) ? { run: { selection } } : {});
+  const known = (): { run?: TurnRun } => (selection && (selection.model || namesRunOption(selection)) ? { run: { selection } } : {});
   for (let depth = last; depth >= Math.max(first, last - TURN_RUN_ITEMS + 1); depth--) {
     const node = items[depth]?.node;
     if (!node) return { ...known(), needs: depth };

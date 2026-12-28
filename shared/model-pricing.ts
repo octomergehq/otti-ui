@@ -221,8 +221,9 @@ const PRICING_RULES: readonly PricingRule[] = [
   { match: /^claude-3-opus(?:$|[.-])/, rate: { inputPerMillion: 15.0, outputPerMillion: 75.0, cacheReadPerMillion: 1.5, cacheWritePerMillion: 18.75, cacheWrite1hPerMillion: 30.0 } },
 
   // --- OpenAI GPT-6 / Codex / GPT-5 / GPT-4 / o-series ---
-  // GPT-6.3 Astra and GPT-6.2 Sol at OpenAI's Standard list price for prompts of up to 272,000 input tokens.
+  // GPT-6.3 Astra, GPT-6.2 Sol and GPT-6 Sol at OpenAI's Standard list price for prompts of up to 272,000 input tokens.
   { match: /^gpt-6(?:[.-]\d+)?-astra(?:$|[.-])/, rate: { inputPerMillion: 8.0, outputPerMillion: 40.0, cacheReadPerMillion: 0.4, cacheWritePerMillion: 10.0 } },
+  { match: /^gpt-6-sol(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.2, cacheWritePerMillion: 2.5 } },
   { match: /^gpt-6(?:[.-]\d+)?-sol(?:$|[.-])/, rate: { inputPerMillion: 2.0, outputPerMillion: 10.0, cacheReadPerMillion: 0.1, cacheWritePerMillion: 2.5 } },
   { match: /^gpt-6(?:$|[.-])/, rate: { inputPerMillion: 2.5, outputPerMillion: 15.0, cacheReadPerMillion: 0.25, cacheWritePerMillion: null } },
   { match: /^gpt-5(?:[.-]\d+)?-nano(?:$|[.-])/, rate: { inputPerMillion: 0.05, outputPerMillion: 0.4, cacheReadPerMillion: 0.005, cacheWritePerMillion: null } },
@@ -395,6 +396,32 @@ export function resolveModelPrice(
     presetSource: null,
     customRate: null,
   };
+}
+
+/**
+ * The speeds whose requests cost a multiple of the model's rate, on its input, cached input, cache writes and output
+ * alike, whether the rate is a preset or the person's own. OpenAI's list price for Fast, the speed Codex offers as its
+ * Fast mode, is twice Standard for every GPT-6 model (its API price list, 27 December 2026). OpenAI's Daybreak has no
+ * price of its own: a request costs the same with it.
+ */
+const SPEED_PRICE_MULTIPLIERS = { fast: 2 } as const;
+export type BilledSpeed = keyof typeof SPEED_PRICE_MULTIPLIERS;
+
+/** The speed a recorded value names when it has a price of its own; null for Standard speed, and for one that isn't known. */
+export function billedSpeedOf(value: unknown): BilledSpeed | null {
+  return typeof value === "string" && Object.hasOwn(SPEED_PRICE_MULTIPLIERS, value) ? (value as BilledSpeed) : null;
+}
+
+/** How many times its Standard price a request costs at a speed. */
+export function speedPriceMultiplier(speed: BilledSpeed | null): number {
+  return speed ? SPEED_PRICE_MULTIPLIERS[speed] : 1;
+}
+
+/** A model's rate for its requests at a speed. */
+export function rateAtSpeed<Rate extends ModelCostRate | null>(rate: Rate, speed: BilledSpeed | null): Rate {
+  if (!rate || !speed) return rate;
+  const multiplier = speedPriceMultiplier(speed);
+  return Object.fromEntries(Object.entries(rate).map(([name, price]) => [name, typeof price === "number" ? price * multiplier : price])) as Rate;
 }
 
 export type RawStepTokens = {

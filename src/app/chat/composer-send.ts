@@ -1,3 +1,5 @@
+import type { ModelRunOptions } from "@ricsam/r5d-api/model-options";
+import { sameRunOptions } from "../../../shared/model-selection";
 import type { UserMessagePayload } from "../../../shared/user-message";
 import type { SaveSessionDraft } from "../../../shared/session-draft";
 import type { UploadedFiles } from "./use-artifact-upload";
@@ -16,7 +18,7 @@ import { bindPromptWorker } from "./worker-selection";
  */
 
 /** The parts of a send that identify it. Resending equal content retries the same message. */
-export type ComposerSendContent = Pick<StoredPendingSend, "message" | "files" | "connection" | "model" | "effort" | "workerLabel" | "target">;
+export type ComposerSendContent = Pick<StoredPendingSend, "message" | "files" | "connection" | "model" | keyof ModelRunOptions | "workerLabel" | "target">;
 
 /**
  * Whether `content` retries `pending` rather than being a new message. A retry
@@ -28,7 +30,7 @@ export function isSameSendContent(pending: StoredPendingSend, content: ComposerS
     pending.message === content.message &&
     JSON.stringify(pending.connection ?? null) === JSON.stringify(content.connection ?? null) &&
     pending.model === content.model &&
-    pending.effort === content.effort &&
+    sameRunOptions(pending, content) &&
     pending.workerLabel === content.workerLabel &&
     JSON.stringify(pending.files ?? []) === JSON.stringify(content.files ?? []) &&
     JSON.stringify(pending.target ?? null) === JSON.stringify(content.target ?? null)
@@ -41,7 +43,7 @@ export function composerMessagePayload(pending: StoredPendingSend, { attachments
     message: inText(pending.message),
     ...(attachments.length ? { attachments } : {}),
     // Agent is the one mode a user sends; a remediation session's fixed
-    // mode wins on the server. The provider, model and effort are the
+    // mode wins on the server. The provider, model and options are the
     // composer's; none: the project and branch's default model.
     context: { mode: "agent", ...messageModelFields(pending) },
     optimisticResponseId: pending.optimisticResponseId,
