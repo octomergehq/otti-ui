@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, client, queryClient } from "@/api/client";
+import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ActiveProcessRun } from "../../running-processes-banner";
 import { isActiveProcessStatus, type ProcessOutputState } from "../../use-process-run-output";
@@ -36,7 +37,8 @@ const runningCommands = (sessionId: string, team: string | null) => ({
       : isPublicReadTeam(team)
         ? client.getPublicSessionProcessRuns({ params: { sessionId }, query: { state: "running" as const } })
         : client.getTeamSessionProcessRuns({ params: { team, sessionId }, query: { state: "running" as const } }),
-  refetchInterval: 3000,
+  // The owner's change feed doesn't reach a teammate or a reader: they ask more often.
+  refetchInterval: team === null ? FEED_BACKUP_MS : 3000,
   ...(team === null ? {} : { retry: false }),
 });
 type ListedCommands = { status: number; payload: { processes: ProcessRun[] } };

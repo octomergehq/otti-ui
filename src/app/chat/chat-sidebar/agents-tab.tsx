@@ -19,6 +19,7 @@ import { Bot, CircleCheck, CornerLeftUp, ListTree, Loader2, MessageCircleQuestio
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { cn } from "@/lib/utils";
 import { navigateToChatSession } from "@/app/chat/session-navigation";
 import { PANEL_HEAD_BUTTON } from "@/app/chat/panel-head";
@@ -60,8 +61,6 @@ export type AgentsTabProps = {
 
 /** How often the costs are read again while a sub-agent works: they grow with every step. */
 const COST_REFRESH_MS = 30_000;
-/** How often the commands the sub-agents run are listed again while one works (the composer lists them more often). */
-const COMMANDS_REFRESH_MS = 10_000;
 /** How often a teammate's working sub-agent's plan is read again: the change feed that refreshes the owner's doesn't
  * reach teammates (as for the plan banner). */
 const TEAM_PLAN_REFRESH_MS = 10_000;
@@ -297,7 +296,7 @@ function useSubagentActivity(sessionId: string, team: string | null, enabled: bo
     queryKey: ["getActiveProcessRuns", "chat", sessionId],
     queryData: { query: { sessionId, includeSubagents: "true" as const } },
     enabled: enabled && working && team === null,
-    refetchInterval: COMMANDS_REFRESH_MS,
+    refetchInterval: FEED_BACKUP_MS,
   });
   const teamProcesses = useChatProcessRuns(sessionId, { team, enabled: enabled && working && team !== null });
   const recentRows = enabled && team === null && recent.data?.status === 200 ? recent.data.payload : null;

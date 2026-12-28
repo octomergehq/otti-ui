@@ -3,6 +3,7 @@ import { rewriteAddress } from "@/app/navigation/app-history";
 import { WorkerSelector } from "@/app/chat/worker-selector";
 import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, workerStatusText, type PromptWorker } from "@/app/chat/worker-selection";
 import { initialShellWorker, linkedShellWorker, withoutLinkedShellWorker } from "@/project/components/shell-worker-choice";
+import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { cn } from "@/lib/utils";
 import { Loader2, Monitor } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -75,7 +76,7 @@ export function BranchWorkerGate({
   const workersQuery = api.getUserWorkers.useQuery({
     queryKey: ["getUserWorkers"],
     queryData: {},
-    refetchInterval: 3_000,
+    refetchInterval: FEED_BACKUP_MS,
   });
   const loaded = workersQuery.data?.status === 200;
   const workers: PromptWorker[] =

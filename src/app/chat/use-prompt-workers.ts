@@ -9,6 +9,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { client, queryClient } from "@/api/client";
+import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import type { WorkerCapacityView } from "../../../contract";
 import { promptWorkers, type PromptWorker } from "./worker-selection";
 
@@ -32,6 +33,6 @@ function shownWorkers(response: Awaited<ReturnType<typeof client.getUserWorkers>
 
 /** `loaded`: the workers have been read, so that one that isn't among them is no longer the account's. */
 export function usePromptWorkers() {
-  const query = useQuery({ queryKey: WORKERS_KEY, queryFn: () => client.getUserWorkers({}), refetchInterval: 3000, select: shownWorkers });
+  const query = useQuery({ queryKey: WORKERS_KEY, queryFn: () => client.getUserWorkers({}), refetchInterval: FEED_BACKUP_MS, select: shownWorkers });
   return { workers: query.data ?? NONE, loaded: query.data !== undefined, isPending: query.isPending, isError: query.isError };
 }
