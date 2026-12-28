@@ -8,6 +8,7 @@
  * made up here is never one the server refuses (`acceptedMadeUpName`).
  */
 import { foldedPathRelation, GITHUB_OBJECT_ID_NAME, isBranchName } from "@ricsam/r5d-api/branch-names";
+import { messageWords } from "../../shared/message-words";
 
 export const R5D_BRANCH_NAME_MAX_LENGTH = 45;
 export const R5D_BRANCH_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
@@ -58,6 +59,7 @@ const PROMPT_BRANCH_SOURCE_LENGTH = 400;
 /**
  * A new branch named after a prompt: its opening words in kebab case, as many
  * whole words as fit ("Fix the login redirect loop" → `fix-the-login-redirect-loop`),
+ * without the addresses of its pictures, links and mentioned chats (`messageWords`),
  * accents dropped and other characters as separators, never a name the server
  * refuses (`acceptedMadeUpName`). The name is suffixed `-2`, `-3`… while
  * `existing` holds it or a branch below it (`fix` and `fix/login` would share
@@ -67,7 +69,7 @@ const PROMPT_BRANCH_SOURCE_LENGTH = 400;
  * digits to name a branch by. No model is asked: the name is the prompt's.
  */
 export function promptBranchName(prompt: string, existing: Iterable<string>): string | null {
-  const words = prompt.slice(0, PROMPT_BRANCH_SOURCE_LENGTH).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const words = messageWords(prompt).slice(0, PROMPT_BRANCH_SOURCE_LENGTH).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   let base = "";
   for (const word of words) {
     const next = base ? `${base}-${word}` : word.slice(0, R5D_BRANCH_NAME_MAX_LENGTH);
@@ -88,4 +90,14 @@ export function promptBranchName(prompt: string, existing: Iterable<string>): st
     candidate = `${shortenBranchName(base, R5D_BRANCH_NAME_MAX_LENGTH - tail.length)}${tail}`;
   }
   return candidate;
+}
+
+/** What a new branch is for when its draft doesn't say it in words. */
+const WORDLESS_DRAFT = "New task";
+
+/** The new branch New Chat suggests for a draft: named after its words, or `new-task`, `new-task-2`… for a draft
+ * without any, such as a picture or a link alone. Null for an empty draft. */
+export function draftBranchName(draft: string, existing: Iterable<string>): string | null {
+  const names = [...existing];
+  return promptBranchName(draft, names) ?? (draft.trim() ? promptBranchName(WORDLESS_DRAFT, names) : null);
 }
