@@ -160,6 +160,9 @@ export function McpServerCard({ server, servers, projects, projectLabels, projec
     if (!busy) setTokenDraft(null);
   });
   const credential = server.credential;
+  // The last request with the saved authorization was refused (Health says why): it isn't called connected meanwhile.
+  const oauthRefused = credential.oauthConnected && server.health === "auth_required";
+  const oauthWorks = credential.oauthConnected && !oauthRefused;
   const checkedAt = formatMcpTime(server.healthCheckedAt);
   const software = server.protocol ? describeServerSoftware(server.protocol) : null;
   const actions = mcpServerActions(server, run, confirm);
@@ -302,14 +305,14 @@ export function McpServerCard({ server, servers, projects, projectLabels, projec
             <div className="space-y-2 rounded-md border bg-muted/20 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="flex items-center gap-2 text-sm">
-                  {credential.oauthConnected ? <Link2 className="h-4 w-4 text-muted-foreground" /> : <Link2Off className="h-4 w-4 text-muted-foreground" />}
-                  {credential.oauthConnected ? "OAuth connected" : credential.oauthPending ? "Authorization in progress" : "OAuth not connected"}
+                  {oauthWorks ? <Link2 className="h-4 w-4 text-muted-foreground" /> : <Link2Off className="h-4 w-4 text-muted-foreground" />}
+                  {oauthWorks ? "OAuth connected" : oauthRefused ? "OAuth needs reconnecting" : credential.oauthPending ? "Authorization in progress" : "OAuth not connected"}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
                     size="sm"
-                    variant={credential.oauthConnected ? "outline" : "default"}
+                    variant={oauthWorks ? "outline" : "default"}
                     className={TOUCH_BUTTON}
                     disabled={busy}
                     onClick={() => void actions.connectOAuth()}
@@ -324,7 +327,7 @@ export function McpServerCard({ server, servers, projects, projectLabels, projec
                   )}
                 </div>
               </div>
-              {(credential.oauthIssuer || credential.oauthScope || credential.oauthExpiresAt) && (
+              {oauthWorks && (credential.oauthIssuer || credential.oauthScope || credential.oauthExpiresAt) && (
                 <dl className="grid min-w-0 gap-x-4 gap-y-1 text-xs sm:grid-cols-[max-content_minmax(0,1fr)]">
                   {credential.oauthIssuer && (
                     <>
