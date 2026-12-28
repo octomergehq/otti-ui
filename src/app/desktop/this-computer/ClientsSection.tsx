@@ -1,23 +1,24 @@
 /**
  * This computer's worker, browser and Otti Connect, one card each: what each is doing, its version against the
  * server's release, Start or Stop, whether it starts with the app, and its log. The worker card is the app's own
- * worker: workers started with otti-worker are separate. While another process holds the app's worker's state
- * ("external"), its card says so and has no Start or Stop. Under them, whether this computer is kept awake while agents
- * work on it, which is one setting for all of them.
+ * worker (on Windows a remote, and called one): workers started with otti-worker are separate. While another process
+ * holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run on
+ * this computer only says why. Under them, whether this computer is kept awake while agents work on it, which is one
+ * setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Square, type LucideIcon } from "lucide-react";
+import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Server, Square, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
-import { ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
+import { DocsLink, ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
 import { shortVersion } from "@/app/settings/machines/client-info";
 import { KeepAwakeField } from "@/app/components/KeepAwakeField";
 import { desktop, desktopErrorText, type LocalClientKind, type LocalClientStatus } from "../bridge";
 import {
-  CLIENT_NAMES,
   clientBusy,
   clientCanStart,
+  clientName,
   clientOutside,
   clientRunningLine,
   clientRuns,
@@ -29,6 +30,7 @@ import {
   setClientAutoStart,
   startClient,
   stopClient,
+  workerIsRemote,
 } from "../clients";
 import { setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
 import { Row, Rows, SwitchRow } from "./parts";
@@ -37,11 +39,17 @@ const KINDS: LocalClientKind[] = ["worker", "browser", "connect"];
 
 const ICONS: Record<LocalClientKind, LucideIcon> = { worker: Monitor, browser: Chromium, connect: Plug };
 
-const ABOUT: Record<LocalClientKind, string> = {
-  worker: "Where agents run commands and keep your workspace.",
-  browser: "Google Chrome on this computer, with its own profile, for agents to use.",
-  connect: "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.",
-};
+/** What a client is for. */
+function about(kind: LocalClientKind): ReactNode {
+  if (kind === "browser") return "Google Chrome on this computer, with its own profile, for agents to use.";
+  if (kind === "connect") return "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.";
+  if (!workerIsRemote()) return "Where agents run commands and keep your workspace.";
+  return (
+    <>
+      Agents can run commands on this computer. For chats to run here, <DocsLink page="get-started/windows-worker">run a worker in WSL</DocsLink>.
+    </>
+  );
+}
 
 function stateTone(status: LocalClientStatus): StatusTone {
   if (clientRuns(status)) return "ok";
@@ -64,11 +72,7 @@ export function ClientsSection() {
   const clients = useDesktopClients();
   const [log, setLog] = useState<LocalClientKind | null>(null);
   return (
-    <SettingsSection
-      id="clients"
-      title="Worker, browser and Otti Connect"
-      description="Otti Desktop installs them at the server's release, runs them on this computer and keeps them up to date."
-    >
+    <SettingsSection id="clients" title={`${clientName("worker")}, browser and Otti Connect`}>
       {!capable ? (
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">This version of Otti Desktop can't run clients on this computer.</p>
       ) : (
@@ -103,8 +107,8 @@ function KeepAwakeCard() {
 }
 
 function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: LocalClientStatus | null; onLog: () => void }) {
-  const Icon = ICONS[kind];
-  const name = CLIENT_NAMES[kind];
+  const Icon = kind === "worker" && workerIsRemote() ? Server : ICONS[kind];
+  const name = clientName(kind);
   const [pending, setPending] = useState<"start" | "stop" | null>(null);
   const run = async (action: "start" | "stop") => {
     setPending(action);
@@ -156,7 +160,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
               </StatusBadge>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">{ABOUT[kind]}</p>
+          <p className="text-sm text-muted-foreground">{about(kind)}</p>
           {status && runningLine ? (
             <p className="break-words text-sm">{runningLine}</p>
           ) : status?.label && kind === "worker" ? (
@@ -178,38 +182,39 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
           ) : status.lastError && (outside || clientRuns(status)) ? (
             <Notice>{status.lastError}</Notice>
           ) : null}
-          <Rows className="rounded-none border-x-0 border-b-0">
-            {kind === "connect" && (clientRuns(status) || status.state === "starting") ? (
+          {unavailable ? null : (
+            <Rows className="rounded-none border-x-0 border-b-0">
+              {kind === "connect" && (clientRuns(status) || status.state === "starting") ? (
+                <Row
+                  label="Sign-in code"
+                  note="It signs in with a code it prints in its log."
+                  control={
+                    <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
+                      <ScrollText aria-hidden />
+                      Show the log
+                    </Button>
+                  }
+                />
+              ) : null}
+              <Row label="Version" note={versionText(status)} />
+              <SwitchRow
+                label="Start with Otti Desktop"
+                note={`Starts ${kind === "connect" ? name : `the ${name.toLowerCase()}`} whenever Otti Desktop starts.`}
+                checked={status.autoStart}
+                onChange={(value) => void setClientAutoStart(kind, value)}
+              />
               <Row
-                label="Sign-in code"
-                note="It signs in with a code it prints in its log."
+                label="Log"
+                note="Its latest output."
                 control={
-                  <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
+                  <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
                     <ScrollText aria-hidden />
-                    Show the log
+                    Show log
                   </Button>
                 }
               />
-            ) : null}
-            <Row label="Version" note={versionText(status)} />
-            <SwitchRow
-              label="Start with Otti Desktop"
-              note={`Starts ${kind === "connect" ? name : `the ${name.toLowerCase()}`} whenever Otti Desktop starts.`}
-              checked={status.autoStart}
-              disabled={unavailable}
-              onChange={(value) => void setClientAutoStart(kind, value)}
-            />
-            <Row
-              label="Log"
-              note="Its latest output."
-              control={
-                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
-                  <ScrollText aria-hidden />
-                  Show log
-                </Button>
-              }
-            />
-          </Rows>
+            </Rows>
+          )}
         </>
       ) : null}
     </section>
@@ -233,7 +238,7 @@ function Notice({ tone = "muted", children }: { tone?: "muted" | "error"; childr
 /** A client's latest output, read when the dialog opens and again on Refresh. */
 function ClientLog({ kind, onClose }: { kind: LocalClientKind | null; onClose: () => void }) {
   return (
-    <ResponsiveSheet open={kind !== null} onOpenChange={(open) => (open ? undefined : onClose())} title={kind ? `${CLIENT_NAMES[kind]} log` : "Log"} description="Its latest output on this computer." wide>
+    <ResponsiveSheet open={kind !== null} onOpenChange={(open) => (open ? undefined : onClose())} title={kind ? `${clientName(kind)} log` : "Log"} description="Its latest output on this computer." wide>
       {kind ? <LogText key={kind} kind={kind} /> : null}
     </ResponsiveSheet>
   );

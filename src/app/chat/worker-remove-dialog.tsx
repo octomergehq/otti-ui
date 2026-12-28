@@ -11,7 +11,9 @@
  *   removal (`filesDeletable`): **Also delete its files** (checked), its data
  *   directory on its machine. Otherwise they stay, and may include the secrets
  *   its commands got: for one that is offline the form says what they are,
- *   where, and the command that deletes them there.
+ *   where, and the command that deletes them there. A remote holds no
+ *   workspace, so its form names what its data directory has, its logs and
+ *   artifacts (`keptBy`), and says nothing of them for a shutdown.
  * - **To its sign-in** (SignInChoices.tsx): keep it (chosen first for a
  *   shutdown, and when anything else uses it), take away only this machine's
  *   access, or sign the whole machine out. A connected machine whose release
@@ -77,6 +79,10 @@ export const removalPaused = (removal: WorkerRemoval | null | undefined): remova
 /** Whether it is (or was) a shutdown, which leaves the machine listed. */
 export const isShutdown = (removal: Pick<WorkerRemoval, "action"> | null | undefined) => removal?.action === "shutdown";
 
+/** What a machine keeps in its data directory, after "its": a worker its files, the copy of your workspace among them; a
+ * remote, which holds no workspace, its logs and what chats saved there. */
+export const keptBy = (remote: boolean) => (remote ? "logs and artifacts" : "files");
+
 /** What the dialog knew of the machine when it began to follow its removal: the views read it once the machine has left the lists.
  * `secrets`: its commands got the account's secrets, as everywhere but on a restricted remote. `takesRemoval`: its release
  * takes the removal and it finished starting (`filesDeletable`): it can be asked to stop, and deletes its files when asked. */
@@ -107,8 +113,12 @@ function Path({ children }: { children: string }) {
 }
 
 /** What a service manager does with a machine that was shut down or removed: started again, it is refused, or with a
- * kept sign-in it connects (and is back on your lists). */
-function serviceNote(action: MachineAction, keptSignIn: boolean) {
+ * kept sign-in it connects (and is back on your lists). On Windows what starts it again is a shortcut or a task. */
+function serviceNote(action: MachineAction, keptSignIn: boolean, windows: boolean) {
+  if (windows)
+    return `If a shortcut in the Startup folder or a scheduled task starts it on that machine, remove that too: otherwise it ${
+      !keptSignIn ? "is refused at every start" : action === "shutdown" ? "connects again" : "connects again and is back on your lists"
+    }.`;
   return action === "shutdown"
     ? `If a service keeps it running on that machine (launchd, a container's restart policy), it starts again and ${
         keptSignIn ? "connects" : "is refused, again and again"
@@ -121,14 +131,18 @@ function serviceNote(action: MachineAction, keptSignIn: boolean) {
 /** Said after where the files of a removed machine stay; a restricted remote never got a secret. */
 const secretsNote = (facts: MachineFacts | null) => (facts?.secrets === false ? "" : " They may include your secrets.");
 
-/** One line for a toast: what became of the files of a removal or shutdown that ended while the dialog was closed. */
-function filesSummary(removal: WorkerRemoval, facts: MachineFacts | null): string {
+/** One line for a toast: what became of the files of a removal or shutdown that ended while the dialog was closed; none
+ * for a remote's shutdown, which changes nothing there. */
+function filesSummary(removal: WorkerRemoval, facts: MachineFacts | null): string | undefined {
   const files = removal.files;
   const where = files?.leftover ?? files?.directory ?? null;
-  if (files?.state === "deleted") return "Its files there are deleted.";
-  if (files?.state === "partial") return `Some of its files couldn't be deleted${where ? `: they are in ${where}` : ""}.`;
-  if (files?.state === "unknown") return `It didn't say whether it deleted its files${where ? `: check ${where}` : ""}.`;
-  return `Its files stay on that machine${where ? `, in ${where}` : ""}.${isShutdown(removal) ? "" : secretsNote(facts)}`;
+  const remote = removal.kind === "remote";
+  const kept = keptBy(remote);
+  if (isShutdown(removal) && remote) return undefined;
+  if (files?.state === "deleted") return `Its ${kept} there are deleted.`;
+  if (files?.state === "partial") return `Some of its ${kept} couldn't be deleted${where ? `: they are in ${where}` : ""}.`;
+  if (files?.state === "unknown") return `It didn't say whether it deleted its ${kept}${where ? `: check ${where}` : ""}.`;
+  return `Its ${kept} stay on that machine${where ? `, in ${where}` : ""}.${isShutdown(removal) ? "" : secretsNote(facts)}`;
 }
 
 /**
@@ -401,6 +415,7 @@ function ConfirmView({
   const revokes = listed && (choice.choosing ? choice.plan?.action === "revoke" : true);
   const ready = !signIn.loading && !signIn.error;
   const verb = shutdown ? "Shut down" : "Remove";
+  const kept = keptBy(facts.remote);
 
   const confirm = async () => {
     if (starting || !ready) return;
@@ -434,8 +449,8 @@ function ConfirmView({
     <>
       <Header title={live ? `Shut down or remove ${label}?` : `Remove ${label}?`}>
         {live
-          ? "It is connected. Choose what happens to it, its files and its sign-in."
-          : `It is offline${lastSeen ? ` (${lastSeen})` : ""}, so its files stay on that machine.`}
+          ? `It is connected. Choose what happens to ${facts.remote ? "it" : "it, its files"} and its sign-in.`
+          : `It is offline${lastSeen ? ` (${lastSeen})` : ""}, so its ${kept} stay on that machine.`}
       </Header>
 
       {live ? (
@@ -462,10 +477,12 @@ function ConfirmView({
         </ul>
       )}
 
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <FormSectionTitle>Its files</FormSectionTitle>
-        <FilesPart label={label} live={live} action={action} facts={facts} checked={deleteChecked} onCheckedChange={setDeleteChecked} disabled={starting} />
-      </div>
+      {facts.remote && shutdown ? null : (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <FormSectionTitle>Its {kept}</FormSectionTitle>
+          <FilesPart label={label} live={live} action={action} facts={facts} checked={deleteChecked} onCheckedChange={setDeleteChecked} disabled={starting} />
+        </div>
+      )}
 
       <div className="flex min-w-0 flex-col gap-2">
         <FormSectionTitle>Its sign-in</FormSectionTitle>
@@ -524,7 +541,7 @@ function ConfirmView({
       </div>
 
       <ul className="flex flex-col gap-1.5">
-        <Consequence icon={RotateCcw}>{serviceNote(action, keeping)}</Consequence>
+        <Consequence icon={RotateCcw}>{serviceNote(action, keeping, facts.windows)}</Consequence>
       </ul>
 
       {error ? (
@@ -576,6 +593,7 @@ function FilesPart({
   disabled: boolean;
 }) {
   const id = useId();
+  const kept = keptBy(facts.remote);
   const directory = facts.dataDirectory;
   const where = directory ? (
     <>
@@ -616,17 +634,17 @@ function FilesPart({
         />
         <span className="min-w-0 flex-1">
           <span id={`${id}-title`} className="block text-[13px] font-semibold text-foreground">
-            Also delete its files on {label}
+            Also delete its {kept} on {label}
           </span>
           <span id={`${id}-what`} className="mt-0.5 block leading-[1.45]">
             {!checked ? (
               // Unchecked, the text says what happens instead: nothing of the machine's is deleted.
               <>
-                Its files stay on {label}
+                Its {kept} stay on {label}
                 {where}.{secretsNote(facts)} Delete them there when you no longer need them.{facts.remote ? null : " It still publishes what it can before it stops."}
               </>
             ) : facts.remote ? (
-              <>Deletes its data directory{where}: its logs, chats&apos; artifacts saved there and downloaded updates. A remote holds no workspace.</>
+              <>Deletes its data directory{where}.</>
             ) : (
               <>
                 Deletes its data directory{where}: its copy of your workspace, project repositories, logs and downloaded updates. It publishes what it can
@@ -642,7 +660,7 @@ function FilesPart({
     return (
       <ul className="flex flex-col gap-1.5">
         <Consequence icon={HardDrive}>
-          Its files stay on {label}
+          Its {kept} stay on {label}
           {inDirectory}
           {facts.ready
             ? ": its release can't delete them. Update it first to delete them from here."
@@ -650,7 +668,8 @@ function FilesPart({
         </Consequence>
       </ul>
     );
-  const what = facts.remote ? "Chats' artifacts saved there and its logs" : "Its copy of your workspace, chats' artifacts saved there and its logs";
+  // A remote's are named right above.
+  const what = facts.remote ? "They" : "Its copy of your workspace, chats' artifacts saved there and its logs";
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
@@ -666,7 +685,7 @@ function FilesPart({
           )}
         </Consequence>
       </ul>
-      {directory ? <CopyCommand command={deleteDirectoryCommand(directory, facts.windows)} label="command that deletes its files" /> : null}
+      {directory ? <CopyCommand command={deleteDirectoryCommand(directory, facts.windows)} label={`command that deletes its ${kept}`} /> : null}
     </div>
   );
 }
@@ -692,7 +711,7 @@ function removalSteps(removal: WorkerRemoval, facts: MachineFacts | null): Step[
   const steps: Step[] = [];
   if (itself && !remote) steps.push({ key: "publish", title: "Publish its changes", phases: ["publishing"] });
   if (itself)
-    steps.push({ key: "stop", title: removal.deleteFiles ? "Stop it and delete its files" : "Stop it", phases: remote ? ["publishing", "stopping", "deleting"] : ["stopping", "deleting"] });
+    steps.push({ key: "stop", title: removal.deleteFiles ? `Stop it and delete its ${keptBy(remote)}` : "Stop it", phases: remote ? ["publishing", "stopping", "deleting"] : ["stopping", "deleting"] });
   if (isShutdown(removal)) {
     if (removal.signIn !== "keep") steps.push({ key: "sign-out", title: itself ? "Sign it out" : "Sign it out, which stops it", phases: ["signing-out"] });
   } else steps.push({ key: "sign-out", title: removal.signIn === "keep" ? "Take it off your lists" : "Sign it out and take it off your lists", phases: ["signing-out"] });
@@ -869,21 +888,25 @@ function PausedView({
 
 /** What became of its files: deleted, or where what is left of them is, with the command that deletes it there, and for a
  * machine that was offline (`connected`) what to do when nobody can run it. A machine that was only shut down keeps them
- * for when it starts again: no command deletes them. */
+ * for when it starts again: no command deletes them, and a remote's aren't mentioned. */
 function FilesOutcome({
   label,
+  remote,
   files,
   facts,
   shutdown,
   connected,
 }: {
   label: string;
+  remote: boolean;
   files: NonNullable<WorkerRemoval["files"]>;
   facts: MachineFacts | null;
   shutdown: boolean;
   connected: boolean;
 }) {
   const windows = !!facts?.windows;
+  const kept = keptBy(remote);
+  if (shutdown && remote) return null;
   if (shutdown)
     return (
       <ul className="flex flex-col gap-1.5">
@@ -914,7 +937,7 @@ function FilesOutcome({
       <ul className="flex flex-col gap-1.5">
         {files.state === "deleted" ? (
           <Consequence icon={Trash2}>
-            Deleted its files on {label}
+            Deleted its {kept} on {label}
             {files.directory ? (
               <>
                 : <Path>{files.directory}</Path>
@@ -924,19 +947,19 @@ function FilesOutcome({
           </Consequence>
         ) : files.state === "partial" ? (
           <Consequence icon={HardDrive}>
-            It deleted its files, except some it couldn&apos;t{deleteIt ? <>: they are in {deleteIt}</> : "."}
+            It deleted its {kept}, except some it couldn&apos;t{deleteIt ? <>: they are in {deleteIt}</> : "."}
           </Consequence>
         ) : files.state === "unknown" ? (
           <Consequence icon={HardDrive}>
-            It didn&apos;t say whether it deleted its files{deleteIt ? <>: what is left of them is in {deleteIt}</> : <>; they were {root}.</>}
+            It didn&apos;t say whether it deleted its {kept}{deleteIt ? <>: what is left of them is in {deleteIt}</> : <>; they were {root}.</>}
           </Consequence>
         ) : (
           <Consequence icon={HardDrive}>
-            Its files stay on that machine{deleteIt ? <>, in {deleteIt}</> : <>, {root}.{secretsNote(facts)} Delete them there.</>}
+            Its {kept} stay on that machine{deleteIt ? <>, in {deleteIt}</> : <>, {root}.{secretsNote(facts)} Delete them there.</>}
           </Consequence>
         )}
       </ul>
-      {left && files.state !== "deleted" ? <CopyCommand command={deleteDirectoryCommand(left, windows)} label="command that deletes its files" /> : null}
+      {left && files.state !== "deleted" ? <CopyCommand command={deleteDirectoryCommand(left, windows)} label={`command that deletes its ${kept}`} /> : null}
       {files.state === "kept" && !connected && facts?.secrets !== false ? (
         <ul className="flex flex-col gap-1.5">
           <Consequence icon={KeyRound}>If the machine is lost or someone else has it, replace your secrets with new ones.</Consequence>
@@ -970,7 +993,7 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
             : "It stopped and stays on your lists, disconnected. Its settings show the command that starts it again on its machine."}
       </Header>
 
-      <FilesOutcome label={label} files={files} facts={facts} shutdown={shutdown} connected={removal.connected} />
+      <FilesOutcome label={label} remote={removal.kind === "remote"} files={files} facts={facts} shutdown={shutdown} connected={removal.connected} />
 
       {removal.unpublished.length || removal.unpublishedMore ? (
         <div className="flex min-w-0 flex-col gap-1.5">
@@ -1023,7 +1046,7 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
             <b>{clientName(other)}</b> keeps your secrets, but not Full access: {CREDENTIAL_CLIENT_LABELS.r5dctl} no longer works in its commands.
           </Consequence>
         ))}
-        <Consequence icon={RotateCcw}>{serviceNote(shutdown ? "shutdown" : "remove", removal.signIn === "keep")}</Consequence>
+        <Consequence icon={RotateCcw}>{serviceNote(shutdown ? "shutdown" : "remove", removal.signIn === "keep", !!facts?.windows)}</Consequence>
       </ul>
       <AlertDialogFooter>
         <AlertDialogAction autoFocus>Done</AlertDialogAction>

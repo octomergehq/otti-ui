@@ -44,7 +44,7 @@ import { hostInfoString, installCommandNames, shortVersion, signInCommand, syste
 import { formatBytes } from "./worker-capacity-text";
 import { notTakingWorkStatusText, promptWorkers, workerStatusText } from "./worker-selection";
 import { workerRowState, type WorkerRowState } from "./worker-row";
-import { isShutdown, removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
+import { isShutdown, keptBy, removalOngoing, removalPaused, WorkerRemoveDialog } from "./worker-remove-dialog";
 import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
@@ -215,9 +215,9 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
               <DangerAction title={live ? `Shut down or remove ${label}` : `Remove ${label}`} actionLabel={live ? "Shut down or remove…" : "Remove…"} onAction={onRemove}>
                 {live
                   ? `Stop it now and keep it on your lists, or remove it from your account. You choose what happens to its sign-in${
-                      worker.filesDeletable ? ", and to its files when you remove it" : ""
+                      worker.filesDeletable ? `, and to its ${keptBy(remote)} when you remove it` : ""
                     }.`
-                  : "Takes it off your lists, and you choose what happens to its sign-in; its files stay on the machine. Chats keep the history of what ran there."}
+                  : `Takes it off your lists, and you choose what happens to its sign-in; its ${keptBy(remote)} stay on the machine. Chats keep the history of what ran there.`}
                 {failed ? (
                   <span role="status" className="mt-1 block text-destructive [overflow-wrap:anywhere]">
                     Its last {isShutdown(failed) ? "shutdown" : "removal"} failed: {failed.error?.message ?? failed.message}

@@ -9,11 +9,28 @@ import { toast } from "@/components/ui/toast";
 import { desktop, desktopErrorText, type LocalClientKind, type LocalClientState, type LocalClientStatus } from "./bridge";
 import { desktopState, setDesktopState } from "./state";
 
-export const CLIENT_NAMES: Record<LocalClientKind, string> = {
+const NAMES: Record<LocalClientKind, string> = {
   worker: "Worker",
   browser: "Browser",
   connect: "Otti Connect",
 };
+
+/** Whether the app's own worker is a remote, as on Windows: it runs agents' commands and holds no workspace (a worker
+ * with one runs in WSL there). */
+export function workerIsRemote(): boolean {
+  return desktopState().info?.platform === "win32";
+}
+
+/** The clients that run on this computer, in words: "worker, browser and Otti Connect", or on Windows, where Otti Connect
+ * doesn't run, "remote and browser". */
+export function clientsInWords(conjunction: "and" | "or" = "and"): string {
+  return workerIsRemote() ? `remote ${conjunction} browser` : `worker, browser ${conjunction} Otti Connect`;
+}
+
+/** What a client of this computer is called, as the server's lists call it. */
+export function clientName(kind: LocalClientKind): string {
+  return kind === "worker" && workerIsRemote() ? "Remote" : NAMES[kind];
+}
 
 export function clientStateLabel(state: LocalClientState): string {
   switch (state) {
@@ -65,7 +82,8 @@ export function clientCanStart(status: LocalClientStatus | null | undefined): bo
   return status.state === "stopped" || status.state === "failed" || status.state === "not-installed";
 }
 
-/** Why a start didn't go through (a cancelled permission, a failure), to show beside what was clicked. */
+/** Why a start didn't go through (a failure, or no permission), to show beside what was clicked; null when the person
+ * cancelled the app's dialog. Apps up to 0.1.13 say something then too, since only their tray asks again. */
 export function clientStartProblem(status: LocalClientStatus | null | undefined): string | null {
   if (!status || clientRuns(status) || clientBusy(status) || clientUnavailable(status)) return null;
   return status.lastError;
@@ -85,7 +103,7 @@ export function clientStoppedNote(status: LocalClientStatus | null | undefined):
  * A browser's label is the server's ID for it, not a name: "Browser runs on this computer". */
 export function clientRunningLine(status: LocalClientStatus | null | undefined): string | null {
   if (!status || !clientRuns(status)) return null;
-  const name = CLIENT_NAMES[status.kind];
+  const name = clientName(status.kind);
   const label = status.kind === "worker" ? status.label : null;
   const who = label ? `${name} ${label}` : clientOutside(status) && status.kind !== "connect" ? `A ${name.toLowerCase()}` : name;
   return `${who} runs on this computer${clientOutside(status) ? " (started outside the app)" : ""}`;
@@ -137,14 +155,14 @@ export async function startClient(kind: LocalClientKind): Promise<LocalClientSta
     const status = await desktop.startClient(kind);
     applyStatus(status);
     const problem = clientStartProblem(status);
-    if (problem) toast.error(`${CLIENT_NAMES[kind]} didn't start`, problem);
+    if (problem) toast.error(`${clientName(kind)} didn't start`, problem);
     // Another process runs the app's worker already: the app doesn't start a second copy.
     else if (kind === "worker" && clientOutside(status)) toast.info(`${clientRunningLine(status)}.`, status.lastError ?? undefined);
     else if (kind === "connect" && !clientUnavailable(status) && desktopState().info?.platform !== "win32")
       toast.info("Otti Connect is starting", "It signs in with a code it prints in its log: Settings → This computer → Otti Connect → Log.");
     return status;
   } catch (error) {
-    toast.error(`${CLIENT_NAMES[kind]} couldn't start`, desktopErrorText(error));
+    toast.error(`${clientName(kind)} couldn't start`, desktopErrorText(error));
     return null;
   } finally {
     refreshAppSettings();
@@ -156,18 +174,21 @@ export async function stopClient(kind: LocalClientKind): Promise<void> {
   try {
     applyStatus(await desktop.stopClient(kind));
   } catch (error) {
-    toast.error(`${CLIENT_NAMES[kind]} couldn't stop`, desktopErrorText(error));
+    toast.error(`${clientName(kind)} couldn't stop`, desktopErrorText(error));
   } finally {
     refreshAppSettings();
   }
 }
 
+/** Sets whether it starts with the app, which asks in its own dialog first for a client that isn't allowed here yet. */
 export async function setClientAutoStart(kind: LocalClientKind, autoStart: boolean): Promise<void> {
   if (!desktop) return;
   try {
     applyStatus(await desktop.setClientAutoStart(kind, autoStart));
   } catch (error) {
     toast.error("Couldn't change it", desktopErrorText(error));
+  } finally {
+    refreshAppSettings();
   }
 }
 

@@ -10,7 +10,7 @@ import { useLocation } from "@richie-router/react";
 import { Loader2 } from "lucide-react";
 import { SettingsPage } from "@/app/settings/settings-ui";
 import { inDesktop } from "../bridge";
-import { refreshAppSettings, refreshClients } from "../clients";
+import { clientsInWords, refreshAppSettings, refreshClients } from "../clients";
 import { useDesktopInfo } from "../state";
 import { AboutSection } from "./AboutSection";
 import { AccountSection } from "./AccountSection";
@@ -20,12 +20,12 @@ import { ClientsSection } from "./ClientsSection";
 import { MacosVmsSection } from "./MacosVmsSection";
 import { UiSourceSection } from "./UiSourceSection";
 
-const DESCRIPTION = "Otti Desktop runs your worker, browser and Otti Connect on this computer, at the server's release.";
+const description = () => `Otti Desktop installs and runs your ${clientsInWords()} on this computer, and keeps them up to date.`;
 
 export function ThisComputerPage() {
   if (!inDesktop)
     return (
-      <SettingsPage title="This computer" description={DESCRIPTION}>
+      <SettingsPage title="This computer" description={description()}>
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
           This page is part of Otti Desktop, the desktop app: there it shows this computer's worker, browser and Otti Connect, and the app's own settings.
         </p>
@@ -55,7 +55,7 @@ function DesktopThisComputerPage() {
   }, [section, info]);
 
   return (
-    <SettingsPage title="This computer" description={DESCRIPTION}>
+    <SettingsPage title="This computer" description={description()}>
       {info ? (
         <>
           <AccountSection />

@@ -13,6 +13,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { toast } from "@/components/ui/toast";
 import { SettingsSection, TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type AppSettings, type EditorSettings } from "../bridge";
+import { workerIsRemote } from "../clients";
 import { copyLocalPath, localWorkspaceOf, revealLabel, revealLocalFolder } from "../local-folders";
 import { setDesktopState, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "../state";
 import { Row, Rows } from "./parts";
@@ -27,7 +28,7 @@ export function BranchesHereSection() {
     <SettingsSection
       id="editor"
       title="Branches on this computer"
-      description="The worker on this computer keeps a copy of every branch, current within seconds of a change wherever an agent works. A branch's menu opens it in your editor, shows it in the file manager or copies its path."
+      description={`${workerIsRemote() ? "A worker in WSL on this computer" : "The worker on this computer"} keeps a copy of every branch, current within seconds of a change wherever an agent works. A branch's menu opens it in your editor, shows it in the file manager or copies its path.`}
     >
       <Rows>
         <ProjectsFolderRow />
@@ -46,7 +47,7 @@ function ProjectsFolderRow() {
     return (
       <Row
         label="Your projects"
-        note={platform === "win32" ? "On Windows, a worker in WSL keeps them: run otti-worker there." : "No copy here yet: start the worker on this computer, above."}
+        note={platform === "win32" ? "No copy here yet: run otti-worker in WSL." : "No copy here yet: start the worker on this computer, above."}
       />
     );
   const folder = `${workspace.root.replace(/[\\/]+$/, "")}${workspace.root.startsWith("\\\\") ? "\\" : "/"}projects`;

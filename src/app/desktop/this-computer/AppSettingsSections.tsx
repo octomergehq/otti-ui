@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { EmptyState, SettingsSection, TOUCH_BUTTON, useConfirm } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type AppSettings } from "../bridge";
+import { clientsInWords } from "../clients";
 import { setDesktopState, useDesktopAppSettings, useDesktopCapability } from "../state";
 import { hostOf, Row, Rows, SwitchRow } from "./parts";
 
@@ -48,7 +49,7 @@ export function ConsentSection() {
     >
       {dialog}
       {settings.clientConsent.length === 0 ? (
-        <EmptyState>None yet. Starting a worker, browser or Otti Connect here asks first.</EmptyState>
+        <EmptyState>None yet. Starting a {clientsInWords("or")} here asks first.</EmptyState>
       ) : (
         <Rows>
           {settings.clientConsent.map((entry) => (

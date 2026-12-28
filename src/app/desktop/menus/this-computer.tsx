@@ -6,7 +6,8 @@
  * process holds the app's worker's state (its state "external"), the menu offers no Start and says what runs. A
  * worker needs a sign-in with Full access, which the app refuses to start one without: the menu then leads to
  * Settings → This computer, which asks for it. Starting selects nothing: once the client connects, the menu lists
- * it, marked "this computer". One that its settings shut down (or removed) says so under its Start.
+ * it, marked "this computer". One that its settings shut down (or removed) says so under its Start. On Windows the
+ * app's worker is a remote, and is called one.
  *
  * Outside the desktop app the hook returns nothing and the parts aren't rendered (their callers check `inDesktop`).
  */
@@ -17,11 +18,12 @@ import { queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { DocsLink } from "@/app/settings/settings-ui";
 import type { LocalClientStatus } from "../bridge";
 import {
-  CLIENT_NAMES,
   clientBusy,
   clientCanStart,
+  clientName,
   clientOutside,
   clientRunningLine,
   clientStartProblem,
@@ -103,7 +105,8 @@ function useNeedsFullAccess(kind: MenuClientKind): boolean {
   return kind === "worker" && !!account?.signedIn && !account.canRunWorker;
 }
 
-const FULL_ACCESS_NOTE = "Running a worker here needs Full access: allow it in Settings → This computer.";
+/** Why a start needs Full access, and where to allow it. */
+const fullAccessNote = (name: string) => `Running a ${name} here needs Full access: allow it in Settings → This computer.`;
 
 function useStart(kind: MenuClientKind) {
   const [starting, setStarting] = useState(false);
@@ -131,7 +134,7 @@ export function ThisComputerMenuSection({ kind, listed }: { kind: MenuClientKind
   useMenuRefresh(kind, status);
   const part = shown(status, listed, needsFullAccess);
   if (!part || !status) return null;
-  const name = CLIENT_NAMES[kind].toLowerCase();
+  const name = clientName(kind).toLowerCase();
   const busy = part.kind === "busy" || starting;
   const problem = part.kind === "start" && !busy ? clientStartProblem(status) : null;
   const stoppedNote = part.kind === "start" && !busy ? clientStoppedNote(status) : null;
@@ -148,7 +151,7 @@ export function ThisComputerMenuSection({ kind, listed }: { kind: MenuClientKind
           <KeyRound aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="text-xs font-medium leading-4">Start {name} on this computer</span>
-            <span className="text-[11px] leading-[14px] text-muted-foreground">{FULL_ACCESS_NOTE}</span>
+            <span className="text-[11px] leading-[14px] text-muted-foreground">{fullAccessNote(name)}</span>
           </span>
         </Link>
       ) : (
@@ -167,7 +170,7 @@ export function ThisComputerMenuSection({ kind, listed }: { kind: MenuClientKind
             <Play aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
           )}
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-xs font-medium leading-4">{part.kind === "busy" ? `${CLIENT_NAMES[kind]} on this computer` : `Start ${name} on this computer`}</span>
+            <span className="text-xs font-medium leading-4">{part.kind === "busy" ? `${clientName(kind)} on this computer` : `Start ${name} on this computer`}</span>
             {part.kind === "busy" ? (
               <span role="status" className="text-[11px] leading-[14px] text-muted-foreground">
                 {clientStateLabel(status.state)}
@@ -196,6 +199,7 @@ export function ThisComputerEmptyStart({ kind }: { kind: MenuClientKind }) {
   useMenuRefresh(kind, status);
   const part = shown(status, false, needsFullAccess);
   if (!part || !status) return null;
+  const name = clientName(kind).toLowerCase();
   if (part.kind === "running")
     return (
       <div className="mt-2 w-full text-left">
@@ -208,10 +212,10 @@ export function ThisComputerEmptyStart({ kind }: { kind: MenuClientKind }) {
         <Button asChild size="sm" className="h-[30px] w-full text-[12.5px]">
           <Link to={APP_ROUTE_PATHS.settingsThisComputer} hash="sign-in">
             <KeyRound aria-hidden />
-            Start {CLIENT_NAMES[kind].toLowerCase()} on this computer
+            Start {name} on this computer
           </Link>
         </Button>
-        <p className="text-[11px] leading-[14px] text-muted-foreground">{FULL_ACCESS_NOTE}</p>
+        <p className="text-[11px] leading-[14px] text-muted-foreground">{fullAccessNote(name)}</p>
       </div>
     );
   const busy = part.kind === "busy" || starting;
@@ -221,12 +225,22 @@ export function ThisComputerEmptyStart({ kind }: { kind: MenuClientKind }) {
     <div className="mt-2 w-full space-y-1.5">
       <Button type="button" size="sm" className="h-[30px] w-full text-[12.5px]" disabled={busy} onClick={() => void start()}>
         {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Play aria-hidden />}
-        {part.kind === "busy" ? clientStateLabel(status.state) : `Start ${CLIENT_NAMES[kind].toLowerCase()} on this computer`}
+        {part.kind === "busy" ? clientStateLabel(status.state) : `Start ${name} on this computer`}
       </Button>
       {stoppedNote ? <p className="break-words text-[11px] leading-[14px] text-muted-foreground">{stoppedNote}</p> : null}
       {kind === "browser" && part.kind === "start" && !problem && !stoppedNote ? <p className="text-[11px] leading-[14px] text-muted-foreground">{BROWSER_HINT}</p> : null}
       {problem ? <p className="break-words text-[11px] leading-[14px] text-destructive">{problem}</p> : null}
     </div>
+  );
+}
+
+/** In place of that Start where a chat picks its worker on Windows: the app's own is a remote there, which a chat can't
+ * run on, so this leads to how to run a worker on this computer. */
+export function WslWorkerLink() {
+  return (
+    <p className="mt-0.5 text-xs">
+      <DocsLink page="get-started/windows-worker">Run a worker in WSL</DocsLink>
+    </p>
   );
 }
 

@@ -11,6 +11,7 @@ import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useLogOut } from "@/app/log-out";
 import { SettingsSection, TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText } from "../bridge";
+import { clientName } from "../clients";
 import { chooseServer } from "../sign-in";
 import { setDesktopState, useDesktopAccount, useDesktopSignIn } from "../state";
 import { hostOf, Row, Rows } from "./parts";
@@ -24,6 +25,7 @@ export function AccountSection() {
   const user = account.user;
   const name = user?.name?.trim() || user?.email || "Your account";
   const waiting = signIn.state === "waiting" ? signIn : null;
+  const worker = clientName("worker").toLowerCase();
   // An app from before the server picker offers it in its menu only.
   const canChooseServer = typeof desktop?.chooseServer === "function";
 
@@ -82,8 +84,8 @@ export function AccountSection() {
           label="Access"
           note={
             account.canRunWorker
-              ? "Full access: this computer can run your worker and browser."
-              : "This sign-in can't run a worker on this computer. Allow Full access in your browser to run one."
+              ? `Full access: this computer can run your ${worker} and browser.`
+              : `This sign-in can't run a ${worker} on this computer. Allow Full access in your browser to run one.`
           }
           control={
             account.canRunWorker || waiting ? null : (

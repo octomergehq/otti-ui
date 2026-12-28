@@ -25,6 +25,7 @@ export type UserDocsPage =
   | "get-started/cloud-server"
   | "get-started/add-remote"
   | "get-started/macos-worker"
+  | "get-started/windows-worker"
   | "get-started/browser"
   | "get-started/mcp-servers"
   | "get-started/connect-apps"

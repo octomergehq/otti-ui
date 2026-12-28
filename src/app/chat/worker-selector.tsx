@@ -44,8 +44,9 @@ import { AddWorkerDialog } from "@/app/components/AddWorker";
 import { MachineSettingsDialog } from "./machine-settings-dialog";
 import { usePopoverRoom } from "./popover-room";
 import { inDesktop } from "@/app/desktop/bridge";
+import { workerIsRemote } from "@/app/desktop/clients";
 import { MACOS_VM_NOTE, MacosVmMenuLine, offersVmStart, rowVm, rowVmStatus, StartVmButton, useMenuMacosVms } from "@/app/desktop/menus/macos-vm";
-import { THIS_COMPUTER_NOTE, ThisComputerEmptyStart, ThisComputerMenuSection, useThisComputer } from "@/app/desktop/menus/this-computer";
+import { THIS_COMPUTER_NOTE, ThisComputerEmptyStart, ThisComputerMenuSection, useThisComputer, WslWorkerLink } from "@/app/desktop/menus/this-computer";
 
 /** The parts of a capacity line joined by " · ", as Settings → Workers
  * shows them. A part never breaks, so a line too narrow for all of them wraps
@@ -251,6 +252,8 @@ export function useWorkerMenu(
   // Inside Otti Desktop: the app's own worker and the account's other workers on this computer, marked in the list,
   // and the app's worker's Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("worker");
+  // Starting the app's own gives a chat nowhere to run where it is a remote (on Windows).
+  const startsNoWorker = inDesktop && !remotes && workerIsRemote();
   // And this Mac's macOS VMs: the rows of their workers start one that doesn't run.
   const macosVms = useMenuMacosVms(open);
   // The account's agents per worker and near a limit the notice: read
@@ -398,10 +401,10 @@ export function useWorkerMenu(
                 description="Agents run commands and keep your workspace on machines you connect: your laptop, a server or a VM."
                 actionLabel="Add worker or remote"
                 onAction={openAdd}
-                actionVariant={thisComputer.offersStart ? "outline" : "default"}
+                actionVariant={thisComputer.offersStart && !startsNoWorker ? "outline" : "default"}
                 compact={section}
               >
-                {inDesktop ? <ThisComputerEmptyStart kind="worker" /> : null}
+                {!inDesktop ? null : startsNoWorker ? <WslWorkerLink /> : <ThisComputerEmptyStart kind="worker" />}
               </MachineMenuEmpty>
               {remotes ? null : <MacosVmMenuLine macosVms={macosVms} onNavigate={close} />}
               {/* A compact empty state leaves the action to the footer. */}
