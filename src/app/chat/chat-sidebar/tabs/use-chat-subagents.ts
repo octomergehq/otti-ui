@@ -2,9 +2,8 @@
  * A chat's sub-agents for the chat sidebar's Agents tab and its place in the strip: every one at any depth, each under
  * the one that started it, as the header lists them (header-subagents.tsx), with what the lists already say of each.
  *
- * - The owner's come from the lists the header reads too (`getProjectChats`, or `getWorkspaceSessions` for a workspace
- *   chat, and `getRecentChats`, whose conversations come whole, sub-agents in other projects included), so neither the
- *   badge nor the tab asks for anything the header doesn't.
+ * - The owner's come from the chat's conversation, which the header reads too (`useOwnChatRows`: sub-agents in other
+ *   projects included), so neither the badge nor the tab asks for anything the header doesn't.
  * - A teammate's (`team`; anyone's of a published conversation, `PUBLIC_READ_TEAM`) are those the team (the
  *   publication) reads: at any depth from the session's usage tree
  *   (`getTeamSessionUsage`, which leaves out what the team can't read), with the status of those the chat started
@@ -14,6 +13,7 @@
 import { useMemo } from "react";
 import { api } from "@/api/client";
 import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
+import { useOwnChatRows } from "@/app/chat/own-chat-rows";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { getMobileChatHeaderSessionName } from "@/app/components/MobileChatHeader";
 import type { SessionExecutionRow } from "@/app/components/SessionExecutionIndicator";
@@ -99,21 +99,11 @@ function useOwnerSubagents(sessionId: string, enabled: boolean): ChatSubagents {
   const sessionQuery = api.getChatSession.useQuery(chatSessionQueryOptions(sessionId, { enabled }));
   const target = sessionQuery.data?.status === 200 ? sessionQuery.data.payload.target : undefined;
   const projectId = target?.type === "project" ? target.projectId : undefined;
-  // The header's queries, by the header's keys: one request each for both of them.
-  const projectChatsQuery = api.getProjectChats.useQuery({
-    queryKey: ["getProjectChats", projectId ?? ""],
-    queryData: { params: { id: projectId ?? "" } },
-    enabled: enabled && !!projectId,
-  });
-  const workspaceChatsQuery = api.getWorkspaceSessions.useQuery({ queryKey: ["getWorkspaceSessions"], queryData: {}, enabled: enabled && target?.type === "workspace" });
-  const recentChatsQuery = api.getRecentChats.useQuery({ queryKey: ["getRecentChats", 50], queryData: { query: { limit: 50 } }, enabled });
+  const rows = useOwnChatRows(sessionId, enabled);
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled });
-  const listed = projectId ? projectChatsQuery.data?.payload : workspaceChatsQuery.data?.payload;
-  const recent = recentChatsQuery.data?.payload;
   const projects = projectsQuery.data?.payload;
   return useMemo(() => {
     if (!enabled) return EMPTY;
-    const rows = [...(listed ?? []), ...(recent ?? [])];
     const families = buildSessionFamilies(rows);
     const slugs = new Map((projects ?? []).map((project) => [project.id, project.slug]));
     const placeOf = (row: (typeof rows)[number]): SubagentPlace => {
@@ -131,7 +121,6 @@ function useOwnerSubagents(sessionId: string, enabled: boolean): ChatSubagents {
       execution: { execution: row.execution, agentRunning: row.agentRunning, agentWaiting: row.agentWaiting },
       place: placeOf(row),
       createdAt: row.createdAt,
-      // A project's list says when each one was last active; the recent list, when its row last changed.
       activeAt: lastActive(row),
       asks: row.asks?.text ?? null,
     }));
@@ -139,10 +128,11 @@ function useOwnerSubagents(sessionId: string, enabled: boolean): ChatSubagents {
     return {
       subagents,
       parent: parent ? { id: parent.id, name: getMobileChatHeaderSessionName(parent), href: getChatSessionHref(parent.target, parent.id), target: parent.target } : null,
-      loading: !listed && !recent,
+      // Its own row comes with the first answer.
+      loading: !rows.some((row) => row.id === sessionId),
       unreadable: 0,
     };
-  }, [enabled, listed, recent, projects, projectId, sessionId]);
+  }, [enabled, rows, projects, projectId, sessionId]);
 }
 
 /** A sub-agent's runtime state in the usage tree, as an execution: the status of a teammate's deeper sub-agents. */

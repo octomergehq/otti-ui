@@ -3,11 +3,12 @@
  * branch header, the branch page and the Branches page read through `useBranchRowState`: the branch's stored state
  * (the primary flag, merged into the primary branch, own work, the remote and the
  * review), which the list's query carries for its rows and the project's branch list has for every branch; and from
- * the branch list, the deletion and the creations. Nothing polls it: the change feed's `branches` family refreshes
- * both when a branch's state changes.
+ * the branch list, the deletion and the creations. A chat's page and a branch's own pages read the one branch they are
+ * about (`useProjectBranch`) instead of the whole list. Nothing polls any of it: the change feed's `branches` family
+ * refreshes them when a branch's state changes.
  */
 import { useMemo } from "react";
-import { api } from "@/api/client";
+import { api, type client } from "@/api/client";
 import type { BranchRemote, BranchReview, BranchState } from "../../../shared/branch-state";
 
 /** Where the branch is in its life: `creating`, `archiving` and `deleting` while a request does it. */
@@ -31,6 +32,40 @@ export type BranchRowState = {
 
 /** A branch nothing is known of yet. */
 export const UNKNOWN_BRANCH_ROW: BranchRowState = { known: false, branchId: null, primary: false, primaryBranch: null, git: null, lifecycle: "live", deletionError: null };
+
+/** One branch, as its chats' pages and its own show it: its row of the branch list, its archive, and what the user's own
+ * chats on it say (contract.ts). */
+export type ProjectBranch = Awaited<ReturnType<typeof client.getProjectBranch>>["payload"];
+
+/** What reads one branch: under the branch list's key, so that whatever refreshes the list refreshes it. The change feed
+ * names it by itself, too, when a chat of the project starts or stops working (`chats.busy`). */
+export const projectBranchQueryKey = (projectId: string, branchName: string) => ["getProjectBranches", projectId, "branch", branchName] as const;
+
+/** One branch of a project. What shows a single branch reads this, not the project's branch list and all of its chats,
+ * which grow with the project. */
+export function useProjectBranch(projectId: string | null | undefined, branchName: string | null | undefined) {
+  return api.getProjectBranch.useQuery({
+    queryKey: [...projectBranchQueryKey(projectId ?? "", branchName ?? "")],
+    queryData: { params: { projectId: projectId ?? "" }, query: { name: branchName ?? "" } },
+    enabled: !!projectId && !!branchName,
+  });
+}
+
+/** What is shown of a branch from its own answer (`useProjectBranch`). */
+export function projectBranchRow(answer: ProjectBranch): BranchRowState {
+  const { branch } = answer;
+  const failed = branch?.deletion?.status === "failed";
+  const git = branch?.state ?? null;
+  return {
+    known: true,
+    branchId: branch?.id ?? null,
+    primary: git?.primary ?? false,
+    primaryBranch: answer.primaryBranch,
+    git,
+    lifecycle: failed ? "deletion-failed" : branch?.deletion ? "deleting" : branch?.lifecycle === "archiving" ? "archiving" : answer.creating ? "creating" : "live",
+    deletionError: failed ? (branch?.deletion?.error ?? null) : null,
+  };
+}
 
 /** A project's branch list, as every row of the project shares it; the change feed refreshes it. */
 export function useProjectBranches(projectId: string | null | undefined, enabled = true) {

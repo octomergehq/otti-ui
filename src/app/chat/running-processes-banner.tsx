@@ -1,6 +1,7 @@
 import { Terminal } from "lucide-react";
 import { useRef, useState } from "react";
 import { useOptionalChatSidePanel } from "./chat-side-panel";
+import { useChatProcessRuns, useProcessStops } from "./chat-sidebar/commands/process-runs";
 import { ProcessStopButton, ProcessStopConfirmation, RunningProcessesDialog, useProcessStopRequest } from "./running-processes-dialog";
 import { processAgentLabel, processScopeText } from "./process-scope";
 import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "./stale-run";
@@ -31,23 +32,25 @@ export type ActiveProcessRun = {
   sessionName?: string;
 };
 
+/**
+ * What a chat and its sub-agents run, above its composer where no sidebar lists it, with Stop, as Stop reaches its
+ * agents. A teammate (`reader`) reads a shared session's through the team, without Stop. It reads the commands itself:
+ * they report all the time, and neither the composer nor the page around it shows anything of them.
+ */
 export function RunningProcessesBanner({
-  processes,
-  stoppingRunIds,
-  onCancel,
   sessionId,
   reader = null,
 }: {
-  processes: ActiveProcessRun[];
-  /** Stops remain pending through the process's shutdown grace period. */
-  stoppingRunIds: ReadonlySet<string>;
-  /** Absent: a teammate's read-only banner (`reader`), without Stop. */
-  onCancel?: (runIds: string[]) => void;
   /** The chat open here; the list also holds its subagents' processes. */
-  sessionId?: string;
+  sessionId: string;
   /** A teammate reads the shared session's commands through the team. */
   reader?: ProcessReader | null;
 }) {
+  const runs = useChatProcessRuns(sessionId, { team: reader?.team ?? null });
+  const processes = runs.processes;
+  // Stops remain pending through the process's shutdown grace period.
+  const { stop, isStopping: stopping } = useProcessStops(runs.listed ? processes : null);
+  const onCancel = reader ? undefined : stop;
   const [dialog, setDialog] = useState<{ initialProcess: ActiveProcessRun | null } | null>(null);
   // The stop confirmation, as the sidebar's Commands and Command tabs ask it on a large desktop.
   const { request: requestStop, confirmation } = useProcessStopRequest();
@@ -59,7 +62,6 @@ export function RunningProcessesBanner({
   const stale = staleRunsText(processes);
   // Processes whose stop their worker could not confirm.
   const unresolved = current.filter((process) => process.status === "unresolved").length;
-  const stopping = (process: ActiveProcessRun) => stoppingRunIds.has(process.runId) || process.cancelRequested;
 
   return (
     <>

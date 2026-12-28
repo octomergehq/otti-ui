@@ -45,7 +45,8 @@ import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
 import { resolveModelSelection, type WantedModelSelection } from "./model-selection";
-import { promptWorkers, resolvePromptWorkerSelection } from "./worker-selection";
+import { usePromptWorkers } from "./use-prompt-workers";
+import { resolvePromptWorkerSelection } from "./worker-selection";
 import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
 import type { PendingFile } from "./pending-files";
@@ -187,8 +188,8 @@ export function MessageEditor({
   const namesModel = modelChosen || (!!allProviders && !!providers && !keepsDefaultModel(allProviders, providers));
   // The account has models, and the message may run on none of them: it can be saved, never sent.
   const noAllowedModel = !!providers && !providers.providers.length && !!modelNote;
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
-  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
+  const workersQuery = usePromptWorkers();
+  const { workers } = workersQuery;
   // What sending it to another worker does to the chat: a sent draft or
   // edit moves a chat that isn't running there first; a queued message moves
   // it when the agent reads it.
@@ -201,7 +202,7 @@ export function MessageEditor({
     target: workerLabel,
     chatWorker: sessionWorkerLabel,
     chatSettled: mode !== "queued" && chat?.chatSettled === true,
-    chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, sessionWorkerLabel),
+    chatWorkerAway: chatWorkerAway(workers, workersQuery.loaded, sessionWorkerLabel),
   });
 
   const disabled = busy !== null;

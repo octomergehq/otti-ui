@@ -265,8 +265,10 @@ export function useWorkerMenu(
     staleTime: 0,
     retry: false,
   });
-  // Where the menu only shows remotes, it reads them from the list its caller polls.
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: !remotes });
+  // What the rows say of a machine changes all the time (its host's load, its slots in use): the menu reads it while it
+  // is open, from the list its caller polls, whose workers may come without it (use-prompt-workers.ts). So it reads the
+  // remotes where it only shows them.
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, subscribed: open });
   const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
   const summary = slots === "commands" && agentCapacity ? agentCapacitySummary(agentCapacity) : null;
   const notice = summary && summary.tone !== "normal" ? summary : null;
@@ -306,29 +308,13 @@ export function useWorkerMenu(
             ? `Select worker (${selectedWorker.label}: ${selectedWorker.description})`
             : "Select worker",
   };
-  const rows = (
-    selectedLabel && !selectedWorker
-      ? [
-          ...workers,
-          {
-            id: `missing:${selectedLabel}`,
-            label: selectedLabel,
-            live: false,
-            socketConnected: false,
-            activity: null,
-            aheadOfOriginBranches: [],
-          },
-        ]
-      : [...workers]
-  ).sort(compareWorkerRows);
+  const machines = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }) : [];
+  const reported = new Map(machines.map((machine) => [machine.id, machine]));
+  const rows: PromptWorker[] = workers.map((worker) => reported.get(worker.id) ?? worker);
+  if (selectedLabel && !selectedWorker) rows.push({ id: `missing:${selectedLabel}`, label: selectedLabel, live: false, socketConnected: false, activity: null, aheadOfOriginBranches: [] });
+  rows.sort(compareWorkerRows);
   const workerRows = rows.filter((worker) => !worker.remote);
-  const remoteRows = (
-    remotes
-      ? rows.filter((worker) => worker.remote)
-      : workersQuery.data?.status === 200
-        ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).filter((worker) => worker.remote)
-        : []
-  ).sort(compareWorkerRows);
+  const remoteRows = remotes ? rows.filter((worker) => worker.remote) : machines.filter((machine) => machine.remote).sort(compareWorkerRows);
   // On the Shell page a selected remote keeps its section open.
   const remotesForcedOpen = remotes && !!selectedWorker?.remote;
   const remotesShown = remotesForcedOpen || remotesOpen;

@@ -41,6 +41,7 @@ import { isStaleRun, staleRunsText } from "../stale-run";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar-head";
 import { SidebarTabDialog } from "./tab-dialog";
 import { useChatProcessRuns, type ProcessRun } from "./commands/process-runs";
+import { useNow } from "./commands/time";
 import { subagentPhase, useChatAgentsBadge, useChatSubagents, type ChatSubagent } from "./tabs/use-chat-subagents";
 import type { AgentsBadge } from "./types";
 import { isPublicReadTeam } from "../../../../shared/public-sessions";
@@ -72,6 +73,8 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
   const openReaderSession = useReaderSessionNavigation();
   const family = useChatSubagents({ sessionId, team });
   const { subagents } = family;
+  // The rows say how long ago: nothing else renders them again once every sub-agent has finished.
+  useNow(30_000);
   const owner = !team;
   const phases = useMemo(() => subagents.map(subagentPhase), [subagents]);
   const count = (phase: ReturnType<typeof subagentPhase>) => phases.filter((candidate) => candidate === phase).length;

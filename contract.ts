@@ -2554,7 +2554,6 @@ const chatSessionSummarySchema = z.object({
   name: z.string().nullable(),
   target: sessionTargetSchema,
   fixedMode: chatModeSchema.nullish(),
-  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   // The session that launched this one as a subagent (start_subagent); null for
   // a main session. Navigation groups subagents under a parent it can show.
   // Optional: older servers omit it and every row is then top-level.
@@ -7698,6 +7697,36 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
+  // One branch, by name, as its chats' pages show it: its row of the branch
+  // list (null where the project has no live branch of that name), whether it
+  // is being created, its archive, and what the user's own chats on it say:
+  // how many there are, those that still hold execution, and those that link a
+  // review, latest first, each with that link (none for the primary branch).
+  getProjectBranch: {
+    type: "standard",
+    method: "GET",
+    path: "/projects/:projectId/branch",
+    params: z.object({ projectId: z.string() }),
+    query: z.object({ name: z.string().min(1).max(BRANCH_NAME_MAX_BYTES) }),
+    responses: {
+      [Status.OK]: z.object({
+        primaryBranch: z.string().nullable(),
+        branch: projectBranchSummarySchema.nullable(),
+        creating: z.boolean(),
+        archived: archivedBranchSchema.nullable(),
+        chats: z.object({
+          count: z.number(),
+          busy: z.array(z.string()),
+          reviews: z.array(z.object({ id: z.string(), name: z.string().nullable(), fixedMode: chatModeSchema.nullish(), updatedAt: z.string(), workItems: z.array(workItemSchema) })),
+        }),
+      }),
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
   // Whether this installation's storage keeps branches by any name the rule
   // takes (`storage-git-branch-names-v1`), as storage answers now. Until it does, a new
   // branch's name is also one the previous rule takes: the server refuses
@@ -8461,15 +8490,18 @@ export const contract = defineContract({
   },
   // The job a chat belongs to: its conversation as Latest groups it,
   // the main chat first (`rootSessionId`) and then all of its visible
-  // subagents at any depth, in launch order. A subagent's Stop offers to stop
-  // all of them, or only this chat and its own subagents.
+  // subagents at any depth, in launch order, whichever projects they work in.
+  // The chat's page reads its name, status, parent and subagents from it, and a
+  // subagent's Stop offers to stop all of them, or only this chat and its own
+  // subagents. `activeAt` is each one's own latest activity, as in
+  // `getProjectChats`.
   getChatSessionJob: {
     type: "standard",
     method: "GET",
     path: "/sessions/:sessionId/job",
     params: z.object({ sessionId: z.string() }),
     responses: {
-      [Status.OK]: z.object({ rootSessionId: z.string(), sessions: z.array(chatSessionSummarySchema) }),
+      [Status.OK]: z.object({ rootSessionId: z.string(), sessions: z.array(chatSessionSummarySchema.extend({ activeAt: z.string() })) }),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),

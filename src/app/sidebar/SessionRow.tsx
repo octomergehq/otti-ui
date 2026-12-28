@@ -44,6 +44,7 @@ import { branchProcessKey, useProcessCounts } from "./processes";
 import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
 import { Cell, COLUMN, GitMarkView, gitMarkWidth, Indent, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
+import { useOpenRow, useShownOpen } from "./opening-row";
 import { useRowActions, useRows, type BranchFacts } from "./rows-context";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { sameTreePlace, sameWork, subagentTree, type RowSubagents, type TreePlace } from "./subagent-tree";
@@ -260,8 +261,10 @@ function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePl
   );
 }
 
-function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
+function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active: open, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
   const actions = useRowActions();
+  const active = useShownOpen(session.id, open);
+  const openRow = useOpenRow(session.id, open);
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
   const menu = useRowMenu(element, () => actions.hideCard(rowKey));
@@ -355,10 +358,13 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
         aria-hidden="true"
         draggable={false}
         aria-current={active ? "page" : undefined}
-        onClick={() => actions.hideCard(rowKey)}
+        onClick={(event) => {
+          actions.hideCard(rowKey);
+          openRow(event, destination, { projectId, branchName });
+        }}
         // Pressed (a touch has no hover): the chat loads from here, before the click opens it.
         onPointerDown={(event) => {
-          if (!onScreen && event.button === 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey) prefetchChat(session.id, { projectId, branchName });
+          if (!onScreen && event.button === 0 && !event.shiftKey && !event.metaKey && !event.ctrlKey) void prefetchChat(session.id, { projectId, branchName });
         }}
         className="absolute inset-0 rounded-md"
       />
@@ -487,8 +493,11 @@ function OwnSessionMenu({
   );
 }
 
-function TeammateRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active, tabStop }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
+function TeammateRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active: open, tabStop }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
   const actions = useRowActions();
+  const active = useShownOpen(session.id, open);
+  const openRow = useOpenRow(session.id, open);
+  const destination = { to: APP_ROUTE_PATHS.teamSession, params: { team: session.team.slug, sessionId: session.id } } as const;
   const viewerId = useViewerId();
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
@@ -551,13 +560,15 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
     >
       <Link
         ref={link}
-        to={APP_ROUTE_PATHS.teamSession}
-        params={{ team: session.team.slug, sessionId: session.id }}
+        {...destination}
         tabIndex={-1}
         aria-hidden="true"
         draggable={false}
         aria-current={active ? "page" : undefined}
-        onClick={() => actions.hideCard(rowKey)}
+        onClick={(event) => {
+          actions.hideCard(rowKey);
+          openRow(event, destination);
+        }}
         className="absolute inset-0 rounded-md"
       />
       <TreePart level={level} tree={tree} name={name} onToggle={toggle} />

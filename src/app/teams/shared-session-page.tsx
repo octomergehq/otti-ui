@@ -20,7 +20,6 @@ import { isTeamBranchView, TeamBranchViewPanel, TeamBranchViewSheet, useTeamSess
 import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
 import { ChatSidebarModal } from "@/app/chat/chat-sidebar/chat-sidebar-modal";
 import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
-import { useChatProcessRuns } from "@/app/chat/chat-sidebar/commands/process-runs";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
 import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
 import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/chat/open-questions";
@@ -201,7 +200,6 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     [sessionId, tokenUsage, fallbackWindow, stepId, resetId],
   );
   // Below a large desktop the commands it runs show above the driver bar, as above the owner's composer: read-only.
-  const processes = useChatProcessRuns(sessionId, { team, enabled: !besideSidebar });
   const processReader = useMemo(() => ({ team, sessionId }), [team, sessionId]);
   const queueReader = useMemo(() => ({ team, sessionId, ownerName, viewerId }), [team, sessionId, ownerName, viewerId]);
   // The branch's Git state as the team reads it, for the sidebar's Git badge and card (none for a workspace chat).
@@ -362,7 +360,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                     )}
                     {/* Below a large desktop, what the sidebar's Plan and Commands show there: the commands it runs, read-only (their
                         output a click away, without Stop), and the plan it shows, one of its own files. */}
-                    {besideSidebar ? null : <RunningProcessesBanner processes={processes.processes} stoppingRunIds={NOTHING_STOPPING} sessionId={sessionId} reader={processReader} />}
+                    {besideSidebar ? null : <RunningProcessesBanner sessionId={sessionId} reader={processReader} />}
                     {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={chat.agentRunning} /> : null}
                     {/* Its queued and steered messages, as its owner's composer lists them, read-only. */}
                     <QueuedMessages state={chat.state} reader={queueReader} />
@@ -410,4 +408,3 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   );
 }
 
-const NOTHING_STOPPING: ReadonlySet<string> = new Set();

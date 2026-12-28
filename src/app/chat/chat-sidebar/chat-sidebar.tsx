@@ -46,6 +46,31 @@ function usePageWidth(page: HTMLElement | null): number {
   return width;
 }
 
+/** The chat sidebars on the page: one, or both for the moment in which one chat gives way to the next. */
+let published = 0;
+
+/**
+ * What the page keeps free for the sidebar, and where the app's header ends (index.css): before the browser paints, so
+ * the chat never shows under it. Every element inherits it from the root, so writing it restyles the whole app and lays
+ * the page out again: it is written only when it changes, and goes with the last sidebar, not as one chat gives way to
+ * the next.
+ */
+function usePublishedWidth(width: number) {
+  useLayoutEffect(() => {
+    if (!width) return;
+    const { style } = document.documentElement;
+    const value = `${width}px`;
+    published += 1;
+    if (style.getPropertyValue(WIDTH_PROPERTY) !== value) style.setProperty(WIDTH_PROPERTY, value);
+    return () => {
+      published -= 1;
+      queueMicrotask(() => {
+        if (!published) style.removeProperty(WIDTH_PROPERTY);
+      });
+    };
+  }, [width]);
+}
+
 export function ChatSidebar({ branchView }: { branchView?: (view: BranchPanelView) => ReactNode }) {
   const { sidebar, setFilePanel, mainColumn } = useChatSidePanel();
   const pageWidth = usePageWidth(mainColumn);
@@ -57,16 +82,7 @@ export function ChatSidebar({ branchView }: { branchView?: (view: BranchPanelVie
   const folded = sidebar?.folded ?? false;
   const width = sidebar ? (folded ? 0 : panelWidth) + CHAT_SIDEBAR_STRIP_WIDTH : 0;
 
-  // What the page keeps free for it, and where the app's header ends (index.css): before the browser paints, so the
-  // chat never shows under it.
-  useLayoutEffect(() => {
-    if (!width) return;
-    const root = document.documentElement;
-    root.style.setProperty(WIDTH_PROPERTY, `${width}px`);
-    return () => {
-      root.style.removeProperty(WIDTH_PROPERTY);
-    };
-  }, [width]);
+  usePublishedWidth(width);
 
   // Folded from the keyboard while the focus was in the panel (⌘⌥B), the focus goes to the fold button, which opens it
   // again, rather than to the page's start with the panel.

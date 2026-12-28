@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
@@ -19,8 +19,9 @@ import { BranchHeader } from "@/app/branch/BranchHeader";
 import { branchPageHref } from "@/app/branch/branch-views";
 import { headerLinks } from "@/app/branch/branch-review";
 import { HEADER_PLACE, HeaderPlaces, newChatUnavailable, ProjectNameLink } from "@/app/branch/BranchPageHeader";
-import { branchMenuFacts, useBranchFacts, useBranchGitView, useBranchProcesses, useBranchRemote, useBranchRepositoryState, useBranchSessions, useBranchStateRefresh } from "@/app/branch/use-branch-data";
+import { useBranchChats, useBranchFacts, useBranchGitView, useBranchRemote, useBranchRepositoryState, useBranchStateRefresh } from "@/app/branch/use-branch-data";
 import { BranchName } from "@/app/sidebar/BranchName";
+import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import { projectDisplayName } from "@/app/sidebar/project-names";
 import type { SessionTarget } from "../../../shared/session-target";
 import type { WorkItem } from "../../../shared/work-items";
@@ -127,9 +128,9 @@ function OwnChatHeader({
   const knownTarget = session?.target ?? preview?.chat.target;
   const projectId = knownTarget?.type === "project" ? knownTarget.projectId : knownTarget?.type === "workspace" ? undefined : routeProjectId;
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
-  // Its project's (or the workspace's) chats and recent conversations, which carry whole families, cross-project
-  // subagents included: the rows the chat's tab is named from too (chat-tab-title.ts).
-  const ownRows = useOwnChatRows(projectId);
+  // Its conversation, sub-agents in other projects included: the rows the chat's tab is named from too
+  // (chat-tab-title.ts).
+  const ownRows = useOwnChatRows(sessionId);
   const familyRows = useMemo(() => [...ownRows, ...(preview?.family ?? [])], [ownRows, preview?.family]);
   const families = useMemo(() => buildSessionFamilies(familyRows), [familyRows]);
   const chat = familyRows.find((row) => row.id === sessionId) ?? preview?.chat;
@@ -167,25 +168,24 @@ function OwnChatHeader({
         published,
       ].filter(Boolean).join(". ")
     : undefined;
-  // The branch's state: its remote, its stored state in the branch list (merged, own work, the remote, the review;
-  // lifecycle) and whether it is archived, its sessions (their links, and what its menu says of them) and its synced
-  // changes. The page's header asks the server to refresh the branch's state when it opens (a preview doesn't).
+  // The branch's state: its remote, its stored state (merged, own work, the remote, the review; lifecycle) and whether
+  // it is archived, its sessions (their links, and what its menu says of them) and its synced changes. The page's header
+  // asks the server to refresh the branch's state when it opens (a preview doesn't).
   const remote = useBranchRemote(navigation?.projectId);
   const { state: branchState, archived: archivedBranch, absent } = useBranchFacts(navigation?.projectId, navigation?.branchName);
-  const branchProcesses = useBranchProcesses(preview ? undefined : navigation?.projectId, navigation?.branchName);
-  const branchSessions = useBranchSessions(navigation?.projectId, navigation?.branchName);
-  // A chat whose branch is gone has no repository state to show: asked for only once the branch list and the archive
-  // say the project has the branch.
+  const branchChats = useBranchChats(navigation?.projectId, navigation?.branchName);
+  // A chat whose branch is gone has no repository state to show: asked for only once the project is known to have the
+  // branch.
   const repositoryState = useBranchRepositoryState(navigation?.projectId, navigation?.branchName, branchState.known && archivedBranch !== undefined && !absent);
   // An archived branch keeps its views: its Git is read-only and its Shell says there is no checkout.
   const archived = !!archivedBranch;
-  useBranchStateRefresh(navigation?.projectId, navigation?.branchName, !preview && branchState.known && !absent && !archived);
+  useBranchStateRefresh(navigation?.projectId, navigation?.branchName, !preview && branchState.known && !absent && archivedBranch === null);
   const git = useBranchGitView({
     projectId: navigation?.projectId,
     branchName: navigation?.branchName,
     remote,
     branch: branchState,
-    sessions: branchSessions,
+    sessions: branchChats,
     repository: repositoryState,
     preferredSessionId: sessionId,
     title: chat?.name ?? undefined,
@@ -315,7 +315,7 @@ function OwnChatHeader({
         menu={
           menuChat
             ? ({ details, compact, sharing: phoneSharing }) => (
-                <ChatActionsMenu
+                <HeaderChatMenu
                   chat={menuChat}
                   displayName={name}
                   isOpenChat={preview ? preview.isOpenChat : true}
@@ -335,7 +335,7 @@ function OwnChatHeader({
                       ? {
                           target: { projectId: navigation.projectId, projectSlug: project?.slug ?? "", branchName: navigation.branchName },
                           state: branchState,
-                          facts: branchMenuFacts(branchSessions, branchProcesses, sessionId),
+                          facts: { sessions: branchChats.chats?.count ?? null, busy: branchChats.chats?.busy.length ?? 0, ownBusy: branchChats.chats?.busy.includes(sessionId), processes: 0 },
                           views: false,
                         }
                       : undefined
@@ -359,4 +359,13 @@ function OwnChatHeader({
       ) : null}
     </>
   );
+}
+
+/** The header's menu. What runs on the branch is read only while the menu shows, as a row's menu in the sidebar reads
+ * it: the list of everything that runs changes all the time, and the header shows none of it. */
+function HeaderChatMenu({ branch, ...props }: Omit<ComponentProps<typeof ChatActionsMenu>, "onActiveChange">) {
+  const [active, setActive] = useState(false);
+  const processes = useProcessCounts(active && !!branch);
+  const running = branch ? (processes.byBranch[branchProcessKey(branch.target.projectId, branch.target.branchName)] ?? 0) : 0;
+  return <ChatActionsMenu {...props} branch={branch ? { ...branch, facts: { ...branch.facts, processes: running } } : undefined} onActiveChange={setActive} />;
 }

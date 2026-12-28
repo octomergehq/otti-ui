@@ -19,11 +19,10 @@ function subscribe(onChange: () => void) {
   return () => list.removeEventListener("change", onChange);
 }
 
+/** The current layout, for an event's handler; what renders with it uses `useSidebarLayout`. */
+export const sidebarLayout = (): SidebarLayout => (query().matches ? "phone" : "desktop");
+
 /** Which sidebar the app renders: one copy, for the current layout. */
 export function useSidebarLayout(): SidebarLayout {
-  return useSyncExternalStore(
-    subscribe,
-    () => (query().matches ? "phone" : "desktop"),
-    () => "desktop",
-  );
+  return useSyncExternalStore(subscribe, sidebarLayout, () => "desktop");
 }

@@ -419,7 +419,9 @@ function WindowedChat({
     [streamingToolCalls],
   );
 
-  // The rows, for the disclosures that are open.
+  // The rows, for the disclosures that are open. They depend on whether the agent writes, not on what: the text it
+  // writes shows below them, and they keep still while it comes in.
+  const writes = !!streamingText;
   const disclosureVersion = useTranscriptDisclosureVersion();
   const layout = useMemo(
     () =>
@@ -429,13 +431,13 @@ function WindowedChat({
         active,
         headDepth: headOnPath ? headDepth : -1,
         running: agentRunning,
-        streamingText: !!streamingText,
+        streamingText: writes,
         streamingCalls: visibleStreamingToolCalls.length,
         isOpen: (key) => isTranscriptOpen(`${scope}:${key}`),
       }),
     // The disclosure version re-reads the open state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, resolvedOutline, active, headDepth, headOnPath, agentRunning, streamingText, visibleStreamingToolCalls.length, scope, disclosureVersion],
+    [items, resolvedOutline, active, headDepth, headOnPath, agentRunning, writes, visibleStreamingToolCalls.length, scope, disclosureVersion],
   );
   const rows = layout.rows;
 

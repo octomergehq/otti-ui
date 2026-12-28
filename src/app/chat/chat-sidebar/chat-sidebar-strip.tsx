@@ -30,7 +30,7 @@ import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, List
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
-import { useBranchFacts, useBranchGitView, useBranchRemote, useBranchRepositoryState, useBranchSessions } from "@/app/branch/use-branch-data";
+import { useBranchChats, useBranchFacts, useBranchGitView, useBranchRemote, useBranchRepositoryState } from "@/app/branch/use-branch-data";
 import { TONE } from "@/app/sidebar/tones";
 import { cn } from "@/lib/utils";
 import { type ChatSidebarControl, type PanelPlace } from "../chat-side-panel";
@@ -131,11 +131,11 @@ function questionsWords(badge: QuestionsBadge): string {
 }
 
 /** The Git button's state of the chat's branch, as the header computed it before the views became tabs; the same
- * queries, which the header and the sidebar's list keep, so nothing more is asked. */
+ * queries, which the header keeps, so nothing more is asked. */
 function useChatBranchGit(sessionId: string, projectId: string | undefined, branchName: string | undefined): GitButtonState {
   const remote = useBranchRemote(projectId);
   const { state: branch, archived, absent } = useBranchFacts(projectId, branchName);
-  const sessions = useBranchSessions(projectId, branchName);
+  const sessions = useBranchChats(projectId, branchName);
   // A chat whose branch is gone has no repository state to show (as in the header).
   const repository = useBranchRepositoryState(projectId, branchName, branch.known && archived !== undefined && !absent);
   return useBranchGitView({ projectId, branchName, remote, branch, sessions, repository, preferredSessionId: sessionId }).gitButton;

@@ -125,7 +125,7 @@ export function useRemoteBranchLink(projectId: string | undefined, text: string,
     retry: false,
   });
   // While the text settles the answer is pending, not the last link's.
-  return settled ? query : ({ ...query, data: undefined, isPending: true, isError: false, error: null } as unknown as typeof query);
+  return settled ? { data: query.data, isPending: query.isPending, isError: query.isError, error: query.error } : { data: undefined, isPending: true, isError: false, error: null };
 }
 const LINK_SETTLE_MS = 400;
 

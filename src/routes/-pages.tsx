@@ -59,7 +59,7 @@ import { isWrappedPagePath } from "../../shared/wrapped";
 import { ArchiveDialogsProvider } from "@/app/archive/archive-dialogs";
 import { SessionMentionPreviewProvider } from "@/app/components/session-mention-preview";
 import { PRODUCT_NAME } from "@/app/product-name";
-import { useOwnChatTitle } from "@/app/chat/chat-tab-title";
+import { OwnChatTitle } from "@/app/chat/chat-tab-title";
 import { inDesktop } from "@/app/desktop/bridge";
 import { DesktopIntegration } from "@/app/desktop/integration";
 import { chatAccessRefusal } from "@/app/desktop/session";
@@ -520,7 +520,7 @@ export function ProjectSessionPage() {
   const routeMatchesSession =
     session?.target.type === "project" && session.target.projectId === projectId && session.target.branchName === branchName;
   // The tab names the chat as its header does, and says when it needs you or its agent works.
-  useOwnChatTitle(sessionId, session?.target, projectId, isLoggedIn);
+  const tabTitle = <OwnChatTitle sessionId={sessionId} />;
 
   useEffect(() => {
     if (session && !routeMatchesSession) {
@@ -548,6 +548,7 @@ export function ProjectSessionPage() {
   if (!routeMatchesSession) {
     return (
       <section className="flex min-h-[100dvh] flex-1 items-center justify-center px-6">
+        {tabTitle}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Opening chat…
@@ -558,6 +559,7 @@ export function ProjectSessionPage() {
 
   return (
     <section className="relative flex h-full flex-1 items-stretch">
+      {tabTitle}
       <div className="flex min-h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-full w-full flex-1 flex-col">
           <Chat key={sessionId} sessionId={sessionId} session={session} optimisticUserMessage={optimisticUserMessage} />
@@ -600,7 +602,7 @@ export function WorkspaceSessionPage() {
   const session = sessionQuery.data.status === 200 ? sessionQuery.data.payload : undefined;
   const routeMatchesSession = session?.target.type === "workspace";
   // The tab names the chat as its header does, and says when it needs you or its agent works.
-  useOwnChatTitle(sessionId, session?.target, undefined, getCurrentUserQuery.data?.status === 200);
+  const tabTitle = <OwnChatTitle sessionId={sessionId} />;
 
   useEffect(() => {
     if (session && !routeMatchesSession) {
@@ -623,6 +625,7 @@ export function WorkspaceSessionPage() {
   if (!routeMatchesSession) {
     return (
       <section className="flex min-h-[100dvh] flex-1 items-center justify-center px-6">
+        {tabTitle}
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Opening chat…
@@ -633,6 +636,7 @@ export function WorkspaceSessionPage() {
 
   return (
     <section className="relative flex h-full flex-1 items-stretch">
+      {tabTitle}
       <div className="flex min-h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-full w-full flex-1 flex-col">
           <Chat key={sessionId} sessionId={sessionId} session={session} />

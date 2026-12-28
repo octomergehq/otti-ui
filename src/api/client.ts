@@ -1,5 +1,4 @@
 import { createClient, isErrorResponse } from "@richie-rpc/client";
-import { createTanstackQueryApi } from "@richie-rpc/react-query";
 import { QueryClient } from "@tanstack/react-query";
 import { authClient } from "@/platform-lib/auth-client";
 import { branchWorkspaceHeaders, workspaceSessionHeaders } from "@/platform-lib/workspace-request-context";
@@ -14,6 +13,7 @@ import { noticeRecentSignInRefusal } from "@/app/recent-sign-in-requests";
 import { withApproval } from "@/app/approvals/approval-requests";
 import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
+import { createQueryApi } from "./query-api";
 
 export { isErrorResponse };
 
@@ -104,11 +104,11 @@ function namedChat(options: { params?: { sessionId?: unknown }; query?: { sessio
 }
 export const client = scopedRpcClient();
 export function workspaceApiForSession(sessionId: string | undefined) {
-  return createTanstackQueryApi(scopedRpcClient(sessionId, true), contract);
+  return createQueryApi(scopedRpcClient(sessionId, true), contract);
 }
 
 // Create React Query hooks
-export const api = createTanstackQueryApi(client, contract);
+export const api = createQueryApi(client, contract);
 
 // Create Query Client instance
 export const queryClient = new QueryClient({

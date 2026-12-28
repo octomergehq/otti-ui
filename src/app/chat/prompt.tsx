@@ -79,8 +79,9 @@ import { ModelSelector } from "./model-selector";
 import { messageModelFields, modelProvidersQueryKey, modelSelectionText, namedSelection, resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { rememberModelSelection } from "./last-model-selection";
 import { WorkerSelector } from "./worker-selector";
+import { usePromptWorkers } from "./use-prompt-workers";
 import type { SkillSource } from "./skill-data";
-import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, promptWorkers, repairedWorkerNotice, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "./worker-selection";
+import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, repairedWorkerNotice, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatMoveLock, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
 import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
 import { QueuedMessages } from "./queued-messages";
@@ -134,7 +135,7 @@ import { ContinueChoicePopover } from "./session-choices-ui";
 import { useQuery } from "@tanstack/react-query";
 import { isAgentStartupStatus } from "./agent-start-status";
 import { RemediationChatLink, useWorkspaceRemediations } from "@/app/workspace-remediation";
-import { RunningProcessesBanner, type ActiveProcessRun } from "./running-processes-banner";
+import { RunningProcessesBanner } from "./running-processes-banner";
 import { TransfersBanner } from "./transfer-banner";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
@@ -518,23 +519,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // as well, and the composer says what frees space. A remediation chat's input is exempt here too.
   const storageFull = useStorageFull(isWorkspaceRemediationMode(state.fixedMode)) && !planRequired;
   usePlanRefusalRefresh(error, composerError);
-  const activeProcessesQuery = api.getActiveProcessRuns.useQuery({
-    queryKey: ["getActiveProcessRuns", "chat", sessionId],
-    queryData: {
-      query: {
-        // This chat's processes and its subagents', as Stop reaches its agents.
-        ...(sessionId ? { sessionId, includeSubagents: "true" as const } : {}),
-      },
-    },
-    enabled: !!sessionId,
-    refetchInterval: 3000,
-  });
-  const cancelActiveProcessRunMutation = api.cancelActiveProcessRun.useMutation();
-  const workersQuery = api.getUserWorkers.useQuery({
-    queryKey: ["getUserWorkers"],
-    queryData: {},
-    refetchInterval: 3000,
-  });
+  const workersQuery = usePromptWorkers();
   const settingsQuery = api.getSettings.useQuery({
     queryKey: ["getSettings"],
     queryData: {},
@@ -1280,13 +1265,12 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // waits for Reconcile and resume. The chat reports it as paused while no
   // run executes, and Stop ends it, as it ends a running agent.
   const agentBlocked = !agentRunning && state.status.status === "paused";
-  const workers: PromptWorker[] =
-    workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
+  const { workers } = workersQuery;
   const remediationChat = isWorkspaceRemediationMode(state.fixedMode);
   // A remediation's chat runs only on its worker. Once that is no longer the user's, the remediation is over and
   // nothing continues it; while it is away, nothing can.
   const remediationWorker = remediationChat ? workers.find((worker) => worker.label === state.workerLabel) : undefined;
-  const remediationOver = remediationChat && workersQuery.data?.status === 200 && !remediationWorker;
+  const remediationOver = remediationChat && workersQuery.loaded && !remediationWorker;
   const remediationAway = !!remediationWorker && !remediationWorker.live;
   // A chat that is stopping offers it once it has stopped. One whose worker is being repaired and that the
   // remediation holds counts as running: it continues by itself. One that was stopped offers it, and waits there.
@@ -1323,7 +1307,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const resumeLabel = recoveryTarget ? "Reconcile and resume" : resumeRequiresConfirmation ? "Review and resume" : "Resume";
   const pendingResumeToolNames = state.resumeState.resumable ? (state.resumeState.pendingToolNames ?? []) : [];
   // Why the chat can't move to another worker now: its own is being repaired. A worker chosen before that waits.
-  const moveLock = newConversation || remediationChat ? null : chatMoveLock(workers, workersQuery.data?.status === 200, state.workerLabel);
+  const moveLock = newConversation || remediationChat ? null : chatMoveLock(workers, workersQuery.loaded, state.workerLabel);
   const workerSelection = resolvePromptWorkerSelection(
     workers,
     // This is the next message's target, not a command to move the active run.
@@ -1337,7 +1321,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // stopped.
   const chatSettled = !!sessionId && !newConversation && chatIsSettled(state);
   // Why the chat's worker can't take its work now: disconnected, or connected but taking no work.
-  const boundWorkerAway = chatWorkerAway(workers, workersQuery.data?.status === 200, state.workerLabel);
+  const boundWorkerAway = chatWorkerAway(workers, workersQuery.loaded, state.workerLabel);
   const boundWorkerUsable = boundWorkerAway === null;
   // The composer's choice, which prompts sent outside it start from:
   // answers to the agent's requests and MCP App messages, with the models it
@@ -1345,7 +1329,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // created with: it waits for the workers and, while none is chosen here, for
   // the account's default one.
   const composerWorkerLabel = workerSelection.label;
-  const composerChoiceKnown = !newConversation || (!!workersQuery.data && (!!composerWorkerLabel || !settingsQuery.isPending));
+  const composerChoiceKnown = !newConversation || (workersQuery.loaded && (!!composerWorkerLabel || !settingsQuery.isPending));
   useEffect(() => {
     onComposerChoiceChange?.(composerChoiceKnown ? { providers: modelProviders, selection, workerLabel: composerWorkerLabel, note: modelNote, moveLock } : null);
   }, [composerChoiceKnown, composerWorkerLabel, modelNote, modelProviders, moveLock, onComposerChoiceChange, selection]);
@@ -1462,8 +1446,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       setToolReplayConfirmation(null);
     }
   }, [agentRunning, errorEventCount, state.resumeState.resumable, recoveryTarget?.epoch]);
-  const activeProcesses =
-    activeProcessesQuery.data?.status === 200 ? (activeProcessesQuery.data.payload.processes as ActiveProcessRun[]) : [];
   const pendingWorkerAheadCount = getWorkerBranchAheadCount(workers, workerConfirmationLabel, projectId, projectBranchName);
   const hasUsableWorker = workerSelection.worker?.live === true;
   // Choosing a message target is safe during execution/startup. A reserved
@@ -1626,37 +1608,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const nextMessageMoveNote = !newConversation && wantedWorkerLabel && !moveLock
     ? workerMoveNote({ subject: "Your next message", target: wantedWorkerLabel, chatWorker: state.workerLabel, chatSettled, chatWorkerAway: boundWorkerAway })
     : null;
-  // Every process a stop was requested for, until it leaves the list. A stop
-  // waits for its process to end, which can take the process's whole shutdown
-  // grace period, and several can be stopping at once.
-  const [stoppingRunIds, setStoppingRunIds] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    if (activeProcessesQuery.data?.status !== 200) return;
-    const listed = new Set((activeProcessesQuery.data.payload.processes as ActiveProcessRun[]).map((process) => process.runId));
-    setStoppingRunIds((current) => {
-      const next = new Set([...current].filter((runId) => listed.has(runId)));
-      return next.size === current.size ? current : next;
-    });
-  }, [activeProcessesQuery.data]);
-  const handleCancelProcesses = useCallback(
-    (runIds: string[]) => {
-      setStoppingRunIds((current) => new Set([...current, ...runIds]));
-      for (const runId of runIds)
-        void cancelActiveProcessRunMutation
-          .mutateAsync({
-            params: { runId },
-            body: {},
-          })
-          .catch(() => {
-            // The stop was not delivered: offer it again.
-            setStoppingRunIds((current) => new Set([...current].filter((id) => id !== runId)));
-          })
-          .finally(() => {
-            void queryClient.invalidateQueries({ queryKey: ["getActiveProcessRuns"] });
-          });
-    },
-    [cancelActiveProcessRunMutation],
-  );
   const confirmWorkerSelection = () => {
     if (!pendingWorkerLabel || workerSelectorDisabled) return;
     setWantedWorkerLabel(pendingWorkerLabel);
@@ -1714,9 +1665,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       <div className="flex-shrink-0 w-full">
         <div className="space-y-2">
           {/* Banners stack above input */}
-          {besideSidebar ? null : (
-            <RunningProcessesBanner processes={activeProcesses} stoppingRunIds={stoppingRunIds} onCancel={handleCancelProcesses} sessionId={sessionId} />
-          )}
+          {sessionId && !besideSidebar ? <RunningProcessesBanner sessionId={sessionId} /> : null}
           {/* Running file transfers: one view of each, with Cancel; the file name jumps to its call. */}
           {sessionId ? <TransfersBanner onReveal={onRevealTransfer} /> : null}
           {/* The plan the agent shows the user, from the synchronized workspace. */}

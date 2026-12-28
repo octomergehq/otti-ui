@@ -169,7 +169,6 @@ export function CascadeResumeControl({
           setIsSubmitting(false);
           setOpen(false);
           void queryClient.invalidateQueries({ queryKey: ["chatContinueChoices"] });
-          void queryClient.invalidateQueries({ queryKey: ["getChatSessionJob"] });
           void queryClient.invalidateQueries({ queryKey: ["getProjectChats"] });
           void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
           void queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] });

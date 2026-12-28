@@ -21,7 +21,6 @@
  * on (cli-availability.ts), with the note that says why others aren't there.
  */
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
-import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
 import type { AgentStatus } from "../../../shared/chat-session";
 import type { ModelSelection } from "../../../shared/model-selection";
@@ -31,7 +30,8 @@ import { messageModelFields, resolveModelSelection, type ModelProviders } from "
 import { NoModelSelector } from "./no-model-selector";
 import type { ShellBranch } from "./worker-row";
 import { WorkerSelector } from "./worker-selector";
-import { promptWorkers, type PromptWorker } from "./worker-selection";
+import { usePromptWorkers } from "./use-prompt-workers";
+import type { PromptWorker } from "./worker-selection";
 
 /** What a prompt runs on. A null selection is the scope's default model; a null worker, the chat's. */
 export type PromptTarget = { selection: ModelSelection | null; workerLabel: string | null };
@@ -183,15 +183,15 @@ export function PromptTargetSelectors({
   className?: string;
 }) {
   const { defaults, target } = choice;
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
-  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
+  const workersQuery = usePromptWorkers();
+  const { workers } = workersQuery;
   if (!defaults || !target) return null;
   const note = defaults.workerFixed ? null : workerMoveNote({
     subject,
     target: target.workerLabel,
     chatWorker: defaults.chatWorkerLabel,
     chatSettled: defaults.chatSettled,
-    chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, defaults.chatWorkerLabel),
+    chatWorkerAway: chatWorkerAway(workers, workersQuery.loaded, defaults.chatWorkerLabel),
   });
   return (
     <span className={cn("flex min-w-0 flex-col gap-0.5", className)}>

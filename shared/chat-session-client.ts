@@ -122,6 +122,23 @@ function withoutRuntimeNodes(data: ChatSession): ChatSession {
   return session;
 }
 
+/**
+ * `next` with every part that is as it was in `current` kept, and `current` itself when all of them are: a poll that
+ * brought nothing new changes nothing for what shows the session. The conversation counts as unchanged only while it is
+ * the same object, which merging such a poll keeps (`mergeConversationWindow`).
+ */
+function keepUnchanged(current: WindowedChatSession, next: WindowedChatSession): WindowedChatSession {
+  const before = current as Record<string, unknown>;
+  const kept: Record<string, unknown> = { ...next };
+  let same = Object.keys(before).length === Object.keys(kept).length;
+  for (const [key, value] of Object.entries(kept)) {
+    if (value === before[key] && key in before) continue;
+    if (key !== "conversation" && key in before && JSON.stringify(value) === JSON.stringify(before[key])) kept[key] = before[key];
+    else same = false;
+  }
+  return same ? current : (kept as WindowedChatSession);
+}
+
 const NO_LONGER_QUEUED = "This message is no longer queued: it was delivered or removed.";
 
 /**
@@ -484,7 +501,8 @@ export class ChatSessionClient {
     this.notification.observe({ value: source.sendEmailNotification, revision: source.notificationRevision ?? 0 });
     const preference = this.notification.view();
     const visible = { ...next, sendEmailNotification: preference.value, notificationRevision: preference.revision, queuedMessages: this.queuedView(next.queuedMessages), pins: this.pinsView(next.pins) };
-    this.set(this.stopRequested ? { ...visible, status: { status: "stopping" } } : visible);
+    const shown = keepUnchanged(this.state, this.stopRequested ? { ...visible, status: { status: "stopping" } } : visible);
+    if (shown !== this.state) this.set(shown);
   }
   /** The queue as this tab shows it: an edit being saved shows its new value, a move being saved its new order. */
   private queuedView(queue: ChatSession["queuedMessages"]): ChatSession["queuedMessages"] {

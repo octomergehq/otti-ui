@@ -58,8 +58,21 @@ function plainText(node: MarkdownNode): string {
   return (node.children ?? []).map(plainText).join(BLOCK_CONTAINERS.has(node.type) ? " " : "");
 }
 
+/** Texts read before, by their Markdown: what lists an agent's questions reads the same few on every render, and parsing
+ * one takes about a millisecond. */
+const plainTexts = new Map<string, string>();
+const PLAIN_TEXTS_KEPT = 200;
+const PLAIN_TEXT_KEPT_LENGTH = 4_000;
+
 export function markdownPlainText(markdown: string): string {
-  return plainText(parseMarkdown(markdown)).replace(/\s+/g, " ").trim();
+  const known = plainTexts.get(markdown);
+  if (known !== undefined) return known;
+  const text = plainText(parseMarkdown(markdown)).replace(/\s+/g, " ").trim();
+  if (markdown.length <= PLAIN_TEXT_KEPT_LENGTH) {
+    if (plainTexts.size >= PLAIN_TEXTS_KEPT) plainTexts.clear();
+    plainTexts.set(markdown, text);
+  }
+  return text;
 }
 
 type LineContext = {

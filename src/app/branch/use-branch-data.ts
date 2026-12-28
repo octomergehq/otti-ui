@@ -1,9 +1,8 @@
 /**
- * What the branch header and the branch page read of a branch, from the queries
- * the sidebar and the chat header already keep (the change feed invalidates
- * them; none of them polls): the project and its remote, the branch's row in
- * the branch list with its stored state, its sessions and teammates' sessions
- * on it, and its synced changes.
+ * What the branch header and the branch page read of a branch (the change feed refreshes it all; nothing polls): the
+ * project and its remote, the branch with its stored state (`useProjectBranch`), its sessions and teammates' sessions on
+ * it, and its synced changes. A chat's page reads of the other sessions only what it shows (`useBranchChats`); the
+ * branch's own page lists them (`useBranchSessions`).
  */
 import { useEffect, useMemo } from "react";
 import { api, client, queryClient } from "@/api/client";
@@ -15,7 +14,8 @@ import { getMobileChatHeaderSessionName, type ChatHeaderRepositoryState } from "
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import { useArchivedBranch } from "@/app/archive/use-archive";
 import type { BranchMenuFacts } from "@/app/sidebar/BranchMenu";
-import { useBranchRowState, useProjectBranches, type BranchRowState } from "@/app/sidebar/branch-state";
+import { listedBranchRow, projectBranchRow, UNKNOWN_BRANCH_ROW, useProjectBranch, useProjectBranches, type BranchRowState } from "@/app/sidebar/branch-state";
+import { latestSessionList } from "@/app/sidebar/list-cache";
 import { projectDisplayName } from "@/app/sidebar/project-names";
 import { sessionSharesOf, useOwnShareIndex, type OwnShare } from "@/app/teams/share-indicators";
 import { relativeTime, type TeamPerson } from "@/app/teams/team-ui";
@@ -88,20 +88,28 @@ export function useBranchRemote(projectId: string | undefined): BranchRemote | n
   }, [view, query.isError]);
 }
 
+/** A branch as the sidebar's list says it, until the branch's own answer comes; null where the list doesn't have it. */
+function listedBranch(projectId: string | undefined, branchName: string | undefined): BranchRowState | null {
+  const listed = latestSessionList()?.branches.find((branch) => branch.projectId === projectId && branch.branchName === branchName);
+  return listed ? listedBranchRow(listed.branchName, { ...listed, branch: { id: listed.branchId, deletion: listed.deletion, primaryBranch: listed.primaryBranch } }) : null;
+}
+
 /**
- * What is known of a branch: its state in the project's branch list (the list's `useBranchRowState`: the stored
- * state, checkout, lifecycle, primary) and, when it is archived, its archived row (undefined while the list loads).
+ * What is known of a branch: its state (the stored state, checkout, lifecycle, primary; `BranchRowState`) and, when it
+ * is archived, its archived row (undefined while the branch loads).
  * `absent`: the project has no branch of this name, live, being created or archived (only sessions that outlived it,
  * or teammates' sessions, are on it), so it has no repository state to ask for.
  */
 export function useBranchFacts(projectId: string | undefined, branchName: string | undefined): { state: BranchRowState; archived: ReturnType<typeof useArchivedBranch>; absent: boolean } {
-  const state = useBranchRowState(projectId, branchName);
+  const query = useProjectBranch(projectId, branchName);
+  const answer = query.data?.status === 200 ? query.data.payload : undefined;
+  const state = useMemo(() => (answer ? projectBranchRow(answer) : (listedBranch(projectId, branchName) ?? UNKNOWN_BRANCH_ROW)), [answer, projectId, branchName]);
   const archived = useArchivedBranch(projectId, branchName);
   return { state, archived, absent: state.known && state.branchId === null && state.lifecycle !== "creating" && archived === null };
 }
 
-/** Whether the project doesn't have the branch (`useBranchFacts`'s `absent`): undefined until its branch list and
- * its archive have answered, so a page starts nothing for a branch that isn't there. */
+/** Whether the project doesn't have the branch (`useBranchFacts`'s `absent`): undefined until that is known, so a page
+ * starts nothing for a branch that isn't there. */
 export function useAbsentBranch(projectId: string | undefined, branchName: string | undefined): boolean | undefined {
   const { state, archived, absent } = useBranchFacts(projectId, branchName);
   return state.known && archived !== undefined ? absent : undefined;
@@ -219,7 +227,8 @@ export function useBranchGitView(input: {
   branchName: string | undefined;
   remote: BranchRemote | null | undefined;
   branch: BranchRowState;
-  sessions: ReturnType<typeof useBranchSessions>;
+  /** Its sessions that may link its review: the owner's and teammates'. */
+  sessions: { own: readonly BranchLinkingChat[]; teammateSessions: readonly TeammateSession[] };
   repository: ChatHeaderRepositoryState | undefined;
   /** The chat that is open: its link comes first. */
   preferredSessionId?: string | null;
@@ -285,6 +294,26 @@ export function useBranchGitView(input: {
   return { primaryBranch, isPrimary, noun, review, gitButton, none };
 }
 
+/** One of the owner's sessions on a branch, as far as the branch's review reads it. */
+type BranchLinkingChat = Pick<ProjectChat, "id" | "name" | "fixedMode" | "updatedAt" | "workItems">;
+const NO_CHATS: readonly BranchLinkingChat[] = [];
+const NO_TEAMMATES: readonly TeammateSession[] = [];
+
+/** Teammates' shared sessions on a branch, live or in the team archive. */
+const teammatesOn = (teammates: ReturnType<typeof useTeammateSessions>, branchName: string | undefined): readonly TeammateSession[] =>
+  branchName ? [...(teammates.byBranch.get(branchName) ?? NO_TEAMMATES), ...(teammates.archivedByBranch.get(branchName) ?? NO_TEAMMATES)] : NO_TEAMMATES;
+
+/**
+ * What a chat's page shows of the sessions on its branch: of the owner's how many there are and which work (`chats`,
+ * undefined until known: what its menu says of a deletion) and those that link a review (`own`), and teammates'.
+ */
+export function useBranchChats(projectId: string | undefined, branchName: string | undefined) {
+  const query = useProjectBranch(projectId, branchName);
+  const teammates = useTeammateSessions(projectId ?? "", !!projectId);
+  const chats = query.data?.status === 200 ? query.data.payload.chats : undefined;
+  return useMemo(() => ({ chats, own: chats?.reviews ?? NO_CHATS, teammateSessions: teammatesOn(teammates, branchName) }), [chats, teammates, branchName]);
+}
+
 /**
  * The branch's sessions: the owner's own (`own`, subagents included), the
  * ones listed at the top (`ownRoots`: those whose parent isn't on the
@@ -304,7 +333,7 @@ export function useBranchSessions(projectId: string | undefined, branchName: str
     const ownIds = new Set(own.map((chat) => chat.id));
     const ownRoots = own.filter((chat) => !chat.parentSessionId || !ownIds.has(chat.parentSessionId));
     const projectFamilies = buildSessionFamilies(chats ?? []);
-    const teammateSessions: TeammateSession[] = branchName ? [...(teammates.byBranch.get(branchName) ?? []), ...(teammates.archivedByBranch.get(branchName) ?? [])] : [];
+    const teammateSessions = teammatesOn(teammates, branchName);
     const teammateIds = new Set(teammateSessions.map((session) => session.id));
     const teammateRoots = teammateSessions.filter((session) => !teammateIds.has(teammates.families.parentOf(session.id)?.id ?? ""));
     const subagents = own.filter((chat) => projectFamilies.parentOf(chat.id)).length + teammateSessions.filter((session) => teammates.families.parentOf(session.id)).length;

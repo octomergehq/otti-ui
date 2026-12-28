@@ -127,19 +127,12 @@ export function useTeammateSessions(projectId: string, enabled: boolean): Teamma
     const shown = listed.get(openId) ?? ancestors.find((session) => listed.has(session.id));
     return shown && shown.branchName !== null ? { name: shown.branchName, archived: shown.place.archived } : undefined;
   }, [ancestors, openId, sessions]);
-  return {
-    byBranch,
-    archivedByBranch,
-    families,
-    unreadable,
-    openBranch,
-    repositoryKey: payload?.repositoryKey ?? null,
-    teams,
-    teamArchives: archives,
-    teamArchiveOf,
-    branchChoices: choices,
-    branchChoiceOf,
-  };
+  const repositoryKey = payload?.repositoryKey ?? null;
+  // The same object while nothing in it changed: what is derived from it is derived once.
+  return useMemo(
+    () => ({ byBranch, archivedByBranch, families, unreadable, openBranch, repositoryKey, teams, teamArchives: archives, teamArchiveOf, branchChoices: choices, branchChoiceOf }),
+    [byBranch, archivedByBranch, families, unreadable, openBranch, repositoryKey, teams, archives, teamArchiveOf, choices, branchChoiceOf],
+  );
 }
 
 /** One of your teams that reads work on a branch, as a branch's team actions need it. */

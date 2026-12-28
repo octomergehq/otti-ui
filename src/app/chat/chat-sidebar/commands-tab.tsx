@@ -22,7 +22,7 @@ import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "../stale
 import { useProcessRunOutput, type ProcessReader } from "../use-process-run-output";
 import { ChatSidebarBody, ChatSidebarHead, Dotted } from "./chat-sidebar-head";
 import { chooseCommandOpen, useCommandOpenChoices } from "./commands/open-commands";
-import { effectiveRun, isRunActive, runEndedAt, runEnding, runTitle, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./commands/process-runs";
+import { effectiveRun, isRunActive, runEndedAt, runEnding, runTitle, useChatProcessReading, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./commands/process-runs";
 import { formatAge, useNow } from "./commands/time";
 import type { CommandsBadge } from "./types";
 
@@ -167,20 +167,22 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
   );
 }
 
+function commandsBadge(processes: ProcessRun[]): CommandsBadge {
+  const current = processes.filter((run) => !isStaleRun(run));
+  return {
+    running: current.sort(startedFirst).map((run) => runTitle(run)),
+    unresolved: current.filter((run) => run.status === "unresolved").length,
+    stale: processes.length - current.length,
+    staleText: staleRunsText(processes),
+  };
+}
+const NO_COMMANDS: CommandsBadge = { running: [], unresolved: 0, stale: 0, staleText: null };
+
 /** What Commands' place in the strip says while another tab is open, or the sidebar is folded: what runs, the newest
  * first, the stops the worker couldn't confirm, and the commands whose worker isn't reporting. It reads the tab's query:
  * nothing more is fetched for it. */
 export function useCommandsBadge({ sessionId, team = null }: { sessionId: string; team?: string | null }): CommandsBadge {
-  const { processes } = useChatProcessRuns(sessionId, { team });
-  return useMemo(() => {
-    const current = processes.filter((run) => !isStaleRun(run));
-    return {
-      running: current.sort(startedFirst).map((run) => runTitle(run)),
-      unresolved: current.filter((run) => run.status === "unresolved").length,
-      stale: processes.length - current.length,
-      staleText: staleRunsText(processes),
-    };
-  }, [processes]);
+  return useChatProcessReading(sessionId, team, commandsBadge) ?? NO_COMMANDS;
 }
 
 const startedFirst = (a: ProcessRun, b: ProcessRun) => b.startedAt.localeCompare(a.startedAt) || a.runId.localeCompare(b.runId);

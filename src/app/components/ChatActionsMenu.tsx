@@ -786,7 +786,6 @@ function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; 
         // The parent's project lists a subagent that works in another project under the parent.
         queryClient.invalidateQueries({ queryKey: ["getProjectChats"] }),
         queryClient.invalidateQueries({ queryKey: [...chatSessionQueryKey(chat.id)] }),
-        queryClient.invalidateQueries({ queryKey: ["getChatSessionJob"] }),
         invalidateShares(),
       ]);
       onClose();

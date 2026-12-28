@@ -13,14 +13,14 @@
  * A teammate's shared session (`reader`) renders the same tabs, read through the team: its page provides the meter
  * and the file viewer as the chat does.
  */
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { api } from "@/api/client";
 import type { GitButtonState } from "@/app/branch/branch-git";
 import { getMobileChatHeaderSessionName } from "@/app/components/MobileChatHeader";
 import type { SessionTarget } from "../../../../shared/session-target";
 import { useChatAccess } from "../chat-access";
 import { useChatModal, useChatTabs, useOptionalChatSidePanel } from "../chat-side-panel";
+import { useOwnChatRows } from "../own-chat-rows";
 import { getChatSessionHref } from "../session-navigation";
 import { showTranscriptItem, transcriptItemHref } from "../transcript-link";
 import { AgentsTab } from "./agents-tab";
@@ -35,29 +35,21 @@ import { UsageTab } from "./usage-tab";
 import type { QuestionsBadge } from "./types";
 import { readerFileSource } from "@/lib/worker-file-cache";
 
-/** The chat's name as its header shows it, from the same lists (one of its own, its recent conversations). */
-function useChatName(sessionId: string, target: SessionTarget, enabled: boolean) {
-  const projectId = target.type === "project" ? target.projectId : undefined;
-  const projectChats = api.getProjectChats.useQuery({
-    queryKey: ["getProjectChats", projectId ?? ""],
-    queryData: { params: { id: projectId ?? "" } },
-    enabled: enabled && !!projectId,
-  });
-  const workspaceChats = api.getWorkspaceSessions.useQuery({ queryKey: ["getWorkspaceSessions"], queryData: {}, enabled: enabled && !projectId });
-  const recentChats = api.getRecentChats.useQuery({ queryKey: ["getRecentChats", 50], queryData: { query: { limit: 50 } }, enabled });
-  const listed = projectId ? projectChats.data?.payload : workspaceChats.data?.payload;
-  const recent = recentChats.data?.payload;
+/** The chat's name as its header shows it, from the same rows. */
+function useChatName(sessionId: string, enabled: boolean) {
+  const rows = useOwnChatRows(sessionId, enabled);
   return useMemo(() => {
-    const row = [...(listed ?? []), ...(recent ?? [])].find((candidate) => candidate.id === sessionId);
+    const row = rows.find((candidate) => candidate.id === sessionId);
     return { name: row?.name ?? null, displayName: getMobileChatHeaderSessionName(row) };
-  }, [listed, recent, sessionId]);
+  }, [rows, sessionId]);
 }
 
 /** A teammate reading a shared session through its team: the chat's name as the team reads it, and the owner's name
  * (null when the owner reads their own session through the team), for the Files tab; the Git badge's state. */
 export type ChatSidebarReader = { team: string; displayName: string; ownerName: string | null; git: GitButtonState | null };
 
-export function ChatSidebarTabs({
+/** The chat renders with every bit its agent writes; the tabs only with what they show of it. */
+export const ChatSidebarTabs = memo(function ChatSidebarTabs({
   sessionId,
   target,
   planPath,
@@ -79,7 +71,7 @@ export function ChatSidebarTabs({
   // In the modal a tab's head has Close and the way back, as the modal has no head of its own.
   const frame = useMemo(() => (modal ? { close: modal.close, back: modal.back, untitled: true } : null), [modal]);
   const team = reader?.team ?? null;
-  const own = useChatName(sessionId, target, sidebar !== null && !(modal && !modal.open) && team === null);
+  const own = useChatName(sessionId, sidebar !== null && !(modal && !modal.open) && team === null);
   const displayName = reader?.displayName ?? own.displayName;
   const name = own.name;
   const ownerName = reader?.ownerName ?? null;
@@ -169,4 +161,4 @@ export function ChatSidebarTabs({
       {content && sidebar.tabPanel ? createPortal(<ChatSidebarDialogContext.Provider value={frame}>{content}</ChatSidebarDialogContext.Provider>, sidebar.tabPanel) : null}
     </>
   );
-}
+});

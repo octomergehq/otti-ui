@@ -1,5 +1,6 @@
 import { useQueries } from "@tanstack/react-query";
 import { api, client } from "@/api/client";
+import { useProjectBranch } from "@/app/sidebar/branch-state";
 import type { ArchivedBranchRow } from "./archive-model";
 
 /** A project's branch list, live and archived, under the key the sidebar and the change feed use. */
@@ -13,15 +14,15 @@ export function useProjectBranchList(projectId: string | undefined, enabled = tr
 
 /**
  * The archived branch of this name: null when the branch is live or there
- * is none, undefined while the branch list loads. Every
+ * is none, undefined while the branch loads. Every
  * page of a branch asks, so an archived one shows its banner and offers
  * nothing that needs a checkout.
  */
 export function useArchivedBranch(projectId: string | undefined, branchName: string | undefined): ArchivedBranchRow | null | undefined {
-  const query = useProjectBranchList(projectId, !!branchName);
+  const query = useProjectBranch(projectId, branchName);
   if (!projectId || !branchName) return null;
   if (!query.data) return query.isError ? null : undefined;
-  return query.data.payload.archived?.find((branch) => branch.branchName === branchName) ?? null;
+  return query.data.payload.archived;
 }
 
 type BranchList = Awaited<ReturnType<typeof client.getProjectBranches>>["payload"];

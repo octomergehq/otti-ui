@@ -4,9 +4,13 @@
  * branch offer have (`getModelProviders`; "Loading composer…"): on every chat not opened in the last five minutes,
  * the page beside the sidebar went blank twice on the way, for 0.2 to 1 s. The sidebar asks for both while the pointer
  * rests on a chat's row, or the keyboard does, and at once when the row is pressed, so that opening it shows it at
- * once. The answers go where the page reads them (the same keys and requests), and one still fresh isn't asked again.
+ * once, and for what its header and sidebar say of its conversation (`getChatSessionJob`) and its branch
+ * (`getProjectBranch`), so that these don't come in after it. The answers go where the page reads them (the same keys
+ * and requests), and one still fresh isn't asked again.
  */
 import { client, queryClient } from "@/api/client";
+import { projectBranchQueryKey } from "@/app/sidebar/branch-state";
+import { chatJobQueryOptions } from "./chat-job";
 import { chatSessionQueryOptions } from "./chat-session-registry";
 import { modelProvidersQueryKey } from "./model-selection";
 
@@ -18,23 +22,43 @@ export type ChatPlace = { projectId: string | null; branchName: string | null };
 
 let resting: { sessionId: string; timer: ReturnType<typeof setTimeout> } | null = null;
 
-/** Loads what opening the chat waits for, now. A failure is the page's to show when the chat opens (it asks again). */
-export function prefetchChat(sessionId: string, place: ChatPlace) {
+/** What the page shows nothing without: the chat's window, and the models of its place. */
+const neededKeys = (sessionId: string, place: ChatPlace) => [chatSessionQueryOptions(sessionId).queryKey, [...modelProvidersQueryKey(place.projectId, place.branchName)]] as const;
+
+/** Loads what opening the chat waits for, now, and says when that has come. A failure is the page's to show when the chat
+ * opens (it asks again). */
+export function prefetchChat(sessionId: string, place: ChatPlace): Promise<unknown> {
   cancelChatPrefetch();
-  const session = chatSessionQueryOptions(sessionId);
-  void queryClient.prefetchQuery({ queryKey: session.queryKey, queryFn: () => client.getChatSession(session.queryData), retry: false });
-  void queryClient.prefetchQuery({
-    queryKey: [...modelProvidersQueryKey(place.projectId, place.branchName)],
+  const [sessionKey, modelsKey] = neededKeys(sessionId, place);
+  const { queryData } = chatSessionQueryOptions(sessionId);
+  const session = queryClient.prefetchQuery({ queryKey: sessionKey, queryFn: () => client.getChatSession(queryData), retry: false });
+  const models = queryClient.prefetchQuery({
+    queryKey: modelsKey,
     queryFn: () => client.getModelProviders({ query: { projectId: place.projectId ?? undefined, branchName: place.branchName ?? undefined } }),
     retry: false,
   });
+  const job = chatJobQueryOptions(sessionId);
+  void queryClient.prefetchQuery({ queryKey: job.queryKey, queryFn: () => client.getChatSessionJob(job.queryData), retry: false });
+  const { projectId, branchName } = place;
+  if (projectId && branchName)
+    void queryClient.prefetchQuery({
+      queryKey: [...projectBranchQueryKey(projectId, branchName)],
+      queryFn: () => client.getProjectBranch({ params: { projectId }, query: { name: branchName } }),
+      retry: false,
+    });
+  return Promise.all([session, models]);
+}
+
+/** Until the chat's page has something to show: null when it has it already, also from longer ago. */
+export function chatLoading(sessionId: string, place: ChatPlace): Promise<unknown> | null {
+  return neededKeys(sessionId, place).every((queryKey) => queryClient.getQueryData(queryKey) !== undefined) ? null : prefetchChat(sessionId, place);
 }
 
 /** Loads it once the pointer (or the keyboard's focus) has rested on its row; resting on another row instead cancels it. */
 export function prefetchChatOnRest(sessionId: string, place: ChatPlace) {
   if (resting?.sessionId === sessionId) return;
   cancelChatPrefetch();
-  resting = { sessionId, timer: setTimeout(() => prefetchChat(sessionId, place), REST_MS) };
+  resting = { sessionId, timer: setTimeout(() => void prefetchChat(sessionId, place), REST_MS) };
 }
 
 /** The pointer or the focus left the row (any row's, without `sessionId`) before it rested there. */

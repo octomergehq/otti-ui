@@ -456,8 +456,9 @@ export function Chat({
       onFindNode={findNodeItem}
       onRevealReady={handleRevealReady}
       link={link}
-      onMoveConversationHead={readOnly ? undefined : (nodeId) => void handleMoveConversationHead(nodeId)}
-      onForkConversation={archived ? undefined : (nodeId) => void handleForkConversation(nodeId)}
+      // The same functions from render to render, as every one here is: the transcript's rows render again with them.
+      onMoveConversationHead={readOnly ? undefined : handleMoveConversationHead}
+      onForkConversation={archived ? undefined : handleForkConversation}
       onEditUserMessage={readOnly ? undefined : handleEditUserMessage}
       onLoadEditChoices={readOnly ? undefined : loadEditChoices}
       cliBinding={state.cliBinding}

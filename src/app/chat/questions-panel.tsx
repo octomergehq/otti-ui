@@ -97,8 +97,7 @@ import { Composer, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
-import { promptWorkers } from "./worker-selection";
-import { api } from "@/api/client";
+import { usePromptWorkers } from "./use-prompt-workers";
 import { removeArtifactReferences } from "./artifact-reference";
 import { attachmentReferenceText, enterSends } from "./composer-handle";
 import { clearDraftFiles } from "./draft-storage";
@@ -534,8 +533,8 @@ export function QuestionsPanel({
   const skills = useMemo<SkillSource>(() => (team ? { kind: "teammate", team, sessionId } : { kind: "chat", sessionId }), [sessionId, team]);
   const { pendingFiles, addFiles, removeFile, clearFiles, syncStoredFiles, uploadFiles, isHydratingDraftFiles, isSyncingFiles } = upload;
   const artifactNames = useMemo(() => artifacts.map((artifact) => artifact.filename), [artifacts]);
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
-  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
+  const workersQuery = usePromptWorkers();
+  const { workers } = workersQuery;
   // A file this browser could not keep with the draft would not survive an automatic reload.
   useReloadHold(!accepted && pendingFiles.some((file) => !file.persistedInOpfs) && "unsaved");
   // Until the draft's files are back, a file added now would be lost and a reply would leave them out.
@@ -866,7 +865,7 @@ export function QuestionsPanel({
           target: replyTarget.workerLabel,
           chatWorker: replyDefaults.chatWorkerLabel,
           chatSettled: replyDefaults.chatSettled,
-          chatWorkerAway: chatWorkerAway(workers, workersQuery.data?.status === 200, replyDefaults.chatWorkerLabel),
+          chatWorkerAway: chatWorkerAway(workers, workersQuery.loaded, replyDefaults.chatWorkerLabel),
         })
       : null;
 

@@ -47,12 +47,11 @@ const timestamp = (value: string | null | undefined) => {
 };
 
 /** Launch order: creation time, then activity, then id, so the list stays stable while subagents work. */
-function byLaunch(left: SessionFamilyRow, right: SessionFamilyRow): number {
-  return (
-    timestamp(left.createdAt) - timestamp(right.createdAt) ||
-    timestamp(left.updatedAt) - timestamp(right.updatedAt) ||
-    (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
-  );
+function inLaunchOrder<T extends SessionFamilyRow>(rows: readonly T[]): T[] {
+  return rows
+    .map((row) => ({ row, created: timestamp(row.createdAt), updated: timestamp(row.updatedAt) }))
+    .sort((left, right) => left.created - right.created || left.updated - right.updated || (left.row.id < right.row.id ? -1 : left.row.id > right.row.id ? 1 : 0))
+    .map(({ row }) => row);
 }
 
 export function buildSessionFamilies<T extends SessionFamilyRow>(rows: readonly T[]): SessionFamilies<T> {
@@ -67,15 +66,15 @@ export function buildSessionFamilies<T extends SessionFamilyRow>(rows: readonly 
   // first session met twice loses its parent link and becomes a root, which
   // turns the rest of its cycle into an ordinary chain below it.
   const isRoot = (row: T) => !parent.has(row.id);
+  // The walk that met each session: one met by an earlier walk leads to a root already.
+  const metBy = new Map<string, T>();
   for (const row of byId.values()) {
-    const seen = new Set<string>([row.id]);
-    for (let current = parent.get(row.id); current; current = parent.get(current.id)) {
-      if (seen.has(current.id)) {
-        parent.delete(current.id);
-        break;
-      }
-      seen.add(current.id);
+    let current: T | undefined = row;
+    while (current && !metBy.has(current.id)) {
+      metBy.set(current.id, row);
+      current = parent.get(current.id);
     }
+    if (current && metBy.get(current.id) === row) parent.delete(current.id);
   }
   const children = new Map<string, T[]>();
   for (const [childId, parentRow] of parent) {
@@ -83,7 +82,7 @@ export function buildSessionFamilies<T extends SessionFamilyRow>(rows: readonly 
     list.push(byId.get(childId)!);
     children.set(parentRow.id, list);
   }
-  for (const list of children.values()) list.sort(byLaunch);
+  for (const [parentId, list] of children) if (list.length > 1) children.set(parentId, inLaunchOrder(list));
   const seenRoots = new Set<string>();
   const roots = rows.filter((row) => {
     if (seenRoots.has(row.id) || !isRoot(byId.get(row.id)!)) return false;

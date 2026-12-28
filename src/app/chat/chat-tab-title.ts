@@ -16,7 +16,6 @@ import type { SessionExecutionRow } from "@/app/components/SessionExecutionIndic
 import { readerSessionName, type ReaderSessionInfo } from "@/app/teams/shared-session-info";
 import type { ChatSessionClient, WindowedChatSession } from "../../../shared/chat-session-client";
 import { chatSessionExecution, executionIndicatorKind, sessionExecutionOf, type SessionIndicatorKind } from "../../../shared/session-execution";
-import type { SessionTarget } from "../../../shared/session-target";
 import { useOwnChatRows } from "./own-chat-rows";
 
 /** An agent at work, as the Agents tab counts "working": it runs, starts, recovers or stops, waits (a timer, its
@@ -107,14 +106,14 @@ function useLiveChatTabState(sessionId: string): ChatTabState | null | undefined
 }
 
 /**
- * Names the tab of the owner's chat page: the chat in `target` (its route's project until the chat is known), by the
- * row its header shows. Signed out, it claims nothing: the page asks to sign in, which names the tab.
+ * Names the tab of the owner's chat page, by the row its header shows. A component of its own, so that a change of the
+ * chat's conversation (a sub-agent starts, or ends) renders this and not the page.
  */
-export function useOwnChatTitle(sessionId: string, target: SessionTarget | undefined, routeProjectId: string | undefined, signedIn: boolean) {
-  const projectId = target?.type === "project" ? target.projectId : target?.type === "workspace" ? undefined : routeProjectId;
-  const row = useOwnChatRows(projectId, signedIn).find((candidate) => candidate.id === sessionId);
+export function OwnChatTitle({ sessionId }: { sessionId: string }) {
+  const row = useOwnChatRows(sessionId).find((candidate) => candidate.id === sessionId);
   const live = useLiveChatTabState(sessionId);
-  useDocumentTitle(getMobileChatHeaderSessionName(row), { state: live !== undefined ? live : row ? chatTabState(row) : null, enabled: signedIn });
+  useDocumentTitle(getMobileChatHeaderSessionName(row), { state: live !== undefined ? live : row ? chatTabState(row) : null });
+  return null;
 }
 
 /** Names the tab of a reader's chat page, a teammate's shared session or a published chat, by the head its header

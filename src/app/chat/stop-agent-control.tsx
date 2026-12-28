@@ -28,22 +28,13 @@ import { choiceRefusalOf } from "../../../shared/chat-session-client";
 import { getMobileChatHeaderSessionName } from "@/app/components/MobileChatHeader";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { buildSessionFamilies } from "@/app/components/session-family";
+import { chatJobQueryOptions, type useChatJob } from "./chat-job";
 import { usePopoverRoom } from "./popover-room";
 import { ChoiceSessionList } from "./session-choices-ui";
 
 const STOP_TITLE = "Stop the agent. Processes it and its sub-agents started keep running; stop them in the list above the input.";
 
-/** The job of the chat open here: its conversation's sessions, main chat first. */
-export function useChatJob(sessionId: string | undefined) {
-  const query = api.getChatSessionJob.useQuery({
-    queryKey: ["getChatSessionJob", sessionId ?? ""],
-    queryData: { params: { sessionId: sessionId ?? "" } },
-    enabled: !!sessionId,
-    staleTime: 10_000,
-  });
-  return { job: query.data?.status === 200 ? query.data.payload : undefined, refetch: query.refetch, isFetching: query.isFetching };
-}
-type JobSession = NonNullable<ReturnType<typeof useChatJob>["job"]>["sessions"][number];
+type JobSession = NonNullable<ReturnType<typeof useChatJob>>["sessions"][number];
 
 const StopButton = ({ onClick, busy, ...props }: { onClick?: () => void; busy?: boolean } & ComponentProps<typeof Button>) => (
   <Button onClick={onClick} variant="destructive" size="sm" className="h-7 px-3 rounded-md cursor-pointer" title={STOP_TITLE} aria-label="Stop agent" {...props}>
@@ -87,9 +78,13 @@ export function StopAgentControl({
     enabled: !!sessionId && !!readStopChoices,
     staleTime: 3_000,
   });
+  // Read here, so that a click on Stop knows when the answer has become an older one.
+  const { isStale: planIsOld } = choicesQuery;
   const plan = refusedPlan ?? choicesQuery.data ?? null;
   const subagentChat = !!plan && plan.rootSessionId !== plan.sessionId;
-  const { job, refetch: refetchJob, isFetching: jobFetching } = useChatJob(offerWholeJob && subagentChat ? sessionId : undefined);
+  // The job of the chat open here: its conversation's sessions, main chat first. Only the open popover shows it.
+  const jobQuery = api.getChatSessionJob.useQuery({ ...chatJobQueryOptions(sessionId ?? "", offerWholeJob && subagentChat), subscribed: open });
+  const job = jobQuery.data?.status === 200 ? jobQuery.data.payload : undefined;
   const families = useMemo(() => buildSessionFamilies<JobSession>(job?.sessions ?? []), [job]);
 
   const reset = () => {
@@ -127,7 +122,7 @@ export function StopAgentControl({
     if (open) return setOpen(false);
     // A fresh answer stops at once; an older one is read again first (a refusal still asks what appeared since).
     let current = plan;
-    if (!current || choicesQuery.isStale) {
+    if (!current || planIsOld) {
       setBusy(true);
       try {
         current = (await choicesQuery.refetch()).data ?? plan;
@@ -138,7 +133,7 @@ export function StopAgentControl({
     if (!current || !stopAsks(current)) return void stop({});
     setRefusedPlan(null);
     setOpen(true);
-    if (offerWholeJob && current.rootSessionId !== current.sessionId) void refetchJob();
+    if (offerWholeJob && current.rootSessionId !== current.sessionId) void jobQuery.refetch();
   };
 
   const working = plan ? atWork(plan) : [];
@@ -213,7 +208,7 @@ export function StopAgentControl({
                   <h3 id="stop-job-heading" className="text-sm font-medium">
                     The whole job
                   </h3>
-                  {jobFetching ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-label="Updating" /> : null}
+                  {jobQuery.isFetching ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-label="Updating" /> : null}
                 </div>
                 <p className="text-xs text-muted-foreground">Every agent working on it stops, from its main chat down.</p>
                 {tree.length ? (
