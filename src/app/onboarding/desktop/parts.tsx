@@ -12,14 +12,16 @@ export type TaskState = "done" | "now" | "next";
 /** Beside Continue, while a start goes on by itself. */
 export const NO_NEED_TO_WAIT = "You don't have to wait";
 
-/** Whether the client was being started while the step was open. The list of what a start does then stays once it is
- * done, so that the buttons under it don't move as somebody clicks them. */
-export function useFollowed(phase: HerePhase): boolean {
-  const starting = phase === "asking" || phase === "installing" || phase === "starting";
-  const [followed, setFollowed] = useState(starting);
-  if (starting && !followed) setFollowed(true);
-  return followed;
+/** Whether something was on its way while the step was open. What the step shows of it then stays once it is done, so
+ * that what is under it doesn't move as somebody clicks or types there. */
+export function useSeen(onItsWay: boolean): boolean {
+  const [seen, setSeen] = useState(onItsWay);
+  if (onItsWay && !seen) setSeen(true);
+  return seen;
 }
+
+/** Whether the client was being started while the step was open. */
+export const useFollowed = (phase: HerePhase): boolean => useSeen(phase === "asking" || phase === "installing" || phase === "starting");
 
 /** What a start does, one line each, with a mark for how far it is. */
 export function Tasks({ label, tasks }: { label: string; tasks: Array<{ state: TaskState; text: ReactNode }> }) {

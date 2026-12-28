@@ -38,7 +38,7 @@ import { authClient } from "@/platform-lib/auth-client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ErrorState, StatusBadge } from "@/app/settings/settings-ui";
 import { formatPlatform } from "@/app/settings/machines/client-info";
-import { useAgentHosts } from "@/app/settings/agents/agent-hosts-api";
+import { refreshAgentHosts, useAgentHosts } from "@/app/settings/agents/agent-hosts-api";
 import { WorkspaceAgentPrompt } from "@/app/components/AgentPrompt";
 import { machineReadNow, observedLiveness } from "../../../shared/external-freshness";
 import { modelLabel } from "../../../shared/model-catalog";
@@ -209,8 +209,14 @@ export function OnboardingPage() {
     pollBrowsers: open === "browser" || open === "ready" || here?.browser.phase === "starting",
   });
   // Which agents the person's computers have, for this computer's own: a browser reads them in the Models step.
-  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || here?.connect.phase === "starting" ? 5000 : 30_000 }).data ?? null;
+  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || open === "ready" || here?.connect.phase === "starting" ? 5000 : 30_000 }).data ?? null;
   const agents = here ? agentsState(here, agentHosts?.hosts ?? []) : null;
+  // An agent that is signed in here gives the account its first models: what the steps and the first task's box say of
+  // them is read again.
+  const usable = agents?.usable.length ?? 0;
+  useEffect(() => {
+    if (usable) void refreshAgentHosts();
+  }, [usable]);
   const approvalOpened = useApprovalPage(here, agents?.code ?? null);
   const statuses = facts ? stepStatuses(facts) : null;
   const offer = useAppOffer(!here && !!facts && !workspaceWorkers(facts.workers).length);

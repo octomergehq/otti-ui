@@ -43,6 +43,11 @@ import { RepositoryReadySource, useProviderRepositories, type RepositoryChoice }
 import { GIT_PROVIDER_IDS, type GitProviderDescriptor, type GitProviderId } from "../../../../shared/git-providers";
 import type { SessionTarget } from "../../../../shared/session-target";
 import { appOrigin, installCommandNames, signInCommand } from "@/app/settings/machines/client-info";
+import { AGENT_KINDS } from "../../../../shared/agent-hosts";
+import { agentLabel, listText } from "@/app/settings/agents/agent-names";
+import { agentsState } from "../desktop/AgentsHere";
+import { computerComing, computerState } from "../desktop/ComputerHere";
+import { Tasks, useSeen, type TaskState } from "../desktop/parts";
 import { defaultConnection, workspaceWorkers } from "../onboarding-state";
 import { Callout, STEP_BUTTON, StepFooter, StepLead, SubHeading } from "../onboarding-ui";
 import { QrCode } from "../qr-code";
@@ -208,6 +213,43 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
   );
 }
 
+/**
+ * What a first task needs and the app is already connecting, for somebody who went on without waiting, as the steps
+ * before say they can: this computer's agents, and this computer. Each says when it is there.
+ */
+function useOnTheirWay(ctx: StepContext, hasModel: boolean, hasWorker: boolean) {
+  // On Windows the app's own can't hold a project.
+  const here = ctx.here?.platform === "win32" ? null : ctx.here;
+  const agents = here ? agentsState(here, ctx.agentHosts?.hosts ?? []) : null;
+  const computer = here ? computerState(here, ctx.facts) : null;
+  // Signed in here, they are the account's models within moments.
+  const agentsComing = !hasModel && !!here && !!agents && (agents.usable.length > 0 || (agents.underWay && !agents.code && here.connect.phase !== "asking"));
+  const thisComing = !!here && !!computer && !computer.connected && computerComing(here, computer);
+  const agentsSeen = useSeen(agentsComing);
+  const thisSeen = useSeen(thisComing);
+  const tasks: Array<{ state: TaskState; text: string }> = [];
+  if (agents && agentsSeen && (agentsComing || (hasModel && agents.usable.length > 0))) {
+    const names = agents.usable.map((agent) => agentLabel(agent.kind));
+    const downloading = AGENT_KINDS.filter((kind) => agents.progress.agents[kind] === "downloading").map(agentLabel);
+    tasks.push(
+      hasModel
+        ? { state: "done", text: `${listText(names)} ${names.length === 1 ? "is" : "are"} connected` }
+        : { state: "now", text: downloading.length ? `Downloading ${listText(downloading)}` : "Connecting your agents" },
+    );
+  }
+  if (thisSeen && (thisComing || computer?.connected))
+    tasks.push(computer?.connected ? { state: "done", text: "This computer is connected" } : { state: "now", text: "Connecting this computer" });
+  const needsWorker = !hasWorker && !thisComing && !computer?.connected;
+  return {
+    tasks,
+    waiting: tasks.some((task) => task.state === "now"),
+    needsModel: !hasModel && !agentsComing,
+    needsWorker,
+    /** The step says how it stands with a computer: that one is missing, or that this one is on its way. */
+    saysComputer: needsWorker || thisComing,
+  };
+}
+
 export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const fieldId = useId();
   const navigate = useNavigate();
@@ -286,7 +328,8 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
 
   const models = defaultConnection(ctx.facts.providers);
   const hasWorker = workspaceWorkers(ctx.facts.workers).length > 0;
-  const ready = !!models && hasWorker;
+  const onTheirWay = useOnTheirWay(ctx, !!models, hasWorker);
+  const ready = !!models && hasWorker && !onTheirWay.waiting;
   const firstTask = !ctx.facts.hasChat;
 
   // The chat opens once a task the step started is sent (or saved as the chat's draft), as its queue entry links to it;
@@ -365,7 +408,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   // has its ID.
   const empty = choice?.kind === "new" || tracked.some((entry) => entry.newProject?.source === "none" && !!project && entry.project?.slug.toLowerCase() === project.slug.toLowerCase());
 
-  const missing = [!models ? "models" : null, !hasWorker ? "host" : null].filter((step): step is "models" | "host" => !!step);
+  const missing = [onTheirWay.needsModel ? "models" : null, onTheirWay.needsWorker ? "host" : null].filter((step): step is "models" | "host" => !!step);
   /** The step to do first, by what its button is called there. */
   const connectLabel = (step: "models" | "host") =>
     step === "models" ? (ctx.here ? "Connect your agents" : "Connect your models") : !ctx.here ? "Connect a worker" : ctx.here.platform === "win32" ? "Connect a computer" : "Connect this computer";
@@ -422,6 +465,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
           <p>Agents need a model, and a computer to work on.</p>
         </Callout>
       ) : null}
+      {onTheirWay.tasks.length ? <Tasks label="Connecting your agents and this computer" tasks={onTheirWay.tasks} /> : null}
 
       <section aria-labelledby={`${fieldId}-task`} className="min-w-0 space-y-4">
         <SubHeading id={`${fieldId}-task`} className="text-base">
@@ -522,6 +566,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
               composer={{
                 ready: !!target.destination && !busy,
                 draftOwner: COMPOSER_DRAFT,
+                saysNoComputer: onTheirWay.saysComputer,
                 workerLabel: draft.workerLabel,
                 onWorkerChange: (label) => update({ workerLabel: label }),
                 browserId: draft.browserId,

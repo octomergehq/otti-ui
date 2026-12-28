@@ -157,9 +157,11 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
+import { NoComputerNotice } from "@/app/desktop/no-computer-notice";
 
 /** The composer's notice while the account has no worker that can take a message: Settings → Workers is a link,
- * as the plan's and the project's notices have theirs. The text is what page tools read (`notices`). */
+ * as the plan's and the project's notices have theirs. The text is what page tools read (`notices`). The desktop app
+ * connects its own computer instead (`NoComputerNotice`). */
 const NO_WORKER_NOTICE = "Connect a worker on your own machine or VPS before sending. Open Settings → Workers for setup commands.";
 /** Of a chat's worker that left the account, as the server's status of a chat stopped for it begins too. */
 const removedWorkerText = (label: string) => `Worker '${label}' is no longer one of your workers.`;
@@ -198,6 +200,9 @@ export interface NewConversationComposer {
   onDraftTargetChange?: (target: ChatDraftTarget | null) => void;
   /** Focus the text when the composer opens (New Chat, once a draft was opened from its chip). */
   autoFocus?: boolean;
+  /** The page around the composer says that no computer is connected yet, and how to (the setup checklist): the composer
+   * doesn't say it too. */
+  saysNoComputer?: boolean;
   workerLabel: string | null;
   onWorkerChange: (label: string) => void;
   /** New Chat's browser menu: the browser the chat is created with, null for the account's default. */
@@ -1688,7 +1693,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           )}
           {fullStorage && <ComposerStorageNotice storage={fullStorage} />}
           {!connectionError && workerAvailabilityMessage && (
-            <ChatBanner type="warning" message={workerAvailabilityMessage === NO_WORKER_NOTICE ? <NoWorkerNotice /> : workerAvailabilityMessage} />
+            workerAvailabilityMessage !== NO_WORKER_NOTICE ? <ChatBanner type="warning" message={workerAvailabilityMessage} />
+              : newConversation?.saysNoComputer ? null
+                : <NoComputerNotice elsewhere={<ChatBanner type="warning" message={<NoWorkerNotice />} />} />
           )}
           {!connectionError && !workerAvailabilityMessage && repairNotice && (
             <ChatBanner
