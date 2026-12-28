@@ -1,10 +1,11 @@
 /**
- * This computer's clients inside the desktop app: its worker, browser and Otti Connect, which the app
+ * This computer's clients inside the desktop app: its worker, browser and Octomerge Connect, which the app
  * installs at the server's release and runs. The app runs one worker of its own. A worker started with
  * otti-worker, on this computer or in its WSL, is a separate worker that never keeps the app from starting
  * its own; the lists mark it "this computer" while it runs here. The worker's state is "external" only while
  * another process holds the app's worker's state.
  */
+import { AGENT_HOST_CLIENT, CREDENTIAL_CLIENT_LABELS } from "@ricsam/r5d-api/credential-scopes";
 import { toast } from "@/components/ui/toast";
 import { desktop, desktopErrorText, type LocalClientKind, type LocalClientState, type LocalClientStatus } from "./bridge";
 import { desktopState, setDesktopState } from "./state";
@@ -12,7 +13,7 @@ import { desktopState, setDesktopState } from "./state";
 const NAMES: Record<LocalClientKind, string> = {
   worker: "Worker",
   browser: "Browser",
-  connect: "Otti Connect",
+  connect: CREDENTIAL_CLIENT_LABELS[AGENT_HOST_CLIENT],
 };
 
 /** Whether the app's own worker is a remote, as on Windows: it runs agents' commands and holds no workspace (a worker
@@ -21,10 +22,10 @@ export function workerIsRemote(): boolean {
   return desktopState().info?.platform === "win32";
 }
 
-/** The clients that run on this computer, in words: "worker, browser and Otti Connect", or on Windows, where Otti Connect
- * doesn't run, "remote and browser". */
+/** The clients that run on this computer, in words: "worker, browser and Octomerge Connect", or on Windows, where Octomerge
+ * Connect doesn't run, "remote and browser". */
 export function clientsInWords(conjunction: "and" | "or" = "and"): string {
-  return workerIsRemote() ? `remote ${conjunction} browser` : `worker, browser ${conjunction} Otti Connect`;
+  return workerIsRemote() ? `remote ${conjunction} browser` : `worker, browser ${conjunction} ${NAMES.connect}`;
 }
 
 /** What a client of this computer is called, as the server's lists call it. */
@@ -70,23 +71,29 @@ export function clientBusy(status: LocalClientStatus | null | undefined): boolea
   return status?.state === "starting" || status?.state === "stopping" || status?.state === "installing";
 }
 
-/** It can't run on this computer (the app says why in `lastError`, such as Otti Connect on Windows): no Start. */
+/** The browser found no Google Chrome to drive. The app reports that as "unavailable", but it lasts only until Chrome is
+ * installed: it can be started again. */
+export function chromeMissing(status: LocalClientStatus | null | undefined): boolean {
+  return status?.kind === "browser" && !clientRuns(status) && !clientBusy(status) && /Google Chrome (?:could not be found|isn['’]t installed)|Install stable Google Chrome/i.test(status.lastError ?? "");
+}
+
+/** It can't run on this computer (the app says why in `lastError`, such as Octomerge Connect on Windows): no Start. */
 export function clientUnavailable(status: LocalClientStatus | null | undefined): boolean {
-  if (!status) return false;
+  if (!status || chromeMissing(status)) return false;
   if (status.state === "unavailable") return true;
   return status.state === "failed" && /(doesn['’]t|does not|can['’]t|cannot) run on|isn['’]t available on|not supported on/i.test(status.lastError ?? "");
 }
 
 export function clientCanStart(status: LocalClientStatus | null | undefined): boolean {
   if (!status || clientUnavailable(status)) return false;
-  return status.state === "stopped" || status.state === "failed" || status.state === "not-installed";
+  return status.state === "stopped" || status.state === "failed" || status.state === "not-installed" || chromeMissing(status);
 }
 
 /** Why a start didn't go through (a failure, or no permission), to show beside what was clicked; null when the person
  * cancelled the app's dialog. Apps up to 0.1.13 say something then too, since only their tray asks again. */
 export function clientStartProblem(status: LocalClientStatus | null | undefined): string | null {
   if (!status || clientRuns(status) || clientBusy(status) || clientUnavailable(status)) return null;
-  return status.lastError;
+  return chromeMissing(status) ? "Google Chrome isn't installed on this computer. Install it, then start the browser again." : status.lastError;
 }
 
 /** Why it is stopped when its account's settings shut it down or removed it (no failure: the person asked for it), in
@@ -94,8 +101,8 @@ export function clientStartProblem(status: LocalClientStatus | null | undefined)
  * the app starts, until it is started here again. */
 export function clientStoppedNote(status: LocalClientStatus | null | undefined): string | null {
   if (status?.state !== "stopped") return null;
-  if (status.stoppedFromAccount === "shutdown") return "Shut down from its settings. It stays stopped, also when Otti Desktop starts, until you start it here.";
-  if (status.stoppedFromAccount === "removal") return "Removed from your account in its settings. It stays stopped, also when Otti Desktop starts, until you start it here: that adds it again.";
+  if (status.stoppedFromAccount === "shutdown") return "Shut down from its settings. It stays stopped, also when the app starts, until you start it here.";
+  if (status.stoppedFromAccount === "removal") return "Removed from your account in its settings. It stays stopped, also when the app starts, until you start it here: that adds it again.";
   return null;
 }
 
@@ -159,7 +166,7 @@ export async function startClient(kind: LocalClientKind): Promise<LocalClientSta
     // Another process runs the app's worker already: the app doesn't start a second copy.
     else if (kind === "worker" && clientOutside(status)) toast.info(`${clientRunningLine(status)}.`, status.lastError ?? undefined);
     else if (kind === "connect" && !clientUnavailable(status) && desktopState().info?.platform !== "win32")
-      toast.info("Otti Connect is starting", "It signs in with a code it prints in its log: Settings → This computer → Otti Connect → Log.");
+      toast.info(`${NAMES.connect} is starting`, `It signs in with a code it prints in its log: Settings → This computer → ${NAMES.connect} → Log.`);
     return status;
   } catch (error) {
     toast.error(`${clientName(kind)} couldn't start`, desktopErrorText(error));

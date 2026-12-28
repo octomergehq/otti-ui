@@ -1,9 +1,10 @@
 /**
  * `/onboarding`: Set up your workspace. A one-page
- * checklist of four steps — Models, Worker, Browser (optional) and Ready — with
- * Plan before Ready where billing is on.
- * A compact top banner also lets people already using a coding harness hand
- * setup off via `/setup.md`.
+ * checklist of four steps — Models, Worker, Browser (optional) and Ready.
+ * On top, a browser on a Mac or a Linux computer offers the desktop app, which
+ * sets the computer up with one button per step, until the account has a
+ * worker; and people already using a coding harness can hand the setup off to
+ * it via `/setup.md`.
  *
  * The open step holds its controls; the others collapse to what they produced,
  * and a click opens them. A step is done when its result exists
@@ -16,12 +17,13 @@
  * and Forward between fragments) opens its step as a reload would, and one that
  * names no step is put back to the open step.
  * Close setup records that the checklist was closed: it no longer opens by
- * itself after sign-in, and the account menu (More) reopens it.
+ * itself after sign-in, and More in the sidebar reopens it.
  *
- * The page keeps Open LLM Router's window for the Models step
- * (`router-window.ts`): a window back from the router hands its callback over
- * here, or shows it, and a callback that arrives while another step is open
- * opens Models.
+ * Inside the desktop app the page also keeps what the app does on this
+ * computer (`desktop/setup-here.ts`): the steps start its agents, its worker
+ * and its browser with a button each, a start goes on while another step is
+ * open, and an approval it waits for shows on every step. The prompt for a
+ * coding harness isn't on top there: it is one of the other ways.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -35,9 +37,10 @@ import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ErrorState, StatusBadge } from "@/app/settings/settings-ui";
-import { formatPlatform, installCommandNames } from "@/app/settings/machines/client-info";
+import { formatPlatform } from "@/app/settings/machines/client-info";
+import { useAgentHosts } from "@/app/settings/agents/agent-hosts-api";
 import { WorkspaceAgentPrompt } from "@/app/components/AgentPrompt";
-import { estimatedServerNow, observedLiveness } from "../../../shared/external-freshness";
+import { machineReadNow, observedLiveness } from "../../../shared/external-freshness";
 import { modelLabel } from "../../../shared/model-catalog";
 import type { OnboardingStep, OnboardingUpdate } from "../../../shared/onboarding";
 import { connectionModels, listConnections } from "@/app/settings/models/connections";
@@ -46,21 +49,24 @@ import {
   isOnboardingStep,
   saveOnboardingProgress,
   startingStep,
+  STEPS,
   stepStatuses,
-  stepsFor,
   useOnboardingFacts,
   workspaceWorkers,
   type OnboardingFacts,
   type StepMeta,
   type StepStatus,
 } from "./onboarding-state";
+import { agentsState, ApproveAgents, useApprovalPage } from "./desktop/AgentsHere";
+import { AppDownload, useAppOffer } from "./desktop/AppDownload";
+import { computerState } from "./desktop/ComputerHere";
+import { useSetupHere } from "./desktop/setup-here";
+import { hereSummary, hereTitle } from "./desktop/summaries";
 import { NameCode, StatusDot, STEP_BUTTON } from "./onboarding-ui";
-import { useRouterWindow } from "./router-window";
 import type { StepContext } from "./step-context";
 import { ModelsStep } from "./steps/ModelsStep";
 import { HostStep } from "./steps/HostStep";
 import { BrowserStep, browserName, chromeVersionOf, shownBrowser } from "./steps/BrowserStep";
-import { PlanStep, planSummary } from "./steps/PlanStep";
 import { ReadyStep } from "./steps/ReadyStep";
 import { useDocumentTitle } from "@/app/document-title";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
@@ -69,7 +75,6 @@ const BODIES: Record<OnboardingStep, (props: { ctx: StepContext }) => ReactNode>
   models: ModelsStep,
   host: HostStep,
   browser: BrowserStep,
-  plan: PlanStep,
   ready: ReadyStep,
 };
 
@@ -78,13 +83,11 @@ type ShownState = "current" | "done" | "skipped" | "todo";
 const shownState = (status: StepStatus, current: boolean): ShownState => (current ? "current" : status);
 
 const STATUS_WORDS: Record<StepStatus, string> = { done: "done", skipped: "skipped", todo: "not started" };
-/** No steps while the facts load. */
-const NO_STEPS: readonly StepMeta[] = [];
 
-/** The step the address's fragment names, if this checklist has it: #plan names none where billing is off. */
-function addressStep(steps: readonly StepMeta[]): OnboardingStep | null {
+/** The step the address's fragment names, if any. */
+function addressStep(): OnboardingStep | null {
   const named = window.location.hash.slice(1);
-  return isOnboardingStep(named) && steps.some((step) => step.id === named) ? named : null;
+  return isOnboardingStep(named) ? named : null;
 }
 
 /**
@@ -132,16 +135,11 @@ function StepBadge({ step }: { step: StepMeta }) {
 }
 
 /** What a collapsed step produced, or what it is for. */
-function StepSummary({ step, status, facts, routerConfigured }: { step: OnboardingStep; status: StepStatus; facts: OnboardingFacts; routerConfigured: boolean }) {
+function StepSummary({ step, status, facts }: { step: OnboardingStep; status: StepStatus; facts: OnboardingFacts }) {
   switch (step) {
     case "models": {
       const entry = defaultConnection(facts.providers);
-      if (!entry)
-        return routerConfigured ? (
-          <>Your models through Open LLM Router, or an API key, AWS Bedrock or an OpenAI-compatible endpoint.</>
-        ) : (
-          <>An Anthropic or OpenAI API key, AWS Bedrock, or an OpenAI-compatible endpoint.</>
-        );
+      if (!entry) return <>The coding agents you already have, or an API key.</>;
       const models = connectionModels(entry);
       const model = models.find((candidate) => candidate.modelId === facts.providers?.defaultModelId) ?? models[0];
       const more = facts.providers ? listConnections(facts.providers).filter((other) => other.connection.enabled && !other.connection.isDefault).length : 0;
@@ -157,9 +155,9 @@ function StepSummary({ step, status, facts, routerConfigured }: { step: Onboardi
     case "host": {
       const workers = workspaceWorkers(facts.workers);
       if (!workers.length) {
-        return <>Your laptop, an existing server, or a fresh VPS — set up with an agent or paired commands.</>;
+        return <>Your own computer, or a server.</>;
       }
-      const now = estimatedServerNow(facts.workers?.serverTime, facts.workersReadAt, Date.now());
+      const now = machineReadNow(facts.workers?.serverTime, facts.workersRead);
       return (
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           {workers.map((worker) => {
@@ -181,7 +179,7 @@ function StepSummary({ step, status, facts, routerConfigured }: { step: Onboardi
         const chrome = chromeVersionOf(browser);
         return (
           <>
-            {installCommandNames(facts.workers).browser} on <NameCode>{browserName(browser)}</NameCode>
+            Your browser on <NameCode>{browserName(browser)}</NameCode>
             {chrome ? ` · Chrome ${chrome.split(".")[0]}` : ""}
           </>
         );
@@ -189,8 +187,6 @@ function StepSummary({ step, status, facts, routerConfigured }: { step: Onboardi
       if (status === "skipped") return <>Skipped · connect a browser later in Settings → Browser.</>;
       return <>Your own Chrome profile, whenever you want agents to open local apps or signed-in pages. Skip anytime.</>;
     }
-    case "plan":
-      return <>{planSummary(facts)}</>;
     case "ready":
       return status === "done" ? <>You've started a task. Start more from New chat, and follow them from any device.</> : <>Your first task, with a model, an effort and a worker.</>;
   }
@@ -205,19 +201,24 @@ export function OnboardingPage() {
   const user = userQuery.data?.status === 200 ? userQuery.data.payload : null;
   const [open, setOpen] = useState<OnboardingStep | null>(null);
   const [closing, setClosing] = useState(false);
-  const { facts, error, retry, billingFetching } = useOnboardingFacts({
+  const here = useSetupHere();
+  const starting = (phase: string | undefined) => phase === "starting" || phase === "running";
+  const { facts, error, retry } = useOnboardingFacts({
     enabled: signedIn,
-    pollWorkers: open === "host" || open === "ready",
-    pollBrowsers: open === "browser" || open === "ready",
+    pollWorkers: open === "host" || open === "ready" || starting(here?.worker.phase),
+    pollBrowsers: open === "browser" || open === "ready" || here?.browser.phase === "starting",
   });
+  // Which agents the person's computers have, for this computer's own: a browser reads them in the Models step.
+  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || here?.connect.phase === "starting" ? 5000 : 30_000 }).data ?? null;
+  const agents = here ? agentsState(here, agentHosts?.hosts ?? []) : null;
+  const approvalOpened = useApprovalPage(here, agents?.code ?? null);
   const statuses = facts ? stepStatuses(facts) : null;
-  // The steps this account's checklist has: Plan only where billing is on.
-  const steps = facts ? stepsFor(facts) : NO_STEPS;
+  const offer = useAppOffer(!here && !!facts && !workspaceWorkers(facts.workers).length);
+  // This computer counts once an agent can work on it: not without Git.
+  if (statuses && facts && here && workspaceWorkers(facts.workers).length === 1 && computerState(here, facts).git === "missing") statuses.host = "todo";
+  const steps = STEPS;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  // A router callback opens Models, through `go` once the page defines it.
-  const goRef = useRef<(step: OnboardingStep) => void>(() => undefined);
-  const router = useRouterWindow({ enabled: signedIn, onCallback: () => goRef.current("models") });
 
   // Signed out: the sign-in page. An installation without the checklist: the app.
   useEffect(() => {
@@ -230,17 +231,15 @@ export function OnboardingPage() {
     void navigate({ to: APP_ROUTE_PATHS.newChat, replace: true });
   }, [off, navigate]);
 
-  // The step to open: the one the address names (`addressStep`), else Models for a window back from Open LLM Router,
-  // else where it was left, else the first not done. Chosen once the account's plan is read afresh where it is being
-  // read again, so a payment just made counts (startingStep moves past a Plan step it completed), and only at the
-  // checklist's own address (`atChecklist`).
+  // The step to open: the one the address names (`addressStep`), else where it was left, else the first not done.
+  // Chosen only at the checklist's own address (`atChecklist`).
   useEffect(() => {
     if (off) return;
-    if (!facts || !statuses || open || billingFetching || !atChecklist()) return;
-    const step = addressStep(steps) ?? (router.landed ? "models" : startingStep(statuses, facts.progress, steps));
+    if (!facts || !statuses || open || !atChecklist()) return;
+    const step = addressStep() ?? startingStep(statuses, facts.progress);
     setOpen(step);
     rewriteAddress(`#${step}`);
-  }, [facts, off, open, statuses, steps, router.landed, billingFetching]);
+  }, [facts, off, open, statuses]);
 
   // A change of only the fragment (typed in the address bar, or Back and Forward between fragments) keeps the page
   // mounted: the page follows it (`followAddress`, below, as the latest render defines it).
@@ -277,9 +276,6 @@ export function OnboardingPage() {
     // Where the checklist was left, with what the step decided; a failure is said in a toast.
     save({ ...update, step }).catch(() => undefined);
   };
-  goRef.current = (step) => {
-    if (step !== open) go(step);
-  };
   // The page and its address agree, as after a reload: a fragment that names a step of this checklist opens it as the
   // buttons do (which also saves it as where the checklist was left), and any other fragment is put back to the open
   // step. Not before a step is open, since choosing one reads the address itself, nor at another page's address (by
@@ -287,7 +283,7 @@ export function OnboardingPage() {
   // browsers today don't).
   followAddress.current = () => {
     if (!open || !atChecklist()) return;
-    const named = addressStep(steps);
+    const named = addressStep();
     if (!named) rewriteAddress(`#${open}`);
     else if (named !== open) go(named);
   };
@@ -296,7 +292,7 @@ export function OnboardingPage() {
     setClosing(true);
     try {
       await save({ dismissed: true });
-      toast("Setup closed", { description: `It won't open by itself again. Reopen it any time ${phone ? "under More" : "from the menu under your name"}.` });
+      toast("Setup closed", { description: "It won't open by itself again. Reopen it any time under More." });
       // On a phone New Chat takes the checklist's place, whose way back would lead to it again.
       void navigate({ to: APP_ROUTE_PATHS.newChat, replace: phone });
     } catch {
@@ -304,14 +300,6 @@ export function OnboardingPage() {
     }
   };
 
-  if (router.handingOff) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
-        <Loader2 aria-hidden className="size-5 animate-spin" />
-        Back from Open LLM Router…
-      </div>
-    );
-  }
   if (session.isPending || !signedIn || (!facts && !error) || off) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center" role="status">
@@ -336,7 +324,9 @@ export function OnboardingPage() {
       facts,
       statuses,
       user: user ? { id: user.id, name: user.name, email: user.email } : null,
-      router,
+      here,
+      agentHosts,
+      approvalOpened,
       go: (target) => go(target),
       next: (update) => go(steps[Math.min(position + 1, steps.length - 1)]!.id, update),
       back: () => go(steps[Math.max(position - 1, 0)]!.id),
@@ -369,28 +359,32 @@ export function OnboardingPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Set up your workspace</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             {firstName ? `Welcome, ${firstName}. ` : ""}
-            {facts.billing.on
-              ? "About five minutes: models, one worker and a plan are enough for a first task — a browser is optional and can wait."
-              : "About five minutes: models and one worker are enough for a first task — a browser is optional and can wait."}
+            {here?.platform === "win32" ? "" : "This takes about five minutes."}
           </p>
         </header>
 
-        <section aria-label="Set up with a coding harness" className="mt-5 min-w-0 rounded-xl border bg-card p-4 sm:p-5">
-          <div className="min-w-0 space-y-0.5">
-            <p className="text-sm font-semibold leading-snug text-foreground">Already using a coding harness like Claude Code or Codex?</p>
-            <p className="text-[13px] leading-relaxed text-muted-foreground">
-              Paste this prompt to connect your models and workers (and optionally connect an initial repo to your workspace) — then skip this checklist.
-            </p>
-          </div>
-          <WorkspaceAgentPrompt className="mt-3.5" />
-        </section>
+        {here ? null : offer ? (
+          <AppDownload offer={offer}>
+            <WorkspaceAgentPrompt />
+          </AppDownload>
+        ) : (
+          <section aria-label="Set up with a coding harness" className="mt-5 min-w-0 rounded-xl border bg-card p-4 sm:p-5">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-sm font-semibold leading-snug text-foreground">Already using Claude Code or Codex?</p>
+              <p className="text-[13px] leading-relaxed text-muted-foreground">Paste this there, and it goes through the setup with you.</p>
+            </div>
+            <WorkspaceAgentPrompt className="mt-3.5" />
+          </section>
+        )}
 
-        <ol aria-label="Setup steps" className="mt-5 space-y-3">
+        {offer && !here ? <h2 className="mt-8 text-base font-semibold">Without the app</h2> : null}
+        <ol aria-label="Setup steps" className={cn("space-y-3", offer && !here ? "mt-3" : "mt-5")}>
           {steps.map((step, position) => {
             const status = statuses[step.id];
             const current = step.id === open;
             const shown = shownState(status, current);
             const Body = BODIES[step.id];
+            const title = (here && hereTitle(step.id)) ?? step.title;
             const aside = status === "done" || status === "skipped" ? "Change" : null;
             return (
               <li
@@ -407,7 +401,7 @@ export function OnboardingPage() {
                   <div className="min-w-0 flex-1">
                     {current ? (
                       <h2 ref={headingRef} tabIndex={-1} className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight outline-none">
-                        {step.title}
+                        {title}
                         <StepBadge step={step} />
                       </h2>
                     ) : (
@@ -416,16 +410,18 @@ export function OnboardingPage() {
                           <button
                             type="button"
                             onClick={() => go(step.id)}
-                            aria-label={`${step.title}, ${STATUS_WORDS[status]}`}
+                            aria-label={`${title}, ${STATUS_WORDS[status]}`}
                             aria-describedby={`onboarding-summary-${step.id}`}
                             className="text-left outline-none after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring/50"
                           >
-                            {step.title}
+                            {title}
                           </button>
                           <StepBadge step={step} />
                         </h2>
                         <div id={`onboarding-summary-${step.id}`} className="mt-0.5 min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                          <StepSummary step={step.id} status={status} facts={facts} routerConfigured={!!router.state?.configured} />
+                          {(here && hereSummary(step.id, status, here, facts, agentHosts)) ?? (
+                            <StepSummary step={step.id} status={status} facts={facts} />
+                          )}
                         </div>
                       </>
                     )}
@@ -438,6 +434,11 @@ export function OnboardingPage() {
                 </div>
                 {current ? (
                   <div className="min-w-0 px-4 pb-4 sm:pb-6 sm:pl-[4.5rem] sm:pr-6">
+                    {agents?.code && step.id !== "models" ? (
+                      <div className="mb-5">
+                        <ApproveAgents key={agents.code} code={agents.code} opened={approvalOpened === agents.code} />
+                      </div>
+                    ) : null}
                     <Body ctx={ctx(step.id)} />
                   </div>
                 ) : null}

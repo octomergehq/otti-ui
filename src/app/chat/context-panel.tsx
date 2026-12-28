@@ -56,6 +56,7 @@ import {
   isMcpServerContextEntry,
   MCP_TOOLS_ID,
   MCP_TOOLS_INFO,
+  PUBLISHED_SYSTEM_ID,
   type ContextComposition,
   type ContextPart,
   type ContextPreviewQuery,
@@ -121,12 +122,15 @@ function groupDetail(id: GroupId, parts: readonly Part[], composition: ContextCo
     case "mcp": {
       const tools = parts.find((part) => part.id === MCP_TOOLS_ID)?.tools;
       const servers = parts.filter((part) => part.id !== MCP_TOOLS_ID).length;
-      return [tools === undefined ? null : plural(tools, "tool"), servers ? plural(servers, "server") : "no servers"].filter(Boolean).join(" · ");
+      // A published chat's visitors aren't told of its owner's servers, so not that there are none either.
+      const none = composition.sections.some((section) => section.id === PUBLISHED_SYSTEM_ID) ? null : "no servers";
+      return [tools === undefined ? null : plural(tools, "tool"), servers ? plural(servers, "server") : none].filter(Boolean).join(" · ");
     }
     case "instructions":
       return parts.length === 1 ? parts[0]!.label : plural(parts.length, "part");
     case "system":
-      return plural(parts.length, "part");
+      // A published chat's system prompt is one part, which says that it isn't shown.
+      return (parts.length === 1 && parts[0]!.detail) || plural(parts.length, "part");
   }
 }
 

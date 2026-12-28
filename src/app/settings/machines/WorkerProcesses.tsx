@@ -1,6 +1,8 @@
 /**
- * Commands agents run on the account's workers, grouped by worker, each
- * with a Stop button. Polls every 3 s while the Workers page is open.
+ * Commands agents run on the account's workers and the shells its person
+ * opened there, grouped by worker, each with a Stop button. A running shell
+ * leads to it on the Shell page. Polls every 3 s while the Workers page is
+ * open.
  */
 import { useMemo } from "react";
 import { Link } from "@richie-router/react";
@@ -9,10 +11,13 @@ import { api, queryClient, type client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { BRANCH_VIEW_ICONS, branchViewHref } from "@/app/branch/branch-views";
 import { countTogether } from "@/app/chat-counts";
 import { formatAge, useNow } from "@/app/chat/chat-sidebar/commands/time";
+import { openableShell } from "@/app/chat/open-shell";
 import { LastReported } from "@/app/chat/stale-run";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { AppLink } from "@/app/teams/team-ui";
 import { CompactList, ErrorState, formatDateTime, ListRow, LoadingState, SettingsSection, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 import { RefreshButton } from "./client-info";
 
@@ -28,6 +33,30 @@ function formatElapsed(startedAt: string): string {
   const elapsedMinutes = Math.floor(elapsedSeconds / 60);
   if (elapsedMinutes < 60) return `${elapsedMinutes}m`;
   return `${Math.floor(elapsedMinutes / 60)}h`;
+}
+
+const ShellIcon = BRANCH_VIEW_ICONS.shell;
+
+/** A shell among the processes: the Shell view's name and icon, and while the Shell page can show it, a link to it there. */
+function ShellName({ process }: { process: ActiveProcessRun }) {
+  const terminal = openableShell(process);
+  const { target } = process;
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ShellIcon aria-hidden className="size-4 shrink-0" />
+      {terminal && target.type === "project" ? (
+        <AppLink
+          href={branchViewHref("shell", { projectId: target.projectId, branchName: target.branchName, worker: process.workerLabel, terminal })}
+          title="Open shell"
+          className="underline-offset-2 hover:underline"
+        >
+          {process.description}
+        </AppLink>
+      ) : (
+        process.description
+      )}
+    </span>
+  );
 }
 
 const UNAVAILABLE_REASON: Record<string, string> = {
@@ -65,7 +94,8 @@ export function WorkerProcesses() {
   }, [payload]);
 
   const stop = async (process: ActiveProcessRun) => {
-    const command = process.command.length > 80 ? `${process.command.slice(0, 79)}…` : process.command;
+    const name = process.shell ? process.description : process.command;
+    const command = name && name.length > 80 ? `${name.slice(0, 79)}…` : name;
     try {
       const result = await cancel.mutateAsync({ params: { runId: process.runId }, body: {} });
       // A stop answers once the process ended, or how it stands when its
@@ -102,9 +132,13 @@ export function WorkerProcesses() {
     return (
       <ListRow
         title={
-          <span className="font-mono text-xs" title={process.command}>
-            {process.command}
-          </span>
+          process.shell ? (
+            <ShellName process={process} />
+          ) : (
+            <span className="font-mono text-xs" title={process.command}>
+              {process.command}
+            </span>
+          )
         }
         badges={
           process.stale ? (
@@ -139,7 +173,7 @@ export function WorkerProcesses() {
             className={`${TOUCH_BUTTON} text-destructive hover:text-destructive`}
             onClick={() => void stop(process)}
             disabled={process.stale || stopping}
-            aria-label={`Stop ${process.command}`}
+            aria-label={`Stop ${process.shell ? "shell" : process.command}`}
             title={process.stale ? "The worker is not reporting; reconnect it to stop this command" : undefined}
           >
             {stopping ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Square aria-hidden className="size-4" />}
@@ -154,7 +188,7 @@ export function WorkerProcesses() {
     <SettingsSection
       id="worker-processes"
       title="Worker processes"
-      description="Commands agents started and terminals open on your workers. Stop a shell you no longer need here."
+      description="Commands agents started and shells open on your workers. Stop a shell you no longer need here."
       actions={<RefreshButton label="Refresh processes" onRefresh={() => queryClient.invalidateQueries({ queryKey: ["getActiveProcessRuns"] })} />}
     >
       {unavailable.length ? (
@@ -191,7 +225,7 @@ export function WorkerProcesses() {
                 label={`Processes on ${workerLabel}`}
                 getKey={(process) => process.runId}
                 renderItem={renderProcess}
-                search={{ placeholder: "Search commands", text: (process) => `${process.command} ${process.target.type === "project" ? `${projectSlugs.get(process.target.projectId) ?? ""} ${process.target.branchName}` : ""}` }}
+                search={{ placeholder: "Search commands", text: (process) => `${process.shell ? process.description : ""} ${process.command} ${process.target.type === "project" ? `${projectSlugs.get(process.target.projectId) ?? ""} ${process.target.branchName}` : ""}` }}
               />
             </div>
           ))}

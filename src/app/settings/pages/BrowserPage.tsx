@@ -9,7 +9,7 @@
  * default browser's until another is chosen above them; its tabs are read only
  * while shown. The page reads the browsers every 5 s, also while it is hidden,
  * and judges each read as the composer's browser menu does (browser-row.tsx
- * `browserPolling`, `browserQueryNow`).
+ * `browserPolling`, `machineReadNow`).
  *
  * The address says which browser's sessions and tabs show (`?browser=<id>`,
  * the default's without it) and which section to scroll to, once what the page
@@ -21,16 +21,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@richie-router/react";
 import { Loader2, Settings, Square } from "lucide-react";
+import { chromeUpdate } from "@ricsam/r5d-api/chrome-update";
 import { api, queryClient, type client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { addressWith, replaceAddress } from "@/app/replace-address";
-import { browserReconnecting, observedLiveness, type ResourceLiveness } from "../../../../shared/external-freshness";
-import { browserPolling, browserQueryNow } from "@/app/chat/browser-row";
+import { browserReconnecting, machineReadNow, observedLiveness, type ResourceLiveness } from "../../../../shared/external-freshness";
+import { browserPolling } from "@/app/chat/browser-row";
 import {
   CompactList,
   CopyCommand,
+  DocsLink,
   EmptyState,
   ErrorState,
   formatDateTime,
@@ -48,6 +50,7 @@ import {
 import {
   automaticUpdateMessage,
   BunPathNote,
+  ChromeUpdateNote,
   ClientNamesDetail,
   ClientUpdateRequired,
   CliVersion,
@@ -64,7 +67,6 @@ import {
   signInCommand,
   systemText,
   versionSummary,
-  type ClientCommands,
 } from "../machines/client-info";
 import { BROWSER_TABS_QUERY_KEY, BrowserTabs } from "../machines/BrowserTabs";
 import { BROWSER_SESSIONS_QUERY_KEY, BrowserSessions } from "../machines/BrowserSessions";
@@ -101,6 +103,8 @@ function describeBrowser(browser: BrowserSummary, active: ActiveBrowser | null, 
     reconnecting,
     updateRequired,
     updateAvailable,
+    // One that is away may have been updated since.
+    chromeUpdate: liveness === "disconnected" ? null : chromeUpdate(browser),
     version,
     versionLine: versionSummary({ version, target: active?.targetVersion, updateAvailable: updateAvailable || !!updateRequired, unknown: "Version unknown" }),
     autoUpdate,
@@ -111,11 +115,12 @@ function describeBrowser(browser: BrowserSummary, active: ActiveBrowser | null, 
 function BrowserBadges({ browser, view, thisComputer = false }: { browser: BrowserSummary; view: ReturnType<typeof describeBrowser>; thisComputer?: boolean }) {
   return (
     <>
-      {/* Inside Otti Desktop: the browser the app runs on this computer. */}
+      {/* Inside the desktop app: the browser the app runs on this computer. */}
       {thisComputer ? <span className="shrink-0 text-sm text-muted-foreground">{THIS_COMPUTER_NOTE}</span> : null}
       <StatusBadge tone={view.reconnecting ? "warn" : livenessTone(view.liveness)}>{view.reconnecting ? "Reconnecting" : LIVENESS_LABEL[view.liveness]}</StatusBadge>
       {browser.default ? <StatusBadge tone="info" title="New chats, and chats that haven't chosen a browser, use this one">Default</StatusBadge> : null}
       {view.updateRequired ? <StatusBadge tone="error">Update required</StatusBadge> : view.updateAvailable ? <StatusBadge tone="warn">Update available</StatusBadge> : null}
+      {view.chromeUpdate ? <StatusBadge tone="warn">Chrome update available</StatusBadge> : null}
       {browser.keepAwake?.awakeSince ? <KeptAwakeMark /> : null}
     </>
   );
@@ -136,9 +141,8 @@ function updateCommand(browser: BrowserSummary, own: ActiveBrowser | null) {
  * view (`own`, `GET /user/browser` for it): otti-browser whenever the release
  * has the front doors, also for one installed before them, which its
  * instructions move over. */
-function browserCommands(own: ActiveBrowser | null): ClientCommands {
-  const name = own?.commandNames?.browser ?? installCommandNames(own).browser;
-  return { installed: name, running: name };
+function browserCommand(own: ActiveBrowser | null): string {
+  return own?.commandNames?.browser ?? installCommandNames(own).browser;
 }
 
 function BrowserDetailsSheet({
@@ -170,7 +174,7 @@ function BrowserDetailsSheet({
   });
   const own = isActive ? active : ownQuery.data?.status === 200 && ownQuery.data.payload.id === browser.id ? ownQuery.data.payload : null;
   const update = updateCommand(browser, own);
-  const commands = browserCommands(own);
+  const command = browserCommand(own);
   return (
     <ResponsiveSheet open={open} onOpenChange={onOpenChange} title={title} description={title !== browser.label ? browser.label : undefined} wide footer={footer}>
       <div className="min-w-0 space-y-5">
@@ -189,10 +193,15 @@ function BrowserDetailsSheet({
               <span className="font-mono text-xs [overflow-wrap:anywhere]">{browser.identity.names.stateDirectory}</span>
             </DetailRow>
           ) : null}
-          {chrome ? <DetailRow term="Google Chrome">{chrome}</DetailRow> : null}
+          {chrome ? (
+            <DetailRow term="Google Chrome">
+              {chrome}
+              {view.chromeUpdate ? <ChromeUpdateNote update={view.chromeUpdate} className="mt-0.5" /> : null}
+            </DetailRow>
+          ) : null}
           <DetailRow term="Version">
             <span className="flex min-w-0 text-sm">
-              <CliVersion name={commands.running} version={view.version ?? "unknown"} target={isActive && active.updateAvailable ? active.targetVersion : null} />
+              <CliVersion name={command} version={view.version ?? "unknown"} target={isActive && active.updateAvailable ? active.targetVersion : null} />
             </span>
             <RenameHint hint={own?.renameHint ?? null} />
           </DetailRow>
@@ -204,16 +213,16 @@ function BrowserDetailsSheet({
           {browser.heartbeatAt && view.liveness !== "connected" ? <DetailRow term="Last seen">{formatDateTime(browser.heartbeatAt)}</DetailRow> : null}
         </dl>
         {view.updateRequired ? (
-          <ClientUpdateRequired kind="browser" compatibility={view.updateRequired} installCommand={update?.command} npx={update?.npx} switching={update?.switching} commands={commands} />
+          <ClientUpdateRequired kind="browser" compatibility={view.updateRequired} installCommand={update?.command} npx={update?.npx} switching={update?.switching} />
         ) : null}
         {!view.updateRequired && isActive && active.updateAvailable && !active.autoUpdate?.enabled ? (
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
               {update?.npx
-                ? `This browser runs from npx. To update it, install ${commands.installed} with this command, then stop it and start the installed ${commands.installed}.`
+                ? "This browser runs from npx. To update it, install the current release with this command, then stop the browser and start the installed one."
                 : update?.switching
-                  ? `This browser runs an install from before ${commands.installed}. To update it, install ${commands.installed} on its computer with this command, then stop it and start the installed ${commands.installed}.`
-                  : `To update, install the current ${commands.installed}, then restart it.`}
+                  ? "This browser runs an earlier install. To update it, install the current one on its computer with this command, then stop the browser and start the new one."
+                  : "To update, install the current release on its computer, then restart the browser."}
             </p>
             <CopyCommand command={update?.command ?? active.installCommand} label="install command" />
           </div>
@@ -244,7 +253,7 @@ function BrowserRow({
   onUse: (browser: BrowserSummary, liveness: ResourceLiveness) => void;
   /** Its settings (access, Disconnect, Forget): browser-settings-dialog.tsx. */
   onSettings: () => void;
-  /** Inside Otti Desktop: the browser the app runs on this computer. */
+  /** Inside the desktop app: the browser the app runs on this computer. */
   thisComputer?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -303,7 +312,7 @@ function BrowserRow({
       >
         {/* The server refuses this browser new actions: say so where it is listed. */}
         {view.updateRequired && browser.default ? (
-          <ClientUpdateRequired kind="browser" compatibility={view.updateRequired} installCommand={update?.command} npx={update?.npx} switching={update?.switching} commands={browserCommands(active)} />
+          <ClientUpdateRequired kind="browser" compatibility={view.updateRequired} installCommand={update?.command} npx={update?.npx} switching={update?.switching} />
         ) : null}
       </ListRow>
       <BrowserDetailsSheet browser={browser} active={active} now={now} open={open} onOpenChange={setOpen} footer={useButton(true)} />
@@ -324,7 +333,7 @@ function InstallCommands({ browser }: { browser: ActiveBrowser }) {
   // The commands the install gives the computer.
   const names = installCommandNames(connect);
   const steps = [
-    { title: `Install ${names.browser}`, command: connect?.installCommand ?? null, label: "install command", loading: "Loading this environment's version…" },
+    { title: "Install", command: connect?.installCommand ?? null, label: "install command", loading: "Loading this environment's version…" },
     { title: "Sign in on this computer", command: pairedCommand(signInCommand("browser", names), pairing), label: "sign-in command", loading: "Pairing the sign-in command with this page…" },
     { title: "Start it; it opens its own Chrome profile", command: connect?.startCommand ?? null, label: "start command", loading: "Loading the start command…" },
   ];
@@ -341,9 +350,12 @@ function InstallCommands({ browser }: { browser: ActiveBrowser }) {
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Needs Google Chrome, Bun 1.3+ and Node.js 18+ with npm, on a Mac, a Windows PC (in PowerShell) or Linux. Keep start running while agents work: it updates itself, and starting it again later
-        needs only that command. On a computer that already signed in with {names.cli} or {names.worker}, step 2 adds Browser access to that sign-in. Step 2 works once,
-        for 15 minutes, and needs the {names.browser} step 1 installs.
+        Needs Google Chrome, Bun 1.3+ and Node.js 18+ with npm, on a Mac, a Windows PC (in PowerShell) or Linux. Leave step 3 running while agents work: it updates itself, and starting it again later
+        needs only that command. On a computer that is signed in already, step 2 adds Browser access to that sign-in. Step 2 works once, for 15 minutes, and needs
+        step 1.
+      </p>
+      <p className="text-sm">
+        <DocsLink page="get-started/browser-container">Run it on a Linux server</DocsLink>
       </p>
     </div>
   );
@@ -464,7 +476,7 @@ export function BrowserPage() {
   const browserQuery = api.getUserBrowser.useQuery({ queryKey: ["getUserBrowser"], queryData: {}, ...browserPolling(5000) });
   const activate = api.setDefaultUserBrowser.useMutation();
   const { confirm, dialog } = useConfirm();
-  // Inside Otti Desktop: the label of the browser the app runs on this computer, to mark its row.
+  // Inside the desktop app: the label of the browser the app runs on this computer, to mark its row.
   const thisComputerLabel = useThisComputer("browser").label;
 
   const browsersPayload = browsersQuery.data?.status === 200 ? browsersQuery.data.payload : null;
@@ -473,7 +485,7 @@ export function BrowserPage() {
   const active = browserQuery.data?.status === 200 ? browserQuery.data.payload : null;
   const loading = browsersQuery.isLoading || browserQuery.isLoading;
   // Ages use the estimated server clock, at most 10 s past the list's read unless a read since failed.
-  const now = browserQueryNow(browsersPayload?.serverTime, browsersQuery);
+  const now = machineReadNow(browsersPayload?.serverTime, browsersQuery);
   const anyConnected = browsers.some((browser) => observedLiveness(browser, now) !== "disconnected");
   const pendingId = activate.isPending ? (activate.variables?.params?.browserId ?? null) : null;
   const { searchStr, hash } = useLocation();

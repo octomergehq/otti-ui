@@ -22,6 +22,7 @@
  */
 import { useEffect, useState } from "react";
 import { Chromium, Info, Loader2 } from "lucide-react";
+import { chromeUpdate } from "@ricsam/r5d-api/chrome-update";
 import { credentialAllows } from "@ricsam/r5d-api/credential-scopes";
 import { api, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
@@ -34,14 +35,13 @@ import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/componen
 import { ClientKeepAwakeField } from "@/app/components/KeepAwakeField";
 import { useMachineSignIn, type MachineNamer } from "@/app/components/machine-settings/machine-sign-in";
 import type { MachineUse } from "@ricsam/r5d-api/credential-uses";
-import { installCommandNames, shortVersion, signInCommand } from "@/app/settings/machines/client-info";
-import { lastSeenText } from "../../../shared/external-freshness";
+import { ChromeUpdateNote, installCommandNames, shortVersion, signInCommand } from "@/app/settings/machines/client-info";
+import { lastSeenText, machineReadNow } from "../../../shared/external-freshness";
 import { BrowserShutdownDialog } from "./browser-shutdown-dialog";
 import {
   browserDisplayNames,
   browserName,
   browserPolling,
-  browserQueryNow,
   browserRowState,
   chromeText,
   compareBrowserRows,
@@ -74,7 +74,7 @@ function BrowserSettingsBody({
   const names = installCommandNames(own);
   const switchInstall = own?.switchesToFrontDoor ? (browser?.identity?.launch?.installer === "npm" ? own.npmInstallCommand : own.installCommand) : null;
   // States as of the list's last read (opened, the dialog shows the cached list until it reads again: see browser-selector.tsx).
-  const now = browserQueryNow(payload?.serverTime, browsersQuery);
+  const now = machineReadNow(payload?.serverTime, browsersQuery);
   const displayName = browserDisplayNames(payload?.browsers ?? []);
   const name = browser ? displayName(browser) : null;
   const use: MachineUse | null = browser ? { kind: "browser", label: browser.label, name: name ?? undefined } : null;
@@ -141,15 +141,17 @@ function BrowserSettingsBody({
   const thisChat = !!chat && chat.browserId === browser.id;
   const badge = [browser.default ? "Default" : null, thisChat ? chat.badge : null].filter(Boolean).join(" · ") || "Browser";
   const live = state !== "offline" && state !== "reconnecting";
+  const newerChrome = live ? chromeUpdate(browser) : null;
   // The sign-in can't connect a browser any more (it was narrowed), or none is listed (revoked): a sign-in on that computer gives it Browser access again.
   const needsSignIn = !signIn.loading && !signIn.error && (!signIn.signIn || !credentialAllows(signIn.signIn.scopes, "browser"));
   const raise = needsSignIn ? (
     <RaiseAccess title="Give it Browser access again" command={signInCommand("browser", names)} pairingKind={{ client: "r5d-browser" }}>
       {switchInstall ? (
         <>
-          This browser runs an install from before {names.browser}. First install {names.browser} on that computer with{" "}
+          This browser runs an earlier install. First install the current one on that computer with{" "}
           <code className="font-mono text-[11.5px]">{switchInstall}</code>. Then run this there (with the same{" "}
-          <code className="font-mono text-[11.5px]">--config</code>, if it started with one), approve the sign-in here, and start it again with {names.browser}.
+          <code className="font-mono text-[11.5px]">--config</code>, if it started with one), approve the sign-in here, and start it again with{" "}
+          <code className="font-mono text-[11.5px]">{names.browser} start</code>.
         </>
       ) : (
         <>
@@ -175,6 +177,11 @@ function BrowserSettingsBody({
     <>
       <ConnectDialogBody className="gap-0">
         <MachineSettingsHeader icon={Chromium} tone={TONE[state]} title={host} badge={badge} subtitle={subtitle} />
+        {newerChrome ? (
+          <MachineSection label="Chrome update available" className="mt-4">
+            <ChromeUpdateNote update={newerChrome} className="text-[12.5px] leading-normal" />
+          </MachineSection>
+        ) : null}
         <MachineSection label="Default browser" className="mt-4">
           {browser.default ? (
             <p className="text-[12.5px] leading-normal text-muted-foreground">New chats, and chats that haven&apos;t chosen a browser in their composer, use this one.</p>

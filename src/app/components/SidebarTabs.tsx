@@ -5,7 +5,8 @@
  * (`PhoneSidebarTabs`): Chats, with how many need the user, Projects, Teams, with a dot while an invitation waits, Settings,
  * and More. New chat is a button over it (`PhoneNewChat`), and its head has the tab's name with the first pages beside
  * it (`PhoneSidebarHead`); More has the rest. A wide window has no tabs: its sidebar is the list, with words around it
- * (`SidebarFrame.tsx`), whose account menu leads to the same pages (`SIDEBAR_PAGE_LINKS`).
+ * (`SidebarFrame.tsx`). The bar under it looks like the tabs, but leads to pages beside the list: Usage, Teams and Settings,
+ * and More to the rest (`SIDEBAR_PAGE_LINKS`).
  */
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
@@ -187,9 +188,11 @@ function InvitationDot({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn("pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-primary ring-2 ring-background", className)} />;
 }
 
-/** The marks on a tab's icon: on Chats how many need the user, on Teams a dot while an invitation waits. */
+/** The marks on a tab's icon: on Chats how many need the user, on Teams a dot while an invitation waits.
+ * The count stays inside the icon's box at the top, so its ring doesn't paint over the bar's border, and is placed by
+ * its left edge, so a wider number grows away from the icon. */
 function TabMark({ tab, needsYou, invitations }: { tab: SidebarTab; needsYou: number; invitations: number }) {
-  if (tab === "list") return <NeedsYouBadge count={needsYou} className="-right-1 -top-1" />;
+  if (tab === "list") return <NeedsYouBadge count={needsYou} className="left-[18px] top-0" />;
   if (tab === "teams" && invitations > 0) return <InvitationDot />;
   return null;
 }
@@ -462,13 +465,13 @@ export function SidebarMoreTab({
                 {userSubtitle ? <span className="block truncate text-xs text-muted-foreground">{userSubtitle}</span> : null}
               </div>
             </div>
-            {/* Inside Otti Desktop it signs this computer out of the app, which asks first. */}
+            {/* Inside the desktop app it signs this computer out of the app, which asks first. */}
             <button
               type="button"
               onClick={() => void logOut()}
               disabled={loggingOut}
               aria-label={inDesktop ? "Sign out" : "Log out"}
-              title={inDesktop ? "Sign this computer out of Otti Desktop" : "Log out of this browser"}
+              title={inDesktop ? "Sign this computer out of the app" : "Log out of this browser"}
               className="flex w-12 shrink-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border border-border text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loggingOut ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <LogOut aria-hidden className="size-4" />}
@@ -476,8 +479,8 @@ export function SidebarMoreTab({
             </button>
           </div>
           {user.isAdmin ? (
-            // The installation's settings: the admin app is a separate document, so a plain link. Inside Otti
-            // Desktop it opens in the browser: administration takes a browser session.
+            // The installation's settings: the admin app is a separate document, so a plain link. Inside the
+            // desktop app it opens in the browser: administration takes a browser session.
             <a
               href="/admin/settings"
               onClick={

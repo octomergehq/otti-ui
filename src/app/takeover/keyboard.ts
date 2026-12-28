@@ -5,9 +5,11 @@
  * Special keys and shortcuts go as keys. Characters go as keys from a physical
  * keyboard; what a phone's keyboard, an input method or autocorrect makes goes
  * as the difference it made to the field: removed characters as Backspace,
- * added text as text. Paste sends this device's clipboard, never the source's,
- * but for a source whose own clipboard the person uses too (`ownClipboard`):
- * what they copied there since they came to this page is pasted there.
+ * added text as text. After a dead key the field shows an accent that waits for
+ * its letter: it goes with the letter, or once it turns out to be meant itself.
+ * Paste sends this device's clipboard, never the source's, but for a source
+ * whose own clipboard the person uses too (`ownClipboard`): what they copied
+ * there since they came to this page is pasted there.
  */
 import { TAKEOVER_MAX_TEXT, TAKEOVER_MODIFIER, type TakeoverHandInput } from "@ricsam/r5d-api/takeover-protocol";
 import { coarsePointer } from "./device";
@@ -17,6 +19,10 @@ import { modifierMask } from "./hand";
  * Backspace always has something to delete and reports it. */
 const SENTINEL = "\u200b".repeat(8);
 const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "AltGraph", "Fn", "OS"]);
+/** What the field shows after a dead key, until the next key says what it goes on. */
+const ACCENT = /^[\p{Mn}´`¨^ˆ~˜¸ˇ˘˙˚°˝˛¯'"΄΅]$/u;
+/** A key's name, such as Enter or F5. A key may also give two characters: an accent and a letter it doesn't go on. */
+const KEY_NAME = /^[A-Z][A-Za-z0-9]+$/;
 /** A key that is held down repeats no faster than this: the source would go on with it after it was let go. */
 const REPEAT_MS = 24;
 
@@ -69,12 +75,37 @@ export function bindKeyboard(field: HTMLTextAreaElement, options: KeyboardOption
   let copied = false;
   let repeatedAt = 0;
   const forwarded = new Map<string, string>();
-  const reset = () => {
+  const clear = () => {
     field.value = SENTINEL;
     field.setSelectionRange(SENTINEL.length, SENTINEL.length);
     previous = SENTINEL;
   };
-  reset();
+  clear();
+  /** What changed in the field since it was last passed on: how many characters went, and what came. */
+  const change = () => {
+    const current = field.value;
+    let prefix = 0;
+    while (prefix < previous.length && prefix < current.length && previous[prefix] === current[prefix]) prefix++;
+    return { current, removed: graphemes(previous.slice(prefix)), added: current.slice(prefix) };
+  };
+  /** Passes that on. */
+  const pass = () => {
+    const { current, removed, added } = change();
+    for (let index = 0; index < removed; index++) pressKey(send, "Backspace", "Backspace", options.takeHeld?.() ?? 0);
+    const held = added ? (options.takeHeld?.() ?? 0) : 0;
+    // A letter typed while ⌘ is held on the page is a shortcut.
+    if (held && [...added].length === 1) {
+      pressKey(send, added, "", held);
+      return clear();
+    }
+    sendText(send, added);
+    previous = current;
+    if (!composing && (current.length > 200 || !current.startsWith(SENTINEL.slice(0, 2)))) clear();
+  };
+  const reset = () => {
+    pass();
+    clear();
+  };
   const mask = (event: KeyboardEvent) => modifierMask(event, options.macHost());
   const keyDown = (event: KeyboardEvent) => {
     if (event.isComposing || event.keyCode === 229 || ["Process", "Unidentified", "Dead"].includes(event.key) || MODIFIER_KEYS.has(event.key)) return;
@@ -90,6 +121,8 @@ export function bindKeyboard(field: HTMLTextAreaElement, options: KeyboardOption
       repeatedAt = event.timeStamp;
     }
     const character = [...event.key].length === 1;
+    // Two characters: they arrive through the field.
+    if (!character && !KEY_NAME.test(event.key)) return;
     if (character && !event.metaKey && !event.ctrlKey) {
       // A phone's keyboard: its text arrives through the field.
       if (coarsePointer()) return;
@@ -114,32 +147,26 @@ export function bindKeyboard(field: HTMLTextAreaElement, options: KeyboardOption
   const beforeInput = (event: InputEvent) => {
     if (event.inputType === "insertLineBreak" || event.inputType === "insertParagraph") {
       event.preventDefault();
-      pressKey(send, "Enter", "Enter", options.takeHeld?.() ?? 0);
       reset();
+      pressKey(send, "Enter", "Enter", options.takeHeld?.() ?? 0);
     }
   };
-  const input = () => {
-    const current = field.value;
-    let prefix = 0;
-    while (prefix < previous.length && prefix < current.length && previous[prefix] === current[prefix]) prefix++;
-    const removed = graphemes(previous.slice(prefix));
-    const added = current.slice(prefix);
-    for (let index = 0; index < removed; index++) pressKey(send, "Backspace", "Backspace", options.takeHeld?.() ?? 0);
-    const held = added ? (options.takeHeld?.() ?? 0) : 0;
-    // A letter typed while ⌘ is held on the page is a shortcut.
-    if (held && [...added].length === 1) {
-      pressKey(send, added, "", held);
-      return reset();
+  const input = (event: Event) => {
+    if (composing) {
+      const { removed, added } = change();
+      // An accent and nothing else. Typed at the source and deleted for its letter, it would take the character before it
+      // along wherever a field takes no accent alone.
+      if (!removed && ACCENT.test(added) && (event as InputEvent).data === added) return;
     }
-    sendText(send, added);
-    previous = current;
-    if (!composing && (current.length > 200 || !current.startsWith(SENTINEL.slice(0, 2)))) reset();
+    pass();
   };
   const compositionStart = () => {
     composing = true;
   };
   const compositionEnd = () => {
     composing = false;
+    // An accent that still waits is meant itself.
+    pass();
     setTimeout(() => {
       if (!composing && field.value.length > 100) reset();
     }, 0);

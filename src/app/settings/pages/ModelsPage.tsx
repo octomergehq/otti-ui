@@ -6,8 +6,8 @@
  *
  * The top Default model picker lists every enabled model across all providers
  * in one dropdown so changing the default takes one step. Below it, each
- * connection renders as a card whose models have individual switches and a
- * one-click Make default action, plus a connection-level switch and menu for
+ * connection renders as a card whose models have individual switches and menus
+ * (Make default, their price), plus a connection-level switch and menu for
  * credentials, default efforts, router sync, rename, clone and delete.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -53,6 +53,7 @@ import { RouterPreviewSheet } from "../models/RouterPreviewSheet";
 import { YourAgentsConnectionSheet } from "../models/YourAgentsConnectionSheet";
 import { ROUTER_RESULT_TEXT, clearRouterCallback, readRouterCallback, refreshRouterQueries } from "../models/router-api";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { ModelCostParametersDialog } from "@/app/usage/ModelCostParametersDialog";
 import type { ModelPriceEntry } from "../../../../shared/token-usage";
 
@@ -125,6 +126,12 @@ export function ModelsPage() {
   const defaultEntry = entries.find((entry) => entry.connection.isDefault) ?? null;
   const defaultSelection = useMemo(() => effectiveDefaultSelection(entries, settings?.defaultModelId), [entries, settings?.defaultModelId]);
   const closeSheet = () => setSheet(null);
+  // Where signing in again confirms that it's the person, it comes before the form: it leaves the page.
+  const guard = useRecentSignInGuard();
+  const add = () => {
+    if (guard({ what: "add a model connection", resume: "models:add" })) setSheet({ kind: "choose" });
+  };
+  useResumeAfterRecentSignIn(settings ? "models:add" : null, () => setSheet({ kind: "choose" }));
 
   // The callback's preview opens once the router's state is read; a preview that is gone says so.
   useEffect(() => {
@@ -347,7 +354,7 @@ export function ModelsPage() {
             title="Models and providers"
             description="Turn individual models on or off for the chat model menu and agents. Connect CLI agents in Settings → Your agents, or add API keys and endpoints here."
             actions={
-              <Button type="button" className={TOUCH_BUTTON} onClick={() => setSheet({ kind: "choose" })}>
+              <Button type="button" className={TOUCH_BUTTON} onClick={add}>
                 <Plus aria-hidden />
                 Add connection
               </Button>

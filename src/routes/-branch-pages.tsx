@@ -5,12 +5,12 @@ import { Onboarding } from "@/app/chat/onboarding";
 import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
 import { RepositoryDiffPanel } from "@/app/chat/repository-diff-panel";
 import { BranchSettingsPage as BranchSettingsView } from "@/app/components/BranchSettingsPage";
-import { addressWith, replaceAddress } from "@/app/replace-address";
+import { addressWith, replaceAddress, usePageLocation } from "@/app/replace-address";
 import { BranchCodeViewer, type CodePlace } from "@/project/components/BranchCodeViewer";
 import { AgentFilesBrowser } from "@/project/components/AgentFilesBrowser";
 import { ShellView } from "@/project/components/ShellView";
 import { BranchWorkerGate } from "@/project/components/BranchWorkerGate";
-import { linkedShellSession, SHELL_SESSION_PARAM } from "@/project/components/shell-worker-choice";
+import { linkedShellSession, linkedShellTerminal, SHELL_SESSION_PARAM, SHELL_TERMINAL_PARAM } from "@/project/components/shell-worker-choice";
 import { ArchivedBranchPageNotice } from "@/app/archive/archived-branch-notices";
 import { useArchivedBranch } from "@/app/archive/use-archive";
 import { AbsentBranchNotice } from "@/app/branch/AbsentBranchNotice";
@@ -121,8 +121,12 @@ function useChatShell(projectId: string, branchName: string): { status: "none" }
   return valid && chat?.workerLabel ? { status: "ready", sessionId: linked, workerLabel: chat.workerLabel } : { status: "none" };
 }
 
+/** Once the page shows the running shell its address names, the address stops naming it. */
+const forgetLinkedTerminal = () => replaceAddress(addressWith({ [SHELL_TERMINAL_PARAM]: null }));
+
 export function BranchShellPage() {
   const params = useParams() as { projectId: string; branchName: string };
+  const linkedTerminal = linkedShellTerminal(usePageLocation()?.searchStr ?? "");
   // An archived branch has no checkout on any worker, so no shell, and nor has
   // a branch the project doesn't have; no terminal starts before the branch
   // list and the archive say which it is.
@@ -170,6 +174,8 @@ export function BranchShellPage() {
               sessionId={sessionId}
               remote={remote}
               restricted={restricted}
+              terminalId={linkedTerminal}
+              onTerminalTaken={forgetLinkedTerminal}
             />
           );
         }}

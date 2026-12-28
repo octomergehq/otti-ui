@@ -75,7 +75,7 @@ export const REMOTE_ACCESS_LEVELS: readonly RemoteAccessLevel[] = [
   {
     access: "full",
     title: "Full access",
-    description: "Your whole account; otti works there too.",
+    description: "Your whole account.",
     icon: ShieldCheck,
     badge: "Full access",
     badgeTone: "warn",

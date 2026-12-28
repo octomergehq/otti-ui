@@ -1,5 +1,5 @@
 /**
- * About Otti Desktop: its version and build, its updates (what the app's updater is doing, Restart to update,
+ * About the desktop app: its version and build, its updates (what the app's updater is doing, Restart to update,
  * Download, Check now), what the window shows, its license and source. The app opens it at `#about`.
  */
 import { useState } from "react";
@@ -27,7 +27,7 @@ export function AboutSection() {
   const canInstall = useDesktopCapability("update-install");
   if (!info) return null;
   return (
-    <SettingsSection id="about" title="About Otti Desktop">
+    <SettingsSection id="about" title="About the app">
       <Rows>
         <Row label="Version" note={`${info.appVersion} · ${BUILD_NAMES[info.build]} · ${PLATFORM_NAMES[info.platform] ?? info.platform} ${info.arch}`} />
         {updates && update ? <UpdateRow update={update} canInstall={canInstall} /> : null}
@@ -53,7 +53,7 @@ export function AboutSection() {
         />
       </Rows>
       <p className="text-xs text-muted-foreground">
-        Otti Desktop is open source under the MIT License. The license grants no rights to the {PRODUCT_NAME} or Otti names and marks.
+        The desktop app is open source under the MIT License. The license grants no rights to the {PRODUCT_NAME} or Otti names and marks.
       </p>
     </SettingsSection>
   );
@@ -93,7 +93,7 @@ function UpdateRow({ update, canInstall }: { update: UpdateStatus; canInstall: b
       <Row
         id={id}
         label="Updates"
-        note={`${update.ready} is downloaded: it installs when Otti Desktop restarts.`}
+        note={`${update.ready} is downloaded: it installs when the app restarts.`}
         control={
           canInstall ? (
             <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={busy !== null} onClick={() => void run("install")}>

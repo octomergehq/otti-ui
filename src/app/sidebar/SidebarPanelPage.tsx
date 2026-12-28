@@ -1,6 +1,6 @@
 /**
- * All projects (`/projects`) and Teams (`/teams`): on a wide window pages of their own, which the account menu leads to,
- * so that the chats stay beside them. On a phone both are tabs of the sidebar, which these addresses open: an invitation's
+ * All projects (`/projects`) and Teams (`/teams`): on a wide window pages of their own, which the sidebar's More and Teams lead
+ * to, so that the chats stay beside them. On a phone both are tabs of the sidebar, which these addresses open: an invitation's
  * email leads to `/teams`.
  */
 import { useEffect, type ReactNode } from "react";

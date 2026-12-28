@@ -7,9 +7,9 @@
  * machine adds to it in place, and Change access here takes some of it away.
  * API keys get the same choices. An enrollment's sign-in connects one
  * worker label: it shows that label, and its Change access only makes it
- * Remote (or, when it is Remote, revokes it). An agent host's sign-in (Otti
+ * Remote (or, when it is Remote, revokes it). An agent host's sign-in (Octomerge
  * Connect's) lists like any device, with its access:
- * Agent host. A sign-in Otti Desktop started or added to reads "Otti Desktop
+ * Agent host. A sign-in the desktop app started or added to reads "Desktop app
  * on <device>".
  */
 import { useState } from "react";
@@ -46,10 +46,10 @@ type CreatedApiKey = Awaited<ReturnType<typeof client.r5dctlAuthApiKeyCreate>>["
 const DEVICES_QUERY_KEY = ["authDeviceList"];
 const API_KEYS_QUERY_KEY = ["r5dctlAuthApiKeyList"];
 
-/** Whether Otti Desktop started or added to this device's sign-in. */
+/** Whether the desktop app started or added to this device's sign-in. */
 const desktopSignIn = (device: AuthorizedDevice) => device.clients.includes(DESKTOP_CLIENT);
-/** A device as the list names it: "Otti Desktop on <device>" for a desktop's sign-in, else the device's name. */
-const deviceTitle = (device: AuthorizedDevice) => (desktopSignIn(device) ? `${CREDENTIAL_CLIENT_LABELS[DESKTOP_CLIENT]} on ${device.deviceName}` : device.deviceName);
+/** A device as the list names it: "Desktop app on <device>" for a desktop's sign-in, else the device's name. */
+const deviceTitle = (device: AuthorizedDevice) => (desktopSignIn(device) ? `Desktop app on ${device.deviceName}` : device.deviceName);
 
 /** Each client's sign-in, as its installed CLI runs it, and what it
  * asks for: the person approving sees it preselected. `auth` alone is the
@@ -58,8 +58,8 @@ const deviceTitle = (device: AuthorizedDevice) => (desktopSignIn(device) ? `${CR
  * only where this server grants it (`offered`). */
 function loginCommands(names: CommandNames, offered: readonly CredentialScope[]) {
   return [
-    { command: signInCommand("cli", names), label: `${names.cli} login command`, scopes: clientRequestedScopes("r5dctl") },
-    { command: signInCommand("browser", names), label: `${names.browser} login command`, scopes: clientRequestedScopes("r5d-browser") },
+    { command: signInCommand("cli", names), label: "command-line login command", scopes: clientRequestedScopes("r5dctl") },
+    { command: signInCommand("browser", names), label: "browser login command", scopes: clientRequestedScopes("r5d-browser") },
     { command: signInCommand("worker", names), label: "worker login command", scopes: clientRequestedScopes("r5d-worker") },
     { command: signInCommand("worker", names, true), label: "remote login command", scopes: clientRequestedScopes("r5d-worker", { remote: true }) },
     ...(offered.includes("remote:secrets")
@@ -98,19 +98,17 @@ function PublicId({ apiKey }: { apiKey: ApiKey }) {
   );
 }
 
-/** Create an API key in a sheet; the raw key is shown once, until the sheet closes. `cli`: the CLI's command. */
+/** Create an API key in a sheet; the raw key is shown once, until the sheet closes. */
 function CreateApiKeySheet({
   open,
   onOpenChange,
   existingNames,
   onCreated,
-  cli,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   existingNames: ReadonlySet<string>;
   onCreated: () => Promise<unknown>;
-  cli: string;
 }) {
   const [name, setName] = useState("");
   const [selection, setSelection] = useState<AccessSelection>(() => accessSelection(API_KEY_DEFAULT_SCOPES));
@@ -159,6 +157,7 @@ function CreateApiKeySheet({
       title={created ? "API key created" : "Create API key"}
       description={created ? "Copy this key now. You will not be able to see it again." : "A long-lived credential for scripts and automation, with the access you choose."}
       dismissible={!busy}
+      error={error}
       footer={
         created ? (
           <Button type="button" className={TOUCH_BUTTON} onClick={() => close(false)}>
@@ -186,7 +185,9 @@ function CreateApiKeySheet({
               {created.name} · allows {describeCredentialScopes(created.scopes)}
             </span>
           </p>
-          <p className="text-xs text-muted-foreground">Set it as OTTI_API_KEY, or pass it to {cli} with --api-key.</p>
+          <p className="text-xs text-muted-foreground">
+            Set it as <code className="font-mono">OTTI_API_KEY</code>, or pass it with <code className="font-mono">--api-key</code>.
+          </p>
         </div>
       ) : (
         <form
@@ -224,17 +225,12 @@ function CreateApiKeySheet({
               onChange={setSelection}
               offered={offered}
               disabled={busy}
-              fullWarning="Whoever holds this key can do everything you can. Only a new key, sign-in or person waits for your approval."
+              fullWarning="Whoever holds this key can do everything you can. A new key, another sign-in or another person still waits for your approval."
             />
             <p className="text-xs text-muted-foreground">
               {scopes.length ? `The key will allow ${describeCredentialScopes(scopes)}. Its access can be narrowed later, never widened.` : "Choose at least one."}
             </p>
           </div>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
         </form>
       )}
     </ResponsiveSheet>
@@ -337,12 +333,12 @@ export function CliPage() {
     >
       <SettingsSection
         title="Terminal login"
-        description={`Install ${names.cli}, then sign in from a terminal and approve the short code at ${approvalHost}/auth. You choose there what the sign-in may do; each client asks for what it needs.`}
+        description={`Install the command-line tool, then sign in from a terminal and approve the short code at ${approvalHost}/auth. You choose there what the sign-in may do; each client asks for what it needs.`}
       >
         <div className="min-w-0 space-y-1.5">
-          <p className="text-sm font-medium text-foreground">Install {names.cli}</p>
+          <p className="text-sm font-medium text-foreground">Install</p>
           {r5dctlInstall ? (
-            <CopyCommand command={r5dctlInstall} label={`${names.cli} install command`} />
+            <CopyCommand command={r5dctlInstall} label="install command" />
           ) : workersQuery.isError ? (
             <p className="text-xs text-destructive">{apiErrorMessage(workersQuery.error, "Could not load this environment’s CLI version.")}</p>
           ) : (
@@ -361,7 +357,7 @@ export function CliPage() {
         </ul>
         <p className="text-xs text-muted-foreground">
           A machine has one sign-in, shared by its {PRODUCT_NAME} clients. A later sign-in there adds what it asks for to that sign-in, and the other clients keep
-          working. {names.worker} and {names.browser} install with the commands under Workers and Browser.
+          working. A worker and a browser install with the commands under Workers and Browser.
         </p>
       </SettingsSection>
 
@@ -374,7 +370,7 @@ export function CliPage() {
         onRetry={() => void devicesQuery.refetch()}
         noun={{ one: "device", many: "devices" }}
         createdVerb="authorized"
-        consequence="Their active connections close immediately, workers and browsers included."
+        consequence="Everything on them is signed out, workers and browsers included. A terminal, tab, screen or port forward that is still open ends within half a minute."
         nameOf={(device) => deviceTitle(device)}
         searchText={(device) => `${deviceTitle(device)}${device.workerLabel ? ` ${device.workerLabel}` : ""}`}
         // An enrollment token's sign-in connects only its worker label.
@@ -382,7 +378,7 @@ export function CliPage() {
           device.workerLabel || device.earlierFormat ? (
             <>
               {device.workerLabel ? (
-                <StatusBadge tone="info" title={`Enrolled with a one-time token: this sign-in connects only ${device.workerLabel}, and ${names.cli} can't use it.`}>
+                <StatusBadge tone="info" title={`Enrolled with a one-time token: this sign-in connects only ${device.workerLabel}, and the command-line tool can't use it.`}>
                   Only {device.workerLabel}
                 </StatusBadge>
               ) : null}
@@ -395,14 +391,12 @@ export function CliPage() {
           title: `Revoke access for ${deviceTitle(device)}?`,
           description: (
             <>
-              <p>Every {PRODUCT_NAME} client on it is signed out, and its active connections close immediately.</p>
+              <p>Every {PRODUCT_NAME} client on it is signed out. A terminal, tab, screen or port forward that is still open there ends within half a minute.</p>
               {workingUses(device).length ? <p>This disconnects {listUses(workingUses(device))}.</p> : null}
               <p>
                 {device.scopes.includes("agents")
                   ? `To connect it as an agent host again, start ${CREDENTIAL_CLIENT_LABELS[AGENT_HOST_CLIENT]} there and approve its sign-in.`
-                  : desktopSignIn(device)
-                    ? `To use ${PRODUCT_NAME} there again, sign in to ${CREDENTIAL_CLIENT_LABELS[DESKTOP_CLIENT]} there again, or run auth login.`
-                    : `To use ${PRODUCT_NAME} there again, sign in there again: run auth login, or sign in to the ${PRODUCT_NAME} app on that phone.`}
+                  : `To use ${PRODUCT_NAME} there again, sign in there again.`}
               </p>
             </>
           ),
@@ -440,7 +434,7 @@ export function CliPage() {
         detailOf={(key) => <PublicId apiKey={key} />}
         badgesOf={(key) => (key.earlierFormat ? <EarlierFormatBadge apiKey /> : null)}
         searchText={(key) => `${key.name} ${key.publicId}`}
-        empty={`No ${names.cli} API keys yet.`}
+        empty="No API keys yet."
         confirmRevoke={(key) => ({
           title: `Revoke the API key ${key.name}?`,
           description: (
@@ -466,7 +460,6 @@ export function CliPage() {
         onOpenChange={setCreating}
         existingNames={new Set((apiKeys ?? []).map((key) => key.name))}
         onCreated={() => apiKeysQuery.refetch()}
-        cli={names.cli}
       />
       <ChangeAccessSheet
         target={changing}

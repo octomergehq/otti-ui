@@ -29,6 +29,7 @@ import { BUN_TOO_OLD_STARTUP_CODE } from "../../../../shared/worker-startup";
 import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge, type StatusTone } from "../settings-ui";
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
 import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
+import { WorkerRefusals } from "@/app/components/WorkerRefusals";
 import { notTakingWorkExplanation, repairStatusText } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
@@ -65,7 +66,13 @@ export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { 
   const activity = worker.activity;
   // Connected but its keeper doesn't answer: nothing sent to it starts.
   if (liveness !== "disconnected" && worker.notTakingWork) return { label: "Not taking work", tone: "error" };
-  if (liveness === "connected") return worker.remediation ? { label: repairStatusText(worker.remediation), tone: "warn" } : { label: "Ready", tone: "ok" };
+  if (liveness === "connected")
+    return worker.remediation
+      ? { label: repairStatusText(worker.remediation), tone: "warn" }
+      : // It takes work, but what is done there doesn't get off it (`WorkerRefusals`).
+        worker.refusals?.length
+        ? { label: "Attention needed", tone: "warn" }
+        : { label: "Ready", tone: "ok" };
   if (liveness === "stale") return { label: "Not responding", tone: "warn" };
   if (worker.socketConnected && activity) {
     if (activity.phase === "failed") return { label: "Attention needed", tone: "error" };
@@ -77,8 +84,7 @@ export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { 
 /** One version line: "v0.0.195 · up to date", or what an update would install. */
 export function workerVersionSummary(worker: UserWorker): string {
   if (worker.runningWorkerVersion && !worker.workerUpdateAvailable && worker.r5dctlUpdateAvailable) {
-    const cli = workerCommandNames(worker).cli;
-    return `${shortVersion(worker.runningWorkerVersion)} · ${worker.installedR5dctlVersion ? `${cli} update available` : `${cli} missing`}`;
+    return `${shortVersion(worker.runningWorkerVersion)} · command-line tool ${worker.installedR5dctlVersion ? "update available" : "missing"}`;
   }
   return versionSummary({ version: worker.runningWorkerVersion, target: worker.targetWorkerVersion, updateAvailable: worker.workerUpdateAvailable });
 }
@@ -247,9 +253,10 @@ export function workerLiveStatus({
   return lines.length ? <div className="-mt-1 min-w-0 space-y-2 pl-0.5">{lines}</div> : null;
 }
 
-/** The messages a worker's state calls for: startup, a keeper that doesn't answer, a release switch, maintenance, a remote. */
+/** The messages a worker's state calls for: what it can't publish, startup, a keeper that doesn't answer, a release switch, maintenance, a remote. */
 function WorkerMessages({ worker, now }: { worker: UserWorker; now: number }) {
   const messages: ReactNode[] = [];
+  if (worker.live && worker.refusals?.length) messages.push(<WorkerRefusals key="refusals" worker={worker} />);
   if (worker.live && worker.notTakingWork) {
     messages.push(
       <p key="not-taking-work" role="status" className="text-destructive">
@@ -425,7 +432,7 @@ export function WorkerDetailsSheet({
       <div className="min-w-0 space-y-5">
         <div className="flex min-w-0 items-start gap-3">
           <p className={cn("min-w-0 flex-1 text-sm [overflow-wrap:anywhere]", !worker.description && "text-muted-foreground")}>
-            {worker.description ?? "No description yet: its settings say what it is for, which agents read when they choose a worker."}
+            {worker.description ?? "No description yet: its settings say what it is for, which agents read when they choose where to run something."}
           </p>
           <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onSettings}>
             <Settings aria-hidden className="size-4" />
@@ -489,14 +496,13 @@ export function WorkerDetailsSheet({
             compatibility={updateRequired}
             installCommand={manualUpdateShown ? null : worker.manualCliUpdateCommand}
             npx={npx}
-            commands={{ installed: names.worker, running: names.worker }}
           />
         ) : null}
         {manualUpdateShown ? (
           <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3">
             <p className="text-xs text-muted-foreground">
               {npx
-                ? `This worker runs from npx. To update it, install the CLIs on its machine with this command, then stop it and start the installed ${names.worker} with its reconnect command.`
+                ? `This worker runs from npx. To update it, install the CLIs on its machine with this command, then stop it and start it with its reconnect command.`
                 : "Update once manually, then reconnect this worker to enable one-click updates."}
             </p>
             <CopyCommand command={worker.manualCliUpdateCommand} label={npx ? "install command" : "manual CLI update command"} className="bg-background/70" />
@@ -505,7 +511,7 @@ export function WorkerDetailsSheet({
           // Its reconnect command starts the installed CLI, which it may not have yet.
           <div className="space-y-2 rounded-md border p-3">
             <p className="text-xs text-muted-foreground">
-              This worker runs from npx. Its reconnect command starts the installed {names.worker}: install the CLIs on its machine first with this command.
+              This worker runs from npx. Its reconnect command starts the installed one: install the CLIs on its machine first with this command.
             </p>
             <CopyCommand command={worker.manualCliUpdateCommand} label="install command" className="bg-background/70" />
           </div>

@@ -9,10 +9,13 @@
  * Which models appear in the composer and which is the default is chosen in
  * Settings → Models, alongside other AI providers.
  *
+ * An agent that isn't on the computer has Download there, where its
+ * connector takes that (AgentDownload.tsx).
+ *
  * An agent that isn't signed in says which command signs it in, run by the
- * person in a terminal on that computer: the one its connector names (Otti
+ * person in a terminal on that computer: the one its connector names (Octomerge
  * Connect's own copy when the agent isn't on the PATH), never a sign-in of
- * the page's own. A host whose Otti Connect is neither the release this
+ * the page's own. A host whose Octomerge Connect is neither the release this
  * server targets nor the one the connect command
  * installs (`connectorCurrent` false) says an update is available, and how to
  * update it.
@@ -29,6 +32,7 @@ import { DocsLink, formatDateTime, formatRelativeTime, RowMenu, StatusBadge, TOU
 import { shortVersion } from "../machines/client-info";
 import { agentHostsErrorMessage, checkAgentHosts, keepAgentHostAwake } from "./agent-hosts-api";
 import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, YOUR_AGENTS_DOCS } from "./agent-names";
+import { absentText, AgentDownloadButton } from "./AgentDownload";
 import { AgentNote, ConnectionDot, HostIcon, InlineCommand } from "./agent-parts";
 
 /** A dot between the parts of a line. `wide`: only where the next part shares the line, from the `sm` breakpoint. */
@@ -70,7 +74,7 @@ function AgentState({ host, agent }: { host: AgentHostView; agent: AgentReport }
       ) : null}
     </p>
   );
-  if (!agent.installed) return <p className="mt-0.5 text-xs text-muted-foreground">Not installed</p>;
+  if (!agent.installed) return <p className="mt-0.5 text-xs text-muted-foreground">{agent.download ? absentText(agent) : "Not installed"}</p>;
   if (agent.signedIn === true) {
     return withModels(
       <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
@@ -104,8 +108,8 @@ function AgentState({ host, agent }: { host: AgentHostView; agent: AgentReport }
 
 function AgentRow({ host, agent }: { host: AgentHostView; agent: AgentReport }) {
   const name = agentLabel(agent.kind);
-  // Not signed in: its note names the command the line above shows.
-  const note = agent.detail && !(agent.installed && agent.signedIn === false) ? agent.detail : null;
+  // Not signed in: its note names the command the line above shows. Not found there: Download says the rest.
+  const note = agent.detail && !(agent.installed && agent.signedIn === false) && !(agent.download && !agent.download.failed) ? agent.detail : null;
   return (
     <li className={cn("flex min-w-0 items-center gap-3 px-4 py-3", !agent.installed && "bg-muted/20")}>
       <ModelMakerMark maker={AGENT_MAKERS[agent.kind]} reserve className={cn("mt-0.5 size-[18px] self-start", !agent.installed && "opacity-60")} />
@@ -117,6 +121,7 @@ function AgentRow({ host, agent }: { host: AgentHostView; agent: AgentReport }) 
         <AgentState host={host} agent={agent} />
         {note ? <AgentNote text={note} className="mt-0.5" /> : null}
       </div>
+      <AgentDownloadButton host={host} agent={agent} />
     </li>
   );
 }
@@ -178,7 +183,7 @@ function CheckRow({ host, now }: { host: AgentHostView; now: number }) {
   );
 }
 
-/** An older Otti Connect than the one the connect command installs: how to update it. */
+/** An older Octomerge Connect than the one the connect command installs: how to update it. */
 function UpdateNotice({ host, version }: { host: AgentHostView; version: string | null }) {
   // Shortened as the page shows versions; two builds of one release shorten alike, and then the notice names none.
   const next = version ? shortVersion(version) : null;
@@ -206,7 +211,7 @@ export function AgentHostCard({
   onForget,
 }: {
   host: AgentHostView;
-  /** The Otti Connect version the connect command installs, for the update notice. */
+  /** The Octomerge Connect version the connect command installs, for the update notice. */
   testedConnector: string | null;
   now: number;
   onRename: () => void;

@@ -4,6 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
+import { environmentValueProblem } from "@ricsam/r5d-api/environment-limits";
 import type { PendingEnvResponse } from "../../../shared/agent-tool-results";
 import { parseRequestedEnvVariables } from "../../../shared/env-requests";
 import { loadEnvDraft, saveEnvDraft, type PendingEnvSubmission } from "./interactive-draft-storage";
@@ -168,14 +169,15 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
   const [error, setError] = useState<string | null>(null);
   const [masked, setMasked] = useState<Record<string, boolean>>({});
   const response = buildEnvResponse(envVars, values, additionalContext, lifetimes, secrets);
-  // A value given with a lifetime that can't be kept (a missing date, a deletion date that passed) waits for a change.
-  const lifetimeProblem = response.values
+  // A value that is too large, or given with a lifetime that can't be kept (a missing date, a deletion date that
+  // passed), waits for a change.
+  const valueProblem = response.values
     .map((value) => {
-      const problem = lifetimes[value.name] ? lifetimeChoiceProblem(lifetimes[value.name]!) : null;
-      return problem ? `${value.name}: ${problem}` : null;
+      const lifetimeProblem = lifetimes[value.name] ? lifetimeChoiceProblem(lifetimes[value.name]!) : null;
+      return environmentValueProblem(value.value, value.name) ?? (lifetimeProblem ? `${value.name}: ${lifetimeProblem}` : null);
     })
     .find(Boolean);
-  const canSubmit = canSubmitEnvResponse(response) && !lifetimeProblem;
+  const canSubmit = canSubmitEnvResponse(response) && !valueProblem;
   const panelDisabled = disabled || isSubmitting || !!accepted || !!replied;
   // The model and worker of this reply: the composer's until chosen here.
   const targetChoice = usePromptTargetChoice();
@@ -337,8 +339,8 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
             ? "Dismissed without telling the agent."
             : replied || accepted
               ? "Your reply is on its way to the agent."
-              : lifetimeProblem
-                ? lifetimeProblem
+              : valueProblem
+                ? valueProblem
                 : canSubmit
                   ? "Ready to continue"
                   : "Provide at least one value or additional context"}

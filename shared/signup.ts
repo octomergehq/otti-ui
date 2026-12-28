@@ -4,6 +4,7 @@
  * pages that work without a session, /signin, /welcome and /waitlist
  * (src/app/signup/), and Settings' account card and Sign-in methods.
  */
+import type { ConfirmationWays } from "./confirmation";
 import { attributionQuery, type Attribution } from "./analytics";
 
 /** /signin chooses how to sign in when there are several ways; /welcome asks a newcomer for their handle; /waitlist shows a waiting person their entry. */
@@ -126,9 +127,6 @@ export type PendingSignUpView = {
    * from or none was free. */
   handle: string | null;
   next: SignUpNext;
-  /** Whether billing is on here: agents run with a plan, and a team's Team plan covers its
-   * members. /welcome's line about a team invitation says so where it is. */
-  billing: boolean;
   /** Whether /welcome asks the optional "How did you hear about r5d?" (shared/analytics.ts `HEARD_FROM`): where the
    * installation records the funnel's analytics. */
   asksHeardFrom: boolean;
@@ -159,18 +157,25 @@ export type WaitlistEntryView = {
 
 /** What `GET /api/auth/session` adds about the signed-in browser:
  * how this browser's session signed in, and the account's sign-in methods for
- * Settings → Sign-in methods, or null; and its recent sign-in, which the
- * riskiest actions ask for (null where the page has no browser session). */
-export type SessionSignInView = { signIn: SignInView | null; signInMethods: SignInMethodsView | null; recentSignIn: RecentSignInView | null };
+ * Settings → Sign-in methods, or null; its recent sign-in; and how its person
+ * confirms it's them (shared/confirmation.ts). The last two are null where the
+ * page has no browser session. */
+export type SessionSignInView = {
+  signIn: SignInView | null;
+  signInMethods: SignInMethodsView | null;
+  recentSignIn: RecentSignInView | null;
+  confirmation: ConfirmationWays | null;
+};
 
 /**
- * A recent sign-in. Sessions stay while they are used, so before the riskiest
- * actions (showing a secret's value, making a credential or an API key,
- * approving an app's access, deleting the account) a browser session must
- * have signed in at its sign-in provider within the last 2 hours: otherwise
- * the server refuses with `RECENT_SIGN_IN_REQUIRED`, and the page asks the
- * person to sign in again ("Confirm it's you", `CONFIRM_PATH`). Sign-ins made
- * with a credential (the CLIs, API keys, agents) are never asked.
+ * A recent sign-in, which confirms it's the person where the installation's own
+ * sign-in provider asks them for a password, or no email can be sent. Sessions
+ * stay while they are used, so before the riskiest actions a browser session
+ * must have signed in there within the last 2 hours: otherwise the server
+ * refuses with `RECENT_SIGN_IN_REQUIRED`, and the page asks the person to sign
+ * in again ("Confirm it's you", `CONFIRM_PATH`). Deleting an account asks it of
+ * a session older than a week everywhere, since the sign-in service forgets the
+ * person only with a sign-in of theirs.
  *
  * `until`: when this session's last sign-in stops counting as recent (an ISO
  * time), null when it doesn't count now. `choices`: how the person signs in

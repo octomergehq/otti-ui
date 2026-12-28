@@ -13,7 +13,7 @@ export function useLogOut() {
   const [pending, setPending] = useState(false);
   const logOut = async () => {
     setPending(true);
-    // Inside Otti Desktop the app signs this computer out after its own confirmation; the page then shows the app's
+    // Inside the desktop app it signs this computer out after its own confirmation; the page then shows the app's
     // sign-in (src/app/desktop), so nothing navigates.
     if (desktop) {
       try {

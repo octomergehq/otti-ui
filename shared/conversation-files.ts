@@ -120,6 +120,47 @@ export function conversationFileUnavailableText(code: ConversationFileUnavailabl
 }
 
 /**
+ * Why the owner's chat can't read a file where it is, so that the file opens
+ * as the chat recorded it (`x-r5d-file-recorded-because`):
+ * - `disconnected`: the worker that holds it is disconnected;
+ * - `unanswered`: that worker is connected, but didn't answer the read;
+ * - `replaced`: another worker has that worker's name now (it was installed again, for example);
+ * - `removed`: that worker is no longer one of the owner's;
+ * - `archived`: the chat's branch is archived, so nothing on a worker is read in its name;
+ * - `fork`: the file is in the chat this one was forked from;
+ * - `chat_deleted`: the chat whose folder held the file was deleted.
+ */
+export const RECORDED_VERSION_REASONS = ["disconnected", "unanswered", "replaced", "removed", "archived", "fork", "chat_deleted"] as const;
+export type RecordedVersionReason = (typeof RECORDED_VERSION_REASONS)[number];
+
+/** That reason as a clause its reader understands, naming the owner's worker where one is known: only the owner reads it. */
+export function recordedVersionReasonText(reason: RecordedVersionReason, worker: string | null): string {
+  const holder = worker || "the worker that held it";
+  switch (reason) {
+    case "disconnected":
+      return `${holder} is disconnected`;
+    case "unanswered":
+      return `${holder} doesn't answer`;
+    case "replaced":
+      return `${holder} was set up again`;
+    case "removed":
+      return `${holder} was removed`;
+    case "archived":
+      return "the chat's branch is archived";
+    case "fork":
+      return "the file is in the chat this one was forked from";
+    case "chat_deleted":
+      return "the chat that held it was deleted";
+  }
+}
+
+/** What the owner sees for a file that can't be read where it is and that nothing kept: one sentence, with why. */
+export function noFileCopyText(reason: RecordedVersionReason, worker: string | null): string {
+  const why = recordedVersionReasonText(reason, worker);
+  return `${worker ? why : why.charAt(0).toUpperCase() + why.slice(1)}, and there is no copy of this file.`;
+}
+
+/**
  * Where the bytes of a served file came from (`x-r5d-file-source` of the
  * content routes). The last two only once the conversation whose folder held
  * the file is deleted, from what this conversation's own model received of it:

@@ -2,11 +2,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import type { DefaultEfforts, ModelCatalog } from "../../../shared/model-catalog";
 import { ModelCatalogEditor, catalogForSave, editorCatalogOf, type EditorCatalog } from "./ModelCatalogEditor";
 import { defaultCatalog } from "./AiProviderFormParts";
+import { ResponsiveSheet, TOUCH_BUTTON } from "@/app/settings/settings-ui";
 
 export interface BedrockConnectionConfig {
   id: string;
@@ -44,7 +45,7 @@ interface BedrockConfigFormProps {
     modelId: string;
     prompt: string;
   }) => Promise<{ success: boolean; error?: string; output?: string }>;
-  onCancelEdit?: () => void;
+  onClose: () => void;
   /** Shown instead of Cancel while creating, for example to choose another provider type. */
   onBack?: () => void;
 }
@@ -67,7 +68,8 @@ function editableCatalog(connection: BedrockConnectionConfig | undefined): Edito
   return connection ? editorCatalogOf(connection.modelCatalog, connection.defaultEfforts) : editorCatalogOf(defaultCatalog("bedrock"));
 }
 
-export function BedrockConfigForm({ connection, onSave, isSaving, onTestModel, onCancelEdit, onBack }: BedrockConfigFormProps) {
+/** The form in its sheet: its error and its buttons stay at the bottom, below the part that scrolls. */
+export function BedrockConfigForm({ connection, onSave, isSaving, onTestModel, onClose, onBack }: BedrockConfigFormProps) {
   const fieldId = useId();
   const [name, setName] = useState(connection?.name ?? "");
   const [accessKey, setAccessKey] = useState("");
@@ -108,6 +110,7 @@ export function BedrockConfigForm({ connection, onSave, isSaving, onTestModel, o
     setSaveError(null);
     if ("problems" in validation) {
       setChecked(true);
+      setSaveError(validation.problems.length === 1 ? validation.problems[0]! : `${validation.problems.length} things to fix are listed under the models.`);
       return;
     }
 
@@ -140,114 +143,113 @@ export function BedrockConfigForm({ connection, onSave, isSaving, onTestModel, o
     }
   };
 
+  const back = connection ? null : onBack;
   return (
-    <div className="min-w-0 space-y-4">
-      <div className="space-y-1">
-        <Label htmlFor={`${fieldId}-name`} className="text-xs">Connection Name</Label>
-        <Input id={`${fieldId}-name`} placeholder="e.g., Prod Bedrock" value={name} onChange={(event) => setName(event.target.value)} />
-      </div>
-
-      <div className="space-y-1">
-        <Label htmlFor={`${fieldId}-region`} className="text-xs">AWS Region</Label>
-        <Select value={region} onValueChange={setRegion}>
-          <SelectTrigger id={`${fieldId}-region`} className="w-full min-w-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {AWS_REGIONS.map((entry) => (
-              <SelectItem key={entry.value} value={entry.value}>
-                {entry.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2">
-        <div className="space-y-1">
-          <Label htmlFor={`${fieldId}-access-key`} className="text-xs">
-            Access Key ID {connection ? <span className="text-muted-foreground">(optional for update)</span> : null}
-          </Label>
-          <Input id={`${fieldId}-access-key`} placeholder="AKIA..." value={accessKey} onChange={(event) => setAccessKey(event.target.value)} />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor={`${fieldId}-secret-key`} className="text-xs">
-            Secret Access Key {connection ? <span className="text-muted-foreground">(optional for update)</span> : null}
-          </Label>
-          <Input
-            id={`${fieldId}-secret-key`}
-            type="password"
-            placeholder="Secret access key..."
-            value={secretKey}
-            onChange={(event) => setSecretKey(event.target.value)}
-          />
-        </div>
-        <div className="space-y-1">
-          <Label htmlFor={`${fieldId}-session-token`} className="text-xs">
-            Session Token <span className="text-muted-foreground">(optional)</span>
-          </Label>
-          <Input
-            id={`${fieldId}-session-token`}
-            type="password"
-            placeholder="Session token..."
-            value={sessionToken}
-            onChange={(event) => setSessionToken(event.target.value)}
-          />
-        </div>
-      </div>
-
-      <ModelCatalogEditor
-        catalog={catalog}
-        onChange={setCatalog}
-        kind="bedrock"
-        connectionName={name.trim()}
-        modelIdPlaceholder="us.anthropic.claude-sonnet-4-6"
-        modelIdHint="An inference profile ID: us., eu. or apac. for your region's geography, or global., then the model."
-        testHint="Test model sends this prompt to the model with the credentials above; run it before saving."
-        disableTesting={
-          (!connection && (!accessKey.trim() || !secretKey.trim())) || !region.trim()
-        }
-        onTestModel={({ modelId, prompt }) =>
-          onTestModel({
-            connectionId: connection?.id,
-            awsAccessKey: accessKey.trim() || undefined,
-            awsSecretKey: secretKey.trim() || undefined,
-            awsSessionToken: sessionToken.trim() || undefined,
-            awsRegion: region,
-            modelId,
-            prompt,
-          })
-        }
-        problems={problems}
-        unreadable={connection?.modelCatalogUnreadable}
-      />
-
-      {saveError ? (
-        <div className="flex items-start gap-2 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{saveError}</span>
-        </div>
-      ) : null}
-
-      {!credentialsValid ? (
-        <p className="text-xs text-amber-600 dark:text-amber-400">Access key and secret key are required for new Bedrock connections.</p>
-      ) : null}
-
-      <div className="flex gap-2">
-        {connection && onCancelEdit ? (
-          <Button variant="outline" className="min-h-11 flex-1 md:min-h-9" onClick={onCancelEdit} disabled={isSaving}>
-            Cancel
+    <ResponsiveSheet
+      open
+      onOpenChange={(open) => !open && onClose()}
+      fullScreen
+      dismissible={!isSaving}
+      title={connection ? `Edit ${connection.name}` : "Add AWS Bedrock connection"}
+      description="AWS Bedrock. Saving checks the connection with a model request."
+      error={saveError}
+      footer={
+        <>
+          <Button type="button" variant="outline" className={TOUCH_BUTTON} onClick={back ?? onClose} disabled={isSaving}>
+            {back ? "Back" : "Cancel"}
           </Button>
-        ) : !connection && onBack ? (
-          <Button variant="outline" className="min-h-11 flex-1 md:min-h-9" onClick={onBack} disabled={isSaving}>
-            Back
+          <Button type="button" className={TOUCH_BUTTON} onClick={handleSave} disabled={!canSave}>
+            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {connection ? "Update Connection" : "Create Connection"}
           </Button>
+        </>
+      }
+    >
+      <div className="min-w-0 space-y-4">
+        <div className="space-y-1">
+          <Label htmlFor={`${fieldId}-name`} className="text-xs">Connection Name</Label>
+          <Input id={`${fieldId}-name`} placeholder="e.g., Prod Bedrock" value={name} onChange={(event) => setName(event.target.value)} />
+        </div>
+
+        <div className="space-y-1">
+          <Label htmlFor={`${fieldId}-region`} className="text-xs">AWS Region</Label>
+          <Select value={region} onValueChange={setRegion}>
+            <SelectTrigger id={`${fieldId}-region`} className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {AWS_REGIONS.map((entry) => (
+                <SelectItem key={entry.value} value={entry.value}>
+                  {entry.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2">
+          <div className="space-y-1">
+            <Label htmlFor={`${fieldId}-access-key`} className="text-xs">
+              Access Key ID {connection ? <span className="text-muted-foreground">(optional for update)</span> : null}
+            </Label>
+            <Input id={`${fieldId}-access-key`} placeholder="AKIA..." value={accessKey} onChange={(event) => setAccessKey(event.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`${fieldId}-secret-key`} className="text-xs">
+              Secret Access Key {connection ? <span className="text-muted-foreground">(optional for update)</span> : null}
+            </Label>
+            <Input
+              id={`${fieldId}-secret-key`}
+              type="password"
+              placeholder="Secret access key..."
+              value={secretKey}
+              onChange={(event) => setSecretKey(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`${fieldId}-session-token`} className="text-xs">
+              Session Token <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id={`${fieldId}-session-token`}
+              type="password"
+              placeholder="Session token..."
+              value={sessionToken}
+              onChange={(event) => setSessionToken(event.target.value)}
+            />
+          </div>
+        </div>
+
+        <ModelCatalogEditor
+          catalog={catalog}
+          onChange={setCatalog}
+          kind="bedrock"
+          connectionName={name.trim()}
+          modelIdPlaceholder="us.anthropic.claude-sonnet-4-6"
+          modelIdHint="An inference profile ID: us., eu. or apac. for your region's geography, or global., then the model."
+          testHint="Test model sends this prompt to the model with the credentials above; run it before saving."
+          disableTesting={
+            (!connection && (!accessKey.trim() || !secretKey.trim())) || !region.trim()
+          }
+          onTestModel={({ modelId, prompt }) =>
+            onTestModel({
+              connectionId: connection?.id,
+              awsAccessKey: accessKey.trim() || undefined,
+              awsSecretKey: secretKey.trim() || undefined,
+              awsSessionToken: sessionToken.trim() || undefined,
+              awsRegion: region,
+              modelId,
+              prompt,
+            })
+          }
+          problems={problems}
+          unreadable={connection?.modelCatalogUnreadable}
+        />
+
+        {!credentialsValid ? (
+          <p className="text-xs text-amber-600 dark:text-amber-400">Access key and secret key are required for new Bedrock connections.</p>
         ) : null}
-        <Button className="min-h-11 flex-1 md:min-h-9" onClick={handleSave} disabled={!canSave}>
-          {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          {connection ? "Update Connection" : "Create Connection"}
-        </Button>
       </div>
-    </div>
+    </ResponsiveSheet>
   );
 }

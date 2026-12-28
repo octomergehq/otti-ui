@@ -8,6 +8,7 @@
 import { queryClient, type client } from "@/api/client";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, repeatWhileOutcomeUnknown } from "@/api/request-outcome";
+import { refreshProjectFolders } from "@/app/folders/folders";
 import type { FileTotals } from "@ricsam/r5d-api/workspace-counting";
 
 type BranchListPayload = Awaited<ReturnType<typeof client.getProjectBranches>>["payload"];
@@ -195,6 +196,7 @@ export function refreshAfterArchiveChange(projectIds: Iterable<string>, deleted:
       ...branchQueries.map((name) => queryClient.invalidateQueries({ queryKey: [name, projectId], predicate: (query) => !isGone(projectId, query.queryKey) })),
     ]),
     queryClient.invalidateQueries({ queryKey: ["getProjects"] }),
+    refreshProjectFolders(),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
     queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
     queryClient.invalidateQueries({ queryKey: ["getUsage"] }),

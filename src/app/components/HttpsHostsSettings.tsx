@@ -118,6 +118,7 @@ function CredentialSheet({ host, open, onOpenChange }: { host: HostView | null; 
       title={host ? `Replace the credential for ${labelOf(host)}` : "Add HTTPS host"}
       description="A username and access token for every HTTPS remote on this host without a credential of its own, and for your agents' git commands anywhere."
       dismissible={!busy}
+      error={error}
       footer={
         <>
           <Button type="button" variant="ghost" className={TOUCH_BUTTON} onClick={() => close(false)} disabled={busy}>
@@ -170,11 +171,6 @@ function CredentialSheet({ host, open, onOpenChange }: { host: HostView | null; 
           problem={parsed && "problem" in parsed ? null : problem}
           optional={false}
         />
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
       </form>
     </ResponsiveSheet>
   );

@@ -6,7 +6,7 @@
  *
  * On hover (and while the keyboard is on it or its menu is open) `+`, New chat in the project, and `⋯`, its menu, take
  * the line's end: the time gives way and the mark steps aside past them, as an open project's team chip does in the
- * list. On a phone both buttons always show and every mark stands past them. A right-click opens the menu
+ * list. On a touch screen both buttons always show and every mark stands past them. A right-click opens the menu
  * too.
  *
  * The menu: New chat; New chat on ▸ (the project's five latest branches, each opening New Chat with the project and
@@ -32,7 +32,7 @@ import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, use
 import { projectAge, projectAgeWords, projectMark, type Found, type Hit, type TabProject } from "./projects-model";
 import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
-import { Cell, HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowName, roomStyle } from "./row-parts";
+import { HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowIcon, RowName, roomStyle } from "./row-parts";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { useRemoteBranchAdd, useRemoteBranchRead, useRemoteBranches } from "@/app/branch/remote-branches-data";
 
@@ -42,9 +42,9 @@ const WHEN = { right: 30, width: 40 } as const;
 const ROOM = WHEN.right + WHEN.width + 8;
 const HOVER_ROOM = { mark: 76, none: 56 } as const;
 /** While the two buttons show, the mark steps from its place (10 px from the end) past them (54 px). */
-const MARK_STEP = "md:group-hover/row:[--mark-step:44px] md:group-focus-visible/row:[--mark-step:44px] md:group-data-[menu=open]/row:[--mark-step:44px]";
-/** On a phone both buttons always show: the time and the mark keep their places past them. */
-const PHONE_BUTTONS = "max-md:[--row-menu:62px]";
+const MARK_STEP = "mouse:group-hover/row:[--mark-step:44px] mouse:group-focus-visible/row:[--mark-step:44px] mouse:group-data-[menu=open]/row:[--mark-step:44px]";
+/** On a touch screen both buttons always show: the time and the mark keep their places past them. */
+const PHONE_BUTTONS = "touch:[--row-menu:62px]";
 /** How many branches New chat on ▸ offers by name. */
 const LATEST_BRANCHES = 5;
 
@@ -176,9 +176,9 @@ export function ProjectLine({
         aria-current={selected ? "page" : undefined}
         className="absolute inset-0 rounded-md"
       />
-      <Cell className="mr-1.5">
+      <RowIcon>
         <ProjectTile icon={icon} />
-      </Cell>
+      </RowIcon>
       <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
         {found ? <FoundName label={label} found={found} /> : label}
       </RowName>
@@ -205,7 +205,7 @@ export function ProjectLine({
           event.stopPropagation();
           newChat();
         }}
-        className={cn(HOVER_BUTTON, "right-[30px] max-md:right-[38px]")}
+        className={cn(HOVER_BUTTON, "right-[30px] touch:right-[38px]")}
       >
         <Plus />
       </button>
@@ -392,7 +392,7 @@ function ProjectLineMenu({
         <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
           Settings
         </MenuItem>
-        {/* Otti Desktop: the project's folder on this computer, with a folder for each branch. */}
+        {/* The desktop app: the project's folder on this computer, with a folder for each branch. */}
         {projectMenu.local}
         <MenuSeparator />
         {projectMenu.items}

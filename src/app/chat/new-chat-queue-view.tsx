@@ -62,7 +62,7 @@ import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { modelMakerOf } from "../../../shared/model-maker";
 import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { APP_ROUTE_PATHS } from "../route-paths";
-import { PlanLinkText, usePlanRefusalRefresh } from "../billing/ComposerPlanNotice";
+import { PlanLinkText, useStorageRefusalRefresh } from "../billing/ComposerStorageNotice";
 import { withReferenceNames } from "./artifact-reference";
 import {
   canMoveNewChatEntryToDrafts,
@@ -83,7 +83,7 @@ function stepLabel(step: NewChatQueueStep, entry: NewChatQueueEntry): string {
   if (step === "project") return entry.newProject?.source === "repository" ? "Importing repository" : "Creating project";
   if (step === "branch") return "Creating branch";
   if (step === "session") return "Creating chat";
-  if (step === "worker") return "Waiting for worker";
+  if (step === "worker") return entry.workerLabel ? `Waiting for ${entry.workerLabel}` : "Waiting for your worker";
   if (step === "files") return entry.files.length === 1 ? "Transferring file" : `Transferring ${entry.files.length} files`;
   return entry.kind === "draft" ? "Saving draft" : "Sending message";
 }
@@ -359,7 +359,7 @@ function QueuedEntry({
   const current = entry.step === "done" ? steps.length : Math.max(0, steps.indexOf(entry.step));
   const failed = entry.status === "failed";
   // The run gate's refusal: its plan page is a link, and the account's billing is read again.
-  usePlanRefusalRefresh(failed ? entry.error : null);
+  useStorageRefusalRefresh(failed ? entry.error : null);
   const uploaded = entry.step === "files" ? percent(live) : null;
   // While its branch is created, what the creation does.
   const creationStep = useCreationStep(entry.project?.id, !failed && entry.step === "branch" ? entry.newBranch?.requestId : null);

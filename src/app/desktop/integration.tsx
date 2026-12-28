@@ -8,6 +8,7 @@ import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { toast } from "@/components/ui/toast";
 import { frontendRelease } from "@/platform-lib/frontend-release";
+import { followAgentsApproval } from "./approved-agents";
 import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent, type SignInState } from "./bridge";
 import { desktopSession } from "./session";
 import { desktopState, onDesktopEvent, startDesktopState, useDesktopAccount, useDesktopSignIn } from "./state";
@@ -29,7 +30,7 @@ export function startDesktopIntegration(): void {
     // itself to catch up with the server's web app.
     if (info.ui.kind === "local") frontendRelease()?.stop();
     if (info.bridgeVersion < REQUIRED_BRIDGE_VERSION)
-      toast("Update Otti Desktop", { tone: "error", description: "This version of the app is older than this server's web app needs. Update it to use everything here." });
+      toast("Update the desktop app", { tone: "error", description: "This version of the app is older than this server's web app needs. Update it to use everything here." });
   });
 }
 
@@ -68,6 +69,9 @@ export function DesktopIntegration() {
     rereadFor = signIn;
     if (queryClient.getQueryState(["getCurrentUser"])?.status === "error") void queryClient.resetQueries({ queryKey: ["getCurrentUser"], exact: true });
   }, [signIn]);
+
+  // This computer's coding agents, when the person approved them with the app.
+  useEffect(() => followAgentsApproval(signIn), [signIn]);
 
   useEffect(
     () =>

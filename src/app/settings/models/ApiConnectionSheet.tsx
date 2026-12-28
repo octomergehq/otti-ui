@@ -25,7 +25,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { ModelCatalogEditor, catalogForSave, editorCatalogOf, type EditorCatalog } from "@/app/components/ModelCatalogEditor";
 import { defaultCatalog } from "@/app/components/AiProviderFormParts";
 import { createProviderHeadersDraft, providerHeaderChanges, ProviderHeadersEditor, type ProviderHeadersDraft } from "@/app/components/ProviderHeadersEditor";
@@ -160,6 +160,7 @@ export function ApiConnectionSheet({
   const loadModelsBlocked = !endpoint ? null : headerResult.error ? headerResult.error : !editing && !baseUrl.trim() ? "Enter the base URL to load its models." : null;
 
   const save = async () => {
+    clearDialogErrors();
     if ("problems" in validation) {
       setChecked(true);
       toast.error("Check the models", validation.problems.length === 1 ? validation.problems[0] : `${validation.problems.length} things to fix are listed under the models.`);

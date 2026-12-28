@@ -39,7 +39,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, Loader2, SquareCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, FolderInput, Loader2, SquareCheck, Trash2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +56,7 @@ import { cn } from "@/lib/utils";
 import { useHeld } from "@/hooks/use-held";
 import { useProjects } from "@/app/branch/use-branch-data";
 import { useSessionArchive } from "@/app/archive/session-archive";
+import { ChatsFolderMenu } from "@/app/folders/MoveToFolder";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { deleteChatsInOrder } from "@/app/components/delete-chats";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
@@ -981,6 +982,17 @@ export function SessionTable({
             {unarchiveSelection ? <ArchiveRestore /> : <Archive />}
             {unarchiveSelection ? "Unarchive" : "Archive"}
           </Button>
+          {unarchiveSelection ? null : (
+            <ChatsFolderMenu
+              chats={selectedMains.map((row) => ({ id: row.session.id, name: sessionDisplayName(row.session), projectId: sessionPlace(row.session).projectId }))}
+              trigger={
+                <Button variant="ghost" size="xs" disabled={!selectedMains.length} title={selectedMains.length ? undefined : "Sub-agents move with their chat"}>
+                  <FolderInput />
+                  Move to folder
+                </Button>
+              }
+            />
+          )}
           <Button variant="ghost" size="xs" onClick={openDelete} className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10">
             <Trash2 />
             Delete…

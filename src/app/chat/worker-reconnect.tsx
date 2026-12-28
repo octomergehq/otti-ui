@@ -101,7 +101,7 @@ export function WorkerReconnect({
       render: (number, state) => (
         <CommandStep key="install" number={number} state={state} title="Install the CLIs">
           <CommandBlock command={worker.manualCliUpdateCommand} label="install command" />
-          <StepNote>It ran from npx: its start below runs the installed {names.worker}.</StepNote>
+          <StepNote>It ran from npx: its start below runs the installed one.</StepNote>
         </CommandStep>
       ),
     });

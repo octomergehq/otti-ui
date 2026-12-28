@@ -6,7 +6,9 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { requestOutcomeUnknown } from "@/api/request-outcome";
 import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS } from "./route-paths";
+import { refreshProjectFolders } from "./folders/folders";
 import { createProjectInBackground, type ProjectCreationBody, type ProjectCreationInput, type ProjectCreationJob } from "./project-creation-workflow";
+import { PlanLinkText } from "./billing/ComposerStorageNotice";
 import { providerRepositoriesQueryKey } from "./git-providers/git-providers";
 import { useImportProgressText } from "./components/use-import-progress";
 import type { GitProviderId } from "../../shared/git-providers";
@@ -97,6 +99,7 @@ export function ProjectCreationProvider({ children }: { children: ReactNode }) {
     if (job.status === "ready") {
       // List refresh and navigation failures must never turn a created project into a retryable creation failure.
       void queryClient.invalidateQueries({ queryKey: ["getProjects"] }).catch(console.error);
+      void refreshProjectFolders().catch(console.error);
       if (shouldOpen()) void open(job).catch(console.error);
     }
   };
@@ -140,7 +143,7 @@ export function ProjectCreationStatus({ inline = false }: { inline?: boolean }) 
             <span className="min-w-0 flex-1 truncate font-medium" title={job.name}>{job.name}</span>
             {job.status !== "creating" && <button type="button" aria-label={`Dismiss ${job.name} notification`} onClick={() => dismiss(job.id)}><X className="h-4 w-4" /></button>}
           </div>
-          <p className="mt-1 break-words text-muted-foreground">{job.message}</p>
+          <p className="mt-1 break-words text-muted-foreground"><PlanLinkText text={job.message} /></p>
           {job.status === "creating" ? <ImportProgressLine job={job} /> : null}
           {job.status === "creating" && <p className="mt-1 text-xs text-muted-foreground">You can keep using the app while we set this up.</p>}
           {job.status === "ready" && <Button size="sm" className="mt-2" onClick={() => void open(job).catch(console.error)}>Open project</Button>}

@@ -25,6 +25,7 @@ import { Archive, ArchiveRestore, ArrowUpRight, Link as LinkIcon, MoreHorizontal
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { archivedBranchTarget } from "@/app/archive/archive-model";
+import { ChatFolderMenu } from "@/app/folders/MoveToFolder";
 import { archiveForMe, unarchiveForMe, type ReaderChoiceSubject } from "@/app/teams/reader-choices";
 import { copyTeamSessionLink, TeamMenuDialogs, TeamSessionMenuGroup, type TeamMenuDialog } from "@/app/teams/team-session-actions";
 import { personFirstName } from "../../../shared/session-execution";
@@ -143,6 +144,7 @@ export function TeammateSessionMenuItems({
         Copy link
       </MenuItem>
       <MenuSeparator />
+      {nested || teamPage || archivedForMe(session) ? null : <ChatFolderMenu chat={{ id: session.id, name: displayName, projectId: session.readerProjectId }} />}
       {nested ? null : archivedForMe(session) ? (
         <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void toggleArchiveForMe(session, displayName)}>
           Unarchive for me

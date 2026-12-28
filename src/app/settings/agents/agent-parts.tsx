@@ -1,5 +1,5 @@
 /**
- * Small pieces of Settings → Your agents: Otti Connect's mark, a host's mark
+ * Small pieces of Settings → Your agents: Octomerge Connect's mark, a host's mark
  * and connection, a command inline in a sentence, and a connector's note
  * about an agent, as the page and the connect sheet show them.
  */
@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { isServerPlatform } from "./agent-names";
 
 /**
- * Otti Connect's mark (packages/r5d-connector/assets/otti-connect-mark.svg):
+ * Octomerge Connect's mark (packages/r5d-connector/assets/otti-connect-mark.svg):
  * Otti with a plug at the end of each arm. Decorative: its name stands next
  * to it.
  */
@@ -52,7 +52,7 @@ export function ConnectionDot({ connected, className }: { connected: boolean; cl
 
 /**
  * A command the person runs in a terminal, inline in a sentence. A short one never wraps at its spaces or hyphens; a
- * long one, such as the path of Otti Connect's own copy of an agent, wraps anywhere rather than leave its column.
+ * long one, such as the path of Octomerge Connect's own copy of an agent, wraps anywhere rather than leave its column.
  */
 export function InlineCommand({ children }: { children: string }) {
   return (

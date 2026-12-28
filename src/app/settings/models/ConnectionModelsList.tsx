@@ -2,12 +2,15 @@
  * Provider connections and per-model toggles on Settings → Models: each
  * connection renders as a card with its models directly listed underneath, so
  * users can enable or disable individual models across Your agents (CLI
- * agents), Open LLM Router, and API / Bedrock connections, or promote any
- * enabled model to the account default in one click.
+ * agents), Open LLM Router, and API / Bedrock connections. A model's row is
+ * its name, its switch and a ⋯ menu, in line with the connection's own switch
+ * and menu above it. What a model can do besides (become the account default,
+ * have its price edited) is in the menu: words beside a switch read as what
+ * the switch does.
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { Check, ChevronDown, ChevronUp, DollarSign, Loader2, Search } from "lucide-react";
+import { ChevronDown, ChevronUp, DollarSign, Loader2, Search, Star } from "lucide-react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,14 +21,14 @@ import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import { effortSummary, modelEffortFor, modelLabel, type CatalogModel } from "../../../../shared/model-catalog";
 import { formatCompactRateSummary } from "../../../../shared/model-pricing";
 import type { ModelPriceEntry } from "../../../../shared/token-usage";
-import { EmptyState, StatusBadge, TOUCH_BUTTON, TOUCH_SWITCH } from "../settings-ui";
+import { EmptyState, RowMenu, StatusBadge, TOUCH_BUTTON, TOUCH_ICON_BUTTON, TOUCH_SWITCH, type RowMenuItem } from "../settings-ui";
 import {
   connectionDetail,
   connectionEnabledModels,
   connectionKindLabel,
-  connectionMakers,
   connectionModelMaker,
   connectionModels,
+  connectionNameSaysKind,
   isConnectionModelEnabled,
   isYourAgents,
   routerStatus,
@@ -37,11 +40,126 @@ const DISABLED_INITIAL_MODELS = 4;
 const SEARCH_CONNECTION_THRESHOLD = 6;
 const SEARCH_MODEL_THRESHOLD = 12;
 
-function modelEffortText(model: CatalogModel): string {
-  if (!model.efforts.length) return "No effort setting";
+/** On hover, what a model's name leaves out: its ID, what it is for, and the efforts it takes. */
+function modelHint(model: CatalogModel): string {
   const resolved = modelEffortFor(model, undefined);
-  const def = "effort" in resolved && resolved.effort ? MODEL_EFFORT_LABELS[resolved.effort] : null;
-  return def ? `${effortSummary(model.efforts)} · default ${def}` : effortSummary(model.efforts);
+  const defaultEffort = "effort" in resolved && resolved.effort ? `, default ${MODEL_EFFORT_LABELS[resolved.effort]}` : "";
+  return [model.modelId, model.description, model.efforts.length ? `Efforts ${effortSummary(model.efforts)}${defaultEffort}` : null].filter(Boolean).join("\n");
+}
+
+/** A model's price as its row shows it: its text, on hover where it comes from, and what a click on it does. */
+function priceView(price: ModelPriceEntry): { text: string; hint: string; action: string; className: string } {
+  if (!price.rate)
+    return {
+      text: "Set price",
+      hint: "Set a price to count what it costs in Usage",
+      action: "Set price",
+      className: "border-amber-500/35 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300",
+    };
+  const action = "Edit price";
+  if (price.source === "subscription_zero")
+    return {
+      text: "$0",
+      hint: "Your subscription covers it",
+      action,
+      className: "border-emerald-500/35 bg-emerald-500/12 font-mono text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300",
+    };
+  const text = formatCompactRateSummary(price.rate);
+  if (price.source === "custom")
+    return {
+      text,
+      hint: "Your price per 1M input / output tokens",
+      action,
+      className: "border-violet-500/35 bg-violet-500/12 font-mono text-violet-600 hover:bg-violet-500/20 dark:text-violet-300",
+    };
+  return {
+    text,
+    hint: "Preset price per 1M input / output tokens",
+    action,
+    className: "border-border bg-muted/40 font-mono text-muted-foreground hover:bg-muted hover:text-foreground",
+  };
+}
+
+/** One model: its name, its price where there is room, its switch, and a ⋯ menu that makes it the default and edits its price. */
+function ModelRow({
+  entry,
+  model,
+  enabled,
+  isDefault,
+  unavailable,
+  saving,
+  connectionSaving,
+  listSaving,
+  price,
+  onToggle,
+  onMakeDefault,
+  onEditPrice,
+}: {
+  entry: ConnectionEntry;
+  model: CatalogModel;
+  enabled: boolean;
+  isDefault: boolean;
+  /** Its connection can't be used on this installation. */
+  unavailable: boolean;
+  /** A change to this model is being saved. */
+  saving: boolean;
+  /** Its connection is being turned on or off. */
+  connectionSaving: boolean;
+  /** A change to any model is being saved: the default waits for it. */
+  listSaving: boolean;
+  price: ModelPriceEntry | undefined;
+  onToggle: (enabled: boolean) => void;
+  onMakeDefault: () => void;
+  onEditPrice?: () => void;
+}) {
+  const name = modelLabel(model);
+  const label = `${name} on ${entry.connection.name}`;
+  const priced = price && onEditPrice ? { ...priceView(price), edit: onEditPrice } : null;
+  const items: RowMenuItem[] = [];
+  if (!isDefault && !unavailable) items.push({ label: "Make default", icon: Star, disabled: listSaving || connectionSaving, onSelect: onMakeDefault });
+  if (priced) items.push({ label: priced.action, icon: DollarSign, onSelect: priced.edit });
+  return (
+    <li className={cn("flex min-w-0 items-center gap-2 py-0.5 pl-4 pr-1.5", !enabled && "bg-muted/20 text-muted-foreground")}>
+      <ModelMakerMark maker={connectionModelMaker(entry, model)} reserve className={cn("mr-1 size-[18px] shrink-0", !enabled && "opacity-60")} />
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-1.5">
+        <span title={modelHint(model)} className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+          {name}
+        </span>
+        {isDefault ? <StatusBadge tone="ok">Default</StatusBadge> : null}
+      </div>
+      {priced ? (
+        <button
+          type="button"
+          onClick={priced.edit}
+          title={priced.hint}
+          aria-label={priced.text === priced.action ? `${priced.action} of ${label}` : `${priced.action} of ${label}: ${priced.text}`}
+          className={cn(
+            "mr-2 hidden shrink-0 cursor-pointer items-center rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors sm:inline-flex",
+            priced.className,
+          )}
+        >
+          {priced.text}
+        </button>
+      ) : null}
+      <span
+        className="flex shrink-0 items-center px-1.5"
+        title={
+          unavailable
+            ? "Open LLM Router isn't configured on this installation"
+            : isDefault
+              ? "The default model is always enabled. Choose another default model first."
+              : enabled
+                ? "Offered in the model menu and to agents"
+                : "Hidden from the model menu and agents"
+        }
+      >
+        {saving ? <Loader2 aria-hidden className="mr-1.5 size-3.5 animate-spin text-muted-foreground" /> : null}
+        <Switch aria-label={`Use ${label}`} className={TOUCH_SWITCH} checked={enabled} disabled={isDefault || saving || connectionSaving || unavailable} onCheckedChange={onToggle} />
+      </span>
+      {/* A row without actions keeps the menu's place, so the switches stay in one column. */}
+      {items.length ? <RowMenu label={`Actions for ${label}`} items={items} /> : <span aria-hidden className={cn(TOUCH_ICON_BUTTON, "shrink-0")} />}
+    </li>
+  );
 }
 
 function ConnectionCard({
@@ -78,7 +196,6 @@ function ConnectionCard({
   const enabledModels = connectionEnabledModels(entry, defaultSelection);
   const connectionActive = (connection.isDefault || connection.enabled) && (models.length === 0 || enabledModels.length > 0);
   const detail = connectionDetail(entry, defaultSelection);
-  const makers = connectionMakers(entry);
   const status = entry.router ? routerStatus(entry.router) : null;
   const duplicates = entry.duplicates ?? [];
   const unavailable = !!entry.router && !entry.router.available;
@@ -94,38 +211,18 @@ function ConnectionCard({
   const limit = connectionActive ? ENABLED_INITIAL_MODELS : DISABLED_INITIAL_MODELS;
   const shown = expanded || !!needle ? visibleModels : visibleModels.slice(0, limit);
   const hiddenCount = visibleModels.length - shown.length;
-
-  const connPricingSummary = useMemo(() => {
-    if (!pricesByModelId || !models.length) return null;
-    let presetCount = 0;
-    let customCount = 0;
-    let unpricedCount = 0;
-    let zeroCount = 0;
-    for (const m of models) {
-      const p = pricesByModelId.get(m.modelId);
-      if (!p) continue;
-      if (p.source === "unpriced") unpricedCount++;
-      else if (p.source === "custom") customCount++;
-      else if (p.source === "subscription_zero") zeroCount++;
-      else presetCount++;
-    }
-    return { presetCount, customCount, unpricedCount, zeroCount };
-  }, [pricesByModelId, models]);
+  const defaultModelId = defaultSelection?.entry.key === entry.key ? defaultSelection.model.modelId : null;
+  const unpriced = models.some((model) => pricesByModelId?.get(model.modelId)?.source === "unpriced");
 
   return (
     <article className="min-w-0 overflow-hidden rounded-lg border bg-card">
       <div className={cn("flex min-w-0 items-center gap-2 py-3 pl-4 pr-1.5", !connectionActive && "text-muted-foreground")}>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <h3 className="min-w-0 max-w-full truncate text-sm font-semibold">{connection.name}</h3>
-            <StatusBadge>{connectionKindLabel(entry)}</StatusBadge>
-            {connection.isDefault ? <StatusBadge tone="ok">Default</StatusBadge> : null}
-            {connPricingSummary && connPricingSummary.unpricedCount === 0 && connPricingSummary.customCount === 0 && (connPricingSummary.presetCount > 0 || connPricingSummary.zeroCount > 0) ? (
-              <StatusBadge tone="ok">
-                <Check aria-hidden className="mr-0.5 size-3" />
-                {connPricingSummary.zeroCount > 0 && connPricingSummary.presetCount === 0 ? "$0 subscription" : "Pricing preset"}
-              </StatusBadge>
-            ) : null}
+            <h3 className="min-w-0 max-w-full text-sm font-semibold [overflow-wrap:anywhere]">{connection.name}</h3>
+            {connectionNameSaysKind(entry) ? null : <StatusBadge>{connectionKindLabel(entry)}</StatusBadge>}
+            {/* The default model's own row says it, while it shows. */}
+            {connection.isDefault && !shown.some((model) => model.modelId === defaultModelId) ? <StatusBadge tone="ok">Default</StatusBadge> : null}
             {status ? <StatusBadge tone={status.tone}>{status.label}</StatusBadge> : null}
             {duplicates.length ? (
               <StatusBadge tone="warn" title={duplicates.map((duplicate) => `${duplicate.modelId} is on ${duplicate.others.join(" and ")} too`).join("; ")}>
@@ -138,37 +235,19 @@ function ConnectionCard({
               </StatusBadge>
             ) : null}
           </div>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate">{detail.text}</span>
-            {makers.length ? (
-              <span className="flex shrink-0 items-center gap-1">
-                {makers.map((maker) => (
-                  <ModelMakerMark key={maker} maker={maker} className="size-3" />
-                ))}
-              </span>
-            ) : null}
-            {isYourAgents(entry) ? (
-              <>
-                <span aria-hidden className="text-muted-foreground/60">
-                  ·
-                </span>
-                <Link
-                  to={APP_ROUTE_PATHS.settingsAgents}
-                  className="font-medium text-primary underline-offset-4 hover:underline focus-visible:underline"
-                >
-                  Manage in Settings → Your agents
-                </Link>
-              </>
-            ) : null}
-          </div>
+          {/* Your agents' models name their agents themselves, and without any the card says so below. */}
+          <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground empty:hidden">
+            {detail.about && !isYourAgents(entry) ? <span className="min-w-0 [overflow-wrap:anywhere]">{detail.about}</span> : null}
+            {detail.models ? <span className="shrink-0">{detail.models}</span> : null}
+          </p>
         </div>
         {onEditConnectionPrices && models.length > 0 ? (
-          connPricingSummary && connPricingSummary.unpricedCount > 0 ? (
+          unpriced ? (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="hidden h-7 shrink-0 border-amber-500/35 bg-amber-500/10 px-2.5 text-xs text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 sm:inline-flex"
+              className="mr-2 hidden h-7 shrink-0 border-amber-500/35 bg-amber-500/10 px-2.5 text-xs text-amber-700 hover:bg-amber-500/20 dark:text-amber-300 sm:inline-flex"
               onClick={() => onEditConnectionPrices(connection.name, true)}
             >
               Set price
@@ -178,11 +257,11 @@ function ConnectionCard({
               type="button"
               variant="outline"
               size="sm"
-              className="hidden h-7 shrink-0 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:inline-flex"
+              className="mr-2 hidden h-7 shrink-0 gap-1 px-2.5 text-xs text-muted-foreground hover:text-foreground sm:inline-flex"
               onClick={() => onEditConnectionPrices(connection.name, false)}
             >
               <DollarSign aria-hidden className="size-3" />
-              Rates
+              Prices
             </Button>
           )
         ) : null}
@@ -224,96 +303,23 @@ function ConnectionCard({
       {shown.length ? (
         <ul aria-label={`Models of ${connection.name}`} className="min-w-0 divide-y border-t">
           {shown.map((model) => {
-            const enabled = isConnectionModelEnabled(entry, model.modelId, defaultSelection);
-            const isDefaultModel = !!defaultSelection && defaultSelection.entry.key === entry.key && defaultSelection.model.modelId === model.modelId;
             const modelKey = `${entry.key}:${model.modelId}`;
-            const toggling = togglingModelKey === modelKey;
-            const settingDefault = settingDefaultKey === modelKey;
-            const maker = connectionModelMaker(entry, model);
-            const priceEntry = pricesByModelId?.get(model.modelId);
-            const rateChipLabel = priceEntry
-              ? priceEntry.source === "unpriced"
-                ? "Unpriced · Set rate"
-                : priceEntry.source === "subscription_zero"
-                  ? "$0 · Subscription"
-                  : priceEntry.source === "custom" && priceEntry.rate
-                    ? `${formatCompactRateSummary(priceEntry.rate)} · Custom`
-                    : priceEntry.rate
-                      ? `${formatCompactRateSummary(priceEntry.rate)} · Preset`
-                      : "Unpriced · Set rate"
-              : null;
             return (
-              <li key={model.modelId} className={cn("flex min-w-0 items-center gap-3 py-2.5 pl-4 pr-3", !enabled && "bg-muted/20 text-muted-foreground")}>
-                <ModelMakerMark maker={maker} reserve className={cn("size-[18px] shrink-0", !enabled && "opacity-60")} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className={cn("min-w-0 truncate text-sm font-medium", !enabled && "text-muted-foreground")}>{modelLabel(model)}</span>
-                    {isDefaultModel ? <StatusBadge tone="ok">Default</StatusBadge> : null}
-                  </div>
-                  <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                    <code className="min-w-0 break-all font-mono text-[11px]">{model.modelId}</code>
-                    <span aria-hidden className="text-muted-foreground/60">
-                      ·
-                    </span>
-                    <span>{modelEffortText(model)}</span>
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-1.5">
-                  {rateChipLabel && onEditModelPrice ? (
-                    <button
-                      type="button"
-                      onClick={() => onEditModelPrice(model.modelId)}
-                      title="Edit model cost parameters (USD / 1M tokens)"
-                      className={cn(
-                        "hidden cursor-pointer items-center rounded-md border px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums transition-colors sm:inline-flex",
-                        priceEntry?.source === "unpriced"
-                          ? "border-amber-500/35 bg-amber-500/12 text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
-                          : priceEntry?.source === "custom"
-                            ? "border-violet-500/35 bg-violet-500/12 text-violet-600 hover:bg-violet-500/20 dark:text-violet-300"
-                            : priceEntry?.source === "subscription_zero"
-                              ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
-                              : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
-                      {rateChipLabel}
-                    </button>
-                  ) : null}
-                  {!isDefaultModel && !unavailable ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={!!settingDefaultKey || !!togglingModelKey}
-                      className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                      aria-label={`Make ${modelLabel(model)} on ${connection.name} the default model`}
-                      onClick={() => onSetDefaultModel(model)}
-                    >
-                      {settingDefault ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : "Make default"}
-                    </Button>
-                  ) : null}
-                  <span
-                    className="flex shrink-0 items-center px-1"
-                    title={
-                      unavailable
-                        ? "Open LLM Router isn't configured on this installation"
-                        : isDefaultModel
-                          ? "The default model is always enabled. Choose another default model first."
-                          : enabled
-                            ? "Offered in the model menu and to agents"
-                            : "Hidden from the model menu and agents"
-                    }
-                  >
-                    {toggling ? <Loader2 aria-hidden className="mr-1.5 size-3.5 animate-spin text-muted-foreground" /> : null}
-                    <Switch
-                      aria-label={`Use ${modelLabel(model)} on ${connection.name}`}
-                      className={TOUCH_SWITCH}
-                      checked={enabled}
-                      disabled={isDefaultModel || toggling || enablingConnection || unavailable}
-                      onCheckedChange={(checked) => onToggleModel(model, checked)}
-                    />
-                  </span>
-                </div>
-              </li>
+              <ModelRow
+                key={model.modelId}
+                entry={entry}
+                model={model}
+                enabled={isConnectionModelEnabled(entry, model.modelId, defaultSelection)}
+                isDefault={model.modelId === defaultModelId}
+                unavailable={unavailable}
+                saving={togglingModelKey === modelKey || settingDefaultKey === modelKey}
+                connectionSaving={enablingConnection}
+                listSaving={!!settingDefaultKey || !!togglingModelKey}
+                price={pricesByModelId?.get(model.modelId)}
+                onToggle={(enabled) => onToggleModel(model, enabled)}
+                onMakeDefault={() => onSetDefaultModel(model)}
+                onEditPrice={onEditModelPrice ? () => onEditModelPrice(model.modelId) : undefined}
+              />
             );
           })}
         </ul>

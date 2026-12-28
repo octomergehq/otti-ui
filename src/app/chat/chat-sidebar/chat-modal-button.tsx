@@ -6,8 +6,10 @@ import { useChatModal } from "../chat-side-panel";
 export function ChatModalButton() {
   const modal = useChatModal();
   if (!modal) return null;
+  // Where the chat has no branch to show: one without a project, or a published one without its code.
+  const label = modal.branchTabs.includes("code") ? "Files, code, Git and more" : "Files, commands and more";
   return (
-    <button type="button" onClick={modal.show} className={TOP_BAR_ICON_BUTTON} aria-haspopup="dialog" aria-expanded={modal.open} aria-label="Files, code, Git and more" title="Files, code, Git and more">
+    <button type="button" onClick={modal.show} className={TOP_BAR_ICON_BUTTON} aria-haspopup="dialog" aria-expanded={modal.open} aria-label={label} title={label}>
       <PanelRight className="size-5" aria-hidden="true" />
     </button>
   );

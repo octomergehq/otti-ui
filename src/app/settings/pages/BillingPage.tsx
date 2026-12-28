@@ -3,7 +3,7 @@
  * account has and why (a subscription with its price, period and status, a
  * comp, an administrator's exemption, or a team's Team plan), Polar's customer
  * portal for the rest (cancel, payment method, invoices and receipts, plan
- * change), and, without a plan, the plan picker with the seat waitlist. Its
+ * change), and, on Free, the plan picker with the seat waitlist. Its
  * teams with their Team plan link each team's
  * Billing tab, where the team's admins manage it.
  */
@@ -14,14 +14,14 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { Callout } from "@/app/onboarding/onboarding-ui";
-import { PlanPicker } from "@/app/billing/PlanPicker";
+import { OverFreeStorage, PlanPicker } from "@/app/billing/PlanPicker";
 import { openBillingPortal, useBilling } from "@/app/billing/billing-api";
-import { formatBillingDate, INTERVAL_ADVERB, isEntitled, planName, priceText, subscriptionStatus } from "@/app/billing/billing-format";
+import { formatBillingDate, INTERVAL_ADVERB, isEntitled, planName, priceText, subscriptionStatus, teamPlanEndText } from "@/app/billing/billing-format";
 import { AppLink } from "@/app/teams/team-ui";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import type { BillingSubscriptionView, BillingView } from "../../../../shared/billing";
-import { formatUsd } from "../../../../shared/billing-plans";
+import { formatUsd, formatWorkspaceBytes } from "../../../../shared/billing-plans";
 import { teamBillingPath } from "../../../../shared/teams";
 import { EmptyState, ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 
@@ -81,7 +81,7 @@ function SubscriptionCard({ subscription, view }: { subscription: BillingSubscri
           <p className="font-medium">{subscription.cancelAtPeriodEnd ? `Your free trial ends on ${trialEnds}, without a charge.` : `Free trial until ${trialEnds}.`}</p>
           <p className="text-muted-foreground">
             {subscription.cancelAtPeriodEnd
-              ? "Agents run until then. To keep the plan after it, resume it in Manage billing before then."
+              ? "To keep the plan after it, resume it in Manage billing before then."
               : `Then Polar charges ${priceText(subscription.amount, subscription.interval)} to the card you gave at checkout, and every ${subscription.interval} after. Cancel in Manage billing before ${trialEnds} and you pay nothing; Polar emails you 3 days before.`}
           </p>
         </div>
@@ -98,9 +98,9 @@ function TeamsSection({ view }: { view: BillingView }) {
   return (
     <SettingsSection
       title="Team plan"
-      description={`One plan for a whole team: ${formatUsd(plan.seatPrices.month)} per member a month, Standard's limits for each. A team's admins buy and manage it on its Billing tab.`}
+      description={`One plan for a whole team: ${formatUsd(plan.seatPrices.month)} per person per month, with Standard's limits for each member and any number of shared chats. A team's admins buy and manage it on its Billing tab.`}
       actions={
-        view.access.reason === "none" ? null : (
+        view.access.reason === "free" ? null : (
           <Button asChild variant="outline" className={TOUCH_BUTTON}>
             <AppLink href={`${APP_ROUTE_PATHS.plans}?plan=team`}>
               Get it for a team
@@ -164,12 +164,14 @@ function BillingContent({ view }: { view: BillingView }) {
   const current = subscription && isEntitled(subscription) ? subscription : null;
   // A team's Team plan that covers the account beside a plan of its own: the own plan still bills it.
   const alsoCovered = current && access.reason !== "comp" ? (view.teams.find((team) => team.subscription?.entitled) ?? null) : null;
+  // The day the account's own plan ends, cancelled: Free follows, unless a comp or a team's plan does.
+  const endsOn = current?.cancelAtPeriodEnd && access.reason === "subscription" && !alsoCovered ? (formatBillingDate(current.endsAt ?? current.currentPeriodEnd) ?? "the end of this period") : null;
   return (
     <>
-      <SettingsSection title="Plan" description={access.canRunAgents ? "What lets your agents run." : "Agents run with a plan. Everything you set up stays yours either way."}>
+      <SettingsSection title="Plan">
         {current?.status === "past_due" ? (
           <Callout tone="error" role="alert" title="Your last payment failed." actions={portal ? <ManageBillingButton /> : null}>
-            <p>Update your payment method to keep running agents. Polar tries the payment again meanwhile.</p>
+            <p>Update your payment method to keep your plan. Polar tries the payment again meanwhile.</p>
           </Callout>
         ) : null}
         {access.reason === "admin" ? (
@@ -178,17 +180,17 @@ function BillingContent({ view }: { view: BillingView }) {
           </Callout>
         ) : null}
         {access.reason === "comp" ? (
-          <Callout tone="ok" title={`Your account is comped by an administrator: ${planName(comp?.plan ?? access.plan ?? "", view)}.`}>
+          <Callout tone="ok" title={`An administrator gave you ${planName(comp?.plan ?? access.plan ?? "", view)}.`}>
             <p>
               {comp && formatBillingDate(comp.grantedAt) ? `Since ${formatBillingDate(comp.grantedAt)}. ` : ""}
-              {current ? "Your subscription below still bills you: cancel it in Polar's portal if you no longer need it." : "Agents run without a payment from you."}
+              {current ? "Your subscription below still bills you: cancel it in Polar's portal if you no longer need it." : "You pay nothing for it."}
             </p>
           </Callout>
         ) : null}
         {access.reason === "team" && access.team ? (
           <Callout tone="ok" title={`You're on ${access.team.name}'s Team plan.`}>
             <p>
-              The team pays for your agents, with Standard's limits. Its admins manage the plan on the team's{" "}
+              The team pays for your plan, with Standard's limits.{teamPlanEndText(view)} Its admins manage it on the team's{" "}
               <AppLink href={teamBillingPath(access.team.slug)} className="font-medium underline underline-offset-4">
                 Billing tab
               </AppLink>
@@ -202,12 +204,20 @@ function BillingContent({ view }: { view: BillingView }) {
           </Callout>
         ) : null}
         {current ? <SubscriptionCard subscription={current} view={view} /> : null}
+        {endsOn && view.freePlan ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              You go on with Free after {endsOn}: {view.freePlan.limits.maxParallelRuns} agents at once and {formatWorkspaceBytes(view.freePlan.limits.workspaceBytes)} of storage.
+            </p>
+            <OverFreeStorage view={view} from={endsOn} />
+          </>
+        ) : null}
         {access.reason === "subscription" && !current ? (
           <Callout tone="ok" title={`You're on ${planName(access.plan ?? "", view)}`}>
             <p>Your agents run on your workers with your models.</p>
           </Callout>
         ) : null}
-        {access.reason === "none" ? <PlanPicker surface="settings" /> : null}
+        {access.reason === "free" ? <PlanPicker surface="settings" /> : null}
       </SettingsSection>
 
       <TeamsSection view={view} />
@@ -215,7 +225,7 @@ function BillingContent({ view }: { view: BillingView }) {
       {portal ? (
         <SettingsSection
           title="Payments and invoices"
-          description="Polar, our merchant of record, keeps your payment method, invoices and receipts. In its portal you can also cancel your plan or change it."
+          description="Polar, the merchant of record, keeps your payment method, invoices and receipts. In its portal you can also cancel your plan or change it."
           actions={<ManageBillingButton variant="outline" />}
         >
           <p className="text-xs text-muted-foreground">The portal opens at polar.sh and comes back here.</p>
@@ -230,7 +240,7 @@ export function BillingPage() {
   if (on === false)
     return (
       <SettingsPage title="Billing">
-        <EmptyState>This installation runs agents without a plan: there's nothing to pay for.</EmptyState>
+        <EmptyState>This installation has no plans: there's nothing to pay for.</EmptyState>
       </SettingsPage>
     );
   return (

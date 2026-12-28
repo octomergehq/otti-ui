@@ -23,7 +23,7 @@
        the user's approval), which the chat's other sticky parts keep clear of:
        the search panel, the side panel and the outline. Each part is published
        by its banner while it sticks (maintenance-banner.tsx,
-       ApprovalBanner.tsx); 0 without one. */
+       OwnerNotices.tsx); 0 without one. */
     --sticky-maintenance-height: 0px;
     --sticky-approval-height: 0px;
     --sticky-notice-height: calc(var(--sticky-maintenance-height) + var(--sticky-approval-height));

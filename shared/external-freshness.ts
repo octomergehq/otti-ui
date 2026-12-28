@@ -93,25 +93,31 @@ export function estimatedServerNow(serverTime: string | null | undefined, receiv
 }
 
 /**
- * How far past a browser read the client ages it while no later read failed:
- * twice the closed composer's poll. A read that is older only because
- * the page did not read again (a hidden tab, a page Chrome throttled or froze,
- * a cached read a view shows again when it mounts) says nothing new about the
- * browser, so it keeps the state it read rather than ageing into
- * "disconnected"; the views read again whenever they show (`browserPolling`).
+ * How far past a read of the account's workers or browsers the client ages it
+ * while no later read failed: as long as an open page waits at most before it
+ * reads them again. A read that is older only because the page did not read
+ * again (a hidden tab, a page Chrome throttled or froze, a cached read a view
+ * shows again when it mounts) says nothing new about the machine, so it keeps
+ * the state it read rather than ageing into "disconnected"; the views read
+ * again whenever they show (`browserPolling`, and for workers
+ * `src/api/client.ts`).
  */
-export const BROWSER_READ_AGING_MS = 10_000;
+export const MACHINE_READ_AGING_MS = 10_000;
+
+/** When the account's workers or browsers were read, and when a read of them
+ * last failed (0: never), as the query that reads them says. */
+export type MachineRead = { dataUpdatedAt: number; errorUpdatedAt: number };
 
 /**
- * The server clock to judge a browser read at: `estimatedServerNow`,
- * running at most `BROWSER_READ_AGING_MS` past the read, unless a read since
- * it failed (`failedAt`, the query's `errorUpdatedAt`): a failing poll ages
- * its last read as before, so it can't keep showing a browser as connected.
+ * The server clock to judge a read of the account's workers or browsers at:
+ * `estimatedServerNow`, running at most `MACHINE_READ_AGING_MS` past the read,
+ * unless a read since it failed: a failing poll ages its last read as before,
+ * so it can't keep showing a machine as connected.
  */
-export function browserReadNow(serverTime: string | null | undefined, receivedAt: number | null | undefined, failedAt: number | null | undefined, clientNow: number): number {
+export function machineReadNow(serverTime: string | null | undefined, read: MachineRead, clientNow = Date.now()): number {
+  const { dataUpdatedAt: receivedAt, errorUpdatedAt: failedAt } = read;
   if (!receivedAt) return estimatedServerNow(serverTime, receivedAt, clientNow);
-  const failing = !!failedAt && failedAt > receivedAt;
-  return estimatedServerNow(serverTime, receivedAt, failing ? clientNow : Math.min(clientNow, receivedAt + BROWSER_READ_AGING_MS));
+  return estimatedServerNow(serverTime, receivedAt, failedAt > receivedAt ? clientNow : Math.min(clientNow, receivedAt + MACHINE_READ_AGING_MS));
 }
 
 /**

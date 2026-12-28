@@ -9,9 +9,9 @@
  * Its picture, hands and keyboard are those of a tab's takeover (`takeover/`).
  * What a computer adds: who has it now; an arrow for the pointer of whoever
  * else uses it, since the picture shows none; its account's password; and on a
- * phone, a row with the keys its keyboard lacks and a zoom that makes text
- * readable while one types, since a computer's screen can't be laid out for a
- * phone.
+ * phone, a row with the keys its keyboard lacks and a zoom that makes the
+ * window one types into readable, since a computer's screen can't be laid out
+ * for a phone.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -64,7 +64,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useDocumentTitle } from "@/app/document-title";
 import { coarsePointer, firstTime, hasTouch, useDarkPage, usePageHidden, useVisualViewport } from "@/app/takeover/device";
 import { pressKey } from "@/app/takeover/keyboard";
-import { zoomTo, type Point, type Size, type View } from "@/app/takeover/layout";
+import { areaKey, showsAll, SMALLEST, typingView, type Point, type Size, type View } from "@/app/takeover/layout";
 import { Overlay, OwnBrowserSession, PausedOverlay, PointerArrow, StageTip, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
 import { TakeoverConnection, type TakeoverStatus } from "@/app/takeover/takeover-connection";
 import { useTakeoverStage } from "@/app/takeover/use-stage";
@@ -102,7 +102,7 @@ export function ComputerScreenPage({ name }: { name: string }) {
   return (
     <OwnBrowserSession
       signIn={`Sign in as the owner of ${name} to see its screen.`}
-      desktop="A computer’s screen is shown in your browser: it needs your browser session, which Otti Desktop doesn’t use."
+      desktop="A computer’s screen is shown in your browser: it needs your browser session, which the desktop app doesn’t use."
     >
       <ScreenViewer address={name} />
     </OwnBrowserSession>
@@ -170,14 +170,15 @@ function ScreenViewer({ address }: { address: string }) {
     if (holding.current) setHeld(0);
     return holding.current;
   };
-  /** Set while the page zoomed in by itself, for typing: the view it goes back to. */
-  const typingZoom = useRef<{ before: View | null; scale: number } | null>(null);
+  /** Set while the page zooms by itself, for typing: the view it goes back to. */
+  const typingZoom = useRef<{ before: View | null } | null>(null);
   const stage = useTakeoverStage({
     live: mine,
     watches: !mine,
     macHost: true,
     ownClipboard: true,
     pointerMode,
+    typesInto: state?.front,
     send,
     paste: pasteText,
     takeHeld,
@@ -202,7 +203,6 @@ function ScreenViewer({ address }: { address: string }) {
       configuration: configuration(),
       // A VM that is off may be back at any time: the page waits for it as long as it shows.
       retryBudgetMs: null,
-      unreachable: "",
       status(next) {
         heard.current = Date.now();
         setStatus(next);
@@ -301,20 +301,24 @@ function ScreenViewer({ address }: { address: string }) {
     }
   }, [mine, resumeTyping]);
 
-  // A phone shows a whole Mac's screen too small to read: while one types, the page zooms in on what was last tapped.
+  // A phone shows a whole Mac's screen too small to read: while one types, the page zooms in on the window that takes the
+  // typing, or on what was last tapped. It also goes there from where two fingers had zoomed to, when that is elsewhere.
   const readable = picture && picture.width >= READABLE.denseWidth ? READABLE.scale / 2 : READABLE.scale;
+  const front = state?.front;
   useEffect(() => {
     if (!touch) return;
-    if (typing && focus && view && view.scale < readable * 0.8) typingZoom.current = { before: zoom, scale: readable };
+    if (typing && focus && view && stage.stage && (view.scale < readable * SMALLEST || (zoom && front && !showsAll(view, stage.stage, front)))) typingZoom.current = { before: zoom };
     if (!typing && typingZoom.current) {
       setZoom(typingZoom.current.before);
       typingZoom.current = null;
     }
+    // Held keys show in the row above the keyboard, and go with it.
+    if (!typing) setHeld(0);
   }, [typing]);
-  // The keyboard takes its part of the stage step by step: the place stays in the middle of what is left.
+  // The keyboard takes its part of the stage step by step, and a dialog may come up meanwhile.
   useEffect(() => {
-    if (typing && typingZoom.current && focus && stage.stage) setZoom(zoomTo(typingZoom.current.scale, focus, stage.stage));
-  }, [typing, stage.stage]);
+    if (typing && typingZoom.current && focus && stage.stage) setZoom(typingView(focus, stage.stage, readable));
+  }, [typing, stage.stage, areaKey(front)]);
 
   const hasPicture = picture !== null;
   useEffect(() => {

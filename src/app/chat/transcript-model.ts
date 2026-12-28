@@ -12,9 +12,10 @@
  * - While the agent works, the work after the last item block is the live
  *   segment: a "Working" header and its last three parts, with "Show N earlier".
  * - A divider closes each turn (a user message, or the user's answers to a
- *   question, starts one), and follows a head that is a visible item in the
- *   middle of a turn. It names what the turn ran on (`turnRun`), read
- *   from the turn's last items, and loads the one it reads next.
+ *   question, starts one), and the part of the path the chat continues from
+ *   where a later part shows below it, faded (Continue from here): that one
+ *   says so. It names what the turn ran on (`turnRun`), read from the turn's
+ *   last items, and loads the one it reads next.
  *
  * Which of a step's calls are tool work the outline decides (an MCP call's
  * results do): a work or part row carries its step's item block, from
@@ -95,7 +96,8 @@ export type TranscriptRow =
   /**
    * Closes a turn: when it ended and started, and what it ran on (`run`, as
    * far as its loaded items say). `needs` is the depth of the item it reads
-   * next, which is not loaded yet.
+   * next, which is not loaded yet. `head`: the chat continues from here, and
+   * leaves the later part of the path behind.
    */
   | { type: "divider"; key: string; time: string; start?: string; head: boolean; detached: boolean; run?: TurnRun; needs?: number };
 
@@ -411,23 +413,26 @@ export function buildTranscriptRows(input: {
   const live = running && !streamingText && trailing.length > 0;
   const end = live ? lastItem + 1 : blocks.length;
 
-  // A turn starts at a user message; a divider follows its last block. When
-  // the head is a visible item in the middle of a turn (the conversation
-  // continues from there), a divider with "Head" closes the active part of
-  // the turn before the faded rest. A head on a call or a result shows on its
-  // row instead.
+  // A turn starts at a user message; a divider follows its last block. Where
+  // the head's part of the path ends and a later part shows below it, faded
+  // (Continue from here), a divider closes the head's part and says that the
+  // chat continues from there, whatever the head is: a message, a call or a
+  // result. At the end of the path the chat continues from there anyway.
   let turnStart = 0;
   const firstDepth = (block: ChatOutlineBlock) => (block.type === "item" ? block.depth : block.first.depth);
+  const leavesBehind = headDepth >= 0 && active < items.length;
   const divider = (from: number, to: number, key: string, head: boolean): TranscriptRow => {
     const last = blocks[to]!;
     // The turn's last item: an item block's, or the item of a work block's
     // last part (a call's step, a notice, a result without its call).
     const lastDepth = last.type === "item" ? last.depth : last.last.depth;
     const { run, needs } = turnRun(items, firstDepth(blocks[from]!), lastDepth);
+    // A call the chat went back to has its old result below: its part ends with the head, not with that result.
+    const headTime = head ? items[headDepth]?.node?.timestamp : undefined;
     return {
       type: "divider",
       key,
-      time: blockEndTime(last),
+      time: headTime ? String(headTime) : blockEndTime(last),
       start: blockStartTime(blocks[from]!),
       head,
       detached: detachedAt(lastDepth),
@@ -435,20 +440,19 @@ export function buildTranscriptRows(input: {
       ...(needs !== undefined ? { needs } : {}),
     };
   };
-  const isHeadItem = (block: ChatOutlineBlock | undefined) => block?.type === "item" && block.depth === headDepth;
 
   for (let index = 0; index < end; index++) {
     const block = blocks[index]!;
     const previous = blocks[index - 1];
-    // The user's message, or their answers to the agent's questions, starts a turn.
-    const userItem = block.type === "item" && (block.kind === "user" || block.kind === "answers");
-    if (!userItem && previous && isHeadItem(previous) && detachedAt(firstDepth(block)) && !detachedAt(firstDepth(previous)) && index > turnStart) {
-      rows.push(divider(turnStart, index - 1, `d:head:${previous.type === "item" ? previous.id : index}`, true));
+    if (leavesBehind && previous && detachedAt(firstDepth(block)) && !detachedAt(firstDepth(previous))) {
+      rows.push(divider(turnStart, index - 1, `d:head:${items[headDepth]?.id ?? headDepth}`, true));
       turnStart = index;
     }
+    // The user's message, or their answers to the agent's questions, starts a turn.
+    const userItem = block.type === "item" && (block.kind === "user" || block.kind === "answers");
     if (block.type === "item") {
       if (userItem) {
-        if (index > turnStart) rows.push(divider(turnStart, index - 1, `d:${block.id}`, isHeadItem(previous)));
+        if (index > turnStart) rows.push(divider(turnStart, index - 1, `d:${block.id}`, false));
         turnStart = index;
       }
       rowOfItem.set(block.id, rows.length);
@@ -481,7 +485,8 @@ export function buildTranscriptRows(input: {
       rows.push(...tail);
     }
   } else if (!running && end > 0 && blocks.length > 0 && end > turnStart) {
-    rows.push(divider(turnStart, end - 1, "d:end", isHeadItem(blocks[end - 1])));
+    // What the chat left behind can be a call's old result alone, which its row shows: no block below marks it.
+    rows.push(divider(turnStart, end - 1, "d:end", leavesBehind && !detachedAt(firstDepth(blocks[end - 1]!))));
   }
   return { rows, live, rowOfItem };
 }

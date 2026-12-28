@@ -1,15 +1,15 @@
 /**
- * The web app inside Otti Desktop. The desktop app exposes its bridge as `window.otti` to the main
+ * The web app inside the desktop app. The desktop app exposes its bridge as `window.otti` to the main
  * frame of the page it trusts, before the page's scripts run; in a browser there is none, and
  * nothing of this folder changes what the web app does there.
  *
  * Inside the desktop app the web app calls its API as it does in a browser: the app adds its
  * sign-in to the page's requests to `/api/` itself, and the page holds no cookie and never sees a
  * token. The bridge is for what only the app can do: the sign-in (authorized in the
- * system browser), this computer's worker, browser and Otti Connect, native notifications and the
+ * system browser), this computer's worker, browser and Octomerge Connect, native notifications and the
  * app's own settings.
  */
-// The bridge's contract. Otti Desktop declares the same types (its src/shared/bridge.ts), which the web app doesn't
+// The bridge's contract. The desktop app declares the same types (its src/shared/bridge.ts), which the web app doesn't
 // import: change both together.
 
 /** The capabilities this app offers; UIs feature-check against them. */
@@ -32,7 +32,9 @@ export type DesktopCapability =
    * Mac with Apple silicon. */
   | "macos-vms"
   /** `keepAwake` and `setKeepAwake`: whether this computer is kept awake while agents work on it. */
-  | "keep-awake";
+  | "keep-awake"
+  /** `startTogether`. Not on Windows, where Octomerge Connect doesn't run and the app's worker keeps no projects. */
+  | "start-together";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
 
@@ -144,6 +146,9 @@ export type SignInState =
       /** The page that asks the person, which the app opened. */
       verificationUriComplete: string;
       expiresAt: string;
+      /** Whether this computer's coding agents get their sign-in along with the app. Absent from apps before bridge 10,
+       * whose page's address says it (`agents`). */
+      agents?: boolean;
     }
   | { state: "approved"; account: ServerAccount }
   | { state: "failed"; reason: "denied" | "expired" | "error"; message: string };
@@ -176,7 +181,7 @@ export interface LocalClientStatus {
   /** The worker's label, or the browser's, as the server knows it. */
   label: string | null;
   startedAt: string | null;
-  /** Why it failed or can't run, in words. */
+  /** Why it failed or can't run, in words; while it runs, what its card says beside that. */
   lastError: string | null;
   /** While it is "stopped" because its settings on the server shut it down or removed it from the account; null
    * otherwise (`lastError` is then null too: it didn't fail). The app keeps it stopped, also across its own restarts,
@@ -203,7 +208,7 @@ export interface ClientStartOptions {
 }
 
 /** Whether this computer is kept awake while agents work on it: `on`, the computer's own setting, which its worker,
- * browser and Otti Connect share, whoever started them; `awakeSince`, since when one of them keeps it awake now (ISO
+ * browser and Octomerge Connect share, whoever started them; `awakeSince`, since when one of them keeps it awake now (ISO
  * 8601), null while none does. */
 export interface KeepAwake {
   on: boolean;
@@ -337,6 +342,10 @@ export interface OttiDesktopBridge {
    * the client stays as it was, without a `lastError`, and from then on only a start that a click or key press asked for
    * brings the dialog up again. */
   startClient(kind: LocalClientKind, options?: ClientStartOptions): Promise<LocalClientStatus>;
+  /** Starts Octomerge Connect and the worker, so that the person's coding agents can work on this computer (capability
+   * "start-together"). Where neither was allowed here yet, the app asks the person once, for both; its answer counts for
+   * each as if it had been asked alone. Answers at once with their statuses, as `startClient` does. */
+  startTogether(): Promise<LocalClientStatus[]>;
   stopClient(kind: LocalClientKind): Promise<LocalClientStatus>;
   /** Turned on for a client the person hasn't allowed here yet, it asks them in the same dialog, and stays off when they
    * cancel. */
@@ -420,12 +429,12 @@ export const REQUIRED_BRIDGE_VERSION = 3;
  * scripts run, and it never comes or goes while the page lives. */
 export const desktop: OttiDesktopBridge | null = typeof window !== "undefined" && window.otti && typeof window.otti === "object" ? window.otti : null;
 
-/** Whether the web app runs inside Otti Desktop. */
+/** Whether the web app runs inside the desktop app. */
 export const inDesktop = desktop !== null;
 
 /** The bridge, for code that runs only inside the desktop app. */
 export function requireDesktop(): OttiDesktopBridge {
-  if (!desktop) throw new Error("This only works in Otti Desktop.");
+  if (!desktop) throw new Error("This only works in the desktop app.");
   return desktop;
 }
 

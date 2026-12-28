@@ -14,7 +14,7 @@ import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import type { OpenLlmRouterFlowView } from "../../../../shared/open-llm-router";
 import { ResponsiveSheet, TOUCH_BUTTON, formatRelativeTime } from "../settings-ui";
@@ -46,6 +46,7 @@ export function RouterPreviewSheet({
   const defaultName = flow.defaultChoice ? (flow.defaultChoice.name ?? flow.defaultChoice.modelId) : null;
 
   const onFinish = async () => {
+    clearDialogErrors();
     try {
       const result = (await finish.mutateAsync({ params: { flowId: flow.flowId }, body: flow.defaultChoice ? { makeDefault } : {} })).payload;
       onClose();
@@ -59,6 +60,7 @@ export function RouterPreviewSheet({
     }
   };
   const onCancel = async () => {
+    clearDialogErrors();
     try {
       const result = (await cancel.mutateAsync({ params: { flowId: flow.flowId } })).payload;
       onClose();

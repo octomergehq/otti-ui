@@ -6,17 +6,18 @@
  * answer in that list, then read it again.
  *
  * A check of the agents (`checkAgentHosts`, `useAgentChecks`) asks the
- * computers' connectors to check their agents now, as Otti Connect otherwise
+ * computers' connectors to check their agents now, as Octomerge Connect otherwise
  * does every three minutes: someone who just signed an agent in, in a
  * terminal, sees it here within moments.
  */
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/api/client";
-import { inDesktop } from "@/app/desktop/bridge";
 import { httpFailureMessage, readJsonResponse } from "../../../../shared/http-response";
 import {
   AGENT_HOSTS_PATH,
+  type AgentInstall,
+  type AgentKind,
   type AgentHostOrder,
   type AgentHostPatch,
   type AgentHostsCheck,
@@ -27,6 +28,8 @@ import {
 export const AGENT_HOSTS_QUERY_KEY = ["getAgentHosts"] as const;
 /** How often a page that polls the hosts reads them while a check it asked for is under way: its answer takes seconds. */
 const CHECKING_POLL_MS = 1_000;
+/** And while a computer downloads an agent, which takes from seconds to minutes. */
+const DOWNLOADING_POLL_MS = 3_000;
 /** A page asks for a check by itself when it comes back into view at most this often (`useAgentChecks`). */
 export const AUTO_CHECK_MS = 15_000;
 /** How often the composer's menu without a model asks while it shows: someone is signing an agent in right then. */
@@ -87,23 +90,26 @@ export async function fetchAgentHosts(signal?: AbortSignal): Promise<AgentHostsR
   return readHosts(await request<unknown>(AGENT_HOSTS_PATH, "Could not load your agent hosts", { signal }));
 }
 
-/** Whether a check of a host's agents is under way, as the list says. */
-const anyChecking = (data: AgentHostsResponse | undefined) => !!data?.hosts.some((host) => host.agentsChecking);
+/** How soon a page that polls the hosts every `usual` ms reads them again: sooner while a check of the agents is under
+ * way, or a download. */
+function pollMs(data: AgentHostsResponse | undefined, usual: number): number {
+  if (data?.hosts.some((host) => host.agentsChecking)) return Math.min(CHECKING_POLL_MS, usual);
+  if (data?.hosts.some((host) => host.agents.some((agent) => agent.download?.running))) return Math.min(DOWNLOADING_POLL_MS, usual);
+  return usual;
+}
 
 /**
  * The agent hosts. `refetchInterval` keeps them current where the page shows
  * whether each is connected and signed in; while a check of the agents is
  * under way, such a page reads them every second, so the check's answer shows
- * as soon as it comes. Inside Otti Desktop they aren't read: their routes take
- * a browser session only, and Settings → Your agents opens in the browser
- * there (src/app/desktop/browser-only-pages.tsx).
+ * as soon as it comes, and while an agent is downloaded every three seconds.
  */
-export function useAgentHosts({ refetchInterval = false }: { refetchInterval?: number | false } = {}) {
+export function useAgentHosts({ refetchInterval = false, enabled = true }: { refetchInterval?: number | false; enabled?: boolean } = {}) {
   return useQuery({
     queryKey: AGENT_HOSTS_QUERY_KEY,
     queryFn: ({ signal }) => fetchAgentHosts(signal),
-    enabled: !inDesktop,
-    refetchInterval: refetchInterval === false ? false : (query) => (anyChecking(query.state.data) ? Math.min(CHECKING_POLL_MS, refetchInterval) : refetchInterval),
+    enabled,
+    refetchInterval: refetchInterval === false ? false : (query) => pollMs(query.state.data, refetchInterval),
   });
 }
 
@@ -121,6 +127,16 @@ export async function keepAgentHostAwake(id: string, on: boolean): Promise<void>
   const host = await patchAgentHost(id, { keepAwake: on });
   await queryClient.cancelQueries({ queryKey: AGENT_HOSTS_QUERY_KEY });
   queryClient.setQueryData<AgentHostsResponse>(AGENT_HOSTS_QUERY_KEY, (current) => (current ? { ...current, hosts: current.hosts.map((other) => (other.id === id ? host : other)) } : current));
+}
+
+/** Has a connected computer download an agent it doesn't have, and shows the page that it is on its way. */
+export async function downloadAgent(hostId: string, kind: AgentKind): Promise<void> {
+  const asked: AgentInstall = { kind };
+  const body = await request<{ host?: AgentHostView } | undefined>(`${hostPath(hostId)}/install`, "Could not ask for the download", { method: "POST", body: JSON.stringify(asked) });
+  if (!body?.host) throw new Error(INVALID);
+  const host = readHost(body.host);
+  await queryClient.cancelQueries({ queryKey: AGENT_HOSTS_QUERY_KEY });
+  queryClient.setQueryData<AgentHostsResponse>(AGENT_HOSTS_QUERY_KEY, (current) => (current ? { ...current, hosts: current.hosts.map((other) => (other.id === hostId ? host : other)) } : current));
 }
 
 /** The order turns try hosts in, all of them, first first. */

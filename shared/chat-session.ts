@@ -3,6 +3,7 @@ import type { ChatMode, Conversation } from "./conversation";
 import type { QueueVersion, QueuedMessages, StreamingState } from "./chat-queue";
 import type { SessionTarget } from "./session-target";
 import type { RemediationNeed, RemediationNeedingUser } from "./workspace-remediation";
+import type { QueuedFor } from "./agent-queue";
 
 export type SessionResumeState =
   | { resumable: false }
@@ -173,6 +174,8 @@ export type AgentStatus =
       acceptedAt: string;
       /** Wall-clock time when worker creation began. */
       phaseStartedAt: string;
+      /** `runner_queue`: the limit that keeps it waiting; absent while it is about to start. */
+      queuedFor?: QueuedFor;
     }
   | {
       status: "thinking";
@@ -209,8 +212,15 @@ export type AgentStatus =
       status: "stopped";
       /** User-visible operational information, excluded from the model transcript. */
       message?: string;
+      /** Set when something outside the conversation decides what continues it, which the message says as it stands now:
+       * `no_worker`, the run found no worker it could run on; `remediation_over`, the workspace remediation this chat
+       * worked on ended because its worker left, and nothing continues it. */
+      cause?: "no_worker" | "remediation_over";
     }
   | {
       status: "paused";
       message: string;
+      /** The agent's run was interrupted and goes on by itself, for example once a machine that hasn't answered it does:
+       * `message` says what it waits for. Without it, recovery stopped and waits for the user (`resumeState`). */
+      recovering?: true;
     };

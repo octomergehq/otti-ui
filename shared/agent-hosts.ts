@@ -1,6 +1,6 @@
 /**
  * Settings → Your agents and the server: a person's agent hosts, the computers
- * that run Otti Connect (or another connector) signed in to their account with
+ * that run Octomerge Connect (or another connector) signed in to their account with
  * an agent host's sign-in, each with the agents it reported. The browser reads
  * and changes them through these routes, with its session only:
  *
@@ -12,8 +12,12 @@
  * - `POST /api/agent-hosts/order` AgentHostOrder → AgentHostsResponse
  * - `POST /api/agent-hosts/check` AgentHostsCheck → AgentHostsResponse: asks
  *   the connected computers (the named ones, or all) whose connector takes it
- *   to check their agents now, as Otti Connect does every few minutes by
+ *   to check their agents now, as Octomerge Connect does every few minutes by
  *   itself; the answer shows the checks under way (`agentsChecking`).
+ * - `POST /api/agent-hosts/:id/install` AgentInstall → { host: AgentHostView }:
+ *   asks a connected computer to download an agent that isn't there
+ *   (`AgentReport.download`); its connector decides the version (409
+ *   `agent_unavailable` when it isn't connected, or has nothing to download).
  * - `DELETE /api/agent-hosts/:id` → { deleted: true }: forgets the host and
  *   revokes its sign-in, so the computer has to be approved again.
  *
@@ -23,7 +27,7 @@
  * order that is connected and has the agent installed and signed in.
  */
 /**
- * The connector protocol's version, its agents and what a connector reports, as Otti Connect's protocol.ts and
+ * The connector protocol's version, its agents and what a connector reports, as Octomerge Connect's protocol.ts and
  * host-api.ts declare them: the server passes the reports on as connectors send them. They are declared again here so
  * that the web app doesn't import the connector, and the server checks at compile time that both declarations stay
  * the same.
@@ -56,6 +60,11 @@ export type AgentReport = {
   modelOptions?: Record<string, ModelOptions>;
   /** A short note for the person: why it isn't usable, what to run. Never a credential or an account's identity. */
   detail?: string;
+  /**
+   * The connector can download it when the person asks: it isn't installed, since it wasn't found on this computer, or
+   * its last download failed (`failed`, and `detail` says why). `megabytes`: about how much; `running` while it does.
+   */
+  download?: { megabytes: number; running?: boolean; failed?: boolean };
 };
 
 /**
@@ -77,7 +86,7 @@ export const AGENT_SIGN_IN_COMMANDS: Record<AgentKind, string> = { "claude-code"
 
 /**
  * The command that signs an agent in on its computer, as Settings → Your agents shows it and a turn that failed
- * there names it: the one its connector names in the agent's note, which is Otti Connect's own copy, by its path, when
+ * there names it: the one its connector names in the agent's note, which is Octomerge Connect's own copy, by its path, when
  * the agent isn't on the computer's PATH (`otti-connect status` names the same); else the agent's own command. Only
  * ever the agent's own sign-in, run by the person in a terminal there.
  */
@@ -120,7 +129,7 @@ export type AgentHostView = {
    * it publishes, or a production build of the same content) or the version
    * the connect command installs: false shows "Update available". Null when
    * this Octomerge has no release of the connector to compare with, or the
-   * connector isn't Otti Connect.
+   * connector isn't Octomerge Connect.
    */
   connectorCurrent: boolean | null;
   /** Heard from within the last minute. */
@@ -159,11 +168,13 @@ export type AgentHostsResponse = {
    * and each agent's.
    */
   tested: { connector: string | null; agents: Record<AgentKind, string> };
-  /** The command that starts Otti Connect against this Octomerge, to show on the page. */
+  /** The command that starts Octomerge Connect against this Octomerge, to show on the page. */
   connectCommand: string;
 };
 
 export type AgentHostPatch = { label?: string; keepAwake?: boolean };
 export type AgentHostOrder = { hostIds: string[] };
+/** The agent to download on a computer that doesn't have it. */
+export type AgentInstall = { kind: AgentKind };
 /** The hosts to ask for a check of their agents; all of them without `hostIds`. */
 export type AgentHostsCheck = { hostIds?: string[] };

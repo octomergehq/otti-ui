@@ -1,11 +1,11 @@
 /**
- * The Team plan in the web app: its card (a price per member, Standard's limits for
+ * The Team plan in the web app: its card (a price per person, Standard's limits for
  * each), the plan picker's Team panel (a team the account is an admin of, or a new one, then Polar's checkout for its
  * members), and the Team checkout that the picker and a team's Billing tab start. Prices come from the billing view's
  * `teamPlan`; the seats are the team's members, as the server counts them at checkout.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ArrowRight, Bot, FolderTree, GitBranch, HardDrive, Loader2, Users } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -14,11 +14,12 @@ import { cn } from "@/lib/utils";
 import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
 import { AppLink } from "@/app/teams/team-ui";
 import type { BillingSurface, BillingTeamView, BillingView, TeamPlanView } from "../../../shared/billing";
-import { formatUsd, formatWorkspaceBytes, formatWorkspaceFiles, type BillingInterval } from "../../../shared/billing-plans";
+import { formatUsd, type BillingInterval } from "../../../shared/billing-plans";
 import { isValidTeamSlug, suggestTeamSlug, TEAM_NAME_MAX_LENGTH, TEAM_SLUG_HINT, teamBillingPath } from "../../../shared/teams";
 import { refreshBilling, startTeamCheckout, type BillingRefusal } from "./billing-api";
 import { IntervalToggle, NoticeCallout, type Notice } from "./billing-controls";
 import { formatBillingDate, INTERVAL_ADVERB, INTERVAL_UNIT } from "./billing-format";
+import { PlanLimits } from "./PlanLimits";
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
 
@@ -28,50 +29,25 @@ export function teamCostText(plan: TeamPlanView, members: number, interval: Bill
   return `${plural(members, "member", "members")} × ${formatUsd(price)} = ${formatUsd(price * members)}/${INTERVAL_UNIT[interval]}`;
 }
 
-/** The Team plan's card: the price per member, Standard's limits for each member, and how the bill follows the team. */
+/** The Team plan's card: the price per person, Standard's limits for each member, and how the bill follows the team. */
 export function TeamPlanCard({ plan, interval, children }: { plan: TeamPlanView; interval: BillingInterval; children?: ReactNode }) {
   const id = useId();
   return (
     <article aria-labelledby={`${id}-name`} className="flex min-w-0 flex-col rounded-xl border bg-card p-5 shadow-xs">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <h3 id={`${id}-name`} className="text-lg font-semibold tracking-tight">
-          {plan.name}
-        </h3>
-        <span className="inline-flex items-center gap-1 rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-          <Users aria-hidden className="size-3" />
-          Per member
-        </span>
-      </div>
+      <h3 id={`${id}-name`} className="text-lg font-semibold tracking-tight">
+        {plan.name}
+      </h3>
       <p className="mt-1 text-sm text-muted-foreground">{plan.summary}</p>
 
       <p className="mt-5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-4xl font-semibold tabular-nums tracking-tight">{formatUsd(plan.seatPrices[interval])}</span>
-        <span className="text-sm text-muted-foreground">per member/{INTERVAL_UNIT[interval]}</span>
+        <span className="text-sm text-muted-foreground">per person per {INTERVAL_UNIT[interval]}</span>
       </p>
       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
         Billed {INTERVAL_ADVERB[interval]} for every member of the team, admins included. Someone who joins or leaves changes the next invoice, prorated.
       </p>
 
-      <ul className="mt-5 space-y-2 border-t pt-4 text-sm">
-        <li className="flex min-w-0 items-start gap-2.5">
-          <Bot aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>
-            <span className="font-medium tabular-nums">{plan.limits.maxParallelRuns.toLocaleString("en-US")}</span> agents at once for each member
-          </span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <HardDrive aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Each member's storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for their workspace and chats</span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <FolderTree aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Each member's workspace: {formatWorkspaceFiles(plan.limits.workspaceFiles)}</span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <GitBranch aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Project history: {formatWorkspaceBytes(plan.limits.projectHistoryBytes)} per project</span>
-        </li>
-      </ul>
+      <PlanLimits limits={plan.limits} member className="mt-5 border-t pt-4" />
       {children ? <div className="mt-5 min-w-0 border-t pt-5">{children}</div> : null}
     </article>
   );

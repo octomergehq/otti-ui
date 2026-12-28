@@ -80,7 +80,7 @@ export function BranchWorkerGate({
   });
   const loaded = workersQuery.data?.status === 200;
   const workers: PromptWorker[] =
-    workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, undefined, { remotes: true }) : [];
+    workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery, { remotes: true }) : [];
   const savedLabel = useMemo(() => readSavedWorker(storageKey), [storageKey]);
   const onSelectedRef = useRef(onSelected);
   onSelectedRef.current = onSelected;
@@ -170,12 +170,12 @@ export function BranchWorkerGate({
                   : selectedLabel
                     ? `Worker '${selectedLabel}' is disconnected${selectedWorker?.lastSeen ? ` (${selectedWorker.lastSeen})` : ""}. Select a connected worker to continue.`
                     : workers.length === 0
-                      ? "No workers are connected. Open Settings to connect otti-worker."
+                      ? "No workers are connected. Open Settings to connect one."
                       : choiceNeeded
                         ? `Choose the worker for this ${feature.toLowerCase()} in the menu above.`
                         : initialLabel !== null
                           ? "Connecting to a worker..."
-                          : "No workers are ready. Connect otti-worker or wait for a worker to become ready."}
+                          : "No workers are ready. Connect one or wait for a worker to become ready."}
             </p>
           </div>
         </div>

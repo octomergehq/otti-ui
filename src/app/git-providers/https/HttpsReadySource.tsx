@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { PlanLinkText } from "@/app/billing/ComposerStorageNotice";
 import { isValidProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey } from "@/app/components/SshRemoteSetup";
 import { continuing } from "@/app/components/ssh-remote-helpers";
@@ -104,7 +105,7 @@ export function HttpsReadySource({ takenSlugs, projectId, busy, onCreated, onRea
       ) : null}
       {adding.error ? (
         <p role="alert" className="text-sm text-destructive">
-          {adding.error}
+          <PlanLinkText text={adding.error} />
         </p>
       ) : null}
       <Button

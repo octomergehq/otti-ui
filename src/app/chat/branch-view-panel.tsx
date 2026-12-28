@@ -7,8 +7,9 @@
  *   compares with stand in the head in place of the view's name, and its Refresh before Expand (repository-toolbar.tsx);
  *   its name shows until they do.
  * - Shell: `ShellView` on the chat's worker, in the chat's workbench: closing the panel and opening it again attaches
- *   the same shell, and so does Expand (the Shell page then names the chat, `?session=`). An archived branch has no
- *   checkout, and says so.
+ *   the same shell, and so does Expand (the Shell page then names the chat, `?session=`). A shell chosen among the
+ *   chat's commands comes in the address (`&terminal=`), which stops naming it once the view shows it. An archived
+ *   branch has no checkout, and says so.
  * - Code: `BranchCodeViewer`, its open file and the lines a link marked kept in the chat's address
  *   (`?view=code&path=…&lines=…`). Its toolbar stands in the head: its files button and file in
  *   place of the view's name, its file actions before Expand, then Share for the open file (file-share.tsx: a team
@@ -35,6 +36,7 @@ import { AbsentBranchNotice } from "@/app/branch/AbsentBranchNotice";
 import { BRANCH_VIEW_ICONS, BRANCH_VIEW_NAMES, branchViewHref } from "@/app/branch/branch-views";
 import { useAbsentBranch } from "@/app/branch/use-branch-data";
 import { BranchSettingsPage as BranchSettingsView } from "@/app/components/BranchSettingsPage";
+import { usePageLocation } from "@/app/replace-address";
 import { AppLink } from "@/app/teams/team-ui";
 import { BranchCodeViewer, type CodePlace, type CodeViewerControl } from "@/project/components/BranchCodeViewer";
 import { discardCodeDrafts, useCodeDraftPaths } from "@/project/components/code-editor/code-drafts";
@@ -124,6 +126,10 @@ export function BranchViewPanel({
     insteadOfShown(fallback);
     return true;
   }, [branchName, insteadOfShown, projectId]);
+  // The shell the address names is this chat's only in this chat's own address: following a link to another chat's shell
+  // names that one before the page changes.
+  const ownAddress = usePageLocation() !== null;
+  const terminalTaken = useCallback(() => setPanelPlace("shell", {}), [setPanelPlace]);
   // In a phone's modal a section is a step further, whose way back leads to the overview.
   const openSection = useCallback((section: string | null) => setPanelPlace("settings", section ? { section } : {}, section !== null), [setPanelPlace]);
 
@@ -157,8 +163,18 @@ export function BranchViewPanel({
   else if (view === "shell")
     body = archived ? (
       <ArchivedBranchPageNotice projectId={projectId} branchName={branchName} branch={archived} feature="Shell" />
+    ) : place.terminal && !ownAddress ? (
+      <PanelLoading />
     ) : (
-      <ShellView key={sessionId} projectId={projectId} branchName={branchName} workerLabel={workerLabel ?? undefined} sessionId={sessionId} />
+      <ShellView
+        key={sessionId}
+        projectId={projectId}
+        branchName={branchName}
+        workerLabel={workerLabel ?? undefined}
+        sessionId={sessionId}
+        terminalId={place.terminal}
+        onTerminalTaken={terminalTaken}
+      />
     );
   else if (view === "code")
     body = (

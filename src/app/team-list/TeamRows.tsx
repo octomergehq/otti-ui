@@ -40,7 +40,7 @@ import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, teammateGitMark, useBranchRowState, type BranchGitMark } from "@/app/sidebar/branch-state";
 import { sessionDisplayName, type ListSession, type OwnListSession } from "@/app/sidebar/list-data";
 import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
-import { Cell, COLUMN, GitMarkView, HOVER_BUTTON, Indent, mouseEnteredRow, OwnerInitial, RowName, SubagentsMarkButton, subagentsWords } from "@/app/sidebar/row-parts";
+import { Cell, GitMarkView, HOVER_BUTTON, Indent, mouseEnteredRow, OwnerInitial, RowName, SubagentsMarkButton, subagentsWords } from "@/app/sidebar/row-parts";
 import { SessionCard, useCardHost, type CardPlacement } from "@/app/sidebar/RowCard";
 import { SessionRowsProvider, useRows, type RowsContext } from "@/app/sidebar/rows-context";
 import type { SubagentGroups } from "@/app/sidebar/subagent-groups";
@@ -60,17 +60,17 @@ import { repositoryShortName, STATUS_CAPTIONS, type TeamBranchInfo, type TeamRow
 import type { TeamConversationArchive, TeamItem } from "./team-list-data";
 
 /** A row of the team page: one line, the sidebar's 16 px columns from the left, its columns 10 px apart, a line
- * between rows, the list's hover and the keyboard's ring. On a phone the menu button keeps its room at the end. */
+ * between rows, the list's hover and the keyboard's ring. On a touch screen the menu button keeps its room at the end. */
 export const TEAM_ROW =
-  "group/row relative flex min-w-0 select-none items-center border-t border-border px-3 text-xs outline-none first:border-t-0 hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 max-md:pr-[34px]";
+  "group/row relative flex min-w-0 select-none items-center border-t border-border px-3 text-xs outline-none first:border-t-0 hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 touch:pr-[34px]";
 /** The name's room before the columns, and the same while the menu button shows: the button takes the time's place. */
 export const NAME_ROOM = { "--room": "10px", "--room-hover": "10px" } as CSSProperties;
 /** The last column, the time: the menu button takes its place while the row is pointed at, focused or its menu open. */
-export const LAST_PLACE = "md:group-hover/row:invisible md:group-focus-visible/row:invisible md:group-data-[menu=open]/row:invisible";
+export const LAST_PLACE = "mouse:group-hover/row:invisible mouse:group-focus-visible/row:invisible mouse:group-data-[menu=open]/row:invisible";
 /** The Archive tab's review column, the last where the row is wide enough to say who archived it: the menu
  * button takes its place there; narrower, the time when it was archived is last, and gives way to it. */
 const WIDE_LAST_PLACE =
-  "@min-[44rem]/team:md:group-hover/row:invisible @min-[44rem]/team:md:group-focus-visible/row:invisible @min-[44rem]/team:md:group-data-[menu=open]/row:invisible";
+  "@min-[44rem]/team:mouse:group-hover/row:invisible @min-[44rem]/team:mouse:group-focus-visible/row:invisible @min-[44rem]/team:mouse:group-data-[menu=open]/row:invisible";
 
 type TeamRows = {
   team: { slug: string; name: string; role: "admin" | "member" };
@@ -119,6 +119,8 @@ function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement |
   }
 }
 
+/** The width of a column: a chevron's or an icon's cell. */
+const COLUMN = 16;
 /** The rows' padding before their first column (`TEAM_ROW`'s `px-3`): where the tree's lines start. */
 const ROW_START = 12;
 
@@ -133,11 +135,11 @@ function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePl
       <TreeLines depth={tree.depth} last={tree.last} stem={tree.open && tree.children > 0} step={COLUMN} offset={ROW_START + (level - tree.depth - 1) * COLUMN} gap={tree.children > 0 ? "7px" : undefined} />
       {tree.children > 0 ? (
         <>
-          <Indent level={level - 1} />
+          <Indent level={level - 1} step={COLUMN} />
           <Chevron expandable open={tree.open} onToggle={onToggle} label={`the sub-agents of ${name}`} size={COLUMN} className={PHONE_CHEVRON_TARGET} />
         </>
       ) : (
-        <Indent level={level} />
+        <Indent level={level} step={COLUMN} />
       )}
     </>
   );
@@ -286,7 +288,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       data-row-key={entry.key}
       data-parent-key={entry.parentKey}
       data-menu={menuOpen ? "open" : undefined}
-      className={cn(TEAM_ROW, nested ? "h-7 max-md:h-9" : "h-[30px] max-md:h-9")}
+      className={cn(TEAM_ROW, nested ? "h-7 touch:h-9" : "h-[30px] touch:h-9")}
       style={NAME_ROOM}
       onFocus={(event) => {
         rows.onRowFocus(entry.key);
@@ -615,7 +617,7 @@ export function SectionHeaderRow({ rowKey, header, tabStop, onFocusRow }: { rowK
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
-      className="relative flex h-8 min-w-0 items-center gap-2 bg-muted px-3 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 max-md:h-9"
+      className="relative flex h-8 min-w-0 items-center gap-2 bg-muted px-3 text-xs font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 touch:h-9"
       onFocus={() => onFocusRow(rowKey)}
     >
       {header.kind === "repository" && isTeamWorkspaceKey(header.repository.key) ? (
@@ -691,7 +693,7 @@ function TeamBranchHeadingRow({ entry }: { entry: Extract<TeamRowEntry, { kind: 
       data-row-key={entry.key}
       data-parent-key={entry.parentKey}
       data-menu={menuOpen ? "open" : undefined}
-      className={cn(TEAM_ROW, "h-[26px] bg-muted/40 max-md:h-8")}
+      className={cn(TEAM_ROW, "h-[26px] bg-muted/40 touch:h-8")}
       style={NAME_ROOM}
       onFocus={() => rows.onRowFocus(entry.key)}
       onKeyDown={(event) => rowKeys(event, link.current, branch.canManage ? () => setMenuOpen(true) : undefined)}
@@ -714,7 +716,7 @@ function TeamBranchHeadingRow({ entry }: { entry: Extract<TeamRowEntry, { kind: 
             open={menuOpen}
             onOpenChange={setMenuOpen}
             returnFocus={() => element.current?.focus({ preventScroll: true })}
-            className="relative z-[1] invisible group-hover/row:visible group-focus-within/row:visible group-focus-visible/row:visible group-data-[menu=open]/row:visible has-[[data-state=open]]:visible max-md:visible"
+            className="relative z-[1] invisible group-hover/row:visible group-focus-within/row:visible group-focus-visible/row:visible group-data-[menu=open]/row:visible has-[[data-state=open]]:visible touch:visible"
           />
         ) : null}
       </span>
@@ -757,7 +759,7 @@ export function MoreRow({
       data-list-row=""
       data-row-key={rowKey}
       data-parent-key={parentKey}
-      className={cn(TEAM_ROW, "h-[26px] cursor-pointer max-md:h-9")}
+      className={cn(TEAM_ROW, "h-[26px] cursor-pointer touch:h-9")}
       style={NAME_ROOM}
       onClick={onActivate}
       onFocus={() => onFocusRow(rowKey)}
@@ -768,7 +770,7 @@ export function MoreRow({
       }}
     >
       {lines}
-      <Indent level={level} />
+      <Indent level={level} step={COLUMN} />
       <Cell />
       <RowName className={cn("text-[11px]", QUIET_TEXT)}>{children}</RowName>
     </div>

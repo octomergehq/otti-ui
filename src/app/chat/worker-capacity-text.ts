@@ -5,6 +5,7 @@
  * may be missing, since older servers and workers report none.
  */
 import type { AgentCapacityView, WorkerCapacityView, WorkerLoadView } from "../../../contract";
+import { FREE_PLAN } from "../../../shared/billing-plans";
 import { formatAge } from "../../../shared/external-freshness";
 import { PRODUCT_NAME } from "@/app/product-name";
 
@@ -174,7 +175,7 @@ export function workerStatNotes({ capacity }: CapacityReport, kind: SlotKind): s
     notes.push(
       kind === "commands"
         ? "Every command slot is in use: they are shared by every chat on this worker, and a command started now is refused until one ends."
-        : "Every terminal is in use (the Shell page and otti shell): a new one is refused until one ends.",
+        : "Every terminal is in use, the Shell page's and the command line's: a new one is refused until one ends.",
     );
   if (kind === "commands" && capacity?.pendingCommandSlots) notes.push(pendingCommandSlotsText(capacity.pendingCommandSlots));
   return notes;
@@ -191,10 +192,11 @@ export function workerUsageSegments(capacity: WorkerCapacityView | null | undefi
 }
 
 export type AgentCapacitySummary = {
-  /** The limit that binds first: "Your agents: 10 of 10 running", or this
-   * server's, "Agents on this server: 48 of 48 running" (always the server's
-   * for an account that only the server limits, an administrator without a
-   * limit of their own). */
+  /** The limit that binds first: "Your agents: 10 of 10 running", for an
+   * account on Free the places all of them share, "Agents on Free: 32 of 32
+   * running", or this server's, "Agents on this server: 48 of 48 running"
+   * (always the server's for an account that only the server limits, an
+   * administrator without a limit of their own). */
   text: string;
   /** `busy`: close to a limit; `full`: a new agent of this account waits. */
   tone: "normal" | "busy" | "full";
@@ -206,21 +208,24 @@ export type AgentCapacitySummary = {
 };
 
 /** The worker menu's notice near a limit: the agents this r5d server
- * runs, for every account together, and the signed-in account's own, with
- * its limit. The menu shows it only while `tone`
- * is `busy` or `full`. */
+ * runs, for every account together, those of accounts on Free where the
+ * signed-in account is one, and its own, with its limit. The menu shows it
+ * only while `tone` is `busy` or `full`. */
 export function agentCapacitySummary(view: AgentCapacityView): AgentCapacitySummary {
   const mineLimit = view.mine.limit ?? null;
-  const free = view.limit - view.running;
+  // What accounts on Free share runs out before the server does, for one of them.
+  const shared = view.free && view.free.limit - view.free.running < view.limit - view.running ? view.free : { running: view.running, limit: view.limit };
+  const onFree = shared === view.free;
+  const free = shared.limit - shared.running;
   const mineFree = mineLimit === null ? Infinity : mineLimit - view.mine.running;
-  const starts = Math.min(free, mineFree);
-  const serverBusy = view.running > 0 && free <= Math.max(1, Math.floor(view.limit / 10));
+  const starts = Math.max(0, Math.min(free, mineFree));
+  const serverBusy = shared.running > 0 && free <= Math.max(1, Math.floor(shared.limit / 10));
   const mineBusy = mineLimit !== null && view.mine.running > 0 && mineFree <= Math.max(1, Math.floor(mineLimit / 10));
   const tone = starts <= 0 ? "full" : serverBusy || mineBusy ? "busy" : "normal";
   const state =
     mineLimit === 0 ? "Your account's limit is 0: it starts no new agents until the limit is raised."
     : mineFree <= 0 ? "A new agent waits until one of yours ends."
-    : free <= 0 ? "A new agent waits until one ends."
+    : free <= 0 ? (onFree ? "A new agent waits until one of them ends." : "A new agent waits until one ends.")
     : tone === "busy" ? `Only ${starts} more ${plural(starts, "agent starts", "agents start")} right away.`
     : "";
   const mine = `${view.mine.running} running${view.mine.queued ? `, ${view.mine.queued} waiting` : ""}`;
@@ -229,9 +234,9 @@ export function agentCapacitySummary(view: AgentCapacityView): AgentCapacitySumm
   return {
     text: mineBinds
       ? `Your agents: ${view.mine.running} of ${mineLimit} running${view.mine.queued ? ` · ${view.mine.queued} waiting` : ""}`
-      : `Agents on this server: ${view.running} of ${view.limit} running`,
+      : `Agents on ${onFree ? FREE_PLAN.name : "this server"}: ${shared.running} of ${shared.limit} running`,
     tone,
     state,
-    details: `At most ${view.limit} ${plural(view.limit, "agent runs", "agents run")} at once on this ${PRODUCT_NAME} server, for all accounts together${mineLimit === null ? "; your account has no limit of its own" : `, and at most ${mineLimit} of yours`}; others wait and start by themselves when one ends. Yours: ${mine}.`,
+    details: `At most ${view.limit} ${plural(view.limit, "agent runs", "agents run")} at once on this ${PRODUCT_NAME} server, for all accounts together${view.free ? `, at most ${view.free.limit} of them for accounts on ${FREE_PLAN.name}` : ""}${mineLimit === null ? "; your account has no limit of its own" : `, and at most ${mineLimit} of yours`}; others wait and start by themselves when one ends. Yours: ${mine}.`,
   };
 }

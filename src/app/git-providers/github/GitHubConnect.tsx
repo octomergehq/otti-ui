@@ -9,7 +9,7 @@ import { openInBrowser } from "@/app/desktop/browser-only";
  * through r5d's broker and comes back. Any GitHub account works, whichever way the account signs in. `returnTo` is
  * where the consent comes back to, a same-origin path, for a page whose path and query alone don't reopen it, such
  * as the checklist's Access step; without it, the page's path and query. `again`: the account has the grant,
- * and this connects another GitHub account in its place. Inside Otti Desktop, whose window has no browser session
+ * and this connects another GitHub account in its place. Inside the desktop app, whose window has no browser session
  * (which the grant takes), it opens that page in the browser to connect there.
  */
 export function GitHubConnect({ returnTo, again = false, quiet = false }: { returnTo?: string; again?: boolean; quiet?: boolean }) {

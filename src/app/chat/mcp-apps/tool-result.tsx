@@ -110,7 +110,7 @@ function blockOf(part: unknown, sources: Sources): Block {
  * for the model, and, for the owner, the artifacts on the worker the message
  * ran on. A call whose server asked the user for
  * input shows the request instead (the agent goes on meanwhile); inside
- * Otti Desktop, where an MCP server's requests are a browser session's, a note
+ * the desktop app, where an MCP server's requests are a browser session's, a note
  * that opens the chat in the browser.
  */
 export function McpToolResultView({ output, sessionId, toolCallId }: { output: McpToolOutput; sessionId?: string; toolCallId?: string }) {
@@ -124,7 +124,7 @@ export function McpToolResultView({ output, sessionId, toolCallId }: { output: M
           {sessionId && toolCallId && !preview && inDesktop ? (
             <BrowserOnlyNote>
               {output.serverName} is waiting for your answer. You see and answer an MCP server&apos;s requests in your browser: they need your browser session,
-              which Otti Desktop doesn&apos;t use.
+              which the desktop app doesn&apos;t use.
             </BrowserOnlyNote>
           ) : sessionId && toolCallId && !preview ? (
             <McpElicitationCard sessionId={sessionId} toolCallId={toolCallId} live />

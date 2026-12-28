@@ -11,9 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { SharedMember } from "../../../contract";
+import type { SharedMember, TeamShareLimit } from "../../../contract";
 import { MEMBER_SHARES_MAX, teamMembersPath } from "../../../shared/teams";
 import { emailDeliveryState } from "./email-delivery";
+import { TeamShareCount, TeamShareLimitNotice } from "./share-limit";
 import { AppLink, PersonAvatar, type TeamPerson } from "./team-ui";
 
 type TeamName = { slug: string; name: string };
@@ -44,12 +45,14 @@ function matches(person: TeamPerson, typed: string): boolean {
 }
 
 /** Shares the chat with the members the user ticks. */
-export function ShareWithMembersForm({ sessionId, members, readingTeams, onShared, onClose }: {
+export function ShareWithMembersForm({ sessionId, members, readingTeams, limitOf, onShared, onClose }: {
   sessionId: string;
   /** Whom the chat is shared with already. */
   members: readonly SharedMember[];
   /** The teams that read the chat, by slug: their members do already. */
   readingTeams: ReadonlySet<string>;
+  /** What a team shares without the Team plan, by its slug; null for one without a limit. */
+  limitOf: (team: string) => TeamShareLimit | null;
   /** Reads again what shows whom it is shared with. */
   onShared: () => Promise<unknown>;
   onClose: () => void;
@@ -67,6 +70,11 @@ export function ShareWithMembersForm({ sessionId, members, readingTeams, onShare
   const picked = teammates.filter(({ person }) => chosen.has(person.id) && !already.has(person.id));
   const listed = teammates.filter(({ person }) => matches(person, filter));
   const inSeveralTeams = new Set(teammates.map(({ team }) => team.slug)).size > 1;
+  // Someone is shared with in a team that has room for the chat, where they have several in common with the user.
+  const shareThrough = (teams: readonly TeamName[]) => teams.find((team) => !limitOf(team.slug)?.full) ?? teams[0]!;
+  // The teams the chat would be shared in, those with a limit: the one team there is before anyone is ticked.
+  const limits = [...new Set((picked.length || inSeveralTeams ? picked : teammates).map(({ teams }) => shareThrough(teams).slug))].flatMap((slug) => limitOf(slug) ?? []);
+  const full = limits.find((limit) => limit.full) ?? null;
   // Where the installation sends no email there is nothing to tick: they get the link another way.
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const mailOff = settings.data?.status === 200 && settings.data.payload.installation?.email === false;
@@ -81,11 +89,11 @@ export function ShareWithMembersForm({ sessionId, members, readingTeams, onShare
     });
   };
   const share = async () => {
-    if (busy || !picked.length) return;
+    if (busy || !picked.length || full) return;
     setBusy(true);
     setError(null);
     try {
-      await client.shareSessionWithMembers({ params: { sessionId }, body: { members: picked.map(({ person, team }) => ({ team: team.slug, member: person.id })), email: email && !mailOff } });
+      await client.shareSessionWithMembers({ params: { sessionId }, body: { members: picked.map(({ person, teams }) => ({ team: shareThrough(teams).slug, member: person.id })), email: email && !mailOff } });
       setChosen(new Set());
       setFilter("");
       await onShared();
@@ -129,7 +137,7 @@ export function ShareWithMembersForm({ sessionId, members, readingTeams, onShare
     );
   return (
     <form
-      className="space-y-3"
+      className="min-w-0 space-y-3"
       onSubmit={(event) => {
         event.preventDefault();
         void share();
@@ -176,10 +184,17 @@ export function ShareWithMembersForm({ sessionId, members, readingTeams, onShare
           Email them the link
         </label>
       )}
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {full ? (
+        <TeamShareLimitNotice limit={full} scope="session" onChanged={onShared} onClose={onClose} />
+      ) : (
+        <>
+          {limits.length === 1 ? <TeamShareCount limit={limits[0]!} /> : null}
+          {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        </>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose}>Close</Button>
-        <Button type="submit" disabled={busy || !picked.length || picked.length > MEMBER_SHARES_MAX}>
+        <Button type="submit" disabled={busy || !picked.length || picked.length > MEMBER_SHARES_MAX || full !== null}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
           Share read-only
         </Button>

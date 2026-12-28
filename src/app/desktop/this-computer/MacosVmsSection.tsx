@@ -39,7 +39,7 @@ function Vms() {
   useFollowMacosVms();
   const macosVms = useMacosVms();
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 5_000 });
-  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }) : null;
+  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery, { remotes: true }) : null;
   const setup = macosVms?.setup ?? null;
   const vms = macosVms?.vms ?? [];
   const nothing = !!macosVms?.ready && vms.length === 0 && !setup;
@@ -209,7 +209,7 @@ function VmCard({ name, vm, setup, workers }: { name: string; vm: MacosVm | null
       ) : vm?.state === "waiting for unlock" ? (
         <Notice>It resumes once this Mac is unlocked: macOS can't read the VM's saved state before.</Notice>
       ) : vm?.state === "not moved" ? (
-        <Notice>An earlier version of otti-macos-vm runs it. Close its window, and it is listed here like the others.</Notice>
+        <Notice>An earlier version of the macOS VM tool runs it. Close its window, and it is listed here like the others.</Notice>
       ) : null}
     </section>
   );
@@ -233,7 +233,7 @@ function ActionButton({ busy, onClick, ...props }: Omit<ComponentProps<typeof Bu
 /** Whose the VM is: its worker on the connected server and whether that is connected, or that it is another server's. */
 function WorkerLine({ vm, workers }: { vm: MacosVm; workers: PromptWorker[] | null }) {
   if (vm.setUp === "another-server") return <p className="text-sm text-muted-foreground">Set up for another server.</p>;
-  const byHand = vm.setUp === "by-hand" ? "Made by hand, not by Otti Desktop's setup." : null;
+  const byHand = vm.setUp === "by-hand" ? "Made by hand, not by the app's setup." : null;
   if (!vm.workerLabel) return byHand ? <p className="text-sm text-muted-foreground">{byHand}</p> : null;
   const worker = workers?.find((item) => item.label === vm.workerLabel) ?? null;
   // While macOS doesn't run in the VM, a connected worker of that name is another machine's, or the server hasn't seen

@@ -26,13 +26,17 @@ function fullSlots(capacity: WorkerCapacityView | null | undefined): WorkerCapac
   return capacity && (commands || terminals) ? { ...capacity, commands, terminals, reportedAt: null } : null;
 }
 
-function shownWorkers(response: Awaited<ReturnType<typeof client.getUserWorkers>>): PromptWorker[] {
-  const receivedAt = queryClient.getQueryState(WORKERS_KEY)?.dataUpdatedAt;
-  return promptWorkers(response.payload, receivedAt).map((worker) => ({ ...worker, load: null, reportAge: null, capacity: fullSlots(worker.capacity) }));
+type WorkersResponse = Awaited<ReturnType<typeof client.getUserWorkers>>;
+
+function shownWorkers(response: WorkersResponse): PromptWorker[] {
+  return promptWorkers(response.payload, queryClient.getQueryState(WORKERS_KEY) ?? "now").map((worker) => ({ ...worker, load: null, reportAge: null, capacity: fullSlots(worker.capacity) }));
 }
 
 /** `loaded`: the workers have been read, so that one that isn't among them is no longer the account's. */
 export function usePromptWorkers() {
   const query = useQuery({ queryKey: WORKERS_KEY, queryFn: () => client.getUserWorkers({}), refetchInterval: FEED_BACKUP_MS, select: shownWorkers });
-  return { workers: query.data ?? NONE, loaded: query.data !== undefined, isPending: query.isPending, isError: query.isError };
+  // A read that fails brings nothing to select from, but from then on the last one ages: it is judged again at each.
+  const failing = query.errorUpdatedAt > (queryClient.getQueryState(WORKERS_KEY)?.dataUpdatedAt ?? Infinity);
+  const last = failing ? queryClient.getQueryData<WorkersResponse>(WORKERS_KEY) : undefined;
+  return { workers: last ? shownWorkers(last) : (query.data ?? NONE), loaded: query.data !== undefined, isPending: query.isPending, isError: query.isError };
 }

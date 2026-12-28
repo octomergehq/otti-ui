@@ -104,6 +104,8 @@ import { HOVER_BUTTON } from "@/app/sidebar/row-parts";
 import { subagentsSummary } from "@/app/sidebar/subagent-tree";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSessionArchive } from "@/app/archive/session-archive";
+import { folderOfChatNow } from "@/app/folders/folders";
+import { ChatFolderMenu } from "@/app/folders/MoveToFolder";
 import { coarsePointer } from "@/app/takeover/device";
 import type { SessionArchiveView } from "@/app/archive/session-archive-model";
 
@@ -156,7 +158,7 @@ export function DeleteChatProcesses({ sessionId }: { sessionId: string }) {
       </p>
       <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5 text-muted-foreground">
         {processes.map((process) => (
-          <li key={process.runId} className="truncate" title={process.command}>
+          <li key={process.runId} className="truncate" title={process.shell ? undefined : process.command}>
             {process.description ?? process.command}
           </li>
         ))}
@@ -332,12 +334,13 @@ export function ChatActionsMenu({
   const subagentSummary = subagentEntries.length ? subagentsSummary(subagentEntries) : "";
   const subagentsTableHref = sessionFamilyHref(chat.id);
 
-  // New chat in same branch: New Chat with the chat's project and branch chosen, as New chat on a branch. Nothing of
-  // this chat carries over (its worker, model, parent or conversation): the next chat is chosen and written there.
+  // New chat in same branch: New Chat with the chat's project and branch chosen, as New chat on a branch, in the folder
+  // the chat is in. Nothing else of this chat carries over (its worker, model, parent or conversation): the next chat is
+  // chosen and written there.
   const newSessionInBranch = () => {
     if (!projectTarget) return;
     navigating.current = true;
-    openNewChat({ projectId: projectTarget.projectId, branchName: projectTarget.branchName });
+    openNewChat({ projectId: projectTarget.projectId, branchName: projectTarget.branchName }, folderOfChatNow(chat.id));
   };
 
   const fork = async () => {
@@ -493,6 +496,8 @@ export function ChatActionsMenu({
           {allPinned ? "Unpin" : "Pin"}
         </MenuItem>
       ) : null}
+      {/* A chat goes into a folder with its sub-agents, as it is archived. */}
+      {isMain && !archived ? <ChatFolderMenu chat={{ id: chat.id, name: displayName, projectId: projectTarget?.projectId ?? null }} /> : null}
       {mainTargets.length && !archived ? (
         <MenuItem icon={anyUnseen ? <MailOpen /> : <Mail />} onSelect={() => (anyUnseen ? attention.markSeen(mainTargets) : attention.markUnseen(mainTargets))}>
           {anyUnseen ? "Mark as read" : "Mark as unread"}

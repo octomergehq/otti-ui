@@ -22,23 +22,27 @@
  * answering or disconnect after that, the dialog says that instead of still
  * announcing it.
  *
+ * A browser on a Linux server runs in Docker, whose commands are the manual's:
+ * the dialog links them.
+ *
  * Built from the generic connect-machine pieces the worker menu's "Add a
  * worker or remote" shares; everything about browsers is here.
  */
 import { useEffect, useState } from "react";
-import { Chromium } from "lucide-react";
+import { Chromium, Server } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose } from "@/components/ui/dialog";
 import { pairingProgress, useDevicePairing } from "@/app/components/PairedSignIn";
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter, ConnectDialogHeader, ConnectedCard, ConnectedPreview, ConnectStatus } from "@/app/components/connect-machine/ConnectDialog";
 import { CommandBlock, CommandStep, CommandSteps, DoneSteps, StepNote, StepWaiting } from "@/app/components/connect-machine/CommandSteps";
-import { RequirementChips } from "@/app/components/connect-machine/Chips";
+import { ChipRow, LinkChip, RequirementChips } from "@/app/components/connect-machine/Chips";
 import { PairedCommand } from "@/app/components/connect-machine/PairedCommand";
 import { hostInfoString, installCommandNames, shortVersion, signInCommand } from "@/app/settings/machines/client-info";
-import { observedLiveness } from "../../../shared/external-freshness";
+import { userDocsUrl } from "@/app/user-docs";
+import { machineReadNow, observedLiveness } from "../../../shared/external-freshness";
 import { BROWSER_REQUIREMENTS } from "../../../shared/client-requirements";
-import { BrowserRow, browserDisplayNames, browserPolling, browserQueryNow, browserRowState, chromeText, platformText, sharedHostLabel, type BrowserSummary } from "./browser-row";
+import { BrowserRow, browserDisplayNames, browserPolling, browserRowState, chromeText, platformText, sharedHostLabel, type BrowserSummary } from "./browser-row";
 
 /** A browser's connection, to tell a new one from the one there was: its running instance while connected. */
 const connectionKey = (browser: BrowserSummary, now: number) => (observedLiveness(browser, now) === "disconnected" ? "" : browser.instanceId);
@@ -64,7 +68,7 @@ function ConnectBrowserFlow({
   const browsersQuery = api.getUserBrowsers.useQuery({ queryKey: ["getUserBrowsers"], queryData: {}, ...browserPolling(3000) });
   const payload = browsersQuery.data?.status === 200 ? browsersQuery.data.payload : null;
   // States as of the list's last read: opened, the dialog shows the cached list until it reads again (see browser-selector.tsx).
-  const now = browserQueryNow(payload?.serverTime, browsersQuery);
+  const now = machineReadNow(payload?.serverTime, browsersQuery);
   // The commands this environment's install gives the computer.
   const names = installCommandNames(commands);
 
@@ -137,7 +141,7 @@ function ConnectBrowserFlow({
           <DoneSteps
             label="Steps done"
             items={[
-              { key: "installed", title: "Installed", detail: `${names.browser}${version ? ` ${shortVersion(version)}` : ""}` },
+              { key: "installed", title: "Installed", detail: version ? shortVersion(version) : undefined },
               { key: "signed-in", title: "Signed in", detail: [hostname ? `on ${hostname}` : null, "Browser access"].filter(Boolean).join(" · ") },
               { key: "started", title: "Started", detail: `as ${arrived.label}` },
             ]}
@@ -208,7 +212,7 @@ function ConnectBrowserFlow({
         />
         <RequirementChips items={BROWSER_REQUIREMENTS} />
         <CommandSteps label="Commands to run on the computer">
-          <CommandStep number={1} state={state(1)} title={`Install ${names.browser}`}>
+          <CommandStep number={1} state={state(1)} title="Install">
             <CommandBlock command={commands?.installCommand ?? null} label="install command" placeholder="Loading this environment's version…" loading={!commands} />
           </CommandStep>
           <CommandStep
@@ -226,7 +230,7 @@ function ConnectBrowserFlow({
           >
             <PairedCommand command={signInCommand("browser", names)} pairing={pairing} />
             <StepNote>
-              Signed in with {names.cli} or {names.worker} on this computer already? This adds Browser access to that sign-in.
+              If this computer is signed in already, this adds Browser access to that sign-in.
             </StepNote>
           </CommandStep>
           <CommandStep number={3} state={state(3)} title="Start it">
@@ -244,6 +248,11 @@ function ConnectBrowserFlow({
             ) : null}
           </CommandStep>
         </CommandSteps>
+        <ChipRow lead="Or">
+          <LinkChip href={userDocsUrl("get-started/browser-container")} icon={Server} external>
+            Run it on a Linux server
+          </LinkChip>
+        </ChipRow>
       </ConnectDialogBody>
       <ConnectDialogFooter
         status={

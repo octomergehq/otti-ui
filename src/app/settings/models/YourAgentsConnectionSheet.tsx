@@ -14,7 +14,7 @@ import { Bot, Loader2, TextCursorInput, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { DefaultEffortSelect } from "@/app/components/ModelCatalogEditor";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -99,6 +99,7 @@ export function YourAgentsConnectionSheet({ entry, onClose, onRename, onDelete }
   // A model's Default effort: saved at once, for the next chat or agent that names it without an effort.
   const chooseDefaultEffort = async (model: CatalogModel, effort: ModelEffort | undefined) => {
     if (pendingEffort) return;
+    clearDialogErrors();
     setPendingEffort({ modelId: model.modelId, effort });
     try {
       await setDefaultEffort.mutateAsync({ params: { provider: "openai_compatible", connectionId: entry.connection.id }, body: { modelId: model.modelId, effort: effort ?? null } });

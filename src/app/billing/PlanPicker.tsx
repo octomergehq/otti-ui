@@ -1,23 +1,23 @@
 /**
- * The plan picker: the plans as cards, the seats and the
- * seat waitlist, and Continue to checkout. The Plan step of the setup
- * checklist, `/plans` and Settings → Billing show it (`surface` says which,
- * and the checkout returns there).
+ * The plan picker: Free, which every account has without another plan, the
+ * plans as cards, the seats and the seat waitlist, and Continue to checkout.
+ * `/plans` and Settings → Billing show it (`surface` says which, and the
+ * checkout returns there).
  *
- * Everything shown comes from the billing view: the cards from its `plans`
- * (names, prices, the free trial, the limits with the installation's defaults
- * resolved), never from numbers here. The picker reads the view with its own
+ * Everything shown comes from the billing view: the cards from its `freePlan`
+ * and `plans` (names, prices, the free trial, the limits with the
+ * installation's defaults resolved), never from numbers here. The picker reads the view with its own
  * request (`getBillingPlans`), which records `plan_viewed` on the server, and
  * follows the account's billing when that is newer.
  *
- * An account that may run agents (an administrator, a comp, a subscription,
- * a team's Team plan) sees why instead of the cards. Without a plan: the cards,
+ * An account with a plan (a comp, a subscription, a team's Team plan) and an
+ * administrator see why instead of the cards. On Free: the cards,
  * with checkout disabled while no seat is free for the account (all seats
  * taken: join the waitlist; waiting: its place in line) or while checkout is
  * unavailable; a seat held for it (a waitlist offer or an open checkout) says
  * until when. A plan with a free trial for the account
  * says so and starts it; an account whose trial's first payment failed is sent to
- * Polar's portal to pay it instead.
+ * Polar's portal to pay it instead, and is on Free until then.
  *
  * Where billing offers the Team plan, "For you"
  * and "For a team" choose between those and the Team panel (`TeamPlan.tsx`),
@@ -28,7 +28,7 @@
  */
 import { useEffect, useId, useState } from "react";
 import { Link } from "@richie-router/react";
-import { ArrowRight, Bot, Check, CircleDollarSign, ExternalLink, FolderTree, GitBranch, Gift, HardDrive, Loader2, Receipt, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, CircleDollarSign, ExternalLink, Gift, Loader2, Receipt, ShieldCheck } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -37,12 +37,14 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
 import { ErrorState, LoadingState, useConfirm } from "@/app/settings/settings-ui";
 import { AppLink } from "@/app/teams/team-ui";
-import type { BillingPlanView, BillingSubscriptionView, BillingSurface, BillingView } from "../../../shared/billing";
-import { formatUsd, formatWorkspaceBytes, formatWorkspaceFiles, type BillingInterval, type BillingPlanId } from "../../../shared/billing-plans";
+import type { BillingPlanView, BillingSubscriptionView, BillingSurface, BillingView, FreePlanView } from "../../../shared/billing";
+import { formatUsd, formatWorkspaceBytes, type BillingInterval, type BillingPlanId } from "../../../shared/billing-plans";
 import { teamBillingPath } from "../../../shared/teams";
 import { forgetPlanIntent, joinSeatWaitlist, leaveSeatWaitlist, openBillingPortal, readPlanIntent, refreshBilling, startCheckout, usePlanPickerView } from "./billing-api";
 import { IntervalToggle, NoticeCallout, SegmentedToggle, type Notice } from "./billing-controls";
-import { formatBillingDate, formatBillingDateTime, INTERVAL_UNIT, isEntitled, planName, priceText, subscriptionStatus, trialEndText } from "./billing-format";
+import { formatBillingDate, formatBillingDateTime, INTERVAL_UNIT, isEntitled, planName, priceText, subscriptionStatus, teamPlanEndText, trialEndText } from "./billing-format";
+import { StorageLink, useAccountStorage } from "./ComposerStorageNotice";
+import { PlanLimits } from "./PlanLimits";
 import { TeamPlanPanel } from "./TeamPlan";
 
 /** Whether the server's edition has legal pages, which the server compiles into the web app (as the app's signed-out
@@ -51,13 +53,29 @@ declare const __R5D_LEGAL_PAGES__: boolean | undefined;
 
 /** What every plan has: listed once, under the cards. Chats are kept until the user deletes them: they share
  * a plan's storage with the workspace. */
-const EVERY_PLAN_INCLUDES = ["Unlimited workers", "Chats kept until you delete them", "otti, otti-browser and otti-macos-vm"] as const;
+const EVERY_PLAN_INCLUDES = ["Unlimited workers", "Chats kept until you delete them", "The command line, your browser and macOS virtual machines"] as const;
 
 type Audience = "you" | "team";
 const AUDIENCES: ReadonlyArray<{ id: Audience; label: string }> = [
   { id: "you", label: "For you" },
   { id: "team", label: "For a team" },
 ];
+
+/** Free, as the plan the account is on: what it holds, beside no price and no button. */
+function FreeCard({ plan }: { plan: FreePlanView }) {
+  const id = useId();
+  return (
+    <article aria-labelledby={`${id}-name`} className="min-w-0 rounded-xl border bg-card p-5 shadow-xs">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <h3 id={`${id}-name`} className="text-lg font-semibold tracking-tight">
+          {plan.name}
+        </h3>
+        <span className="inline-flex items-center rounded-full border bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Your plan</span>
+      </div>
+      <PlanLimits limits={plan.limits} className="mt-4 grid gap-x-6 gap-y-2 space-y-0 sm:grid-cols-2" />
+    </article>
+  );
+}
 
 function PlanCard({
   plan,
@@ -113,26 +131,7 @@ function PlanCard({
         </p>
       ) : null}
 
-      <ul className="mt-5 space-y-2 border-t pt-4 text-sm">
-        <li className="flex min-w-0 items-start gap-2.5">
-          <Bot aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>
-            <span className="font-medium tabular-nums">{plan.limits.maxParallelRuns.toLocaleString("en-US")}</span> agents at once
-          </span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <HardDrive aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Storage: {formatWorkspaceBytes(plan.limits.workspaceBytes)} for your workspace and chats</span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <FolderTree aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Workspace: {formatWorkspaceFiles(plan.limits.workspaceFiles)}</span>
-        </li>
-        <li className="flex min-w-0 items-start gap-2.5">
-          <GitBranch aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>Project history: {formatWorkspaceBytes(plan.limits.projectHistoryBytes)} per project</span>
-        </li>
-      </ul>
+      <PlanLimits limits={plan.limits} className="mt-5 border-t pt-4" />
 
       <div className="mt-auto pt-5">
         <Button type="button" className={cn(STEP_BUTTON, "w-full")} disabled={disabled || pending} title={disabled ? (disabledReason ?? undefined) : undefined} onClick={onCheckout}>
@@ -170,7 +169,7 @@ function PlanFinePrint({ trialDays = null }: { trialDays?: number | null }) {
         <li className="flex items-start gap-1.5">
           <Receipt aria-hidden className="mt-0.5 size-3.5 shrink-0" />
           <span>
-            Payments, receipts and invoices by Polar, our merchant of record.
+            Payments, receipts and invoices by Polar, the merchant of record.
             {legal ? (
               <>
                 {" "}
@@ -194,7 +193,7 @@ function PlanFinePrint({ trialDays = null }: { trialDays?: number | null }) {
             <Gift aria-hidden className="mt-0.5 size-3.5 shrink-0" />
             <span>
               The free trial: Polar takes your card at checkout and charges it when the {trialDays} days end, unless you cancel before in Settings → Billing. Polar
-              emails you 3 days before. One free trial per person.
+              emails you 3 days before. One free trial per person, which Polar checks at checkout by your card and your email.
             </span>
           </li>
         ) : null}
@@ -223,10 +222,10 @@ function CurrentPlan({ view, surface }: { view: BillingView; surface: BillingSur
       }
     >
       {subscription?.status === "trialing" ? (
-        <p>{subscription.cancelAtPeriodEnd ? `Your free trial ends then, without a charge.` : `Then ${price}, unless you cancel before.`}</p>
+        <p>{subscription.cancelAtPeriodEnd ? "Your free trial ends then, without a charge, and you go on with Free." : `Then ${price}, unless you cancel before.`}</p>
       ) : subscription ? (
         <p>
-          {price} · {status!.text}.
+          {price} · {status!.text}.{subscription.cancelAtPeriodEnd ? " You go on with Free after it." : ""}
         </p>
       ) : (
         <p>Agents run on your workers with your models.</p>
@@ -277,7 +276,7 @@ function TrialRefused({ url, plan, interval, onDismiss }: { url: string; plan: B
       }
     >
       <p>
-        Polar, our payment provider, gives one free trial per person and already has one on record for your email address. This checkout charges{" "}
+        Polar, the payment provider, gives one free trial per person and already has one on record for your email address. This checkout charges{" "}
         {priceText(price, interval)} for {plan.name} today. Continue only if you want to subscribe now.
       </p>
     </Callout>
@@ -285,20 +284,35 @@ function TrialRefused({ url, plan, interval, onDismiss }: { url: string; plan: B
 }
 
 /** A free trial whose first payment failed: the subscription is still the account's at
- * Polar, which retries it, so it is paid in the portal, not bought again. Agents wait until then. */
-export function TrialPaymentFailed({ subscription, view }: { subscription: BillingSubscriptionView; view: BillingView }) {
+ * Polar, which retries it, so it is paid in the portal, not bought again. The account is on Free until then. */
+function TrialPaymentFailed({ subscription, view }: { subscription: BillingSubscriptionView; view: BillingView }) {
   return (
     <Callout tone="error" role="alert" title="Your free trial has ended, and its first payment didn't go through" actions={view.portal ? <ManageBillingButton label="Update payment method" size="sm" /> : null}>
       <p>
-        Agents run again once {priceText(subscription.amount, subscription.interval)} for {planName(subscription.plan, view)} is paid. Update your payment method in Polar's portal:
-        Polar tries the payment again then, and also by itself over the next three weeks. Everything you set up stays yours.
+        You're on Free until {priceText(subscription.amount, subscription.interval)} for {planName(subscription.plan, view)} is paid. Update your payment method in Polar's portal: Polar
+        tries the payment again then, and also by itself over the next three weeks.
+      </p>
+    </Callout>
+  );
+}
+
+/** What the account holds beside Free's storage, where it is more: agents take no new work then. Shown to an account on
+ * Free, and to one whose plan ends (`from` the date it does). */
+export function OverFreeStorage({ view, from = null }: { view: BillingView; from?: string | null }) {
+  const storage = useAccountStorage();
+  const free = view.freePlan?.limits.workspaceBytes;
+  if (!storage?.shared || free === undefined || storage.usedBytes < free) return null;
+  return (
+    <Callout tone="warn" title={`You hold ${formatWorkspaceBytes(storage.usedBytes)}, and Free holds ${formatWorkspaceBytes(free)}`}>
+      <p>
+        {from ? `From ${from} on, agents` : "Agents"} take no new work until you free space or choose a plan. Nothing is deleted. <StorageLink className="font-medium underline underline-offset-4" />
       </p>
     </Callout>
   );
 }
 
 /**
- * Where the account stands for a seat, without a plan: in line, all seats
+ * Where the account stands for a seat, on Free: in line, all seats
  * taken, or a seat held for it. Null when a seat is simply free.
  */
 function SeatStatus({ view, busy, onJoin, onLeave }: { view: BillingView; busy: boolean; onJoin: () => void; onLeave: () => void }) {
@@ -317,7 +331,7 @@ function SeatStatus({ view, busy, onJoin, onLeave }: { view: BillingView; busy: 
           </Button>
         }
       >
-        <p>We'll email you when a seat opens.</p>
+        <p>You get an email when a seat opens, and go on with Free meanwhile.</p>
       </Callout>
     );
   const heldUntil = waitlist?.state === "offered" ? (waitlist.offerExpiresAt ?? seats.heldUntil) : seats.heldUntil;
@@ -342,13 +356,13 @@ function SeatStatus({ view, busy, onJoin, onLeave }: { view: BillingView; busy: 
           </Button>
         }
       >
-        <p>Join the waitlist and we'll email you when a seat opens.</p>
+        <p>On the waitlist you get an email when a seat opens, and go on with Free meanwhile.</p>
       </Callout>
     );
   return null;
 }
 
-/** A subscription that no longer lets the account run agents, by what happened to it. */
+/** A subscription that no longer gives the account its plan, by what happened to it. */
 function lapsedTitle(subscription: BillingSubscriptionView, view: BillingView): string {
   const plan = planName(subscription.plan, view);
   if (subscription.status === "incomplete") return `The first payment of your ${plan} plan didn't complete.`;
@@ -361,7 +375,7 @@ function lapsedTitle(subscription: BillingSubscriptionView, view: BillingView): 
   return ended ? `Your ${plan} plan ended on ${ended}.` : `Your ${plan} plan has ended.`;
 }
 
-/** What lets an account that may run agents run them: an administrator's exemption, a comp, its subscription, or a
+/** Which plan an account has that isn't on Free, and why: an administrator's exemption, a comp, its subscription, or a
  * team's Team plan. */
 function AccessCallout({ view, surface }: { view: BillingView; surface: BillingSurface }) {
   const { access } = view;
@@ -373,8 +387,8 @@ function AccessCallout({ view, surface }: { view: BillingView; surface: BillingS
     );
   if (access.reason === "comp")
     return (
-      <Callout tone="ok" title={`Your account is comped by an administrator: ${planName(view.comp?.plan ?? access.plan ?? "", view)}.`}>
-        <p>Agents run without a payment from you.</p>
+      <Callout tone="ok" title={`An administrator gave you ${planName(view.comp?.plan ?? access.plan ?? "", view)}.`}>
+        <p>You pay nothing for it.</p>
       </Callout>
     );
   if (access.reason === "team" && access.team)
@@ -388,13 +402,13 @@ function AccessCallout({ view, surface }: { view: BillingView; surface: BillingS
           </Button>
         }
       >
-        <p>The team pays for your agents: they run on your workers, with your models, with Standard's limits.</p>
+        <p>The team pays for your plan, with Standard's limits.{teamPlanEndText(view)}</p>
       </Callout>
     );
   return <CurrentPlan view={view} surface={surface} />;
 }
 
-/** The plans for the account itself, without a plan: the seats, the waitlist, the cards and their checkout. `chosen`:
+/** The plans for the account itself, on Free: Free, the seats, the waitlist, the cards and their checkout. `chosen`:
  * the plan the address or this tab named. */
 function PersonalPlans({
   view,
@@ -486,7 +500,14 @@ function PersonalPlans({
   };
 
   // A free trial whose first payment failed is paid in Polar's portal, not bought again.
-  if (view.subscription?.trialPaymentFailed) return <TrialPaymentFailed subscription={view.subscription} view={view} />;
+  if (view.subscription?.trialPaymentFailed)
+    return (
+      <div className="min-w-0 space-y-5">
+        <TrialPaymentFailed subscription={view.subscription} view={view} />
+        <OverFreeStorage view={view} />
+        {view.freePlan ? <FreeCard plan={view.freePlan} /> : null}
+      </div>
+    );
   const trialDays = view.plans.find((plan) => plan.trial)?.trial?.days ?? null;
 
   return (
@@ -496,14 +517,16 @@ function PersonalPlans({
       {trialRefused ? <TrialRefused {...trialRefused} onDismiss={() => setTrialRefused(null)} /> : null}
       {lapsed ? (
         <Callout tone="info" title={lapsedTitle(lapsed, view)}>
-          <p>Choose a plan to run agents again. Everything you set up is still here.</p>
+          <p>You're on Free now. Everything you set up is still here.</p>
         </Callout>
       ) : null}
+      <OverFreeStorage view={view} />
       {!view.checkout.available ? (
         <Callout tone="warn" title="Checkout isn't available right now">
           <p>{view.checkout.reason ?? "Try again later."}</p>
         </Callout>
       ) : null}
+      {view.freePlan ? <FreeCard plan={view.freePlan} /> : null}
       <SeatStatus view={view} busy={waitlistBusy} onJoin={() => void join()} onLeave={() => void leave()} />
 
       <IntervalToggle value={period} onChange={onPeriod} disabled={!!pending} />
@@ -542,12 +565,12 @@ export function PlanPicker({ surface }: { surface: BillingSurface }) {
   if (!view.offered || view.access.reason === "not_offered")
     return (
       <Callout tone="info" title="Plans aren't available here">
-        <p>This installation runs agents without a plan.</p>
+        <p>This installation has no plans.</p>
       </Callout>
     );
 
   const forYou =
-    view.access.reason === "none" ? <PersonalPlans view={view} surface={surface} period={period} onPeriod={setPeriod} chosen={chosen} /> : <AccessCallout view={view} surface={surface} />;
+    view.access.reason === "free" ? <PersonalPlans view={view} surface={surface} period={period} onPeriod={setPeriod} chosen={chosen} /> : <AccessCallout view={view} surface={surface} />;
   if (!view.teamPlan) return forYou;
   const choose = (next: Audience) => {
     if (next === audience) return;

@@ -245,7 +245,7 @@ export function McpElicitationCard({ sessionId, toolCallId, live }: { sessionId:
 /**
  * A 2025-11-25 server may ask during an open call (in-request elicitation):
  * while the run is active, a running MCP call checks for such a request and
- * shows it. Nothing is fetched for finished runs, nor inside Otti Desktop,
+ * shows it. Nothing is fetched for finished runs, nor inside the desktop app,
  * where an MCP server's requests are a browser session's.
  */
 export function McpRunningCallElicitation({ toolCallId }: { toolCallId: string }) {

@@ -1,7 +1,7 @@
 /**
  * All chats, `/sessions`: the session table (SessionTable.tsx) across every live project and the chats without one,
- * with a Project column and filter. Its state is remembered on the device (`r5d:session-table:all`). The
- * account's menu in the sidebar and every project's Chats page link here. The page's heading stands in the table's toolbar
+ * with a Project column and filter. Its state is remembered on the device (`r5d:session-table:all`). More
+ * in the sidebar and every project's Chats page link here. The page's heading stands in the table's toolbar
  * (first in its row on a desktop, above the search on a phone) and the page has no description: the table says what
  * it holds.
  */

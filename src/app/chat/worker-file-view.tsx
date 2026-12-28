@@ -11,7 +11,7 @@ import { ChatFileSourceContext, WorkerFileBaseContext, WorkerFileLinkContext, Wo
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { useObjectUrl, useWorkerFile, type WorkerFileFailure } from "@/hooks/use-worker-file";
 import { cn } from "@/lib/utils";
-import { NO_SOURCE_WORKER, recordedRefusal, retryableRead, startFileDownload, workerFileDownloadUrl, workerFilePageHref, workerFileStreamUrl } from "@/lib/worker-file";
+import { NO_SOURCE_WORKER, recordedRefusal, recordedVersionText, retryableRead, startFileDownload, workerFileDownloadUrl, workerFilePageHref, workerFileStreamUrl } from "@/lib/worker-file";
 import { sharedRecordedRoute, wholeCopy, workerFileKey, type ChatFileSource, type WorkerFileCopy, type WorkerFileRequest } from "@/lib/worker-file-cache";
 import { ImagePreview } from "@/project/components/ImagePreview";
 import { FileViewModeSwitch, isMarkdownTooLargeForPreview, TextFilePreview, type FileViewMemory, type MarkdownRenderOptions } from "@/project/components/TextFilePreview";
@@ -152,8 +152,9 @@ const DOWNLOAD_NOTICE_MS = 1000;
 /**
  * Download a file from where the viewer's Download does, once its address
  * answers (`startFileDownload`). A notice says it is coming while it takes a
- * moment, and one that can't be read says why, with Try again where reading it
- * again can help, as the viewer's Retry does.
+ * moment, or that it is the recorded version, and one that can't be read says
+ * why, with Try again where reading it again can help, as the viewer's Retry
+ * does.
  */
 function downloadFile(request: WorkerFileRequest, name: string) {
   let notice: number | null = null;
@@ -163,7 +164,10 @@ function downloadFile(request: WorkerFileRequest, name: string) {
   void startFileDownload(workerFileDownloadUrl(request), name).then((outcome) => {
     window.clearTimeout(slow);
     if (notice !== null) dismissToast(notice);
-    if (outcome.started) return;
+    if (outcome.started) {
+      if (outcome.recorded) toast.info(`Downloading ${name}`, `Recorded version${recordedVersionText(outcome.recorded)}`);
+      return;
+    }
     const retry = request.kind === "recorded" || recordedRefusal(outcome) ? retryableRead(outcome) : true;
     toast(`Couldn't download ${name}`, {
       tone: "error",
@@ -296,8 +300,8 @@ type ShownWorkerFile = {
   retryable: boolean;
   /** Why a recorded file can't be read: its content route's `code`, or `network`. */
   failureCode: string | null;
-  /** A live address answered with why its record can't be served either: the worker that held the file was
-   * replaced or removed, and nothing holds the version recorded then. */
+  /** A live address answered that the worker that held the file is off or gone, and that nothing holds the version
+   * recorded then either. */
   recordedFailure: boolean;
 };
 
@@ -525,25 +529,12 @@ const LATER_CHANGES: Readonly<Record<RecordedAs, string>> = {
   shared: "Later changes to it show once it is shared again.",
 };
 
-/**
- * The label of a file a live address answered with its record: the
- * version recorded then, where the file can't be read live (its worker was replaced or removed, or it is a fork's copy
- * of its original's file).
- */
-const RECORDED_VERSION: Readonly<Record<RecordedAs, string>> = {
-  linked: "Recorded version: the file as the message linked it.",
-  attached: "Recorded version: the file as it was attached.",
-  saved: "Recorded version: the file as the browser saved it.",
-  uploaded: "Recorded version: the file as the agent uploaded it to the website.",
-  shared: "Recorded version: the file as it was shared.",
-};
-
 /** Where a recorded file's bytes came from (`x-r5d-file-source`), never naming a worker: `owner` is the session
  * owner's name as a teammate reads it, null for the owner. */
 function servedFromText(servedFrom: ConversationFileSource | null, owner: string | null): string | null {
   switch (servedFrom) {
     case "cache":
-      return "From the file cache.";
+      return "From the server's copy.";
     case "synchronized":
       return "From the synchronized workspace.";
     case "worker":
@@ -749,9 +740,10 @@ export function WorkerFileFrame({
   const artifactCopy = from && from.source === "worker" && from.path ? from.path : null;
   const servedFrom = recorded ? servedFromText(from?.source === "recorded" ? from.servedFrom : null, source.kind !== "owner" ? source.ownerName : null) : null;
   const recordedAs = selection.recordedAs ?? (selection.artifact ? "attached" : "linked");
-  // A live address answered with the file's record: the worker that held it was replaced or removed, or it is
-  // a fork's copy of its original's file. It shows as the version recorded then, and says so.
+  // A live address answered with the file's record: the worker that holds it is off or gone, or it is a fork's copy of
+  // its original's file. It shows as the version recorded then, and says so, with why.
   const recordedCopy = !recorded && from?.source === "recorded" ? from : null;
+  const recordedVersion = recordedCopy ? (recordedCopy.live ? recordedVersionText(recordedCopy.live) : ".") : null;
   const recordedCopyAs: RecordedAs = recordedCopy?.kind ? RECORDED_AS_OF_KIND[recordedCopy.kind] : recordedAs;
   const recordedCopyFrom = recordedCopy ? servedFromText(recordedCopy.servedFrom, null) : null;
   // On a phone the chat's modal has Close and the way back; it is the whole screen, so nothing to expand to.
@@ -831,16 +823,14 @@ export function WorkerFileFrame({
             </p>
           ) : recordedCopy ? (
             <p className="text-muted-foreground">
-              {RECORDED_AS[recordedCopyAs]} It can't be read live now (the worker that held it was replaced or removed, or it is the original
-              chat's file), so it opens as the chat recorded it: later changes to it don't show here.
+              {RECORDED_AS[recordedCopyAs]} Later changes to it don't show here.
               {recordedCopyFrom ? ` ${recordedCopyFrom}` : ""}
             </p>
           ) : selection.artifact ? (
-            <p className="text-muted-foreground">Worker file from {sourceLabel}. Fetching requires that worker to be connected and the file to exist.</p>
+            <p className="text-muted-foreground">{copy ? `Read on ${sourceLabel}, as the file is now.` : `On ${sourceLabel}.`}</p>
           ) : chrome === "page" ? (
             <p className="text-muted-foreground">
-              Linked by a message of this chat and read on the worker that message ran on. Files local to it need it connected and the file to exist;
-              files the workspace synchronizes can also be read while it is disconnected.{fallback ? ` ${fallback}` : ""}
+              Linked by a message of this chat.{fallback ? ` ${fallback}` : copy ? " Read on the worker that message ran on, as the file is now." : ""}
             </p>
           ) : (
             <p className="text-muted-foreground">
@@ -851,8 +841,7 @@ export function WorkerFileFrame({
                   in <span className="font-mono">{selection.origin.cwd}</span>, which its relative links start from
                 </>
               ) : null}
-              .{fallback ? ` ${fallback}` : ""} Its links are read on that worker wherever the chat runs now: files local to it need it connected
-              and the file to exist; files the workspace synchronizes can also be read while it is disconnected.
+              .{fallback ? ` ${fallback}` : copy ? " Read on that worker, as the file is now." : ""}
             </p>
           )}
           {copy && !selection.local ? (
@@ -956,8 +945,8 @@ export function WorkerFileFrame({
               ? RECEIVED_PICTURE
               : recorded
                 ? "Preview of one of this chat's files."
-                : recordedCopy
-                  ? RECORDED_VERSION[recordedCopyAs]
+                : recordedVersion !== null
+                  ? `Recorded version${recordedVersion}`
                   : "Preview of a worker file."}{" "}
           Open File information for its path and availability.
         </DialogDescription>
@@ -979,12 +968,12 @@ export function WorkerFileFrame({
             <span className="font-medium text-foreground">{RECEIVED_PICTURE}</span> {RECEIVED_PICTURE_WHY}
           </span>
         </p>
-      ) : recordedCopy ? (
+      ) : recordedVersion !== null ? (
         <p role="status" className="flex shrink-0 items-start gap-1.5 border-b px-4 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <History aria-hidden="true" className="mt-px size-3.5 shrink-0" />
           <span className="min-w-0">
-            <span className="font-medium text-foreground">{RECORDED_VERSION[recordedCopyAs]}</span> It can't be read live now, so later changes to it don't
-            show here.
+            <span className="font-medium text-foreground">Recorded version</span>
+            {recordedVersion}
           </span>
         </p>
       ) : null}
@@ -998,7 +987,7 @@ export function WorkerFileFrame({
       {staleFailure && copy && !recorded ? (
         <div role="status" className="flex shrink-0 items-center gap-2 border-b bg-amber-500/10 px-4 py-1.5 text-xs text-amber-800 dark:text-amber-300">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            Showing the copy read at {readTime(copy)}. Reading the file again failed: {staleFailure.message}
+            Showing the file as it was read at {readTime(copy)}. Reading it again failed: {staleFailure.message}
           </span>
           <Button variant="ghost" size="xs" className="shrink-0" onClick={onReload} disabled={reading}>
             Retry

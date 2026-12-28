@@ -1,7 +1,7 @@
 /**
- * Billing as the product API and the web app see it: an account's access to
- * agent runs, its plan and subscription, the seats, the seat waitlist, the
- * plans with their resolved limits, and the Team plan of the teams it is in.
+ * Billing as the product API and the web app see it: which plan an account
+ * has and why, its subscription, the seats, the seat waitlist, the plans with
+ * their resolved limits, and the Team plan of the teams it is in.
  * Shared by the contract, the server and the web app.
  */
 import { z } from "zod";
@@ -9,14 +9,14 @@ import { BILLING_ACCESS_PLAN_IDS, BILLING_INTERVALS, BILLING_PLAN_IDS } from "./
 
 export const billingPlanIdSchema = z.enum(BILLING_PLAN_IDS);
 export const billingIntervalSchema = z.enum(BILLING_INTERVALS);
-/** A plan an account's access names: Standard, Pro, or the Team plan of a team that covers it. */
+/** A plan an account's access names: Free, Standard, Pro, or the Team plan of a team that covers it. */
 export const billingAccessPlanSchema = z.enum(BILLING_ACCESS_PLAN_IDS);
 
 /** Polar's subscription statuses (API 2026-10). `trial_ended` is a trial without a payment method that ended, which
  * Octomerge's trials (the card up front) never reach. */
 export const BILLING_SUBSCRIPTION_STATUSES = ["incomplete", "incomplete_expired", "trialing", "active", "past_due", "canceled", "unpaid", "paused", "trial_ended"] as const;
 export type BillingSubscriptionStatus = (typeof BILLING_SUBSCRIPTION_STATUSES)[number];
-/** The statuses whose subscription lets an account run agents and holds a seat, except a trial's failed first payment
+/** The statuses whose subscription gives an account its plan and holds a seat, except a trial's failed first payment
  * (`subscriptionEntitled`). */
 export const ENTITLED_SUBSCRIPTION_STATUSES = ["active", "trialing", "past_due"] as const satisfies readonly BillingSubscriptionStatus[];
 
@@ -31,7 +31,7 @@ export const TRIAL_PAYMENT_WINDOW_DAYS = 7;
 export type SubscriptionEntitlementFacts = { status: string; trialEnd: Date | string | null; pastDueAt: Date | string | null };
 
 /** The first payment after the subscription's free trial failed: it is past due since a failure within
- * TRIAL_PAYMENT_WINDOW_DAYS of the trial's end. Agents stop until it is paid. */
+ * TRIAL_PAYMENT_WINDOW_DAYS of the trial's end. The account is on Free until it is paid. */
 export function trialPaymentFailed(subscription: SubscriptionEntitlementFacts): boolean {
   if (subscription.status !== "past_due" || !subscription.trialEnd || !subscription.pastDueAt) return false;
   return new Date(subscription.pastDueAt).getTime() < new Date(subscription.trialEnd).getTime() + TRIAL_PAYMENT_WINDOW_DAYS * 86_400_000;
@@ -44,27 +44,45 @@ export function subscriptionEntitled(subscription: SubscriptionEntitlementFacts)
 }
 
 /**
- * Why an account may or may not run agents:
- * - `admin`: an administrator, never paywalled;
+ * Why an account has the limits it has. Every account runs agents:
+ * - `admin`: an administrator, with the installation's defaults and no plan;
  * - `comp`: an administrator comped the account;
  * - `subscription`: an entitled Polar subscription;
  * - `team`: the entitled Team plan of a team the account is a member of;
- * - `none`: no plan (signed up, at the paywall, or the plan ended);
- * - `not_offered`: the installation's edition has no billing, so every account runs agents.
+ * - `free`: none of these, so the Free plan (signed up without a plan, or the plan ended);
+ * - `not_offered`: the installation's edition has no billing, so it has no plans.
  */
-export const BILLING_ACCESS_REASONS = ["admin", "comp", "subscription", "team", "none", "not_offered"] as const;
+export const BILLING_ACCESS_REASONS = ["admin", "comp", "subscription", "team", "free", "not_offered"] as const;
 export type BillingAccessReason = (typeof BILLING_ACCESS_REASONS)[number];
 /** A team as billing names it. */
 export const billingTeamRefSchema = z.object({ id: z.string(), slug: z.string(), name: z.string() });
 export type BillingTeamRef = z.infer<typeof billingTeamRefSchema>;
 export const billingAccessSchema = z.object({
-  canRunAgents: z.boolean(),
   reason: z.enum(BILLING_ACCESS_REASONS),
+  /** Null for an administrator, and where billing is off. */
   plan: billingAccessPlanSchema.nullable(),
   /** With reason `team`: the team whose Team plan covers the account. */
   team: billingTeamRefSchema.nullable(),
 });
 export type BillingAccess = z.infer<typeof billingAccessSchema>;
+
+/** A plan's limits as the cards show them, the installation's defaults resolved. */
+const planLimitsViewSchema = z.object({
+  maxParallelRuns: z.number().int(),
+  /** How many more agents wait to start. Null: as many as it likes. */
+  maxWaitingRuns: z.number().int().nullable(),
+  workspaceBytes: z.number(),
+  workspaceFiles: z.number().int(),
+  /** What archived branches hold beside the storage. */
+  archiveBytes: z.number(),
+  /** Each project's history store: its cap, in bytes. */
+  projectHistoryBytes: z.number(),
+  /** How many projects the account makes. Null: as many as it likes. */
+  projects: z.number().int().nullable(),
+  /** Null: every conversation is kept. */
+  historyRetentionDays: z.number().int().nullable(),
+});
+export type PlanLimitsView = z.infer<typeof planLimitsViewSchema>;
 
 /** A plan as the cards show it: the configuration's prices and its limits with the installation's defaults resolved. */
 export const billingPlanViewSchema = z.object({
@@ -76,26 +94,13 @@ export const billingPlanViewSchema = z.object({
   /** The free trial this account gets on the plan; null: none (the plan has none, or
    * the account had a subscription of its own). */
   trial: z.object({ days: z.number().int() }).nullable(),
-  limits: z.object({
-    maxParallelRuns: z.number().int(),
-    workspaceBytes: z.number(),
-    workspaceFiles: z.number().int(),
-    /** Each project's history store: its cap, in bytes. */
-    projectHistoryBytes: z.number(),
-    /** Null: every conversation is kept. */
-    historyRetentionDays: z.number().int().nullable(),
-  }),
+  limits: planLimitsViewSchema,
 });
 export type BillingPlanView = z.infer<typeof billingPlanViewSchema>;
 
-/** The resolved limits of one member, as the cards show them. */
-const memberLimitsSchema = z.object({
-  maxParallelRuns: z.number().int(),
-  workspaceBytes: z.number(),
-  workspaceFiles: z.number().int(),
-  projectHistoryBytes: z.number(),
-  historyRetentionDays: z.number().int().nullable(),
-});
+/** The Free plan as its card shows it: no price and nothing to check out. */
+export const freePlanViewSchema = z.object({ id: z.literal("free"), name: z.string(), summary: z.string(), limits: planLimitsViewSchema });
+export type FreePlanView = z.infer<typeof freePlanViewSchema>;
 
 /** The Team plan as the cards show it: per member, with one member's limits resolved. */
 export const teamPlanViewSchema = z.object({
@@ -104,7 +109,7 @@ export const teamPlanViewSchema = z.object({
   summary: z.string(),
   /** US cents per member and interval. */
   seatPrices: z.object({ month: z.number().int(), year: z.number().int() }),
-  limits: memberLimitsSchema,
+  limits: planLimitsViewSchema,
 });
 export type TeamPlanView = z.infer<typeof teamPlanViewSchema>;
 
@@ -157,7 +162,7 @@ export const billingSubscriptionViewSchema = z.object({
   /** The free trial it started with, or null. */
   trialStart: z.string().nullable(),
   trialEnd: z.string().nullable(),
-  /** Its first payment after the trial failed: agents wait until it is paid (`trialPaymentFailed`). */
+  /** Its first payment after the trial failed: the account is on Free until it is paid (`trialPaymentFailed`). */
   trialPaymentFailed: z.boolean(),
 });
 export type BillingSubscriptionView = z.infer<typeof billingSubscriptionViewSchema>;
@@ -184,14 +189,16 @@ export type BillingSeatsView = z.infer<typeof billingSeatsViewSchema>;
 
 export const billingViewSchema = z.object({
   /** Billing is on in this installation: the server's edition has billing and the server is configured for it
-   * (`R5D_BILLING_FILE`). Off, every account runs agents: there is no Plan step, no plan page and no paywall
-   * (sign-ups then wait on the waitlist, where the installation keeps one). */
+   * (`R5D_BILLING_FILE`). Off, there are no plans and no plan pages, and accounts have the installation's default
+   * limits (sign-ups then wait on the waitlist, where the installation keeps one). */
   offered: z.boolean(),
   /** Checkout works now: the installation's billing is set up and Polar's catalog matches the plans. */
   checkout: z.object({ available: z.boolean(), reason: z.string().nullable() }),
   access: billingAccessSchema,
   subscription: billingSubscriptionViewSchema.nullable(),
   comp: z.object({ plan: billingPlanIdSchema, grantedAt: z.string() }).nullable(),
+  /** The Free plan, which every account has without another; null where billing is off. */
+  freePlan: freePlanViewSchema.nullable(),
   plans: z.array(billingPlanViewSchema),
   seats: billingSeatsViewSchema,
   /** Whether Polar knows this account as a customer, so the customer portal can open. */
@@ -207,9 +214,12 @@ export type BillingView = z.infer<typeof billingViewSchema>;
 
 /** Where a plan picker is: its checkout returns there, and analytics names it.
  * `team` is a team's Billing tab. */
-export const BILLING_SURFACES = ["onboarding", "plans", "settings", "team"] as const;
+export const BILLING_SURFACES = ["plans", "settings", "team"] as const;
 export const billingSurfaceSchema = z.enum(BILLING_SURFACES);
 export type BillingSurface = z.infer<typeof billingSurfaceSchema>;
+/** The surface a stored checkout names; the plan pages for one this release doesn't have (the setup checklist's Plan
+ * step, until Free). */
+export const billingSurfaceOf = (value: unknown): BillingSurface => ((BILLING_SURFACES as readonly unknown[]).includes(value) ? (value as BillingSurface) : "plans");
 
 export const billingCheckoutRequestSchema = z.object({
   plan: billingPlanIdSchema,
@@ -267,13 +277,19 @@ export const teamBillingViewSchema = z.object({
 });
 export type TeamBillingView = z.infer<typeof teamBillingViewSchema>;
 
-/** Refusal codes of the billing API and of the run gate (`storage_full`: the account's storage is full,
- * shared/account-storage.ts), beside a readable `error`. */
+/** The run gate's refusal of another agent of an account that has as many waiting to start as its plan holds. */
+export const WAITING_LIMIT_CODE = "waiting_limit";
+
+/** Refusal codes of the billing API, of the run gate (`storage_full`: the account's storage is full,
+ * shared/account-storage.ts; `waiting_limit`) and of what else a plan limits (`project_limit`: another project;
+ * `team_share_limit` and `team_plan_required`: what a team shares without the Team plan, one session more than it shares
+ * at a time, and a whole branch or project), beside a readable `error`. */
 export const BILLING_REFUSAL_CODES = [
   "billing_not_offered",
   "billing_unavailable",
-  "plan_required",
   "storage_full",
+  WAITING_LIMIT_CODE,
+  "project_limit",
   "already_subscribed",
   "seats_full",
   "checkout_not_found",
@@ -282,6 +298,8 @@ export const BILLING_REFUSAL_CODES = [
   "email_in_use",
   "checkout_superseded",
   "team_plan_renews",
+  "team_share_limit",
+  "team_plan_required",
 ] as const;
 export type BillingRefusalCode = (typeof BILLING_REFUSAL_CODES)[number];
 export const billingRefusalSchema = z.object({ error: z.string(), code: z.enum(BILLING_REFUSAL_CODES).optional() });
@@ -289,7 +307,8 @@ export const billingRefusalSchema = z.object({ error: z.string(), code: z.enum(B
 /**
  * Analytics seams: the billing funnel's events. Recorded on the server only
  * (`recordBillingFunnel`): nothing is sent from the browser. `plan_viewed` is
- * recorded by the plan picker's own request (`getBillingPlans`), for accounts without a plan.
+ * recorded by the plan picker's own request (`getBillingPlans`), for accounts on Free;
+ * `limit_reached` when an account meets one of its plan's limits (BILLING_LIMITS).
  */
 export const BILLING_FUNNEL_EVENTS = [
   "plan_viewed",
@@ -310,11 +329,16 @@ export const BILLING_FUNNEL_EVENTS = [
   "waitlist_removed",
   "comp_granted",
   "comp_ended",
-  "access_refused",
+  "limit_reached",
   "portal_opened",
   "team_seats_changed",
 ] as const;
 export type BillingFunnelEvent = (typeof BILLING_FUNNEL_EVENTS)[number];
+
+/** What `limit_reached` names: the account's agents at once, the places accounts on Free share, how many of its agents
+ * wait, its storage, its projects, or the sessions a team shares without the Team plan. */
+export const BILLING_LIMITS = ["agents", "free_places", "waiting", "storage", "projects", "team_sessions"] as const;
+export type BillingLimit = (typeof BILLING_LIMITS)[number];
 
 /** How the plan picker's seat status is named in `plan_viewed`. */
 export const BILLING_SEAT_STATUSES = ["free", "held", "waiting", "offered", "full", "unavailable"] as const;

@@ -3,7 +3,7 @@
  * Builds otti-ui into dist/: the route tree (scripts/generate-app-routes.ts), then the diff workers
  * (src/app/pierre/workers), then the app, src/index.html, with Tailwind CSS and the workers' addresses. dist/ is a static
  * site: serve index.html for every path without a file extension, and pass /api/ and /preview-api/ to the server the
- * app talks to. A build from source of Otti Desktop shows it as its local UI (README.md).
+ * app talks to. A build from source of the desktop app shows it as its local UI (README.md).
  *
  *   bun run build [--outdir DIR]
  *

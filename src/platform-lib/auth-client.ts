@@ -3,14 +3,16 @@ import { readJsonResponse } from "../../shared/http-response";
 import { signInUrl, type SessionSignInView } from "../../shared/signup";
 import { accountDeletionResultSchema, type AccountDeletionResult } from "../../shared/account-deletion";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { confirmedFetch } from "@/app/confirmation/questions";
 import { desktop } from "@/app/desktop/bridge";
 import { readDesktopSession } from "@/app/desktop/session";
 import { phone } from "@/app/phone/bridge";
 
 type Account = { id: string; name: string; email: string; image: string | null; handle: string };
 /** This browser's session: its account, how it signed in, the account's
- * sign-in methods (Settings' account card and Sign-in methods), and its recent
- * sign-in, which the riskiest actions ask for (src/app/recent-sign-in.tsx). */
+ * sign-in methods (Settings' account card and Sign-in methods), its recent
+ * sign-in (src/app/recent-sign-in.tsx) and how its person confirms it's them
+ * (src/app/confirmation/). */
 type Session = { user: Account; subject: string } & SessionSignInView;
 /** A sign-out: r5d's session ended. `endSession` is where the browser
  * goes next to end the sign-in provider's own session too, returning to `/`;
@@ -32,7 +34,7 @@ async function authRequest<T>(path: string, method = "GET"): Promise<T> {
   return body as T;
 }
 
-/** The product shell uses the current environment's own session cookie. Inside Otti Desktop the page has
+/** The product shell uses the current environment's own session cookie. Inside the desktop app the page has
  * no browser session: the app's sign-in is the session (src/app/desktop/session.ts). */
 export const authClient = {
   useSession() {
@@ -50,6 +52,7 @@ export const authClient = {
           signIn: body.signIn ?? null,
           signInMethods: body.signInMethods ?? null,
           recentSignIn: body.recentSignIn ?? null,
+          confirmation: body.confirmation ?? null,
         };
       },
       retry: false,
@@ -78,7 +81,7 @@ export const authClient = {
       window.location.assign(signInUrl({ returnTo: options.callbackURL ?? "/" }));
     },
   },
-  /** Ends this browser's session. The caller decides whether to follow `endSession`. Inside Otti Desktop the app
+  /** Ends this browser's session. The caller decides whether to follow `endSession`. Inside the desktop app it
    * asks in a native dialog and signs this computer out; `signedOut` is false when the person cancelled. Inside the
    * iPhone app the app signs the phone out, which ends this session with it, and shows its sign-in again. */
   async signOut(): Promise<SignOutResult> {
@@ -93,14 +96,10 @@ export const authClient = {
   },
   /** One step of the signed-in account's deletion from Settings → Delete account, confirmed by its handle:
    * `continuing` asks for the same request again, `deleted` means the account is gone and this browser signed out.
+   * The person confirms it's them first, on the page.
    * A refusal throws AccountDeletionError. */
   async deleteAccount(handle: string): Promise<AccountDeletionResult> {
-    const response = await fetch("/api/auth/delete-account", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ handle }),
-    });
+    const response = await confirmedFetch("/api/auth/delete-account", { method: "POST", body: { handle } });
     const body = await readJsonResponse<{ error?: string; code?: string }>(response, "Your account couldn't be deleted");
     if (!response.ok) throw new AccountDeletionError(response.status, body.error ?? "Your account couldn't be deleted", body.code);
     const parsed = accountDeletionResultSchema.safeParse(body);

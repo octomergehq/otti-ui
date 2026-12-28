@@ -13,10 +13,7 @@ interface SecretValueFieldProps {
   /** Adds a button that copies the field's current value, whether or not it is shown. */
   copyable?: boolean;
   disabled?: boolean;
-  /** 44px on phones and 36px from `md` up, as Settings' fields are; 44px everywhere otherwise. */
-  compact?: boolean;
   autoComplete?: string;
-  maxLength?: number;
   describedBy?: string;
 }
 
@@ -33,13 +30,12 @@ export function SecretValueField({
   placeholder,
   copyable = false,
   disabled = false,
-  compact = false,
   autoComplete = "off",
-  maxLength,
   describedBy,
 }: SecretValueFieldProps) {
-  const height = compact ? "h-11 md:h-9" : "min-h-11";
-  const button = compact ? "size-11 md:size-9" : "size-11";
+  // 44px on phones and 36px from `md` up, as Settings' fields are.
+  const height = "h-11 md:h-9";
+  const button = "size-11 md:size-9";
   return (
     <InputGroup className={cn("min-w-0", height)} data-disabled={disabled ? "true" : undefined}>
       <InputGroupInput
@@ -52,7 +48,6 @@ export function SecretValueField({
         autoComplete={autoComplete}
         spellCheck={false}
         disabled={disabled}
-        maxLength={maxLength}
         aria-describedby={describedBy}
       />
       <InputGroupAddon align="inline-end" className="shrink-0 gap-0 py-0">

@@ -1,5 +1,5 @@
 /**
- * This computer in the worker and browser menus, inside Otti Desktop: Start worker (or browser) on this computer
+ * This computer in the worker and browser menus, inside the desktop app: Start worker (or browser) on this computer
  * while the app's own doesn't run, what the app does while it installs, starts or stops it, and why a start didn't go
  * through. The app runs one worker of its own: a worker started with otti-worker is a separate worker, which the menu
  * marks "this computer" when it runs on this computer or in its WSL, and Start is offered beside it. While another

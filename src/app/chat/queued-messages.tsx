@@ -55,7 +55,6 @@ import { withReferenceNames } from "./artifact-reference";
 import { SkillChip } from "./skill-reference-node";
 import { TypedText } from "./user-message-content";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
-import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
 
 type QueuedMessageEntry = QueuedMessageEntries[number];
 /** The two deliveries a queued item can wait with; Force is an action, never a stored state. */
@@ -935,12 +934,12 @@ function QueuedMessageEditor({
   );
 }
 
-/** Why the editor of a queued message sent with otti shows its worker locked, and what runs it elsewhere. */
+/** Why the editor of a queued message sent from the command line shows its worker locked, and what runs it elsewhere. */
 function fixedWorkerNote(worker: string): ReactNode {
   return (
     <>
-      <span className="font-medium text-foreground">{worker}</span>: a message sent with <code className="font-mono">{OTTI_COMMANDS.cli}</code> keeps the
-      worker it was accepted on. To run it on another worker, remove it and send it again from the chat input.
+      <span className="font-medium text-foreground">{worker}</span>: a message sent from the command line keeps the worker it was accepted on. To run it on
+      another worker, remove it and send it again from the chat input.
     </>
   );
 }

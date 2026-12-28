@@ -155,7 +155,7 @@ export function BrowserSessions({ browserId, browserName = null, onShown }: { br
       ) : !payload ? (
         <LoadingState label="Loading browser sessions…" />
       ) : !payload.supported ? (
-        <EmptyState>This browser runs an otti-browser release from before sessions. It updates itself; sessions appear here once it has.</EmptyState>
+        <EmptyState>This browser is too old for sessions. It updates itself; they appear here once it has.</EmptyState>
       ) : (
         <CompactList
           items={payload.sessions}

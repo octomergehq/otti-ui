@@ -1,6 +1,6 @@
 ---
 title: "Hearing from your agents while they work"
-description: Claude can write you a short note between tool calls, and Octomerge shows it in the chat. Over 18 hours of my agents' work it wrote one in 2% of its steps; a section in AGENTS.md and a reminder when an agent goes quiet change that, and the prompt at the end sets up both.
+description: Claude can write you a short note between tool calls, and Octomerge shows it in the chat. My agents rarely wrote one, and longer ones arrived rewritten by another model, without their pictures. A section in AGENTS.md and a reminder when an agent goes quiet change both, and the prompt at the end sets them up.
 date: 2026-12-27
 author: Richard Samuelson
 tags: [guide, agents]
@@ -18,19 +18,19 @@ word.
 
 Anthropic calls them progress updates. A model writes at most one before each tool call, as a thinking block, and
 by default the API sends those blocks back empty. With the display setting `updates`, which is in beta, the
-reasoning stays hidden and each update comes back as a sentence or two.
+reasoning stays hidden and each update comes back as a sentence or two: a summary, which another model writes.
 
 Open LLM Router asks for them on every Claude request Octomerge sends it. The models that write updates are the
 newest ones, such as Claude Opus 5.6, Sonnet 5.6 and Fable 5.2. If your connection lists only older models, add
-these in its settings. Each update shows in the chat as the agent's own text, between its tool calls rather than
+these in its settings. Each update shows in the chat like the agent's other text, between its tool calls rather than
 folded away with them, while it works and afterwards. Showing them changes nothing in what Claude gets back on its
 next step.
 
-Opus 5.6 and Sonnet 5.6 write most short updates as ordinary text, which shows on any connection. Only their longer
+Opus 5.6 and Sonnet 5.6 write short updates as ordinary text, which shows on any connection. Only their longer
 updates come as thinking blocks, and an Anthropic API key connection doesn't ask Anthropic to fill those in. With
-these models you see most of their notes whatever the connection, and what's left is getting Claude to write them:
-Anthropic notes that Opus 5.6 can start calling tools before it tells you its plan, and that Sonnet 5.6 can make
-many tool calls before it says anything.
+these models you see most of their notes whatever the connection. What's left is getting Claude to write them, and to
+keep them short. Anthropic notes that Opus 5.6 can start calling tools before it tells you its plan, and that Sonnet
+5.6 can make many tool calls before it says anything.
 
 ## Two percent
 
@@ -51,13 +51,28 @@ chains of tool calls, and Fable 5.2 sometimes makes its first tool call without 
 agents run at the highest effort, on long tasks. The models do follow an instruction to write updates, and mine had
 only a vague one in my account instructions: "Keep me informed of progress". It changed nothing between tool calls.
 
+## Long notes arrive rewritten
+
+One of my agents asked me to choose between three designs. The pictures were in its message above, it said. I saw no
+picture, only two sentences.
+
+Anthropic does this on purpose. When Claude writes more than a sentence or two beside a tool call, the API doesn't
+return that text, only the summary. In my tests the limit was 200 characters. From there on, pictures, links, lists,
+tables and code were always gone, and now and then a fact was wrong. The agent isn't told: it gets its full text back
+on its next step and goes on as if I had read it.
+
+It wasn't rare. In a week of my chats, 4,097 of 15,518 texts beside a tool call were rewritten, 26%.
+
+Short notes arrive as Claude wrote them, and so do questions and the message that ends a turn. So an agent has to
+keep its notes short and put everything else where it arrives whole.
+
 ## Ask for them
 
 Anthropic tested a few sentences for this. With one that asks for a line before the first tool call and a recap at
 the end, Fable 5.2 wrote a message before its first tool call in every run. Another, "Every few tool calls, give the
 user a one-line update on where things stand.", cut most of the long silences.
 
-This section for AGENTS.md is built from them, with one point added for Octomerge:
+This section for AGENTS.md is built from them, and it keeps each note short enough to arrive as written:
 
 ```markdown
 ## Progress updates
@@ -65,14 +80,27 @@ This section for AGENTS.md is built from them, with one point added for Octomerg
 I follow your work in the chat, and your updates are how I keep up.
 
 - Before your first tool call, say in a line what you're about to do.
-- Every few tool calls, give me a one-line update on where things stand: what you found or finished, and what you're doing next.
-- Write each update in the same message as your next tool call. A message without a tool call ends your turn, and the work stops there.
-- Close with a short recap that stands on its own (what you found, what you did and what's next), so the last message alone gives me the full picture.
+- Every few tool calls, give me an update beside your next tool call: one short sentence of at most 15 words, with one fact and what you do next. For example: "The import fails on empty dates, so I'm fixing the parser."
+- Never write a second sentence or more words than that beside a tool call. What else you found belongs in your last message. If you're a Claude model, I would get a summary that another model writes instead of your text: without pictures, links, lists, tables and code, and sometimes with wrong facts. Nothing tells you when that happens. This also holds in a chat that is already running, however long your earlier notes in it are.
+- When I should get more while you work, such as an answer to my question, a table or pictures, write it to a Markdown file in $OTTI_ROOT/artifacts/$OTTI_SESSION_ID. Link the file in an update of at most 10 words, and carry on.
+- What I have to decide goes into a question (ask_user_questions), together with the pictures or numbers it needs. It reaches me as you wrote it.
+- A message without a tool call ends your turn, and the work stops there. Don't end it only to tell me something.
+- Close with a short recap that stands on its own (what you found, what you did and what's next), so the last message alone gives me the full picture. It reaches me as you wrote it too.
 ```
 
-The added point is the third. In Octomerge a message without a tool call ends the agent's turn, and Anthropic notes
-that Opus 5.5 sometimes ends a turn with a status note. An update written beside the next tool call keeps the work
-going.
+Telling the agents about the 200 characters wasn't enough. In my own chats that brought the rewritten notes from 27% to
+15%, and a rule to stay below that number didn't lower it further, because Claude can't count characters. It can keep
+to one short sentence.
+
+I tested the section with Claude Opus 5.6 at its highest effort, on tasks of about 20 to 45 steps. Of 152 notes,
+none was rewritten. Without it, 172 of 300 were. When I asked something in the middle of the work, the agent
+answered in a sentence, put the details in a file and carried on.
+
+New chats follow the section from the start. Chats that are already running tend to keep the length of their earlier
+notes until their context is compacted.
+
+In Octomerge a message without a tool call ends the agent's turn, and Anthropic notes that Opus 5.5 sometimes ends a
+turn with a status note. An update written beside the next tool call keeps the work going.
 
 ## A reminder when an agent goes quiet
 
@@ -125,9 +153,12 @@ Then show me the section as my AGENTS.md now has it, and tell me where the watch
 I follow your work in the chat, and your updates are how I keep up.
 
 - Before your first tool call, say in a line what you're about to do.
-- Every few tool calls, give me a one-line update on where things stand: what you found or finished, and what you're doing next.
-- Write each update in the same message as your next tool call. A message without a tool call ends your turn, and the work stops there.
-- Close with a short recap that stands on its own (what you found, what you did and what's next), so the last message alone gives me the full picture.
+- Every few tool calls, give me an update beside your next tool call: one short sentence of at most 15 words, with one fact and what you do next. For example: "The import fails on empty dates, so I'm fixing the parser."
+- Never write a second sentence or more words than that beside a tool call. What else you found belongs in your last message. If you're a Claude model, I would get a summary that another model writes instead of your text: without pictures, links, lists, tables and code, and sometimes with wrong facts. Nothing tells you when that happens. This also holds in a chat that is already running, however long your earlier notes in it are.
+- When I should get more while you work, such as an answer to my question, a table or pictures, write it to a Markdown file in $OTTI_ROOT/artifacts/$OTTI_SESSION_ID. Link the file in an update of at most 10 words, and carry on.
+- What I have to decide goes into a question (ask_user_questions), together with the pictures or numbers it needs. It reaches me as you wrote it.
+- A message without a tool call ends your turn, and the work stops there. Don't end it only to tell me something.
+- Close with a short recap that stands on its own (what you found, what you did and what's next), so the last message alone gives me the full picture. It reaches me as you wrote it too.
 </section>
 
 <skill>

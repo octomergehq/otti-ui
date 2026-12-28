@@ -23,7 +23,8 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { useProjectCreation } from "@/app/project-creation";
-import { carrySidebarPosition, sidebarOrderScope } from "@/app/components/SidebarOrdering";
+import { carrySidebarPosition, projectOrderScope } from "@/app/components/SidebarOrdering";
+import { folderOfProjectNow, refreshProjectFolders } from "@/app/folders/folders";
 import { AddCandidateProject } from "@/app/git-providers/remote-candidate";
 import type { AddedProject } from "@/app/git-providers/add-remote-project";
 import { useGitProviders } from "@/app/git-providers/git-providers";
@@ -114,12 +115,18 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
   latest.current = { navigate, jobs, dismiss, onClose, repositoryKey: request.repositoryKey };
   const started = useRef(false);
   /** New Chat in the project, chosen, as the `+` of a project of the user's opens it. `added`: the dialog added the
-   * project, which takes the team project's place in a sidebar ordered by hand, as its group takes the team project's. */
+   * project, which takes the team project's place in a list ordered by hand, as its group takes the team project's and its
+   * folder is that one's. */
   const startChat = useCallback((project: AddedProject, added = true) => {
     if (started.current) return;
     started.current = true;
     const { navigate, jobs, dismiss, onClose, repositoryKey } = latest.current;
-    if (added) void carrySidebarPosition(sidebarOrderScope("projects"), teamProjectGroupKey(repositoryKey), project.id).catch(console.error);
+    if (added) {
+      const group = teamProjectGroupKey(repositoryKey);
+      const folder = folderOfProjectNow(group) ?? folderOfProjectNow(project.id);
+      void carrySidebarPosition(projectOrderScope(folder), group, project.id).catch(console.error);
+      void refreshProjectFolders();
+    }
     void queryClient.invalidateQueries({ queryKey: ["getRecentChats"] });
     // New Chat shows the project: its creation's notice has nothing more to say.
     const job = jobs.find((item) => item.status === "ready" && item.projectId === project.id);

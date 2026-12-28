@@ -18,6 +18,7 @@ import { usageIndexStatus } from "./usage-model";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useAgentHosts } from "./agents/agent-hosts-api";
 import { agentLabel, byAgentOrder, listText } from "./agents/agent-names";
+import { usePasskeys } from "@/app/confirmation/confirmation";
 
 export type SettingsStatus = { text: string; tone: StatusTone };
 
@@ -57,6 +58,7 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
   const { billing } = useBilling();
   // Only where the account signs in through r5d's broker.
   const session = authClient.useSession();
+  const passkeys = usePasskeys();
   const { systemTheme } = useThemeState();
 
   const status: Partial<Record<SettingsPageId, SettingsStatus>> = {};
@@ -65,6 +67,10 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
   if (signInMethods) {
     const connected = signInMethods.methods.filter((entry) => entry.connected).map((entry) => entry.method);
     status["sign-in-methods"] = { text: connected.length ? signInMethodList(connected, "and") : "None known", tone: "muted" };
+  }
+  if (passkeys.data?.status === 200) {
+    const count = passkeys.data.payload.passkeys.length;
+    status.passkeys = { text: count ? plural(count, "passkey") : "None", tone: "muted" };
   }
 
   if (providers.data?.status === 200) {
@@ -218,11 +224,11 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
           : subscription.cancelAtPeriodEnd
             ? { text: `${plan} · Ends${date ? ` ${date}` : ""}`, tone: "warn" }
             : { text: `${plan}${date ? ` · Renews ${date}` : ""}`, tone: "ok" };
-    } else if (seats.waitlist?.state === "waiting")
-      status.billing = { text: seats.waitlist.position !== null ? `No plan · #${seats.waitlist.position} in line for a seat` : "No plan · In line for a seat", tone: "warn" };
-    else if (seats.waitlist?.state === "offered") status.billing = { text: "No plan · A seat is held for you", tone: "warn" };
-    else if (access.canRunAgents) status.billing = { text: name ?? "Agents run", tone: "ok" };
-    else status.billing = { text: "No plan", tone: "error" };
+    } else if (subscription?.trialPaymentFailed) status.billing = { text: `${name} · Payment failed`, tone: "error" };
+    else if (seats.waitlist?.state === "waiting")
+      status.billing = { text: seats.waitlist.position !== null ? `${name} · #${seats.waitlist.position} in line for a seat` : `${name} · In line for a seat`, tone: "ok" };
+    else if (seats.waitlist?.state === "offered") status.billing = { text: `${name} · A seat is held for you`, tone: "warn" };
+    else status.billing = { text: name ?? "", tone: "ok" };
   }
 
   return status;

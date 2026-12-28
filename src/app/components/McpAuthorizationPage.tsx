@@ -4,8 +4,8 @@
  * the request. Signed in, they see which app asks (its name as its Client ID Metadata Document gives it, and the host
  * that serves that document), where the browser goes back to, and choose what it may do: read only, or read and
  * write (otti's two levels, never more). Approving sends the browser back to the app with a code; denying sends it
- * back with the refusal. Only a signed-in browser decides: no credential can, and approving takes a recent sign-in (a
- * session that signed in more than 2 hours ago confirms it's the person first, src/app/recent-sign-in.tsx).
+ * back with the refusal. Only a signed-in browser decides: no credential can, and to approve, the person confirms it's
+ * them first (src/app/confirmation/).
  */
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, LogIn, Plug } from "lucide-react";
@@ -25,7 +25,7 @@ import type { McpConnectionScope } from "../../../shared/mcp-connections";
 const ACCESS: Record<McpConnectionScope, { label: string; description: string }> = {
   "r5dctl:write": {
     label: "Read and write",
-    description: "Use otti's commands: read your projects and chats, start agents on your workers and message them, create branches and run commands on your workers.",
+    description: "Read your projects and chats, start agents on your workers and message them, create branches and run commands on your workers.",
   },
   "r5dctl:read": {
     label: "Read only",

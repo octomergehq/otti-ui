@@ -143,7 +143,7 @@ export function PromptAccessSection({
   projectId: string | null;
   branchName: string | null;
   open: boolean;
-  /** A requester (or a team) the form starts with: the chat's request banner's Review…. */
+  /** A requester (or a team) the form starts with: the chat's request banner's Review. */
   initialGrantee?: PromptGranteeChoice | null;
   /** Scroll the section into view when the dialog opens. */
   focus?: boolean;
@@ -159,7 +159,7 @@ export function PromptAccessSection({
   const offered = providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
   const providers = useMemo(() => offered && withoutDaybreak(offered), [offered]);
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: open, refetchInterval: open ? 5_000 : false });
-  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt) : [];
+  const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery) : [];
   const [grantee, setGrantee] = useState("");
   const [wanted, setWanted] = useState<ContextSelection | null>(null);
   const [workerLabel, setWorkerLabel] = useState<string | null>(null);

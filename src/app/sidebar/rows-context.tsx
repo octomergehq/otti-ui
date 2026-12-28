@@ -13,6 +13,7 @@ import { createContext, useContext, useMemo, useRef, type ReactNode } from "reac
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import type { BranchState } from "../../../shared/branch-state";
 import type { ListSession, OwnListSession, TeammateListSession } from "./list-data";
+import type { Chosen, ClickKeys } from "./list-selection";
 
 export type BranchFacts = {
   /** Visible sessions the branch holds; null while unknown. */
@@ -60,6 +61,12 @@ export type RowsContext = {
   teams: ReadonlyMap<string, { name: string; role: "admin" | "member" }>;
   /** The project's key in team paths (team branch actions). */
   repositoryKey: (projectId: string) => string | null;
+  /** The chats chosen together (list-selection.tsx), and whether a click on a chat was one of choosing; absent where the
+   * page's rows can't be chosen. */
+  chosen?: Chosen;
+  choose?: (keys: ClickKeys, rowKey: string) => boolean;
+  /** Archives them all, where E is pressed on one of several; false otherwise. */
+  archiveChosen?: (sessionId: string) => boolean;
 };
 
 /** What rows call: the same object for as long as its provider is mounted. */
@@ -71,6 +78,8 @@ export type RowActions = {
   openWork: (session: ListSession) => void;
   showMore: (sessionId: string) => void;
   projectSlug: (projectId: string) => string | undefined;
+  choose: (keys: ClickKeys, rowKey: string) => boolean;
+  archiveChosen: (sessionId: string) => boolean;
 };
 
 const EMPTY_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state: null };
@@ -98,6 +107,8 @@ const ActionsContext = createContext<RowActions>({
   openWork: () => {},
   showMore: () => {},
   projectSlug: () => undefined,
+  choose: () => false,
+  archiveChosen: () => false,
 });
 
 /** The whole value: for a row's open menu and the card, which show while they are mounted. */
@@ -123,6 +134,8 @@ function Provider({ value, children }: { value: RowsContext; children: ReactNode
       openWork: (session) => latest.current.openWork(session),
       showMore: (sessionId) => latest.current.showMore(sessionId),
       projectSlug: (projectId) => latest.current.projectSlug(projectId),
+      choose: (keys, rowKey) => latest.current.choose?.(keys, rowKey) ?? false,
+      archiveChosen: (sessionId) => latest.current.archiveChosen?.(sessionId) ?? false,
     }),
     [],
   );

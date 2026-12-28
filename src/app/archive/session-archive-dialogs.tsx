@@ -31,7 +31,7 @@ import {
   type TeamName,
 } from "./session-archive-model";
 
-const STATUS_WORDS: Record<string, string> = { running: "running", recovering: "recovering", paused: "paused", stopping: "stopping", queued: "queued", waiting: "waiting" };
+const STATUS_WORDS: Record<string, string> = { running: "running", recovering: "continuing after an interruption", paused: "paused", stopping: "stopping", queued: "queued", waiting: "waiting" };
 const statusWords = (status: string) => STATUS_WORDS[status] ?? status;
 
 /** "2 running, 2 waiting": how many sub-agents are at work in each status. */

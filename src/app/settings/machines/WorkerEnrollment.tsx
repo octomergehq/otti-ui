@@ -12,7 +12,7 @@
  * this component's state: a reload or Done forgets it, and the server keeps
  * only its hash. Open tokens are listed with Revoke; tokens used in the last
  * day show the machine that used it. The list polls every 5 s while a token is
- * open, so a used token moves out of it. Inside Otti Desktop tokens are a
+ * open, so a used token moves out of it. Inside the desktop app tokens are a
  * browser session's: the part says so and opens Settings → Workers in the
  * browser, and reads nothing.
  */
@@ -68,7 +68,7 @@ const ACCESS_CHOICES: Array<{ value: Kind; title: string; description: string; w
   {
     value: "full",
     title: "Worker",
-    description: `Full access, for this worker only: it holds a workspace, and agents there run with your secrets. Only for a machine you trust. It can't use ${OTTI_COMMANDS.cli}, connect anything else or approve sign-ins.`,
+    description: `Full access, for this worker only: it holds a workspace, and agents there run with your secrets. Only for a machine you trust. It can't use the command-line tool, connect anything else or approve sign-ins.`,
   },
   {
     value: "remote",
@@ -226,7 +226,7 @@ export function WorkerEnrollment({
     queryKey: ENROLLMENTS_QUERY_KEY,
     queryData: {},
     staleTime: 0,
-    // A browser session's: inside Otti Desktop the part opens in the browser instead.
+    // A browser session's: inside the desktop app the part opens in the browser instead.
     enabled: !inDesktop,
     // While a token is open, the page sees it used.
     refetchInterval: (current) => (current.state.data?.status === 200 && current.state.data.payload.enrollments.some((row) => row.state === "open") ? 5000 : false),
@@ -306,7 +306,7 @@ export function WorkerEnrollment({
   if (inDesktop)
     return (
       <BrowserOnlyNote path={`${APP_ROUTE_PATHS.settingsWorkers}#enrollment`}>
-        Enrollment tokens are made in your browser: they need your browser session, which Otti Desktop doesn&apos;t use.
+        Enrollment tokens are made in your browser: they need your browser session, which the desktop app doesn&apos;t use.
       </BrowserOnlyNote>
     );
 

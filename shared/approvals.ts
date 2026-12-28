@@ -7,6 +7,7 @@
  * The shapes the web app, the command-line tool and the server share.
  */
 import { z } from "zod";
+import { confirmationProofSchema, confirmationWaysSchema } from "./confirmation";
 
 /** The request waits for the owner: the refusal's `approval` names it. */
 export const APPROVAL_REQUIRED = "approval_required";
@@ -50,10 +51,6 @@ export const approvalSummarySchema = z.object({
 });
 export type ApprovalSummary = z.infer<typeof approvalSummarySchema>;
 
-/** How the owner can confirm it's them: a code sent to their email, signing in again, a passkey. */
-export const CONFIRMATION_METHODS = ["passkey", "code", "sign_in"] as const;
-export type ConfirmationMethod = (typeof CONFIRMATION_METHODS)[number];
-
 /** What a request's page shows. */
 export const approvalViewSchema = approvalSummarySchema.extend({
   status: z.enum(APPROVAL_STATUSES),
@@ -70,38 +67,23 @@ export const approvalViewSchema = approvalSummarySchema.extend({
       chat: chatReferenceSchema.nullable(),
     })
     .nullable(),
-  /** Who else may prompt the chat that asks, until when (null: until it is ended). */
-  prompters: z.array(z.object({ name: z.string(), until: z.string().nullable() })),
+  /** The agent's work goes back to no person's message: agents that write to each other, for example. */
+  unclear: z.boolean(),
+  /** Who else may prompt a chat of the account, until when (null: until it is ended). `chat`: which one, null for the one
+   * that asks. */
+  prompters: z.array(z.object({ name: z.string(), until: z.string().nullable(), chat: chatReferenceSchema.nullable() })),
+  /** Why the owner is asked, where that isn't plain: an agent mostly shares its own chat without asking. */
+  why: z.string().nullable(),
   decidedAt: z.string().nullable(),
   /** It ended after it was approved: nobody sent it again within its hour. */
   unused: z.boolean(),
-  /** How it can be confirmed here, the first one preferred, none while that can't be said; `email` is where a code goes,
-   * shortened. `signedIn`: this browser signed in after the request was made, which confirms it where signing in does. */
-  confirm: z.object({ methods: z.array(z.enum(CONFIRMATION_METHODS)), email: z.string().nullable(), signedIn: z.boolean() }),
+  /** How it's confirmed that the owner approves, no way while that can't be said. `signedIn`: this browser signed in
+   * after the request was made, which confirms it where signing in does. */
+  confirm: confirmationWaysSchema.extend({ signedIn: z.boolean() }),
 });
 export type ApprovalView = z.infer<typeof approvalViewSchema>;
-
-/** The digits of an emailed code. */
-export const CONFIRMATION_CODE_LENGTH = 6;
-/** A typed code without its spaces, or null when it isn't one. */
-export function parseConfirmationCode(typed: string): string | null {
-  const digits = typed.replace(/[\s-]/g, "");
-  return new RegExp(`^\\d{${CONFIRMATION_CODE_LENGTH}}$`).test(digits) ? digits : null;
-}
-
-/** Why a confirmation wasn't taken, in the API's `code`. */
-export const CONFIRMATION_ERRORS = {
-  /** Another code than the one sent. */
-  codeWrong: "confirmation_code_wrong",
-  /** No code waits: it expired, was used, or was tried too often. */
-  codeGone: "confirmation_code_gone",
-  /** Too many codes were asked for: try later. */
-  codeLimit: "confirmation_code_limit",
-  /** The email couldn't be sent. */
-  codeUnsent: "confirmation_code_unsent",
-  /** The person has to sign in again first. */
-  signIn: "confirmation_sign_in_required",
-} as const;
+/** An approved request, and the proof that the page which approved it now holds: the person just confirmed it's them. */
+export const approvedViewSchema = approvalViewSchema.extend({ proof: confirmationProofSchema.nullable() });
 
 /** The request was decided, used or ended meanwhile. */
 export const APPROVAL_NOT_WAITING = "approval_not_waiting";

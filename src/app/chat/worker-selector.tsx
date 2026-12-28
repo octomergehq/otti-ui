@@ -37,7 +37,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
 import type { PromptWorker } from "./worker-selection";
-import { promptWorkers, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
+import { promptWorkers, refusedText, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
 import { compareWorkerRows, MachineScreenLink, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type ShellBranch, type WorkerRowState } from "./worker-row";
 import { AddWorkerDialog } from "@/app/components/AddWorker";
@@ -107,6 +107,7 @@ function useRemotesOpen(shell: boolean): [boolean, (open: boolean) => void] {
 
 const SUMMARY_DOT: Record<WorkerRowState, string> = {
   ready: "bg-emerald-500",
+  attention: "bg-amber-500",
   repair: "bg-amber-500",
   stale: "bg-amber-500",
   stalled: "bg-destructive",
@@ -249,7 +250,7 @@ export function useWorkerMenu(
   const [adding, setAdding] = useState(false);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
-  // Inside Otti Desktop: the app's own worker and the account's other workers on this computer, marked in the list,
+  // Inside the desktop app: the app's own worker and the account's other workers on this computer, marked in the list,
   // and the app's worker's Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("worker");
   // Starting the app's own gives a chat nowhere to run where it is a remote (on Windows).
@@ -282,6 +283,11 @@ export function useWorkerMenu(
   const selectedNotTakingWork = selectedWorker?.live === true && !selectedUpdateRequired && !!selectedWorker.notTakingWork;
   // Being repaired: the chats on it wait until that is done.
   const selectedRepaired = !!selectedWorker && workerRowState(selectedWorker) === "repair";
+  // This branch's commits, or all of its changes, don't get off the worker: other branches' say nothing about this chat.
+  const selectedRefusal =
+    selectedWorker && workerRowState(selectedWorker) === "attention"
+      ? (selectedWorker.refusals?.find((refusal) => refusal.branchName === null || (refusal.projectId === shellBranch?.projectId && refusal.branchName === shellBranch.branchName)) ?? null)
+      : null;
   // Every slot of this kind in use: a command (or terminal) started now is refused until one ends.
   const selectedSlots = selectedWorker?.live && !selectedUpdateRequired ? (selectedWorker.capacity?.[slots] ?? null) : null;
   const selectedFullText = selectedSlots && freeSlots(selectedSlots) === 0 ? freeSlotsText(slots, selectedSlots).toLowerCase() : null;
@@ -297,21 +303,25 @@ export function useWorkerMenu(
           ? { className: "bg-amber-500", label: "Selected worker is not responding" }
           : selectedRepaired
             ? { className: "bg-amber-500", label: selectedWorker.remediation?.needsUser ? "The selected worker's repair needs you" : "Selected worker is being repaired" }
+            : selectedRefusal
+              ? { className: "bg-amber-500", label: `Selected worker: ${refusedText(selectedRefusal)}` }
             : selectedFullText
               ? { className: "bg-amber-500", label: `Selected worker: ${selectedFullText}` }
               : null,
-    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : selectedRepaired ? `, ${workerStatusText(selectedWorker).toLowerCase()}` : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
+    ariaLabel: `${selectedLabel ?? (loading ? "loading" : "none selected")}${selectedUpdateRequired ? ", update required" : selectedNotTakingWork ? ", not taking work" : selectedStale ? ", not responding" : selectedRepaired ? `, ${workerStatusText(selectedWorker).toLowerCase()}` : selectedRefusal ? `, ${refusedText(selectedRefusal)}` : ""}${selectedFullText ? `, ${selectedFullText}` : ""}`,
     title: selectedUpdateRequired
       ? `Select worker (${selectedWorker.label} needs an update: ${selectedWorker.updateRequired})`
       : selectedNotTakingWork || selectedStale || selectedRepaired
         ? `Select worker (${selectedWorker.label}: ${workerStatusText(selectedWorker)})`
+        : selectedRefusal
+          ? `Select worker (${selectedLabel}: ${refusedText(selectedRefusal)}. ${selectedRefusal.message})`
         : selectedFullText
           ? `Select worker (${selectedLabel}: ${selectedFullText})`
           : selectedWorker?.description
             ? `Select worker (${selectedWorker.label}: ${selectedWorker.description})`
             : "Select worker",
   };
-  const machines = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }) : [];
+  const machines = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery, { remotes: true }) : [];
   const reported = new Map(machines.map((machine) => [machine.id, machine]));
   const rows: PromptWorker[] = workers.map((worker) => reported.get(worker.id) ?? worker);
   if (selectedLabel && !selectedWorker) rows.push({ id: `missing:${selectedLabel}`, label: selectedLabel, live: false, socketConnected: false, activity: null, aheadOfOriginBranches: [] });

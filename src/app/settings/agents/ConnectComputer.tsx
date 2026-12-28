@@ -1,5 +1,5 @@
 /**
- * How a computer becomes an agent host: the command that starts Otti Connect
+ * How a computer becomes an agent host: the command that starts Octomerge Connect
  * against this server, then the code to approve, then each agent's own
  * sign-in on that computer. The page
  * shows the steps in place while there is no host, and in a sheet from
@@ -18,7 +18,7 @@ import { AGENT_MAKERS, agentLabel, OTTI_CONNECT, YOUR_AGENTS_DOCS } from "./agen
 
 /** The three steps: run the command, approve its code, sign in to the agents there. */
 export function ConnectSteps({ connectCommand }: { connectCommand: string }) {
-  // Otti Connect starts from npm: the computer needs Node.js (the manual's "What you need").
+  // Octomerge Connect starts from npm: the computer needs Node.js (the manual's "What you need").
   const needsNode = /^npx\s/.test(connectCommand.trim());
   return (
     <ol className="min-w-0 space-y-4">

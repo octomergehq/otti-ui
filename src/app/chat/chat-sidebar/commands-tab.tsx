@@ -8,13 +8,17 @@
  * finished ones folded until the reader opens or folds them, and that choice is kept in this browser. The arrow keys
  * move between the commands. The head says what runs. A command whose worker isn't reporting keeps its place, with when
  * it was last reported instead of a spinner and a running time, and isn't counted among what runs (stale-run.tsx). A
- * teammate (`team`) reads the same, through the team, without Stop, which is the owner's.
+ * running shell its person opened has the Shell view's icon instead of a spinner and no output here: choosing it opens it
+ * in the Shell view (open-shell.ts). A teammate (`team`) reads the same, through the team, without the shells and without
+ * Stop, which are the owner's.
  */
+import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
 import { TONE } from "@/app/sidebar/tones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Bot, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, TriangleAlert, Unplug } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { openableShell, useOpenShell } from "../open-shell";
 import { processAgentName } from "../process-scope";
 import { ProcessTerminal, TerminalCopyMenu } from "../process-terminal";
 import { ProcessElapsed, ProcessStopButton, ProcessStopConfirmation, formatProcessDuration, useProcessStopRequest } from "../running-processes-dialog";
@@ -46,6 +50,7 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
   const reader = useMemo(() => (team === null ? null : { team, sessionId }), [team, sessionId]);
   const choices = useCommandOpenChoices();
   const { request, confirmation } = useProcessStopRequest();
+  const openShell = useOpenShell();
   const now = useNow(30_000);
   // The command the keyboard was last on.
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -55,8 +60,9 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
   // One list: what runs, then what finished. A command that ends keeps its row (and whether it is open) as it moves.
   const rows = useMemo(() => [...running, ...finished.filter((run) => !runningIds.has(run.runId))], [running, finished, runningIds]);
   const order = useMemo(() => rows.map((run) => run.runId), [rows]);
-  // A running command shows open and a finished one folded, until the reader opens or folds it.
-  const isOpen = (run: ProcessRun) => choices.get(run.runId) ?? runningIds.has(run.runId);
+  // A running command shows open and a finished one folded, until the reader opens or folds it. A running shell opens in
+  // the Shell view instead.
+  const isOpen = (run: ProcessRun) => !openableShell(run) && (choices.get(run.runId) ?? runningIds.has(run.runId));
 
   const onRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>, runId: string) => {
     const index = order.indexOf(runId);
@@ -96,7 +102,7 @@ export function CommandsTab({ sessionId, team = null, onOpenCommand }: CommandsT
           if (element) buttons.current.set(run.runId, element);
           else buttons.current.delete(run.runId);
         }}
-        onToggle={() => chooseCommandOpen(run.runId, !open)}
+        onChoose={() => (openableShell(run) ? openShell(run) : chooseCommandOpen(run.runId, !open))}
         onFocus={() => setFocusedId(run.runId)}
         onKeyDown={(event) => onRowKeyDown(event, run.runId)}
         onStop={!reader && runningIds.has(run.runId) ? () => request([run], buttons.current.get(run.runId)) : null}
@@ -195,10 +201,14 @@ function statusWords(run: ProcessRun, stopping: boolean): string {
   return runEnding(run).text;
 }
 
+const ShellIcon = BRANCH_VIEW_ICONS.shell;
+
 function StatusIcon({ run, stopping }: { run: ProcessRun; stopping: boolean }) {
   const className = "size-4 shrink-0";
   if (isStaleRun(run)) return <Unplug aria-hidden="true" className={cn(className, TONE.warn)} />;
   if (run.status === "unresolved" && !stopping) return <TriangleAlert aria-hidden="true" className={cn(className, "text-amber-500")} />;
+  // A shell waits for its person: nothing spins.
+  if (isRunActive(run) && run.shell && !stopping) return <ShellIcon aria-hidden="true" className={cn(className, TONE.live)} />;
   if (isRunActive(run)) return <LoaderCircle aria-hidden="true" className={cn(className, "animate-spin", stopping ? TONE.bad : TONE.live)} />;
   if (run.status === "cancelled") return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
   return runEnding(run).failed ? <CircleX aria-hidden="true" className={cn(className, TONE.bad)} /> : <CircleCheck aria-hidden="true" className={cn(className, "text-green-500")} />;
@@ -239,7 +249,7 @@ function CommandRow({
   now,
   reader,
   buttonRef,
-  onToggle,
+  onChoose,
   onFocus,
   onKeyDown,
   onStop,
@@ -257,7 +267,8 @@ function CommandRow({
   now: number;
   reader: ProcessReader | null;
   buttonRef: Ref<HTMLButtonElement>;
-  onToggle: () => void;
+  /** Opens or folds it; opens a running shell in the Shell view. */
+  onChoose: () => void;
   /** Focus came into the row (its title or an action): it becomes the row the keyboard is on. */
   onFocus: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
@@ -275,10 +286,11 @@ function CommandRow({
   const active = isRunActive(run);
   const stale = isStaleRun(run);
   const title = runTitle(run);
+  const opensShell = openableShell(run) !== null;
   const ending = active ? null : runEnding(run);
   const stop = onStop && active ? onStop : null;
   const outputId = `command-output-${run.runId}`;
-  const label = `${title.text}: ${statusWords(run, stopping)}${agentName ? `, sub-agent ${agentName}` : ""}`;
+  const label = `${opensShell ? "Open shell" : title.text}: ${statusWords(run, stopping)}${agentName ? `, sub-agent ${agentName}` : ""}`;
   const endedAt = active ? undefined : runEndedAt(run, shown);
   const took = endedAt ? (Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000 : Number.NaN;
   const facts: ReactNode[] = [
@@ -342,11 +354,11 @@ function CommandRow({
           ref={buttonRef}
           type="button"
           tabIndex={tabbable ? 0 : -1}
-          aria-expanded={open}
+          aria-expanded={opensShell ? undefined : open}
           aria-controls={open ? outputId : undefined}
           aria-label={label}
-          title={open ? undefined : commandHint(run.command)}
-          onClick={onToggle}
+          title={opensShell ? "Open shell" : open || run.shell ? undefined : commandHint(run.command)}
+          onClick={onChoose}
           onKeyDown={onKeyDown}
           className={cn(
             "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { BRANCH_NAME_MAX_BYTES } from "@ricsam/r5d-api/branch-names";
-import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
 
 /**
  * What an agent's model context is made of, as the chat's context panel shows
@@ -54,7 +53,7 @@ export const CONTEXT_SECTIONS: Record<ContextSectionId, ContextSectionInfo> = {
   "account-instructions": { label: "Account AGENTS.md", description: "Your account instructions." },
   "project-instructions": { label: "Project AGENTS.md", description: "The root AGENTS.md of this chat's project checkout." },
   "private-instructions": { label: "Private AGENTS.md", description: "Your private instructions for this project, kept outside its repository." },
-  skills: { label: "Skills", description: `How the agent finds your account and project skills (${OTTI_COMMANDS.cli} get skills) and uses one: it reads a skill's SKILL.md before following it.` },
+  skills: { label: "Skills", description: "How the agent finds your account and project skills and uses one: it reads a skill's SKILL.md before following it." },
   guidance: {
     label: "Platform guidance",
     description: "How to work here: scope, files, Git, credentials, browser safety, sub-agents, plans and shared resources.",
@@ -83,6 +82,10 @@ export const MCP_TOOLS_INFO: ContextSectionInfo = {
 /** The `computer` tool's entry: a tool group of its own, which an account's
  * conversations have once one of its workers ever reached a screen. */
 export const COMPUTER_TOOLS_ID = "computer";
+
+/** The system prompt's one entry in a published chat's composition, in place of its sections: it only says that the
+ * system prompt isn't shown there. */
+export const PUBLISHED_SYSTEM_ID = "system-prompt";
 
 /** The core tools' entry in a composition. */
 export const CORE_TOOLS_ID = "tools";

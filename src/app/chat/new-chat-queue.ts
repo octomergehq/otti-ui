@@ -34,6 +34,7 @@
  * through storage events.
  */
 import { client, queryClient } from "@/api/client";
+import { toast } from "@/components/ui/toast";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, operationGoesOn, requestOutcomeUnknown } from "@/api/request-outcome";
 import type { MessageAttachment } from "../../../shared/message-attachments";
@@ -98,6 +99,8 @@ export type NewChatQueueEntry = {
   workerLabel: string;
   /** The browser the chat uses, chosen in New Chat's browser menu; absent: the account's default. */
   browserId?: string;
+  /** The folder of the sidebar the chat starts in; absent: none. */
+  folderId?: string;
   connection?: ModelConnectionRef;
   model?: string;
   effort?: ModelRunOptions["effort"];
@@ -128,6 +131,8 @@ export type NewChatSubmission = {
   workerLabel: string;
   /** The browser the chat uses; null or absent: the account's default. */
   browserId?: string | null;
+  /** The folder of the sidebar it starts in; null or absent: none. */
+  folderId?: string | null;
 } & ContextSelection;
 
 /** Where the chat goes: a branch of one of the account's projects (or a new branch of it), with a launch link's work
@@ -225,6 +230,7 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
       : {}),
     workerLabel: v.workerLabel,
     ...(typeof v.browserId === "string" && v.browserId ? { browserId: v.browserId } : {}),
+    ...(typeof v.folderId === "string" && v.folderId ? { folderId: v.folderId } : {}),
     ...(connection && typeof v.model === "string" ? { connection, model: v.model, ...settledRunOptions(runOptionsOf(v)) } : {}),
     ...(launch ? { launch } : {}),
     step: v.step as NewChatQueueEntry["step"],
@@ -471,19 +477,23 @@ async function createBranch(entry: NewChatQueueEntry, signal: AbortSignal): Prom
 const finished = (): Partial<NewChatQueueEntry> => ({ step: "done", status: "done", finishedAt: new Date().toISOString() });
 
 /** Create the chat under the entry's id, on its branch, which exists by now, or in the account's workspace for a
- * workspace chat; repeating it finds the same chat. A launch's chat is created with the link's work items and share.
+ * workspace chat; repeating it finds the same chat. A launch's chat is created with the link's work items and share, or
+ * without the share, which a line says, when its team shares as many sessions as it can without the Team plan.
  * An empty chat is done then. */
 async function createSession(entry: NewChatQueueEntry): Promise<Partial<NewChatQueueEntry>> {
   const choices = {
     id: entry.id,
     ...(entry.workerLabel ? { workerLabel: entry.workerLabel } : {}),
     ...(entry.browserId ? { browserId: entry.browserId } : {}),
+    ...(entry.folderId ? { folderId: entry.folderId } : {}),
   };
   if (entry.project) {
-    await client.createProjectSession({
+    const created = await client.createProjectSession({
       params: { id: entry.project.id },
       body: { ...choices, branchName: entry.branchName, ...(entry.launch ? { launch: entry.launch } : {}) },
     });
+    // It stays until it's dismissed: whoever launched the chat counts on the team reading along.
+    if (created.payload.notShared) toast.error(created.payload.notShared);
     void queryClient.invalidateQueries({ queryKey: ["getProjectChats", entry.project.id] });
   } else {
     await client.createWorkspaceSession({ body: choices });
@@ -499,7 +509,7 @@ async function waitForWorker(entry: NewChatQueueEntry, signal: AbortSignal): Pro
   for (;;) {
     const response = await poll(() => client.getUserWorkers({}), failures);
     if (response) {
-      const worker = promptWorkers(response.payload, Date.now()).find((candidate) => candidate.label === entry.workerLabel);
+      const worker = promptWorkers(response.payload, "now").find((candidate) => candidate.label === entry.workerLabel);
       if (!worker) throw new StepError(`Worker '${entry.workerLabel}' is not enrolled in your account any more. Remove this message and send it again on another worker.`);
       if (worker.live && worker.liveness !== "stale" && !worker.updateRequired && !worker.notTakingWork) break;
       setLive(entry.id, {
@@ -718,6 +728,7 @@ export async function enqueueNewChat(submission: NewChatSubmission, destination:
     ...where,
     workerLabel: submission.workerLabel,
     ...(submission.browserId ? { browserId: submission.browserId } : {}),
+    ...(submission.folderId ? { folderId: submission.folderId } : {}),
     ...messageModelFields(submission),
     status: "pending",
   };

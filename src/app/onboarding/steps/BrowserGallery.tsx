@@ -38,7 +38,7 @@ const FILMS: readonly Film[] = [
     id: "port-forward",
     label: "Port forward",
     icon: Waypoints,
-    title: "Every worker's localhost, in one browser.",
+    title: "Every computer's localhost, in one browser.",
     text: "Agents forward their dev servers to your own browser, then click through what they built.",
     video: galleryFilmUrl("port-forward"),
     poster: portForwardPoster,

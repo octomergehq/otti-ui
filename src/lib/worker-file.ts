@@ -2,11 +2,14 @@ import {
   CONVERSATION_FILE_KINDS,
   CONVERSATION_FILE_SOURCES,
   CONVERSATION_FILE_UNAVAILABLE,
+  RECORDED_VERSION_REASONS,
   ownConversationFileUrl,
   publicConversationFileUrl,
+  recordedVersionReasonText,
   teamConversationFileUrl,
   type ConversationFileKind,
   type ConversationFileSource,
+  type RecordedVersionReason,
 } from "../../shared/conversation-files";
 import {
   formatWorkerFileLines,
@@ -27,15 +30,19 @@ export const NO_SOURCE_WORKER = "File unavailable: this message has no recorded 
  * worker or the conversation's own copy (`servedFrom`, null when the server
  * didn't say), and the worker is never named;
  * `kind` is how it came into the conversation (`x-r5d-file-recorded`). A live
- * address answers with a record where it can't read the file live: an
- * attachment whose worker was replaced or removed, a fork's copy of its
- * original's file. `path` is the file a live read read when it isn't
+ * address answers with a record where it can't read the file where it is: its
+ * worker is disconnected, doesn't answer, was replaced or removed, or it is a
+ * fork's copy of its original's file. `live` says why (`because`, with the
+ * worker it is about) and when the file was recorded; null for any other
+ * recorded file. `path` is the file a live read read when it isn't
  * the one the link names (`x-r5d-file-path`): the one at the same path in the
  * conversation's artifacts folder, for a file missing beneath the message's
  * working directory. */
 export type WorkerFileReadFrom =
   | { source: "worker" | "synchronized-worker" | "synchronized"; worker: string | null; path?: string }
-  | { source: "recorded"; servedFrom: ConversationFileSource | null; kind: ConversationFileKind | null };
+  | { source: "recorded"; servedFrom: ConversationFileSource | null; kind: ConversationFileKind | null; live: RecordedVersion | null };
+/** The version a live address answered with: when the chat recorded it, and why the file isn't read where it is. */
+export type RecordedVersion = { recordedAt: string | null; because: RecordedVersionReason; worker: string | null };
 
 /** Where a recorded file's bytes came from, as its answer says; null when it doesn't. */
 function servedFromOf(response: Response): ConversationFileSource | null {
@@ -43,7 +50,22 @@ function servedFromOf(response: Response): ConversationFileSource | null {
   return CONVERSATION_FILE_SOURCES.find((known) => known === source) ?? null;
 }
 
-/** A recorded file's answer: where its bytes came from and the record's kind. Null for a live read's. */
+/** A header a file's answer URI-encodes: a worker's name, a path. */
+function encodedHeader(response: Response, name: string): string | null {
+  try {
+    return decodeURIComponent(response.headers.get(name) ?? "") || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why a live address answered with the recorded version, and from when it is; null for any other answer. */
+function recordedVersionOf(response: Response): RecordedVersion | null {
+  const because = RECORDED_VERSION_REASONS.find((reason) => reason === response.headers.get("x-r5d-file-recorded-because"));
+  return because ? { recordedAt: response.headers.get("x-r5d-file-recorded-at"), because, worker: encodedHeader(response, "x-r5d-file-worker") } : null;
+}
+
+/** A recorded file's answer: where its bytes came from, the record's kind, and for a live address why. Null for a live read's. */
 function recordedFrom(response: Response): Extract<WorkerFileReadFrom, { source: "recorded" }> | null {
   const kind = response.headers.get("x-r5d-file-recorded");
   if (kind === null) return null;
@@ -51,7 +73,19 @@ function recordedFrom(response: Response): Extract<WorkerFileReadFrom, { source:
     source: "recorded",
     servedFrom: servedFromOf(response),
     kind: (CONVERSATION_FILE_KINDS as readonly string[]).includes(kind) ? (kind as ConversationFileKind) : null,
+    live: recordedVersionOf(response),
   };
+}
+
+/** Created once: every picture a chat shows from its recorded version says when that is. */
+let recordedTime: Intl.DateTimeFormat | undefined;
+
+/** What marks a file that opened as the chat recorded it: from when it is and why, after its name "Recorded version". */
+export function recordedVersionText({ recordedAt, because, worker }: RecordedVersion): string {
+  const at = recordedAt ? new Date(recordedAt) : null;
+  recordedTime ??= new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const when = at && !Number.isNaN(at.getTime()) ? ` from ${recordedTime.format(at)}` : "";
+  return `${when}, because ${recordedVersionReasonText(because, worker)}.`;
 }
 
 function readFrom(response: Response): WorkerFileReadFrom | null {
@@ -59,15 +93,8 @@ function readFrom(response: Response): WorkerFileReadFrom | null {
   if (recorded) return recorded;
   const source = response.headers.get("x-r5d-file-source");
   if (source !== "worker" && source !== "synchronized-worker" && source !== "synchronized") return null;
-  const header = (name: string) => {
-    try {
-      return decodeURIComponent(response.headers.get(name) ?? "") || null;
-    } catch {
-      return null;
-    }
-  };
-  const path = header("x-r5d-file-path");
-  return { source, worker: header("x-r5d-file-worker"), ...(path ? { path } : {}) };
+  const path = encodedHeader(response, "x-r5d-file-path");
+  return { source, worker: encodedHeader(response, "x-r5d-file-worker"), ...(path ? { path } : {}) };
 }
 
 /** A message's file link's address: its whole file to download; with `preview`, the address a preview reads and streams from
@@ -104,9 +131,10 @@ export function workerFileDownloadUrl(request: WorkerFileRequest): string {
   }
 }
 
-/** How starting a download went: it started (or a click before this one is starting it), or why the file can't be read:
- * the server's sentence, its status and `code` (a recorded file's). */
-export type FileDownloadStart = { started: true } | { started: false; message: string; status?: number; code?: string };
+/** How starting a download went: it started (or a click before this one is starting it), with why when it is the
+ * recorded version (`recorded`); or why the file can't be read: the server's sentence, its status and `code` (a
+ * recorded file's). */
+export type FileDownloadStart = { started: true; recorded?: RecordedVersion } | { started: false; message: string; status?: number; code?: string };
 
 const DOWNLOAD_READ_FAILED = "The file couldn't be read. Try again.";
 const DOWNLOAD_CONNECTION_FAILED = "The file couldn't be read: the connection to the server failed. Try again.";
@@ -125,6 +153,7 @@ const startingDownloads = new Set<string>();
 export async function startFileDownload(href: string, name: string): Promise<FileDownloadStart> {
   if (startingDownloads.has(href)) return { started: true };
   startingDownloads.add(href);
+  let recorded: RecordedVersion | null = null;
   try {
     const response = await fetch(href, { credentials: "same-origin", cache: "no-store", headers: { range: "bytes=0-0" } });
     if (!response.ok) {
@@ -136,6 +165,7 @@ export async function startFileDownload(href: string, name: string): Promise<Fil
         ...(typeof result?.code === "string" ? { code: result.code } : {}),
       };
     }
+    recorded = recordedVersionOf(response);
     // Only its answer was wanted: the download reads the file again, whole.
     void response.body?.cancel().catch(() => undefined);
   } catch {
@@ -150,7 +180,7 @@ export async function startFileDownload(href: string, name: string): Promise<Fil
   document.body.append(link);
   link.click();
   link.remove();
-  return { started: true };
+  return { started: true, ...(recorded ? { recorded } : {}) };
 }
 
 /**
@@ -275,7 +305,7 @@ export function artifactFileUrl(
 
 export async function fetchArtifactFile(sessionId: string, filename: string, worker: { resourceId: string } | null | undefined, signal: AbortSignal) {
   const { bytes, size, version, response } = await readStart(artifactFileUrl(sessionId, filename, { worker }), previewReadLength(filename), signal);
-  // The worker that held it was replaced or removed, or it is a fork's copy of its original's file: its record answered.
+  // Its worker is off or gone, or it is a fork's copy of its original's file: its record answered.
   return { bytes, size, version, from: recordedFrom(response) };
 }
 
@@ -301,7 +331,7 @@ async function fetchRecordedFile(request: RecordedFileRequest, signal: AbortSign
     }
     throw error;
   }
-  return { bytes: read.bytes, size: read.size, version: read.version, from: recordedFrom(read.response) ?? { source: "recorded" as const, servedFrom: servedFromOf(read.response), kind: null } };
+  return { bytes: read.bytes, size: read.size, version: read.version, from: recordedFrom(read.response) ?? { source: "recorded" as const, servedFrom: servedFromOf(read.response), kind: null, live: null } };
 }
 
 /** Read a previewed file from its worker (or its record) and keep the copy in this page's memory. */

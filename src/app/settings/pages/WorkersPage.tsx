@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { RemediationChatLink, remediationCauseText, useWorkspaceRemediations, type ActiveWorkspaceRemediation } from "@/app/workspace-remediation";
 import { remediationNeedsYouText } from "../../../../shared/workspace-remediation";
 import { DefaultWorkerSetting } from "@/app/components/DefaultWorkerSetting";
+import { WorkerRefusals } from "@/app/components/WorkerRefusals";
 import {
   describeCliUpdate,
   isActiveWorkerOperation,
@@ -37,7 +38,7 @@ import {
   WORKER_OPERATIONS_QUERY_KEY,
   workerOperationTitle,
 } from "@/app/components/worker-operations";
-import { estimatedServerNow, observedLiveness } from "../../../../shared/external-freshness";
+import { machineReadNow, observedLiveness } from "../../../../shared/external-freshness";
 import {
   CompactList,
   ErrorState,
@@ -51,7 +52,7 @@ import {
   useConfirm,
   type RowMenuItem,
 } from "../settings-ui";
-import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerCommandNames, workerReconnectCommand } from "../machines/client-info";
+import { ConnectionText, copyWithToast, formatHostInfo, installCommandNames, RefreshButton, workerReconnectCommand } from "../machines/client-info";
 import { WorkerBadges, WorkerDetailsSheet, workerLiveStatus, WorkerScreenButton, workerStatus, workerVersionSummary, type UserWorker } from "../machines/worker-parts";
 import { WorkerProcesses } from "../machines/WorkerProcesses";
 import { CapacitySegments } from "@/app/chat/worker-selector";
@@ -120,9 +121,7 @@ function WorkerRow({
   const workspaceOperationActive = workspaceOperation ? isActiveWorkerOperation(workspaceOperation) : false;
   const syncStarting = syncStart.isStarting(worker.label);
   const syncStartError = syncStart.startError(worker.label);
-  // The commands its install knows: its reconnect and restart name them.
-  const names = workerCommandNames(worker);
-  const cliUpdate = describeCliUpdate(cliUpdateOperation, { targetVersion: worker.targetWorkerVersion, updateAvailable: worker.cliUpdateAvailable, worker: names.worker });
+  const cliUpdate = describeCliUpdate(cliUpdateOperation, { targetVersion: worker.targetWorkerVersion, updateAvailable: worker.cliUpdateAvailable });
   const cliUpdateStarting = cliUpdateStart.isStarting(worker.label);
   const cliUpdateStartError = cliUpdateStart.startError(worker.label);
   useErrorToast(syncStartError, `Could not start the workspace sync on ${worker.label}`);
@@ -247,10 +246,11 @@ function WorkerRow({
           </>
         }
       >
-        {liveStatus || startupFailed || removal || repair ? (
+        {liveStatus || startupFailed || removal || repair || (worker.live && worker.refusals?.length) ? (
           <div className="space-y-2">
             {removal}
             {repair ? <WorkerRepairLine worker={worker} repair={repair} /> : null}
+            <WorkerRefusals worker={worker} limit={3} onMore={onOpen} />
             {startupFailed}
             {liveStatus}
           </div>
@@ -342,8 +342,8 @@ export function WorkersPage() {
   const workersError = workersQuery.error ? apiErrorMessage(workersQuery.error, "Failed to load workers") : null;
   // No worker yet: the list's place says so and offers the dialog, which the section's actions then don't repeat.
   const noWorkers = !workersError && !workersQuery.isLoading && workers.length === 0;
-  // Ages use the estimated server clock; the page re-renders with every poll.
-  const now = estimatedServerNow(payload?.serverTime, workersQuery.dataUpdatedAt, Date.now());
+  // Ages use the estimated server clock, as of the last read; the page re-renders with every poll.
+  const now = machineReadNow(payload?.serverTime, workersQuery);
   // The worker menu's Add dialog links to #enrollment (in a new tab): scroll there once the list above it has loaded.
   const listLoaded = !workersQuery.isLoading;
   useEffect(() => {

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { PlanLinkText } from "@/app/billing/ComposerStorageNotice";
 import { isValidProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey, SshRemoteFields, SshRemoteSetup, useSshRemoteDraft } from "@/app/components/SshRemoteSetup";
 import { STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
@@ -101,7 +102,7 @@ export function SshReadySource({ takenSlugs, projectId, busy, onCreated, onReady
       ) : null}
       {adding.error ? (
         <p role="alert" className="text-sm text-destructive">
-          {adding.error}
+          <PlanLinkText text={adding.error} />
         </p>
       ) : null}
       <Button type="submit" variant="outline" className={STEP_BUTTON} disabled={!remote || !!problem || adding.busy || busy}>

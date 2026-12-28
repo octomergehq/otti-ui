@@ -24,6 +24,7 @@ import {
   dropKeyWhileClosing,
 } from "@/components/ui/dropdown-menu";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
+import { scrollIntoScroller } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { coarsePointer } from "@/app/takeover/device";
@@ -31,6 +32,8 @@ import { HOVER_BUTTON } from "./row-parts";
 
 /** How long a closed menu stays mounted: its exit (the sheet's slide takes half a second). */
 const MENU_EXIT_MS = 700;
+/** How long Radix's typeahead takes the next letter as the same word's. */
+const TYPEAHEAD_MS = 1000;
 
 /**
  * Whether a row's menu is mounted: from when it opens until it is closed and holds nothing open (its dialogs, work
@@ -52,7 +55,37 @@ export function useMenuMount(open: boolean) {
 }
 
 /** Whether something has the focus: not the page's body, where a menu leaves it as it goes. */
-const focusTaken = () => !!document.activeElement && document.activeElement !== document.body;
+export const focusTaken = () => !!document.activeElement && document.activeElement !== document.body;
+
+/**
+ * Gives the focus back to the row a menu was opened on: to its menu button where that shows (`button`: a phone's sheet),
+ * else to the row. In the sidebar's list that is its tab stop: the row or, once it left its place, the one now there
+ * (keyboard-place.ts).
+ */
+function focusRow(row: HTMLElement, list: HTMLElement | null, button: boolean) {
+  const target = (button ? row.querySelector<HTMLElement>("[data-row-menu-button]") : null) ?? list?.querySelector<HTMLElement>('[data-list-row][tabindex="0"]') ?? row;
+  target.focus({ preventScroll: true });
+  scrollIntoScroller(target, "nearest");
+}
+
+/** While a dialog that a menu's item opened elsewhere (the app's shell hosts it) has the focus: once it goes, `back` gives
+ * the focus back as the menu would have, unless something else has it by then or a page opened. */
+function afterDialog(trigger: HTMLElement | null, path: string, back: () => void) {
+  const dialog = document.activeElement?.closest<HTMLElement>("[role=dialog],[role=alertdialog]");
+  // One the menu is in stays; one that isn't the body's own child would go unseen.
+  if (!dialog || dialog.contains(trigger) || dialog.parentElement !== document.body) return;
+  const gone = new MutationObserver(() => {
+    if (dialog.isConnected) return;
+    gone.disconnect();
+    // After what the dialog itself does with the focus as it goes.
+    window.setTimeout(() => {
+      if (window.location.pathname !== path) return;
+      if (focusTaken()) afterDialog(trigger, path, back);
+      else back();
+    }, 50);
+  });
+  gone.observe(document.body, { childList: true });
+}
 
 /**
  * The rows that don't take the focus back from their closed menu: the mouse closed it, or its chosen item opened a page.
@@ -171,9 +204,10 @@ export function useKeyboardFocusBack() {
 /**
  * A row's menu. `sheet` (default: on a phone) opens it from the bottom. `onCloseAutoFocus` is the menu's, as Radix has
  * it: a dialog opened from an item takes the focus instead of the trigger. What a chosen item opened keeps the focus it
- * took. Else, after a keyboard close, a row's menu gives the focus back to its row, as its button is out of the tab order
- * and hides again with the menu, unless the item opened a page (`rowsLeft`). `focusBack="keyboard"` (the head's menus, the
- * chat's) gives it back to the trigger only after a keyboard close too (`useKeyboardFocusBack`).
+ * took, and a dialog of the app's shell gives it back once it is closed (`afterDialog`). Else, after a keyboard close, a
+ * row's menu gives the focus back to its row, as its button is out of the tab order and hides again with the menu, unless
+ * the item opened a page (`rowsLeft`). `focusBack="keyboard"` (the head's menus, the chat's) gives it back to the trigger
+ * only after a keyboard close too (`useKeyboardFocusBack`).
  */
 export function RowMenu({
   open,
@@ -204,6 +238,7 @@ export function RowMenu({
   focusBack?: "always" | "keyboard";
 }) {
   const phone = useSidebarLayout() === "phone";
+  const sheeted = sheet ?? phone;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const keyboardFocusBack = useKeyboardFocusBack();
   const keyboardOnly = focusBack === "keyboard";
@@ -216,18 +251,21 @@ export function RowMenu({
   /** The menu goes: whether the focus goes back, and to which row (none: to the trigger). */
   const goes = (event: Event) => {
     onCloseAutoFocus?.(event);
-    const row = triggerRef.current?.closest<HTMLElement>("[data-list-row]") ?? null;
+    const trigger = triggerRef.current;
+    const row = trigger?.closest<HTMLElement>("[data-list-row]") ?? null;
+    const list = row?.closest<HTMLElement>("[data-list-surface]") ?? null;
     const taken = focusTaken();
     const openedPage = !taken && (event.defaultPrevented || window.location.pathname !== openedOn.current);
     // Closed with the mouse, also for when a dialog it opened closes. A touch screen counts as the keyboard: its screen
     // reader goes on from the row.
     const byMouse = keyboardFocusBack.byPointer() && !coarsePointer();
     if (row && (openedPage || byMouse)) rowsLeft.add(row);
+    if (taken && !byMouse) afterDialog(trigger, openedOn.current, () => (row ? focusRow(row, list, sheeted) : trigger?.focus({ preventScroll: true })));
     if (taken || (row && (openedPage || byMouse))) event.preventDefault();
-    return { back: !event.defaultPrevented, row };
+    return { back: !event.defaultPrevented, row, list };
   };
   const dropdown = useMemo<Surface>(() => ({ kind: "dropdown", close: () => onOpenChange(false) }), [onOpenChange]);
-  if (sheet ?? phone)
+  if (sheeted)
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
         <DrawerTrigger asChild ref={triggerRef}>
@@ -259,11 +297,11 @@ export function RowMenu({
         className={cn("w-72 max-w-[calc(100vw-1rem)]", contentClassName)}
         {...keyboardFocusBack.content}
         onCloseAutoFocus={(event) => {
-          const { back, row } = goes(event);
+          const { back, row, list } = goes(event);
           if (!back) return;
           if (row) {
             event.preventDefault();
-            row.focus({ preventScroll: true });
+            focusRow(row, list, false);
           } else if (keyboardOnly) keyboardFocusBack.onCloseAutoFocus(event);
         }}
       >
@@ -320,13 +358,19 @@ export function MenuItem({
   const item = useRef<HTMLDivElement>(null);
   const select = useRef(onSelect);
   select.current = onSelect;
-  // The key chooses the item from anywhere in its open menu, before Radix's typeahead sees it.
+  // The key chooses the item from anywhere in its open menu, before Radix's typeahead sees it; in a word being typed ("move",
+  // for Move to folder) it is a letter of that word.
+  const lastLetter = useRef(-Infinity);
   useEffect(() => {
     if (!shortcut || off || surface.kind !== "dropdown") return;
     const menu = item.current?.closest<HTMLElement>("[role=menu]");
     if (!menu) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.key.toLowerCase() !== shortcut.toLowerCase()) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const letter = event.key.length === 1 && event.key !== " ";
+      const inWord = letter && event.timeStamp - lastLetter.current < TYPEAHEAD_MS;
+      if (letter) lastLetter.current = event.timeStamp;
+      if (inWord || event.key.toLowerCase() !== shortcut.toLowerCase()) return;
       event.preventDefault();
       event.stopPropagation();
       surface.close?.();

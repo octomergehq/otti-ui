@@ -2,7 +2,8 @@
  * One browser as the composer's browser menu lists it (BrowserSelector) and
  * as "Connect a browser" previews the browser it connected: a status dot, the
  * browser by its machine's host name, and one line under it: the platform,
- * Chrome and "default" while it is connected, else why it can't be used now
+ * Chrome (or that a newer one is out, which it can't take by itself) and
+ * "default" while it is connected, else why it can't be used now
  * (not responding, reconnecting, disconnected, update required).
  *
  * `actions` sit at the row's end, outside anything that selects: Use, and the
@@ -12,15 +13,16 @@
  *
  * Every view of the account's browsers (this menu, its dialogs, Settings →
  * Browser) reads them with `browserPolling` and judges each read at
- * `browserQueryNow`, so they agree with each other and with what browser
+ * `machineReadNow`, so they agree with each other and with what browser
  * tools see.
  */
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { chromeUpdate, chromeUpdateSteps } from "@ricsam/r5d-api/chrome-update";
 import { type client } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { hostInfoString } from "@/app/settings/machines/client-info";
 import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
-import { browserReadNow, browserReconnecting, lastSeenText, observedLiveness, type ResourceLiveness } from "../../../shared/external-freshness";
+import { browserReconnecting, lastSeenText, observedLiveness, type ResourceLiveness } from "../../../shared/external-freshness";
 
 export type BrowserSummary = Awaited<ReturnType<typeof client.getUserBrowsers>>["payload"]["browsers"][number];
 
@@ -43,11 +45,6 @@ export function browserPolling(everyMs: number) {
     refetchOnWindowFocus: "always" as const,
     refetchOnReconnect: "always" as const,
   };
-}
-
-/** The server clock to judge a browser query's read at (`browserReadNow`): its `serverTime`, aged at most 10 s past the read unless a read since failed. */
-export function browserQueryNow(serverTime: string | null | undefined, query: { dataUpdatedAt: number; errorUpdatedAt: number }, clientNow = Date.now()): number {
-  return browserReadNow(serverTime, query.dataUpdatedAt, query.errorUpdatedAt, clientNow);
 }
 
 /** A browser by its machine's host name, as Settings names it; its label without one. */
@@ -97,6 +94,30 @@ export function platformText(hostInfo: Record<string, unknown> | null): string |
 export function chromeText(browser: { identity?: { chromiumVersion?: string | null } | null; hostInfo: Record<string, unknown> | null }): string | null {
   const version = browser.identity?.chromiumVersion ?? hostInfoString(browser.hostInfo, "chromiumVersion");
   return version ? `Chrome ${version.split(".")[0]}` : null;
+}
+
+/** "macOS arm64 · Chrome 142", then `more`: what a connected browser is, in a line; null when nothing is known. While a
+ * newer Chrome is out that it can't take by itself (on Linux), the line starts with that, so a narrow menu doesn't cut it
+ * off: what to do shows on hover, and in the browser's settings. */
+export function browserDetails(browser: Parameters<typeof chromeText>[0], ...more: ReactNode[]): ReactNode {
+  const update = chromeUpdate(browser), platform = platformText(browser.hostInfo);
+  const known = update
+    ? [
+        <span className="text-amber-700 dark:text-amber-400" title={`Chrome ${update.newest} is out, with security fixes. ${chromeUpdateSteps(update)}`}>
+          Chrome update available
+        </span>,
+        platform,
+      ]
+    : [platform, chromeText(browser)];
+  const parts = [...known, ...more].filter(Boolean);
+  return parts.length
+    ? parts.map((part, index) => (
+        <Fragment key={index}>
+          {index ? " · " : null}
+          {part}
+        </Fragment>
+      ))
+    : null;
 }
 
 /** Where a browser stands for the menu: `ready` and `stale` (not responding) can be used; `starting` (connected, its Chrome not up yet: a client reports its Chrome's version once it is), `update` (below the declared minimum), `reconnecting` (its lease ended less than a minute ago, as in an update restart) and `offline` cannot. */
@@ -156,12 +177,15 @@ function statusLine(browser: BrowserSummary, state: BrowserRowState, now: number
       </>
     );
   if (state === "starting") return <>{lead}Starting its Chrome…</>;
-  const details = [platformText(browser.hostInfo), chromeText(browser), browser.default ? "default" : null].filter(Boolean).join(" · ");
+  const details = browserDetails(browser, browser.default ? "default" : null);
   if (state === "update")
     return (
       <>
         {lead}
-        <span className="text-destructive">{details ? `${details} · ` : ""}update required</span>
+        <span className="text-destructive">
+          {details}
+          {details ? " · " : null}update required
+        </span>
       </>
     );
   return (

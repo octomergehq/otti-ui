@@ -7,9 +7,9 @@
  * that the plan activates by itself (webhooks and reconciliation), and the page
  * says so.
  *
- * It continues where the checkout started (`surface`): the setup checklist's
- * Ready step, the app, or Settings → Billing. An expired or failed checkout
- * leads back to the plans there.
+ * It continues where the checkout started (`surface`): the app, which opens
+ * the setup checklist where that isn't done, Settings → Billing, or a team's
+ * Billing tab. An expired or failed checkout leads back to the plans there.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -44,7 +44,6 @@ type ReturnState =
 /** Where each surface continues after a checkout, and where its plans are. A Team checkout started on `/plans` goes on
  * to the team's Billing tab, where its admin invites the members it pays for. */
 const DESTINATIONS: Readonly<Record<BillingSurface, { next: string; plans: string }>> = {
-  onboarding: { next: "Continue to your first task", plans: "Back to the Plan step" },
   plans: { next: "Continue", plans: "Back to the plans" },
   settings: { next: "Back to Settings → Billing", plans: "Back to Settings → Billing" },
   team: { next: "Back to the team's Billing", plans: "Back to the team's Billing" },
@@ -57,16 +56,14 @@ function useDestinations() {
   const toTeam = (team: { slug: string }) => void navigate({ to: APP_ROUTE_PATHS.teamBilling, params: { team: team.slug } });
   return {
     next({ surface, team }: Destination) {
-      if (surface === "onboarding") void navigate({ to: APP_ROUTE_PATHS.onboarding, hash: "ready" });
-      else if (surface === "settings") void navigate({ to: APP_ROUTE_PATHS.settingsBilling });
+      if (surface === "settings") void navigate({ to: APP_ROUTE_PATHS.settingsBilling });
       else if (team) toTeam(team);
       else void navigate({ to: APP_ROUTE_PATHS.home });
     },
     plans({ surface, team }: Destination) {
       // A Team checkout that didn't go through: the plan picker opens on Team again.
       if (team) rememberPlanIntent();
-      if (surface === "onboarding") void navigate({ to: APP_ROUTE_PATHS.onboarding, hash: "plan" });
-      else if (surface === "settings") void navigate({ to: APP_ROUTE_PATHS.settingsBilling });
+      if (surface === "settings") void navigate({ to: APP_ROUTE_PATHS.settingsBilling });
       else if (surface === "team" && team) toTeam(team);
       else void navigate({ to: APP_ROUTE_PATHS.plans });
     },
@@ -251,7 +248,7 @@ export function BillingReturnPage() {
             </Button>
           }
         >
-          <p>Every member of {shown.result.team.name} runs agents now, with Standard's limits each. Invite the rest of your team: each member adds a seat to the bill, prorated.</p>
+          <p>Every member of {shown.result.team.name} has Standard's limits now. Invite the rest of your team: each member adds a seat to the bill, prorated.</p>
           <p>Polar emails the receipt. The team's admins manage its payment method and invoices on its Billing tab.</p>
         </Outcome>
       ) : shown.result.trial ? (
@@ -268,7 +265,7 @@ export function BillingReturnPage() {
           }
         >
           <p>
-            Welcome to {PRODUCT_NAME}{shown.result.access.plan ? ` ${planName(shown.result.access.plan)}` : ""}. Your agents can run now, on your workers with your models.
+            Welcome to {PRODUCT_NAME}{shown.result.access.plan ? ` ${planName(shown.result.access.plan)}` : ""}.
           </p>
           <p>
             Nothing is charged today. On {formatBillingDate(shown.result.trial.endsAt) ?? "the trial's last day"}, Polar charges {priceText(shown.result.trial.amount, shown.result.trial.interval)}{" "}
@@ -288,7 +285,7 @@ export function BillingReturnPage() {
           }
         >
           <p>
-            Welcome to {PRODUCT_NAME}{shown.result.access.plan ? ` ${planName(shown.result.access.plan)}` : ""}. Your agents can run now, on your workers with your models.
+            Welcome to {PRODUCT_NAME}{shown.result.access.plan ? ` ${planName(shown.result.access.plan)}` : ""}.
           </p>
           <p>Polar emails your receipt. Manage your plan, payment method and invoices any time in Settings → Billing.</p>
         </Outcome>
@@ -331,7 +328,7 @@ export function BillingReturnPage() {
     case "off":
       return (
         <Outcome icon={CircleAlert} tone="warn" title="Plans aren't available here">
-          <p>This installation runs agents without a plan.</p>
+          <p>This installation has no plans.</p>
         </Outcome>
       );
     case "error":

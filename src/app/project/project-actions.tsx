@@ -6,7 +6,7 @@
  * the dialogs, which the caller renders outside the menu, since a menu's content leaves when it closes (as the
  * branch's `useBranchMenu` does). A live project has Mark all as seen while one of its sessions is unseen, Pin
  * or Unpin, Change icon… and Share…, then Archive project… and Delete project…; an archived one has Unarchive project… and Delete
- * project… (the archive dialogs). Inside Otti Desktop a live project also has its folder on this computer (`local`:
+ * project… (the archive dialogs). Inside the desktop app a live project also has its folder on this computer (`local`:
  * Reveal in Finder and Copy path), which each menu places itself. What can't be done now is disabled with its reason
  * in the menu.
  */
@@ -42,7 +42,7 @@ export type ProjectMenu = {
   archiveDelete: ReactNode;
   /** Both, with a separator between them. */
   items: ReactNode;
-  /** Inside Otti Desktop, a live project's folder on this computer, which holds a folder for each branch: Reveal in
+  /** Inside the desktop app, a live project's folder on this computer, which holds a folder for each branch: Reveal in
    * Finder (File Explorer, the file manager) and Copy path. Null elsewhere. */
   local: ReactNode;
   /** The icon, Share and Delete dialogs: render them outside the menu. */

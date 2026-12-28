@@ -138,7 +138,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
             </>
           ) : (
             <>
-              Nothing is shared with {data.team.name} yet. Share a chat, a branch or a project from its menu (<span className="font-medium">Share…</span>) or from a
+              Nothing is shared with {data.team.name} yet. Share a chat from its menu (<span className="font-medium">Share…</span>) or from a
               launch link's dialog.
             </>
           )}

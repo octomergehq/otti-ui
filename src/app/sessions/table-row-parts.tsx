@@ -284,10 +284,11 @@ export function Highlighted({ text, words }: { text: string; words: readonly str
  * The tree's lines left of a row's content (see the file's comment): `depth` its level, `last` a character a level
  * from 1 to `depth`, "1" where that level's row is its group's last line (a string, so that a row's props compare
  * equal while its place doesn't change), `stem` whether its group is open with rows under it, `step` px a level, `cap`
- * levels at most, `elbow` the height of the row's icon's centre (CSS, "50%" for one line). `gap`: the row's chevron
- * sits on its own line (the sidebar's rows, whose backgrounds no variable names): the line stops this far (CSS) above
- * and below the centre instead of turning to the icon, and the chevron stands in the gap. The lines start at the row's
- * `--tree-inset` (the sidebar's rows on a phone, whose columns start a padding further in; 0 elsewhere).
+ * levels at most, `elbow` the height of the row's icon's centre (CSS, "50%" for one line), `reach` how far the line turns
+ * in, up to the next column by default. `gap`: the row's chevron sits on its own line (the team page's rows, whose
+ * backgrounds no variable names): the line stops this far (CSS) above and below the centre instead of turning to the
+ * icon, and the chevron stands in the gap. The lines start at the row's `--tree-inset` (the sidebar's rows, whose columns
+ * start after a margin; 0 elsewhere).
  */
 export function TreeLines({
   depth,
@@ -298,6 +299,7 @@ export function TreeLines({
   elbow = "50%",
   offset = 0,
   gap,
+  reach = step - 8.5,
 }: {
   depth: number;
   last: string;
@@ -307,6 +309,7 @@ export function TreeLines({
   elbow?: string;
   offset?: number;
   gap?: string;
+  reach?: number;
 }) {
   const at = (level: number) => offset + Math.min(level, cap) * step;
   const parts: ReactNode[] = [];
@@ -323,7 +326,7 @@ export function TreeLines({
         <span
           key="elbow"
           className={cn("absolute top-0 rounded-bl-[6px] border-b border-l", LINE)}
-          style={{ left: at(depth) + 7.5, height: `calc(${elbow} + 0.5px)`, width: step - 8.5 }}
+          style={{ left: at(depth) + 7.5, height: `calc(${elbow} + 0.5px)`, width: reach }}
         />,
       );
     }

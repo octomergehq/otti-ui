@@ -8,7 +8,8 @@
  *   agents take no new work;
  * - the synchronized workspace's files, storage (where it holds its limit
  *   alone) and checkouts, each file counted once where storage has measured
- *   the account, with what every branch's copy comes to beside them;
+ *   the account, with what every branch's copy comes to beside them, and the
+ *   projects, where the plan limits them;
  * - what uses the workspace: each project, opened to its branches (largest
  *   first, each with what it adds, with Archive… for a branch no worker needs
  *   any more), and the account's own files;
@@ -43,6 +44,7 @@ import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { DeleteChatProcesses, refreshChatLists } from "@/app/components/ChatActionsMenu";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import type { ProjectUsageView, StorageView, UsageByProjectView, UsageConversationsView, UsageView } from "../../../../contract";
+import { FREE_PLAN } from "../../../../shared/billing-plans";
 import { BRANCH_ADDS_SENTENCE, COUNTED_ONCE_SENTENCE } from "@ricsam/r5d-api/workspace-counting";
 import {
   branchUsageRows,
@@ -182,8 +184,8 @@ function WorkspaceLimitNotice({ usage }: { usage: UsageView }) {
   );
 }
 
-/** Scrolls to the section the address names (`#storage`, `#conversations`: the run gate's refusal links the
- * conversations) once the page has what it shows. */
+/** Scrolls to the section the address names (`#storage`, which the run gate's refusal of a full storage links, or
+ * `#conversations`) once the page has what it shows. */
 function useSectionFromAddress(ready: boolean) {
   useEffect(() => {
     if (!ready || typeof window === "undefined") return;
@@ -219,6 +221,11 @@ function StorageLimitNotice({ usage }: { usage: UsageView }) {
               Archive branches
             </Link>
           </Button>
+          {usage.plan?.id === FREE_PLAN.id ? (
+            <Button asChild size="sm" variant="outline" className={TOUCH_BUTTON}>
+              <Link to={APP_ROUTE_PATHS.plans}>See the plans</Link>
+            </Button>
+          ) : null}
         </>
       }
     >
@@ -316,13 +323,14 @@ function workspaceDescription(storageShared: boolean, once: boolean): string {
 }
 
 function WorkspaceSection({ usage }: { usage: UsageView }) {
-  const { workspace, plan } = usage;
+  const { workspace, projects, plan } = usage;
   // Where its bytes are the storage it shares with the conversations, the Storage section shows them against it.
   const storageShared = usage.storage.shared;
   const once = countedOnce(workspace);
   // What every branch's copy comes to, beside what the limits count each file once.
   const copies = everyCopy(workspace, workspace.byPath, once);
-  const sources = [limitSourceLabel(workspace.limits.source.files, plan), ...(storageShared ? [] : [limitSourceLabel(workspace.limits.source.bytes, plan)])];
+  const projectsSource = limitSourceLabel("plan", plan);
+  const sources = [limitSourceLabel(workspace.limits.source.files, plan), ...(storageShared ? [] : [limitSourceLabel(workspace.limits.source.bytes, plan)]), ...(projects.limit === null ? [] : [projectsSource])];
   const shared = sharedSource(sources);
   const changed = formatRelativeTime(workspace.updatedAt);
   const footer = [
@@ -370,6 +378,15 @@ function WorkspaceSection({ usage }: { usage: UsageView }) {
           limit={workspace.limits.checkouts}
           value={`${formatCount(workspace.checkouts)} of ${formatCount(workspace.limits.checkouts)}`}
         />
+        {projects.limit === null ? null : (
+          <UsageMeter
+            label="Projects"
+            used={projects.count}
+            limit={projects.limit}
+            value={`${formatCount(projects.count)} of ${formatCount(projects.limit)}`}
+            note={shared ? null : projectsSource}
+          />
+        )}
         <div className="space-y-1 border-t pt-3 text-xs text-muted-foreground">
           {copies ? (
             <p className="tabular-nums">
@@ -940,7 +957,7 @@ function ArchiveSection({ usage }: { usage: UsageView }) {
   );
 }
 
-function AgentsSection({ usage, billing }: { usage: UsageView; billing: boolean }) {
+function AgentsSection({ usage }: { usage: UsageView }) {
   const { agents, plan } = usage;
   const waiting = agents.queued ? `${agents.queued} waiting to start` : null;
   let body: ReactNode;
@@ -953,20 +970,6 @@ function AgentsSection({ usage, billing }: { usage: UsageView; billing: boolean 
           . Your account has no limit of its own: this {PRODUCT_NAME} server runs at most {formatCount(agents.serverLimit)} agents at once, for all accounts together.
         </span>
       </p>
-    );
-  else if (agents.limit === 0 && billing && !plan)
-    body = (
-      <Callout
-        tone="info"
-        title="Agents run with a plan."
-        actions={
-          <Button asChild size="sm" className={TOUCH_BUTTON}>
-            <Link to={APP_ROUTE_PATHS.plans}>Choose a plan</Link>
-          </Button>
-        }
-      >
-        <p>Everything you set up stays yours. Your agents start once you have a plan.</p>
-      </Callout>
     );
   else
     body = (
@@ -1000,9 +1003,7 @@ function AgentsSection({ usage, billing }: { usage: UsageView; billing: boolean 
 
 export function UsagePage() {
   const query = api.getUsage.useQuery({ queryKey: ["getUsage"], queryData: {}, refetchInterval: 10_000 });
-  const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const usage = query.data?.status === 200 ? query.data.payload : null;
-  const billing = settings.data?.status === 200 ? settings.data.payload.installation.billing : false;
   useSectionFromAddress(!!usage);
   return (
     <SettingsPage
@@ -1027,7 +1028,7 @@ export function UsagePage() {
           <WorkspaceBreakdown usage={usage} />
           <ConversationsSection usage={usage} />
           <ArchiveSection usage={usage} />
-          <AgentsSection usage={usage} billing={billing} />
+          <AgentsSection usage={usage} />
         </>
       ) : query.isError ? (
         <ErrorState message={apiErrorMessage(query.error, "Could not load your usage.")} onRetry={() => void query.refetch()} />

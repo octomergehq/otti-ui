@@ -889,7 +889,7 @@ export class ChatSessionClient {
       try {
         result = (await this.request("/messages", "POST", input)) as SendChatSessionMessageAck;
       } catch (error) {
-        // Refused, for example 402 `plan_required` or a
+        // Refused, for example 402 `storage_full` or a
         // worker that is not connected: it is not sent again by itself. The
         // composer, or the panel of a reply, keeps it to change and send again.
         if (isRefusal(error)) this.settle(input);

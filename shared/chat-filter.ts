@@ -21,7 +21,7 @@
  *                        subagent's, asked the user something that is still
  *                        open, whatever it does meanwhile (also is:asking)
  *   running              ... is working: running, starting, stopping or
- *                        recovering interrupted work (also is:running)
+ *                        continuing after an interruption (also is:running)
  *   waiting              ... waits to continue by itself: for a timer, its
  *                        subagents, the model provider or its worker (also
  *                        is:waiting)

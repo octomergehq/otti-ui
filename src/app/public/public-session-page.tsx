@@ -11,6 +11,7 @@ import { useReaderSessionInfo, type ReaderSessionInfo } from "@/app/teams/shared
 import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
 import { useDocumentTitle } from "@/app/document-title";
 import { apiErrorMessage } from "@/api/api-error";
+import { reportPageHref } from "./report-page";
 import { useSignedInUserId } from "./signed-in-user";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { PUBLIC_READ_TEAM } from "../../../shared/public-sessions";
@@ -21,11 +22,12 @@ import type { ChatSession } from "../../../shared/chat-session";
 
 /**
  * `/p/<session>`: a conversation published to the web, which anyone with its link reads,
- * signed in or not. A publication shows what a team member sees, so the page is a teammate's shared session page
+ * signed in or not. A publication shows what a team member sees except its owner's instructions, which the server
+ * leaves out, so the page is a teammate's shared session page
  * (`SharedChat`), read through the conversation's public
  * routes (`PUBLIC_READ_TEAM`): the transcript with its sub-agents, its plan and open questions (read-only), its queued
- * messages, its commands and their output, its files, its usage and context, and its branch's Git and Code; on a large
- * desktop the chat's sidebar. Nothing on it changes the conversation or reaches a worker but those reads. In the
+ * messages, its commands and their output, its files, its usage and context, and its branch's Git and Code where its
+ * owner turned them on; on a large desktop the chat's sidebar. Nothing on it changes the conversation or reaches a worker but those reads. In the
  * composer's place a bar says whose it is and the model it runs on; for its owner, the way to their chat.
  */
 export function PublicSessionPage({ sessionId }: { sessionId: string }) {
@@ -71,7 +73,7 @@ export function PublicSessionPage({ sessionId }: { sessionId: string }) {
   );
 }
 
-const NOT_PUBLISHED = "This chat isn't published, or isn't any more. A published chat is readable by anyone with its link until its owner unpublishes it.";
+const NOT_PUBLISHED = "This chat isn't published, or isn't any more.";
 
 function PublicNotFound({ message }: { message: string }) {
   useDocumentTitle("Not found");
@@ -91,7 +93,7 @@ function PublicNotFound({ message }: { message: string }) {
 /**
  * What a published chat shows in its composer's place: whose it is and the model and effort it runs on (its latest
  * message's, named as its owner's catalog names it), that it is published and read-only; for its owner, the way to
- * their chat.
+ * their chat, and for anyone else a way to report the page.
  */
 function PublicSessionBar({ sessionId, info, ownChatHref, selection }: {
   sessionId: string;
@@ -140,6 +142,12 @@ function PublicSessionBar({ sessionId, info, ownChatHref, selection }: {
             Open your chat
             <ArrowRight className="size-3.5" aria-hidden="true" />
           </AppLink>
+        </Button>
+      ) : info.reportTo ? (
+        <Button asChild variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-xs text-muted-foreground">
+          <a href={reportPageHref(info.reportTo, sessionId)} aria-label="Report this page" title={`Write to ${info.reportTo} about this page`}>
+            Report
+          </a>
         </Button>
       ) : null}
     </div>

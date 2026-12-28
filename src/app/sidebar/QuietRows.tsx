@@ -17,7 +17,7 @@ import { branchGitMark, type BranchRowState } from "./branch-state";
 import { MenuButton, RowMenu, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
 import { TreeLines } from "@/app/sessions/table-row-parts";
-import { Cell, COLUMN, GitMarkView, gitMarkWidth, HOVER_BUTTON, Indent, Mark, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, nameRoom, ownClick, roomStyle } from "./row-parts";
+import { COLUMN, GitMarkView, gitMarkWidth, HOVER_BUTTON, Indent, lineReach, Mark, PLACE, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, nameRoom, ownClick, roomStyle } from "./row-parts";
 import { useRowActions, type BranchFacts } from "./rows-context";
 import { QUIET_TEXT, TONE } from "./tones";
 import { openCloseKeys } from "./tree-keyboard";
@@ -36,7 +36,7 @@ function activateKeys(onActivate: () => void) {
 }
 
 /**
- * A quiet row: an icon in its cell (or none, its name then starts where the names above it start), its words, and a
+ * A quiet row: an icon in its cell or none, its words where the names above it start, and a
  * count in the last place. `expanded` makes it a group's row that opens and closes; `lines` draws it on a tree's
  * lines (a sub-agents' group's "n more").
  */
@@ -94,7 +94,7 @@ export function QuietRow({
     >
       <Indent level={level} />
       {lines}
-      <Cell>{icon}</Cell>
+      <RowIcon>{icon}</RowIcon>
       <RowName className={cn(height === "more" ? "text-[11px]" : "text-[12px]", QUIET_TEXT)}>{children}</RowName>
       {counted ? (
         <Mark place={PLACE.status} align="center">
@@ -147,7 +147,7 @@ export const SubagentsMoreRow = memo(function SubagentsMoreRow({
       level={level}
       ariaLevel={ariaLevel}
       height="more"
-      lines={<TreeLines depth={depth} last={last} stem={false} step={COLUMN} offset={(level - depth - 1) * COLUMN} />}
+      lines={<TreeLines depth={depth} last={last} stem={false} step={COLUMN} offset={(level - depth - 1) * COLUMN} reach={lineReach({ arrow: false, icon: false })} />}
       label={`Show ${count} more of the ${remaining} sub-agents not shown`}
       onActivate={() => onMore(sessionId)}
     >
@@ -196,7 +196,7 @@ export function NewProjectRow({ button, className, ...focus }: RowFocus & { butt
       </div>
     );
   return (
-    <QuietRow {...focus} level={0} className={className} icon={<Plus className={cn("size-3", TONE.dim)} aria-hidden="true" />} onActivate={go}>
+    <QuietRow {...focus} level={0} className={className} icon={<Plus className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />} onActivate={go}>
       New project
     </QuietRow>
   );
@@ -215,6 +215,7 @@ const HEADING_HOVER_ROOM = 52;
 export const BranchHeadingRow = memo(function BranchHeadingRow({
   rowKey,
   parentKey,
+  level = 1,
   tabStop,
   projectId,
   branchName,
@@ -224,6 +225,8 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
 }: {
   rowKey: string;
   parentKey: string;
+  /** Whole columns of indent. */
+  level?: number;
   tabStop: boolean;
   projectId: string;
   branchName: string;
@@ -246,14 +249,14 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
     <div
       ref={element}
       role="treeitem"
-      aria-level={2}
+      aria-level={level + 1}
       aria-label={[`Branch ${branchName}`, git?.label].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
       data-parent-key={parentKey}
       data-menu={menu.open ? "open" : undefined}
-      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "mt-1 first:mt-0", own && "max-md:[--row-menu:62px]")}
+      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "mt-1 first:mt-0", own && "touch:[--row-menu:62px]")}
       style={roomStyle(room, own ? Math.max(room, HEADING_HOVER_ROOM) : room)}
       onFocus={() => actions.onRowFocus(rowKey)}
       onKeyDown={(event) => {
@@ -264,11 +267,11 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
         }
       }}
     >
-      <Indent level={1} />
-      <Cell>
-        <GitBranch className={cn("size-3", TONE.dim)} aria-hidden="true" />
-      </Cell>
-      <span className="min-w-0 flex-1 pl-0.5 pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] md:group-hover/row:pr-(--room-hover) md:group-focus-visible/row:pr-(--room-hover) md:group-data-[menu=open]/row:pr-(--room-hover)">
+      <Indent level={level} />
+      <RowIcon>
+        <GitBranch className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />
+      </RowIcon>
+      <span className="min-w-0 flex-1 pl-0.5 pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] mouse:group-hover/row:pr-(--room-hover) mouse:group-focus-visible/row:pr-(--room-hover) mouse:group-data-[menu=open]/row:pr-(--room-hover)">
         <BranchName name={branchName} className={cn("text-[11.5px] leading-4", TONE.t2)} />
       </span>
       {git && gitPlace ? (
@@ -280,7 +283,7 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
       ) : null}
       {own ? (
         <>
-          <button type="button" tabIndex={-1} aria-label={`New chat on ${branchName}`} title="New chat on this branch" onClick={newSession} className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}>
+          <button type="button" tabIndex={-1} aria-label={`New chat on ${branchName}`} title="New chat on this branch" onClick={newSession} className={cn(HOVER_BUTTON, "right-[24px] touch:right-[32px]")}>
             <Plus />
           </button>
           {menu.mounted ? (

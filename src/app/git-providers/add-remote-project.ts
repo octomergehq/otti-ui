@@ -13,6 +13,7 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, requestOutcomeUnknown } from "@/api/request-outcome";
 import { remoteLocationOf } from "../../../shared/git-remote-identity";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { refreshProjectFolders } from "@/app/folders/folders";
 
 export type AddedProject = { id: string; slug: string };
 type RemoteInput = { type: "ssh"; url: string; key: "deploy" | "account" } | { type: "https"; url: string; username?: string; token?: string };
@@ -61,6 +62,7 @@ export function useAddRemoteProject(onAdded: (project: AddedProject) => void) {
   const added = (project: AddedProject) => {
     setLost(null);
     void queryClient.invalidateQueries({ queryKey: ["getProjects"] });
+    void refreshProjectFolders();
     onAdded({ id: project.id, slug: project.slug });
   };
   const add = async (slug: string, remote: RemoteInput) => {

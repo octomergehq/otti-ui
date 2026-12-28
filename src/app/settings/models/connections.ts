@@ -18,7 +18,7 @@ import type { contract } from "../../../../contract";
 import { defaultEffortsOf, withDefaultEfforts, type CatalogModel, type DefaultEfforts } from "../../../../shared/model-catalog";
 import type { OpenLlmRouterConnectionView, OpenLlmRouterState } from "../../../../shared/open-llm-router";
 import type { TakenModelIds } from "@/app/components/ModelCatalogEditor";
-import { MODEL_MAKER_NAMES, modelMakerOf, type ModelMaker } from "../../../../shared/model-maker";
+import { modelMakerOf, type ModelMaker } from "../../../../shared/model-maker";
 import { AGENT_KINDS, agentOfModel, type AgentKind } from "../../../../shared/agent-hosts";
 import type { StatusTone } from "../settings-ui";
 import { AI_PROVIDER_LABELS } from "../settings-status";
@@ -140,12 +140,6 @@ export function connectionModelMaker(entry: ConnectionEntry, model: Pick<Catalog
   return modelMakerOf({ displayName: model.displayName, modelId: model.modelId, connectionName: entry.connection.name, connectionKind: entry.type });
 }
 
-/** Who makes a connection's models, each maker once, for their marks on its row. */
-export function connectionMakers(entry: ConnectionEntry): ModelMaker[] {
-  const makers = new Set(connectionModels(entry).map((model) => connectionModelMaker(entry, model)));
-  return (Object.keys(MODEL_MAKER_NAMES) as ModelMaker[]).filter((maker) => makers.has(maker));
-}
-
 /** The model IDs turned off for a connection in Settings → Models. */
 export function connectionDisabledModelIds(entry: ConnectionEntry): ReadonlySet<string> {
   return new Set(entry.connection.disabledModelIds ?? []);
@@ -198,37 +192,35 @@ function modelCount(entry: ConnectionEntry, defaultSelection?: { entry: Connecti
   return `${enabled} of ${all} enabled`;
 }
 
-/** A few words that tell connections apart: the key, the region, the endpoint, and how many models it offers. */
+/** A few words about a connection: `about`, what tells it apart (its key, region, endpoint or agents), and `models`, how many
+ * models it offers; either is null when there is nothing to say. `text` has both on one line, and `spoken` says them in full. */
 export function connectionDetail(
   entry: ConnectionEntry,
   defaultSelection?: { entry: ConnectionEntry; model: CatalogModel } | null,
-): { text: string; spoken: string } {
+): { about: string | null; models: string | null; text: string; spoken: string } {
   const models = modelCount(entry, defaultSelection);
+  const detail = (about: string, spoken = about) => ({ about, models, text: `${about} · ${models}`, spoken: `${spoken}, ${models}` });
   if (entry.router) {
-    return entry.router.available
-      ? { text: models, spoken: `Open LLM Router, ${models}` }
-      : { text: "Open LLM Router isn't configured on this installation", spoken: "Open LLM Router isn't configured on this installation" };
+    if (entry.router.available) return { about: null, models, text: models, spoken: `Open LLM Router, ${models}` };
+    const about = "Open LLM Router isn't configured on this installation";
+    return { about, models: null, text: about, spoken: about };
   }
   if (isYourAgents(entry)) {
     // Its address is a placeholder the server never contacts: the agents it offers tell it apart.
     const agents = yourAgentsKinds(entry).map(agentLabel);
-    if (!agents.length) return { text: "No signed-in agents connected", spoken: "Your agents, no signed-in agents connected" };
-    const text = `${listText(agents)} · ${models}`;
-    return { text, spoken: `Your agents, ${text.replace(" · ", ", ")}` };
+    if (agents.length) return detail(listText(agents), `Your agents, ${listText(agents)}`);
+    const about = "No signed-in agents connected";
+    return { about, models: null, text: about, spoken: "Your agents, no signed-in agents connected" };
   }
   switch (entry.type) {
     case "anthropic_api_key":
     case "openai_api_key":
-      return entry.connection.masked
-        ? { text: `API key ${entry.connection.masked} · ${models}`, spoken: `API key saved, ${models}` }
-        : { text: `No API key saved · ${models}`, spoken: `No API key saved, ${models}` };
-    case "bedrock": {
-      const region = entry.connection.region ?? "No region set";
-      return { text: `${region} · ${models}`, spoken: `${region}, ${models}` };
-    }
+      return entry.connection.masked ? detail(`API key ${entry.connection.masked}`, "API key saved") : detail("No API key saved");
+    case "bedrock":
+      return detail(entry.connection.region ?? "No region set");
     case "openai_compatible": {
-      const text = entry.connection.baseUrl ? entry.connection.baseUrl.replace(/^https:\/\//, "") : "No base URL set";
-      return { text: `${text} · ${models}`, spoken: `${entry.connection.baseUrl ?? text}, ${models}` };
+      const { baseUrl } = entry.connection;
+      return baseUrl ? detail(baseUrl.replace(/^https:\/\//, ""), baseUrl) : detail("No base URL set");
     }
   }
 }

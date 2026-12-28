@@ -9,10 +9,15 @@
  *
  * `keep` (the open chat and the one open before it) is sent but left out of the key: opening another chat refreshes
  * the same list rather than starting another one, which would show the rows of the previous request until its own
- * arrived, or a copy of the list as it was the last time that chat was open.
+ * arrived, or a copy of the list as it was the last time that chat was open. So are what moves ask for (`moves`:
+ * folders.ts), which show in the answer at hand before the server knows of them.
+ *
+ * Another page is another key, and the answers of the last ones stay for a quick return. An answer from before a change
+ * isn't one of them: shown again, it would bring back the list as it was for as long as its request takes. It goes with
+ * the change (`forgetOldAnswers`), and the list shows its latest answer until the next.
  */
 import { keepPreviousData } from "@tanstack/react-query";
-import { api } from "@/api/client";
+import { api, queryClient } from "@/api/client";
 import type { ReaderPlace, SessionListGroup, SessionListOwnRow, SessionListResponse, SessionListTeammateRow } from "../../../contract";
 import { getDisplayChatSessionName } from "../../../shared/chat-session-display";
 import type { SessionTarget } from "../../../shared/session-target";
@@ -23,7 +28,7 @@ export type { ReaderPlace, SessionListGroup, SessionListResponse };
 
 /** The list query's parameters, as the head and the open projects make them. */
 export type SessionListParams = {
-  /** Per group (its key: a project's ID, `workspace`, a team project's `repo:<repository key>`): how many conversations
+  /** Per group (its key: a project's ID, `workspace`, a team project's `repo:<repository key>`, a folder's `folder:<ID>`): how many conversations
    * to list (`*` for every group not named). With `byBranch`, a group's count is how many each of its branch headings
    * lists. */
   open?: ReadonlyMap<string, number>;
@@ -41,7 +46,15 @@ export type SessionListParams = {
   /** The open chat and the one open before it, listed in their groups even beyond the page. Not part of the query's
    * key. */
   keep?: readonly string[];
+  /** What the moves of chats ask of the pages: the chats that stay listed where they were put, and how many a group lists
+   * since (`listMoves`). Not part of the query's key either. */
+  moves?: { moved: readonly string[] } & Pick<SessionListParams, "open" | "branches" | "branchOpen">;
   include?: readonly string[];
+  /** Only what this folder of the user's holds, with the folders and projects in it. */
+  within?: string | null;
+  /** The view these are pages of, named by everything that decides the list but how much of it is asked for. Part of the
+   * query's key, for what looks at its pages (folders.ts). */
+  view: string;
 };
 
 /** `<group>:<n>` entries, the group's key URI-encoded (a team project's holds its repository key), in one order so that
@@ -64,13 +77,51 @@ const encodeBranchOpen = (entries: SessionListParams["branchOpen"]) =>
         .join(",")
     : undefined;
 
+/** A branch of a group, where pages are kept by branch. */
+export const branchPageKey = (group: string, branch: string) => JSON.stringify([group, branch]);
+
+/** How many conversations the request of a key's query (`useSessionListQuery`) lists of a group, or by branch of one of its
+ * branches. */
+export function pageAsked(query: { open?: string; branchOpen?: string }, group: string, branch?: string): number {
+  if (branch !== undefined)
+    for (const entry of query.branchOpen?.split(",") ?? []) {
+      const [key, count, name] = entry.split(":");
+      if (decodeURIComponent(key!) === group && decodeURIComponent(name!) === branch) return Number(count);
+    }
+  return countIn(query.open, group);
+}
+/** How many of a group's branches it lists. */
+export const branchesAsked = (query: { branches?: string }, group: string) => countIn(query.branches, group);
+/** A group's count in `encodeCounts`' words. */
+function countIn(text: string | undefined, group: string): number {
+  const counts = new Map((text?.split(",") ?? []).map((entry) => [decodeURIComponent(entry.slice(0, entry.lastIndexOf(":"))), Number(entry.slice(entry.lastIndexOf(":") + 1))]));
+  return counts.get(group) ?? counts.get("*") ?? 0;
+}
+
 /** What the list renders from: the response, whether it is a previous key's (while a new filter or page loads), and
  * whether the first answer is pending or failed. Changes of anything else (a refetch starting and ending) render
  * nothing. */
 const LIST_RESULT_PROPS = ["data", "isPending", "isError", "isPlaceholderData"] as const;
 
+const LIST_KEY = ["getRecentChats", "seen", "list"] as const;
+/** The sidebar's list's own answers: a table of chats keeps its pages under the same key, with a name after it. */
+const isListAnswer = (key: readonly unknown[]) => LIST_KEY.every((part, index) => key[index] === part) && typeof key[LIST_KEY.length] === "object";
+
+let forgetting = false;
+/** While a list shows, its other answers go once a change makes them old. */
+function forgetOldAnswers() {
+  if (forgetting) return;
+  forgetting = true;
+  const cache = queryClient.getQueryCache();
+  cache.subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "invalidate" || event.query.getObserversCount() > 0 || !isListAnswer(event.query.queryKey)) return;
+    if (cache.findAll({ queryKey: LIST_KEY, type: "active" }).some((query) => isListAnswer(query.queryKey))) queueMicrotask(() => event.query.getObserversCount() === 0 && cache.remove(event.query));
+  });
+}
+
 /** The list, kept on screen while a new filter or page loads (the rows stay until theirs arrive). */
 export function useSessionListQuery(params: SessionListParams, enabled = true) {
+  forgetOldAnswers();
   const query = {
     open: encodeCounts(params.open),
     byBranch: params.byBranch ? ("true" as const) : undefined,
@@ -82,11 +133,21 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
     whose: params.whose === "all" ? undefined : params.whose,
     filter: params.filter || undefined,
     include: params.include?.length ? [...params.include].sort().join(",") : undefined,
+    within: params.within ?? undefined,
   };
   return api.getSessionList.useQuery({
-    // Without `keep`: the open chat changes what the request asks, not which list it is.
-    queryKey: ["getRecentChats", "seen", "list", query],
-    queryData: { query: { ...query, keep: params.keep?.length ? params.keep.join(",") : undefined } },
+    // Without `keep` and `moves`: they change what the request asks, not which list it is.
+    queryKey: [...LIST_KEY, query, params.view],
+    queryData: {
+      query: {
+        ...query,
+        open: encodeCounts(params.moves?.open ?? params.open),
+        branches: params.byBranch ? encodeCounts(params.moves?.branches ?? params.branches) : undefined,
+        branchOpen: params.byBranch ? encodeBranchOpen(params.moves?.branchOpen ?? params.branchOpen) : undefined,
+        keep: params.keep?.length ? params.keep.join(",") : undefined,
+        moved: params.moves?.moved.length ? params.moves.moved.join(",") : undefined,
+      },
+    },
     placeholderData: keepPreviousData,
     notifyOnChangeProps: [...LIST_RESULT_PROPS],
     enabled,

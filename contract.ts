@@ -30,8 +30,18 @@ import {
 import { TransferProgress } from "./shared/artifact-transfer-progress";
 import { messageAttachmentsSchema } from "./shared/message-attachments";
 import { ICON_COLORS } from "./shared/project-icon";
+import { FOLDER_MOVE_MAX } from "./shared/sidebar-folders";
 import { PROMPT_ACCESS_DURATIONS, PROMPT_REQUEST_NOTE_MAX } from "./shared/prompt-access";
-import { approvalReferenceSchema, approvalSummarySchema, approvalViewSchema } from "./shared/approvals";
+import { approvalReferenceSchema, approvalSummarySchema, approvalViewSchema, approvedViewSchema } from "./shared/approvals";
+import {
+  confirmationAnswerSchema,
+  confirmationProofSchema,
+  confirmationRequestSchema,
+  passkeyAnswerSchema,
+  passkeyQuestionSchema,
+  passkeyResetSchema,
+  passkeySchema,
+} from "./shared/confirmation";
 import { messageWorkerLabelSchema, SESSION_DRAFT_MAX_CHARS, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
 import { cliBindingSchema } from "./shared/cli-binding";
@@ -314,6 +324,58 @@ const workQueueErrors = {
   [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }),
 };
 const workQueueJobParams = z.object({ queue: z.string(), number: z.string().regex(/^[1-9][0-9]{0,9}$/) });
+
+/** The folders of the user's sidebar, each parent's in their order, and the projects in them: a project of the user's by
+ * its ID, a team project by its key in the list (`repo:<repository key>`). A folder is at the top level of the list, in a
+ * folder (`parentId`) or in a project (`projectId`, which the folders in such a folder have too). Which folder a chat is
+ * in is on the chat, in the list. */
+const sidebarFoldersShape = {
+  folders: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    // What the user chose of its icon: a color by its name, and an emoji in the folder's place. Null: automatic.
+    icon: z.object({ color: z.string().optional(), emoji: z.string().optional() }).nullable(),
+    parentId: z.string().nullable(),
+    projectId: z.string().nullable(),
+  })),
+  projects: z.array(z.object({ projectId: z.string(), folderId: z.string() })),
+};
+/** What a request moved: each chat by its main session, with the folder it was in (null: none), without those that were
+ * there already. `missing`: the chats it named that are gone, or that the user can't see. */
+const sidebarFolderMoved = { moved: z.array(z.object({ id: z.string(), from: z.string().nullable() })), missing: z.array(z.string()) };
+const sidebarFolderIconInput = z.object({ color: z.enum(ICON_COLORS).optional(), emoji: z.string().max(100).optional() }).strict();
+const sidebarFolderParentInput = z.union([z.object({ folderId: z.string().min(1).max(100) }).strict(), z.object({ projectId: z.string().min(1).max(300) }).strict(), z.null()]);
+const sidebarFolderItems = {
+  // Chats by any of their sessions: the whole conversation goes.
+  chats: z.array(z.string().min(1).max(200)).max(FOLDER_MOVE_MAX).optional(),
+  // Projects of the user's by ID or slug, and team projects by their keys in the list.
+  projects: z.array(z.string().min(1).max(1000)).max(FOLDER_MOVE_MAX).optional(),
+};
+const sidebarFolderErrors = {
+  [Status.BadRequest]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string() }),
+  [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }),
+};
+/** What the folders hold, as `otti folder list` shows it. A `chatCount` is of the chats in a folder or a project itself, a
+ * teammate's among them, not of those in its folders and projects. */
+const folderContentsSchema = z.object({
+  // Each folder before those in it. `path`: the names of the folders around it and its own, after its project's slug.
+  folders: z.array(sidebarFoldersShape.folders.element.extend({
+    path: z.string(),
+    projectPath: z.string().nullable(),
+    chatCount: z.number().int().nonnegative(),
+    // With `chats=true`, the latest first; each by its main session, a teammate's with whose it is.
+    chats: z.array(z.object({
+      id: z.string(), name: z.string().nullable(), projectId: z.string().nullable(), projectPath: z.string().nullable(), branchName: z.string().nullable(),
+      lastActivityAt: z.string(), owner: z.object({ handle: z.string() }).optional(),
+    })).optional(),
+  })),
+  // The projects that are in a folder or have folders.
+  projects: z.array(z.object({ projectId: z.string(), projectPath: z.string(), folderId: z.string().nullable(), chatCount: z.number().int().nonnegative() })),
+  // The user's own chats that are in no folder themselves; absent with `within`.
+  chatsInNoFolder: z.number().int().nonnegative().optional(),
+});
+/** The folder of the reader's sidebar a chat is in, as otti lists it. */
+const chatFolderSchema = z.object({ id: z.string(), name: z.string(), path: z.string() });
 
 const sessionTargetSchema = z.discriminatedUnion("type", [
   z.object({
@@ -1406,6 +1468,9 @@ export const agentCapacitySchema = z.object({
   running: z.number().int().nonnegative(),
   queued: z.number().int().nonnegative(),
   mine: z.object({ running: z.number().int().nonnegative(), queued: z.number().int().nonnegative(), limit: z.number().int().nonnegative().nullable() }),
+  /** For an account on Free: the agents of all accounts on Free together, and how many of them run at once. Null for
+   * any other account, and where billing is off. */
+  free: z.object({ running: z.number().int().nonnegative(), limit: z.number().int().nonnegative() }).nullable(),
   /** The signed-in account's running agents per worker, by the label of
    * the worker each conversation runs on; workers running none are omitted. */
   mineByWorker: z.array(z.object({ workerLabel: z.string(), running: z.number().int().positive() })),
@@ -1425,8 +1490,8 @@ const usageCount = z.number().int().nonnegative();
  * an administrator sets): agents take no new work once they hold it
  * (`storage_full`) and the workspace grows only into what the conversations
  * leave it. Else it holds the workspace alone, and the conversations count
- * toward nothing (an administrator without a limit of their own, an account
- * without a plan, an installation without billing). `usedBytes`: what counts
+ * toward nothing (an administrator without a limit of their own, an
+ * installation without billing). `usedBytes`: what counts
  * toward it; `conversationBytes` counts the measured conversations.
  */
 export const storageViewSchema = z.object({
@@ -1472,6 +1537,8 @@ export type StorageView = z.infer<typeof storageViewSchema>;
  */
 export const usageViewSchema = z.object({
   plan: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** The account's projects, and how many its plan lets it make; `limit` null: as many as it likes. */
+  projects: z.object({ count: usageCount, limit: usageCount.nullable() }),
   workspace: z.object({
     files: usageCount,
     bytes: usageCount,
@@ -1621,6 +1688,9 @@ export const workerRemovalSchema = z.object({
   // access away first (its release doesn't take the removal), `offline`
   // forgets an offline one (expand-only).
   path: z.enum(["worker", "sign-in", "offline"]).optional(),
+  // The worker went offline before it answered, and the removal went on
+  // without it: its files stay on it (expand-only).
+  wentOffline: z.boolean().optional(),
   deleteFiles: z.boolean(),
   force: z.boolean(),
   signIn: z.enum(["only", "whole", "keep"]),
@@ -1649,6 +1719,17 @@ export const workerRemovalSchema = z.object({
   completedAt: z.string().nullable(),
 });
 export type WorkerRemoval = z.infer<typeof workerRemovalSchema>;
+
+/** What a worker keeps failing to publish: the commits of a branch, or, without one, its workspace as a whole.
+ * `message` says why and what helps, as `workspace status` does; `since`: when the unbroken run of failures began. */
+export const workerRefusalSchema = z.object({
+  projectId: z.string().nullable(),
+  projectPath: z.string().nullable(),
+  branchName: z.string().nullable(),
+  code: z.string(),
+  message: z.string(),
+  since: z.string(),
+});
 
 /** A worker that is connected but takes no work (its keeper, the process that runs its commands, doesn't renew its
  * authority), as the workers list, `workspace status` and `account status` show it. */
@@ -1697,6 +1778,10 @@ const userWorkerSchema = z.object({
     .object({ incidentId: z.string(), kind: z.string(), since: z.string(), resuming: z.boolean(), needsUser: z.enum(REMEDIATION_NEEDS).nullable().optional() })
     .nullable()
     .optional(),
+  // What this connected worker keeps failing to publish and its owner has to
+  // do something about (expand-only, older servers omit it): empty for one that
+  // publishes everything.
+  refusals: z.array(workerRefusalSchema).optional(),
   // Older bundles: `status` and `live` stay binary; a stale worker is still "connected" and live.
   status: z.enum(["connected", "disconnected"]),
   live: z.boolean(),
@@ -2216,6 +2301,8 @@ const workspaceSyncSummarySchema = z.object({
     unknown: z.number().int().nonnegative(),
     skipped: z.number().int().nonnegative(),
   }),
+  // The snapshot it reached; null where it reached none.
+  snapshot: z.number().int().positive().nullable(),
   failures: z.array(
     z.object({
       projectId: z.string(),
@@ -2275,8 +2362,12 @@ const activeProcessRunSchema = z.object({
   pid: z.number().optional(),
   argv: z.array(z.string()),
   command: z.string(),
-  // Agent shell intent metadata; terminals and unavailable labels have none.
+  // What it is called: the description an agent gave its command, or "Shell" for a shell (`shell`). A command given to
+  // `otti shell` and a call whose description is unavailable have none.
   description: ShellDescription.optional(),
+  // A shell its owner opened (the Shell view, `otti shell`), not a command. `terminalId` names it to the Shell view,
+  // which can show it; absent once its chat has moved to another worker or branch, whose Shell view doesn't reach it.
+  shell: z.object({ terminalId: z.string().optional() }).optional(),
   cwd: z.string().optional(),
   // The working directory as the terminal's prompt shows it: `<slug>/<branch>` and the path below it inside one of
   // its worker's checkouts, `$OTTI_ROOT/…` elsewhere in that worker's workspace; absent when neither applies.
@@ -2647,9 +2738,11 @@ const agentStatusSchema = z.union([
   z.object({ status: z.literal("error"), message: z.string() }),
   z.object({ status: z.literal("stopping") }),
   // A stop that names its cause (a model failure, a run without a usable worker); the web client parses
-  // responses with this schema, so a field it leaves out never reaches the chat.
-  z.object({ status: z.literal("stopped"), message: z.string().optional() }),
-  z.object({ status: z.literal("paused"), message: z.string() }),
+  // responses with this schema, so a field it leaves out never reaches the chat. `cause`: the message says how
+  // something outside the conversation stands now, its worker or the remediation it worked on.
+  z.object({ status: z.literal("stopped"), message: z.string().optional(), cause: z.enum(["no_worker", "remediation_over"]).optional() }),
+  // `recovering`: an interrupted run that goes on by itself; `message` says what it waits for.
+  z.object({ status: z.literal("paused"), message: z.string(), recovering: z.literal(true).optional() }),
 ]);
 
 // Streaming state schema
@@ -2900,6 +2993,7 @@ const chatSessionSchema = z.object({
   archive: sessionArchiveViewSchema.nullish(),
 });
 
+const projectIconInputSchema = z.object({ color: z.enum(ICON_COLORS).optional(), text: z.string().max(100).optional() });
 const r5dctlProjectSchema = z.object({
   id: z.string(),
   slug: z.string(),
@@ -2908,6 +3002,8 @@ const r5dctlProjectSchema = z.object({
   // The project's own Git identity (null: the account's) and co-author credit (null: as the account chose).
   gitIdentity: gitIdentitySchema.nullable().optional(),
   gitCoAuthorEnabled: z.boolean().nullable().optional(),
+  // What its owner chose of its icon (shared/project-icon.ts); null: all of it is automatic.
+  icon: z.object({ color: z.string().optional(), text: z.string().optional() }).nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -3040,6 +3136,8 @@ const r5dctlSessionListEntrySchema = z.object({
   // A conversation published to the web that the caller reads as anyone does: its page.
   // Where it works stays out (projectId, projectPath and branchName null).
   published: z.object({ path: z.string() }).optional(),
+  // `get sessions <project>`: the folder of the caller's sidebar the chat is in, null for none.
+  folder: chatFolderSchema.nullable().optional(),
 });
 
 /** A conversation another person shares with one of the caller's teams: where its team page reads it. */
@@ -3167,6 +3265,10 @@ const r5dctlSessionDescriptionSchema = z.object({
   workerLabel: z.string().nullable().optional(),
   runState: r5dctlSessionRunStateSchema.optional(),
   lastActivityAt: z.string().optional(),
+  // `describe session` and `sessions recent`: the session that started this one (null: a chat's main session), and the
+  // folder of the caller's sidebar its chat is in, null for none.
+  parentSessionId: z.string().nullable().optional(),
+  folder: chatFolderSchema.nullable().optional(),
   model: z.string().nullable().optional(),
   effort: modelEffortSchema.nullable().optional(),
   ...chosenOptionFields,
@@ -3373,6 +3475,8 @@ const sessionObservationFields = {
           "worker_not_taking_work",
           // The session stopped without a usable worker; selecting one continues it.
           "worker_required",
+          // As many agents run as its account, or the server, runs at once; it starts by itself when one finishes.
+          "agents_at_once",
           "receipt_reconciliation",
           "interactive_input",
           "passive",
@@ -3707,8 +3811,9 @@ export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
  * archives of the user's teams that cover it (its conversation's, or its
  * branch's), which never take the user's own work out of their lists: its card
  * says them, for the teams that read it. `unseen`: a main session its owner
- * hasn't seen, as this answer's counts take it; absent on the others. */
-const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional() });
+ * hasn't seen, as this answer's counts take it; absent on the others. `folderId`: the folder of the user's sidebar a
+ * main session's conversation is in; absent in none. */
+const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional() });
 /** A teammate's shared session, with the list's group its conversation
  * is in (`group`): the reader's project for its main session's repository
  * (`readerProjectId`), or that repository's team project group
@@ -3720,22 +3825,27 @@ const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.st
  * those the reader may archive the session's conversation for or remove it
  * from: as one of the team's admins (its owner is the other who may).
  * `review` is its branch's review, from its owner's record of that branch:
- * the row's git mark, the review alone. */
+ * the row's git mark, the review alone. `folderId`: the folder of the
+ * reader's sidebar its conversation is in, on its main session's row; the
+ * conversation is then listed there, and `group` names its project still. */
 const sessionListTeammateRowSchema = readerTeamSessionSchema.extend({
   readerProjectId: z.string().nullable(),
   group: z.string(),
+  folderId: z.string().optional(),
   activeAt: z.string(),
   manage: z.array(z.string()),
   manageSession: z.array(z.string()),
   review: branchReviewSchema.nullable(),
 });
 /** A group of the list (`kind`): a project of the user's (`projectId`), the
- * workspace chats, or a team project, a repository the user reads teammates'
- * sessions on and has no live project for. `key` names it in `open` and in `branches`: the project's ID,
- * `workspace`, or `repo:<repository key>`. */
+ * workspace chats, a team project, a repository the user reads teammates'
+ * sessions on and has no live project for, or a folder of the user's sidebar
+ * that holds chats (the chats in it are in no other group; what it is, the
+ * folders say). `key` names it in `open` and in `branches`: the project's ID,
+ * `workspace`, `repo:<repository key>`, or `folder:<folder ID>`. */
 const sessionListGroupSchema = z.object({
   key: z.string(),
-  kind: z.enum(["project", "workspace", "repository"]),
+  kind: z.enum(["project", "workspace", "repository", "folder"]),
   projectId: z.string().nullable(),
   /** The conversations the group lists, own and teammates' merged in the
    * list's order: as many as `open` asked for, and the kept conversation. */
@@ -3769,8 +3879,10 @@ const sessionListGroupSchema = z.object({
   /** The project's key in team paths (its identifying remote, or
    * `~<owner>/<project>`); null for the workspace chats. */
   repositoryKey: z.string().nullable(),
-  /** A team project: the latest activity of its conversations that Whose lets
-   * in, which places it among the user's projects; null for the others. */
+  /** What places it among the projects: when a project's own sessions were
+   * last active, whatever the list shows of them (as `getProjects`'
+   * `updatedAt`), and the latest activity of a team project's conversations
+   * that Whose lets in; null for the others. */
   activeAt: z.string().nullable(),
   /** A team project: its name, the name of the teammate's project its latest
    * conversation is in (the repository key is in lower case); null for the
@@ -4395,9 +4507,44 @@ const sharedMemberSchema = z.object({
   emailDelivery: teamInvitationEmailSchema.nullable(),
 });
 export type SharedMember = z.infer<typeof sharedMemberSchema>;
-/** A refusal with `approval_required` names the request that waits for the account's owner (`approval`). */
-const teamErrorSchema = z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() });
+/** What a team shares without the Team plan, for a member about to share something with it. */
+const teamShareLimitSchema = z.object({
+  team: z.object({ id: z.string(), slug: z.string(), name: z.string() }),
+  role: teamRoleSchema,
+  /** How many sessions it shares at a time, and how many it shares now. */
+  limit: z.number().int(),
+  shared: z.number().int(),
+  /** The session asked about has no room: sharing it is refused until one of these isn't shared any more. */
+  full: z.boolean(),
+  /** The sessions it shares, the latest first, at most 20: each once, with the sessions it started. */
+  sessions: z.array(z.object({
+    /** Null for one shared with specific members the caller isn't among: only whose it is. */
+    id: z.string().nullable(),
+    name: z.string().nullable(),
+    owner: teamPersonSchema,
+    /** False: shared with specific members alone. */
+    wholeTeam: z.boolean(),
+    /** The shares the caller can end so that it isn't shared any more: their own, and an admin any with the whole team. */
+    shareIds: z.array(z.string()),
+  })),
+  /** Who can get the Team plan for it. */
+  admins: z.array(teamPersonSchema),
+});
+export type TeamShareLimit = z.infer<typeof teamShareLimitSchema>;
+/** The refusal of what gives lasting access or shows a secret: `approval_required` names the request that waits for the
+ * account's owner (`approval`), and `confirmation_required` what a browser's person confirms first (`confirmation`), or
+ * `recent_sign_in_required` where signing in again confirms it. */
+const guardedErrorSchema = z.object({
+  error: z.string(),
+  code: z.string().optional(),
+  approval: approvalReferenceSchema.optional(),
+  confirmation: confirmationRequestSchema.optional(),
+});
+const teamErrorSchema = guardedErrorSchema;
 const teamErrorResponses = { 400: teamErrorSchema, 403: teamErrorSchema, 404: teamErrorSchema, 409: teamErrorSchema };
+/** A share's: also what a team doesn't share without the Team plan, where the installation sells plans: one session more
+ * than it shares at a time (`team_share_limit`), or a whole branch or project (`team_plan_required`). */
+const shareErrorResponses = { ...teamErrorResponses, 402: teamErrorSchema };
 const approvalErrorResponses = { 400: teamErrorSchema, 403: teamErrorSchema, 404: teamErrorSchema, 409: teamErrorSchema, 429: teamErrorSchema, 503: teamErrorSchema };
 const approvalParamsSchema = z.object({ approvalId: z.string().min(1).max(100) });
 const teamParamsSchema = z.object({ team: z.string().min(1).max(100) });
@@ -4410,13 +4557,17 @@ const publicSessionParamsSchema = z.object({ sessionId: z.string().min(1).max(12
 const publicSessionSchema = teamSessionSchema;
 export type PublicSession = z.infer<typeof publicSessionSchema>;
 /** A conversation's publication as its owner sees it: published by its own (`publication`)
- * or by a session above it (`inherited`, the nearest), and the link anyone reads it at. */
+ * or by a session above it (`inherited`, the nearest), each with whether its visitors read the
+ * branch's code and Git (`code`), and the link anyone reads it at. */
 const sessionPublicationSchema = z.object({
   sessionId: z.string(),
   published: z.boolean(),
   url: z.string(),
-  publication: z.object({ id: z.string(), publishedAt: z.string() }).nullable(),
-  inherited: z.object({ sessionId: z.string(), sessionName: z.string().nullable(), depth: z.number().int().positive(), publishedAt: z.string() }).nullable(),
+  publication: z.object({ id: z.string(), publishedAt: z.string(), code: z.boolean() }).nullable(),
+  inherited: z.object({ sessionId: z.string(), sessionName: z.string().nullable(), depth: z.number().int().positive(), publishedAt: z.string(), code: z.boolean() }).nullable(),
+  /** An administrator took it off the web, itself or with the session above it (`inherited`, named by `sessionName`):
+   * why, and since when. It can't be published while this is set. */
+  removal: z.object({ reason: z.string(), removedAt: z.string(), inherited: z.boolean(), sessionName: z.string().nullable() }).nullable(),
 });
 export type SessionPublication = z.infer<typeof sessionPublicationSchema>;
 /** Prompt access to a conversation: who may prompt it, a team or one member. */
@@ -5475,6 +5626,15 @@ export const contract = defineContract({
   // Shares a session (with its subagents), every session of a branch or every
   // session of a project, read-only, with a team the caller is a member of. An
   // account workspace conversation is shared by session alone.
+  // The caller's teams that share only so many sessions at a time, and no whole branch or project, until they get the
+  // Team plan: what each shares now and who can get the plan. A team that isn't listed shares without a limit; none is
+  // listed where the installation sells no plans. `sessionId`: the session about to be shared, without it a new one.
+  getTeamShareLimits: {
+    type: "standard", method: "GET", path: "/shares/limits",
+    query: z.object({ sessionId: z.string().min(1).optional() }),
+    responses: { [Status.OK]: z.object({ teams: z.array(teamShareLimitSchema) }) },
+    errorResponses: teamErrorResponses,
+  },
   createShare: {
     type: "standard", method: "POST", path: "/shares",
     body: z.discriminatedUnion("scope", [
@@ -5486,7 +5646,7 @@ export const contract = defineContract({
       [Status.Created]: z.object({ id: z.string(), kind: shareScopeSchema, team: z.object({ id: z.string(), slug: z.string(), name: z.string() }), created: z.boolean() }),
       [Status.OK]: z.object({ id: z.string(), kind: shareScopeSchema, team: z.object({ id: z.string(), slug: z.string(), name: z.string() }), created: z.boolean() }),
     },
-    errorResponses: teamErrorResponses,
+    errorResponses: shareErrorResponses,
   },
   // The people the caller can share a session with: each of their teams with its other members, by name.
   listTeammates: {
@@ -5510,7 +5670,7 @@ export const contract = defineContract({
       [Status.Created]: z.object({ shares: z.array(sharedMemberSchema.extend({ created: z.boolean() })) }),
       [Status.OK]: z.object({ shares: z.array(sharedMemberSchema.extend({ created: z.boolean() })) }),
     },
-    errorResponses: teamErrorResponses,
+    errorResponses: shareErrorResponses,
   },
   // Its owner revokes a share, with a team or with a member; a team admin removes a team's from it.
   revokeShare: {
@@ -5522,7 +5682,8 @@ export const contract = defineContract({
   // A conversation published to the web, for its owner: its own publication, the one of a
   // session above it that publishes it too (`inherited`), and its link. Publishing it (201 when new; never with an
   // agent's credential, 403 `agent_publish_forbidden`) lets anyone with the link read it, with its subagents, without
-  // signing in; unpublishing ends its own.
+  // signing in, and the branch's code and Git where `code` says so (off without it; for one published already it changes
+  // that, or leaves it as it is without `code`); unpublishing ends its own.
   getSessionPublication: {
     type: "standard", method: "GET", path: "/sessions/:sessionId/publication",
     params: z.object({ sessionId: z.string().min(1) }),
@@ -5532,6 +5693,7 @@ export const contract = defineContract({
   publishSession: {
     type: "standard", method: "POST", path: "/sessions/:sessionId/publication",
     params: z.object({ sessionId: z.string().min(1) }),
+    body: z.object({ code: z.boolean().optional() }).strict().optional(),
     responses: { [Status.Created]: sessionPublicationSchema, [Status.OK]: sessionPublicationSchema },
     errorResponses: teamErrorResponses,
   },
@@ -5580,12 +5742,15 @@ export const contract = defineContract({
     errorResponses: teamErrorResponses,
   },
   // Requests that wait for the account's owner: what an agent, an API key, the command-line tool or the desktop app asked
-  // that gives lasting access (shared/approvals.ts). The waiting ones; one with what its page shows; the code that
-  // confirms it's the owner, sent to their email; and the decision, which only a person makes, never an agent's
-  // credential. Approving takes the code, or a sign-in made after the request where the installation asks for that.
+  // that gives lasting access (shared/approvals.ts). The waiting ones, with the removal of lost passkeys that the owner
+  // can still stop, which the same line on every page shows; one with what its page shows; what confirms it's
+  // the owner (a code sent to their email, their passkey's question, or a ticket for the phone app's sheet, which asks the
+  // passkey there); and the decision, which only a person makes, never an agent's credential. Approving takes the answer,
+  // or a sign-in made after the request where the installation asks for that, and gives the page its proof
+  // (shared/confirmation.ts).
   listApprovals: {
     type: "standard", method: "GET", path: "/approvals",
-    responses: { [Status.OK]: z.object({ approvals: z.array(approvalSummarySchema) }) },
+    responses: { [Status.OK]: z.object({ approvals: z.array(approvalSummarySchema), passkeyReset: passkeyResetSchema.nullable() }) },
     errorResponses: approvalErrorResponses,
   },
   getApproval: {
@@ -5601,17 +5766,97 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ email: z.string(), expiresAt: z.string(), uncertain: z.boolean() }) },
     errorResponses: approvalErrorResponses,
   },
+  askApprovalPasskey: {
+    type: "standard", method: "POST", path: "/approvals/:approvalId/passkey",
+    params: approvalParamsSchema,
+    responses: { [Status.OK]: passkeyQuestionSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  openApprovalSheet: {
+    type: "standard", method: "POST", path: "/approvals/:approvalId/sheet",
+    params: approvalParamsSchema,
+    responses: { [Status.OK]: z.object({ ticket: z.string() }) },
+    errorResponses: approvalErrorResponses,
+  },
   approveApproval: {
     type: "standard", method: "POST", path: "/approvals/:approvalId/approve",
     params: approvalParamsSchema,
-    body: z.object({ code: z.string().max(20).optional() }).strict(),
-    responses: { [Status.OK]: approvalViewSchema },
+    body: z.union([confirmationAnswerSchema, z.object({}).strict()]),
+    responses: { [Status.OK]: approvedViewSchema },
     errorResponses: approvalErrorResponses,
   },
   denyApproval: {
     type: "standard", method: "POST", path: "/approvals/:approvalId/deny",
     params: approvalParamsSchema,
     responses: { [Status.OK]: approvalViewSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  // "Confirm it's you" on a page (shared/confirmation.ts), in a browser only: a code for what a refusal asked, sent to the
+  // account's email, the question for its passkey, or a ticket for the phone app's sheet; and the answer, for which the
+  // page gets its proof.
+  sendConfirmationCode: {
+    type: "standard", method: "POST", path: "/confirmation/code",
+    body: z.object({ ask: z.string().min(1).max(4_096) }).strict(),
+    responses: { [Status.OK]: z.object({ email: z.string(), expiresAt: z.string(), uncertain: z.boolean() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  askConfirmationPasskey: {
+    type: "standard", method: "POST", path: "/confirmation/passkey",
+    responses: { [Status.OK]: passkeyQuestionSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  openConfirmationSheet: {
+    type: "standard", method: "POST", path: "/confirmation/sheet",
+    body: z.object({ ask: z.string().min(1).max(4_096) }).strict(),
+    responses: { [Status.OK]: z.object({ ticket: z.string() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  confirmIdentity: {
+    type: "standard", method: "POST", path: "/confirmation",
+    body: confirmationAnswerSchema,
+    responses: { [Status.OK]: confirmationProofSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  // The account's passkeys, with the removal of lost ones that waits (`reset`) and where its code goes (`email`, null
+  // where none can be sent). Adding and removing one is a browser's, and confirmed first.
+  getPasskeys: {
+    type: "standard", method: "GET", path: "/passkeys",
+    responses: { [Status.OK]: z.object({ passkeys: z.array(passkeySchema), reset: passkeyResetSchema.nullable(), email: z.string().nullable() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  askNewPasskey: {
+    type: "standard", method: "POST", path: "/passkeys/question",
+    responses: { [Status.OK]: passkeyQuestionSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  addPasskey: {
+    type: "standard", method: "POST", path: "/passkeys",
+    body: z.object({ answer: passkeyAnswerSchema }).strict(),
+    responses: { [Status.Created]: passkeySchema },
+    errorResponses: approvalErrorResponses,
+  },
+  removePasskey: {
+    type: "standard", method: "DELETE", path: "/passkeys/:passkeyId",
+    params: z.object({ passkeyId: z.string().min(1).max(100) }),
+    responses: { [Status.OK]: z.object({ removed: z.boolean() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  // Lost passkeys: an emailed code has all of them removed a day later, and the person can keep them until then.
+  sendPasskeyResetCode: {
+    type: "standard", method: "POST", path: "/passkeys/reset/code",
+    responses: { [Status.OK]: z.object({ email: z.string(), expiresAt: z.string(), uncertain: z.boolean() }) },
+    errorResponses: approvalErrorResponses,
+  },
+  requestPasskeyReset: {
+    type: "standard", method: "POST", path: "/passkeys/reset",
+    body: z.object({ code: z.string().max(20) }).strict(),
+    responses: { [Status.Created]: passkeyResetSchema },
+    errorResponses: approvalErrorResponses,
+  },
+  // `kept`: whether the account still has its passkeys; false once their day was over.
+  keepPasskeys: {
+    type: "standard", method: "DELETE", path: "/passkeys/reset",
+    responses: { [Status.OK]: z.object({ kept: z.boolean() }) },
     errorResponses: approvalErrorResponses,
   },
   // The asker's own look at its request, for a command that waits until it is decided.
@@ -5670,19 +5915,21 @@ export const contract = defineContract({
     errorResponses: teamErrorResponses,
   },
   // Its page's head, as a team's getTeamSessionInfo has it: the session, the publication that publishes it (its own or
-  // one above it), its parent and direct subagents a publication covers, how many others there are, and its branch's
-  // review.
+  // one above it) with whether anyone reads its branch's code and Git (`code`), its parent and direct subagents a
+  // publication covers, how many others there are, and its branch's review.
   getPublicSessionInfo: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/info",
     params: publicSessionParamsSchema,
     responses: {
       [Status.OK]: z.object({
         session: publicSessionSchema,
-        publication: z.object({ sessionId: z.string(), sessionName: z.string().nullable(), depth: z.number().int().nonnegative(), publishedAt: z.string() }),
+        publication: z.object({ sessionId: z.string(), sessionName: z.string().nullable(), depth: z.number().int().nonnegative(), publishedAt: z.string(), code: z.boolean() }),
         parent: publicSessionSchema.nullable(),
         subagents: z.array(publicSessionSchema),
         unreadableSubagents: z.number().int().nonnegative(),
         review: branchReviewSchema.nullable(),
+        /** The address a reader writes to about the page; null where the installation names none. */
+        reportTo: z.string().nullable(),
       }),
     },
     errorResponses: teamErrorResponses,
@@ -5721,8 +5968,9 @@ export const contract = defineContract({
     errorResponses: teamErrorResponses,
   },
   // otti's reads of a published conversation, in its format (as the team's): the transcript (`conversation <id>`,
-  // with `--raw`, `--system` and `--tools`, as a team member reads it), `--last`, `overview`, `inspect-node`,
-  // `inspect-work` (a shell run's outcome from the conversation only) and `sessions children`.
+  // with `--raw` and `--tools`, as a team member reads it, and for `--system` a line in the system prompt's place: its
+  // owner's instructions stay out), `--last`, `overview`, `inspect-node`, `inspect-work` (a shell run's outcome from the
+  // conversation only) and `sessions children`.
   getPublicSessionConversation: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/conversation",
     params: publicSessionParamsSchema,
@@ -5809,6 +6057,8 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ workers: z.array(z.object({ sessionId: z.string(), workerLabel: z.string() })) }) },
     errorResponses: teamErrorResponses,
   },
+  // What a model request was made of, as the team's reads have it, but its system prompt as one part, whose read only
+  // says that it isn't shown, and without the owner's MCP servers.
   getPublicSessionContext: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/context",
     params: publicSessionParamsSchema,
@@ -6220,7 +6470,7 @@ export const contract = defineContract({
     params: z.object({ id: z.string().min(1) }),
     responses: { [Status.OK]: z.object({ value: z.string() }) },
     errorResponses: {
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
     },
@@ -6323,7 +6573,7 @@ export const contract = defineContract({
     params: z.object({ authorizationId: z.string().min(1).max(100) }),
     body: mcpAuthorizationDecisionSchema,
     responses: { [Status.OK]: mcpAuthorizationDecisionResultSchema },
-    errorResponses: { [Status.Forbidden]: codedErrorSchema, [Status.NotFound]: codedErrorSchema },
+    errorResponses: { [Status.Forbidden]: guardedErrorSchema, [Status.NotFound]: codedErrorSchema },
   },
   // Settings → Connected apps: the MCP endpoint and the apps connected over MCP, each narrowed to read only or
   // disconnected. A browser session, an agent's credential or a sign-in with Full access; never an MCP connection.
@@ -6527,11 +6777,11 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
-  // What Otti Desktop needs once signed in: this server, the clients it installs and runs
+  // What the desktop app needs once signed in: this server, the clients it installs and runs
   // (the release getUserBrowser targets, from this installation's npm registry, by the packages' names, with what
   // checks them before they run) and the newest app release. The app's window shows this server's web app itself.
-  // `server.origin` and `server.webOrigin` are this server's own http(s) origin. otti (read only) or a browser session
-  // reads it.
+  // `server.origin` and `server.webOrigin` are this server's own http(s) origin. A sign-in with Chats and projects
+  // (read only) or a browser session reads it.
   getDesktopBootstrap: {
     type: "standard",
     method: "GET",
@@ -6552,7 +6802,7 @@ export const contract = defineContract({
           // `r5dSourceRevision` names and the working packages' integrities. Null without a target of its own.
           release: z.object({ revision: z.string(), version: z.string(), packages: z.record(z.string(), z.string()) }).nullable(),
         }),
-        // The newest Otti Desktop release in the edition's channel, and its package for the asking app.
+        // The newest desktop app release in the edition's channel, and its package for the asking app.
         desktop: z.object({
           latestAppVersion: z.string().nullable(),
           downloadUrl: z.string().nullable(),
@@ -7332,6 +7582,8 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
+      // `project_limit`: the account has as many projects as its plan holds.
+      402: codedErrorSchema,
       [Status.Forbidden]: z.object({ error: z.string() }),
       [Status.Conflict]: workspaceMutationConflictSchema,
       [Status.NotFound]: z.object({ error: z.string() }),
@@ -7355,7 +7607,7 @@ export const contract = defineContract({
       gitIdentity: gitIdentityInputSchema.nullable().optional(),
       gitCoAuthorEnabled: z.boolean().nullable().optional(),
       // Its icon, all of it: what is left out is automatic, and null makes all of it so.
-      icon: z.object({ color: z.enum(ICON_COLORS).optional(), text: z.string().max(100).optional() }).nullable().optional(),
+      icon: projectIconInputSchema.nullable().optional(),
     }),
     responses: {
       [Status.OK]: projectSchema,
@@ -8840,16 +9092,18 @@ export const contract = defineContract({
   //
   // - `open` pages per group: `<group>:<n>` with the group's key
   //   (`groups[].key`: a project's ID, `workspace` for the workspace chats,
-  //   `repo:<repository key>` for a team project) URI-encoded, `*` for every
-  //   group not named, comma-separated; each group lists its first n
-  //   conversations (`groups[].roots`).
+  //   `repo:<repository key>` for a team project, `folder:<folder ID>` for a
+  //   folder of the user's sidebar) URI-encoded, `*` for every group not
+  //   named, comma-separated; each group lists its first n conversations
+  //   (`groups[].roots`).
   // - `byBranch=true` (the grouping by branch) pages a project, and a team
   //   project, by branch: its first `branches` branches (`<group>:<n>`, `*`
   //   for every group not named), the most recently active first, each with
   //   its first n conversations, n being the group's `open` count or the
   //   branch's own in `branchOpen` (`<group>:<n>:<branch>`, the branch's name
   //   URI-encoded too); `groups[].branches` says which, with their totals.
-  //   The workspace chats, which have no branches, page as `open` says.
+  //   The workspace chats, which have no branches, and a folder's chats page
+  //   as `open` says.
   // - `limit` pages the whole list (`roots`), for the groupings without
   //   project rows. Both may be given.
   // - `whose`: `all` (the default), `mine`, or `team:<slug>`, that team's
@@ -8861,9 +9115,13 @@ export const contract = defineContract({
   //   `unseen` or `draft`, which are the owner's.
   // - `keep`: sessions whose conversations stay listed in their groups beyond
   //   the page (comma-separated, at most two: the open chat and the one open
-  //   before it), as for `getRecentChats`; `include`: session IDs
+  //   before it), as for `getRecentChats`; `moved`: the conversations put in
+  //   another group lately (comma-separated, at most 100), which stay listed
+  //   there beyond the page; `include`: session IDs
   //   (comma-separated, the pins) whose conversations are returned in
   //   `sessions` whatever the paging.
+  // - `within`: only what a folder of the user's sidebar holds, with the
+  //   folders and the projects in it. The counts stay those of everything.
   getSessionList: {
     type: "standard",
     method: "GET",
@@ -8879,7 +9137,9 @@ export const contract = defineContract({
       whose: z.string().max(200).optional(),
       filter: z.string().max(CHAT_FILTER_MAX_LENGTH).optional(),
       keep: z.string().min(1).max(200).optional(),
+      moved: z.string().max(10_000).optional(),
       include: z.string().max(20_000).optional(),
+      within: z.string().max(100).optional(),
     }),
     responses: { [Status.OK]: sessionListSchema },
     errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }) },
@@ -9233,6 +9493,8 @@ export const contract = defineContract({
       workerLabel: z.string().trim().min(1).optional(),
       // The browser the chat uses, by id or label; without it, the account's default.
       browserId: z.string().min(1).max(200).optional(),
+      // The folder of the user's sidebar the chat starts in. One gone meanwhile is left out.
+      folderId: z.string().max(100).optional(),
     }),
     responses: {
       [Status.Created]: z.object({
@@ -9262,6 +9524,8 @@ export const contract = defineContract({
       browserId: z.string().min(1).max(200).optional(),
       name: z.string().optional(),
       branchName: z.string(), // Git branch for this session (default: "main")
+      // The folder of the user's sidebar the chat starts in. One gone meanwhile, or in another project, is left out.
+      folderId: z.string().max(100).optional(),
       // A session started from a launch link: the tracker items it works on, by what
       // identifies them (a snapshot stays in the dialog), and a read-only share with one of the caller's teams,
       // added with the session. A session with work items and no name is named after them.
@@ -9279,6 +9543,9 @@ export const contract = defineContract({
         execution: sessionExecutionSchema.optional(),
         createdAt: z.string(),
         updatedAt: z.string(),
+        // The launch's share wasn't added: its team shares as many sessions as it can without the Team plan. The line
+        // that tells the user.
+        notShared: z.string().optional(),
       }),
     },
     errorResponses: {
@@ -9437,9 +9704,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
-      // waits for the account's owner.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
@@ -9618,9 +9883,7 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
-      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
-      // waits for the account's owner.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       [Status.TooManyRequests]: z.object({ error: z.string() }),
     },
   },
@@ -9704,8 +9967,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
       [Status.TooManyRequests]: z.object({ error: z.string() }),
@@ -9742,7 +10004,7 @@ export const contract = defineContract({
             lastUsedAt: z.string().nullable(),
             // An enrollment's sign-in connects only this worker label.
             workerLabel: z.string().nullable(),
-            // The clients whose sign-ins issued or added to it (Otti Desktop's: "Otti Desktop on <device>").
+            // The clients whose sign-ins issued or added to it (the desktop app's: "Desktop app on <device>").
             clients: z.array(credentialClientSchema),
             // Its token still has its earlier format while the server issues the current one: its clients swap it.
             earlierFormat: z.boolean(),
@@ -9850,9 +10112,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first. `approval_required`: a credential's request
-      // waits for the account's owner.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional(), approval: approvalReferenceSchema.optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       // Access this server doesn't grant yet (`credential_scope_unavailable`).
       [Status.Conflict]: z.object({ error: z.string(), code: z.string().optional() }),
     },
@@ -10280,6 +10540,8 @@ export const contract = defineContract({
       // back to the account's.
       gitIdentity: gitIdentityInputSchema.nullable().optional(),
       gitCoAuthorEnabled: z.boolean().nullable().optional(),
+      // `otti -p <project> icon set|reset`: its icon, all of it, as `updateProject` takes it.
+      icon: projectIconInputSchema.nullable().optional(),
     }),
     responses: {
       [Status.OK]: r5dctlProjectDescriptionSchema,
@@ -10596,13 +10858,22 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
+  // The caller's own sessions, the latest active first. `subagents=false`: each chat once, by its main session, as active
+  // as the latest of its sessions; `folder=none` (which leaves sub-agents out too): the chats that are in no folder of the
+  // caller's sidebar. `project` takes an ID or a slug, `since` and `until` an ISO time or a duration back from now, as
+  // the search's.
   r5dctlSessionsRecent: {
     type: "standard",
     method: "GET",
     path: "/otti/sessions/recent",
     query: z.object({
-      limit: z.coerce.number().int().min(1).max(200).optional(),
+      limit: z.coerce.number().int().min(1).max(1000).optional(),
       worker: z.string().trim().min(1).max(128).optional(),
+      project: z.string().min(1).max(200).optional(),
+      since: z.string().min(1).max(64).optional(),
+      until: z.string().min(1).max(64).optional(),
+      subagents: z.enum(["true", "false"]).optional(),
+      folder: z.literal("none").optional(),
     }),
     responses: {
       [Status.OK]: z.array(r5dctlSessionDescriptionSchema),
@@ -10610,6 +10881,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
+      [Status.NotFound]: z.object({ error: z.string() }),
     },
   },
   // Conversation search: messages, tool calls and errors of every
@@ -11054,7 +11326,7 @@ export const contract = defineContract({
       // A display title, never an identity, of at most MESSAGE_SENDER_MAX_LENGTH
       // characters. r5dctl defaults it to the sending session's name, so
       // a refusal says where a title may have come from.
-      sender: messageSenderSchema("A sender title (r5dctl's --sender, by default the sending session's name)").optional(),
+      sender: messageSenderSchema("A sender title (otti's --sender, by default the sending session's name)").optional(),
       // What the message asks of its recipient (r5dctl's --kind). The
       // recipient's header and the chat show it, and a fresh context's digest
       // selects by it what to quote. Absent: the message has no kind.
@@ -11344,6 +11616,66 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ job: workQueueJobSchema }) },
     errorResponses: workQueueErrors,
   },
+  // The folders of the user's sidebar and what is in them (shared/sidebar-folders.ts). Every change answers with all of
+  // them, as they are then.
+  r5dctlFoldersList: {
+    type: "standard", method: "GET", path: "/otti/folders",
+    responses: { [Status.OK]: z.object(sidebarFoldersShape) },
+    errorResponses: sidebarFolderErrors,
+  },
+  // The folders with what they hold: how many chats, and with `chats=true` which. `within`: only that folder and what is
+  // in it.
+  r5dctlFolderContents: {
+    type: "standard", method: "GET", path: "/otti/folders/contents",
+    query: z.object({ within: z.string().min(1).max(100).optional(), chats: z.enum(["true", "false"]).optional() }),
+    responses: { [Status.OK]: folderContentsSchema },
+    errorResponses: sidebarFolderErrors,
+  },
+  r5dctlFolderCreate: {
+    type: "standard", method: "POST", path: "/otti/folders",
+    body: z.object({
+      // The new folder's ID, chosen by the caller: the same request again finds the same folder.
+      id: z.string().uuid().optional(),
+      name: z.string().max(1000),
+      icon: sidebarFolderIconInput.nullable().optional(),
+      // Where it goes: the top level of the list (null), a folder, or a project by its ID or slug; last there, or before one
+      // of the folders there.
+      parent: sidebarFolderParentInput.optional(),
+      before: z.string().max(100).nullable().optional(),
+      // What goes in it at once.
+      ...sidebarFolderItems,
+    }).strict(),
+    responses: { [Status.Created]: z.object({ folderId: z.string(), ...sidebarFolderMoved, ...sidebarFoldersShape }) },
+    errorResponses: sidebarFolderErrors,
+  },
+  r5dctlFolderUpdate: {
+    type: "standard", method: "PATCH", path: "/otti/folders/:folderId",
+    params: z.object({ folderId: z.string() }),
+    body: z.object({
+      name: z.string().max(1000).optional(),
+      // Its icon, all of it: what is left out is automatic, and null makes all of it so.
+      icon: sidebarFolderIconInput.nullable().optional(),
+      parent: sidebarFolderParentInput.optional(),
+      // The folder it comes before, there; null or absent with a new parent: last.
+      before: z.string().max(100).nullable().optional(),
+    }).strict(),
+    responses: { [Status.OK]: z.object(sidebarFoldersShape) },
+    errorResponses: sidebarFolderErrors,
+  },
+  // Deletes nothing it holds: that moves to the folder around it, else to where it is without a folder.
+  r5dctlFolderDelete: {
+    type: "standard", method: "DELETE", path: "/otti/folders/:folderId",
+    params: z.object({ folderId: z.string() }),
+    responses: { [Status.OK]: z.object(sidebarFoldersShape) },
+    errorResponses: sidebarFolderErrors,
+  },
+  // Puts chats and projects in a folder, or with null takes them out of theirs.
+  r5dctlFolderPlace: {
+    type: "standard", method: "PUT", path: "/otti/folders/places",
+    body: z.object({ folderId: z.string().max(100).nullable(), ...sidebarFolderItems }).strict(),
+    responses: { [Status.OK]: z.object({ ...sidebarFolderMoved, ...sidebarFoldersShape }) },
+    errorResponses: sidebarFolderErrors,
+  },
   r5dctlAccountStatus: {
     type: "standard",
     method: "GET",
@@ -11423,6 +11755,8 @@ export const contract = defineContract({
         plan: z.object({
           billingOn: z.boolean(),
           ready: z.boolean(),
+          /** The account's plan, `Free` without another; null without billing and for an administrator. */
+          name: z.string().nullable(),
           reason: z.string(),
           status: z.string().nullable(),
           trialAvailable: z.boolean(),
@@ -12041,8 +12375,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      // `recent_sign_in_required`: the browser session signs in again first.
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       [Status.NotFound]: z.object({ error: z.string() }),
     },
   },
@@ -12294,7 +12627,6 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Unauthorized]: z.object({ error: z.string() }),
-      [Status.BadGateway]: z.object({ error: z.string() }),
     },
   },
   // Open LLM Router connections, in
@@ -12531,8 +12863,8 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
-  // One variable's value, as a project's Environment page shows it. A secret's takes a recent sign-in in a browser
-  // session (403 `recent_sign_in_required`).
+  // One variable's value, as a project's Environment page shows it. For a secret's, a browser's person confirms it's them
+  // first.
   revealProjectEnvValue: {
     type: "standard",
     method: "POST",
@@ -12544,7 +12876,7 @@ export const contract = defineContract({
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }),
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
+      [Status.Forbidden]: guardedErrorSchema,
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },

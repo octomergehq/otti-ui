@@ -8,6 +8,10 @@
  * The tab streams only while this page shows it: hidden (another app or tab
  * in front) or paused, nothing is captured, and closing the page ends it.
  *
+ * A window that the tab opens, such as a sign-in's pop-up, shows here as soon
+ * as it opens, and the tab again once it closed (takeover-windows.tsx). What
+ * the person does goes to the window whose picture they saw.
+ *
  * On a phone the tab is laid out at the phone's screen size while it is taken
  * over (Fit, on by default for small screens) and given its own size back
  * after; taps click, one finger scrolls, touch and hold presses the mouse
@@ -39,20 +43,29 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { api } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { TAKEOVER_MAX_TEXT } from "@ricsam/r5d-api/takeover-protocol";
-import type { ServerToViewerTakeoverFrame, TakeoverConfiguration, TakeoverHttpAuth, TakeoverInput, TakeoverTabState, ViewerToServerTakeoverFrame } from "@ricsam/r5d-api/browser-takeover-protocol";
+import { TAKEOVER_MAX_TEXT, type TakeoverEnd } from "@ricsam/r5d-api/takeover-protocol";
+import {
+  takeoverStreamPath,
+  type ServerToViewerTakeoverFrame,
+  type TakeoverConfiguration,
+  type TakeoverHttpAuth,
+  type TakeoverInput,
+  type TakeoverTabState,
+  type ViewerToServerTakeoverFrame,
+} from "@ricsam/r5d-api/browser-takeover-protocol";
 import { MAX_HTTP_AUTH_CREDENTIAL_CHARS } from "@ricsam/r5d-api/browser-http-auth-input";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
-import { coarsePointer, hasTouch, smallScreen, tipOnce, useDarkPage, usePageHidden, useVisualViewport } from "@/app/takeover/device";
-import { Overlay, OwnBrowserSession, PausedOverlay, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
-import { TakeoverConnection, type TakeoverStatus } from "@/app/takeover/takeover-connection";
+import { coarsePointer, firstTime, hasTouch, smallScreen, useDarkPage, usePageHidden, useVisualViewport } from "@/app/takeover/device";
+import { Overlay, OwnBrowserSession, PausedOverlay, StageNote, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
+import { GAVE_UP, TakeoverConnection, type TakeoverStatus } from "@/app/takeover/takeover-connection";
 import { useTakeoverStage } from "@/app/takeover/use-stage";
+import { keepShown, recallShown, siteOf, StageProgress, titleOf, UNTITLED_WINDOW, WindowsMenu } from "./takeover-windows";
 import { browserComputer } from "../../../shared/browser-tab-link";
 
 type Connection = TakeoverConnection<TakeoverConfiguration, ServerToViewerTakeoverFrame, ViewerToServerTakeoverFrame>;
@@ -62,8 +75,23 @@ const FIT_STORAGE_KEY = "r5d.browserTakeover.fit";
 /** Set once a touch screen was told how to drag, and how pointer mode works: nothing on the page shows either. */
 const TOUCH_TIP_STORAGE_KEY = "r5d.browserTakeover.touchTip";
 const POINTER_TIP_STORAGE_KEY = "r5d.browserTakeover.pointerTip";
-/** A takeover that cannot reconnect this long ends. */
+/** A takeover that cannot connect this long gives up. */
 const RETRY_BUDGET_MS = 3 * 60_000;
+/** Why it couldn't, by what the server said last, and what to do about it. */
+function gaveUp(last: TakeoverEnd | null): string {
+  switch (last?.code) {
+    // The browser answers the server, which knows its tabs: only the connection that carries the picture is missing.
+    case "browser_not_connected_here":
+      return "Your browser is connected, but its picture doesn't get through. Restart it on its computer. If that doesn't help, a proxy or firewall there may block the picture.";
+    // The server names the browser that isn't there, and says what to do.
+    case "personal_browser_disconnected":
+      return last.message;
+    default:
+      return "Couldn't reach your browser for a few minutes. Check that it is running on its computer, and that this device is online.";
+  }
+}
+/** A window that has just opened reaches the account's list of tabs, by which it is brought to the front, within seconds. */
+const LISTED_WITHIN = { tries: 5, everyMs: 2_000 };
 
 /** A tab link opened in takeover mode. */
 export function BrowserTakeoverPage({ tabId }: { tabId: string }) {
@@ -73,7 +101,7 @@ export function BrowserTakeoverPage({ tabId }: { tabId: string }) {
   return (
     <OwnBrowserSession
       signIn="Sign in as the browser's owner to take over this tab."
-      desktop="Taking over a tab is done in your browser: it needs your browser session, which Otti Desktop doesn't use."
+      desktop="Taking over a tab is done in your browser: it needs your browser session, which the desktop app doesn't use."
     >
       <TakeoverViewer tabId={tabId} />
     </OwnBrowserSession>
@@ -109,16 +137,27 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
   /** One finger moves the page's pointer instead of scrolling. Each takeover starts without it. */
   const [pointerMode, setPointerMode] = useState(false);
   const [closed, setClosed] = useState(false);
+  /** What a touch screen does here, the first time on a device. */
+  const [tip, setTip] = useState<string | null>(null);
   const [promptText, setPromptText] = useState("");
   const present = api.presentUserBrowserTab.useMutation();
   const waysOut = useWaysOut(`/browser/tabs/${encodeURIComponent(tabId)}`);
+  /** The tab and the windows it opened, from a browser that shows them here. */
+  const windows = tab?.windows ?? null;
+  const shownId = windows?.shown ?? tabId;
+  const [startsWith] = useState(() => recallShown(tabId));
+  /** The window last shown, which a new connection goes on with. */
+  const lastShown = useRef(startsWith);
+  /** The window whose picture is drawn, which gets the input, and whether this connection's other end tells windows apart. */
+  const drawn = useRef<string | undefined>(undefined);
+  const hasWindows = useRef(false);
 
   const send = useCallback((event: TakeoverInput) => {
-    if (connectionRef.current?.live) connectionRef.current.send({ type: "input", event });
+    if (connectionRef.current?.live) connectionRef.current.send({ type: "input", event, ...(hasWindows.current && drawn.current ? { window: drawn.current } : {}) });
   }, []);
   const pasteText = (text: string) => send({ kind: "text", text: text.slice(0, TAKEOVER_MAX_TEXT) });
   const stage = useTakeoverStage({ live: status.phase === "live", macHost, pointerMode, send, paste: pasteText });
-  const { picture, view, fullStage, zoom, setZoom, typing, touchCue, draw, toggleKeyboard, resumeTyping } = stage;
+  const { picture, view, fullStage, zoom, setZoom, typing, touchCue, draw, toggleKeyboard, resumeTyping, startOver } = stage;
 
   const size = useRef(fullStage);
   size.current = fullStage;
@@ -141,17 +180,32 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
     /** The JavaScript dialog last reported. */
     let dialog: string | null = null;
     const connection: Connection = new TakeoverConnection({
-      path: () => `/api/user/browser/tabs/${encodeURIComponent(tabId)}/takeover/stream`,
+      path: () => takeoverStreamPath(tabId, lastShown.current),
       configuration: configuration(),
       retryBudgetMs: RETRY_BUDGET_MS,
-      unreachable: "Couldn't reach your browser for a few minutes. Check that otti-browser is running, then take over again.",
+      gaveUp,
       status: setStatus,
-      picture: draw,
+      picture(next) {
+        if (drawn.current && next.window !== drawn.current) startOver();
+        drawn.current = next.window;
+        draw(next);
+      },
       frame(frame) {
-        if (frame.type === "attached") return setInfo({ browser: frame.browser, title: frame.title, url: frame.url });
+        if (frame.type === "attached") {
+          hasWindows.current = false;
+          return setInfo({ browser: frame.browser, title: frame.title, url: frame.url });
+        }
         if (frame.type !== "started" && frame.type !== "state") return;
         const { state } = frame;
         setTab(state);
+        hasWindows.current = !!state.windows;
+        const shown = state.windows?.shown ?? null;
+        if (shown !== lastShown.current) {
+          lastShown.current = shown;
+          keepShown(tabId, shown);
+          // The prompt belongs to the window that was shown: it is still open there.
+          passkey = null;
+        }
         // Once for each dialog: what the person has typed stays when the tab's state is told again.
         if (state.dialog && state.dialog.dialogId !== dialog) setPromptText(state.dialog.defaultValue ?? "");
         dialog = state.dialog?.dialogId ?? null;
@@ -185,18 +239,15 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
     connectionRef.current?.setPaused(paused || hidden);
   }, [paused, hidden]);
 
-  const shownTitle = tab?.title || info?.title;
-  useDocumentTitle(shownTitle ? `Take over: ${shownTitle}` : "Take over a tab");
+  const address = tab?.url ?? info?.url ?? "";
+  const host = siteOf(address);
+  const ownTitle = titleOf((tab ?? info)?.title, address);
+  useDocumentTitle(ownTitle ? `Take over: ${ownTitle}` : "Take over a tab");
 
   // A touch screen is told once how to drag: nothing on the page shows it.
   const hasPicture = picture !== null;
   useEffect(() => {
-    if (!touch || !hasPicture || status.phase !== "live") return;
-    tipOnce(
-      TOUCH_TIP_STORAGE_KEY,
-      "Touch and hold to drag",
-      "Hold a finger still to press the mouse button there, move it to drag, and lift it to let go. Pointer mode, in More, moves the pointer without clicking.",
-    );
+    if (touch && hasPicture && status.phase === "live" && firstTime(TOUCH_TIP_STORAGE_KEY)) setTip("Touch and hold to drag");
   }, [touch, hasPicture, status.phase]);
 
   /** Answers a dialog the tab shows, or its HTTP sign-in with the username and password the person typed, which go to
@@ -209,8 +260,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
   const togglePointerMode = () => {
     const next = !pointerMode;
     setPointerMode(next);
-    if (next)
-      tipOnce(POINTER_TIP_STORAGE_KEY, "Pointer mode", "One finger moves the mouse pointer without clicking, so the page shows what it shows on hover. A tap clicks. Turn it off to scroll again.");
+    if (next && firstTime(POINTER_TIP_STORAGE_KEY)) setTip("One finger moves the pointer, a tap clicks");
   };
   const pasteClipboard = async () => {
     try {
@@ -221,21 +271,31 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
       toast.error("Couldn't read the clipboard", "Allow clipboard access, or paste into the page with the keyboard's Paste.");
     }
   };
-  const bringToFront = async () => {
+  const bringToFront = async (triesLeft = shownId === tabId ? 0 : LISTED_WITHIN.tries): Promise<void> => {
     try {
-      const { payload } = await present.mutateAsync({ params: { tabId }, body: {} });
+      const { payload } = await present.mutateAsync({ params: { tabId: shownId }, body: {} });
       toast(
         payload.foreground === false
           ? `The tab is shown, but ${platform === "win32" ? "Windows" : "macOS"} kept another app in front`
           : `Brought the tab to the front on your ${computer}`,
       );
     } catch (error) {
+      if (triesLeft && apiErrorCode(error) === "browser_tab_not_found" && lastShown.current === shownId) {
+        await new Promise((resolve) => setTimeout(resolve, LISTED_WITHIN.everyMs));
+        return bringToFront(triesLeft - 1);
+      }
       toast.error(apiErrorMessage(error, "Couldn't bring the tab to the front."));
     }
   };
   const done = () => {
+    keepShown(tabId, null);
     connectionRef.current?.end();
     waysOut.leave(() => setClosed(true));
+  };
+  /** Typing goes on into the tab after a menu; a phone's keyboard stays closed. */
+  const typeOnAfterMenu = (event: Event) => {
+    event.preventDefault();
+    resumeTyping();
   };
   const again = () => {
     setClosed(false);
@@ -243,15 +303,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
     connectionRef.current?.restart();
   };
 
-  const title = tab?.title || info?.title || "Browser tab";
-  const address = tab?.url ?? info?.url ?? "";
-  const host = (() => {
-    try {
-      return address ? new URL(address).host || address : "";
-    } catch {
-      return address;
-    }
-  })();
+  const title = ownTitle || (shownId === tabId ? "Browser tab" : UNTITLED_WINDOW);
   const ended = closed ? { phase: "ended" as const, code: "ended", message: "The takeover ended. You can close this tab and go back to the chat." } : status.phase === "ended" ? status : null;
   const dialog = tab?.dialog ?? null;
   // A JavaScript dialog goes first: the page cannot cancel its passkey request while one is open.
@@ -260,7 +312,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
   const httpAuth = dialog ? null : (tab?.httpAuth ?? null);
   const showPicture = !!view && !ended;
   // The "Type here" button's place: the touch status goes above it.
-  const typeHere = !ended && touch && !!tab?.editable && !typing && !dialog && !passkey && !httpAuth;
+  const typeHere = !ended && !paused && status.phase === "live" && touch && !!tab?.editable && !typing && !dialog && !passkey && !httpAuth;
 
   return (
     <div
@@ -281,6 +333,15 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
             <span className="truncate">{host || info?.browser.label || "Remote takeover"}</span>
           </p>
         </div>
+        {windows && !ended ? (
+          <WindowsMenu
+            tabId={tabId}
+            windows={windows}
+            onShow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "show" })}
+            onCloseWindow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "close" })}
+            onCloseAutoFocus={typeOnAfterMenu}
+          />
+        ) : null}
         <ToolbarButton label={typing ? "Hide the keyboard" : "Type: show the keyboard"} active={typing} onClick={toggleKeyboard}>
           <Keyboard aria-hidden />
         </ToolbarButton>
@@ -294,7 +355,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
         >
           {fit ? <Smartphone aria-hidden /> : <Monitor aria-hidden />}
         </ToolbarButton>
-        <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)}>
+        <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)} className="max-[420px]:hidden">
           {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
         </ToolbarButton>
         <DropdownMenu>
@@ -303,14 +364,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
               <Ellipsis aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            // Typing goes on into the tab after the menu; a phone's keyboard stays closed.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              resumeTyping();
-            }}
-          >
+          <DropdownMenuContent align="end" onCloseAutoFocus={typeOnAfterMenu}>
             <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "back" })}>
               <ArrowLeft aria-hidden /> Back
             </DropdownMenuItem>
@@ -336,6 +390,9 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setPaused((value) => !value)} className="min-[421px]:hidden">
+              {paused ? <Play aria-hidden /> : <Pause aria-hidden />} {paused ? "Resume the picture" : "Pause the picture"}
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void pasteClipboard()} className="min-[381px]:hidden">
               <ClipboardPaste aria-hidden /> Paste clipboard
             </DropdownMenuItem>
@@ -362,7 +419,13 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
         ) : null}
         {/* A tab whose navigation waits for its sign-in may send no picture until it is answered. */}
         {!ended && status.phase === "live" && !picture && !httpAuth ? <Working>Waiting for the first picture…</Working> : null}
+        {!ended && status.phase === "live" && windows?.opening ? <StageProgress>Opening a window…</StageProgress> : null}
         {!ended && paused ? <PausedOverlay onResume={() => setPaused(false)}>Paused: the browser streams nothing until you resume.</PausedOverlay> : null}
+        {tip && !ended && status.phase === "live" && !paused && !(typing && touch) && !windows?.opening ? (
+          <StageNote key={tip} onGone={() => setTip(null)}>
+            {tip}
+          </StageNote>
+        ) : null}
         {typeHere ? (
           <button
             type="button"
@@ -467,11 +530,11 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
         {ended ? (
           <Overlay control>
             <div className="max-w-sm space-y-4 text-center">
-              <p className="text-base font-medium">{ended.code === "ended" ? "Takeover ended" : "The takeover stopped"}</p>
+              <p className="text-base font-medium">{ended.code === "ended" ? "Takeover ended" : ended.code === GAVE_UP ? "Couldn't show the tab" : "The takeover stopped"}</p>
               <p className="text-sm opacity-80">{ended.message}</p>
               <div className="flex flex-wrap justify-center gap-2">
                 <Button type="button" onClick={again}>
-                  Take over again
+                  {ended.code === GAVE_UP ? "Try again" : "Take over again"}
                 </Button>
                 <Button type="button" variant="secondary" onClick={waysOut.back}>
                   Back

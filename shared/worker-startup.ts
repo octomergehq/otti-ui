@@ -23,11 +23,11 @@ export function workerStartupMessage(metadata: Record<string, unknown>): string 
   if (startup.code === "authority_busy")
     return startup.detail
       ? `Worker did not start: ${startup.detail} It tries again by itself.`
-      : "Worker did not start: another r5d-worker process holds its workspace lock (it runs with the same --root and label). Stop one of the two; this one tries again by itself.";
+      : "Worker did not start: another worker process holds its workspace lock (it runs with the same --root and label). Stop one of the two; this one tries again by itself.";
   if (startup.code === "workspace_lock_unverified")
     return startup.detail
       ? `Worker did not start: ${startup.detail}`
-      : "Worker did not start: its workspace lock cannot tell whether the worker that took it still runs. If no other r5d-worker runs with this worker's --root and label, start it once with --archive-workspace-lock, or start it from a terminal, which asks.";
+      : "Worker did not start: its workspace lock cannot tell whether the worker that took it still runs. If no other worker process runs with this worker's --root and label, start it once with --archive-workspace-lock, or start it from a terminal, which asks.";
   // A Bun older than the worker's minimum: its words name the Bun, where it
   // runs from and what to do (r5d-worker's bun-version.ts).
   if (startup.code === BUN_TOO_OLD_STARTUP_CODE)

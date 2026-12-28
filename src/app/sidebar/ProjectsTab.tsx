@@ -35,7 +35,7 @@ import { projectIcons } from "./project-icons";
 import { projectLabels } from "./project-names";
 import { ArchivedGroupRow, NewProjectRow, QuietRow } from "./QuietRows";
 import { useMinuteClock } from "./row-age";
-import { ListCaption } from "./row-parts";
+import { ListCaption, ROW_ICON } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
 import { SkeletonRows } from "./SkeletonRows";
 import { TONE } from "./tones";
@@ -255,7 +255,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
             {...focus}
             parentKey={row.parentKey}
             level={1}
-            icon={<ArrowRight className={cn("size-3", TONE.dim)} aria-hidden="true" />}
+            icon={<ArrowRight className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />}
             onActivate={() => void navigate({ to: APP_ROUTE_PATHS.archived })}
           >
             All archived work…
@@ -320,7 +320,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
           <OrderMenu order={settings.order} onOrder={(order) => setSettings({ order })} />
         </div>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] max-md:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
+      <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {!loaded && projectsQuery.isPending ? (
           // Lines in the shape of the tab's while its first answer loads.
           <div role="status" aria-label="Loading projects" className="pt-8">
@@ -338,7 +338,6 @@ export function ProjectsTab({ active }: { active: boolean }) {
         {loaded && model.empty === "no-projects" ? (
           <div className="px-2 pt-4 pb-1 text-center">
             <p className="text-sm text-muted-foreground">No projects yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">Connect a repository and a worker to start.</p>
           </div>
         ) : null}
         {loaded && model.empty === "no-match" ? (
@@ -350,7 +349,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
           </div>
         ) : null}
         {loaded ? (
-          <div ref={tree} id={listId} role="tree" aria-label="Projects" onKeyDown={onTreeKeyDown} className="[&>[data-list-row]]:h-8 [&>[data-list-row]]:pl-2 max-md:[&>[data-list-row]]:h-11">
+          <div ref={tree} id={listId} role="tree" aria-label="Projects" onKeyDown={onTreeKeyDown} className="[&>[data-list-row]]:h-8 [&>[data-list-row]]:pl-2 touch:[&>[data-list-row]]:h-11">
             {model.rows.map(renderRow)}
           </div>
         ) : null}

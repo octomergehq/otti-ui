@@ -19,7 +19,7 @@ export function Centered({ children }: { children: ReactNode }) {
 }
 
 /** Shows the page to its owner in a browser session of their own, which the picture needs: it asks others to sign in
- * (`signIn` says why), and Otti Desktop, whose window has no browser session, to open it in the browser (`desktop`). */
+ * (`signIn` says why), and the desktop app, whose window has no browser session, to open it in the browser (`desktop`). */
 export function OwnBrowserSession({ signIn: reason, desktop, children }: { signIn: string; desktop: string; children: ReactNode }) {
   const session = authClient.useSession();
   const { signIn, pending, error } = useSignIn(typeof window === "undefined" ? "/" : `${window.location.pathname}${window.location.search}`);
@@ -184,6 +184,24 @@ export function StageTip({ title, children, onClose }: { title: string; children
       <ToolbarButton label="Close the tip" onClick={onClose}>
         <X aria-hidden />
       </ToolbarButton>
+    </div>
+  );
+}
+
+/** How long something said in passing shows. */
+const NOTE_MS = 8_000;
+/** A few words in passing, at the top of the stage. Taps go through them to the picture, which may fill the stage: they
+ * hold up nobody. Goes by itself (`onGone`). */
+export function StageNote({ children, onGone }: { children: ReactNode; onGone: () => void }) {
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    const timer = setTimeout(() => gone.current(), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className="pointer-events-none absolute inset-x-3 top-3 flex justify-center">
+      <span className="rounded-full bg-neutral-900/90 px-4 py-2 text-sm font-medium shadow-xl ring-1 ring-white/20">{children}</span>
     </div>
   );
 }

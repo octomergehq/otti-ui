@@ -71,7 +71,7 @@ function ArchivedBranchRow({
       data-row-key={rowKey}
       data-parent-key={parentKey}
       data-menu={menuOpen ? "open" : undefined}
-      className={cn(TEAM_ROW, "h-[30px] max-md:h-9")}
+      className={cn(TEAM_ROW, "h-[30px] touch:h-9")}
       style={NAME_ROOM}
       onFocus={() => onFocusRow(rowKey)}
       onKeyDown={(event) => {
@@ -105,7 +105,7 @@ function ArchivedBranchRow({
         {shortRelativeTime(branch.archivedAt)}
       </time>
       {branch.canManage ? (
-        <span className="absolute right-[2px] top-1/2 z-[2] -translate-y-1/2 invisible group-hover/row:visible group-focus-visible/row:visible group-focus-within/row:visible group-data-[menu=open]/row:visible has-[[data-state=open]]:visible max-md:visible">
+        <span className="absolute right-[2px] top-1/2 z-[2] -translate-y-1/2 invisible group-hover/row:visible group-focus-visible/row:visible group-focus-within/row:visible group-data-[menu=open]/row:visible has-[[data-state=open]]:visible touch:visible">
           <TeamBranchActionsMenu
             target={{ team, repositoryKey: branch.repositoryKey, branchName: branch.branchName }}
             teamArchive={branch.teamArchive}

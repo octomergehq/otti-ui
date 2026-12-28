@@ -1,12 +1,12 @@
 /**
  * What an account credential may do, as the sign-in approval page,
  * Create API key and Change access (Settings → CLI & API) choose it: Browser,
- * Remote with its With your secrets option, Agent host (Otti Connect's), otti
- * with its Read only option, and Full access, each with what it allows.
+ * Remote with its With your secrets option, Agent host (Octomerge Connect's), Chats
+ * and projects with its Read only option, and Full access, each with what it allows.
  *
  * The choices follow the shared vocabulary (`@ricsam/r5d-api/credential-scopes`):
  * every scope is a choice, except a scope another one implies, which becomes
- * that choice's other level, set with an option under it. otti's option
+ * that choice's other level, set with an option under it. Chats and projects' option
  * narrows it (Read only: `r5dctl:read` instead of `r5dctl:write`); Remote's
  * adds to it (With your secrets: `remote:secrets` instead of `remote`), so
  * Remote is checked without it. Full access covers every other choice: while
@@ -18,7 +18,7 @@
  * server grants at all (`useGrantableScopes`: Remote with secrets and Agent
  * host only once its database takes them). Nothing beyond the ceiling or the
  * offer is shown. Agent host is offered only where it was asked for
- * (`requested`: Otti Connect's sign-in) or is held (`ON_REQUEST_SCOPES`).
+ * (`requested`: Octomerge Connect's sign-in) or is held (`ON_REQUEST_SCOPES`).
  */
 import { useId, type ReactNode } from "react";
 import { ShieldAlert } from "lucide-react";
@@ -46,8 +46,8 @@ export type AccessChoice = { scope: CredentialScope; narrower: CredentialScope |
 const implies = (wider: CredentialScope, narrower: CredentialScope) => wider !== narrower && wider !== FULL && credentialAllows([wider], narrower);
 
 /** The choices besides Full access, in vocabulary order: Browser, Remote
- * (whose narrower level is plain Remote), Agent host, and otti (whose
- * narrower level is its read-only scope). */
+ * (whose narrower level is plain Remote), Agent host, and Chats and projects
+ * (whose narrower level is its read-only scope). */
 export const ACCESS_CHOICES: readonly AccessChoice[] = CREDENTIAL_SCOPES.filter(
   (scope) => scope !== FULL && !CREDENTIAL_SCOPES.some((other) => implies(other, scope)),
 ).map((scope) => ({ scope, narrower: CREDENTIAL_SCOPES.find((other) => implies(scope, other)) ?? null }));
@@ -56,7 +56,7 @@ export const ACCESS_CHOICES: readonly AccessChoice[] = CREDENTIAL_SCOPES.filter(
  * The option under a choice with two levels, by the choice's scope. `adds`:
  * the option turns the wider level on (Remote's With your secrets), and the
  * choice is checked at its narrower one; otherwise it narrows the choice
- * (otti's Read only). `row`: the choice's description while the option is
+ * (Chats and projects' Read only). `row`: the choice's description while the option is
  * shown, so the option alone says what it adds.
  */
 const CHOICE_OPTIONS: Partial<Record<CredentialScope, { label: string; adds: boolean; description?: string; row?: string; isNew?: boolean }>> = {
@@ -64,8 +64,8 @@ const CHOICE_OPTIONS: Partial<Record<CredentialScope, { label: string; adds: boo
   "remote:secrets": {
     label: "With your secrets",
     adds: true,
-    description: "Your environment variables and secret files, your projects' variables and git access go with its commands. Never your account: otti doesn't work there.",
-    row: "Connect this machine as a remote (otti-worker start --remote): agents run commands and file tools here.",
+    description: "Your environment variables and secret files, your projects' variables and git access go with its commands. Your account doesn't.",
+    row: "Connect this machine as a remote: agents run commands and file tools here.",
     isNew: true,
   },
 };

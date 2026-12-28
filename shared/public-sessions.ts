@@ -38,8 +38,9 @@ export function publicSessionTextId(pathname: string): string | null {
 export const PUBLIC_SESSIONS_BASE_PATH = "/api/public/sessions";
 
 /**
- * The team a published conversation is read "through" in the web app. A publication shows what a team member sees, so
- * the published chat's page is drawn by the same components as a teammate's shared session, which read it by a team:
+ * The team a published conversation is read "through" in the web app. A publication shows what a team member sees, except
+ * its owner's instructions (the system prompt, which the server leaves out), so the published chat's page is drawn by the
+ * same components as a teammate's shared session, which read it by a team:
  * they read it by this one, and each read and link of theirs maps it to the public routes (`/api/public/sessions/…`,
  * the twins of a team's `/api/teams/<team>/sessions/…`) and pages (`/p/<id>`). No team's slug can be it: a slug is
  * lowercase letters, digits and hyphens (TEAM_SLUG_PATTERN).

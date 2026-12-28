@@ -1,6 +1,6 @@
 /**
- * Settings → This computer, inside Otti Desktop: the app's sign-in and server, this computer's worker, browser and
- * Otti Connect, its macOS VMs (on a Mac with Apple silicon), the servers allowed to run them here, the app's own
+ * Settings → This computer, inside the desktop app: the app's sign-in and server, this computer's worker, browser and
+ * Octomerge Connect, its macOS VMs (on a Mac with Apple silicon), the servers allowed to run them here, the app's own
  * settings, its updates and about, and, for builds from source, where the UI comes from. The app opens it from its menus and tray (`#about` for About).
  *
  * The route exists everywhere; outside the desktop app the page only says what it is, and Settings doesn't list it.
@@ -20,14 +20,14 @@ import { ClientsSection } from "./ClientsSection";
 import { MacosVmsSection } from "./MacosVmsSection";
 import { UiSourceSection } from "./UiSourceSection";
 
-const description = () => `Otti Desktop installs and runs your ${clientsInWords()} on this computer, and keeps them up to date.`;
+const description = () => `The desktop app installs and runs your ${clientsInWords()} on this computer, and keeps them up to date.`;
 
 export function ThisComputerPage() {
   if (!inDesktop)
     return (
       <SettingsPage title="This computer" description={description()}>
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-          This page is part of Otti Desktop, the desktop app: there it shows this computer's worker, browser and Otti Connect, and the app's own settings.
+          This page is part of the desktop app: there it shows this computer's {clientsInWords()}, and the app's own settings.
         </p>
       </SettingsPage>
     );
@@ -70,7 +70,7 @@ function DesktopThisComputerPage() {
       ) : (
         <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 aria-hidden className="size-4 animate-spin" />
-          Reading Otti Desktop…
+          Loading…
         </p>
       )}
     </SettingsPage>

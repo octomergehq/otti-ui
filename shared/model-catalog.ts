@@ -70,7 +70,7 @@ export const catalogModelSchema = z
 /**
  * What a model offers beside its efforts (packages/r5d-api/src/model-options.ts),
  * as its agent says for the account it is signed in to there: Codex, through
- * Otti Connect. It depends on the account's plan, and Daybreak on OpenAI's
+ * Octomerge Connect. It depends on the account's plan, and Daybreak on OpenAI's
  * approval of the account.
  */
 export const offeredOptionsSchema = z.object({

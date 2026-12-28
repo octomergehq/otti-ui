@@ -46,6 +46,16 @@ export function cliBindingAllows(binding: CliBinding | null | undefined, agent: 
   return binding.state === "bound" && binding.agent === agent;
 }
 
+/**
+ * The agent of Your agents that did all the work of the conversation's active
+ * thread so far; null once an API model worked in it (`api_model` names no
+ * agent), and before anything has. The conversation's context is then that
+ * agent's own: it measures it and makes room in it by itself.
+ */
+export function cliBindingAgent(binding: CliBinding | null | undefined): AgentKind | null {
+  return binding && binding.state !== "fresh" ? (binding.agent ?? null) : null;
+}
+
 const labelOf = (agent: AgentKind | undefined) => (agent ? AGENT_LABELS[agent] : "The agent");
 
 /** Why no agent's session matches the conversation, as the end of a sentence ("…: an API model has worked in it"). */

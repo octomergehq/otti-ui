@@ -27,10 +27,10 @@ export function SkeletonRows({ count, level = 0, shape = "session", offset = 0, 
       {Array.from({ length: count }, (_, index) => {
         const width = WIDTHS[(index + offset) % WIDTHS.length]!;
         return (
-          <div key={index} className={cn("flex min-w-0 items-center", shape === "line" ? "h-8 pl-2.5 max-md:h-11" : shape === "project" ? ROW_HEIGHT.project : ROW_HEIGHT.session)}>
+          <div key={index} className={cn("flex min-w-0 items-center", shape === "line" ? "h-8 pl-2.5 touch:h-11" : shape === "project" ? ROW_HEIGHT.project : ROW_HEIGHT.session)}>
             <Indent level={level} />
-            <span className={cn("flex size-4 shrink-0 items-center justify-center", shape !== "session" && "mr-1.5")}>
-              <span className={cn(BONE, shape === "session" ? "size-2.5 rounded-full" : "size-4 rounded-[4px]")} style={wave(index)} />
+            <span className={"mr-1.5 flex size-4 shrink-0 items-center justify-center"}>
+              <span className={cn(BONE, shape === "session" ? "size-3.5 rounded-full" : shape === "project" ? "size-3.5 rounded-[4px]" : "size-4 rounded-[4px]")} style={wave(index)} />
             </span>
             <span className={cn("flex min-w-0 flex-1 items-center gap-3 pl-0.5", shape === "line" ? "pr-[30px]" : "pr-8")}>
               <span className={cn(BONE, "block h-2 rounded-full", shape === "project" && "h-2.5")} style={{ ...wave(index), width: `${shape === "session" ? width : Math.round(width * 0.7)}%` }} />

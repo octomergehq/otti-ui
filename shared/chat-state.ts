@@ -14,10 +14,10 @@ import { sessionTargetEquals } from "./session-target";
 export type { AnsweredQuestion, Message, MessageGroup, MessageMeta, RealNodes } from "./chat-messages";
 export { extractMessagesFromConversation } from "./chat-messages";
 
-/** The statuses of a chat that waits for something outside it: an agent slot, its worker, a release, maintenance. The
- * server reads what it waits for anew for every snapshot, and that changes without the conversation's `statusVersion`
- * moving (its worker disconnects while it waits). */
-const waitsOutside = (status: AgentStatus) => status.status === "starting" || status.status === "synchronizing";
+/** The statuses of a chat that waits for something outside it: an agent slot, its worker (also one that stopped for want
+ * of it), a release, maintenance. The server reads what it waits for anew for every snapshot, and that changes without
+ * the conversation's `statusVersion` moving (its worker disconnects while it waits, or is back after it stopped). */
+const waitsOutside = (status: AgentStatus) => status.status === "starting" || status.status === "synchronizing" || (status.status === "stopped" && !!status.cause);
 
 export type HeroChatAction =
   | { type: "SYNC_SERVER"; payload: ChatSession }

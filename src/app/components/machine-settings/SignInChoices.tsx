@@ -21,7 +21,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Info, Power, SquareTerminal } from "lucide-react";
-import { CREDENTIAL_CLIENT_LABELS, CREDENTIAL_SCOPE_LABELS, describeCredentialScopes } from "@ricsam/r5d-api/credential-scopes";
+import { CREDENTIAL_SCOPE_LABELS, describeCredentialScopes } from "@ricsam/r5d-api/credential-scopes";
 import {
   LOSS_TEXT,
   MACHINE_NEEDS,
@@ -181,7 +181,7 @@ export function SignInChoices({
       ))}
       {whole?.otti === "signed_out" ? (
         <Consequence icon={SquareTerminal}>
-          <b>{CREDENTIAL_CLIENT_LABELS.r5dctl}</b> on {signIn.name} is signed out too.
+          <b>The command-line tool</b> on {signIn.name} is signed out too.
         </Consequence>
       ) : null}
     </ul>
@@ -216,7 +216,7 @@ export function SignInChoices({
             ))}
             {ottiThere ? (
               <li>
-                <b>{CREDENTIAL_CLIENT_LABELS.r5dctl}</b> on {signIn.name} stays signed in.
+                <b>The command-line tool</b> on {signIn.name} stays signed in.
               </li>
             ) : null}
             <li>{keepNote}</li>
@@ -249,7 +249,7 @@ export function SignInChoices({
             ))}
             {only.keepSecrets.map((other) => (
               <li key={`${other.kind}:${other.label}`}>
-                <b>{kindAndName(other)}</b> keeps your secrets, but not Full access: {CREDENTIAL_CLIENT_LABELS.r5dctl} no longer works in its commands.
+                <b>{kindAndName(other)}</b> keeps your secrets, but not Full access: its commands can&apos;t use your account any more.
               </li>
             ))}
           </ul>

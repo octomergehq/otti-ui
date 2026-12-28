@@ -69,7 +69,7 @@ import { labelProblem, WorkerEnrollment } from "@/app/settings/machines/WorkerEn
 import { formatBytes, runningAgentsOn, type SlotKind } from "@/app/chat/worker-capacity-text";
 import { promptWorkers, workerSelectable } from "@/app/chat/worker-selection";
 import { WorkerRow } from "@/app/chat/worker-row";
-import { estimatedServerNow, formatAge, observedLiveness } from "../../../shared/external-freshness";
+import { formatAge, machineReadNow, observedLiveness } from "../../../shared/external-freshness";
 import { WORKER_REQUIREMENTS } from "../../../shared/client-requirements";
 
 type Access = "full" | "remote";
@@ -133,8 +133,7 @@ function SecretsSwitch({ checked, onCheckedChange }: { checked: boolean; onCheck
           Give it your secrets
         </label>
         <p id={`${id}-description`} className="text-[12.5px] leading-[1.45] text-muted-foreground">
-          Agents&apos; commands there get your environment variables and secret files, your projects&apos; variables and git access. Never your account:{" "}
-          <code className="font-mono text-[12px]">otti</code> doesn&apos;t work there.
+          Agents&apos; commands there get your environment variables and secret files, your projects&apos; variables and git access. They can&apos;t act in your account.
         </p>
         {checked ? (
           <p className="flex items-start gap-1.5 text-[12.5px] leading-[1.45] text-amber-800 dark:text-amber-300">
@@ -261,7 +260,7 @@ function AddWorkerFlow({
   const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
   const agentCapacityQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, refetchOnWindowFocus: false, retry: false });
   const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
-  const now = estimatedServerNow(payload?.serverTime, workersQuery.dataUpdatedAt, Date.now());
+  const now = machineReadNow(payload?.serverTime, workersQuery);
   // The commands this environment's install gives the machine.
   const names = installCommandNames(payload);
   const access: Access = choice?.access ?? "full";
@@ -345,8 +344,7 @@ function AddWorkerFlow({
   }, [signedIn]);
 
   if (connectedLabel && connected) {
-    const shown = promptWorkers(payload ?? undefined, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).find((worker) => worker.label === connectedLabel);
-    const commands = workerCommandNames(connected);
+    const shown = promptWorkers(payload ?? undefined, workersQuery, { remotes: true }).find((worker) => worker.label === connectedLabel);
     const version = connected.identity?.packageVersion ?? connected.runningWorkerVersion;
     const hostname = hostInfoString(connected.hostInfo, "hostname");
     // A remote holds no workspace: where the menu picks a conversation's worker, it only gets Done.
@@ -365,7 +363,7 @@ function AddWorkerFlow({
           <DoneSteps
             label="Steps done"
             items={[
-              { key: "installed", title: "Installed", detail: `${commands.cli} and ${commands.worker}${version ? ` ${shortVersion(version)}` : ""}` },
+              { key: "installed", title: "Installed", detail: version ? shortVersion(version) : null },
               { key: "signed-in", title: "Signed in", detail: [hostname ? `on ${hostname}` : null, accessText(connected)].filter(Boolean).join(" · ") },
               { key: "started", title: "Started", detail: `as ${connected.label}` },
             ]}

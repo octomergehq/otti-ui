@@ -3,15 +3,14 @@
  * the account's settings keep of it (`user.settings.onboarding`): the step it
  * was left at, whether Browser was skipped and when it was closed.
  * Whether a step is done is never stored: it follows from what the account has
- * (a model connection, a worker, a plan, a chat), and the web app reads that
+ * (a model connection, a worker, a chat), and the web app reads that
  * where the rest of the app does. Shared by the contract, the settings API and
  * the web app.
  */
 import { z } from "zod";
 
-/** The steps, in order: Models, Worker (`host`), Browser (optional), Plan (where the edition has billing:
- * the paywall comes after the setup steps and before the first task), Ready. */
-export const ONBOARDING_STEPS = ["models", "host", "browser", "plan", "ready"] as const;
+/** The steps, in order: Models, Worker (`host`), Browser (optional), Ready. */
+export const ONBOARDING_STEPS = ["models", "host", "browser", "ready"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 
@@ -46,7 +45,7 @@ export type StoredOnboardingProgress = {
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const timestamp = (value: unknown): string | null => (typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null);
 
-/** The account's progress in its parsed settings; anything unreadable (including removed steps like `access`) counts
+/** The account's progress in its parsed settings; anything unreadable (including removed steps like `plan`) counts
  * as not set. What older releases stored beside it (the Host step's choice, `host`) is dropped at the
  * next change. */
 export function readOnboardingProgress(settings: unknown): OnboardingProgress {

@@ -7,7 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { ChevronDown, KeyRound, Loader2, Lock, ShieldCheck, SquareTerminal } from "lucide-react";
-import { CREDENTIAL_CLIENT_LABELS, credentialAllows, describeCredentialScopes, type CredentialScope } from "@ricsam/r5d-api/credential-scopes";
+import { credentialAllows, describeCredentialScopes, type CredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { MACHINE_NEEDS, narrowingEffects, ottiUses, type CredentialUseKind, type MachineUse } from "@ricsam/r5d-api/credential-uses";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,7 @@ export function UsedByChips({ signIn, use, nameOf }: { signIn: MachineSignIn; us
       {ottiUses(signIn) ? (
         <span className={chip}>
           <SquareTerminal aria-hidden className="size-3 text-muted-foreground" />
-          {CREDENTIAL_CLIENT_LABELS.r5dctl}
+          command-line tool
         </span>
       ) : null}
     </div>
@@ -234,7 +234,7 @@ export function LowerAccessPanel({
             ceiling={current}
             offered={offered}
             disabled={busy}
-            fullWarning="Whoever holds this sign-in can do everything you can. Only a new key, sign-in or person waits for your approval."
+            fullWarning="Whoever holds this sign-in can do everything you can. A new key, another sign-in or another person still waits for your approval."
           />
         </>
       )}

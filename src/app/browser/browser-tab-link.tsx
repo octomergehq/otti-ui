@@ -45,7 +45,7 @@ function unavailableReason(tab: BrowserTab): string | null {
     case "closed":
       return GONE;
     case "disconnected":
-      return `${label} isn't connected. Start otti-browser on its computer again.`;
+      return `${label} isn't connected. Start it again on its computer.`;
     case "no_browser":
       return "No browser is connected to your account.";
   }
@@ -87,7 +87,7 @@ function usePresentBrowserTab(tabId: string, platform: string | null | undefined
 
 function TabSummary({ tab, loading, failed }: { tab: BrowserTab | null; loading: boolean; failed: boolean }) {
   if (loading) return <p>Looking up this tab…</p>;
-  if (!tab) return <p>{failed ? "Couldn't look up this tab." : "An otti-browser tab."}</p>;
+  if (!tab) return <p>{failed ? "Couldn't look up this tab." : "A browser tab."}</p>;
   const reason = unavailableReason(tab);
   return (
     <div className="space-y-1">
@@ -95,14 +95,14 @@ function TabSummary({ tab, loading, failed }: { tab: BrowserTab | null; loading:
       {tab.url ? <p className="font-mono break-all opacity-80">{tab.url}</p> : null}
       {tab.unresponsive ? <p>Its page isn't responding; its window can still come to the front.</p> : null}
       {reason ? <p>{reason}</p> : null}
-      {tab.status === "open" && !tab.takeover ? <p>Its otti-browser is too old for remote takeover; it updates itself.</p> : null}
+      {tab.status === "open" && !tab.takeover ? <p>Its browser is too old for remote takeover; it updates itself.</p> : null}
     </div>
   );
 }
 
 /** Takes the tab over in a window of its own (a phone's new tab); Done there
  * closes it and the chat is back. Where windows cannot open, this page goes there.
- * Inside Otti Desktop it opens in the browser: a takeover needs the browser session. */
+ * Inside the desktop app it opens in the browser: a takeover needs the browser session. */
 function openTakeover(tabId: string) {
   const url = browserTakeoverPath(tabId, `${window.location.pathname}${window.location.search}`);
   if (inDesktop) {
@@ -129,7 +129,7 @@ const frontPlace = (tab: BrowserTab | null) => (tab?.browser?.platform ? ` on yo
 const noFrontReason = (tab: BrowserTab | null) =>
   tab?.browser?.platform === "linux"
     ? "Its browser runs on Linux, which has no Bring to front."
-    : "Its otti-browser is too old to bring tabs to the front; it updates itself.";
+    : "Its browser is too old to bring tabs to the front; it updates itself.";
 
 /** A tab link in a chat: in a message (`link`) or a tool part (`quiet`). */
 export function BrowserTabLink({ tabId, appearance = "link", children }: BrowserTabLinkProps) {
@@ -250,7 +250,7 @@ export function BrowserTabMenu({
         <div className="flex flex-col gap-2">{!frontable ? [takeover] : takeoverFirst ? [takeover, front] : [front, takeover]}</div>
         <p className="text-xs text-muted-foreground">
           {frontable
-            ? `Take over shows the tab's live picture here, from any device, for you to click and type in; Done gives it back. Bring to front raises it on the ${browserComputer(shown?.browser?.platform)} running otti-browser.`
+            ? `Take over shows the tab's live picture here, from any device, for you to click and type in; Done gives it back. Bring to front raises it on the ${browserComputer(shown?.browser?.platform)} your browser runs on.`
             : `Take over shows the tab's live picture here, from any device, for you to click and type in; Done gives it back. ${noFrontReason(shown)}`}
         </p>
       </PopoverContent>
@@ -307,7 +307,7 @@ export function BrowserTabPage({ tabId }: { tabId: string }) {
           <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
         ) : !signedIn ? (
           <div className="mt-3 space-y-3 text-sm">
-            <p className="text-muted-foreground">An agent linked a tab in otti-browser. Sign in as the browser's owner to take it over from here or bring it to the front on the computer running it.</p>
+            <p className="text-muted-foreground">An agent linked a tab in its owner's browser. Sign in as the browser's owner to take it over from here or bring it to the front on the computer running it.</p>
             <Button type="button" onClick={() => signIn(onlySignInChoice(providers.data))} disabled={signingIn}>
               {signingIn ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
               {signInLabel(providers.data)}
@@ -346,7 +346,7 @@ export function BrowserTabPage({ tabId }: { tabId: string }) {
             <p className="text-xs text-muted-foreground">
               Take over shows the tab's live picture on this device for you to click and type in, a phone included; Done gives it back.{" "}
               {bringsToFront(shown)
-                ? `Bring to front raises the tab's window on the ${browserComputer(shown?.browser?.platform)} running otti-browser and selects the tab.`
+                ? `Bring to front raises the tab's window on the ${browserComputer(shown?.browser?.platform)} your browser runs on and selects the tab.`
                 : noFrontReason(shown)}{" "}
               A tab of another account's browser is not found here.
             </p>

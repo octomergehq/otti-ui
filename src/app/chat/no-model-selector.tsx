@@ -2,12 +2,12 @@
  * The composer's model chip when no model is selectable: in the model's place it reads "Select a model to start", and
  * it opens a menu of what gets a model.
  *
- * - Your agents' computers are connected and every agent there is signed out (Otti Connect installs all three, and
+ * - Your agents' computers are connected and every agent there is signed out (Octomerge Connect installs all three, and
  *   each stays signed out until its owner signs it in; signed-out agents aren't offered): the menu offers
  *   "Log in to your agents" under Your agents, with the agents' marks. It opens the sign-in steps: in place of the
  *   menu on a desktop, in a sheet on a phone. They name each computer and, for each agent it reported signed out, the
  *   command Settings → Your agents shows (`agentSignInCommand`, from the same read of the hosts, so the two never
- *   differ) in a one-line field that keeps the command's end in view (Otti Connect's own copy of an agent is a path
+ *   differ) in a one-line field that keeps the command's end in view (Octomerge Connect's own copy of an agent is a path
  *   of some 120 characters) and copies all of it.
  * - Otherwise (no computer, or the models are missing for another reason, such as models turned off in Settings →
  *   Models): "Connect your agents" (or "Your agents" once a computer is connected) and "Add an AI provider", links to
@@ -19,7 +19,7 @@
  *
  * The hosts are read while the newcomer's chip shows, so the menu is ready when it opens, and again every 10 s while it
  * is open. While the menu or the sign-in steps show, the computers check their agents now and then (`useAgentChecks`:
- * when it opens, when the page comes back into view and every 10 s), as Otti Connect otherwise does every three
+ * when it opens, when the page comes back into view and every 10 s), as Octomerge Connect otherwise does every three
  * minutes: an agent signed in in a terminal brings its models within seconds, and the composer's ordinary model chip
  * with them.
  */
@@ -38,7 +38,6 @@ import { AGENT_MAKERS, agentLabel, byAgentOrder, listText, OTTI_CONNECT, runsOtt
 import { HostIcon, OttiConnectMark } from "../settings/agents/agent-parts";
 import { ResponsiveSheet, useIsPhone } from "../settings/settings-ui";
 import { usePopoverRoom } from "./popover-room";
-import { inDesktop } from "@/app/desktop/bridge";
 
 /** How often the hosts are read again while the menu is open. */
 const OPEN_POLL_MS = 10_000;
@@ -57,7 +56,7 @@ const signedOutAgents = (host: AgentHostView) => byAgentOrder(host.agents.filter
  * The computers to sign an agent in on, when that is why no model is selectable: the connected ones with agents
  * signed out, in the order turns try them. Null when it isn't that: no such computer, or an agent is on offer
  * somewhere (signed in, or its sign-in unknown) and its models are missing for another reason. A computer that isn't
- * connected doesn't count: it learns of a sign-in only once Otti Connect runs there again.
+ * connected doesn't count: it learns of a sign-in only once Octomerge Connect runs there again.
  */
 export function agentsToSignIn(hosts: readonly AgentHostView[]): SignInHost[] | null {
   if (hosts.some((host) => host.agents.some((agent) => agent.installed && agent.signedIn !== false))) return null;
@@ -375,8 +374,7 @@ function NewcomerModelSelector({ disabled, side, className }: { disabled?: boole
   const contentRef = useRef<HTMLDivElement>(null);
   const hosts = useAgentHosts({ refetchInterval: open || sheet ? OPEN_POLL_MS : false });
   const signIn = hosts.data ? agentsToSignIn(hosts.data.hosts) : null;
-  // Inside Otti Desktop the hosts aren't read (a browser session's): the menu offers what sets a model up.
-  const loading = !inDesktop && !hosts.data && !hosts.isError;
+  const loading = !hosts.data && !hosts.isError;
   // Someone signing an agent in: its computer checks again while the menu or the steps show.
   useAgentChecks(hosts.data?.hosts, { enabled: (open || sheet) && !!signIn, every: SIGN_IN_CHECK_MS });
   const close = () => setOpen(false);
@@ -387,7 +385,7 @@ function NewcomerModelSelector({ disabled, side, className }: { disabled?: boole
     setView("menu");
     // What's on offer may have changed where this page doesn't see it: read the models and the hosts again.
     void queryClient.invalidateQueries({ queryKey: ["getModelProviders"] });
-    if (!inDesktop) void hosts.refetch();
+    void hosts.refetch();
   };
   const showSignIn = () => {
     if (phone) {

@@ -1,3 +1,5 @@
+import { followRedraws, shellRedraws } from "./shell-redraw";
+
 export type TerminalTextStyle = {
   foreground?: string;
   background?: string;
@@ -139,17 +141,19 @@ export type TerminalLine = { segments: TerminalTextSegment[]; tags: number };
 /**
  * Interprets output written in chunks as one terminal shows it, as `parseTerminalOutput` does, and says which chunks
  * wrote to each line: a chunk's `tag` is a bit (a command's stdout 1 and stderr 2, say), and a line's `tags` are the
- * bits of every chunk that wrote a character or a line break to it. A line erased whole forgets its tags.
+ * bits of every chunk that wrote a character or a line break to it. A line erased whole forgets its tags. A shell's
+ * command line, drawn again when its terminal's width changed, takes nothing of the output above it (shell-redraw.ts).
  */
 export function parseTerminalLines(chunks: ReadonlyArray<{ text: string; tag: number }>): TerminalLine[] {
   const starts: number[] = [];
   const tags: number[] = [];
+  const redraws = shellRedraws();
   let input = "";
   for (const chunk of chunks) {
     if (!chunk.text) continue;
     starts.push(input.length);
     tags.push(chunk.tag);
-    input += chunk.text;
+    input += redraws(chunk.text);
   }
   let current = 0;
   const tagAt = (index: number) => {
@@ -168,6 +172,8 @@ function interpretTerminal(input: string, tagAt?: (index: number) => number): { 
   let column = 0;
   let savedRow = 0;
   let savedColumn = 0;
+  let editedRow: number | null = null;
+  const redraws = followRedraws({ cursorRow: () => row, rowFull: () => false, wrapped: () => false, remember: () => (editedRow = row), remembered: () => editedRow });
   let style: TerminalTextStyle = {};
   const mark = (index: number) => {
     if (tagAt) rowTags[row] = (rowTags[row] ?? 0) | tagAt(index);
@@ -276,17 +282,21 @@ function interpretTerminal(input: string, tagAt?: (index: number) => number): { 
     const values = parameters.split(";");
     const first = parseParameter(values[0], 1);
     switch (command) {
+      case "y":
+        if (parameters.startsWith(">")) redraws.step(parseParameter(parameters, 0));
+        break;
       case "A":
-        row = Math.max(0, row - Math.max(1, first));
+        if (redraws.goesUp()) row = Math.max(0, row - Math.max(1, first));
         break;
       case "B":
       case "e":
+        if (!redraws.goesDown()) break;
         row += Math.max(1, first);
         ensureRow(row);
         break;
       case "C":
       case "a":
-        column += Math.max(1, first);
+        if (redraws.goesRight()) column += Math.max(1, first);
         break;
       case "D":
         column = Math.max(0, column - Math.max(1, first));

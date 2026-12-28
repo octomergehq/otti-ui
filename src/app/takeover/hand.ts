@@ -48,6 +48,8 @@ export type HandOptions = {
   typingMoved(): void;
   /** Typing goes to the page's hidden field, which a click must not take the focus from. */
   focusTyping(): void;
+  /** Modifiers held on the page, such as a phone's ⌘ (a mask as the input's): the next click has them, and takes them. */
+  takeHeld(): number;
   /** Someone who only watches clicked or tapped the picture. */
   watcherClicked?(): void;
 };
@@ -56,6 +58,8 @@ const TAP_SLOP_PX = 10;
 const DOUBLE_TAP_MS = 350;
 /** A finger held still this long presses the source's mouse button there (in pointer mode it only points). */
 const HOLD_MS = 450;
+/** A finger that didn't move for this long before it is lifted stood still. */
+const STILL_MS = 100;
 
 /** Shortcuts as the source's system has them. A Mac's (`macHost`):
  * another platform's Control shortcuts are its Command ones, and Control with
@@ -147,7 +151,7 @@ export function bindHand(element: HTMLElement, options: HandOptions): () => void
     options.typingMoved();
     if (move) flush();
     pressed.add(event.button);
-    send({ kind: "mouse", type: "down", ...point, button: button(event.button), clickCount: count, modifiers: modifierMask(event, state().macHost) });
+    send({ kind: "mouse", type: "down", ...point, button: button(event.button), clickCount: count, modifiers: modifierMask(event, state().macHost) | options.takeHeld() });
   };
   const pointerMove = (event: PointerEvent) => {
     if (event.pointerType === "touch" || state().watches || (onControl(event) && !element.hasPointerCapture(event.pointerId))) return;
@@ -230,7 +234,7 @@ export function bindHand(element: HTMLElement, options: HandOptions): () => void
       options.typingMoved();
       if (move) flush();
       send({ kind: "mouse", type: "move", ...point, button: "none", clickCount: 0, modifiers: 0 });
-      send({ kind: "mouse", type: "down", ...point, button: "left", clickCount: 1, modifiers: 0 });
+      send({ kind: "mouse", type: "down", ...point, button: "left", clickCount: 1, modifiers: options.takeHeld() });
       showCue({ kind: "press", ...point });
       // A short buzz, where the device has one (not iOS).
       if (typeof navigator.vibrate === "function") navigator.vibrate(15);
@@ -241,6 +245,8 @@ export function bindHand(element: HTMLElement, options: HandOptions): () => void
     // Not the browser's: no page zoom, no scroll, no focus change, no synthetic click.
     event.preventDefault();
     stopMomentum();
+    // What a flick had still to send would move on what this finger stops.
+    if (gesture.kind === "none") wheel = null;
     // The finger that holds the mouse button keeps it; others are ignored until it lifts.
     if (gesture.kind === "press") return;
     const touches = event.touches;
@@ -356,7 +362,7 @@ export function bindHand(element: HTMLElement, options: HandOptions): () => void
       options.typingMoved();
       if (move) flush();
       send({ kind: "mouse", type: "move", ...point, button: "none", clickCount: 0, modifiers: 0 });
-      send({ kind: "mouse", type: "down", ...point, button: "left", clickCount: count, modifiers: 0 });
+      send({ kind: "mouse", type: "down", ...point, button: "left", clickCount: count, modifiers: options.takeHeld() });
       send({ kind: "mouse", type: "up", ...point, button: "left", clickCount: count, modifiers: 0 });
       if (state().pointerMode) showCue({ kind: "pointer", ...point });
       return;
@@ -367,12 +373,17 @@ export function bindHand(element: HTMLElement, options: HandOptions): () => void
       return;
     }
     if (gesture.kind === "scroll" && event.touches.length === 0) {
-      // A flick keeps scrolling for a moment, slowing down.
       const samples = gesture.samples;
       const point = toPicture(gesture.lastX, gesture.lastY, true);
       gesture = { kind: "none" };
+      // The finger is lifted here: for a source that makes a finger of what is turned, as one does for a simulated phone.
+      if (point) {
+        flush();
+        send({ kind: "mouse", type: "move", ...point, button: "none", clickCount: 0, modifiers: 0 });
+      }
+      // A flick keeps scrolling for a moment, slowing down. A finger that stood still first is no flick.
       const span = samples.length > 1 ? samples.at(-1)!.t - samples[0]!.t : 0;
-      if (cancelled || !point || span <= 0) return;
+      if (cancelled || !point || span <= 0 || performance.now() - samples.at(-1)!.t > STILL_MS) return;
       let vx = samples.reduce((sum, sample) => sum + sample.dx, 0) / span,
         vy = samples.reduce((sum, sample) => sum + sample.dy, 0) / span;
       if (Math.hypot(vx, vy) < 0.3) return;

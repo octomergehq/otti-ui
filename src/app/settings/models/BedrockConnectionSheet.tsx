@@ -1,18 +1,16 @@
 /**
- * Create and edit an AWS Bedrock connection in a sheet that takes the whole
- * screen on phones. The form is the existing `BedrockConfigForm`, with
- * its own Save, which checks the connection with a model request. Its model
+ * Create and edit an AWS Bedrock connection. `BedrockConfigForm` is the sheet
+ * with the form, which takes the whole screen on phones. Its Save checks the
+ * connection with a model request. Its model
  * editor flags IDs the account's other connections offer through
  * `TakenModelIdsContext`; the server refuses them on Save.
  */
 import { useMemo } from "react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
-import { toast } from "@/components/ui/toast";
 import { BedrockConfigForm, type BedrockConnectionConfig, type BedrockSavePayload } from "@/app/components/BedrockConfigForm";
 import { TakenModelIdsContext } from "@/app/components/ModelCatalogEditor";
 import { useBackCloses } from "@/app/navigation/use-app-history";
-import { ResponsiveSheet } from "../settings-ui";
 import type { ConnectionOf, SavedConnection } from "./connections";
 import { useModelTest, useTakenModelIds } from "./provider-api";
 
@@ -92,33 +90,22 @@ export function BedrockConnectionSheet({
       onSaved({ provider: "bedrock", connectionId: response.payload.connectionId, name: payload.name, created: true });
       return { success: true, connectionId: response.payload.connectionId };
     } catch (error) {
-      const message = apiErrorMessage(error, "Failed to save Bedrock connection");
-      toast.error(connectionId ? `Could not save ${payload.name}` : "Could not add the AWS Bedrock connection", message);
-      return { success: false, error: message };
+      return { success: false, error: apiErrorMessage(error, "Failed to save Bedrock connection") };
     }
   };
 
   return (
-    <ResponsiveSheet
-      open
-      onOpenChange={(open) => !open && onClose()}
-      fullScreen
-      dismissible={!saving}
-      title={connection ? `Edit ${connection.name}` : "Add AWS Bedrock connection"}
-      description="AWS Bedrock · Saving checks the connection with a model request."
-    >
-      <TakenModelIdsContext.Provider value={taken}>
-        <BedrockConfigForm
-          connection={config}
-          onSave={handleSave}
-          isSaving={saving}
-          onTestModel={({ connectionId, awsAccessKey, awsSecretKey, awsSessionToken, awsRegion, modelId, prompt }) =>
-            test({ provider: "bedrock", connectionId, awsAccessKey, awsSecretKey, awsSessionToken, awsRegion, modelId, prompt }, "Connection failed")
-          }
-          onCancelEdit={onClose}
-          onBack={connection ? undefined : onBack}
-        />
-      </TakenModelIdsContext.Provider>
-    </ResponsiveSheet>
+    <TakenModelIdsContext.Provider value={taken}>
+      <BedrockConfigForm
+        connection={config}
+        onSave={handleSave}
+        isSaving={saving}
+        onTestModel={({ connectionId, awsAccessKey, awsSecretKey, awsSessionToken, awsRegion, modelId, prompt }) =>
+          test({ provider: "bedrock", connectionId, awsAccessKey, awsSecretKey, awsSessionToken, awsRegion, modelId, prompt }, "Connection failed")
+        }
+        onClose={onClose}
+        onBack={onBack}
+      />
+    </TakenModelIdsContext.Provider>
   );
 }

@@ -25,6 +25,7 @@ import { fitDialogsToKeyboard } from "@/app/navigation/dialog-keyboard";
 import { SidebarPinsProvider } from "@/app/components/sidebar-pins";
 import { OwnSharesProvider } from "@/app/teams/share-indicators";
 import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
+import { FolderDialogHost } from "@/app/folders/folder-dialogs";
 import { ChatAttentionProvider, usePageVisible } from "@/app/components/chat-attention";
 import { ProjectSettingsPage as ProjectSettingsView } from "@/app/components/ProjectSettingsPage";
 import { Toaster } from "@/components/ui/toast";
@@ -36,8 +37,9 @@ import { ACCOUNT_DELETED_PATH, isAccountDeletedReturn } from "../../shared/accou
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { WorkspaceRemediationBanner, WorkspaceRemediationProvider } from "@/app/workspace-remediation";
 import { MaintenanceBanner } from "@/app/maintenance-banner";
-import { ApprovalBanner } from "@/app/approvals/ApprovalBanner";
+import { OwnerNotices } from "@/app/approvals/OwnerNotices";
 import { ApprovalDialog } from "@/app/approvals/ApprovalDialog";
+import { ConfirmDialog } from "@/app/confirmation/ConfirmDialog";
 import { BillingBanners } from "@/app/billing/BillingBanners";
 import { navigateToChatSession, searchRecord } from "@/app/chat/session-navigation";
 import { resumeNewChatQueue } from "@/app/chat/new-chat-queue";
@@ -238,7 +240,7 @@ export function RootLayout() {
     );
   }
 
-  // Inside Otti Desktop, signed out: the app's own sign-in (authorized in the browser), on every page;
+  // Inside the desktop app, signed out: the app's own sign-in (authorized in the browser), on every page;
   // never the web sign-in or the landing page. So with a sign-in that can't show the chats: the app's session leaves
   // out one whose access says so (src/app/desktop/session.ts), and the server refuses the others.
   const desktopRefusal = inDesktop && session.data ? chatAccessRefusal(currentUserQuery.error) : null;
@@ -269,9 +271,16 @@ export function RootLayout() {
       </>
     );
 
-  // What asks the person before something risky: "Confirm it's you" in a browser, and inside the desktop app the approval
-  // of the account's owner.
-  const questions = isLoggedIn ? inDesktop ? <ApprovalDialog /> : <RecentSignInDialog /> : null;
+  // What asks the person before something risky: "Confirm it's you" in a browser, on the page or by signing in again, and
+  // inside the desktop app the approval of the account's owner.
+  const questions = !isLoggedIn ? null : inDesktop ? (
+    <ApprovalDialog />
+  ) : (
+    <>
+      <ConfirmDialog />
+      <RecentSignInDialog />
+    </>
+  );
 
   // The page that authorizes the desktop app is one question on its own.
   if (isRoutePathActive(pathname, APP_ROUTE_PATHS.desktopAuthorization, params))
@@ -376,9 +385,9 @@ export function RootLayout() {
             <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
             {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}
             <WorkspaceRemediationBanner openChatId={isChatRoute ? sessionId : undefined} mobileHeaderOffsetReserved />
-            {/* What an agent, an API key or a program asked that only the account's owner lets happen. On a chat it sticks
-                under the header, as the maintenance notice does. */}
-            <ApprovalBanner enabled={isLoggedIn} sticky={isChatLayout} />
+            {/* What only the account's owner settles: a request of an agent, an API key or a program, and lost passkeys. On a
+                chat it sticks under the header, as the maintenance notice does. */}
+            <OwnerNotices enabled={isLoggedIn} sticky={isChatLayout} />
             {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
             <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
             {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
@@ -448,6 +457,8 @@ export function RootLayout() {
         {isLoggedIn && pathname !== APP_ROUTE_PATHS.newProject && <ProjectCreationStatus />}
         {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
         {isLoggedIn && <TeamProjectDialogHost />}
+        {/* The dialogs of the sidebar's folders, which any menu opens. */}
+        {isLoggedIn && <FolderDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
         {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
         {questions}

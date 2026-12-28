@@ -20,7 +20,7 @@ export function SessionsPage() {
   const signOutEverywhere = async () => {
     const confirmed = await confirm({
       title: "Sign out all devices?",
-      description: "Every browser session ends, including this one. Your otti credentials and API keys stay active.",
+      description: "Every browser session ends, including this one. Devices under CLI & API and your API keys keep working.",
       confirmLabel: "Sign out all devices",
       destructive: true,
     });
@@ -52,7 +52,7 @@ export function SessionsPage() {
         title="All devices"
         description={
           <>
-            End every browser session, including this one. otti devices and API keys are under{" "}
+            End every browser session, including this one. Other signed-in devices and API keys are under{" "}
             <Link to={APP_ROUTE_PATHS.settingsCli} className="text-primary underline-offset-4 hover:underline">
               CLI & API
             </Link>

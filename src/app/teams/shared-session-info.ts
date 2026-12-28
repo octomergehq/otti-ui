@@ -49,7 +49,16 @@ export function useSharedSessionInfo(team: string, sessionId: string, enabled = 
  * (`PUBLIC_READ_TEAM`), in the team's shape, with the publication that publishes it. A published one has no team,
  * shares or branch page (`team` names the web), and no writable view: its page finds its owner by the signed-in
  * visitor. */
-export type ReaderSessionInfo = SharedSessionInfo & { publication: PublicSessionInfo["publication"] | null };
+export type ReaderSessionInfo = SharedSessionInfo & {
+  publication: PublicSessionInfo["publication"] | null;
+  /** The address a reader reports a published chat's page to; null for a team's, and where there is none. */
+  reportTo: string | null;
+};
+
+/** Whether its reader reads the branch's Git and Code: not for an account workspace chat, which has no branch, nor for a
+ * published chat whose owner didn't turn them on. */
+export const readsBranch = (info: ReaderSessionInfo | null | undefined): boolean =>
+  !!info && info.session.branchName !== null && (info.publication === null || info.publication.code);
 
 /** The team a published conversation's head names: the web, which every reader of it reads it through. */
 const THE_WEB = { slug: "", name: "the web" };
@@ -76,7 +85,7 @@ export function useReaderSessionInfo(team: string, sessionId: string, enabled = 
   const data = query.error ? null : query.data;
   const info = useMemo((): ReaderSessionInfo | null => {
     if (data?.status !== 200) return null;
-    if (!publicRead) return { ...(data.payload as SharedSessionInfo), publication: null };
+    if (!publicRead) return { ...(data.payload as SharedSessionInfo), publication: null, reportTo: null };
     const head = data.payload as PublicSessionInfo;
     return {
       team: THE_WEB,
@@ -91,6 +100,7 @@ export function useReaderSessionInfo(team: string, sessionId: string, enabled = 
       unreadableSubagents: head.unreadableSubagents,
       review: head.review,
       publication: head.publication,
+      reportTo: head.reportTo,
     };
   }, [data, publicRead]);
   return { info, isLoading: query.isLoading, error: query.error, refetch: query.refetch };

@@ -366,7 +366,7 @@ export function PairedSignInApproval({ pairing, className, variant = "page" }: {
 export function PairedCommandsDisclosure({ summary, children }: { summary: string; children: () => ReactNode }) {
   const [opened, setOpened] = useState(false);
   return (
-    <details className="group text-sm text-muted-foreground" onToggle={(event) => setOpened((was) => was || event.currentTarget.open)}>
+    <details className="group text-sm text-muted-foreground" onToggle={(event) => event.currentTarget.open && setOpened(true)}>
       <summary
         className={cn(
           "inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-sm text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden",

@@ -8,10 +8,10 @@
  * Usage is the Account group's first page and Delete account its last.
  * Your agents follows Models: the agents people bring
  * from their own computers, which the model menu offers beside the models.
- * This computer, the Machines group's first page, is listed only inside Otti
- * Desktop (src/app/desktop): the computer's worker, browser and the app.
+ * This computer, the Machines group's first page, is listed only inside the
+ * desktop app (src/app/desktop): the computer's worker, browser and the app.
  */
-import { Bell, BookText, Bot, Cable, CreditCard, Fingerprint, Gauge, GitBranch, Globe, KeyRound, Laptop, LogIn, Monitor, Plug, ShieldCheck, Sparkles, SunMoon, Terminal, UserX, type LucideIcon } from "lucide-react";
+import { Bell, BookText, Bot, Cable, CreditCard, Fingerprint, Gauge, GitBranch, Globe, KeyRound, Laptop, LogIn, Monitor, Plug, ShieldCheck, Sparkles, SunMoon, Terminal, UserRoundCheck, UserX, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { authClient } from "@/platform-lib/auth-client";
@@ -33,6 +33,7 @@ export type SettingsPageId =
   | "appearance"
   | "notifications"
   | "sign-in-methods"
+  | "passkeys"
   | "sessions"
   | "privacy"
   | "delete-account"
@@ -54,6 +55,7 @@ export type SettingsPath =
   | typeof APP_ROUTE_PATHS.settingsAppearance
   | typeof APP_ROUTE_PATHS.settingsNotifications
   | typeof APP_ROUTE_PATHS.settingsSignInMethods
+  | typeof APP_ROUTE_PATHS.settingsPasskeys
   | typeof APP_ROUTE_PATHS.settingsSessions
   | typeof APP_ROUTE_PATHS.settingsPrivacy
   | typeof APP_ROUTE_PATHS.settingsDeleteAccount
@@ -63,19 +65,19 @@ export type SettingsPath =
 
 /** What an installation offers that some pages need: `billing`, `getSettings().installation.billing`; `analytics`,
  * `getSettings().usageAnalytics.offered`; `signInMethods`, the session's `signInMethods` (the account signs in through
- * r5d's broker); `desktop`, the web app runs inside Otti Desktop. */
+ * r5d's broker); `desktop`, the web app runs inside the desktop app. */
 export type SettingsRequirement = "billing" | "analytics" | "signInMethods" | "desktop";
 /** `keywords`: what else of the page the settings search finds, in lower case. */
 export type SettingsPageInfo = { id: SettingsPageId; title: string; path: SettingsPath; icon: LucideIcon; summary: string; keywords?: readonly string[]; requires?: SettingsRequirement };
 export type SettingsGroup = { id: string; title: string; pages: SettingsPageInfo[] };
 
-/** Inside Otti Desktop only: in a browser no list has it (the route says it's part of the app). */
+/** Inside the desktop app only: in a browser no list has it (the route says it's part of the app). */
 const THIS_COMPUTER_PAGE: SettingsPageInfo = {
   id: "this-computer",
   title: "This computer",
   path: APP_ROUTE_PATHS.settingsThisComputer,
   icon: Monitor,
-  summary: "Otti Desktop: this computer's worker, browser and the app",
+  summary: "The desktop app, and this computer's worker and browser",
   keywords: typeof navigator !== "undefined" && navigator.userAgent.includes("Macintosh") ? ["macos vms", "virtual machines"] : undefined,
   requires: "desktop",
 };
@@ -113,10 +115,11 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         id: "sign-in-methods",
         title: "Sign-in methods",
         path: APP_ROUTE_PATHS.settingsSignInMethods,
-        icon: Fingerprint,
+        icon: UserRoundCheck,
         summary: "Google, Apple and GitHub",
         requires: "signInMethods",
       },
+      { id: "passkeys", title: "Passkeys", path: APP_ROUTE_PATHS.settingsPasskeys, icon: Fingerprint, summary: "Confirm it's you with Face ID, a fingerprint or a security key", keywords: ["touch id", "windows hello", "two-factor", "2fa", "webauthn"] },
       { id: "sessions", title: "Sign-in sessions", path: APP_ROUTE_PATHS.settingsSessions, icon: LogIn, summary: "Log out here or everywhere" },
       { id: "privacy", title: "Privacy", path: APP_ROUTE_PATHS.settingsPrivacy, icon: ShieldCheck, summary: `Help improve ${PRODUCT_NAME}: usage analytics`, requires: "analytics" },
       { id: "delete-account", title: "Delete account", path: APP_ROUTE_PATHS.settingsDeleteAccount, icon: UserX, summary: "Delete your account and everything in it" },
@@ -127,7 +130,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
     title: "Developer",
     pages: [
       { id: "git", title: "Git", path: APP_ROUTE_PATHS.settingsGit, icon: GitBranch, summary: "Identity, attribution and git hosts" },
-      { id: "cli", title: "CLI & API", path: APP_ROUTE_PATHS.settingsCli, icon: Terminal, summary: "otti devices and API keys" },
+      { id: "cli", title: "CLI & API", path: APP_ROUTE_PATHS.settingsCli, icon: Terminal, summary: "Signed-in devices and API keys" },
       { id: "connected-apps", title: "Connected apps", path: APP_ROUTE_PATHS.settingsConnectedApps, icon: Cable, summary: "ChatGPT, Claude and other apps over MCP" },
     ],
   },

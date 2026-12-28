@@ -54,9 +54,9 @@ export function switchWorkerGuidance(options: {
     `This session now runs on worker '${options.worker}'.`,
     options.root ? `Its worker root is ${options.root}; absolute paths from ${previous} no longer apply.` : "",
     "Re-read a file before editing it: the target checkout was synchronized from the published workspace.",
-    `Shell runs, r5dctl shells, browser port forwards, and sub-agents started earlier stay on ${previous}; shell_poll, shell_write and shell_cancel still reach those shell runs there while ${previous} is connected.`,
+    `Shell runs, otti shells, browser port forwards, and sub-agents started earlier stay on ${previous}; shell_poll, shell_write and shell_cancel still reach those shell runs there while ${previous} is connected.`,
     options.activeChildSessionIds?.length
-      ? `r5dctl from shells on this worker cannot reach the ${options.activeChildSessionIds.length} active sub-agent(s) still bound to ${previous} (${options.activeChildSessionIds.join(", ")}); their completion reports still arrive here.`
+      ? `otti from shells on this worker cannot reach the ${options.activeChildSessionIds.length} active sub-agent(s) still bound to ${previous} (${options.activeChildSessionIds.join(", ")}); their completion reports still arrive here.`
       : "",
   ]
     .filter(Boolean)

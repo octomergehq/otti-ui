@@ -11,12 +11,14 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
 import { MenuItem } from "@/app/sidebar/menu";
 import { ArrowLeft, ChevronRight, Loader2, Square, Terminal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { effectiveRun, isRunActive, runEndedAt, runEnding, useChatProcessRuns, useProcessStops, useRecentProcessRuns, type ProcessRun } from "./chat-sidebar/commands/process-runs";
 import { formatAge, useNow } from "./chat-sidebar/commands/time";
 import type { ActiveProcessRun, ProcessRunStatus } from "./running-processes-banner";
+import { openableShell, useOpenShell } from "./open-shell";
 import { processAgentLabel, processScopeText } from "./process-scope";
 import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "./stale-run";
 import { ProcessTerminal, TerminalCopyMenu, TerminalWrapToggle, useTerminalWrap } from "./process-terminal";
@@ -27,9 +29,9 @@ import { isActiveProcessStatus, useProcessRunOutput, type ProcessReader } from "
  * composer's banner opens this dialog while commands run, and so does Commands… in the chat's menu at any time. It
  * lists the running commands of the chat and its sub-agents, with Stop for its owner, then the last 10 that finished,
  * as the sidebar's Commands does on a large desktop; a command's details are its terminal (process-terminal.tsx), with
- * its whole output. Its parts are exported for the large desktop's sidebar, whose Commands and Command tabs show the
- * same commands (src/app/chat/chat-sidebar/): the stop button and its confirmation, the elapsed time and the state in
- * words.
+ * its whole output, and choosing a running shell opens it in the Shell view (open-shell.ts). Its parts are exported for
+ * the large desktop's sidebar, whose Commands and Command tabs show the same commands (src/app/chat/chat-sidebar/): the
+ * stop button and its confirmation, the elapsed time and the state in words.
  */
 
 export function ProcessStopButton({
@@ -333,10 +335,19 @@ export function RunningProcessesDialog({
   const stale = staleRunsText(processes);
   const stoppable = current.filter((item) => !stopping(item));
   const now = useNow(30_000);
+  const openShell = useOpenShell();
+  // The shell chosen has the focus then, not what opened the dialog.
+  const toShell = useRef(false);
+  const choose = (item: ActiveProcessRun) => {
+    if (!openableShell(item)) return setSelected(item);
+    toShell.current = true;
+    openShell(item);
+    onClose();
+  };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        onCloseAutoFocus={onCloseAutoFocus}
+        onCloseAutoFocus={(event) => (toShell.current ? event.preventDefault() : onCloseAutoFocus(event))}
         className="[&_button:enabled]:cursor-pointer top-0 left-0 flex h-dvh max-h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:top-1/2 sm:left-1/2 sm:h-[min(85dvh,48rem)] sm:w-full sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl sm:border"
       >
         {process ? (
@@ -388,12 +399,11 @@ export function RunningProcessesDialog({
                     <li key={item.runId} className="flex min-w-0 items-center gap-2 pr-3">
                       <button
                         type="button"
-                        onClick={() => setSelected(item)}
+                        onClick={() => choose(item)}
                         className="flex min-w-0 flex-1 items-center gap-3 p-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500"
                       >
                         <span className="min-w-0 flex-1 space-y-1">
-                          <span className="block truncate text-sm font-medium">{item.description ?? "Shell command"}</span>
-                          <span className="block truncate font-mono text-xs text-muted-foreground">{item.command}</span>
+                          <ProcessName run={item} />
                           <span className="flex flex-wrap gap-x-1.5 text-[11px] text-muted-foreground">
                             {processAgentLabel(item, sessionId) && (
                               <>
@@ -444,6 +454,26 @@ export function RunningProcessesDialog({
   );
 }
 
+const ShellIcon = BRANCH_VIEW_ICONS.shell;
+
+/** What a process of the dialog's lists is: its name over its command line; a shell, its name with the Shell view's icon. */
+function ProcessName({ run }: { run: Pick<ActiveProcessRun, "description" | "command" | "shell"> }) {
+  const name = run.description ?? "Shell command";
+  if (run.shell)
+    return (
+      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+        <ShellIcon aria-hidden="true" className="size-4 shrink-0" />
+        <span className="truncate">{name}</span>
+      </span>
+    );
+  return (
+    <>
+      <span className="block truncate text-sm font-medium">{name}</span>
+      <span className="block truncate font-mono text-xs text-muted-foreground">{run.command}</span>
+    </>
+  );
+}
+
 /** A finished command in the dialog's list: what it was, where it ran and how it ended, how long it took and when;
  * its output is a selection away. */
 function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: ProcessRun; agentLabel: string | null; now: number; onSelect: () => void }) {
@@ -457,8 +487,7 @@ function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: Proces
       className="flex w-full min-w-0 items-center gap-3 p-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-500"
     >
       <span className="min-w-0 flex-1 space-y-1">
-        <span className="block truncate text-sm font-medium">{run.description ?? "Shell command"}</span>
-        <span className="block truncate font-mono text-xs text-muted-foreground">{run.command}</span>
+        <ProcessName run={run} />
         <span className="flex flex-wrap gap-x-1.5 text-[11px] text-muted-foreground">
           {agentLabel && (
             <>

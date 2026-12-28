@@ -46,7 +46,7 @@ export const PROVIDER_KIND_LABELS: Record<ModelConnectionRef["provider"], string
  * What the model menu says beside a provider's name, as text and as it is
  * announced: what the connection is. The connection Your agents (`agentHosts`)
  * names the connector and the computers that offer its agents, in the order
- * turns try them ("Otti Connect · laptop"), as the landing page draws the menu:
+ * turns try them ("Octomerge Connect · laptop"), as the landing page draws the menu:
  * it is an OpenAI-compatible connection only underneath. Any other connection
  * says its kind ("Anthropic"), unless its name already does. Null for nothing.
  */

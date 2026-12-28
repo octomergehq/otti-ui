@@ -2,7 +2,7 @@
  * Account Settings: `/settings` is an overview of pages with their status;
  * each page has its own route under `/settings/<page>`. Navigation between Settings
  * pages lives in the app's sidebar (`SettingsTab`), avoiding
- * double sidebars on desktop. Inside Otti Desktop, a page that only a browser
+ * double sidebars on desktop. Inside the desktop app, a page that only a browser
  * session can use says so and opens in the browser (src/app/desktop).
  */
 import { Outlet } from "@richie-router/react";

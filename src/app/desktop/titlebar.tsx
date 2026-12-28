@@ -1,5 +1,5 @@
 /**
- * The window's title bar inside Otti Desktop. On macOS the app hides its title bar: the traffic lights sit over the
+ * The window's title bar inside the desktop app. On macOS the app hides its title bar: the traffic lights sit over the
  * page, 16 px from the left and centred in its 48 px headers, and the page's header strips move the window.
  * titlebar.css leaves the traffic lights room and marks those strips, on the elements the top bar (ProductNavbar)
  * and the sidebar mark (Sidebar.tsx): the open sidebar has a strip above it, with the button that hides it; hidden, it

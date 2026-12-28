@@ -1,6 +1,7 @@
 /**
  * A worker's or remote's settings, from the cog on its row in every worker
- * menu and in Settings → Workers: while it is disconnected, the command that
+ * menu and in Settings → Workers: what it can't publish, with why and what
+ * helps (WorkerRefusals.tsx); while it is disconnected, the command that
  * connects it again (worker-reconnect.tsx); what it is for, its command
  * slots, whether its computer is kept awake while agents work, its access, and
  * its danger zone: one action, Shut down or remove while it is connected,
@@ -33,6 +34,7 @@ import { Dialog, DialogClose, DialogDescription, DialogTitle } from "@/component
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter } from "@/app/components/connect-machine/ConnectDialog";
 import { WorkerDescriptionField } from "@/app/components/WorkerDescriptionField";
 import { WorkerCommandSlotsField } from "@/app/components/WorkerCommandSlotsField";
+import { WorkerRefusals } from "@/app/components/WorkerRefusals";
 import { ClientKeepAwakeField } from "@/app/components/KeepAwakeField";
 import { DangerAction, DangerZoneActions, MachineSection, MachineSettingsHeader, type MachineTone } from "@/app/components/machine-settings/MachineSettingsFrame";
 import { LowerAccessPanel, MachineAccessCard, RaiseAccess } from "@/app/components/machine-settings/MachineAccess";
@@ -49,7 +51,7 @@ import { WorkerReconnect } from "./worker-reconnect";
 
 type UserWorker = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"]["workers"][number];
 
-const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", repair: "warn", stale: "warn", stalled: "error", update: "error", starting: "muted", offline: "muted" };
+const TONE: Record<WorkerRowState, MachineTone> = { ready: "ok", attention: "warn", repair: "warn", stale: "warn", stalled: "error", update: "error", starting: "muted", offline: "muted" };
 
 /** "gpu-box.lan · Linux x64 · 16 CPUs · 64Gi memory · v0.0.196", as far as the machine reported it. */
 function hostLine(worker: UserWorker): string {
@@ -73,7 +75,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
   const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
-  const shown = promptWorkers(payload ?? undefined, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).find((candidate) => candidate.label === label) ?? null;
+  const shown = promptWorkers(payload ?? undefined, workersQuery, { remotes: true }).find((candidate) => candidate.label === label) ?? null;
   const use: MachineUse = { kind: worker?.remote ? "remote" : "worker", label };
   // Read again every few seconds: a sign-in on the machine may raise its access while this is open.
   const signIn = useMachineSignIn(worker ? use : null, { refetchInterval: 5000 });
@@ -123,7 +125,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
           ? notTakingWorkStatusText(shown.notTakingWork)
         : state === "update"
           ? `Update required · ${hostLine(worker)}`
-        : state === "repair"
+        : state === "repair" || state === "attention"
           ? `${workerStatusText(shown)} · ${hostLine(worker)}`
           : hostLine(worker);
   // A remote's sign-in reaches a higher level by a sign-in on the machine: a device sign-in only, never an
@@ -168,6 +170,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
           }
           subtitle={subtitle}
         />
+        <WorkerRefusals worker={worker} className="mt-3 text-[12.5px]" />
         {/* While it is disconnected, how to connect it again; not while it is being removed. */}
         {removing ? null : <WorkerReconnect worker={worker} state={state} use={use} signIn={signIn} />}
         <MachineSection className="mt-4">

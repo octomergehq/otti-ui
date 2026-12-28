@@ -43,18 +43,16 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { CopyCommand } from "@/app/settings/settings-ui";
 import { shortVersion } from "@/app/settings/machines/client-info";
 import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
-import { lastSeenText } from "../../../shared/external-freshness";
+import { lastSeenText, machineReadNow } from "../../../shared/external-freshness";
 import {
   BROWSER_DOT,
   BrowserRow,
+  browserDetails,
   browserDisplayNames,
   browserName,
   browserPolling,
-  browserQueryNow,
   browserRowState,
-  chromeText,
   compareBrowserRows,
-  platformText,
   sharedHostLabel,
   type BrowserRowState,
 } from "./browser-row";
@@ -155,7 +153,7 @@ function CurrentBrowser({
   labelNote?: ReactNode;
 }) {
   const seen = lastSeenText(view.heartbeatAt, now);
-  const details = [platformText(view.hostInfo), chromeText(view), view.runningVersion ? shortVersion(view.runningVersion) : null].filter(Boolean).join(" · ");
+  const details = browserDetails(view, view.runningVersion ? shortVersion(view.runningVersion) : null);
   return (
     <div className="group/row relative flex items-start gap-[11px] px-2 pb-2.5 pt-2">
       <div className="relative grid size-[34px] shrink-0 place-items-center rounded-[9px] bg-muted text-foreground">
@@ -230,7 +228,7 @@ export interface BrowserMenu {
  */
 export function useBrowserMenu({ sessionId, newChat }: BrowserMenuOptions, open: boolean, close: () => void): BrowserMenu {
   const [connectOpen, setConnectOpen] = useState(false);
-  // Inside Otti Desktop: this computer's browser, marked in the menu, and its Start (src/app/desktop/menus).
+  // Inside the desktop app: this computer's browser, marked in the menu, and its Start (src/app/desktop/menus).
   const thisComputer = useThisComputer("browser");
   // The browser whose settings are open (its cog in this menu).
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
@@ -261,8 +259,8 @@ export function useBrowserMenu({ sessionId, newChat }: BrowserMenuOptions, open:
   // Each read is judged as of when it was made, ageing at most 10 s past it unless a later read failed: a
   // hidden page's paused poll, or the cached list a reopened menu shows, would otherwise age
   // a running browser into "disconnected" until it is read again.
-  const now = browserQueryNow(view?.serverTime, query);
-  const listNow = browserQueryNow(browsersQuery.data?.status === 200 ? browsersQuery.data.payload.serverTime : undefined, browsersQuery);
+  const now = machineReadNow(view?.serverTime, query);
+  const listNow = machineReadNow(browsersQuery.data?.status === 200 ? browsersQuery.data.payload.serverTime : undefined, browsersQuery);
   const state: BrowserRowState | "none" = !view?.id ? "none" : browserRowState(view, now);
   // Host names, with the label where two browsers share a host.
   const nameOf = browserDisplayNames([...browsers, view]);
@@ -380,7 +378,7 @@ export function useBrowserMenu({ sessionId, newChat }: BrowserMenuOptions, open:
             {view.switchesToFrontDoor ? (
               <>
                 {/* An install from before otti-browser: its start installs otti-browser first. */}
-                <div className="text-[11.5px] text-muted-foreground">Install {OTTI_COMMANDS.browser} on that computer, then start it:</div>
+                <div className="text-[11.5px] text-muted-foreground">Install it again on that computer, then start it:</div>
                 <CopyCommand
                   command={view.identity?.launch?.installer === "npm" ? view.npmInstallCommand : view.installCommand}
                   label="install command"

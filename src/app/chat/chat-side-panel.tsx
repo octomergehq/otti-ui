@@ -51,7 +51,8 @@ export function getChatSidePanelTriggerId(panel: ChatSidePanel): string {
 }
 
 /** Where a view is: Code's open file (`path`) and the lines a link marked in it (`lines`), Settings' section, the file a
- * previewed file's page names, the run a command's tab shows. */
+ * previewed file's page names, the run a command's tab shows, the running shell for Shell to show from then on
+ * (`terminal`, which it takes out of the address). */
 export type PanelPlace = Readonly<Record<string, string>>;
 /** What the chat's address says is open beside it: `?view=` and the view's place. Mid-size screens show only the side
  * panel's views (the branch's and a file) and leave the rest, the sidebar's own tabs, in the address. */
@@ -68,7 +69,7 @@ const PLACE_PARAMS: Record<ChatSidebarTab, readonly string[]> = {
   usage: [],
   pinned: [],
   git: [],
-  shell: [],
+  shell: ["terminal"],
   code: ["path", "lines", "section"],
   settings: ["section"],
   file: ["path", "node", "artifact", "worker", "lines", "section"],

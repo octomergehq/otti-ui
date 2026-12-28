@@ -16,10 +16,10 @@ export type CredentialAccessFields = { scopes: readonly string[]; usedBy: readon
 /** What an enrollment's sign-in allows, for its one label. */
 function enrollmentScopeDescription(scope: CredentialScope, label: string): string {
   if (scope === "full")
-    return `Full access for the worker ${label} only: it connects that worker with a workspace, where agents run with your secrets. It can't use otti, connect anything else, approve sign-ins or manage API keys.`;
+    return `Full access for the worker ${label} only: it connects that worker with a workspace, where agents run with your secrets. It can't use the command-line tool, connect anything else, approve sign-ins or manage API keys.`;
   if (scope === "remote:secrets")
-    return `Remote with secrets for the remote ${label} only: it connects that remote, whose commands get your secrets but not your account. It can't use otti or connect anything else.`;
-  if (scope === "remote") return `Remote access for the remote ${label} only: it connects that remote, which receives none of your secrets. It can't use otti or connect anything else.`;
+    return `Remote with secrets for the remote ${label} only: it connects that remote, whose commands get your secrets but not your account. It can't use the command-line tool or connect anything else.`;
+  if (scope === "remote") return `Remote access for the remote ${label} only: it connects that remote, which receives none of your secrets. It can't use the command-line tool or connect anything else.`;
   return `An enrollment for ${label}: it connects nothing with this access.`;
 }
 

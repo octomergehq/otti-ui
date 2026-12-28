@@ -4,7 +4,8 @@ import { Bot, Check, KeyRound, Loader2, RotateCcw, Route, Search, SlidersHorizon
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
-import { useIsPhone } from "@/app/settings/settings-ui";
+import { OTTI_CONNECT } from "@/app/settings/agents/agent-names";
+import { useIsPhone, useReturnFocus } from "@/app/settings/settings-ui";
 import { Button } from "@/components/ui/button";
 import { DIALOG_BODY, Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -90,6 +91,7 @@ export function ModelCostParametersDialog({
   initialUnpricedOnly?: boolean;
 }) {
   const isPhone = useIsPhone();
+  const returnFocus = useReturnFocus();
   const pricesQuery = api.getModelPrices.useQuery({
     queryKey: ["getModelPrices"],
     queryData: {},
@@ -225,8 +227,8 @@ export function ModelCostParametersDialog({
       await invalidateUsageQueries();
       toast(nextZero ? "Subscription models set to $0" : "API-equivalent presets restored", {
         description: nextZero
-          ? "Open LLM Router and Otti Connect models are now counted at $0 unless overridden."
-          : "Open LLM Router and Otti Connect models use built-in API-equivalent presets again.",
+          ? `Open LLM Router and ${OTTI_CONNECT.name} models are now counted at $0 unless overridden.`
+          : `Open LLM Router and ${OTTI_CONNECT.name} models use built-in API-equivalent presets again.`,
       });
     } catch (error) {
       setErrorText(apiErrorMessage(error, "Could not update subscription pricing mode."));
@@ -250,6 +252,8 @@ export function ModelCostParametersDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
+          onOpenAutoFocus={returnFocus.onOpenAutoFocus}
+          onCloseAutoFocus={returnFocus.onCloseAutoFocus}
           data-fits-keyboard=""
           className={cn(
             "fixed z-50 flex flex-col bg-background text-foreground shadow-2xl outline-none",
@@ -272,7 +276,7 @@ export function ModelCostParametersDialog({
                 <span>Model cost parameters</span>
               </DialogPrimitive.Title>
               <DialogPrimitive.Description className="text-xs text-muted-foreground md:text-[13px]">
-                Configure USD per 1M tokens for each model, or apply built-in presets for Open LLM Router and Otti Connect. Rates recalculate historical and future usage immediately.
+                Configure USD per 1M tokens for each model, or apply built-in presets for Open LLM Router and {OTTI_CONNECT.name}. Rates recalculate historical and future usage immediately.
               </DialogPrimitive.Description>
             </div>
             <DialogPrimitive.Close
@@ -364,7 +368,7 @@ export function ModelCostParametersDialog({
                       <div className="flex items-center justify-between gap-2">
                         <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                           <Bot className="size-3.5 text-emerald-500" aria-hidden="true" />
-                          Otti Connect (Your agents)
+                          {OTTI_CONNECT.name} (Your agents)
                         </span>
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300">
                           <Check className="size-2.5" aria-hidden="true" />
@@ -439,12 +443,6 @@ export function ModelCostParametersDialog({
                     All values in <strong className="font-medium text-foreground">USD / 1M tokens</strong>
                   </span>
                 </div>
-
-                {errorText ? (
-                  <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                    {errorText}
-                  </div>
-                ) : null}
 
                 {/* Model Pricing Table (Desktop) / Stacked Cards (Phone) */}
                 {filteredModels.length === 0 ? (
@@ -629,13 +627,22 @@ export function ModelCostParametersDialog({
                 )}
 
                 <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                  Blank cache rates fall back to the model&apos;s Input rate. Enter <code className="font-mono text-foreground">0</code> for local or subscription-included models you want excluded from estimated cost. Editing any preset cell creates a per-model override that survives future router or Otti Connect syncs. Codex&apos;s Fast mode costs {speedPriceMultiplier("fast")}× these rates.
+                  Blank cache rates fall back to the model&apos;s Input rate. Enter <code className="font-mono text-foreground">0</code> for local or subscription-included models you want excluded from estimated cost. Editing any preset cell creates a per-model override that survives future router or {OTTI_CONNECT.name} syncs. Codex&apos;s Fast mode costs {speedPriceMultiplier("fast")}× these rates.
                 </p>
               </>
             ) : (
               <div className="py-8 text-center text-sm text-destructive">Could not load model pricing.</div>
             )}
           </div>
+
+          {/* Above the buttons, so it is in view wherever the table is scrolled to */}
+          {errorText ? (
+            <div className="shrink-0 px-4 py-3 md:px-6">
+              <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {errorText}
+              </p>
+            </div>
+          ) : null}
 
           {/* Footer */}
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:px-6 md:py-3.5">

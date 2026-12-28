@@ -11,7 +11,7 @@ import { promptGranteeName, refreshPromptAccess, useSessionPromptAccess, type Pr
 
 /**
  * Above the owner's composer, since requests for prompt access reach the owner in the app: each reader's request for
- * prompt access to the chat, with Review… (the Share dialog's Prompt access, with the requester chosen) and Decline;
+ * prompt access to the chat, with Review (the Share dialog's Prompt access, with the requester chosen) and Decline;
  * and, while someone may prompt it, who and until when, with Manage.
  * The change feed's `shares` family brings a new request at once. Both are opaque banners, as the composer's others
  * are: the transcript scrolls under them. Like them they have the page's background and a grey border, so they follow
@@ -55,7 +55,7 @@ export function PromptAccessBanner({ sessionId, target }: { sessionId: string; t
             <span className="font-medium">{request.requester.name}</span> asks to prompt this chat{request.note ? <>: “{request.note}”</> : "."}
           </span>
           <Button type="button" size="sm" variant="outline" className="h-7 shrink-0 px-2.5 text-xs" onClick={() => setDialog({ grantee: { userId: request.requester.id } })}>
-            Review…
+            Review
           </Button>
           <Button type="button" size="sm" variant="ghost" className="h-7 shrink-0 px-2.5 text-xs" disabled={busy !== null} onClick={() => void decline(request.id)}>
             {busy === request.id ? <Loader2 className="size-3.5 animate-spin" /> : null}

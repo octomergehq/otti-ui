@@ -279,7 +279,7 @@ export function Invitations({ team, members, invitations, pending, run, seatPric
           {/* True with mail on or off: the preview and each invitation's row say whether it is emailed. */}
           Invite people by their {PRODUCT_NAME} handle or their email address. They accept the invitation on their Teams page after signing in;
           an invitation by email also lets someone without an account sign up with that address.
-          {seatPrice ? ` ${teamName} is on the Team plan: each member who accepts adds a seat (${seatPrice}) to its bill, prorated, and runs agents on it.` : ""}
+          {seatPrice ? ` ${teamName} is on the Team plan: each member who accepts adds a seat (${seatPrice}) to its bill, prorated.` : ""}
         </p>
       </form>
       {invitations.length ? (

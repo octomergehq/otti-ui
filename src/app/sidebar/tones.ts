@@ -28,6 +28,10 @@ export const TONE = {
 
 /** The selected row: the open session's, or the open project page's. */
 export const SELECTED_ROW = "bg-cyan-600/[0.08] ring-1 ring-inset ring-cyan-600/30 dark:bg-cyan-400/[0.08] dark:ring-cyan-400/30";
+/** Chats chosen together (list-selection.tsx), and what stands over the list for them. */
+export const CHOSEN_FILL = "bg-cyan-600/[0.15] dark:bg-cyan-400/[0.18]";
+/** The row of one: filled, without the ring that says which is open. */
+export const CHOSEN_ROW = `${CHOSEN_FILL} hover:bg-cyan-600/[0.2] data-[menu=open]:bg-cyan-600/[0.2] dark:hover:bg-cyan-400/[0.24] dark:data-[menu=open]:bg-cyan-400/[0.24]`;
 /** A pointed-at row, and the row whose menu is open. */
 export const HOVERED_ROW = "hover:bg-muted data-[menu=open]:bg-muted";
 /** `t3` text in a row: `t2` while the row is hovered or selected, where `t3` would fall under 4.5:1. */

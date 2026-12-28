@@ -125,6 +125,7 @@ function AliasSheet({ editing, open, onOpenChange }: { editing: AliasView | null
       title={editing ? `Alias for ${hostLabel(editing.host, editing.port)}` : "Add SSH host alias"}
       description={`Like HostName and Port in ~/.ssh/config: remote URLs keep the host's name, and ${PRODUCT_NAME} connects to this address instead.`}
       dismissible={!busy}
+      error={error}
       footer={
         saved ? (
           <Button type="button" className={TOUCH_BUTTON} onClick={() => close(false)}>
@@ -197,11 +198,6 @@ function AliasSheet({ editing, open, onOpenChange }: { editing: AliasView | null
             {problem ??
               `The host as git@host:group/repo.git names it (add :port for ssh:// URLs that name one), and the host name or IP address with the SSH port ${PRODUCT_NAME} connects to.`}
           </p>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
         </form>
       )}
     </ResponsiveSheet>

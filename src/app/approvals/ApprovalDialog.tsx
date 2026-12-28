@@ -1,4 +1,4 @@
-/** Inside Otti Desktop, the request the page's own call waits for, decided in place (approval-requests.ts). */
+/** Inside the desktop app, the request the page's own call waits for, decided in place (approval-requests.ts). */
 import { useEffect, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
@@ -22,7 +22,7 @@ export function ApprovalDialog() {
 }
 
 function Request({ open }: { open: OpenApproval }) {
-  const query = useApproval(open.approval.id, true);
+  const query = useApproval(open.approval.id);
   const approval = query.data?.status === 200 ? query.data.payload : null;
   // Decided elsewhere meanwhile, in the browser or on the phone: the page's call goes on, or ends.
   const status = approval?.status ?? "pending";

@@ -66,22 +66,14 @@ function useHandleAvailability(value: string, enabled: boolean): Availability {
   return availability;
 }
 
-/** What happens after Continue, where it isn't simply that the app opens: an invitation to accept, or the waitlist. An
- * invitation adds nothing to an open sign-up; where billing is on, accepting one from a team with the Team plan covers
- * them without a plan of their own. */
+/** What happens after Continue, where it isn't simply that the app opens: an invitation to accept, or the waitlist. */
 function nextSteps(view: PendingSignUpView) {
   switch (view.next) {
     case "invitation":
       return [
-        view.billing ? (
-          <>
-            <strong>A team invited you.</strong> If it has the Team plan, accepting its invitation on the Teams page covers you, without a plan of your own.
-          </>
-        ) : (
-          <>
-            <strong>A team invited you.</strong> Accept its invitation on the Teams page.
-          </>
-        ),
+        <>
+          <strong>A team invited you.</strong> Accept its invitation on the Teams page.
+        </>,
       ];
     case "open":
     case "closed":

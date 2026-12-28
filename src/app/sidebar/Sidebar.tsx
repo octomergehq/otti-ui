@@ -2,7 +2,7 @@
  * The sidebar: one copy for the current layout.
  *
  * - **A wide window** (`DesktopSidebar`) has it beside the page, a column of 240 to 480 px: New chat, Search and Needs you,
- *   the chats, and the account with Settings, in words (SidebarFrame.tsx). The chats (SessionList) are never behind a
+ *   the chats, and a bar with Usage, Teams, Settings and More, in words (SidebarFrame.tsx). The chats (SessionList) are never behind a
  *   tab: only while a settings page shows do Settings' pages stand in their place, with Back to chats over them. Hidden,
  *   it is a narrow column of icons (`SidebarRail`).
  * - **A phone** (`PhoneSidebar`) has it as a screen of its own, one step back from the first page
@@ -104,7 +104,7 @@ function DesktopSidebar({ shown, onToggle, user, width, maxWidth, onWidthChange 
   const inSettings = isSettingsPath(pathname);
   const back = usePageBeforeSettings();
   const [head, setHead] = useHeadState();
-  // Inside Otti Desktop on macOS the window's buttons stand over the sidebar's top left: a strip above it has the button
+  // Inside the desktop app on macOS the window's buttons stand over the sidebar's top left: a strip above it has the button
   // that hides it beside them, and the rail makes room (src/app/desktop/titlebar.tsx).
   const macTitlebar = useMacTitlebar();
   const onHide = macTitlebar ? null : onToggle;
@@ -215,7 +215,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
     return () => window.clearTimeout(timer);
   }, [left]);
   const still = !(left && stands);
-  // In a window of Otti Desktop this narrow on macOS, its head starts after the window's buttons (titlebar.css).
+  // In a window of the desktop app this narrow on macOS, its head starts after the window's buttons (titlebar.css).
   const macTitlebar = useMacTitlebar();
 
   return (

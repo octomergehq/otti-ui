@@ -15,7 +15,7 @@ import { useChat } from "./use-chat";
 import type { SessionTarget } from "../../../shared/session-target";
 import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
 import { navigateToChatSession, getChatSessionHref } from "./session-navigation";
-import { isAgentStartupStatus } from "./agent-start-status";
+import { isAgentStartupStatus, isRecoveringStatus } from "./agent-start-status";
 import { composerCollapseHeight, useChatAutoScroll } from "./use-chat-auto-scroll";
 import { useTranscriptLink } from "./transcript-link";
 import { AgentNotificationDialog, useAgentNotificationLink } from "./agent-notification-dialog";
@@ -174,6 +174,8 @@ export function Chat({
     [agentRunning, availableArtifacts, listedWorker],
   );
   const agentExecutionActive = agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
+  // What the transcript and the sidebar show as work going on; the composer reads an interrupted run by its status.
+  const agentWorking = agentExecutionActive || isRecoveringStatus(state.status);
   // Inputs that continue the chat from a control without room for a popover ask, in a dialog, what the server refused
   // them for leaving open; a rollback asks before it moves.
   const { run: continueWithChoices, ask: askContinueChoices, dialog: continueChoiceDialog } = useContinueWithChoices(sessionId);
@@ -436,7 +438,7 @@ export function Chat({
       branchName={branchName}
       target={target}
       handleSubmitEnvValues={submitEnvValues}
-      agentRunning={agentExecutionActive}
+      agentRunning={agentWorking}
       status={state.status}
       activePath={activePath}
       headNode={headNode}
@@ -631,7 +633,7 @@ export function Chat({
       {/* On a large desktop, the sidebar's strip and its conversation's tabs, which need the chat's state:
           inside the context meter's provider (Usage and its badge read it) and the file viewer, outside the composer's links
           (a file Files opens shows in the File tab). */}
-      <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentExecutionActive} questions={openQuestions.badge} />
+      <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentWorking} questions={openQuestions.badge} />
       </SessionContextMeterProvider>
       </ListedArtifactsFolderContext.Provider>
       </PromptTargetContext.Provider>

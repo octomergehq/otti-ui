@@ -38,7 +38,7 @@ const elem = document.getElementById("root")!;
 // Before the first render, so the page lays out with its scrollbar compensation and color mode from the start.
 trackScrollbarWidth();
 startThemeSync();
-// Inside Otti Desktop only: the window's title bar and what the app knows (src/app/desktop).
+// Inside the desktop app only: the window's title bar and what the app knows (src/app/desktop).
 startDesktopIntegration();
 // Inside the iPhone app only (src/app/phone).
 startPhoneIntegration();

@@ -171,8 +171,8 @@ export function BranchSessionList({
   if (!entries.length) return <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
   return (
     <SessionRowsProvider value={value}>
-      {/* On a phone a row's menu button always shows: the marks keep their places one button further in, as in the list. */}
-      <div role="tree" aria-label={`Chats on ${branchName}`} onKeyDown={keyboard.onKeyDown} className="max-md:[--row-menu:30px]">
+      {/* On a touch screen a row's menu button always shows: the marks keep their places one button further in, as in the list. */}
+      <div role="tree" aria-label={`Chats on ${branchName}`} onKeyDown={keyboard.onKeyDown} className="touch:[--row-menu:30px]">
         {entries.map((entry) =>
           entry.kind === "row" ? (
             <SessionRow

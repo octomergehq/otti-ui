@@ -1,8 +1,7 @@
 /**
- * `/plans`: the plan picker for an account that closed
- * the setup checklist, or whose plan ended; the run gate's refusals and the
- * seat email link here, and so does the landing page's free-trial button
- * (`?plan=standard`, through sign-in and sign-up). While the account's setup
+ * `/plans`: the plan picker. What meets one of Free's limits links here, and
+ * so do the seat email and the public site's free-trial and Team buttons
+ * (`?plan=standard`, `?plan=team`, through sign-in and sign-up). While the account's setup
  * checklist isn't done and wasn't closed, Set up your workspace leads into it:
  * a checkout left or abandoned comes back here.
  * Signed out, it asks to sign in and comes back. Where billing is off it only
@@ -38,7 +37,7 @@ export function PlansPage() {
   const session = authClient.useSession();
   const signedIn = Boolean(session.data);
   const { on, billing, settings } = useBilling({ enabled: signedIn });
-  const hasPlan = !!billing?.access.canRunAgents;
+  const hasPlan = !!billing && billing.access.reason !== "free";
   // Whether the checklist would open by itself after sign-in: not done, and not closed.
   const setup = useOnboardingLanding(signedIn && on === true) === "onboarding";
   useDocumentTitle(hasPlan ? "Your plan" : "Plans");
@@ -66,14 +65,13 @@ export function PlansPage() {
             </Button>
           }
         >
-          <p>This installation runs agents without a plan.</p>
+          <p>This installation has no plans.</p>
         </Callout>
       </BillingPageFrame>
     );
   return (
     <BillingPageFrame
-      title={hasPlan ? "Your plan" : "Choose a plan"}
-      lead={hasPlan ? undefined : "A plan lets agents run on your workers, with your models. Everything you set up stays yours, with or without one."}
+      title={hasPlan ? "Your plan" : "Plans"}
       actions={setup ? <SetupButton /> : undefined}
     >
       <PlanPicker surface="plans" />

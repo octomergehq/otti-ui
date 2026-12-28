@@ -10,7 +10,7 @@ import { api, client, queryClient } from "@/api/client";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
   CompactList,
@@ -37,11 +37,11 @@ import {
   stripOAuthResultParams,
   type McpActionOutcome,
   type McpDetailsMode,
-  type McpFeedback,
   type McpServerAction,
   type RunMcpServerAction,
 } from "./mcp-settings/mcp-settings-model";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   if (!(key in record)) return record;
@@ -66,10 +66,15 @@ export function McpServersSettings() {
   const [createBusy, setCreateBusy] = useState(false);
   const [details, setDetails] = useState<DetailsRequest | null>(null);
   const [pending, setPending] = useState<Record<string, McpServerAction>>({});
-  const [feedback, setFeedback] = useState<Record<string, McpFeedback>>({});
   const pendingRef = useRef(new Set<string>());
   const detailsNonce = useRef(0);
   const { confirm, dialog } = useConfirm();
+  // Where signing in again confirms that it's the person, it comes before the form: it leaves the page.
+  const guard = useRecentSignInGuard();
+  const add = () => {
+    if (guard({ what: "add an MCP server", resume: "mcp-servers:add" })) setCreating(true);
+  };
+  useResumeAfterRecentSignIn(list ? "mcp-servers:add" : null, () => setCreating(true));
   // The OAuth callback returns to /settings/mcp-servers?mcpOAuth=<code>&mcpServer=<id>.
   // The result shows at the top of the page, in view on arrival.
   const [oauthResult, setOauthResult] = useState(() => (typeof window === "undefined" ? null : readOAuthResult(window.location.search)));
@@ -135,14 +140,12 @@ export function McpServersSettings() {
       if (pendingRef.current.has(serverId)) return false;
       pendingRef.current.add(serverId);
       setPending((current) => ({ ...current, [serverId]: action }));
-      // A refresh keeps the previous notice (for example "Changes saved.") but clears errors.
-      setFeedback((current) => (action === "refresh" && current[serverId]?.kind !== "error" ? current : without(current, serverId)));
+      clearDialogErrors();
       let keepPending = false;
       try {
         const outcome = await request();
         if (outcome && "deleted" in outcome) {
           setList((current) => current && { ...current, servers: current.servers.filter((entry) => entry.id !== serverId) });
-          setFeedback((current) => without(current, serverId));
           setDetails((current) => (current?.id === serverId ? null : current));
           toast(`Removed ${server.name}`);
         } else if (outcome && "redirecting" in outcome) {
@@ -152,14 +155,10 @@ export function McpServersSettings() {
         }
         if (!keepPending) markIndexStale();
         const success = messages.success;
-        if (success) {
-          setFeedback((current) => ({ ...current, [serverId]: { kind: "notice", text: success } }));
-          toast(`${server.name}: ${success}`);
-        }
+        if (success) toast(`${server.name}: ${success}`);
         return true;
       } catch (cause) {
         const text = mcpErrorMessage(cause, messages.failure);
-        setFeedback((current) => ({ ...current, [serverId]: { kind: "error", text } }));
         toast.error(`${server.name}: ${messages.failure}`, text === messages.failure ? undefined : text);
         return false;
       } finally {
@@ -199,7 +198,6 @@ export function McpServersSettings() {
       markIndexStale();
       setCreating(false);
       const text = payload.authType === "oauth" ? "Server added. Choose Connect to finish setting up OAuth." : "Server added.";
-      setFeedback((current) => ({ ...current, [payload.id]: { kind: "notice", text } }));
       toast(`${payload.name}: ${text}`);
       // Its details show what was added, and Connect for OAuth.
       openDetails(payload.id, "view");
@@ -243,7 +241,7 @@ export function McpServersSettings() {
       <SettingsSection
         title="Servers"
         actions={
-          <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={!list} onClick={() => setCreating(true)}>
+          <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={!list} onClick={add}>
             <Plus className="h-4 w-4" />
             Add server
           </Button>
@@ -342,7 +340,6 @@ export function McpServersSettings() {
             projectLabels={projectLabels}
             projectsError={projectsError}
             pending={pending[detailsServer.id] ?? null}
-            feedback={feedback[detailsServer.id] ?? null}
             run={runFor(detailsServer)}
             confirm={confirm}
             initialMode={details.mode}

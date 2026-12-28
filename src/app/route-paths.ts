@@ -14,7 +14,7 @@ export const APP_ROUTE_PATHS = {
   settings: "/settings" as const,
   // Settings pages, listed in `src/app/settings/settings-sections.ts`.
   settingsModels: "/settings/models" as const,
-  // Your agents: the agent hosts that run Otti Connect, their agents and the order turns try them in.
+  // Your agents: the agent hosts that run Octomerge Connect, their agents and the order turns try them in.
   settingsAgents: "/settings/agents" as const,
   settingsInstructions: "/settings/instructions" as const,
   settingsSecrets: "/settings/secrets" as const,
@@ -25,12 +25,13 @@ export const APP_ROUTE_PATHS = {
   settingsNotifications: "/settings/notifications" as const,
   // Sign-in methods: Google, Apple and GitHub, where the account signs in through r5d's broker.
   settingsSignInMethods: "/settings/sign-in-methods" as const,
+  settingsPasskeys: "/settings/passkeys" as const,
   settingsSessions: "/settings/sessions" as const,
   settingsGit: "/settings/git" as const,
   settingsCli: "/settings/cli" as const,
   // Connected apps: ChatGPT, Claude and other apps connected to the account over MCP.
   settingsConnectedApps: "/settings/connected-apps" as const,
-  // This computer, inside Otti Desktop only (src/app/desktop): its worker, browser and Otti Connect, the app's settings,
+  // This computer, inside the desktop app only (src/app/desktop): its worker, browser and Octomerge Connect, the app's settings,
   // updates and about.
   settingsThisComputer: "/settings/this-computer" as const,
   // Help improve r5d, where the installation records the funnel's analytics.

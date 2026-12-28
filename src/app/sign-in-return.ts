@@ -6,7 +6,7 @@
  * The return address is this page's own, a path of this origin. The sign-in page checks what it is given, and so does the
  * server when the sign-in starts.
  *
- * In a browser only: Otti Desktop and the iPhone app show a sign-in of their own on the page, which stays where it is.
+ * In a browser only: the desktop app and the iPhone app show a sign-in of their own on the page, which stays where it is.
  */
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { isWorkerFilePagePath } from "@/lib/worker-file";

@@ -1,5 +1,5 @@
 import type { WorkerCapacityView, WorkerLoadView } from "../../../contract";
-import { estimatedServerNow, lastSeenText, observedLiveness, type ResourceLiveness } from "../../../shared/external-freshness";
+import { lastSeenText, machineReadNow, observedLiveness, type MachineRead, type ResourceLiveness } from "../../../shared/external-freshness";
 import { remediationNeedsYouText, type RemediationNeed } from "../../../shared/workspace-remediation";
 import { reportAge } from "./worker-capacity-text";
 
@@ -58,7 +58,27 @@ export type PromptWorker = {
    * A new conversation may start on it: it waits as they do. Null or absent
    * otherwise. */
   remediation?: WorkerRemediation | null;
+  /** What it keeps failing to publish and its owner has to do something about,
+   * such as the commits of a project whose history is over its limit. It takes
+   * work all the same. Empty or absent when it publishes everything. */
+  refusals?: WorkerRefusal[];
 };
+
+/** What a worker can't publish and why, as `GET /user/workers` reports it: a branch's commits, or, without a branch,
+ * its workspace as a whole. */
+export type WorkerRefusal = { projectId: string | null; projectPath: string | null; branchName: string | null; message: string; since: string };
+
+/** What a refusal keeps from being published, a sentence without its period. */
+export function refusedText(refusal: Pick<WorkerRefusal, "projectPath" | "branchName">): string {
+  return refusal.branchName === null ? "Its changes aren't published" : `Commits on ${refusal.branchName} in ${refusal.projectPath} aren't published`;
+}
+
+/** All a worker can't publish, in one sentence: the worker menus say this much, and its settings why and what helps. */
+export function refusedSummary([first, ...rest]: readonly WorkerRefusal[]): string | null {
+  if (!first) return null;
+  if (!rest.length || first.branchName === null) return refusedText(first);
+  return `Commits on ${first.branchName} in ${first.projectPath} and on ${rest.length} more ${rest.length === 1 ? "branch" : "branches"} aren't published`;
+}
 
 /** Why and since when a worker takes no work, as `GET /user/workers` reports it. */
 export type WorkerNotTakingWork = { since: string; reasonText: string };
@@ -96,7 +116,7 @@ export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWo
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the chats on it wait and continue by themselves once it takes work again.`;
 }
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "keptAwake"> & {
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "refusals" | "keptAwake"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
   heartbeatAt?: string | null;
@@ -105,23 +125,26 @@ type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" 
   compatibility?: { state: "current" | "behind" | "update_required"; reasons: Array<{ message: string }> } | null;
   notTakingWork?: WorkerNotTakingWork | null;
   remediation?: WorkerRemediation | null;
+  refusals?: WorkerRefusal[];
   keepAwake?: { awakeSince: string | null } | null;
 };
 
 /**
  * Workers as pickers and gates present them. Liveness is the server's read-time
- * verdict, aged locally at the estimated server clock between polls. A stale
- * worker stays `live` and selectable, flagged with when it was last seen.
+ * verdict, aged locally at the estimated server clock between polls, at most a
+ * few seconds past the read (`machineReadNow`): that the page didn't read for a
+ * while says nothing about a worker. A stale worker stays `live` and
+ * selectable, flagged with when it was last seen.
  */
 export function promptWorkers(
   response: { workers: WorkerView[]; serverTime?: string } | undefined,
-  receivedAt?: number,
-  clientNow = Date.now(),
+  /** The query that read them, or one read by itself just now. */
+  read: MachineRead | "now",
   /** Remotes are listed only where a shell opens on them. */
   options: { remotes?: boolean } = {},
 ): PromptWorker[] {
   if (!response) return [];
-  const now = estimatedServerNow(response.serverTime, receivedAt, clientNow);
+  const now = machineReadNow(response.serverTime, read === "now" ? { dataUpdatedAt: Date.now(), errorUpdatedAt: 0 } : read);
   return response.workers.filter((worker) => options.remotes || !worker.remote).map((worker) => {
     const liveness = observedLiveness(worker, now);
     return {
@@ -148,6 +171,8 @@ export function promptWorkers(
       // Only a connected worker can be one that takes no work: a disconnected one is offline.
       notTakingWork: liveness !== "disconnected" && worker.notTakingWork ? { since: worker.notTakingWork.since, reasonText: worker.notTakingWork.reasonText } : null,
       remediation: worker.remediation ?? null,
+      // Of a connected worker only: what a disconnected one last reported may be over.
+      refusals: liveness === "disconnected" ? [] : (worker.refusals ?? []),
     };
   });
 }
@@ -170,7 +195,8 @@ export function workerMoveRefusal(worker: PromptWorker): string | null {
 export function workerStatusText(worker: PromptWorker): string {
   if (worker.live && worker.updateRequired) return "Update required";
   if (worker.live && worker.notTakingWork) return notTakingWorkStatusText(worker.notTakingWork);
-  if (worker.live) return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : worker.remediation ? repairStatusText(worker.remediation) : "Ready";
+  if (worker.live)
+    return worker.liveness === "stale" ? `Not responding${worker.lastSeen ? ` · ${worker.lastSeen}` : ""}` : worker.remediation ? repairStatusText(worker.remediation) : worker.refusals?.length ? "Attention needed" : "Ready";
   if (worker.socketConnected) return worker.activity?.detail ?? worker.activity?.phase ?? "Starting";
   return worker.lastSeen ? `Disconnected · ${worker.lastSeen}` : "Disconnected";
 }

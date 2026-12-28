@@ -1,6 +1,7 @@
 /**
  * One request that waits for the account's owner: what is asked, by whom, after whose message and who else can prompt
- * there, then Approve, which confirms it's them, or Deny. Approving counts for this request alone.
+ * there, then Approve, which confirms it's them (their passkey, an emailed code, or signing in again), or Deny.
+ * Approving counts for this request alone.
  */
 import { useState, type ReactNode } from "react";
 import { Check, CircleSlash, Clock, Loader2, ShieldCheck } from "lucide-react";
@@ -13,8 +14,11 @@ import { formatDateTime } from "@/app/settings/settings-ui";
 import { Button } from "@/components/ui/button";
 import { promptAccessUntil } from "../../../shared/prompt-access";
 import { approvalPath, type ApprovalView } from "../../../shared/approvals";
-import { ConfirmCode } from "./confirm-code";
-import { approveRequest, denyRequest, sendApprovalCode } from "./approvals";
+import type { ConfirmationAnswer } from "../../../shared/confirmation";
+import { ConfirmCode } from "@/app/confirmation/ConfirmCode";
+import { ConfirmPasskey } from "@/app/confirmation/ConfirmDialog";
+import { LostPasskeyDialog } from "@/app/confirmation/LostPasskey";
+import { approvalQuestions, approveRequest, denyRequest, sendApprovalCode } from "./approvals";
 
 const time = (value: string) => {
   const at = new Date(value);
@@ -22,12 +26,16 @@ const time = (value: string) => {
   return today ? at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : at.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 };
 
-/** `own`: the person at this window asked it themselves, just now (Otti Desktop), so nobody needs to be named. */
+/** `own`: the person at this window asked it themselves, just now (the desktop app), so nobody needs to be named. */
 export function ApprovalPanel({ approval, own = false, onDecided }: { approval: ApprovalView; own?: boolean; onDecided?: (approved: boolean) => void }) {
   const [step, setStep] = useState<"ask" | "code">("ask");
+  const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState<"approve" | "deny" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const method = approval.confirm.methods[0];
+  const { methods } = approval.confirm;
+  const method = methods[0];
+  // A passkey is asked in a browser, and so is a sign-in: the desktop app's window opens the request there.
+  const elsewhere = desktop !== null && method !== "code";
   const run = async (which: "approve" | "deny", act: () => Promise<unknown>) => {
     setBusy(which);
     setError(null);
@@ -40,16 +48,17 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
     setBusy(null);
   };
   // Back from signing in again, which confirms it where the installation asks for that: approved by itself.
-  useResumeAfterRecentSignIn(approval.status === "pending" && method === "sign_in" ? `approval:${approval.id}` : null, () => void run("approve", () => approveRequest(approval.id, {})));
-  const submitCode = async (code: string) => {
-    await approveRequest(approval.id, { code });
+  useResumeAfterRecentSignIn(approval.status === "pending" && methods.includes("sign_in") ? `approval:${approval.id}` : null, () => void run("approve", () => approveRequest(approval.id)));
+  const submit = async (answer: ConfirmationAnswer) => {
+    await approveRequest(approval.id, answer);
     onDecided?.(true);
   };
+  const signIn = () => askForRecentSignIn({ what: approval.what, resume: `approval:${approval.id}` });
   const approve = () => {
+    if (elsewhere) return void openInBrowser(approvalPath(approval.id));
     if (method === "code") return setStep("code");
-    if (approval.confirm.signedIn) return void run("approve", () => approveRequest(approval.id, {}));
-    if (desktop) return void openInBrowser(approvalPath(approval.id));
-    askForRecentSignIn({ what: approval.what, resume: `approval:${approval.id}` });
+    if (approval.confirm.signedIn) return void run("approve", () => approveRequest(approval.id));
+    signIn();
   };
 
   return (
@@ -76,7 +85,7 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
         <Outcome approval={approval} />
       ) : step === "code" ? (
         <div className="space-y-4">
-          <ConfirmCode send={() => sendApprovalCode(approval.id)} submit={submitCode} />
+          <ConfirmCode send={() => sendApprovalCode(approval.id)} submit={(code) => submit({ code })} />
           <Button type="button" variant="outline" className="h-11 w-full" onClick={() => setStep("ask")}>
             Back
           </Button>
@@ -84,14 +93,24 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
       ) : (
         <div className="space-y-2.5">
           {method ? null : <p className="text-sm text-muted-foreground">Approving isn't possible right now. Try again in a few minutes.</p>}
-          <Button type="button" className="h-11 w-full" disabled={busy !== null || !method} onClick={approve}>
-            {busy === "approve" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ShieldCheck aria-hidden className="size-4" />}
-            {method === "sign_in" && desktop ? "Approve in your browser" : "Approve"}
-          </Button>
+          {method === "passkey" && !elsewhere ? (
+            <ConfirmPasskey label="Approve with your passkey" questions={approvalQuestions(approval.id)} submit={submit} disabled={busy !== null} />
+          ) : (
+            <Button type="button" className="h-11 w-full" disabled={busy !== null || !method} onClick={approve}>
+              {busy === "approve" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <ShieldCheck aria-hidden className="size-4" />}
+              {elsewhere ? "Approve in your browser" : "Approve"}
+            </Button>
+          )}
           <Button type="button" variant="outline" className="h-11 w-full" disabled={busy !== null} onClick={() => void run("deny", () => denyRequest(approval.id))}>
             {busy === "deny" ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
             Deny
           </Button>
+          {method === "passkey" && !elsewhere ? (
+            <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => (methods.includes("sign_in") ? signIn() : setLost(true))}>
+              {methods.includes("sign_in") ? "Sign in again instead" : "I lost my passkey"}
+            </Button>
+          ) : null}
+          <LostPasskeyDialog open={lost} onClose={() => setLost(false)} />
         </div>
       )}
       {error ? (
@@ -103,7 +122,10 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
   );
 }
 
-/** Who asked, after whose message, and who else can prompt there. */
+/** Who else can prompt a chat of the account: as many as the page names. */
+const PROMPTERS_SHOWN = 5;
+
+/** Who asked, after whose message, and who else can prompt the account's chats. */
 function Asked({ approval }: { approval: ApprovalView }) {
   return (
     <div className="space-y-3 text-sm">
@@ -134,11 +156,22 @@ function Asked({ approval }: { approval: ApprovalView }) {
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{approval.message.text || "A message without text"}</p>
         </blockquote>
       ) : null}
-      {approval.prompters.map((prompter) => (
-        <p key={prompter.name} className="text-muted-foreground">
-          {prompter.name} can prompt this chat {promptAccessUntil(prompter.until)}.
+      {approval.unclear ? <p className="text-muted-foreground">It isn't clear whose message this goes back to.</p> : null}
+      {approval.prompters.slice(0, PROMPTERS_SHOWN).map((prompter) => (
+        <p key={`${prompter.chat?.id ?? ""} ${prompter.name}`} className="text-muted-foreground [overflow-wrap:anywhere]">
+          {prompter.name} can prompt{" "}
+          {prompter.chat ? (
+            <AppLink href={prompter.chat.path} className="underline underline-offset-4">
+              {prompter.chat.name ?? "another chat"}
+            </AppLink>
+          ) : (
+            "this chat"
+          )}{" "}
+          {promptAccessUntil(prompter.until)}.
         </p>
       ))}
+      {approval.prompters.length > PROMPTERS_SHOWN ? <p className="text-muted-foreground">And {approval.prompters.length - PROMPTERS_SHOWN} more can prompt your chats.</p> : null}
+      {approval.why ? <p className="[overflow-wrap:anywhere]">{approval.why}</p> : null}
     </div>
   );
 }

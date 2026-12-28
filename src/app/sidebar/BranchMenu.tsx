@@ -140,7 +140,7 @@ export function useBranchMenu({
           </MenuItem>
         </>
       ) : null}
-      {/* Otti Desktop: the branch's checkout on this computer (Open in VS Code, Reveal in Finder, Copy path). */}
+      {/* The desktop app: the branch's checkout on this computer (Open in VS Code, Reveal in Finder, Copy path). */}
       {inDesktop ? (
         <LocalFolderItems
           projectSlug={target.projectSlug}

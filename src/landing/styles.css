@@ -4222,26 +4222,34 @@ button.chip[aria-expanded="true"] {
   color: var(--fg);
 }
 
-/* plans: the cards rendered from the plan configuration (src/landing/pricing.ts). Where billing is on, four in a row,
-   grouped by who pays: Standard and Pro for individuals, Team and Enterprise for teams and companies. Where it's off,
-   Enterprise alone (.plans--solo). */
+/* plans: the cards rendered from the plan configuration (src/landing/pricing.ts). Where billing is on, two rows by who
+   pays: Free, Standard and Pro for one person, Team and Enterprise for teams and companies. Where it's off, Enterprise
+   alone (.plans--solo). */
 .plans {
   margin-top: clamp(28px, 3.2vw, 44px);
 }
-/* 1100 px and up: four columns, Enterprise's a little wider; each group spans two (the responsive section stacks the
-   groups, then the cards). */
+/* From 641 px the cards of a group sit side by side, three or two; on phones they stack (the responsive section). */
 .plans__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.16fr);
-  gap: 0 16px;
+  gap: 32px;
 }
 .plans__group {
-  grid-column: span 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-columns: subgrid;
-  gap: 0 16px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
   align-content: start;
+}
+@media (min-width: 40.0625rem) {
+  .plans__group {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    row-gap: 0;
+  }
+  .plans__group > .tier {
+    grid-column: span 3;
+  }
+  .plans__group:has(> .tier ~ .tier ~ .tier) > .tier {
+    grid-column: span 2;
+  }
 }
 .plans__group-title {
   grid-column: 1 / -1;
@@ -4276,11 +4284,11 @@ button.chip[aria-expanded="true"] {
   background: var(--surface);
   overflow: hidden;
 }
-/* The free trial's card (Standard) carries the mark's two colours along its top edge, and the filled button. */
-.tier--trial {
+/* Free's card carries the mark's two colours along its top edge, and the filled button. */
+.tier--free {
   border-color: color-mix(in oklab, var(--brand-cyan) 38%, var(--line));
 }
-.tier--trial::before {
+.tier--free::before {
   content: "";
   position: absolute;
   inset: 0 0 auto;
@@ -4327,6 +4335,10 @@ button.chip[aria-expanded="true"] {
   color: var(--fg-3);
   font-size: 15px;
   font-weight: 500;
+}
+/* Words, where the others have "/month" right after the amount: they keep the row's space. */
+.tier__unit--words {
+  margin-left: 0;
 }
 .tier__alt {
   color: var(--fg-3);
@@ -4416,12 +4428,12 @@ button.chip[aria-expanded="true"] {
 .tier__cta:focus-visible {
   border-radius: 10px;
 }
-.tier--trial .tier__cta {
+.tier--free .tier__cta {
   border-color: var(--cta);
   background: var(--cta);
   color: var(--cta-fg);
 }
-.tier--trial .tier__cta:hover {
+.tier--free .tier__cta:hover {
   background: var(--cta-hover);
   color: var(--cta-fg);
 }
@@ -4590,8 +4602,7 @@ button.chip[aria-expanded="true"] {
   color: #0a0f1c;
 }
 
-/* From 641 px the cards of a group share its rows (subgrid), and from 1100 px the groups share the grid's: the names,
-   summaries, prices, the offer row (Standard's free trial, Team's note, Enterprise's network), the lists and the
+/* From 641 px the cards of a group share its rows (subgrid): the names, summaries, prices, the offer row (Standard's free trial, Team's note, Enterprise's network), the lists and the
    buttons line up across the cards. Row 6 is free; row 7 holds the buttons. Where subgrid is missing, each card is a
    column of its own. */
 @supports (grid-template-rows: subgrid) {
@@ -4625,15 +4636,6 @@ button.chip[aria-expanded="true"] {
     .plans__group > .tier > .tier__cta {
       grid-row: 7;
       align-self: end;
-    }
-  }
-  @media (min-width: 68.75rem) {
-    .plans__grid {
-      grid-template-rows: auto repeat(5, auto) 1fr auto;
-    }
-    .plans__group {
-      grid-row: 1 / -1;
-      grid-template-rows: subgrid;
     }
   }
 }
@@ -4988,15 +4990,6 @@ button.chip[aria-expanded="true"] {
   .nav__menu {
     display: inline-grid;
   }
-  /* plans: the groups stack, two cards to a row (2 x 2) */
-  .plans__grid {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 32px;
-  }
-  .plans__group {
-    grid-column: auto;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (max-width: 60rem) {
   .lead2,
@@ -5262,11 +5255,6 @@ button.chip[aria-expanded="true"] {
   }
   .ledger dl > div {
     grid-template-columns: minmax(0, 1fr);
-  }
-  /* plans: one column, each group's title over its cards */
-  .plans__group {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 16px;
   }
   .plans__group-title {
     margin-bottom: 0;

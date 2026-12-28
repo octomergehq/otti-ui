@@ -17,7 +17,6 @@ export type McpServerAction = "refresh" | "save" | "enabled" | "tools" | "token"
 /** A server view replaces the cached one; `deleted` removes it; `redirecting`
  * keeps the card busy while the browser leaves for the authorization server. */
 export type McpActionOutcome = McpServerView | { deleted: true } | { redirecting: true } | undefined;
-export type McpFeedback = { kind: "error" | "notice"; text: string };
 export type RunMcpServerAction = (
   action: McpServerAction,
   request: () => Promise<McpActionOutcome>,

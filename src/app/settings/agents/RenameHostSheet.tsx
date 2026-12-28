@@ -8,7 +8,7 @@ import { WORKER_LABEL_PATTERN } from "@ricsam/r5d-api/credential-scopes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import type { AgentHostView } from "../../../../shared/agent-hosts";
 import { ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { agentHostsErrorMessage, patchAgentHost, storeAgentHost } from "./agent-hosts-api";
@@ -35,6 +35,7 @@ export function RenameHostSheet({ host, hosts, onClose }: { host: AgentHostView;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSave) return;
+    clearDialogErrors();
     setSaving(true);
     try {
       const saved = await patchAgentHost(host.id, { label: trimmed });

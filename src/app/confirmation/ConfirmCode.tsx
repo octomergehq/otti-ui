@@ -2,18 +2,19 @@
  * The emailed code: sends one, then takes its digits and submits them by itself once all are typed. The browser and the
  * phone offer the code from the email where they can (`one-time-code`).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 import { Loader2, Mail } from "lucide-react";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { CONFIRMATION_CODE_LENGTH, CONFIRMATION_ERRORS } from "../../../shared/approvals";
+import { CONFIRMATION_CODE_LENGTH, CONFIRMATION_ERRORS } from "../../../shared/confirmation";
 
 /** The server's words, or that the request didn't get through. */
 const failureText = (cause: unknown, failed: string) => (cause instanceof TypeError ? `${failed} Check your connection and try again.` : apiErrorMessage(cause, `${failed} Try again.`));
 
-export function ConfirmCode({ send, submit }: { send: () => Promise<{ email: string; uncertain: boolean }>; submit: (code: string) => Promise<void> }) {
+/** `aside` stands beside "Send a new code": the way out. */
+export function ConfirmCode({ send, submit, aside }: { send: () => Promise<{ email: string; uncertain: boolean }>; submit: (code: string) => Promise<void>; aside?: ReactNode }) {
   const [sent, setSent] = useState<{ email: string; uncertain: boolean } | null>(null);
   const sentTo = sent?.email ?? null;
   const [code, setCode] = useState("");
@@ -87,10 +88,13 @@ export function ConfirmCode({ send, submit }: { send: () => Promise<{ email: str
           {error}
         </p>
       ) : null}
-      <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground has-[>svg]:px-0" disabled={busy !== null} onClick={() => void sendCode()}>
-        {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Mail aria-hidden className="size-4" />}
-        {busy === "checking" ? "Checking" : busy === "sending" ? "Sending" : sent ? "Send a new code" : "Send a code"}
-      </Button>
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <Button type="button" variant="link" size="sm" className="h-auto px-0 text-muted-foreground has-[>svg]:px-0" disabled={busy !== null} onClick={() => void sendCode()}>
+          {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Mail aria-hidden className="size-4" />}
+          {busy === "checking" ? "Checking" : busy === "sending" ? "Sending" : sent ? "Send a new code" : "Send a code"}
+        </Button>
+        {aside}
+      </div>
     </div>
   );
 }

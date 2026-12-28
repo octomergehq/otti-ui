@@ -60,7 +60,7 @@ function TeamBilling({ team }: { team: string }) {
 
 function TeamBillingContent({ view }: { view: TeamBillingView }) {
   if (!view.offered || !view.plan)
-    return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">This installation runs agents without a plan: there's nothing to pay for.</p>;
+    return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">This installation has no plans: there's nothing to pay for.</p>;
   const current = view.subscription?.entitled ? view.subscription : null;
   return current ? <Covered view={view} plan={view.plan} subscription={current} /> : <NotCovered view={view} plan={view.plan} />;
 }
@@ -110,20 +110,21 @@ function Covered({ view, plan, subscription }: { view: TeamBillingView; plan: Te
       {subscription.status === "past_due" ? (
         admin ? (
           <Callout tone="error" role="alert" title="The team's last payment failed." actions={view.portal ? <TeamPortalButton team={view.team.slug} /> : null}>
-            <p>Update the payment method in Manage billing. Members keep running agents while Polar tries the payment again.</p>
+            <p>Update the payment method in Manage billing. Members keep the plan while Polar tries the payment again.</p>
           </Callout>
         ) : (
           <Callout tone="warn" title="The team's last payment failed.">
-            <p>Its admins are updating the payment method. Members keep running agents while Polar tries the payment again.</p>
+            <p>Its admins are updating the payment method. Members keep the plan while Polar tries the payment again.</p>
           </Callout>
         )
       ) : null}
       <Callout tone={subscription.cancelAtPeriodEnd ? "warn" : "ok"} title={`${view.team.name} is on the Team plan`}>
         <p>
-          Every member, {admin ? "admins included" : "you included"}, runs agents with Standard's limits: {limitsText(plan)}.
+          Every member, {admin ? "admins included" : "you included"}, has Standard's limits: {limitsText(plan)}. The team shares any number of chats, and
+          whole branches and projects.
         </p>
         {subscription.cancelAtPeriodEnd ? (
-          <p>{ends ? `It ends on ${ends}` : "It ends at the end of this period"}: after that, members run agents with a plan of their own.</p>
+          <p>{ends ? `It ends on ${ends}` : "It ends at the end of this period"}. Members without a plan of their own go on with Free after it.</p>
         ) : null}
         {admin ? null : <p>Its admins manage the plan on this tab.</p>}
       </Callout>
@@ -147,7 +148,7 @@ function AdminBilling({ view, plan, subscription }: { view: TeamBillingView; pla
       title: `Bill ${view.team.name} ${INTERVAL_ADVERB[other]}?`,
       description: (
         <>
-          {formatUsd(plan.seatPrices[other])} per member a {INTERVAL_UNIT[other]}: {teamCostText(plan, members, other)}. The new period starts today, and Polar
+          {formatUsd(plan.seatPrices[other])} per person per {INTERVAL_UNIT[other]}: {teamCostText(plan, members, other)}. The new period starts today, and Polar
           prorates what is left of the current one on the invoice.
         </>
       ),
@@ -168,7 +169,7 @@ function AdminBilling({ view, plan, subscription }: { view: TeamBillingView; pla
         <Callout tone="info" role="status" title={`Polar bills ${subscription.seats ?? "?"} ${subscription.seats === 1 ? "seat" : "seats"}; the team has ${members} ${members === 1 ? "member" : "members"}.`}>
           <p>
             {sync.error
-              ? `Polar refused the last update (${sync.error}). We keep trying; every member is covered meanwhile.`
+              ? `Polar refused the last update (${sync.error}). It's sent again until it goes through, and every member is covered meanwhile.`
               : "The seat count follows the team within a minute; every member is covered meanwhile."}
           </p>
         </Callout>
@@ -180,7 +181,7 @@ function AdminBilling({ view, plan, subscription }: { view: TeamBillingView; pla
         </div>
         <Facts
           items={[
-            ["Price", <span className="tabular-nums">{formatUsd(plan.seatPrices[subscription.interval])} per member/{INTERVAL_UNIT[subscription.interval]}</span>],
+            ["Price", <span className="tabular-nums">{formatUsd(plan.seatPrices[subscription.interval])} per person per {INTERVAL_UNIT[subscription.interval]}</span>],
             ["Members", <span className="tabular-nums">{members.toLocaleString("en-US")}</span>],
             [
               "Billed",
@@ -205,7 +206,7 @@ function AdminBilling({ view, plan, subscription }: { view: TeamBillingView; pla
         <li>Each member who joins adds a seat, and each one who leaves or is removed takes one away. Polar prorates every change on the next invoice.</li>
         <li>
           Manage billing opens Polar's portal for the team: the payment method, invoices and receipts, and cancelling. A cancelled plan runs until its
-          period ends; then members run agents with plans of their own. A team whose plan still renews can't be deleted.
+          period ends, and members without a plan of their own go on with Free after it. A team whose plan still renews can't be deleted.
         </li>
         <li>The payment method entered at checkout stays on file when admins change: update it in Manage billing.</li>
       </ul>
@@ -229,7 +230,7 @@ function NotCovered({ view, plan }: { view: TeamBillingView; plan: TeamPlanView 
     <div className="max-w-3xl space-y-5">
       {lapsed ? (
         <Callout tone="info" title={lapsedTitle(lapsed, view.team.name)}>
-          <p>Members run agents with plans of their own until the team buys it again.</p>
+          <p>Members without a plan of their own are on Free.</p>
         </Callout>
       ) : null}
       {admin ? (
@@ -237,8 +238,8 @@ function NotCovered({ view, plan }: { view: TeamBillingView; plan: TeamPlanView 
       ) : (
         <Callout tone="info" title={`${view.team.name} isn't on the Team plan`}>
           <p>
-            Its admins can buy it here: every member then runs agents with Standard's limits, for {formatUsd(plan.seatPrices.month)} per member a month, paid
-            by the team.
+            Its admins can buy it here: every member then has Standard's limits, and the team shares any number of chats, and whole branches and
+            projects, for {formatUsd(plan.seatPrices.month)} per person per month, paid by the team.
           </p>
         </Callout>
       )}
@@ -257,13 +258,13 @@ function TeamCheckout({ view, plan }: { view: TeamBillingView; plan: TeamPlanVie
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        One plan for the whole team: every member runs agents with Standard's limits, and the team gets one bill that follows its members.
+        One plan for the whole team: every member has Standard's limits, and the team gets one bill that follows its members.
       </p>
       <NoticeCallout notice={notice} />
       {!view.checkout.available ? <TeamUnavailable reason={view.checkout.reason} /> : null}
       {seatsShort ? (
         <Callout tone="warn" title={`${view.team.name} needs ${seatsShort.needed} free ${seatsShort.needed === 1 ? "seat" : "seats"}, and ${seatsShort.free} ${seatsShort.free === 1 ? "is" : "are"} free right now.`}>
-          <p>Every member of a team on the Team plan takes one of this installation's seats. Try again later, or write to us.</p>
+          <p>Every member of a team on the Team plan takes one of this installation's seats. Try again later.</p>
         </Callout>
       ) : null}
       {view.openCheckout ? (
@@ -283,7 +284,7 @@ function TeamCheckout({ view, plan }: { view: TeamBillingView; plan: TeamPlanVie
             {pending ? null : <ArrowRight aria-hidden />}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Polar, our merchant of record, takes the payment. You become the team's billing contact there, and its other admins can manage the plan too.
+            Polar, the merchant of record, takes the payment. You become the team's billing contact there, and its other admins can manage the plan too.
           </p>
         </div>
       </TeamPlanCard>

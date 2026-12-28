@@ -1,5 +1,5 @@
 /**
- * A session's row: one line, its status as its icon, its name, and after the name
+ * A session's row: one line, its status as its icon (none before one that never ran), its name, and after the name
  * what the list doesn't say elsewhere, each mark at its fixed place. The user's own sessions and their teammates'
  * shared ones are rows alike; a teammate's is the lightest row in the list, grey, with its owner's initial,
  * and opens read-only on its team page. A teammate's session its owner archived is frozen: the archive's icon and
@@ -12,41 +12,41 @@
  * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
  * don't give it.
  *
- * The rows are a tree (subagent-tree.ts): a session with sub-agents has a chevron in the column before its icon,
- * which opens one level (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines
- * from its icon (`TreeLines`, the chevron in a gap of its own line). Closed, it shows the mark of the sub-agents at
- * work below it, before its git mark, which opens the way to all of them.
+ * The rows are a tree (subagent-tree.ts): a session with sub-agents has an arrow right before its icon (`RowArrow`), which
+ * opens one level (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines from its
+ * icon (`TreeLines`). Closed, it shows the mark of the sub-agents at work below it, before its git mark, which opens the
+ * way to all of them.
  *
  * The list renders `SessionRowView` with everything it shows as props, memoized: a list update re-renders only the
  * rows whose session, branch or place changed. A row's menu mounts when it opens (`useMenuMount`); until then the
  * row has a plain button. The branch page and the team page list sessions in the same rows through `SessionRow`,
  * which reads the same props from their `SessionRowsProvider`.
  */
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { Archive, Bot, MessageSquare } from "lucide-react";
+import { Archive, Bot } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { cancelChatPrefetch, prefetchChat, prefetchChatOnRest } from "@/app/chat/chat-prefetch";
-import { getChatSessionAppearance } from "@/app/chat/session-appearance";
 import { ChatActionsMenu, InlineChatRename, type ChatMenuSubagent } from "@/app/components/ChatActionsMenu";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { subagentLocation } from "@/app/components/session-family";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { Chevron, TreeLines } from "@/app/sessions/table-row-parts";
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
-import { sessionExecutionOf, sessionStatusIndicator } from "../../../shared/session-execution";
+import { sessionExecutionOf, sessionStatusIndicator, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
 import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, type BranchRowState } from "./branch-state";
 import { namesInWords, sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
+import { ChosenMenu } from "./list-selection";
 import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
 import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
-import { Cell, COLUMN, GitMarkView, gitMarkWidth, Indent, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
+import { COLUMN, GitMarkView, gitMarkWidth, Indent, lineReach, Mark, MARK_GAP, mouseEnteredRow, OwnerInitial, PLACE, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, SubagentsMarkButton, subagentsMarkWidth, UnseenMark, nameRoom, roomStyle, subagentsWords } from "./row-parts";
 import { useOpenRow, useShownOpen } from "./opening-row";
 import { useRowActions, useRows, type BranchFacts } from "./rows-context";
-import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
+import { CHOSEN_ROW, QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { sameTreePlace, sameWork, subagentTree, type RowSubagents, type TreePlace } from "./subagent-tree";
 import { TeammateSessionMenu, toggleArchiveForMe } from "./TeammateSessionMenu";
 import { openCloseKeys } from "./tree-keyboard";
@@ -59,8 +59,10 @@ export type SessionRowProps = {
   /** Whole columns of indent: 1 under a project or a caption, one more per sub-agent level. */
   level: number;
   /** Its level in the list's tree (`aria-level`) where that isn't one more than `level`: the branch page's sessions are
-   * indented a column for their chevrons, without a project row above them. */
+   * indented a column for their arrows, without a project row above them. */
   ariaLevel?: number;
+  /** It stands apart from what is above it: a group that ended there. */
+  apart?: boolean;
   context: "project" | "branch" | "flat";
   /** `flat`: its project, shown as its tile; absent for one without a project. */
   project?: RowProject;
@@ -80,6 +82,8 @@ export type SessionRowProps = {
   rowKey: string;
   /** The key of the row above it in the tree: a sub-agent's parent, a session's project. */
   parentKey?: string;
+  /** The row can be dragged into a folder of the list (list-drag.ts). */
+  draggable?: boolean;
 };
 
 /** What a row shows besides its place in the list: the list works it out for every row and passes it down. */
@@ -92,12 +96,17 @@ export type SessionRowState = {
   unseen: boolean;
   /** The row takes the list's one tab stop. */
   tabStop: boolean;
+  /** How many chats are chosen, this one among them (list-selection.tsx); 0 where it isn't. */
+  chosen?: number;
   /** What the list knows of the session's branch (the user's own sessions on a project), and the branch it makes of it. */
   facts: BranchFacts | null;
   branch: BranchRowState;
 };
 
-const CALM_KINDS = new Set(["idle", "stopped", "done"]);
+/** How far in a rename field's text starts: its border and padding. */
+const RENAME_INSET = 13;
+
+const CALM_KINDS = new Set<SessionIndicatorKind>(["idle", "stopped", "done"]);
 
 /**
  * A session's row on a page that lists sessions in the sidebar's rows (the branch page): what the row shows, read
@@ -125,15 +134,18 @@ function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps
     left.session === right.session &&
     left.level === right.level &&
     left.ariaLevel === right.ariaLevel &&
+    (left.apart ?? false) === (right.apart ?? false) &&
     left.context === right.context &&
     (left.nested ?? false) === (right.nested ?? false) &&
     (left.gitNew ?? true) === (right.gitNew ?? true) &&
     left.rowKey === right.rowKey &&
     left.parentKey === right.parentKey &&
+    (left.draggable ?? false) === (right.draggable ?? false) &&
     left.active === right.active &&
     left.onScreen === right.onScreen &&
     left.unseen === right.unseen &&
     left.tabStop === right.tabStop &&
+    (left.chosen ?? 0) === (right.chosen ?? 0) &&
     left.facts === right.facts &&
     left.branch === right.branch &&
     left.age === right.age &&
@@ -222,52 +234,68 @@ function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; p
   );
 }
 
-/** On a phone the chevron's target is as tall as the row (36 px) and 44 px wide: 12 px before its 16 px cell and its
- * icon's 16 px after it, never the name. On a top-level row of the list the row's edge takes the first 8 px (list.css,
- * `edgeTap`). */
-const PHONE_CHEVRON_TARGET = "max-md:before:absolute max-md:before:-left-[12px] max-md:before:-right-[16px] max-md:before:-inset-y-[10px] max-md:before:content-['']";
+/** An arrow takes clicks across the row's height. On a phone its target is 52 px wide, from the column before the icon to the
+ * name, never over it; on a row at the first level that is the row's box's edge, and past it the row's own (`edgeTap`). */
+const ARROW_TARGET = "before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] max-md:before:-inset-y-[10px]";
+/** The arrow's place in its row's icon's cell (`RowIcon`): before the icon, or in the cell of a chat that never ran, which
+ * has none. */
+const ARROW_PLACE = { before: "-left-4 max-md:before:-left-[12px] max-md:before:-right-[24px]", inside: "left-0 max-md:before:-left-[28px] max-md:before:-right-[8px]" } as const;
+
+/** The arrow of a session with sub-agents. `icon`: whether its icon's cell holds one. */
+function RowArrow({ open, icon, name, onToggle }: { open: boolean; icon: boolean; name: string; onToggle: (deep: boolean) => void }) {
+  return <Chevron expandable open={open} onToggle={onToggle} label={`the sub-agents of ${name}`} className={cn("pointer-events-auto absolute top-0", ARROW_TARGET, ARROW_PLACE[icon ? "before" : "inside"])} />;
+}
 
 /** A tap on a row's own surface, outside what it holds: on a phone the list's padding is a transparent border of the
- * row (list.css), where a tap is a top-level row's chevron's, which reaches it; anywhere else (the link's rounded
- * corners) it is the row's chat's, as the rest of the row's. */
-function edgeTap(event: MouseEvent<HTMLDivElement>, tree: TreePlace, toggle: (deep: boolean) => void, link: HTMLAnchorElement | null) {
+ * row (list.css), where a tap is the arrow's of a row at the first level, whose target reaches it; anywhere else (the
+ * link's rounded corners) it is the row's chat's, as the rest of the row's. */
+function edgeTap(event: MouseEvent<HTMLDivElement>, level: number, tree: TreePlace, toggle: (deep: boolean) => void, link: HTMLAnchorElement | null) {
   const row = event.currentTarget;
   if (event.target !== row) return;
   const onBorder = event.clientX < row.getBoundingClientRect().left + row.clientLeft;
-  if (onBorder && tree.children > 0 && tree.depth === 0) toggle(false);
-  else link?.click();
+  if (onBorder && tree.children > 0 && level === 1) toggle(false);
+  else link?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, view: window, shiftKey: event.shiftKey, metaKey: event.metaKey, ctrlKey: event.ctrlKey }));
 }
 
 /**
- * The tree's part of a row, left of its icon: its lines (the session table's, from the icon of the session above it,
- * in 16 px columns), its indent, and its chevron where it has sub-agents, in the column before its icon (on its own
- * line, which leaves it a gap). A row without sub-agents keeps its icon where it was.
+ * A row's start: its indent, its lines (the session table's, from under the icon of the session above it), its icon, and
+ * its arrow where it has sub-agents.
  */
-function TreePart({ level, tree, name, onToggle }: { level: number; tree: TreePlace; name: string; onToggle: (deep: boolean) => void }) {
-  // The main session's chevron column is the one before its icon; its sub-agents' lines start from its icon.
-  const offset = (level - tree.depth - 1) * COLUMN;
+function RowStart({ level, tree, name, icon, onToggle }: { level: number; tree: TreePlace; name: string; icon: ReactNode; onToggle: (deep: boolean) => void }) {
+  const arrow = tree.children > 0;
   return (
     <>
-      <TreeLines depth={tree.depth} last={tree.last} stem={tree.open && tree.children > 0} step={COLUMN} offset={offset} gap={tree.children > 0 ? "7px" : undefined} />
-      {tree.children > 0 ? (
-        <>
-          <Indent level={level - 1} />
-          <Chevron expandable open={tree.open} onToggle={onToggle} label={`the sub-agents of ${name}`} size={COLUMN} className={PHONE_CHEVRON_TARGET} />
-        </>
-      ) : (
-        <Indent level={level} />
-      )}
+      <TreeLines depth={tree.depth} last={tree.last} stem={tree.open && arrow} step={COLUMN} offset={(level - tree.depth - 1) * COLUMN} reach={lineReach({ arrow, icon: icon !== null })} />
+      <Indent level={level} />
+      <RowIcon>
+        {arrow ? <RowArrow open={tree.open} icon={icon !== null} name={name} onToggle={onToggle} /> : null}
+        {icon}
+      </RowIcon>
     </>
   );
 }
 
-function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active: open, onScreen, unseen, tabStop, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
+/** What stands before a session's name: its status, with the dot of something unseen, or the archive's icon. Null before
+ * one that never ran: a sub-agent without its session above it then has the bot. */
+function rowIcon({ archived = false, indicator, unseen = false, alone = false, grey = false }: { archived?: boolean; indicator: SessionStatusIndicator; unseen?: boolean; alone?: boolean; grey?: boolean }): ReactNode {
+  if (archived) return <Archive className={cn(ROW_ICON, TONE.dim)} aria-label="Archived" />;
+  if (indicator.kind === "idle") return unseen ? <UnseenMark onIcon={false} /> : alone ? <Bot className={cn(ROW_ICON, TONE.dim)} aria-label="Sub-agent" /> : null;
+  return (
+    <>
+      {unseen ? <UnseenMark onIcon /> : null}
+      <SessionStatusIcon indicator={indicator} palette="list" grey={grey} className={ROW_ICON} />
+    </>
+  );
+}
+
+function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, onScreen, unseen, tabStop, chosen = 0, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
   const actions = useRowActions();
   const active = useShownOpen(session.id, open);
   const openRow = useOpenRow(session.id, open);
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
   const menu = useRowMenu(element, () => actions.hideCard(rowKey));
+  const several = useSeveral(chosen, menu.mounted);
   const [renaming, setRenaming] = useState(false);
   const name = sessionDisplayName(session);
   const { projectId, branchName } = sessionPlace(session);
@@ -279,8 +307,6 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
   const execution = sessionExecutionOf(session);
   const indicator = sessionStatusIndicator(execution, { done: true });
   const calm = !unseen && CALM_KINDS.has(indicator.kind);
-  const appearance = getChatSessionAppearance(session);
-  const AppearanceIcon = appearance.icon;
   // A main session's git mark, but under its branch's heading; a sub-agent's only where it works on another branch than
   // its parent.
   const git = archived ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
@@ -291,6 +317,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
   const archivable = isMain && !nested;
   const toggleArchive = () => {
     actions.hideCard(rowKey);
+    if (actions.archiveChosen(session.id)) return;
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
   const marks = places({ age, project: !!project, initial: false, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
@@ -302,7 +329,8 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
   const toggle = (deep: boolean) => actions.toggleGroup(session, tree.open, deep);
   if (renaming)
     return (
-      <div className={cn("flex items-center", ROW_HEIGHT.session)} style={{ paddingLeft: level * 16 }}>
+      // The field's text stands where the name did.
+      <div className={cn("flex items-center", ROW_HEIGHT.session)} style={{ paddingLeft: (level + 1) * COLUMN - RENAME_INSET }}>
         <InlineChatRename chat={session} initialName={session.name || name} onDone={() => setRenaming(false)} className="py-0.5 pr-1" />
       </div>
     );
@@ -311,7 +339,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
       ref={element}
       role="treeitem"
       aria-level={ariaLevel ?? level + 1}
-      aria-selected={active}
+      aria-selected={chosen > 0 || active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
       aria-label={[name, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={archivable ? "E" : undefined}
@@ -320,9 +348,11 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
       data-row-key={rowKey}
       data-parent-key={parentKey}
       data-selected={active || undefined}
+      data-chosen={chosen > 0 || undefined}
       data-menu={menu.open ? "open" : undefined}
       data-archived={archived || undefined}
-      className={cn(ROW_FRAME, nested ? ROW_HEIGHT.sub : ROW_HEIGHT.session, active && SELECTED_ROW)}
+      draggable={(draggable && !archived) || undefined}
+      className={cn(ROW_FRAME, nested ? ROW_HEIGHT.sub : ROW_HEIGHT.session, apart && "mt-1", active && SELECTED_ROW, chosen > 0 && CHOSEN_ROW)}
       style={roomStyle(marks.room)}
       onFocus={(event) => {
         actions.onRowFocus(rowKey);
@@ -349,7 +379,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
         rowKeys(event, link.current, () => menu.onOpenChange(true), archivable ? toggleArchive : undefined);
       }}
-      onClick={(event) => edgeTap(event, tree, toggle, link.current)}
+      onClick={(event) => edgeTap(event, level, tree, toggle, link.current)}
     >
       <Link
         ref={link}
@@ -360,6 +390,8 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
         aria-current={active ? "page" : undefined}
         onClick={(event) => {
           actions.hideCard(rowKey);
+          // The click chooses the row, or opens its chat.
+          if (actions.choose(event, rowKey)) return event.preventDefault();
           openRow(event, destination, { projectId, branchName });
         }}
         // Pressed (a touch has no hover): the chat loads from here, before the click opens it.
@@ -368,19 +400,7 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
         }}
         className="absolute inset-0 rounded-md"
       />
-      <TreePart level={level} tree={tree} name={name} onToggle={toggle} />
-      <Cell>
-        {unseen && !archived ? <UnseenMark onIcon={tree.children > 0} /> : null}
-        {archived ? (
-          <Archive className={cn("size-3", TONE.dim)} aria-label="Archived" />
-        ) : (
-          <SessionStatusIcon
-            indicator={indicator}
-            palette="list"
-            fallback={nested || !isMain ? <Bot className={cn("size-3", TONE.dim)} aria-label="Sub-agent" /> : <AppearanceIcon className={cn("size-3", appearance.kind === "chat" ? TONE.dim : appearance.colorClass)} aria-label="Idle" />}
-          />
-        )}
-      </Cell>
+      <RowStart level={level} tree={tree} name={name} icon={rowIcon({ archived, indicator, unseen, alone: !isMain && !nested })} onToggle={toggle} />
       {/* One weight for every row: the selected background says which is open, the dot what is unseen, and the
           name's tone what is at rest; a name that turned bold reflowed its row on every switch. An archived row is
           dimmed, also while it is open. */}
@@ -405,7 +425,9 @@ function OwnSessionRow({ session, level, ariaLevel, context, project, age, ageWo
         </Mark>
       ) : null}
       <EndMarks marks={marks} project={project} age={age} />
-      {menu.mounted ? (
+      {menu.mounted && several ? (
+        <ChosenMenu label={`Chat actions for ${name} and the others selected`} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
+      ) : menu.mounted ? (
         <OwnSessionMenu
           session={session}
           name={name}
@@ -493,7 +515,7 @@ function OwnSessionMenu({
   );
 }
 
-function TeammateRow({ session, level, ariaLevel, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, active: open, tabStop }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
+function TeammateRow({ session, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, tabStop, chosen = 0 }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
   const actions = useRowActions();
   const active = useShownOpen(session.id, open);
   const openRow = useOpenRow(session.id, open);
@@ -502,6 +524,7 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
   const link = useRef<HTMLAnchorElement>(null);
   const element = useRef<HTMLDivElement | null>(null);
   const menu = useRowMenu(element, () => actions.hideCard(rowKey));
+  const several = useSeveral(chosen, menu.mounted);
   const name = sessionDisplayName(session);
   const status = teamStatusPresentation(session, viewerId);
   // Frozen by its owner (they archived it, or its branch): it stays in the reader's lists, read-only, "archived" in
@@ -531,7 +554,7 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
       ref={element}
       role="treeitem"
       aria-level={ariaLevel ?? level + 1}
-      aria-selected={active}
+      aria-selected={chosen > 0 || active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
       aria-label={[name, `${session.owner.name}'s ${nested ? "sub-agent" : "chat"}`, frozen ? "archived" : status.words, team?.words, git ? git.label : null, mark ? subagentWords : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={toggleForMe ? "E" : undefined}
@@ -541,9 +564,11 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
       data-parent-key={parentKey}
       data-teammate-session=""
       data-selected={active || undefined}
+      data-chosen={chosen > 0 || undefined}
       data-menu={menu.open ? "open" : undefined}
       data-archived={frozen || undefined}
-      className={cn(ROW_FRAME, nested ? ROW_HEIGHT.sub : ROW_HEIGHT.session, active && SELECTED_ROW)}
+      draggable={draggable || undefined}
+      className={cn(ROW_FRAME, nested ? ROW_HEIGHT.sub : ROW_HEIGHT.session, apart && "mt-1", active && SELECTED_ROW, chosen > 0 && CHOSEN_ROW)}
       style={roomStyle(marks.room)}
       onFocus={(event) => {
         actions.onRowFocus(rowKey);
@@ -556,7 +581,7 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
         rowKeys(event, link.current, () => menu.onOpenChange(true), toggleForMe);
       }}
-      onClick={(event) => edgeTap(event, tree, toggle, link.current)}
+      onClick={(event) => edgeTap(event, level, tree, toggle, link.current)}
     >
       <Link
         ref={link}
@@ -567,18 +592,12 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
         aria-current={active ? "page" : undefined}
         onClick={(event) => {
           actions.hideCard(rowKey);
+          if (actions.choose(event, rowKey)) return event.preventDefault();
           openRow(event, destination);
         }}
         className="absolute inset-0 rounded-md"
       />
-      <TreePart level={level} tree={tree} name={name} onToggle={toggle} />
-      <Cell>
-        {frozen ? (
-          <Archive className={cn("size-3", TONE.dim)} aria-label="Archived" />
-        ) : (
-          <SessionStatusIcon indicator={status.indicator} palette="list" grey fallback={nested ? <Bot className={cn("size-3", TONE.dim)} aria-label="Sub-agent" /> : <MessageSquare className={cn("size-3", TONE.dim)} aria-label="Idle" />} />
-        )}
-      </Cell>
+      <RowStart level={level} tree={tree} name={name} icon={rowIcon({ archived: frozen, indicator: status.indicator, grey: true })} onToggle={toggle} />
       <RowName className={cn(active ? TONE.t1 : QUIET_TEXT)}>{name}</RowName>
       {!nested ? (
         <Mark place={marks.people}>
@@ -604,7 +623,9 @@ function TeammateRow({ session, level, ariaLevel, context, project, age, ageWord
         </Mark>
       ) : null}
       <EndMarks marks={marks} project={project} age={age} />
-      {menu.mounted ? (
+      {menu.mounted && several ? (
+        <ChosenMenu label={`Actions for ${name} and the others selected`} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
+      ) : menu.mounted ? (
         <TeammateSessionMenu session={session} displayName={name} nested={nested} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
       ) : (
         <MenuButton label={`Actions for ${session.owner.name}'s ${nested ? "sub-agent" : "chat"} ${name}`} title="Actions" onOpen={() => menu.onOpenChange(true)} />
@@ -637,6 +658,13 @@ function TeamArchiveChip({ label }: { label: string | null }) {
       {label ? <span className="list-caps min-w-0 truncate">{label}</span> : null}
     </span>
   );
+}
+
+/** Whether a row's menu is the one of all chats chosen: as it was when it opened, until it is gone. */
+function useSeveral(chosen: number, mounted: boolean): boolean {
+  const several = useRef(false);
+  if (!mounted) several.current = chosen > 1;
+  return several.current;
 }
 
 /** A row that leaves the list hides its card. */

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ChatUI } from "@/app/chat/chat-ui";
 import { useChat } from "@/app/chat/use-chat";
+import { isRecoveringStatus } from "@/app/chat/agent-start-status";
 import { composerCollapseHeight, useChatAutoScroll } from "@/app/chat/use-chat-auto-scroll";
 import { useComposerKeyboardInset } from "@/app/chat/use-composer-keyboard-inset";
 import { useTranscriptLink } from "@/app/chat/transcript-link";
@@ -33,7 +34,7 @@ import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { readerSessionPath } from "../../../shared/public-sessions";
 import type { ChatSession } from "../../../shared/chat-session";
 import { TeamNotFound } from "./team-page";
-import { readerSessionName, useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
+import { readerSessionName, readsBranch, useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
 import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
 import { SharedSessionDriverBar } from "./shared-session-driver-bar";
 import { GrantChips, GrantContextMeter, SharedSessionComposer, useGrantModel } from "./shared-session-composer";
@@ -145,9 +146,12 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId, prompts }), [team, ownerName, viewerId, prompts]);
   const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
   const chat = useChat({ sessionId, session, team });
+  // An interrupted run that goes on by itself reads as work going on, as in its owner's chat.
+  const agentWorking = chat.agentRunning || isRecoveringStatus(chat.state.status);
   const { activePanel, request, closePanel, sidebar, modal, room, setBranchless } = useChatSidePanel();
-  // An account workspace chat has no branch: no Git or Code, in the sidebar or beside the chat.
-  const branchless = info.session.branchName === null;
+  // An account workspace chat has no branch, and a published chat may keep its own: no Git or Code, in the sidebar or
+  // beside the chat.
+  const branchless = !readsBranch(info);
   useEffect(() => {
     setBranchless(branchless);
     return () => setBranchless(false);
@@ -164,7 +168,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   // ⌘⇧F opens Search chat, as on the owner's chat.
   useSearchConversationShortcut();
   // A teammate reads the branch's Git and Code, never its Shell or Settings, which are its owner's: an address that
-  // names one of them opens nothing; nor Git or Code of a workspace chat, which has none.
+  // names one of them opens nothing; nor Git or Code where the reader has none.
   useEffect(() => {
     if (request && (request.view === "shell" || request.view === "settings" || (branchless && isTeamBranchView(request.view)))) closePanel();
   }, [branchless, closePanel, request]);
@@ -268,7 +272,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       branchName={branchName}
                       target={target}
                       handleSubmitEnvValues={async () => {}}
-                      agentRunning={chat.agentRunning}
+                      agentRunning={agentWorking}
                       status={chat.state.status}
                       activePath={chat.activePath}
                       headNode={chat.headNode}
@@ -361,7 +365,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                     {/* Below a large desktop, what the sidebar's Plan and Commands show there: the commands it runs, read-only (their
                         output a click away, without Stop), and the plan it shows, one of its own files. */}
                     {besideSidebar ? null : <RunningProcessesBanner sessionId={sessionId} reader={processReader} />}
-                    {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={chat.agentRunning} /> : null}
+                    {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={agentWorking} /> : null}
                     {/* Its queued and steered messages, as its owner's composer lists them, read-only. */}
                     <QueuedMessages state={chat.state} reader={queueReader} />
                     {promptGrant ? (
@@ -374,7 +378,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               </div>
               {/* On a large desktop, the sidebar's strip and its conversation's tabs, read through the team, inside the
                   context meter's provider and the file viewer, as the owner's chat renders them. */}
-              <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={chat.agentRunning} questions={openQuestions.badge} reader={sidebarReader} />
+              <ChatSidebarTabs sessionId={sessionId} target={target} planPath={shownPlan} agentRunning={agentWorking} questions={openQuestions.badge} reader={sidebarReader} />
               </ChatPinsContext.Provider>
               </PendingRequestsContext.Provider>
               </OpenQuestionsContext.Provider>

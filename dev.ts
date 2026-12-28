@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 /**
- * Serves otti-ui's build to Otti Desktop: builds the app into dist/ (build.ts), serves dist/ at
+ * Serves otti-ui's build to the desktop app: builds the app into dist/ (build.ts), serves dist/ at
  * http://127.0.0.1:4300/ (index.html for every path without a file extension) and, with --watch, builds again when
  * src/, shared/, contract.ts or styles/ change; reload the window to see a new build.
  *
  *   bun run dev [--port 4300] [--watch]
  *
- * Set the UI source of a build from source of Otti Desktop to http://127.0.0.1:4300 (README.md): the desktop shows
+ * Set the UI source of a build from source of the desktop app to http://127.0.0.1:4300 (README.md): the desktop shows
  * these pages and passes their /api/ requests to its server with its sign-in. Opened in a browser, the page has no API.
  */
 import fs from "node:fs";
@@ -45,7 +45,7 @@ Bun.serve({
     const { pathname } = new URL(request.url);
     if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (/^\/(?:api|preview-api)\//.test(pathname))
-      return new Response("This server only serves the web app's files; open it through Otti Desktop, which passes /api/ to its server.", { status: 404 });
+      return new Response("This server only serves the web app's files; open it through the desktop app, which passes /api/ to its server.", { status: 404 });
     const relative = decodeURIComponent(pathname).replace(/^\/+/, "");
     const file = path.resolve(DIST, relative);
     if (file !== DIST && !file.startsWith(`${DIST}${path.sep}`)) return new Response("Not found", { status: 404 });

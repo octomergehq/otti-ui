@@ -1,6 +1,6 @@
 /**
  * The Archived page's Chats dialogs (ArchivedSessions.tsx): a
- * suggestion's banner and its Review…, which lists what the suggestion names, all checked (nothing is archived by
+ * suggestion's banner and its Review, which lists what the suggestion names, all checked (nothing is archived by
  * itself), and Delete… of archived sessions.
  */
 import { useState, type ReactNode } from "react";
@@ -23,7 +23,7 @@ import { quoted, refreshAfterSessionArchive } from "./session-archive-model";
 /** A team's archive of the user's own live sessions, as the Archived page's suggestions name it. */
 type TeamSuggestion = Awaited<ReturnType<typeof client.getArchivedSessions>>["payload"]["suggestions"]["teams"][number];
 
-/** A suggestion (never acted on by itself), with its Review…. */
+/** A suggestion (never acted on by itself), with its Review. */
 export function SuggestionBanner({ children, review, onReview }: { children: ReactNode; review: string; onReview: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-lg border border-cyan-600/25 bg-cyan-600/[0.045] px-4 py-3 text-sm dark:border-cyan-400/25 dark:bg-cyan-400/[0.06]">
@@ -36,11 +36,11 @@ export function SuggestionBanner({ children, review, onReview }: { children: Rea
   );
 }
 
-/** One item a Review… lists: its name, what leads its line (a teammate's initial), and where it is. */
+/** One item a Review lists: its name, what leads its line (a teammate's initial), and where it is. */
 export type ReviewItem = { id: string; name: string; lead?: ReactNode; detail: string };
 
 /**
- * Review… (a suggestion is never acted on by itself): what it suggests, all checked, so that one click acts on them
+ * Review (a suggestion is never acted on by itself): what it suggests, all checked, so that one click acts on them
  * after a look.
  */
 export function ReviewDialog({
@@ -125,7 +125,7 @@ export function ReviewDialog({
 }
 
 /**
- * Review… of a team's archive of the user's own sessions: a team archive never takes the user's own work out
+ * Review of a team's archive of the user's own sessions: a team archive never takes the user's own work out
  * of their lists, so their Archived page suggests archiving it for them too, with their own Archive (it freezes them).
  */
 export function TeamSuggestionReview({

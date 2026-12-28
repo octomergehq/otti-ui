@@ -47,7 +47,7 @@ function ProjectsFolderRow() {
     return (
       <Row
         label="Your projects"
-        note={platform === "win32" ? "No copy here yet: run otti-worker in WSL." : "No copy here yet: start the worker on this computer, above."}
+        note={platform === "win32" ? "No copy here yet: run a worker in WSL." : "No copy here yet: start the worker on this computer, above."}
       />
     );
   const folder = `${workspace.root.replace(/[\\/]+$/, "")}${workspace.root.startsWith("\\\\") ? "\\" : "/"}projects`;

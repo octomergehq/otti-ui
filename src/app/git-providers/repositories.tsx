@@ -368,7 +368,7 @@ export function RepositoryNewProjectSource({
                   />
                   <p className={cn("text-xs", slugProblem(existingSlug) ? "text-destructive" : "text-muted-foreground")}>
                     {slugProblem(existingSlug) ??
-                      `How you refer to this project in ${PRODUCT_NAME}: @${existingSlug.trim()}/${selectedRepository.defaultBranch ?? "<branch>"}, otti -p ${existingSlug.trim()}. It must be unique among your projects.`}
+                      `How you refer to this project in ${PRODUCT_NAME}: @${existingSlug.trim()}/${selectedRepository.defaultBranch ?? "<branch>"}. It must be unique among your projects.`}
                   </p>
                 </div>
               ) : null}
@@ -434,7 +434,7 @@ export function RepositoryNewProjectSource({
           </div>
           {newRepoSlug ? (
             <p className={cn("text-xs", slugProblem(newRepoSlug) ? "text-destructive" : "text-muted-foreground")}>
-              {slugProblem(newRepoSlug) ?? `The project is named ${newRepoSlug} in ${PRODUCT_NAME} (@${newRepoSlug}/<branch>, otti -p ${newRepoSlug}).`}
+              {slugProblem(newRepoSlug) ?? `The project is named ${newRepoSlug} in ${PRODUCT_NAME} (@${newRepoSlug}/<branch>).`}
             </p>
           ) : null}
           <Button

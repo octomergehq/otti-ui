@@ -133,6 +133,7 @@ function AddHostSheet({ open, onOpenChange, onAdded }: { open: boolean; onOpenCh
       title="Add git host"
       description={`${PRODUCT_NAME} generates an Ed25519 key pair for this host and shows its public key, which you add to your user account there.`}
       dismissible={!busy}
+      error={error}
       footer={
         <>
           <Button type="button" variant="ghost" className={TOUCH_BUTTON} onClick={() => close(false)} disabled={busy}>
@@ -187,11 +188,6 @@ function AddHostSheet({ open, onOpenChange, onAdded }: { open: boolean; onOpenCh
         <p id="git-host-name-problem" className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
           {problem ?? "Enter the host's name, with its SSH port if it is not 22."}
         </p>
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
         <AccountKeyWarning />
       </form>
     </ResponsiveSheet>

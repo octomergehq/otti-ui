@@ -1,8 +1,8 @@
 /**
  * Settings → Sign-in methods: Google, Apple and GitHub, which of them the
- * account signs in with, and **Connect** for another. Connect is a form to
- * `POST /api/auth/sign-in-methods/connect`, which sends the browser to r5d's
- * broker (auth.octomerge.dev): the person confirms it's them if the broker asks, the
+ * account signs in with, and **Connect** for another, once the person
+ * confirmed it's them. Connect asks `POST /api/auth/sign-in-methods/connect`
+ * where to go: to r5d's broker (auth.octomerge.dev), where the
  * new method signs in and is linked, and the browser comes back here with what
  * came of it (`?connected=` or `?connect_error=`), read once and then cleared
  * from the address. Only where the account signs in through r5d's broker (the
@@ -28,6 +28,10 @@ import {
 } from "../../../../shared/signup";
 import { EmptyState, ErrorState, ListRow, LoadingState, SettingsPage, SettingsSection, StatusBadge, TOUCH_BUTTON, TOUCH_ICON_BUTTON } from "../settings-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { confirmedFetch } from "@/app/confirmation/questions";
+import { toast } from "@/components/ui/toast";
+import { CONFIRMATION_REQUIRED } from "../../../../shared/confirmation";
+import { readJsonResponse } from "../../../../shared/http-response";
 
 const CONNECT_PATH = "/api/auth/sign-in-methods/connect";
 const RESULT_PARAMS = ["connected", "connect_error", "method"] as const;
@@ -144,6 +148,19 @@ export function SignInMethodsPage() {
     window.addEventListener("pageshow", restored);
     return () => window.removeEventListener("pageshow", restored);
   }, []);
+  const connect = async (method: SignInMethod) => {
+    setConnecting(method);
+    try {
+      const response = await confirmedFetch(CONNECT_PATH, { method: "POST", body: { method } });
+      const answer = await readJsonResponse<{ location?: string; error?: string; code?: string }>(response, "Try again.");
+      if (response.ok && answer.location) return window.location.assign(answer.location);
+      // Without a confirmation the person stopped it themselves.
+      if (answer.code !== CONFIRMATION_REQUIRED) toast.error(`${signInMethodLabel(method)} couldn't be connected`, answer.error ?? "Try again.");
+    } catch (error) {
+      toast.error(`${signInMethodLabel(method)} couldn't be connected`, error instanceof Error ? error.message : "Try again.");
+    }
+    setConnecting(null);
+  };
   const view = session.data?.signInMethods ?? null;
   const signedInWith = session.data?.signIn?.method ?? null;
   const host = view ? new URL(view.manageUrl).host : `${PRODUCT_NAME}'s sign-in`;
@@ -185,20 +202,18 @@ export function SignInMethodsPage() {
                     subtitle={detail(entry, view, signedInWith, host)}
                     trailing={
                       !entry.connected && entry.offered && view.connect ? (
-                        <form method="post" action={CONNECT_PATH} onSubmit={() => setConnecting(entry.method)}>
-                          <input type="hidden" name="method" value={entry.method} />
-                          <Button
-                            type="submit"
-                            variant="outline"
-                            size="sm"
-                            className={TOUCH_BUTTON}
-                            disabled={connecting !== null && connecting !== entry.method}
-                            aria-label={`Connect ${entry.label}`}
-                          >
-                            {connecting === entry.method ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-                            Connect
-                          </Button>
-                        </form>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className={TOUCH_BUTTON}
+                          disabled={connecting !== null}
+                          aria-label={`Connect ${entry.label}`}
+                          onClick={() => void connect(entry.method)}
+                        >
+                          {connecting === entry.method ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+                          Connect
+                        </Button>
                       ) : null
                     }
                   />

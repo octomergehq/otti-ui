@@ -11,11 +11,12 @@
  * machine's settings cog.
  *
  * A green dot on a row you can pick means it is ready: there is no word for
- * that. Words are for what is not: being repaired (amber: chats on it wait
- * until that is done, and none moves there meanwhile), not responding (amber,
- * still selectable), not taking work (red: its keeper doesn't answer, so
- * nothing sent to it starts), update required (red), starting or disconnected
- * (grey).
+ * that. Words are for what is not: something it holds isn't published (amber:
+ * it takes work all the same; the tooltip and its settings say why and what
+ * helps), being repaired (amber: chats on it wait until that is done, and none
+ * moves there meanwhile), not responding (amber, still selectable), not taking
+ * work (red: its keeper doesn't answer, so nothing sent to it starts), update
+ * required (red), starting or disconnected (grey).
  */
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import { Bot, Check, Cpu, HardDrive, MemoryStick, MousePointerClick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
@@ -26,22 +27,23 @@ import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
 import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { AppLink } from "@/app/teams/team-ui";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
-import { notTakingWorkExplanation, SCREEN_MARK_TEXT, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
+import { notTakingWorkExplanation, refusedSummary, refusedText, SCREEN_MARK_TEXT, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
 import { workerStatNotes, workerStats, workerStatsText, type SlotKind, type WorkerStat } from "./worker-capacity-text";
 
-/** Where a worker stands for the menu: `ready`, `repair` (a workspace
- * remediation repairs it) and `stale` (not responding) can be picked, though
- * no chat moves to one being repaired; `stalled` (connected but taking no
+/** Where a worker stands for the menu: `ready`, `attention` (something it
+ * holds can't be published until its owner does something), `repair` (a
+ * workspace remediation repairs it) and `stale` (not responding) can be
+ * picked, though no chat moves to one being repaired; `stalled` (connected but taking no
  * work), `starting` (connected, preparing its workspace), `update` (below the
  * server's declared minimum) and `offline` cannot. */
-export type WorkerRowState = "ready" | "repair" | "stale" | "stalled" | "starting" | "update" | "offline";
+export type WorkerRowState = "ready" | "attention" | "repair" | "stale" | "stalled" | "starting" | "update" | "offline";
 
 export function workerRowState(worker: PromptWorker): WorkerRowState {
-  if (worker.live) return worker.updateRequired ? "update" : worker.notTakingWork ? "stalled" : worker.liveness === "stale" ? "stale" : worker.remediation ? "repair" : "ready";
+  if (worker.live) return worker.updateRequired ? "update" : worker.notTakingWork ? "stalled" : worker.liveness === "stale" ? "stale" : worker.remediation ? "repair" : worker.refusals?.length ? "attention" : "ready";
   return worker.socketConnected ? "starting" : "offline";
 }
 
-const STATE_ORDER: Record<WorkerRowState, number> = { ready: 0, repair: 1, stale: 2, stalled: 3, starting: 4, update: 5, offline: 6 };
+const STATE_ORDER: Record<WorkerRowState, number> = { ready: 0, attention: 0, repair: 1, stale: 2, stalled: 3, starting: 4, update: 5, offline: 6 };
 
 /** The menu's order: the rows you can pick, then being repaired and not
  * responding (both still selectable), not taking work, starting, update
@@ -52,6 +54,7 @@ export function compareWorkerRows(left: PromptWorker, right: PromptWorker): numb
 
 const DOT: Record<WorkerRowState, string> = {
   ready: "bg-emerald-500",
+  attention: "bg-amber-500",
   repair: "bg-amber-500",
   stale: "bg-amber-500",
   stalled: "bg-destructive",
@@ -66,6 +69,7 @@ const WARNING = "text-amber-700 dark:text-amber-400";
  * on any other; a chat there waits. */
 function statusNote(worker: PromptWorker, state: WorkerRowState, slots: SlotKind): { text: string; className: string } | null {
   if (state === "ready") return null;
+  if (state === "attention") return { text: refusedSummary(worker.refusals ?? []) ?? workerStatusText(worker), className: `${WARNING} line-clamp-3` };
   const text = state === "update" ? `${workerStatusText(worker)} · ${worker.updateRequired}`
     : state === "repair" && slots === "commands" ? `${workerStatusText(worker)}: chats on it wait until that is done`
     : workerStatusText(worker);
@@ -290,7 +294,7 @@ export function WorkerRow({
   const status = refusal ? { text: refusal, className: WARNING }
     : statusText && state === "offline" ? { text: statusText, className: "text-muted-foreground" } : statusNote(worker, state, slots);
   // Stats only while it reports them: connected, and not below the minimum.
-  const stats = state === "ready" || state === "repair" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
+  const stats = state === "ready" || state === "attention" || state === "repair" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
   const selectable = !!onSelect && workerSelectable(worker) && !refusal;
   // Why this menu can't pick it is the line to read: the rest of the row fades, not that.
   const fade = !!onSelect && !!refusal ? "opacity-50" : undefined;
@@ -337,8 +341,10 @@ export function WorkerRow({
         disabled={!selectable}
         aria-pressed={selected}
         // A worker below the declared minimum, or one that takes no work, is listed with why, but cannot be chosen.
+        // One that can't publish something says why, and what helps, in its settings too.
         title={state === "update" ? `${worker.label} needs an update: ${worker.updateRequired}`
-          : state === "stalled" && worker.notTakingWork ? notTakingWorkExplanation(worker.label, worker.notTakingWork) : refusal ?? undefined}
+          : state === "stalled" && worker.notTakingWork ? notTakingWorkExplanation(worker.label, worker.notTakingWork)
+          : refusal ?? (state === "attention" ? worker.refusals?.map((refused) => `${refusedText(refused)}. ${refused.message}`).join("\n") : undefined)}
         onClick={onSelect}
         className={cn(
           main,

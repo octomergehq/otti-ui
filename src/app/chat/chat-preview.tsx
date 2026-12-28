@@ -51,7 +51,7 @@ import {
   type TranscriptContextValue,
   type TranscriptResult,
 } from "./chat-transcript";
-import { isAgentStartupStatus, isModelRequestStatus } from "./agent-start-status";
+import { isAgentStartupStatus, isModelRequestStatus, isRecoveringStatus } from "./agent-start-status";
 import { isToolRecord, toolEntries } from "./invalid-tool";
 import { TransferCallsContext, transferCallsOf } from "./saved-file-preview";
 import { PendingRequestsContext, queuedReplies, requestQuestions, type PendingRequests } from "./pending-requests";
@@ -237,8 +237,8 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
   const target = state.target;
   const projectId = target.type === "project" ? target.projectId : undefined;
   const branchName = target.type === "project" ? target.branchName : undefined;
-  // As the chat page counts it: starting, waiting and running are all work in progress.
-  const agentRunning = state.agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
+  // As the chat page counts it: starting, waiting, continuing after an interruption and running are all work in progress.
+  const agentRunning = state.agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting" || isRecoveringStatus(state.status);
 
   const items = useMemo((): TranscriptItem[] => {
     const groups = new Map(messageGroupsOf(conversation).map((group) => [group.nodeId, group]));

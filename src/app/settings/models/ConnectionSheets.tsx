@@ -6,10 +6,8 @@
  *
  * With `router` (Settings → Models, where this r5d has Open LLM Router's
  * client), Add connection also offers Open LLM Router, whose step
- * starts the router's flow in this tab. The setup checklist's Models step
- * doesn't pass it: it starts the router's flow from its own Add providers, in
- * a window that returns to the checklist, and its Add an API key opens
- * these sheets for the key types.
+ * starts the router's flow in this tab. The setup checklist doesn't offer it:
+ * its Add an API key opens these sheets for the key types.
  */
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";

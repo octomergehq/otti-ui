@@ -58,8 +58,8 @@ export type CardPlacement = { side: "right" | "bottom" };
 
 /** The list's one card: `show` and `hide` for its rows, and the card itself, whose content `render` gives by row (with
  * `close`, for a link in it that leaves). A row's `hide` cancels only what is its own: its card about to show, or its
- * card shown, which closes after a pause. */
-export function useCardHost(render: (key: string, close: () => void) => ReactNode, enabled: boolean, placement: CardPlacement = { side: "right" }) {
+ * card shown, which closes after a pause. `onEscape`: Escape closed the card, which opened by itself: what else it is for. */
+export function useCardHost(render: (key: string, close: () => void) => ReactNode, enabled: boolean, placement: CardPlacement = { side: "right" }, onEscape?: () => void) {
   const [target, setTarget] = useState<CardTarget | null>(null);
   const timer = useRef<number | null>(null);
   /** The row whose card the timer shows; null while it closes the card, or nothing waits. */
@@ -115,6 +115,7 @@ export function useCardHost(render: (key: string, close: () => void) => ReactNod
           // The card informs; it never takes the focus from the row.
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
+          onEscapeKeyDown={() => onEscape?.()}
           onPointerEnter={clear}
           onPointerLeave={() => hide(target.key)}
           className="z-50 w-80 max-w-[calc(100vw-1rem)] rounded-[10px] border bg-popover px-3 py-2.5 text-xs text-slate-600 shadow-md outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 dark:text-slate-300"

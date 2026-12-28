@@ -2,7 +2,7 @@
  * Whether a computer is kept awake while agents work on it: its switch, with
  * whether it is kept awake now, for a worker's or remote's settings, a
  * browser's settings, a computer's card under Your agents and This computer in
- * Otti Desktop. It is one setting of the computer, which all its programs
+ * the desktop app. It is one setting of the computer, which all its programs
  * follow, so a worker and a browser on the same one show the same. The
  * computer keeps it: a change reaches it within seconds, while it is
  * connected.

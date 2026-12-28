@@ -53,7 +53,7 @@ export function NarrowingEffects({
             {disconnects.map((use) => (
               <li key={`${use.kind}:${use.label}`}>
                 <span className="font-medium text-foreground">{nameOf(use)}</span>
-                {use.live ? ": connected now, it disconnects at once." : ": it can't connect again."}
+                {use.live ? ": connected now, it disconnects within half a minute." : ": it can't connect again."}
               </li>
             ))}
           </ul>
@@ -79,7 +79,7 @@ export function NarrowingEffects({
             {keepSecrets.map((use) => (
               <li key={`${use.kind}:${use.label}`}>
                 <span className="font-medium text-foreground">{nameOf(use)}</span>: commands started from now on keep your secrets and git access, but
-                not your account: otti no longer works in them.
+                can&apos;t use your account any more.
               </li>
             ))}
           </ul>
@@ -146,9 +146,10 @@ export function ChangeAccessSheet({
       description={
         target?.type === "api_key"
           ? "Take away what this key doesn't need. To add access, create another key."
-          : "Take away what this sign-in doesn't need. To add access, run auth login on the machine and choose it there."
+          : "Take away what this sign-in doesn't need. To add access, sign in again on the machine and choose it there."
       }
       dismissible={!busy}
+      error={error}
       footer={
         <>
           <Button type="button" variant="ghost" className={TOUCH_BUTTON} disabled={busy} onClick={onClose}>
@@ -184,7 +185,7 @@ export function ChangeAccessSheet({
             ceiling={current}
             offered={offered}
             disabled={busy}
-            fullWarning={`Whoever holds this ${noun} can do everything you can. Only a new key, sign-in or person waits for your approval.`}
+            fullWarning={`Whoever holds this ${noun} can do everything you can. A new key, another sign-in or another person still waits for your approval.`}
           />
           {next.length ? (
             <NarrowingEffects current={current} next={next} usedBy={target.usedBy} />
@@ -193,11 +194,6 @@ export function ChangeAccessSheet({
               Choose at least one. To take all access away, revoke the {noun} instead.
             </p>
           )}
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
         </form>
       ) : null}
     </ResponsiveSheet>

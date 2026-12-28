@@ -1,9 +1,9 @@
 /**
  * One tool call's row in the transcript: the tool's verb, its
  * main argument and its outcome. The row chrome (chevron, line, duration,
- * branch arrows, Head) lives in chat-transcript; this module says what a call
- * and its result read as, and what a folded segment's line and the live
- * header say.
+ * branch arrows) lives in chat-transcript; this module says what a call and
+ * its result read as, and what a folded segment's line and the live header
+ * say.
  *
  * Calls and results are untrusted display data: every field is checked
  * before it is read, and a call whose shape the transcript cannot show reads

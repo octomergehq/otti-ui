@@ -158,7 +158,7 @@ function WhatGoes({ view }: { view: AccountDeletionView }) {
         <Row label="Everything else">
           <p>
             Your workspace's files, instructions and skills, secrets, model connections, MCP servers, the enrollments of your workers and browsers,
-            and your otti devices and API keys.
+            and your signed-in devices and API keys.
           </p>
         </Row>
         {signIn ? (
@@ -412,10 +412,7 @@ export function DeleteAccountPage() {
           <SettingsSection title="What is deleted" description="Everything in your account goes with it.">
             <WhatGoes view={view} />
           </SettingsSection>
-          <SettingsSection
-            title="Delete your account"
-            description={`You'll confirm by typing your handle, ${view.handle}, after signing in again if you last signed in more than 2 hours ago. Then you're signed out.`}
-          >
+          <SettingsSection title="Delete your account">
             <div>
               <Button type="button" variant="destructive" className={cn(TOUCH_BUTTON)} disabled={blocked} onClick={start}>
                 Delete account…

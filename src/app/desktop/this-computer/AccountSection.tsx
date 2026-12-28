@@ -1,5 +1,5 @@
 /**
- * Who is signed in to Otti Desktop, and where: the server (with a quiet way to another one: the app's server picker),
+ * Who is signed in to the desktop app, and where: the server (with a quiet way to another one: the app's server picker),
  * whether the sign-in has Full access (which running this computer's worker needs), the sign-in file that otti,
  * otti-worker and otti-browser on this computer share, and Sign out.
  */
@@ -44,7 +44,7 @@ export function AccountSection() {
   };
 
   return (
-    <SettingsSection id="sign-in" title="Sign-in" description="Otti Desktop's sign-in. otti, otti-worker and otti-browser on this computer use it too.">
+    <SettingsSection id="sign-in" title="Sign-in" description="The app's sign-in. The command-line tools on this computer use it too.">
       <Rows>
         <div className="flex min-w-0 flex-wrap items-center gap-3 py-3">
           <Avatar className="size-10">

@@ -11,11 +11,9 @@ export const environmentNameSchema = z
 const environmentName = environmentNameSchema;
 /** What agents read of an entry: 1–2000 characters, trimmed. */
 export const environmentDescriptionSchema = z.string().trim().min(1).max(2000);
-/** An entry's value, or a secret file's contents: at most 1,048,576 characters, without NUL. */
-export const environmentValueSchema = z
-  .string()
-  .max(1_048_576)
-  .refine((value) => !value.includes("\0"), "Values cannot contain NUL characters");
+/** An entry's value, or a secret file's contents, without NUL. The save itself refuses one over the limit of
+ * `@ricsam/r5d-api/environment-limits`, and names the entry. */
+export const environmentValueSchema = z.string().refine((value) => !value.includes("\0"), "Values cannot contain NUL characters");
 
 const lifetimeDateTime = z.string().refine(isLifetimeDateTime, "an ISO 8601 date-time with its offset, such as 2026-12-01T18:00:00Z");
 /**

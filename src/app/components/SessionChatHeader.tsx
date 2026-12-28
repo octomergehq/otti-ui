@@ -8,6 +8,7 @@ import { chatSessionQueryOptions } from "@/app/chat/chat-session-registry";
 import { useChatGone } from "@/app/chat/deleted-chats";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
+import { folderOfChatNow } from "@/app/folders/folders";
 import { resolveChatHeaderBranchNavigation } from "@/app/chat/chat-header-branch-navigation";
 import { useChatSidePanel } from "@/app/chat/chat-side-panel";
 import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
@@ -306,7 +307,7 @@ function OwnChatHeader({
         // The menu's New chat in same branch, which an archived conversation's menu leaves out too.
         newChat={
           besideSidebar && navigation && !sessionArchive
-            ? { onOpen: () => openNewChat({ projectId: navigation.projectId, branchName: navigation.branchName }), disabledReason: newChatUnavailable(branchState, archivedBranch) }
+            ? { onOpen: () => openNewChat({ projectId: navigation.projectId, branchName: navigation.branchName }, folderOfChatNow(sessionId)), disabledReason: newChatUnavailable(branchState, archivedBranch) }
             : undefined
         }
         besideSidebar={besideSidebar}

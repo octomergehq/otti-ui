@@ -1,3 +1,4 @@
+import { queuedForText } from "../../../shared/agent-queue";
 import type { AgentStatus } from "../../../shared/chat-session";
 
 export type AgentStartupStatus = Extract<AgentStatus, { status: "synchronizing" | "starting" }>;
@@ -25,6 +26,15 @@ export function isAgentStartupStatus(status: AgentStatus): status is AgentStartu
   return status.status === "synchronizing" || status.status === "starting";
 }
 
+/**
+ * The agent's run was interrupted and goes on by itself: its turn isn't over, so the transcript and the plan show it at
+ * work, as they do while it starts or waits. The composer keeps such a chat apart (`paused`): it takes no message until
+ * the run has continued, and Stop stays beside Send.
+ */
+export function isRecoveringStatus(status: AgentStatus): boolean {
+  return status.status === "paused" && status.recovering === true;
+}
+
 /** "Compacting context · 12 s": the server-reported compaction pause with its elapsed time. */
 export function getAgentCompactionStatusLabel(status: AgentCompactionStatus, nowMs = Date.now()): string {
   return `${status.message} · ${formatAgentStartupDuration(nowMs - Date.parse(status.startedAt))}`;
@@ -47,10 +57,11 @@ export function getAgentStartupStatusDisplay(status: AgentStartupStatus, nowMs =
     return { label: `Preparing exact workspace state · ${elapsed}` };
   }
 
-  if (status.phase === "runner_queue") return {
-    label: `Queued for agent capacity · ${formatAgentStartupDuration(nowMs - Date.parse(status.acceptedAt))}`,
-    detail: status.message,
-  };
+  // At a limit it waits for its turn, and says which; without one it starts within a second.
+  if (status.phase === "runner_queue" && status.queuedFor) {
+    const { label, detail } = queuedForText(status.queuedFor);
+    return { label: `${label} · ${formatAgentStartupDuration(nowMs - Date.parse(status.acceptedAt))}`, detail };
+  }
   return {
     label: `Starting agent · ${formatAgentStartupDuration(nowMs - Date.parse(status.acceptedAt))}`,
   };

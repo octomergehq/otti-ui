@@ -26,28 +26,10 @@ import { modelCostRateSchema, parseModelCostRate, sameModelCostRate, type ModelC
 export const OPEN_LLM_ROUTER_CALLBACK_PATH = "/api/open-llm-router/callback";
 /** Where a browser starts a connection: it sets the flow's cookie. */
 export const OPEN_LLM_ROUTER_START_PATH = "/api/open-llm-router/start";
-/** Settings → Models, which the callback returns to by default. The former
- * page at `/settings/models/open-llm-router` redirects there, keeping the query. */
+/** Settings → Models, which the callback returns to. The router was once connected on two other pages, a page of its own
+ * (`/settings/models/open-llm-router`) and the onboarding: both redirect there with the callback's query. */
 export const OPEN_LLM_ROUTER_SETTINGS_PATH = "/settings/models";
-/** The onboarding, which a flow started from its Models step returns to. */
-export const OPEN_LLM_ROUTER_ONBOARDING_PATH = "/onboarding";
-/**
- * Where the callback returns the browser: Settings → Models, the
- * default, or the onboarding, whose flow runs in a window of its own. Start
- * takes it as `returnTo`, and the server keeps it in a cookie of the flow's,
- * so the row doesn't store it.
- */
-export const OPEN_LLM_ROUTER_RETURN_TARGETS = ["settings", "onboarding"] as const;
-export type OpenLlmRouterReturnTarget = (typeof OPEN_LLM_ROUTER_RETURN_TARGETS)[number];
-export const OPEN_LLM_ROUTER_RETURN_PATHS: Record<OpenLlmRouterReturnTarget, string> = {
-  settings: OPEN_LLM_ROUTER_SETTINGS_PATH,
-  onboarding: OPEN_LLM_ROUTER_ONBOARDING_PATH,
-};
-/** A return cookie's value as a target; anything else, or none, is Settings → Models. */
-export function routerReturnTarget(value: string | null | undefined): OpenLlmRouterReturnTarget {
-  return (OPEN_LLM_ROUTER_RETURN_TARGETS as readonly string[]).includes(value ?? "") ? (value as OpenLlmRouterReturnTarget) : "settings";
-}
-/** On the return target's URL after the callback: the preview to show, or why there is none. */
+/** On its URL after the callback: the preview to show, or why there is none. */
 export const OPEN_LLM_ROUTER_FLOW_PARAM = "routerFlow";
 export const OPEN_LLM_ROUTER_RESULT_PARAM = "routerResult";
 export const OPEN_LLM_ROUTER_RESULTS = [
@@ -412,10 +394,9 @@ export const openLlmRouterStateSchema = z.object({
 });
 export type OpenLlmRouterState = z.infer<typeof openLlmRouterStateSchema>;
 
-/** Start: `reconnectConnectionId` connects that connection again; `returnTo` names where the callback returns (Settings → Models when absent). */
-export const openLlmRouterStartSchema = z
-  .object({ reconnectConnectionId: z.string().min(1).max(200).optional(), returnTo: z.enum(OPEN_LLM_ROUTER_RETURN_TARGETS).optional() })
-  .strict();
+/** Start: `reconnectConnectionId` connects that connection again. `returnTo` comes from an onboarding page opened before
+ * the router left it, and is ignored. */
+export const openLlmRouterStartSchema = z.object({ reconnectConnectionId: z.string().min(1).max(200).optional(), returnTo: z.unknown().optional() }).strict();
 export const openLlmRouterStartResultSchema = z.object({ flowId: z.string(), authorizationUrl: z.string() });
 /** Finish: whether the router's first model becomes the account's default; absent, it doesn't. */
 export const openLlmRouterFinishSchema = z.object({ makeDefault: z.boolean().optional() }).strict();

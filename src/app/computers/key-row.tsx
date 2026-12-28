@@ -1,6 +1,7 @@
-/** The keys a phone's keyboard lacks, in a row above it. A modifier is held for the next key: "⌘", then "a", is ⌘A. On a
- * computer that can type its account's password (`hasPassword`), a key offers that while a password field has the focus: a
- * tap shows the words, which type it. It keeps its place all the time: the others would move under the finger. */
+/** The keys a phone's keyboard lacks, in a row above it. A modifier is held for the next key or tap: "⌘", then "a", is ⌘A,
+ * and "⌘", then a tap on the picture, is a ⌘-click. On a computer that can type its account's password (`hasPassword`), a
+ * key offers that while a password field has the focus: a tap shows the words, which type it. It keeps its place all the
+ * time: the others would move under the finger. */
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, KeyRound } from "lucide-react";
 import { TAKEOVER_MODIFIER } from "@ricsam/r5d-api/takeover-protocol";
@@ -50,7 +51,7 @@ export function KeyRow({
         tab
       </Key>
       {MODIFIERS.map(({ mask, sign, name }) => (
-        <Key key={sign} name={`${name}, held for the next key`} active={(held & mask) !== 0} onPress={() => onHold(held ^ mask)}>
+        <Key key={sign} name={`${name}, held for the next key or tap`} active={(held & mask) !== 0} onPress={() => onHold(held ^ mask)}>
           <span className="text-base">{sign}</span>
         </Key>
       ))}

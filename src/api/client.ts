@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { authClient } from "@/platform-lib/auth-client";
 import { branchWorkspaceHeaders, workspaceSessionHeaders } from "@/platform-lib/workspace-request-context";
 import { contract } from "../../contract";
+import { MACHINE_READ_AGING_MS } from "../../shared/external-freshness";
 import { readJsonResponse, rejectMalformedJsonErrorResponse } from "../../shared/http-response";
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
@@ -11,9 +12,12 @@ import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-on
 import { leaveForSignIn } from "@/app/sign-in-return";
 import { noticeRecentSignInRefusal } from "@/app/recent-sign-in-requests";
 import { withApproval } from "@/app/approvals/approval-requests";
+import { proofHeaders } from "@/app/confirmation/proof";
+import { withConfirmation } from "@/app/confirmation/questions";
 import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
 import { createQueryApi } from "./query-api";
+import { withRefusals } from "./refusals";
 
 export { isErrorResponse };
 
@@ -32,7 +36,7 @@ export const signOutExpected = () => signingOutOnPurpose;
 
 function logOutUnauthorizedUser() {
   if (signingOutOnPurpose) return Promise.resolve();
-  // Inside Otti Desktop the app holds the sign-in: it checks it again and the page shows the app's sign-in when it
+  // The desktop app holds the sign-in itself: it checks it again and the page shows the app's sign-in when it
   // ended, without a web sign-out or a page load.
   if (desktop) {
     desktopUnauthorized();
@@ -61,8 +65,10 @@ function logOutUnauthorizedUser() {
 
 // Create RPC client
 // Header values are captured before the client yields while constructing a request.
-const rpcClient = createClient(contract, {
+const rpcClient = createClient(withRefusals(contract), {
   baseUrl: "/api",
+  // The proof that the page's person confirmed it's them, as it is when the request goes out.
+  headers: proofHeaders,
   onResponse: async (response) => {
     // A published conversation's page and a shared Wrapped's are anyone's,
     // signed in or not: a read there that needs a sign-in (a session chip's, say) just fails, and never signs the visitor
@@ -70,9 +76,9 @@ const rpcClient = createClient(contract, {
     if (response.status === 401 && !isPublicSessionPagePath(window.location.pathname) && !isWrappedSharePagePath(window.location.pathname)) {
       void logOutUnauthorizedUser();
     }
-    // Inside Otti Desktop, what only a browser session may do is offered in the system browser.
+    // Inside the desktop app, what only a browser session may do is offered in the system browser.
     if (desktop && response.status === 403) void noticeBrowserOnly(response.clone());
-    // The riskiest actions ask a browser session for a recent sign-in: "Confirm it's you" (src/app/recent-sign-in.tsx).
+    // Where signing in again confirms it's the person: "Confirm it's you" (src/app/recent-sign-in.tsx).
     else if (response.status === 403) void noticeRecentSignInRefusal(response.clone());
     await rejectMalformedJsonErrorResponse(response);
   },
@@ -90,8 +96,9 @@ function scopedRpcClient(sessionId?: string, fixed = false): typeof rpcClient {
       : branchWorkspaceHeaders(endpoint.path, options.params);
     const headers = new Headers(context);
     new Headers(options.headers).forEach((value, key) => headers.set(key, value));
-    // Inside Otti Desktop, what waits for the account's owner is asked in the window, and then goes on.
-    const send = () => withApproval(async () => (method as (...args: any[]) => unknown)({ ...options, headers }));
+    // What waits for the person asks them where the page is, and then goes on: "Confirm it's you" in a browser, and
+    // inside the desktop app the approval of the account's owner.
+    const send = () => withConfirmation(() => withApproval(async () => (method as (...args: any[]) => unknown)({ ...options, headers })));
     const chat = endpoint.type === "standard" && endpoint.method === "GET" ? namedChat(options) : null;
     if (!chat || !chatReadsHeld(chat)) return send();
     return chatReadable(chat).then((readable) => (readable ? send() : Promise.reject(goneChatError())));
@@ -119,6 +126,11 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Whether a worker can take work changes by itself, so a view that shows the workers again (New Chat opened again, a
+// tab shown again, the network back) reads them at once, unless their last read is as fresh as a view's poll keeps it.
+// Until that read is there, the last one keeps the state it read (`machineReadNow`).
+queryClient.setQueryDefaults(["getUserWorkers"], { staleTime: MACHINE_READ_AGING_MS });
 
 // The durable runtime transport is shared by the chat and workspace UI.
 export class ApiError extends Error {

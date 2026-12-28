@@ -1,9 +1,9 @@
 /**
  * The app-wide billing banners, where billing is on:
- * a failed payment (past due: agents keep running while Polar retries;
- * a free trial's failed first payment stops them until it is paid),
- * a cancellation that ends the plan (or the
- * trial) on a date, a seat held for the
+ * a failed payment (past due: the plan stays on while Polar retries;
+ * a free trial's failed first payment leaves the account on Free until it is
+ * paid), a cancellation that ends the plan (or the
+ * trial) on a date, with what Free holds less than the account does then, a seat held for the
  * account from the waitlist, and, for a team's admins, a failed payment of
  * the team's Team plan. Each can be dismissed for
  * the rest of the day in this browser (local storage); a new event (another
@@ -19,7 +19,9 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { AppLink } from "@/app/teams/team-ui";
 import { teamBillingPath } from "../../../shared/teams";
 import { openBillingPortal, useBilling } from "./billing-api";
+import { formatWorkspaceBytes } from "../../../shared/billing-plans";
 import { formatBillingDate, formatBillingDateTime, isEntitled, localDay } from "./billing-format";
+import { useAccountStorage } from "./ComposerStorageNotice";
 
 type BannerKind = "past-due" | "seat-offer" | "ending" | "team-past-due";
 type Banner = {
@@ -72,6 +74,9 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
   const [opening, setOpening] = useState(false);
   const page = pathname.replace(/\/+$/, "");
+  const ending = billing?.subscription && billing.subscription.status !== "past_due" && billing.subscription.cancelAtPeriodEnd && isEntitled(billing.subscription) ? billing.subscription : null;
+  // What the account holds matters only while its plan ends: Free, which follows, holds less.
+  const storage = useAccountStorage(enabled && !!ending);
   if (!billing || PAGES_WITHOUT_BANNERS.includes(page) || TEAM_BILLING_PAGE.test(page)) return null;
 
   const banners: Banner[] = [];
@@ -83,8 +88,8 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
       tone: "error",
       icon: CircleAlert,
       text: subscription.trialPaymentFailed
-        ? "Your free trial has ended and its first payment failed: agents run again once it's paid."
-        : "Your last payment failed. Update your payment method to keep running agents.",
+        ? "Your free trial has ended and its first payment failed. You're on Free until it's paid."
+        : "Your last payment failed. Update your payment method to keep your plan.",
       action: { kind: "portal" },
     });
   // A team's Team plan whose payment failed, for its admins: the team's Billing tab opens its portal.
@@ -95,11 +100,11 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
         key: `${team.id}:${team.subscription.pastDueAt ?? "now"}`,
         tone: "error",
         icon: CircleAlert,
-        text: `${team.name}'s last payment for the Team plan failed. Update its payment method to keep the team running agents.`,
+        text: `${team.name}'s last payment for the Team plan failed. Update its payment method to keep the plan.`,
         action: { kind: "team", slug: team.slug },
       });
   const offer = billing.seats.waitlist?.state === "offered" ? billing.seats.waitlist : null;
-  if (offer && !billing.access.canRunAgents) {
+  if (offer && billing.access.reason === "free") {
     const until = formatBillingDateTime(offer.offerExpiresAt ?? billing.seats.heldUntil);
     banners.push({
       kind: "seat-offer",
@@ -110,21 +115,16 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
       action: { kind: "plans" },
     });
   }
-  if (subscription && subscription.status !== "past_due" && subscription.cancelAtPeriodEnd && isEntitled(subscription)) {
-    const ends = formatBillingDate(subscription.endsAt ?? subscription.currentPeriodEnd);
+  if (ending) {
+    const ends = formatBillingDate(ending.endsAt ?? ending.currentPeriodEnd);
+    const free = billing.freePlan?.limits.workspaceBytes ?? null;
+    const over = storage?.shared && free !== null && storage.usedBytes >= free ? ` You hold ${formatWorkspaceBytes(storage.usedBytes)} and Free holds ${formatWorkspaceBytes(free)}, so agents take no new work then until you free space.` : "";
     banners.push({
       kind: "ending",
-      key: subscription.endsAt ?? subscription.currentPeriodEnd ?? "now",
+      key: ending.endsAt ?? ending.currentPeriodEnd ?? "now",
       tone: "warn",
       icon: Clock,
-      text:
-        subscription.status === "trialing"
-          ? ends
-            ? `Your free trial ends on ${ends} without a charge; agents stop then.`
-            : "Your free trial ends soon without a charge; agents stop then."
-          : ends
-            ? `Your plan ends on ${ends}.`
-            : "Your plan ends at the end of this period.",
+      text: `${ending.status === "trialing" ? `Your free trial ends ${ends ? `on ${ends}` : "soon"} without a charge.` : `Your plan ends ${ends ? `on ${ends}` : "at the end of this period"}.`} You go on with Free after it.${over}`,
       action: { kind: "settings" },
     });
   }

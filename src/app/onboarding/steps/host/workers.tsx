@@ -9,7 +9,7 @@
 import { useId } from "react";
 import { Cpu, Package, Terminal, Wrench } from "lucide-react";
 import { StatusBadge } from "@/app/settings/settings-ui";
-import { formatHostInfo, hostInfoString, shortVersion, workerCommandNames, WorkerToolsList } from "@/app/settings/machines/client-info";
+import { formatHostInfo, hostInfoString, shortVersion, WorkerToolsList } from "@/app/settings/machines/client-info";
 import { workerStatus } from "@/app/settings/machines/worker-parts";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { observedLiveness, type ResourceLiveness } from "../../../../../shared/external-freshness";
@@ -27,7 +27,7 @@ export function workerFound(worker: AccountWorker, now: number) {
   return [
     { icon: Cpu, term: "System", value: formatHostInfo(worker.hostInfo) },
     ...(shell ? [{ icon: Terminal, term: "Shell", value: <code className="font-mono">{shell}</code> }] : []),
-    ...(version ? [{ icon: Package, term: "Version", value: `${workerCommandNames(worker).worker} ${shortVersion(version)}` }] : []),
+    ...(version ? [{ icon: Package, term: "Version", value: shortVersion(version) }] : []),
     { icon: Wrench, term: "Tools", value: <WorkerToolsList tools={worker.identity?.tools} now={now} platform={hostInfoString(worker.hostInfo, "platform")} /> },
   ];
 }
@@ -46,12 +46,12 @@ export function dockerMeaning(worker: AccountWorker): string | null {
 }
 
 /** The account's workers and their state, above the steps. */
-export function WorkersList({ workers, now }: { workers: AccountWorker[]; now: number }) {
+export function WorkersList({ workers, now, heading = "Your workers" }: { workers: AccountWorker[]; now: number; heading?: string }) {
   const id = useId();
   if (!workers.length) return null;
   return (
     <section aria-labelledby={`${id}-workers`} className="min-w-0 space-y-2">
-      <SubHeading id={`${id}-workers`}>Your workers</SubHeading>
+      <SubHeading id={`${id}-workers`}>{heading}</SubHeading>
       <ul aria-labelledby={`${id}-workers`} className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">
         {workers.map((worker) => {
           const liveness = observedLiveness(worker, now);

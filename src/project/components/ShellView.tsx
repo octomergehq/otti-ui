@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { Button } from "@/components/ui/button";
-import { useProductTerminal } from "@/platform-hooks/use-product-terminal";
+import { followShellRedraws } from "@/lib/shell-redraw";
+import { showTerminal, useProductTerminal } from "@/platform-hooks/use-product-terminal";
 import { noteReloadActivity } from "@/platform-lib/frontend-release";
 import type { TerminalExit, TerminalMessage } from "@/platform-lib/product-terminal";
 import { formatTerminalExit, terminalSafeText } from "@ricsam/r5d-api/terminal-exit";
@@ -21,6 +22,9 @@ interface ShellViewProps {
   /** A remote that signed in without Full access: its shells get none of your credentials. */
   restricted?: boolean;
 }
+
+/** Streamed output arrives in whole characters. */
+const utf8 = new TextDecoder();
 
 /** A shell the page opened by itself that ends sooner than this is not opened
  * again by itself: a shell that cannot stay up must not loop. */
@@ -55,7 +59,26 @@ function fitNow(fitAddon: FitAddon | null) {
   }
 }
 
-export function ShellView({ projectId, branchName, workerLabel, sessionId, remote = false, restricted = false }: ShellViewProps) {
+/**
+ * The shell of a branch's worker or of a chat: the one this tab opened there before, else a new one. An address that
+ * names one of its running shells (`terminalId`, chosen among a chat's commands or a worker's processes) has the view
+ * show that one from then on, also when another tab, another device or the CLI opened it; `onTerminalTaken` then takes
+ * it out of the address.
+ */
+export function ShellView({ terminalId, onTerminalTaken, ...shell }: ShellViewProps & { terminalId?: string | null; onTerminalTaken?: () => void }) {
+  return terminalId ? <ChosenTerminal {...shell} terminalId={terminalId} onTaken={onTerminalTaken} /> : <ShellTerminal {...shell} />;
+}
+
+/** In the terminal's place until this tab's shell is the chosen one: mounted before that, it would open one of its own. */
+function ChosenTerminal({ projectId, branchName, workerLabel, sessionId, terminalId, onTaken }: ShellViewProps & { terminalId: string; onTaken?: () => void }) {
+  useLayoutEffect(() => {
+    showTerminal({ projectId, branchName, workerLabel, sessionId }, terminalId);
+    onTaken?.();
+  }, [branchName, onTaken, projectId, sessionId, terminalId, workerLabel]);
+  return <div className="h-full min-h-0 w-full bg-black" />;
+}
+
+function ShellTerminal({ projectId, branchName, workerLabel, sessionId, remote = false, restricted = false }: ShellViewProps) {
   const [openingDetails, setOpeningDetails] = useState<string | null>(null);
   const [openingSeconds, setOpeningSeconds] = useState(0);
   // Each increment asks for one more shell once the transport is connected.
@@ -63,6 +86,8 @@ export function ShellView({ projectId, branchName, workerLabel, sessionId, remot
   const [reopenOffered, setReopenOffered] = useState(false);
   const terminalHostRef = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  /** The shell's output as this terminal shows it, at its own width. */
+  const outputRef = useRef<(output: string) => string>((output) => output);
   const fitAddonRef = useRef<FitAddon | null>(null);
   const ptyIdRef = useRef<string | null>(null);
   const resizeFrameRef = useRef<number | null>(null);
@@ -148,7 +173,7 @@ export function ShellView({ projectId, branchName, workerLabel, sessionId, remot
 
       if (message.type === "shell_pty_output") {
         if (message.ptyId === ptyIdRef.current) {
-          terminalRef.current?.write(message.data);
+          terminalRef.current?.write(outputRef.current(typeof message.data === "string" ? message.data : utf8.decode(message.data)));
         }
         return;
       }
@@ -226,6 +251,7 @@ export function ShellView({ projectId, branchName, workerLabel, sessionId, remot
     term.loadAddon(fitAddon);
     term.open(host);
     terminalRef.current = term;
+    outputRef.current = followShellRedraws(term);
     fitAddonRef.current = fitAddon;
 
     const fitToHost = () => {

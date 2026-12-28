@@ -1,9 +1,11 @@
 /**
- * A recent sign-in before the riskiest actions. Sessions stay signed in while they are used, so before the riskiest
- * actions (showing a secret's value, making a credential or an API key, approving an app's access, deleting the
- * account) the server asks a browser session for a sign-in at its sign-in provider within the last 2 hours, and
- * refuses with `recent_sign_in_required` otherwise. Then this asks the person to sign in again, "Confirm it's you",
- * with their own sign-in methods:
+ * "Confirm it's you" by signing in again, where that is how the account confirms it: the installation's own sign-in asks
+ * the person for a password, or no email can be sent. Elsewhere a passkey or an emailed code confirms it on the page
+ * (src/app/confirmation/), except that deleting the account asks a session older than a week to sign in again too.
+ *
+ * Sessions stay signed in while they are used, so before the riskiest actions the server then asks a browser session for
+ * a sign-in at its sign-in provider within the last 2 hours, and refuses with `recent_sign_in_required` otherwise. This
+ * asks the person to sign in again, with their own sign-in methods:
  *
  * - in a browser, a sign-in at the provider that comes back to the same page (`POST /api/auth/confirm`, which asks the
  *   provider to sign the person in again instead of reusing its own session);
@@ -11,7 +13,7 @@
  *   again where it was.
  *
  * Either way the page loads again: an action that a page asks to finish afterwards (`resume`) runs once the person is
- * back on it. Pages that exist for one of these actions say so before it (`RecentSignInNotice`). Inside Otti Desktop
+ * back on it. Pages that exist for one of these actions say so before it (`RecentSignInNotice`). Inside the desktop app
  * the page has no browser session, and what only one may do opens in the browser (src/app/desktop/browser-only.ts), so
  * nothing here asks there.
  */
@@ -40,7 +42,8 @@ import {
 export { askForRecentSignIn, isRecentSignInRefusal, type RecentSignInRequest } from "./recent-sign-in-requests";
 
 /** This browser's recent sign-in: whether it counts now (the component renders again as it runs out), and the ways
- * to sign in again here. Inside Otti Desktop always `recent`: nothing asks there. */
+ * to sign in again here. Always `recent` where nothing asks for it beforehand: inside the desktop app, and for an account
+ * that confirms it's its person on the page. */
 export function useRecentSignIn(): { recent: boolean; choices: SignInChoice[]; ready: boolean } {
   const session = authClient.useSession();
   const view = session.data?.recentSignIn ?? null;
@@ -54,7 +57,8 @@ export function useRecentSignIn(): { recent: boolean; choices: SignInChoice[]; r
     return () => window.clearTimeout(timer);
   }, [until]);
   if (desktop) return { recent: true, choices: [], ready: true };
-  return { recent: until !== null && until > Date.now(), choices: view?.choices ?? [], ready: !session.isPending };
+  const asked = session.data?.confirmation?.methods[0] === "sign_in";
+  return { recent: !session.isPending && (!asked || (until !== null && until > Date.now())), choices: view?.choices ?? [], ready: !session.isPending };
 }
 
 /** Asks first when this browser's sign-in isn't recent: `guard(request)` is true when the action may go on now. */
@@ -206,10 +210,7 @@ export function RecentSignInDialog() {
             <ShieldCheck className="size-5 text-muted-foreground" aria-hidden />
             Confirm it's you
           </DialogTitle>
-          <DialogDescription>
-            {what ? `Sign in again to ${what}.` : "Sign in again to go on."} {PRODUCT_NAME} asks for a sign-in from the last 2 hours before it shows a
-            secret's value, makes a credential, approves an app's access or deletes your account.
-          </DialogDescription>
+          <DialogDescription>{what ? `Sign in again to ${what}.` : "Sign in again to go on."}</DialogDescription>
         </DialogHeader>
         {phone && appConfirms === false ? (
           <p className="text-sm text-muted-foreground">Update the app to confirm it's you here, or do this in a browser.</p>

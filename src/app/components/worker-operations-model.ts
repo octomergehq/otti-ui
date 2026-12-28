@@ -12,9 +12,9 @@ export const WORKER_OPERATIONS_IDLE_POLL_MS = 15_000;
 // A finished CLI update whose worker is still offline is polled quickly for this
 // long; afterwards the card asks for the reconnect command instead of spinning.
 export const CLI_UPDATE_RECONNECT_WINDOW_MS = 2 * 60_000;
-/** A finished CLI update that waits for a restart, naming the worker's command (`worker`). */
-export const cliUpdateRestartRequiredMessage = (worker: string) =>
-  `Update installed. Stop active commands, then restart ${worker} to use the new version. It then applies later updates by itself, unless automatic updates were turned off with --no-auto-update; restart it with --auto-update to turn them back on.`;
+/** A finished CLI update that waits for a restart. */
+export const CLI_UPDATE_RESTART_REQUIRED_MESSAGE =
+  "Update installed. Stop active commands, then restart the worker to use the new version. It then applies later updates by itself, unless automatic updates were turned off with --no-auto-update; restart it with --auto-update to turn them back on.";
 
 export function isActiveWorkerOperation(operation: Pick<WorkerOperation, "status">): boolean {
   return operation.status === "pending" || operation.status === "running" || operation.status === "unknown";
@@ -129,7 +129,9 @@ export function describeWorkspaceOutcome(operation: WorkerOperation): string | n
   const title = workerOperationTitle(operation.kind);
   const result = operation.result;
   if (result) {
-    return `${title}: ${result.outcome.replaceAll("_", " ")}${result.publishedHead ? ` at ${result.publishedHead.slice(0, 12)}` : ""}.`;
+    // The version it reached: a snapshot of the workspace, `snapshot:<number>`.
+    const version = result.publishedHead?.startsWith("snapshot:") ? result.publishedHead.replace(":", " ") : result.publishedHead?.slice(0, 12);
+    return `${title}: ${result.outcome.replaceAll("_", " ")}${version ? ` at ${version}` : ""}.`;
   }
   return `${title}: ${operation.status === "succeeded" ? "completed" : "failed"}.`;
 }
@@ -203,7 +205,7 @@ const idleCliUpdate: CliUpdateStatusView = {
  */
 export function describeCliUpdate(
   operation: WorkerOperation | null,
-  options: { targetVersion?: string | null; updateAvailable?: boolean; now?: number; worker?: string } = {},
+  options: { targetVersion?: string | null; updateAvailable?: boolean; now?: number } = {},
 ): CliUpdateStatusView {
   if (!operation || operation.kind !== "cli-update") return idleCliUpdate;
   const active = isActiveWorkerOperation(operation);
@@ -251,7 +253,7 @@ export function describeCliUpdate(
         state: "restart-required",
         buttonLabel: "Restart required",
         blocksStart: true,
-        message: cliUpdateRestartRequiredMessage(options.worker ?? "the worker"),
+        message: CLI_UPDATE_RESTART_REQUIRED_MESSAGE,
         tone: "warning",
       };
     default:

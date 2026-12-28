@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { ExternalLink, Loader2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { DocsLink, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { startRouterConnection } from "./router-api";
@@ -21,6 +21,7 @@ export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: 
     if (!starting) onBack?.();
   });
   const connect = async () => {
+    clearDialogErrors();
     setStarting(true);
     try {
       await startRouterConnection();

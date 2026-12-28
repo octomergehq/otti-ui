@@ -1,11 +1,11 @@
 /**
- * What only a browser session may use, inside Otti Desktop. The app's window has no browser session: the app signs
+ * What only a browser session may use, inside the desktop app. The app's window has no browser session: the app signs
  * the page's requests in with its own sign-in, and the server keeps some things to the person's browser. Inside the
  * desktop app their pages, or the parts of a page, say what they are for and open in the system browser instead of
  * failing:
  *
- * - whole Settings pages (`DesktopSettingsOutlet`): Sign-in sessions (logging browsers out), Delete account, and Your
- *   agents (the computers that run your own coding agents);
+ * - whole Settings pages (`DesktopSettingsOutlet`): Sign-in sessions (logging browsers out) and Delete account. Your
+ *   agents has a page of its own there: the app connects this computer's, and only a browser session changes the rest;
  * - parts of other pages (`BrowserOnlyNote`), such as enrollment tokens on Settings → Workers.
  *
  * In a browser nothing here renders.
@@ -16,8 +16,8 @@ import { ExternalLink, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { YourAgentsHere } from "@/app/onboarding/desktop/YourAgentsHere";
 import { SettingsCard, SettingsPage, TOUCH_BUTTON } from "@/app/settings/settings-ui";
-import { ALL_AGENTS_TEXT } from "@/app/settings/agents/agent-names";
 import { openInBrowser } from "./browser-only";
 
 type BrowserOnlyPage = {
@@ -40,18 +40,12 @@ const BROWSER_ONLY_PAGES: Partial<Record<string, BrowserOnlyPage>> = {
     title: "Sign-in sessions",
     description: "Browsers and devices signed in to your account.",
     what: "Logging your browsers out, one of them or all at once,",
-    instead: <>Otti Desktop has a sign-in of its own: to sign this computer out, use Sign out in {THIS_COMPUTER_LINK}.</>,
+    instead: <>The desktop app has a sign-in of its own: to sign this computer out, use Sign out in {THIS_COMPUTER_LINK}.</>,
   },
   [APP_ROUTE_PATHS.settingsDeleteAccount]: {
     title: "Delete account",
     description: "Delete your account and everything in it, at once. This can't be undone.",
     what: "Deleting your account",
-  },
-  [APP_ROUTE_PATHS.settingsAgents]: {
-    title: "Your agents",
-    description: `The coding agents you already use, signed in as you on your own computers: ${ALL_AGENTS_TEXT}.`,
-    what: "Managing the computers that run your agents",
-    instead: <>To run them on this computer, start Otti Connect in {THIS_COMPUTER_LINK}.</>,
   },
 };
 
@@ -64,6 +58,12 @@ export function browserOnlySettingsPage(pathname: string): BrowserOnlyPage | nul
  * in its place. SettingsLayout renders it inside the desktop app only. */
 export function DesktopSettingsOutlet() {
   const location = useLocation();
+  if (location.pathname.replace(/\/+$/, "") === APP_ROUTE_PATHS.settingsAgents)
+    return (
+      <YourAgentsHere>
+        <BrowserOnlyNote>Rename a computer, change which one is tried first, or forget one in your browser.</BrowserOnlyNote>
+      </YourAgentsHere>
+    );
   const page = browserOnlySettingsPage(location.pathname);
   if (!page) return <Outlet />;
   return (
@@ -88,7 +88,7 @@ function BrowserOnlyText({ what }: { what: string }) {
       </span>
       <div className="min-w-0 space-y-1">
         <p className="text-sm font-medium">This is done in your browser</p>
-        <p className="text-sm text-muted-foreground">{what} needs your browser session, which Otti Desktop doesn't use. Open this page in your browser to do it there.</p>
+        <p className="text-sm text-muted-foreground">{what} needs your browser session, which the desktop app doesn't use. Open this page in your browser to do it there.</p>
       </div>
     </div>
   );

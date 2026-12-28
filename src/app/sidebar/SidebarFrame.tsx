@@ -3,14 +3,15 @@
  *
  * - **Over it** (`SidebarNav`): New chat, with the button that hides the sidebar beside it; Search; and Needs you, how
  *   many chats ask something or have a result not seen yet, which narrows the list to them.
- * - **Under it** (`SidebarFoot`): the account, whose menu leads to every page that isn't a chat, and Settings.
+ * - **Under it** (`SidebarFoot`): Usage, Teams, Settings and More, each its icon over its word, as the phone's tabs are. More's
+ *   menu has every other page that isn't a chat, and the account.
  * - **While a settings page shows**, Settings' pages take the list's place, and the way back to the chats stands over them
  *   (`SettingsNav`).
  * - **Hidden** (`SidebarRail`), the same as a narrow column of icons, each named by its tooltip.
  */
 import { useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { ArrowLeft, Bug, ChevronUp, CircleHelp, ExternalLink, FolderGit2, Gift, Inbox, LifeBuoy, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, SquarePen, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bug, CircleHelp, ExternalLink, FolderGit2, Gift, Inbox, LifeBuoy, ListChecks, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, SquarePen, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { COMMUNITY_PATH } from "@/app/community";
@@ -24,7 +25,7 @@ import { useOnboardingEnabled } from "@/app/onboarding/onboarding-state";
 import { searchShortcut } from "@/app/search/search-shortcut";
 import { AppLink } from "@/app/teams/team-ui";
 import { userDocsUrl } from "@/app/user-docs";
-import { MenuItem, MenuSeparator, MenuSub, RowMenu } from "./menu";
+import { MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu } from "./menu";
 import { NEEDS_YOU_TITLE, NeedsYouBadge, NeedsYouCount, needsYouLabel, useNeedsYou } from "./NeedsYou";
 import { useSidebarPage } from "./sidebar-page";
 import { SELECTED_ROW } from "./tones";
@@ -37,7 +38,7 @@ function NavIcon({ icon: Icon }: { icon: LucideIcon }) {
   return <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />;
 }
 
-/** The button that hides the sidebar: beside New chat, or beside the window's buttons in Otti Desktop on a Mac. */
+/** The button that hides the sidebar: beside New chat, or beside the window's buttons in the desktop app on a Mac. */
 export function HideSidebarButton({ onHide }: { onHide: () => void }) {
   return (
     <button type="button" onClick={onHide} aria-label="Hide sidebar" title="Hide sidebar" className={ICON_BUTTON}>
@@ -90,13 +91,39 @@ export function SettingsNav({ back, onHide }: { back: string; onHide: (() => voi
   );
 }
 
-/** The account's menu: every page that isn't a chat, by its name, and logging out. */
-function AccountMenu({ user, trigger, open, onOpenChange, side, align }: { user: SidebarUser; trigger: ReactNode; open: boolean; onOpenChange: (open: boolean) => void; side: "top" | "right"; align: "start" | "end" }) {
+type PageId = (typeof SIDEBAR_PAGE_LINKS)[number]["id"];
+const pageLink = (id: PageId) => SIDEBAR_PAGE_LINKS.find((link) => link.id === id)!;
+
+/** The pages that stand under the chats by their words, in the foot and in the hidden sidebar: what More doesn't have. */
+const FOOT_PAGES = [
+  { to: APP_ROUTE_PATHS.usage, label: pageLink("usage").label, title: pageLink("usage").title, icon: pageLink("usage").icon },
+  { to: APP_ROUTE_PATHS.teams, label: "Teams", icon: Users },
+  { to: APP_ROUTE_PATHS.settings, label: "Settings", icon: Settings },
+] as const;
+type FootPage = { to: (typeof FOOT_PAGES)[number]["to"]; label: string; title?: string; icon: LucideIcon };
+
+/** One of them as both places show it: whether it is the page on the screen, and Teams' dot while an invitation waits. */
+function useFootPage() {
+  const { pathname, params } = useSidebarPage();
   const invitations = useTeamInvitationCount();
+  // Teams while a team's own page shows, too: a teammate's chat there has its row in the list.
+  const within = { [APP_ROUTE_PATHS.usage]: false, [APP_ROUTE_PATHS.teams]: !!params.team && !params.sessionId, [APP_ROUTE_PATHS.settings]: pathname.startsWith(`${APP_ROUTE_PATHS.settings}/`) };
+  return ({ to, label }: FootPage) => {
+    const invited = to === APP_ROUTE_PATHS.teams && invitations > 0;
+    return {
+      active: pathname === to || within[to],
+      name: invited ? `${label}, ${invitations} team ${invitations === 1 ? "invitation" : "invitations"}` : label,
+      mark: invited ? <span aria-hidden="true" className="pointer-events-none absolute -right-1 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-background" /> : null,
+    };
+  };
+}
+
+/** More's menu: every page that isn't a chat and has no word of its own in the sidebar, and the account. */
+function MoreMenu({ user, trigger, open, onOpenChange, side }: { user: SidebarUser | null; trigger: ReactNode; open: boolean; onOpenChange: (open: boolean) => void; side: "top" | "right" }) {
   const onboarding = useOnboardingEnabled(true);
   const { logOut } = useLogOut();
-  const page = (id: (typeof SIDEBAR_PAGE_LINKS)[number]["id"]) => {
-    const { icon: Icon, label, to } = SIDEBAR_PAGE_LINKS.find((link) => link.id === id)!;
+  const page = (id: PageId) => {
+    const { icon: Icon, label, to } = pageLink(id);
     return (
       <MenuItem key={id} icon={<Icon />} href={to}>
         {label}
@@ -104,19 +131,7 @@ function AccountMenu({ user, trigger, open, onOpenChange, side, align }: { user:
     );
   };
   return (
-    <RowMenu open={open} onOpenChange={onOpenChange} label={`Pages and account of ${accountName(user)}`} trigger={trigger} side={side} align={align} contentClassName="w-60" focusBack="keyboard">
-      {page("usage")}
-      <MenuItem icon={<Users />} href={APP_ROUTE_PATHS.teams}>
-        <span className="flex items-center gap-2">
-          <span className="flex-1">Teams</span>
-          {invitations > 0 ? (
-            <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground tabular-nums" aria-label={`${invitations} ${invitations === 1 ? "invitation" : "invitations"}`}>
-              {invitations}
-            </span>
-          ) : null}
-        </span>
-      </MenuItem>
-      <MenuSeparator />
+    <RowMenu open={open} onOpenChange={onOpenChange} label="More" trigger={trigger} side={side} align="end" contentClassName="w-60" focusBack="keyboard">
       <MenuItem icon={<FolderGit2 />} href={APP_ROUTE_PATHS.projects}>
         All projects
       </MenuItem>
@@ -152,14 +167,23 @@ function AccountMenu({ user, trigger, open, onOpenChange, side, align }: { user:
         ) : null}
       </MenuSub>
       <MenuSeparator />
-      {user.isAdmin ? (
-        // The installation's settings are another document: a full load, or the browser from inside Otti Desktop,
+      {user ? (
+        // Who is signed in; the address tells two accounts of one name apart.
+        <MenuCaption className="items-center gap-2 py-1.5 text-sm text-foreground">
+          <AccountAvatar name={accountName(user)} avatarUrl={user.avatarUrl} className="-mx-0.5 size-5" />
+          <span className="min-w-0 truncate" title={user.email?.trim() || undefined}>
+            {accountName(user)}
+          </span>
+        </MenuCaption>
+      ) : null}
+      {user?.isAdmin ? (
+        // The installation's settings are another document: a full load, or the browser from inside the desktop app,
         // since administration takes a browser session.
         <MenuItem icon={inDesktop ? <ExternalLink /> : <ShieldCheck />} onSelect={() => (inDesktop ? void openInBrowser("/admin/settings") : window.location.assign("/admin/settings"))}>
           Admin settings
         </MenuItem>
       ) : null}
-      {/* Inside Otti Desktop it signs this computer out of the app, which asks first. */}
+      {/* Inside the desktop app it signs this computer out of the app, which asks first. */}
       <MenuItem icon={<LogOut />} onSelect={() => void logOut()}>
         {inDesktop ? "Sign out" : "Log out"}
       </MenuItem>
@@ -167,44 +191,38 @@ function AccountMenu({ user, trigger, open, onOpenChange, side, align }: { user:
   );
 }
 
-/** A team's invitation waits for an answer: a dot on the account, whose menu says where. */
-function InvitationDot() {
-  return useTeamInvitationCount() > 0 ? <span aria-hidden="true" className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-primary ring-2 ring-background" /> : null;
-}
+const FOOT_CELL = cn("flex h-12 min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-md text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground", FOCUS_RING);
 
 export function SidebarFoot({ user }: { user: SidebarUser | null }) {
   const [open, setOpen] = useState(false);
-  const { pathname } = useSidebarPage();
-  if (!user) return null;
-  const name = accountName(user);
+  const footPage = useFootPage();
   return (
-    <div className="flex h-12 shrink-0 items-center gap-1 border-t border-border px-2">
-      <AccountMenu
+    <nav aria-label="Pages" className="flex h-14 shrink-0 items-center gap-0.5 border-t border-border px-1.5">
+      {FOOT_PAGES.map((item: FootPage) => {
+        const { active, name, mark } = footPage(item);
+        return (
+          <Link key={item.to} to={item.to} aria-label={name} aria-current={active ? "page" : undefined} title={item.title} className={cn(FOOT_CELL, active && cn(SELECTED_ROW, "text-foreground"))}>
+            <span className="relative flex">
+              <item.icon className="size-5" aria-hidden="true" />
+              {mark}
+            </span>
+            {item.label}
+          </Link>
+        );
+      })}
+      <MoreMenu
         user={user}
         open={open}
         onOpenChange={setOpen}
         side="top"
-        align="start"
         trigger={
-          <button type="button" aria-label={`${name}: pages and account`} className={cn("flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-[13px] font-medium transition-colors hover:bg-muted data-[state=open]:bg-muted", FOCUS_RING)}>
-            <span className="relative shrink-0">
-              <AccountAvatar name={name} avatarUrl={user.avatarUrl} className="size-6" />
-              <InvitationDot />
-            </span>
-            <span className="min-w-0 truncate">{name}</span>
-            <ChevronUp className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <button type="button" className={FOOT_CELL}>
+            <MoreHorizontal className="size-5" aria-hidden="true" />
+            More
           </button>
         }
       />
-      <Link
-        to={APP_ROUTE_PATHS.settings}
-        aria-current={pathname.startsWith(APP_ROUTE_PATHS.settings) ? "page" : undefined}
-        className={cn("flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-md px-2 text-[13px] font-medium text-foreground transition-colors hover:bg-muted", FOCUS_RING)}
-      >
-        <NavIcon icon={Settings} />
-        Settings
-      </Link>
-    </div>
+    </nav>
   );
 }
 
@@ -213,47 +231,42 @@ export function SidebarRail({ user, onShow }: { user: SidebarUser | null; onShow
   const [open, setOpen] = useState(false);
   const { count } = useNeedsYou();
   const { pathname } = useSidebarPage();
-  const button = "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
-  const link = (to: typeof APP_ROUTE_PATHS.newChat | typeof APP_ROUTE_PATHS.search | typeof APP_ROUTE_PATHS.settings, label: string, Icon: LucideIcon, title = label) => {
-    const active = to === APP_ROUTE_PATHS.settings ? pathname.startsWith(to) : pathname === to;
-    return (
-      <Link to={to} aria-label={label} title={title} aria-current={active ? "page" : undefined} className={cn(button, FOCUS_RING, active && cn(SELECTED_ROW, "text-foreground"))}>
+  const footPage = useFootPage();
+  const button = cn("relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground data-[state=open]:bg-muted", FOCUS_RING);
+  const link = ({ to, label, title = label, icon: Icon }: { to: typeof APP_ROUTE_PATHS.newChat | typeof APP_ROUTE_PATHS.search | FootPage["to"]; label: string; title?: string; icon: LucideIcon }, { active, name, mark }: { active: boolean; name?: string; mark?: ReactNode }) => (
+    <Link key={to} to={to} aria-label={name ?? label} title={title} aria-current={active ? "page" : undefined} className={cn(button, active && cn(SELECTED_ROW, "text-foreground"))}>
+      <span className="relative flex">
         <Icon className="size-5" aria-hidden="true" />
-      </Link>
-    );
-  };
+        {mark}
+      </span>
+    </Link>
+  );
   return (
     // Fixed to the window, its room kept in the page's row, as the column is (ResizableDesktopSidebar).
     <div className="w-12 shrink-0">
       <nav aria-label="Sidebar" className="fixed inset-y-0 left-0 z-40 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-border bg-background py-3">
-        <button type="button" onClick={() => onShow()} aria-label="Show sidebar" title="Show sidebar" className={cn(button, FOCUS_RING)}>
+        <button type="button" onClick={() => onShow()} aria-label="Show sidebar" title="Show sidebar" className={button}>
           <PanelLeftOpen className="size-5" aria-hidden="true" />
         </button>
-        {link(APP_ROUTE_PATHS.newChat, "New chat", SquarePen)}
-        {link(APP_ROUTE_PATHS.search, "Search", Search, `Search (${searchShortcut().label})`)}
-        <button type="button" onClick={() => onShow("needs-you")} aria-label={needsYouLabel(count)} title="Needs you" className={cn(button, FOCUS_RING, "relative")}>
+        {link({ to: APP_ROUTE_PATHS.newChat, label: "New chat", icon: SquarePen }, { active: pathname === APP_ROUTE_PATHS.newChat })}
+        {link({ to: APP_ROUTE_PATHS.search, label: "Search", title: `Search (${searchShortcut().label})`, icon: Search }, { active: pathname === APP_ROUTE_PATHS.search })}
+        <button type="button" onClick={() => onShow("needs-you")} aria-label={needsYouLabel(count)} title="Needs you" className={button}>
           <Inbox className="size-5" aria-hidden="true" />
           <NeedsYouBadge count={count} className="-right-0.5 -top-0.5" />
         </button>
         <span className="flex-1" />
-        {user ? (
-          <AccountMenu
-            user={user}
-            open={open}
-            onOpenChange={setOpen}
-            side="right"
-            align="end"
-            trigger={
-              <button type="button" aria-label={`${accountName(user)}: pages and account`} title="Pages and account" className={cn(button, FOCUS_RING, "relative data-[state=open]:bg-muted")}>
-                <span className="relative">
-                  <AccountAvatar name={accountName(user)} avatarUrl={user.avatarUrl} className="size-6" />
-                  <InvitationDot />
-                </span>
-              </button>
-            }
-          />
-        ) : null}
-        {link(APP_ROUTE_PATHS.settings, "Settings", Settings)}
+        {FOOT_PAGES.map((item: FootPage) => link(item, footPage(item)))}
+        <MoreMenu
+          user={user}
+          open={open}
+          onOpenChange={setOpen}
+          side="right"
+          trigger={
+            <button type="button" aria-label="More" title="More" className={button}>
+              <MoreHorizontal className="size-5" aria-hidden="true" />
+            </button>
+          }
+        />
       </nav>
     </div>
   );

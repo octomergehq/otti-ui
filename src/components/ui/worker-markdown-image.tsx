@@ -1,7 +1,7 @@
 import { useContext, useMemo, useState, type ComponentProps } from "react";
 import { defaultUrlTransform } from "streamdown";
 import { useWorkerImage } from "@/hooks/use-worker-file";
-import { retryableRead } from "@/lib/worker-file";
+import { recordedRefusal, recordedVersionText, retryableRead } from "@/lib/worker-file";
 import { sharedRecordedRoute, type ChatFileSource, type WorkerFileRequest } from "@/lib/worker-file-cache";
 import { cn } from "@/lib/utils";
 import { TEXT_ONLY, workerMarkdownLink, type WorkerFileOrigin } from "../../../shared/worker-file-reference";
@@ -79,8 +79,11 @@ function ResolvedImage({
     : path && !type ? "This file type cannot be displayed as an image."
     : copy && !whole && type === "image/svg+xml" ? "This SVG is larger than 8 MiB: open its link to read its source."
     : null;
-  // A teammate's image says why it doesn't show (the server's sentence), and can be read again only where that helps.
-  const retry = recorded ? request !== null && (decodeError !== null || retryableRead(failure)) : !!(path && sessionId && nodeId && type);
+  // An image nothing kept says why it doesn't show (the server's sentence), and can be read again only where that helps.
+  const refused = recorded || (!copy && recordedRefusal(failure));
+  const retry = refused ? request !== null && (decodeError !== null || retryableRead(failure)) : !!(path && sessionId && nodeId && type);
+  // The owner's image that shows as its message recorded it, while its worker is off or gone, says so when pointed at.
+  const recordedVersion = copy?.from?.source === "recorded" && copy.from.live ? `Recorded version${recordedVersionText(copy.from.live)}` : undefined;
   // Web images load directly under the application's CSP; local files never fall back to web requests.
   const url = local ? fileUrl
     : defaultUrlTransform(source, "src", { type: "element", tagName: "img", properties: {}, children: [] });
@@ -88,7 +91,7 @@ function ResolvedImage({
     return (
       <span className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-xs text-muted-foreground" title={error ?? undefined}>
         <span>Image unavailable: {alt || source}</span>
-        {recorded && error ? <span className="basis-full text-foreground/80 [overflow-wrap:anywhere]">{error}</span> : null}
+        {refused && error ? <span className="basis-full text-foreground/80 [overflow-wrap:anywhere]">{error}</span> : null}
         {retry && (
           <button type="button" className="cursor-pointer underline" aria-label={`Retry image: ${alt || source}`} onClick={() => {
             setDecodeError(null);
@@ -101,6 +104,7 @@ function ResolvedImage({
     return <span role="status" className="text-xs text-muted-foreground">Loading image…</span>;
   return (
     <img
+      title={recordedVersion}
       {...props}
       src={url}
       alt={alt}

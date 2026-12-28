@@ -1,29 +1,29 @@
 /**
  * Settings → Your agents (shared/agent-hosts.ts): the
  * coding agents people already use, Claude Code, Codex and Antigravity,
- * signed in on their own computers. Otti Connect, the open-source connector,
+ * signed in on their own computers. Octomerge Connect, the open-source connector,
  * runs them there; each computer that runs it is an agent host.
  *
  * - Agent hosts: a card per computer with its agents, their versions and
  *   sign-ins. Which models are enabled in the composer and which is default is
  *   managed in Settings → Models.
  *   Rename and Forget in its menu; Forget revokes the computer's sign-in. A
- *   host whose Otti Connect is older than the one the connect command
+ *   host whose Octomerge Connect is older than the one the connect command
  *   installs says an update is available. "Connect a computer" shows the
- *   command that starts Otti Connect, and the page shows it in place while
+ *   command that starts Octomerge Connect, and the page shows it in place while
  *   there is no computer. A server that doesn't connect agent hosts yet
  *   (`available` false: its operator hasn't applied the `agents` scope's
  *   contract step) says so and offers no command.
  * - Which computer a chat uses: the order a new turn tries the hosts in,
  *   moved a place at a time (optimistic too).
- * - Versions: the versions Otti Connect runs, which this server tested: its
+ * - Versions: the versions Octomerge Connect runs, which this server tested: its
  *   own as the connect command installs it, and each agent's.
  *
  * Up front, the page says what else a chat with the agents needs, each a link
  * to where it is set up: a project, a worker and, where billing is on, a plan.
  * Its footer names the agents' makers as their trademarks' owners, in one line.
  *
- * Links go to the manual's page (`platform/your-agents`), never to Otti
+ * Links go to the manual's page (`platform/your-agents`), never to Octomerge
  * Connect's repository. The page polls the hosts every 5 s: whether each is
  * connected shows without a reload. The sign-ins people make in a terminal
  * there show as soon as the computer's connector checks its agents again:
@@ -39,7 +39,6 @@ import { toast } from "@/components/ui/toast";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { useBillingOn } from "@/app/billing/billing-api";
 import { AGENT_KINDS, type AgentHostView, type AgentHostsResponse } from "../../../../shared/agent-hosts";
 import { ErrorState, LoadingState, SettingsPage, SettingsSection, TOUCH_BUTTON, useConfirm } from "../settings-ui";
 import { agentHostsErrorMessage, dropAgentHost, forgetAgentHost, orderAgentHosts, storeAgentHosts, useAgentChecks, useAgentHosts } from "../agents/agent-hosts-api";
@@ -66,7 +65,7 @@ function orderedHosts(hosts: readonly AgentHostView[], pendingOrder: readonly st
   return byPosition.sort((left, right) => rank(left) - rank(right));
 }
 
-/** Otti Connect is open source, and the agents' names and marks are their makers' trademarks. */
+/** Octomerge Connect is open source, and the agents' names and marks are their makers' trademarks. */
 function Footer() {
   return (
     <footer className="space-y-2 border-t pt-4 text-xs text-muted-foreground">
@@ -87,32 +86,19 @@ function Footer() {
 
 const NEEDS_LINK = "font-medium underline underline-offset-4";
 
-/** What else a chat with the agents needs, each a link to where it is set up; a plan only where billing is on (nothing
- * until the settings say whether it is). */
+/** What else a chat with the agents needs, each a link to where it is set up. */
 function ChatNeeds() {
-  const billingOn = useBillingOn();
-  if (billingOn === undefined) return null;
-  const project = (
-    <Link to={APP_ROUTE_PATHS.newProject} className={NEEDS_LINK}>
-      project
-    </Link>
-  );
-  const worker = (
-    <Link to={APP_ROUTE_PATHS.settingsWorkers} className={NEEDS_LINK}>
-      worker
-    </Link>
-  );
-  return billingOn ? (
+  return (
     <>
-      A chat also needs a {project}, a {worker} and a{" "}
-      <Link to={APP_ROUTE_PATHS.plans} className={NEEDS_LINK}>
-        plan
+      A chat also needs a{" "}
+      <Link to={APP_ROUTE_PATHS.newProject} className={NEEDS_LINK}>
+        project
+      </Link>{" "}
+      and a{" "}
+      <Link to={APP_ROUTE_PATHS.settingsWorkers} className={NEEDS_LINK}>
+        worker
       </Link>
       .
-    </>
-  ) : (
-    <>
-      A chat also needs a {project} and a {worker}.
     </>
   );
 }
@@ -132,9 +118,9 @@ function UnavailableNotice() {
   );
 }
 
-/** The versions Otti Connect runs: its own (the version the connect command installs, when there is one), and each agent's, as this server tested them. */
+/** The versions Octomerge Connect runs: its own (the version the connect command installs, when there is one), and each agent's, as this server tested them. */
 function Versions({ data, hosts }: { data: AgentHostsResponse; hosts: readonly AgentHostView[] }) {
-  // The hosts whose Otti Connect can be compared with the release this server offers.
+  // The hosts whose Octomerge Connect can be compared with the release this server offers.
   const compared = hosts.filter((host) => host.connectorCurrent !== null);
   const current = compared.filter((host) => host.connectorCurrent === true).length;
   const rows: { key: string; mark: ReactNode; name: string; version: string | undefined; title?: string; status: ReactNode }[] = [

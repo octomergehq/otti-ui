@@ -26,9 +26,6 @@ Trademarks belong to their owners; the marks identify the services the page name
   mistral-color, meta-color and gemini-color. Bring your own agents shows the agents' marks (Claude's for Claude
   Code, OpenAI's for Codex, Gemini's for Antigravity) only next to their names, never with Octomerge's or Otti
   Connect's marks, and says beside them that they are their owners' trademarks and that the makers aren't affiliated.
-- `open-llm-router.png`, `open-llm-router-2x.png`, `open-llm-router-3x.png`: the Open LLM Router mark, from Open LLM
-  Router's own 512 px logo, at 16 px and at 32 and 48 px for 2x and 3x screens. The landing page no longer shows it;
-  the app's onboarding shows the 16 px file (`src/app/onboarding/steps/ModelsStep.tsx`).
 - Otti Connect's mark, inline in `landing.html`: our own, the drawing of
   `packages/r5d-connector/assets/otti-connect-mark.svg` (Otti, whose arms end in sockets).
 - `octomerge-favicon.svg`: Otti, the Octomerge mark, in its small cut for 16 to 40 px; the same file as

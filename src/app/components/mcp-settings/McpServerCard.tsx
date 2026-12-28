@@ -31,7 +31,6 @@ import {
   safeAuthorizationUrl,
   toggleDisabledTool,
   type McpDetailsMode,
-  type McpFeedback,
   type McpServerAction,
   type RunMcpServerAction,
 } from "./mcp-settings-model";
@@ -137,7 +136,6 @@ interface McpServerCardProps {
   projectLabels: ReadonlyMap<string, string>;
   projectsError: string | null;
   pending: McpServerAction | null;
-  feedback: McpFeedback | null;
   run: RunMcpServerAction;
   confirm: McpConfirm;
   /** Edit opens the edit form; Add token opens the token form. */
@@ -145,7 +143,7 @@ interface McpServerCardProps {
 }
 
 /** A server's details, shown in a sheet when its row opens. */
-export function McpServerCard({ server, servers, projects, projectLabels, projectsError, pending, feedback, run, confirm, initialMode }: McpServerCardProps) {
+export function McpServerCard({ server, servers, projects, projectLabels, projectsError, pending, run, confirm, initialMode }: McpServerCardProps) {
   const [editing, setEditing] = useState(initialMode === "edit");
   const [tokenDraft, setTokenDraft] = useState<string | null>(initialMode === "token" && server.authType === "bearer" ? "" : null);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
@@ -199,15 +197,6 @@ export function McpServerCard({ server, servers, projects, projectLabels, projec
           />
         </div>
       </div>
-
-      {feedback && (
-        <p
-          role={feedback.kind === "error" ? "alert" : "status"}
-          className={cn("rounded-md border p-3 text-sm", feedback.kind === "error" ? "border-destructive/40 bg-destructive/5 text-destructive" : "bg-muted/40")}
-        >
-          {feedback.text}
-        </p>
-      )}
 
       {editing ? (
         <McpServerEditForm

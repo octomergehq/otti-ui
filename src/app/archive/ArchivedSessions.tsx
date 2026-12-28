@@ -561,7 +561,7 @@ export function ArchivedSessionsTab({
       {suggestions && (suggestions.total > 0 || teamSuggestions.length > 0 || suggestions.frozen.total > 0) ? (
         <div className="space-y-2">
           {suggestions.total > 0 ? (
-            <SuggestionBanner review={`Review ${suggestions.total.toLocaleString()}…`} onReview={() => setReviewing({ kind: "idle" })}>
+            <SuggestionBanner review={`Review ${suggestions.total.toLocaleString()}`} onReview={() => setReviewing({ kind: "idle" })}>
               <span className="font-medium">
                 {suggestions.total === 1 ? "1 chat is" : `${suggestions.total.toLocaleString()} chats are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been touched for{" "}
                 {suggestions.days} days.
@@ -572,7 +572,7 @@ export function ArchivedSessionsTab({
           {teamSuggestions.map((entry) => {
             const count = entry.sessions.length;
             return (
-              <SuggestionBanner key={entry.team.slug} review={`Review ${count.toLocaleString()}…`} onReview={() => setReviewing({ kind: "team", slug: entry.team.slug })}>
+              <SuggestionBanner key={entry.team.slug} review={`Review ${count.toLocaleString()}`} onReview={() => setReviewing({ kind: "team", slug: entry.team.slug })}>
                 <span className="font-medium">
                   {entry.team.name} archived {count === 1 ? "one of your chats" : `${count.toLocaleString()} of your chats`}.
                 </span>{" "}
@@ -581,7 +581,7 @@ export function ArchivedSessionsTab({
             );
           })}
           {suggestions.frozen.total > 0 ? (
-            <SuggestionBanner review={`Review ${suggestions.frozen.total.toLocaleString()}…`} onReview={() => setReviewing({ kind: "frozen" })}>
+            <SuggestionBanner review={`Review ${suggestions.frozen.total.toLocaleString()}`} onReview={() => setReviewing({ kind: "frozen" })}>
               <span className="font-medium">
                 {suggestions.frozen.total === 1
                   ? "1 chat in your list was archived by its owner."

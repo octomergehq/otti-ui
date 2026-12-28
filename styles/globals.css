@@ -7,6 +7,19 @@
 @plugin "tailwind-scrollbar";
 
 @custom-variant dark (&:is(.dark *));
+/* A list's rows (src/app/sidebar/row-parts.tsx). `touch`: a phone, and any screen without a pointer that can rest on a row,
+   such as a tablet's: the rows are as tall as a finger needs and always show their buttons. `mouse`: the others, where a
+   row shows them while it is pointed at. */
+@custom-variant touch {
+  @media (width < 48rem), (hover: none) {
+    @slot;
+  }
+}
+@custom-variant mouse {
+  @media (width >= 48rem) and (hover: hover) {
+    @slot;
+  }
+}
 
 @theme inline {
   /* Loaded by src/fonts.ts; the fallbacks cover the moment before they arrive. */

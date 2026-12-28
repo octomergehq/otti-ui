@@ -123,7 +123,7 @@ export function lifetimeChipFacts(state: LifetimeKeys, now = Date.now()) {
   const deleteAfter = state.deleteAfter ? Date.parse(state.deleteAfter) : NaN;
   const ttl = state.ttl ? parseDuration(state.ttl) : null;
   if (!Number.isNaN(deleteAfter)) {
-    // Shown only until the page drops the entry, or for one with unsaved changes that saving creates again.
+    // Shown only until the page drops the entry.
     if (deleteAfter <= now) return { tone: "warn" as const, icon: Trash2, text: "Deleted", title: `Deleted on ${fullDate(deleteAfter)}: its lifetime ended.` };
     const soon = shortlyText(deleteAfter - now);
     return {

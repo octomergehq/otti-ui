@@ -24,7 +24,7 @@ export function subscribeToRecentSignInRequests(listener: () => void): () => voi
 /** The open request; null while the dialog is closed. */
 export const recentSignInRequest = (): RecentSignInRequest | null => asking;
 
-/** Opens "Confirm it's you" (`RecentSignInDialog`, which the app's layout renders once). Never inside Otti Desktop,
+/** Opens "Confirm it's you" (`RecentSignInDialog`, which the app's layout renders once). Never inside the desktop app,
  * whose window has no browser session to confirm. */
 export function askForRecentSignIn(request: RecentSignInRequest = {}): void {
   if (desktop) return;

@@ -1,5 +1,5 @@
 /**
- * This Mac's macOS VMs in the worker menu, inside Otti Desktop on a Mac with Apple silicon: Start on the row of a
+ * This Mac's macOS VMs in the worker menu, inside the desktop app on a Mac with Apple silicon: Start on the row of a
  * worker whose VM here doesn't run, what the VM does until its worker connects, and below the list one line to set up
  * a VM while this Mac has none, or how far a setup is. Both open the app's own window, where the person starts the
  * setup. Everything else about the VMs is in Settings → This computer.

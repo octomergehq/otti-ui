@@ -6,8 +6,9 @@ import { CircleDashed } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isEmoji } from "../../../shared/project-icon";
 import { ICON_COLOR_LOOKS, type Icon } from "./project-icons";
+import { ROW_ICON } from "./row-parts";
 
-/** 16 px beside a project's name, 14 px on a chat's row, whose card names the project, 40 px where it is chosen. An emoji is
+/** 16 px beside a project's name, 14 px in the list, as wide as its other icons look, 40 px where it is chosen. An emoji is
  * drawn a fifth wider than its font size: alone it is as wide as a tile, on a colour it leaves a margin. */
 const SIZES = {
   14: { box: "size-3.5 rounded-[4px]", letters: "text-[7px]", emoji: "text-[8.5px]", alone: "text-[11.5px]" },
@@ -34,5 +35,5 @@ export function ProjectTile({ icon, size = 16 }: { icon: Icon; size?: keyof type
 
 /** The chats without a project. */
 export function NoProjectTile() {
-  return <CircleDashed className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />;
+  return <CircleDashed className={cn(ROW_ICON, "shrink-0 text-muted-foreground")} aria-hidden="true" />;
 }

@@ -70,7 +70,7 @@ export function ConnectedAppsPage() {
   return (
     <SettingsPage
       title="Connected apps"
-      description={`ChatGPT, Claude, Grok and other AI apps that use your ${PRODUCT_NAME} account over MCP, with otti's commands as their tools.`}
+      description={`ChatGPT, Claude, Grok and other AI apps that use your ${PRODUCT_NAME} account over MCP.`}
       docs={{ page: "get-started/connect-apps" }}
     >
       <SettingsSection

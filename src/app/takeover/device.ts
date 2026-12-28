@@ -1,6 +1,5 @@
 /** What the device this page runs on is like, for how a takeover works on it. */
 import { useEffect, useState } from "react";
-import { toast } from "@/components/ui/toast";
 
 export const isApple = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 export const coarsePointer = () => typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
@@ -13,10 +12,6 @@ export const firstTime = (key: string): boolean => {
   if (typeof localStorage === "undefined" || localStorage.getItem(key)) return false;
   localStorage.setItem(key, "1");
   return true;
-};
-/** A tip shown once per device. */
-export const tipOnce = (key: string, title: string, description: string) => {
-  if (firstTime(key)) toast.info(title, description);
 };
 
 /** A takeover's page is dark in every theme: so is what a phone's browser shows of it behind the clock and its own bar. */

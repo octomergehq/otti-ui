@@ -1,11 +1,16 @@
 /**
- * The parts every row of the list is made of: one line, its icon, its name and, at its end, its marks. Columns of 16 px
- * from the left: an arrow, an icon and a name each start on one, and a child's icon sits under the first letter of its
- * parent's name. Marks sit at fixed places from the right, the same kind of mark in the same place down the whole list,
- * whatever else a row has; a name takes the room up to its row's first mark. Icons are 12 px, centred in 16 px cells on
- * the capitals beside them (`list-caps`, list.css), a project's tile fills its cell.
+ * The parts every row of the list is made of: one line, its icon, its name and, at its end, its marks.
  *
- * On a phone the row's menu button always shows, at the row's end, and every mark keeps its place one button further
+ * From the left, columns of 24 px (`COLUMN`), an icon's 16 px cell and 8 px to its name: what is in a project or a folder
+ * stands one column in, its icon under the first letter of that one's name, whether it is a chat, a project or a folder. So
+ * what is side by side shares one line of icons and one of names, and every icon there looks 14 px wide (`ROW_ICON`): a
+ * project's tile, a folder, an emoji, a chat's status. The arrow of a chat with sub-agents stands before its icon.
+ *
+ * Marks sit at fixed places from the right, the same kind of mark in the same place down the whole list,
+ * whatever else a row has; a name takes the room up to its row's first mark. Their icons are 12 px. An icon is centred on
+ * the capitals beside it (`list-caps`, list.css).
+ *
+ * On a touch screen the row's menu button always shows, at the row's end, and every mark keeps its place one button further
  * in (`--row-menu`, set by the list).
  */
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
@@ -16,8 +21,11 @@ import type { BranchReview } from "../../../shared/branch-state";
 import type { BranchGitMark } from "./branch-state";
 import { QUIET_TEXT, TONE } from "./tones";
 
-/** The list's width of a column. */
-export const COLUMN = 16;
+/** The list's width of a column: an icon's cell and the space to its name. */
+export const COLUMN = 24;
+/** An icon before a name. Its drawing leaves a part of its box free: at 16 px, with this line, its circle or its folder is
+ * 14.5 px wide, which beside a project's 14 px tile, a filled square, looks the same size. */
+export const ROW_ICON = "size-4 stroke-[1.75]";
 
 /**
  * Whether the mouse entered a row itself, which shows the row's card after a pause (RowCard.tsx). React also enters
@@ -89,14 +97,14 @@ export function subagentsMarkWidth(active: number): number {
 }
 
 /** A row's heights: 28 px for a session, 30 px for a project, 26 px for a sub-agent, 24 px for a heading and the
- * quietest rows; 36 px on a phone, for the finger. */
+ * quietest rows; 36 px for a finger, on a phone and on any touch screen (`touch`, styles/globals.css). */
 export const ROW_HEIGHT = {
-  project: "h-[30px] max-md:h-9",
-  session: "h-7 max-md:h-9",
-  sub: "h-[26px] max-md:h-9",
-  heading: "h-6 max-md:h-8",
-  quiet: "h-7 max-md:h-9",
-  more: "h-6 max-md:h-9",
+  project: "h-[30px] touch:h-9",
+  session: "h-7 touch:h-9",
+  sub: "h-[26px] touch:h-9",
+  heading: "h-6 touch:h-8",
+  quiet: "h-7 touch:h-9",
+  more: "h-6 touch:h-9",
 } as const;
 
 /** A row's frame: one line, 12 px text (a group's name sets its own 12.5 px), the list's hover, the keyboard's ring.
@@ -104,31 +112,52 @@ export const ROW_HEIGHT = {
 export const ROW_FRAME =
   "group/row relative flex min-w-0 select-none items-center rounded-md text-xs outline-none hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
 
-/** The name's room, as CSS variables the name's padding reads: `--room`, and `--room-hover` while the menu button shows. */
-export function roomStyle(room: number, hoverRoom = Math.max(room, MENU_ROOM)): CSSProperties {
-  return { "--room": `${room}px`, "--room-hover": `${hoverRoom}px` } as CSSProperties;
+/** The name's room, as CSS variables the name's padding reads: `--room`, and `--room-hover` while the menu button shows.
+ * `level`: a group's columns of indent, where the line of a drag beside it starts (list.css). */
+export function roomStyle(room: number, hoverRoom = Math.max(room, MENU_ROOM), level = 0): CSSProperties {
+  return { "--room": `${room}px`, "--room-hover": `${hoverRoom}px`, ...(level ? { "--row-level": level } : {}) } as CSSProperties;
 }
 
 /** Indent: whole columns from the list's edge. */
-export function Indent({ level }: { level: number }) {
-  return level > 0 ? <span aria-hidden="true" className="shrink-0" style={{ width: level * COLUMN }} /> : null;
+export function Indent({ level, step = COLUMN }: { level: number; step?: number }) {
+  return level > 0 ? <span aria-hidden="true" className="shrink-0" style={{ width: level * step }} /> : null;
 }
 
-/** The 16 px cell of an arrow or an icon. */
-export function Cell({ children, className }: { children?: ReactNode; className?: string }) {
-  return <span className={cn("pointer-events-none relative flex size-4 shrink-0 items-center justify-center", className)}>{children}</span>;
+/** The 16 px cell of an icon. */
+export function Cell({ children, className, ...marks }: { children?: ReactNode; className?: string; "data-row-icon"?: string }) {
+  return (
+    <span className={cn("pointer-events-none relative flex size-4 shrink-0 items-center justify-center", className)} {...marks}>
+      {children}
+    </span>
+  );
+}
+
+/** What stands before a row's name: its icon, or the room of one. With the 2 px a name starts with, a column. */
+export function RowIcon({ children }: { children?: ReactNode }) {
+  return (
+    <Cell className="mr-1.5" data-row-icon="">
+      {children}
+    </Cell>
+  );
+}
+
+/** How far the line of a sub-agent turns in from the one it hangs on (`TreeLines`' `reach`): up to its arrow, its icon or,
+ * without either, its name. */
+export function lineReach({ arrow, icon }: { arrow: boolean; icon: boolean }): number {
+  return icon ? (arrow ? 6.5 : 15) : arrow ? 19.5 : 36.5;
 }
 
 /**
- * A group's first cell (a project's row): what the group is, its tile, and in its place, while the row is pointed at or
- * focused, the arrow that says a click opens or closes it. On a phone nothing points at a row: the tile stays.
+ * A group's first cell (a project's or a folder's row): what the group is, its tile, and in its place, while the row is
+ * pointed at, with a drag too, or focused, the arrow that says a click opens or closes it. On a touch screen nothing points
+ * at a row: the tile stays.
  */
 export function GroupCell({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <Cell className="mr-1.5">
-      <span className="flex md:group-hover/row:hidden md:group-focus-visible/row:hidden md:group-data-[menu=open]/row:hidden">{children}</span>
-      <ChevronRight aria-hidden="true" className={cn("hidden size-3 md:group-hover/row:block md:group-focus-visible/row:block md:group-data-[menu=open]/row:block", open && "rotate-90", TONE.t3)} />
-    </Cell>
+    <RowIcon>
+      <span className="flex mouse:group-hover/row:hidden mouse:group-focus-visible/row:hidden mouse:group-data-[menu=open]/row:hidden mouse:group-data-[drop=into]/row:hidden">{children}</span>
+      <ChevronRight aria-hidden="true" className={cn("hidden size-3 mouse:group-hover/row:block mouse:group-focus-visible/row:block mouse:group-data-[menu=open]/row:block mouse:group-data-[drop=into]/row:block", open && "rotate-90", TONE.t3)} />
+    </RowIcon>
   );
 }
 
@@ -166,18 +195,20 @@ export function RowName({ children, className, title }: { children: ReactNode; c
     <span
       className={cn(
         "pointer-events-none min-w-0 flex-1 pl-0.5",
-        "pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] md:group-hover/row:pr-(--room-hover) md:group-focus-visible/row:pr-(--room-hover) md:group-data-[menu=open]/row:pr-(--room-hover)",
+        "pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] mouse:group-hover/row:pr-(--room-hover) mouse:group-focus-visible/row:pr-(--room-hover) mouse:group-data-[menu=open]/row:pr-(--room-hover)",
       )}
       title={title}
     >
-      <span className={cn("list-caps block overflow-clip text-ellipsis whitespace-nowrap", className)}>{children}</span>
+      <span data-row-name="" className={cn("list-caps block overflow-clip text-ellipsis whitespace-nowrap", className)}>
+        {children}
+      </span>
     </span>
   );
 }
 
 /**
  * A mark at its place. `last` hides it while the row's buttons take the last place (a pointer on the row, the
- * keyboard on it, its menu open), on a desktop; on a phone the buttons always show and every mark stands one button
+ * keyboard on it, its menu open), with a mouse; on a touch screen the buttons always show and every mark stands one button
  * further in (`--row-menu`). `interactive` lets it take clicks.
  */
 export function Mark({
@@ -201,7 +232,7 @@ export function Mark({
         "absolute top-1/2 z-[1] flex h-4 -translate-y-1/2 items-center",
         align === "center" ? "justify-center" : align === "end" ? "justify-end" : "justify-start",
         !interactive && "pointer-events-none",
-        last && "md:group-hover/row:invisible md:group-focus-visible/row:invisible md:group-data-[menu=open]/row:invisible",
+        last && "mouse:group-hover/row:invisible mouse:group-focus-visible/row:invisible mouse:group-data-[menu=open]/row:invisible",
         className,
       )}
       style={{ right: `calc(${place.right}px + var(--row-menu, 0px))`, width: place.width }}
@@ -221,25 +252,16 @@ export function ownClick<E extends { currentTarget: Element; target: EventTarget
   };
 }
 
-/** The row's hover button: the last place on desktop while the row is pointed at or focused; always on a phone. A quiet
+/** The row's hover button: the last place while the row is pointed at or focused; always there on a touch screen. A quiet
  * icon on the row's own background, darkening under the pointer and while its menu is open (the boxed white
  * buttons outweighed the row they sit on). */
 export const HOVER_BUTTON =
-  "absolute right-[2px] top-1/2 z-[2] flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[5px] text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-slate-300 dark:hover:bg-foreground/[0.12] dark:hover:text-foreground invisible md:group-hover/row:visible md:group-focus-visible/row:visible md:group-data-[menu=open]/row:visible data-[state=open]:visible max-md:visible max-md:size-7 [&_svg]:size-3.5";
+  "absolute right-[2px] top-1/2 z-[2] flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[5px] text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-slate-300 dark:hover:bg-foreground/[0.12] dark:hover:text-foreground invisible mouse:group-hover/row:visible mouse:group-focus-visible/row:visible mouse:group-data-[menu=open]/row:visible data-[state=open]:visible touch:visible touch:size-7 [&_svg]:size-3.5";
 
-/** The unseen dot before a session's icon: a result the user hasn't seen, or a question they haven't opened. On
- * a row with sub-agents the chevron holds the column before the icon, so the dot sits on the icon's top-left corner,
- * ringed in the list's background as the git mark's dot is (`onIcon`). */
-export function UnseenMark({ onIcon = false }: { onIcon?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "absolute size-[5px] rounded-full bg-cyan-600 dark:bg-cyan-400",
-        onIcon ? "left-[1px] top-[1px] z-[1] ring-[1.5px] ring-background" : "-left-[7px] top-1/2 -translate-y-1/2",
-      )}
-    />
-  );
+/** The unseen dot of a chat: a result the user hasn't seen, or a question they haven't opened. On its icon's top-left
+ * corner, ringed in the list's background as the git mark's dot is, or in the icon's place where it has none. */
+export function UnseenMark({ onIcon }: { onIcon: boolean }) {
+  return <span aria-hidden="true" className={cn("size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400", onIcon && "absolute top-0 left-0 z-[1] ring-[1.5px] ring-background")} />;
 }
 
 /** The owner's initial on a teammate's session: before the git mark; the user's own rows have none. */
@@ -353,7 +375,7 @@ export function SubagentsMarkButton({
         // A target as large as the buttons beside it: 20 px, 28 px on a phone. On a desktop its padding reaches past
         // the mark's place on both sides, so the icon and the count fill the place and end on its line, as the list's
         // other marks do; nothing squeezes them (a 12 px icon, like every other).
-        "flex h-5 min-w-5 shrink-0 cursor-pointer items-center justify-end gap-0.5 rounded-[5px] px-0.5 text-[10.5px] font-[550] tabular-nums leading-none hover:bg-background/60 focus-visible:outline-none md:-mx-0.5 max-md:h-7 max-md:min-w-7",
+        "flex h-5 min-w-5 shrink-0 cursor-pointer items-center justify-end gap-0.5 rounded-[5px] px-0.5 text-[10.5px] font-[550] tabular-nums leading-none hover:bg-background/60 focus-visible:outline-none mouse:-mx-0.5 touch:h-7 touch:min-w-7",
         tone,
       )}
     >

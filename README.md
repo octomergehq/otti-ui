@@ -1,9 +1,9 @@
 # otti-ui
 
 Octomerge's web app: the interface people use at [octomerge.dev](https://octomerge.dev) and inside
-[Otti Desktop](https://github.com/octomergehq/otti-desktop). It is a React single-page app that talks to an Octomerge
+[the desktop app](https://github.com/octomergehq/otti-desktop). It is a React single-page app that talks to an Octomerge
 server's API. This repository holds its source, so that you can read it, build it, and run your own build in a build
-from source of Otti Desktop.
+from source of the desktop app.
 
 The server serves its own copy of this app, built from the same source; this repository is that source as of a
 release.
@@ -58,13 +58,13 @@ Octomerge is built. Your own build names its own (see [License and trademarks](#
 | `OTTI_UI_BUILT_IN` | `Stockholm` | Where the product is built, which the signed-out footer names after the copyright; with another product name, none; empty: none |
 | `OTTI_UI_LANDING_PAGE` | `true` | Whether the sign-in card shows the product's selling points, one line at a time; `false`: its tagline alone |
 
-## Run your build in Otti Desktop
+## Run your build in the desktop app
 
-Official builds of Otti Desktop always show the connected server's own web app. A build from source of
-[Otti Desktop](https://github.com/octomergehq/otti-desktop) (a "fork build", the default for any build from source)
+Official builds of the desktop app always show the connected server's own web app. A build from source of
+[the desktop app](https://github.com/octomergehq/otti-desktop) (a "fork build", the default for any build from source)
 can show your build instead:
 
-1. Build and start Otti Desktop from its repository (see its README), and sign in to your server.
+1. Build and start the desktop app from its repository (see its README), and sign in to your server.
 2. Build this app (`bun run build`), or serve it with `bun run dev`, which builds it, serves `dist/` at
    `http://127.0.0.1:4300/`, and with `--watch` builds again when the sources change (reload the window to see it).
 3. In the app, open Settings → This computer → UI source, choose **A local UI**, and enter the absolute path of

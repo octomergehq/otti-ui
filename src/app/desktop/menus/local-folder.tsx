@@ -1,5 +1,5 @@
 /**
- * This computer's copy of a branch or project in the menus, inside Otti Desktop: Open in <editor> (a branch's
+ * This computer's copy of a branch or project in the menus, inside the desktop app: Open in <editor> (a branch's
  * checkout), Reveal in Finder (File Explorer, the file manager) and Copy path. A branch's group has all three, wherever
  * it shows (a session's menu, a branch's heading and header, the Branches pages); a project's menu the last two, for
  * the project's folder, which holds a folder for each branch (an editor would index every branch's whole copy).

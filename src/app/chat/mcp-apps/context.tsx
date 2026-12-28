@@ -45,7 +45,7 @@ export function McpAppsProvider({
 }) {
   // One store per mounted chat (the chat page remounts its transcript per session).
   const [store] = useState(() => new McpAppsStore());
-  // Views take a browser session: inside Otti Desktop the server isn't asked, and tool results show without them.
+  // Views take a browser session: inside the desktop app the server isn't asked, and tool results show without them.
   const config = useQuery({ queryKey: MCP_APPS_CONFIG_QUERY_KEY, queryFn: fetchMcpAppsConfig, staleTime: 5 * 60_000, retry: 1, enabled: active && !inDesktop });
   const enabled = active && config.data?.enabled === true;
   useAutoMount(store, sessionId, enabled, autoMount);

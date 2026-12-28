@@ -10,7 +10,7 @@ import { toast } from "@/components/ui/toast";
 import { EmptyState, SettingsSection, TOUCH_BUTTON, useConfirm } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type AppSettings } from "../bridge";
 import { clientsInWords } from "../clients";
-import { setDesktopState, useDesktopAppSettings, useDesktopCapability } from "../state";
+import { setDesktopState, useDesktopAppSettings, useDesktopCapability, useDesktopInfo } from "../state";
 import { hostOf, Row, Rows, SwitchRow } from "./parts";
 
 /** The servers this computer lets install and run its clients, each with what it may install, and Revoke. */
@@ -26,7 +26,7 @@ export function ConsentSection() {
     const host = hostOf(server);
     const confirmed = await confirm({
       title: `Revoke ${host}'s permission?`,
-      description: <p>Its clients on this computer stop, and Otti Desktop asks again before {host} installs or starts one here.</p>,
+      description: <p>Its clients on this computer stop, and the app asks again before {host} installs or starts one here.</p>,
       confirmLabel: "Revoke",
       destructive: true,
     });
@@ -45,7 +45,7 @@ export function ConsentSection() {
     <SettingsSection
       id="servers"
       title="Servers allowed to run clients here"
-      description="Otti Desktop asks before a server installs or starts a client on this computer. Each server's web app shows its own permission here."
+      description="The app asks before a server installs or starts a client on this computer. Each server's web app shows its own permission here."
     >
       {dialog}
       {settings.clientConsent.length === 0 ? (
@@ -90,6 +90,7 @@ export function AppSection() {
   const capable = useDesktopCapability("app-settings");
   const settings = useDesktopAppSettings();
   const [saving, setSaving] = useState<Toggle | null>(null);
+  const tray = useDesktopInfo()?.platform === "darwin" ? "menu bar" : "tray";
   if (!capable || !settings || !desktop) return null;
   const bridge = desktop;
 
@@ -105,11 +106,11 @@ export function AppSection() {
   };
 
   return (
-    <SettingsSection id="app" title="The app" description="Otti Desktop keeps running in the tray while its window is closed.">
+    <SettingsSection id="app" title="The app" description={`It keeps running in the ${tray} while its window is closed.`}>
       <Rows>
         <SwitchRow
           label="Open at login"
-          note={settings.openAtLoginSupported ? "Start Otti Desktop in the tray when you sign in to this computer." : "Not available for this system or build."}
+          note={settings.openAtLoginSupported ? `Start the app in the ${tray} when you sign in to this computer.` : "Not available for this system or build."}
           checked={settings.openAtLogin}
           disabled={!settings.openAtLoginSupported || saving !== null}
           onChange={(value) => void save("openAtLogin", value)}
@@ -123,7 +124,7 @@ export function AppSection() {
         />
         <SwitchRow
           label="Badge on the app icon"
-          note="The number of chats that need you, on the app's icon and in the tray."
+          note={`The number of chats that need you, on the app's icon and in the ${tray}.`}
           checked={settings.badge}
           disabled={saving !== null}
           onChange={(value) => void save("badge", value)}

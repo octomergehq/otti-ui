@@ -6,13 +6,14 @@
  */
 import { useState, type ReactNode } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { chromeUpdateSteps, type ChromeUpdate } from "@ricsam/r5d-api/chrome-update";
 import { installedCommandNames, OTTI_COMMANDS, R5D_COMMANDS, type CommandNames } from "@ricsam/r5d-api/command-names";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
 import type { ClientCompatibilityView, ClientNamesView, LifeVestView, WorkerRuntimeView, WorkerShellView, WorkerToolsView } from "../../../../contract";
-import { CopyCommand, formatDateTime, formatRelativeTime, TOUCH_BUTTON, type StatusTone } from "../settings-ui";
+import { CopyCommand, DocsLink, formatDateTime, formatRelativeTime, TOUCH_BUTTON, type StatusTone } from "../settings-ui";
 
 export function hostInfoString(hostInfo: Record<string, unknown> | null | undefined, key: string): string | null {
   const value = hostInfo?.[key];
@@ -429,7 +430,7 @@ export function ClientNamesDetail({ names, kind, platform }: { names: ClientName
           <>A remote on Windows keeps its state where it is.{oldLauncher ? " Install the CLIs on its computer again, then start it again." : ""}</>
         ) : names.earlier.length ? (
           <>
-            On its computer, install the CLIs again, stop its clients (workers, remotes, browsers and Otti Desktop), run {code("otti-worker move --to ~/.local/share/otti")}, which moves
+            On its computer, install the CLIs again, stop its clients (workers, remotes, browsers and the desktop app), run {code("otti-worker move --to ~/.local/share/otti")}, which moves
             the {kind === "browser" ? "browser's state, the workers' state" : "workers' state, the browser's state"} and the sign-in together, and start the clients again.
             {kind === "worker" ? <> A worker started with {code("--root")} moves with {code("--root <its root> --to <its new root>")}.</> : null}
           </>
@@ -548,38 +549,30 @@ export function WorkerRuntimeDetail({ runtime, refused = false }: { runtime: Wor
   );
 }
 
-/** A client's command in an update's texts: `installed`, the one the shown
- * install gives it; `running`, the one it runs now, which a restart runs. */
-export type ClientCommands = { installed: string; running: string };
-
-const updateRequiredSteps = ({
-  installed,
-  running,
-}: ClientCommands): Record<NonNullable<ClientCompatibilityView["resolution"]>, { worker: string; browser: string }> => ({
+const UPDATE_REQUIRED_STEPS: Record<NonNullable<ClientCompatibilityView["resolution"]>, { worker: string; browser: string }> = {
   automatic_update: {
     worker: "It is updating automatically and takes new work again once the update completes.",
     browser: "It is updating automatically and takes new actions again once it has restarted.",
   },
-  update_clis: { worker: "Choose Update CLIs to install the current release.", browser: `Install the current ${installed}, then restart it.` },
+  update_clis: { worker: "Choose Update CLIs to install the current release.", browser: "Install the current release on its computer, then restart the browser." },
   manual_update: {
     worker: "Install the current release on that machine, then restart the worker.",
-    browser: `Install the current ${installed}, then restart it.`,
+    browser: "Install the current release on its computer, then restart the browser.",
   },
   restart_when_idle: {
     worker: "Let its running shells finish, then restart the worker: the restart replaces its idle keeper.",
-    browser: `Restart ${running}.`,
+    browser: "Restart the browser on its computer.",
   },
-});
+};
 /** The update step of a client npx started: it moves to the installed
  * CLI, which the shown command installs at the current release. */
-const npxUpdateStep = ({ installed }: ClientCommands) => ({
-  worker: `This worker runs from npx: install the CLIs with this command, then stop the worker and start the installed ${installed} with its reconnect command.`,
-  browser: `This browser runs from npx: install ${installed} with this command, then stop it and start the installed ${installed}.`,
-});
+const NPX_UPDATE_STEP = {
+  worker: "This worker runs from npx: install the CLIs with this command, then stop the worker and start it with its reconnect command.",
+  browser: "This browser runs from npx: install the current release with this command, then stop the browser and start the installed one.",
+};
 /** The step of a browser installed before the front doors:
  * every instruction moves it to otti-browser, which the shown command installs. */
-const switchStep = ({ installed }: ClientCommands) =>
-  `This browser runs an install from before ${installed}: install ${installed} on its computer with this command, then stop it and start the installed ${installed}.`;
+const SWITCH_STEP = "This browser runs an earlier install: install the current one on its computer with this command, then stop the browser and start the new one.";
 
 /**
  * Why a client is below the server's declared minimum and the step that
@@ -591,7 +584,6 @@ export function ClientUpdateRequired({
   installCommand,
   npx = false,
   switching = false,
-  commands,
   className,
 }: {
   kind: "worker" | "browser";
@@ -602,18 +594,16 @@ export function ClientUpdateRequired({
   npx?: boolean;
   /** A browser installed before the front doors: every step installs otti-browser first and starts it (`switchesToFrontDoor`). */
   switching?: boolean;
-  /** The commands the step names. */
-  commands: ClientCommands;
   className?: string;
 }) {
   const switches = switching && kind === "browser" && !!compatibility.resolution && compatibility.resolution !== "automatic_update";
   const installs = switches || compatibility.resolution === "manual_update" || (kind === "browser" && compatibility.resolution === "update_clis");
   const step = compatibility.resolution
     ? npx && installs
-      ? npxUpdateStep(commands)[kind]
+      ? NPX_UPDATE_STEP[kind]
       : switches
-        ? switchStep(commands)
-        : updateRequiredSteps(commands)[compatibility.resolution][kind]
+        ? SWITCH_STEP
+        : UPDATE_REQUIRED_STEPS[compatibility.resolution][kind]
     : null;
   return (
     <div role="status" className={cn("min-w-0 space-y-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs [overflow-wrap:anywhere]", className)}>
@@ -630,6 +620,24 @@ export function ClientUpdateRequired({
       {step ? <p className="text-muted-foreground">{step}</p> : null}
       {installCommand && installs ? <CopyCommand command={installCommand} label={npx || switches ? "install command" : "update command"} className="bg-background/70" /> : null}
     </div>
+  );
+}
+
+/** A browser's Chrome that is out of date: the newer one and what to do. The manual has the commands for the browser's
+ * Docker image. */
+export function ChromeUpdateNote({ update, className }: { update: ChromeUpdate; className?: string }) {
+  return (
+    <p className={cn("min-w-0 text-muted-foreground [overflow-wrap:anywhere]", className)}>
+      Chrome {update.newest} is out, with security fixes. {chromeUpdateSteps(update)}
+      {update.container === false ? null : (
+        <>
+          {" "}
+          <DocsLink page="get-started/browser-container" anchor="updates">
+            How to update it
+          </DocsLink>
+        </>
+      )}
+    </p>
   );
 }
 

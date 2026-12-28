@@ -72,7 +72,7 @@ export function MachineMenuFooter({
 }
 
 /** The menu with no machine yet: an icon, `title` ("No workers yet"), what one is for, and the action that connects one.
- * `children` go above the action, such as Otti Desktop's Start on this computer, which then makes the action
+ * `children` go above the action, such as the desktop app's Start on this computer, which then makes the action
  * `actionVariant` "outline". `compact`: a short row instead, in a section of a menu that holds several, whose footer
  * offers the action (`MachineMenuFooter` `inSection`). */
 export function MachineMenuEmpty({

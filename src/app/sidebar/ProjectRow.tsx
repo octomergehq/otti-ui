@@ -5,7 +5,7 @@
  * Open, it names its team (the chip); closed, it says how many sessions it holds and what it hides of the user's own
  * work, a question first, then work, then something unseen. While it is pointed at or focused, an arrow takes the tile's
  * place, and `+` (New chat) and its menu the row's end: New chat, New branch…, Sessions,
- * Manage in All chats (All chats with the project's chip: the list has no selection, bulk work is the table's),
+ * Manage in All chats (All chats with the project's chip: other bulk work than the list's own is the table's),
  * Branches, Settings; Mark all as seen (while one of its sessions is unseen), Pin, Share…, Move up or down;
  * Archive project…, Delete project…. The chats without a project are a group like a project, and so is a team project
  * (`TeamProjectRow`: a repository the user reads teammates' sessions on and has no project for, or a member's account
@@ -24,6 +24,7 @@ import {
   EyeOff,
   ExternalLink,
   FolderGit2,
+  FolderPlus,
   GitBranchPlus,
   ListTree,
   LoaderCircle,
@@ -40,7 +41,10 @@ import { queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { NewBranchDialog } from "@/app/components/new-branch-dialog";
-import { sidebarDragProps, sidebarReorderClass, type SidebarReorderControls } from "@/app/components/SidebarOrdering";
+import type { SidebarReorderControls } from "@/app/components/SidebarOrdering";
+import { openFolderDialog } from "@/app/folders/folder-dialogs";
+import { useFolderTree } from "@/app/folders/folders";
+import { ProjectFolderMenu } from "@/app/folders/MoveToFolder";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { useProjectMenu } from "@/app/project/project-actions";
 import { projectTableHref } from "@/app/sessions/table-link";
@@ -49,12 +53,13 @@ import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
 import { automaticIcon, type Icon } from "./project-icons";
 import { NoProjectTile, ProjectTile } from "./ProjectTile";
-import { Cell, ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, RowName, ownClick, roomStyle } from "./row-parts";
+import { ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Indent, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
 import { SELECTED_ROW, TONE } from "./tones";
 import { openCloseKeys } from "./tree-keyboard";
 import type { SessionListGroup } from "./list-data";
+import { newFolderRefusal } from "../../../shared/sidebar-folders";
 import { isTeamWorkspaceKey, teamPath, teamRepositoryWebUrl } from "../../../shared/teams";
 
 export type ListProject = { id: string; slug: string; name: string; archive?: { status: "pending" | "archived"; archivedAt?: string | null } | null };
@@ -68,42 +73,41 @@ export const teamProjectIcon = (project: Pick<ListTeamProject, "repositoryKey" |
 export type ListTeams = ReadonlyMap<string, { name: string; role: "admin" | "member" }>;
 
 const NO_TEAMS: readonly string[] = [];
-/** A group's name (a project, No project): half a step above a session's 12 px regular. */
-const GROUP_NAME = cn("text-[12.5px] font-medium", TONE.t1);
-/** A project row's room on hover: its two buttons, `+` and `⋯`. */
-const PROJECT_HOVER_ROOM = 52;
+/** A group's name (a project, a folder, No project): half a step above a session's 12 px regular. */
+export const GROUP_NAME = cn("text-[12.5px] font-medium", TONE.t1);
+/** A project's or a folder's row's room on hover: its two buttons, `+` and `⋯`. */
+export const PROJECT_HOVER_ROOM = 52;
 /** How far the team chip steps aside while the row's two buttons show. */
 const CHIP_STEP = 44;
 /** How far it steps aside while a row's one button (`⋯`: a member's workspace has no `+`) shows. */
 const CHIP_STEP_ONE = 22;
 /** The team chip's place: it steps aside for the row's buttons while they show, so it stays where it can
- * be clicked; on a phone the buttons always show, and it stays past them (`--row-menu`). Each width written out, as
+ * be clicked; on a touch screen the buttons always show, and it stays past them (`--row-menu`). Each width written out, as
  * Tailwind reads classes from the source. */
 const CHIP_ASIDE = {
-  two: "absolute top-1/2 z-[1] flex -translate-y-1/2 md:group-hover/row:[--chip-step:44px] md:group-focus-visible/row:[--chip-step:44px] md:group-data-[menu=open]/row:[--chip-step:44px]",
-  one: "absolute top-1/2 z-[1] flex -translate-y-1/2 md:group-hover/row:[--chip-step:22px] md:group-focus-visible/row:[--chip-step:22px] md:group-data-[menu=open]/row:[--chip-step:22px]",
+  two: "absolute top-1/2 z-[1] flex -translate-y-1/2 mouse:group-hover/row:[--chip-step:44px] mouse:group-focus-visible/row:[--chip-step:44px] mouse:group-data-[menu=open]/row:[--chip-step:44px]",
+  one: "absolute top-1/2 z-[1] flex -translate-y-1/2 mouse:group-hover/row:[--chip-step:22px] mouse:group-focus-visible/row:[--chip-step:22px] mouse:group-data-[menu=open]/row:[--chip-step:22px]",
 } as const;
-/** On a phone both buttons always show: the row's marks keep their places past them. */
-const PHONE_BUTTONS = "max-md:[--row-menu:62px]";
+/** On a touch screen both buttons always show: the row's marks keep their places past them. */
+export const PHONE_BUTTONS = "touch:[--row-menu:62px]";
 
 /** The end of a project whose archive is under way. */
 const ARCHIVING_PLACE = { right: 6, width: 12 };
 
-/** What a closed project hides of the user's own work: a question first, then work, then something unseen. */
-function HiddenMark({ group }: { group: SessionListGroup | undefined }) {
-  if (!group) return null;
-  if (group.asking) return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A chat asks for your answer" />;
-  if (group.running) return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-label="Work in progress" />;
-  if (group.unseen) return <span role="img" aria-label="Something you haven't seen" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
+/** What a closed group hides of the user's own work: a question first, then work, then something unseen. */
+export type Hidden = "asking" | "running" | "unseen";
+
+export function HiddenMark({ hides }: { hides: Hidden | null }) {
+  if (hides === "asking") return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A chat asks for your answer" />;
+  if (hides === "running") return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-label="Work in progress" />;
+  if (hides === "unseen") return <span role="img" aria-label="Something you haven't seen" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
   return null;
 }
 
-const countWords = (count: number) => `closed, ${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
+export const countWords = (count: number) => `closed, ${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
 
-function hiddenWords(group: SessionListGroup | undefined): string | null {
-  if (!group) return null;
-  return group.asking ? "a chat asks for your answer" : group.running ? "work in progress" : group.unseen ? "something you haven't seen" : null;
-}
+const HIDDEN_WORDS: Record<Hidden, string> = { asking: "a chat asks for your answer", running: "work in progress", unseen: "something you haven't seen" };
+export const hiddenWords = (hides: Hidden | null): string | null => (hides ? HIDDEN_WORDS[hides] : null);
 
 export const ProjectRow = memo(function ProjectRow({
   project,
@@ -112,8 +116,13 @@ export const ProjectRow = memo(function ProjectRow({
   open,
   onToggle,
   group,
+  count,
+  hides,
+  level = 0,
   reorder,
+  draggable = false,
   rowKey,
+  parentKey,
   tabStop,
   current,
   teams,
@@ -127,8 +136,15 @@ export const ProjectRow = memo(function ProjectRow({
   /** Opens or closes the project's group (by the project's ID). */
   onToggle: (projectId: string) => void;
   group: SessionListGroup | undefined;
+  /** Its chats, those in its folders included, and what they hide while it is closed. */
+  count: number;
+  hides: Hidden | null;
+  /** Whole columns of indent: how many folders it is in. */
+  level?: number;
   reorder?: SidebarReorderControls;
+  draggable?: boolean;
   rowKey: string;
+  parentKey?: string;
   tabStop: boolean;
   /** A page of the project shows (its Branches, its Settings): the row is marked. */
   current: boolean;
@@ -148,8 +164,6 @@ export const ProjectRow = memo(function ProjectRow({
     chooseNewChatSelection({ projectId: project.id, branchName: "" });
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
-  const count = group?.total ?? 0;
-  const hides = open ? null : hiddenWords(group);
   const entries = useProjectTeams(project.id, group?.teams ?? NO_TEAMS, group?.hiddenTeams ?? NO_TEAMS, teams);
   const chip = open && entries.length > 0;
   // The name keeps the room of what follows it: the chip while open (6 px from the edge, 8 px apart), the count of a
@@ -159,18 +173,20 @@ export const ProjectRow = memo(function ProjectRow({
     <div
       ref={element}
       role="treeitem"
-      aria-level={1}
+      aria-level={level + 1}
       aria-expanded={open}
       aria-selected={current}
-      aria-label={[label, open ? null : countWords(count), hides, archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
+      aria-label={[label, open ? null : countWords(count), open ? null : hiddenWords(hides), archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
+      data-parent-key={parentKey}
       data-expandable=""
       data-selected={current || undefined}
       data-menu={menu.open || chipOpen ? "open" : undefined}
-      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", PHONE_BUTTONS, current && SELECTED_ROW, sidebarReorderClass(reorder), className)}
-      style={roomStyle(room, chip ? room + CHIP_STEP : Math.max(room, PROJECT_HOVER_ROOM))}
+      draggable={draggable || undefined}
+      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", PHONE_BUTTONS, current && SELECTED_ROW, className)}
+      style={roomStyle(room, chip ? room + CHIP_STEP : Math.max(room, PROJECT_HOVER_ROOM), level)}
       onClick={ownClick(toggle)}
       onFocus={() => actions.onRowFocus(rowKey)}
       onKeyDown={(event) => {
@@ -183,15 +199,15 @@ export const ProjectRow = memo(function ProjectRow({
           menu.onOpenChange(true);
         }
       }}
-      {...sidebarDragProps(reorder)}
     >
+      <Indent level={level} />
       <GroupCell open={open}>
-        <ProjectTile icon={icon} />
+        <ProjectTile icon={icon} size={14} />
       </GroupCell>
       <RowName className={GROUP_NAME}>{label}</RowName>
       {chip ? (
         // While the row's two buttons show, the chip steps aside for them, so it stays where it can be
-        // clicked. On a phone the buttons always show, and it stays aside.
+        // clicked. On a touch screen the buttons always show, and it stays aside.
         <span className={CHIP_ASIDE.two} style={{ right: "calc(6px + var(--row-menu, 0px) + var(--chip-step, 0px))" }}>
           <TeamChip projectId={project.id} projectSlug={project.slug} repositoryKey={group?.repositoryKey ?? null} label={label} entries={entries} onOpenChange={setChipOpen} />
         </span>
@@ -201,7 +217,7 @@ export const ProjectRow = memo(function ProjectRow({
           <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-label="Its branches are being archived" />
         </Mark>
       ) : !open ? (
-        <ClosedGroupMarks count={count} mark={<HiddenMark group={group} />} />
+        <ClosedGroupMarks count={count} mark={<HiddenMark hides={hides} />} />
       ) : null}
       <button
         type="button"
@@ -212,7 +228,7 @@ export const ProjectRow = memo(function ProjectRow({
           event.stopPropagation();
           newChat();
         }}
-        className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}
+        className={cn(HOVER_BUTTON, "right-[24px] touch:right-[32px]")}
       >
         <Plus />
       </button>
@@ -243,6 +259,7 @@ function ProjectMenu({
   onNewChat: () => void;
 }) {
   const navigate = useNavigate();
+  const { tree } = useFolderTree();
   const [branchDialog, setBranchDialog] = useState(false);
   // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
@@ -295,10 +312,14 @@ function ProjectMenu({
         <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
           Settings
         </MenuItem>
-        {/* Otti Desktop: the project's folder on this computer, with a folder for each branch. */}
+        <MenuItem icon={<FolderPlus />} reason={newFolderRefusal(tree, { projectId: project.id })} onSelect={() => openFolderDialog({ kind: "new", parent: { projectId: project.id } })}>
+          New folder…
+        </MenuItem>
+        {/* The desktop app: the project's folder on this computer, with a folder for each branch. */}
         {projectMenu.local}
         <MenuSeparator />
         {projectMenu.live}
+        <ProjectFolderMenu project={{ id: project.id, label }} />
         {reorder ? (
           <MenuSub icon={<ArrowUpDown />} label="Move up or down">
             <MenuItem icon={<ArrowUp />} disabled={!reorder.canMoveUp} onSelect={reorder.onMoveUp}>
@@ -338,7 +359,8 @@ function ProjectMenu({
 export const WorkspaceRow = memo(function WorkspaceRow({
   open,
   onToggle,
-  group,
+  count,
+  hides,
   rowKey,
   tabStop,
   className,
@@ -346,15 +368,14 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   open: boolean;
   /** Opens or closes the group (by its key, `workspace`). */
   onToggle: (key: string) => void;
-  group: SessionListGroup | undefined;
+  count: number;
+  hides: Hidden | null;
   rowKey: string;
   tabStop: boolean;
   className?: string;
 }) {
   const navigate = useNavigate();
   const actions = useRowActions();
-  const count = group?.total ?? 0;
-  const hides = open ? null : hiddenWords(group);
   const toggle = () => onToggle("workspace");
   const newChat = () => {
     chooseNewChatSelection({ workspace: true });
@@ -365,7 +386,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       role="treeitem"
       aria-level={1}
       aria-expanded={open}
-      aria-label={["No project", open ? null : countWords(count), hides].filter(Boolean).join(", ")}
+      aria-label={["No project", open ? null : countWords(count), open ? null : hiddenWords(hides)].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -386,7 +407,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
         <NoProjectTile />
       </GroupCell>
       <RowName className={GROUP_NAME}>No project</RowName>
-      {!open ? <ClosedGroupMarks count={count} mark={<HiddenMark group={group} />} /> : null}
+      {!open ? <ClosedGroupMarks count={count} mark={<HiddenMark hides={hides} />} /> : null}
       <button
         type="button"
         tabIndex={-1}
@@ -422,8 +443,11 @@ export const TeamProjectRow = memo(function TeamProjectRow({
   open,
   onToggle,
   group,
+  level = 0,
   reorder,
+  draggable = false,
   rowKey,
+  parentKey,
   tabStop,
   teams,
   className,
@@ -433,8 +457,12 @@ export const TeamProjectRow = memo(function TeamProjectRow({
   /** Opens or closes the group (by its key, `repo:<repository key>`). */
   onToggle: (key: string) => void;
   group: SessionListGroup;
+  /** Whole columns of indent: how many folders it is in. */
+  level?: number;
   reorder?: SidebarReorderControls;
+  draggable?: boolean;
   rowKey: string;
+  parentKey?: string;
   tabStop: boolean;
   teams: ListTeams;
   className?: string;
@@ -467,16 +495,18 @@ export const TeamProjectRow = memo(function TeamProjectRow({
     <div
       ref={element}
       role="treeitem"
-      aria-level={1}
+      aria-level={level + 1}
       aria-expanded={open}
       aria-label={`${project.label}, ${teamNames ? `${what} ${teamNames}` : workspace ? "shared chats" : "a team project"}`}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
+      data-parent-key={parentKey}
       data-expandable=""
       data-menu={menu.open || chipOpen ? "open" : undefined}
-      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", !workspace && PHONE_BUTTONS, sidebarReorderClass(reorder), className)}
-      style={roomStyle(room, hoverRoom)}
+      draggable={draggable || undefined}
+      className={cn(ROW_FRAME, ROW_HEIGHT.project, "cursor-pointer", !workspace && PHONE_BUTTONS, className)}
+      style={roomStyle(room, hoverRoom, level)}
       onClick={ownClick(toggle)}
       onFocus={() => actions.onRowFocus(rowKey)}
       onKeyDown={(event) => {
@@ -489,9 +519,9 @@ export const TeamProjectRow = memo(function TeamProjectRow({
           menu.onOpenChange(true);
         }
       }}
-      {...sidebarDragProps(reorder)}
     >
-      <GroupCell open={open}>{workspace ? <UserRound className={cn("size-3.5", TONE.t3)} aria-hidden="true" /> : <ProjectTile icon={teamProjectIcon(project)} />}</GroupCell>
+      <Indent level={level} />
+      <GroupCell open={open}>{workspace ? <UserRound className={cn(ROW_ICON, TONE.t3)} aria-hidden="true" /> : <ProjectTile icon={teamProjectIcon(project)} size={14} />}</GroupCell>
       <RowName className={GROUP_NAME} title={workspace ? `${project.label}, shared` : project.repositoryKey}>
         {project.label}
       </RowName>
@@ -511,7 +541,7 @@ export const TeamProjectRow = memo(function TeamProjectRow({
             event.stopPropagation();
             newChat();
           }}
-          className={cn(HOVER_BUTTON, "right-[24px] max-md:right-[32px]")}
+          className={cn(HOVER_BUTTON, "right-[24px] touch:right-[32px]")}
         >
           <Plus />
         </button>
@@ -606,6 +636,7 @@ function TeamProjectMenu({
       >
         Hide from my sidebar
       </MenuItem>
+      <ProjectFolderMenu project={{ id: project.id, label: project.label }} />
       {reorder ? (
         <MenuSub icon={<ArrowUpDown />} label="Move up or down">
           <MenuItem icon={<ArrowUp />} disabled={!reorder.canMoveUp} onSelect={reorder.onMoveUp}>
@@ -687,10 +718,10 @@ export function ArchivedProjectRow({
         }
       }}
     >
-      {parentKey ? <span aria-hidden="true" className="w-4 shrink-0" /> : null}
-      <Cell>
-        <Archive className={cn("size-3", TONE.dim)} aria-hidden="true" />
-      </Cell>
+      {parentKey ? <Indent level={1} /> : null}
+      <RowIcon>
+        <Archive className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />
+      </RowIcon>
       <RowName className={selected ? TONE.t1 : "text-slate-600 group-hover/row:text-foreground dark:text-slate-300"}>{name ?? label}</RowName>
       <RowMenu
         open={menuOpen}

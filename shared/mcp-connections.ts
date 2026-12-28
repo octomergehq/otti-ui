@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-/** What a connection may do: otti (read only) or otti (read and write), the credential scopes' IDs. */
+/** What a connection may do: read only or read and write, the credential scopes' IDs. */
 export const MCP_CONNECTION_SCOPES = ["r5dctl:read", "r5dctl:write"] as const;
 export type McpConnectionScope = (typeof MCP_CONNECTION_SCOPES)[number];
 export const mcpConnectionScopeSchema = z.enum(MCP_CONNECTION_SCOPES);

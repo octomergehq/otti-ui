@@ -26,10 +26,12 @@ export type MessageOrigin =
   /** A recovered assignment whose original author was not recorded. */
   | { kind: "unattributed" }
   /** A person: browser session, device login, or API key. A teammate's message sent with the owner's prompt access
-   * names them (`sentBy`); without it the conversation's owner wrote it. */
-  | { kind: "user"; sentBy?: MessageSentBy }
-  /** An agent shell whose worker credential is bound to exactly one session's process runs. */
-  | { kind: "agent"; sessionId: string; sessionName?: string; workerLabel: string }
+   * names them (`sentBy`); without it the conversation's owner wrote it. `othersBehind`: it came with a sign-in or a key
+   * that someone else could have copied, who had prompt access to a chat of the owner's since it was made. */
+  | { kind: "user"; sentBy?: MessageSentBy; othersBehind?: true }
+  /** An agent shell whose worker credential is bound to exactly one session's process runs. `othersBehind`: someone else
+   * could have copied that credential, or has had a hand in the session that sent it. */
+  | { kind: "agent"; sessionId: string; sessionName?: string; workerLabel: string; othersBehind?: true }
   /** A worker-scoped credential with no single verifiable source session (system PTY, managed worker, ambiguous binding). */
   | { kind: "worker"; workerLabel: string }
   /** A notice the platform generated itself, optionally about a session (for example a finished sub-agent). */
@@ -180,13 +182,14 @@ export function normalizeMessageOrigin(value: unknown): MessageOrigin | undefine
     case "user":
       return value.sentBy
         ? { kind: "user", sentBy: { userId: value.sentBy.userId, name: value.sentBy.name, handle: value.sentBy.handle } }
-        : { kind: "user" };
+        : { kind: "user", ...(value.othersBehind === true ? { othersBehind: true } : {}) };
     case "agent":
       return {
         kind: "agent",
         sessionId: value.sessionId,
         workerLabel: value.workerLabel,
         ...(isNonEmptyString(value.sessionName) ? { sessionName: value.sessionName } : {}),
+        ...(value.othersBehind === true ? { othersBehind: true } : {}),
       };
     case "worker":
       return { kind: "worker", workerLabel: value.workerLabel };
@@ -331,6 +334,10 @@ function workerPositions(known: readonly string[]): RegExp {
       `(?<away>^|[.!?]\\s+)${BARE_LABEL}(?= is not connected now; use shell_poll\\b)`,
       // A worker holding a waiting agent's work: "Worker laptop has been disconnected since …", "… is connected again".
       `\\b(?<held>[Ww])orker ${BARE_LABEL}(?= (?:has been disconnected since|is connected again)\\b)`,
+      // A machine an interrupted agent waits for: "Waiting for laptop to answer", "Waiting for the browser on laptop.local to answer".
+      `(?<answer>^Waiting for )(?:the (?<answerBrowser>browser) on [^\\n]+?|${BARE_LABEL})(?= to answer(?:\\.|$))`,
+      // The browser call that holds an agent, as `session status` says it: "Browser laptop.local: navigate is pending (12 s elapsed)".
+      `(?<browserCall>^Browser )[^:\\n]+(?=: [^\\n]+? (?:is pending|has an unknown outcome) \\(\\d+ s elapsed\\))`,
       // Who asked for a compaction: "a shell on worker laptop shell", "agent Helper (3235247a) · laptop" ("agent session
       // Helper …" as an earlier server writes it).
       `(?<compactingShell>\\ba shell on )worker ${BARE_LABEL}(?: shell)?${ATTRIBUTION_END}`,
@@ -382,6 +389,8 @@ export function withoutWorkerNames(text: string, labels: readonly (string | null
     if (at.shell !== undefined) return `${at.shell}a worker`;
     if (at.away !== undefined) return `${at.away}That worker`;
     if (at.held !== undefined) return at.held === "W" ? "A worker" : "a worker";
+    if (at.answer !== undefined) return `${at.answer}${at.answerBrowser ? "a browser" : "a worker"}`;
+    if (at.browserCall !== undefined) return "A browser";
     if (at.compactingShell !== undefined) return `${at.compactingShell}a worker`;
     if (at.compactingAgent !== undefined) return at.compactingAgent;
     if (at.via !== undefined) return "";

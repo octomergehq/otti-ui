@@ -5,7 +5,8 @@ import { Eye, EyeOff, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { client } from "@/api/client";
 import { apiErrorCode } from "@/api/api-error";
-import { isRecentSignInRefusal, useRecentSignInGuard } from "@/app/recent-sign-in";
+import { isConfirmationRefusal } from "@/app/confirmation/questions";
+import { useRecentSignInGuard } from "@/app/recent-sign-in";
 import { headerChangesSchema, type HeaderChanges } from "../../../shared/ai-provider-headers";
 import { enterHeadersAgain } from "../../../shared/saved-key-address";
 
@@ -87,8 +88,8 @@ function HeaderValue({ row, index, connectionId, again, onChange }: { row: Heade
       const result = await client.revealOpenAiCompatibleHeader({ params: { connectionId }, body: { headerName: row.name }, abortSignal: controller.signal });
       if (pending.current === controller && !controller.signal.aborted && !document.hidden) setRevealed(result.payload.value);
     } catch (cause) {
-      // Refused for want of a recent sign-in: "Confirm it's you" asks, and this says nothing more.
-      if (pending.current === controller && !controller.signal.aborted && !isRecentSignInRefusal(apiErrorCode(cause))) setError(true);
+      // Refused until the person confirms it's them: "Confirm it's you" asked, and this says nothing more.
+      if (pending.current === controller && !controller.signal.aborted && !isConfirmationRefusal(apiErrorCode(cause))) setError(true);
     } finally {
       if (pending.current === controller) {
         pending.current = null;

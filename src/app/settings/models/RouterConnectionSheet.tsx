@@ -14,7 +14,7 @@ import { CheckCircle2, Loader2, Plug, RefreshCw, TextCursorInput, Trash2, Unplug
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { MODEL_EFFORT_LABELS, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import type { OpenLlmRouterRefresh } from "../../../../shared/open-llm-router";
 import { ResponsiveSheet, StatusBadge, TOUCH_BUTTON, formatDateTime, formatRelativeTime, useConfirm } from "../settings-ui";
@@ -130,6 +130,7 @@ export function RouterConnectionSheet({
   // A model's Default effort: saved at once, for the next chat or agent that names it without an effort.
   const chooseDefaultEffort = async (modelId: string, effort: ModelEffort | undefined) => {
     if (pendingEffort) return;
+    clearDialogErrors();
     setPendingEffort({ modelId, effort });
     const row = connection.models.find((model) => model.modelId === modelId);
     const routerDefault = row?.defaultEffort;
@@ -151,6 +152,7 @@ export function RouterConnectionSheet({
   };
 
   const readChanges = async (quiet = false) => {
+    if (!quiet) clearDialogErrors();
     try {
       const result = (await preview.mutateAsync({ params, body: {} })).payload;
       if (result.unchanged) {
@@ -166,6 +168,7 @@ export function RouterConnectionSheet({
   };
   const onApply = async () => {
     if (!changes) return;
+    clearDialogErrors();
     try {
       await apply.mutateAsync({ params, body: { revision: changes.revision } });
       setChanges(null);
@@ -178,6 +181,7 @@ export function RouterConnectionSheet({
     }
   };
   const runDisconnect = async () => {
+    clearDialogErrors();
     try {
       const result = (await disconnect.mutateAsync({ params, body: {} })).payload;
       await refreshRouterQueries();
@@ -204,6 +208,7 @@ export function RouterConnectionSheet({
     if (confirmed) await runDisconnect();
   };
   const onReconnect = async () => {
+    clearDialogErrors();
     setStarting(true);
     try {
       await startRouterConnection(connection.connectionId);

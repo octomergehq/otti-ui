@@ -1,7 +1,8 @@
 /**
  * What the sidebar's list shows and how: Needs you, and what View holds (ChatsHead.tsx): how the list is grouped and
- * sorted, whose sessions it holds, their statuses and the written filter. The device remembers View's; Needs you starts
- * off, so that the list a person comes back to holds everything. `listFilter` turns it into the filter language
+ * sorted, whose sessions it holds, their statuses and the written filter; and the one folder it shows, if the user chose to
+ * see it alone. The device remembers View's; Needs you starts off, and the whole list shows, so that the list a person
+ * comes back to holds everything. `listFilter` turns it into the filter language
  * (shared/chat-filter.ts) that the server reads: Needs you, the statuses any-of, and the written filter, all of which
  * must match. Whose isn't part of it: the head's counts are of what Whose lets in, whatever the filters.
  */
@@ -19,6 +20,8 @@ export type ListStatus = QuickFilter | MoreStatus;
 export type HeadState = {
   /** Only the sessions that need the user. Not remembered. */
   needsYou: boolean;
+  /** Show only this folder of the user's (its ID). Not remembered either. */
+  folder: string | null;
   /** `all`, `mine`, or `team:<slug>`. */
   whose: string;
   statuses: ListStatus[];
@@ -28,9 +31,9 @@ export type HeadState = {
   order: ListOrder;
 };
 
-export const INITIAL_HEAD: HeadState = { needsYou: false, whose: "all", statuses: [], text: "", grouping: "project", order: "activity" };
+export const INITIAL_HEAD: HeadState = { needsYou: false, folder: null, whose: "all", statuses: [], text: "", grouping: "project", order: "activity" };
 /** What Clear turns off: everything that narrows the list, nothing of how it is grouped and sorted. */
-export const NOTHING_NARROWS = { needsYou: false, whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
+export const NOTHING_NARROWS = { needsYou: false, folder: null, whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
 
 const STORAGE_KEY = "r5d:list-head";
 const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "done", "draft"];
@@ -45,6 +48,7 @@ function readHead(): HeadState {
     if (!stored || typeof stored !== "object") return INITIAL_HEAD;
     return {
       needsYou: false,
+      folder: null,
       whose: typeof stored.whose === "string" && (stored.whose === "all" || stored.whose === "mine" || stored.whose.startsWith("team:")) ? stored.whose : "all",
       statuses: strings(stored.statuses).filter((item): item is ListStatus => STATUSES.includes(item as ListStatus)),
       text: typeof stored.text === "string" ? stored.text.slice(0, 300) : "",
@@ -58,14 +62,18 @@ function readHead(): HeadState {
 
 export type HeadChange = Partial<HeadState> | ((state: HeadState) => Partial<HeadState>);
 
+/** Needs you is of every chat, as its number is, and one folder alone is of that folder: turning on one leaves the other. */
+const settled = (next: HeadState, change: Partial<HeadState>): HeadState => (change.needsYou && next.folder !== null ? { ...next, folder: null } : change.folder && next.needsYou ? { ...next, needsYou: false } : next);
+
 /** The list's state, View's part remembered on the device. `update` keeps its identity. */
 export function useHeadState() {
   const [state, setState] = useState<HeadState>(readHead);
   const update = useCallback((change: HeadChange) => {
     setState((previous) => {
-      const next = { ...previous, ...(typeof change === "function" ? change(previous) : change) };
+      const changed = typeof change === "function" ? change(previous) : change;
+      const next = settled({ ...previous, ...changed }, changed);
       try {
-        const { needsYou: _, ...remembered } = next;
+        const { needsYou: _needsYou, folder: _folder, ...remembered } = next;
         localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
       } catch {
         /* Storage may be unavailable. */

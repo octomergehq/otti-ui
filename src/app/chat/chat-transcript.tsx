@@ -299,11 +299,12 @@ function Outcome({ pieces }: { pieces: ToolRowOutcome[] }) {
   );
 }
 
+/** On the divider above the later messages the chat leaves behind (Continue from here). */
 function HeadMarker() {
   return (
-    <span className="flex shrink-0 items-center gap-[5px] text-xs font-medium text-slate-600 dark:text-slate-300" title="The next message continues from here">
+    <span className="flex shrink-0 items-center gap-[5px] whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300" title="The next message continues from here">
       <span aria-hidden className="size-1.5 rounded-full bg-primary/60" />
-      Head
+      Continues from here
     </span>
   );
 }
@@ -603,8 +604,6 @@ export type CallView = {
   result?: TranscriptResult & { siblings?: string[] };
   /** An active call's old result on the detached continuation after a rewind: shown faded below "No result". */
   detachedResult?: TranscriptResult & { siblings?: string[] };
-  /** Which part shows "Head". */
-  head: "call" | "result" | null;
   /** Calls start collapsed, including while streaming or running. */
   defaultOpen: boolean;
   lineStats?: { added: number; removed: number };
@@ -612,7 +611,7 @@ export type CallView = {
 
 /** Resolve a part row's call, its result and its state from the loaded items. */
 export function useCallView(row: TranscriptPartRow): CallView | null {
-  const { items, results, active, headOnPath, headId, turnDepth, agentRunning } = useTranscript();
+  const { items, results, active, headOnPath, turnDepth, agentRunning } = useTranscript();
   const item = items[row.depth];
   const node = item?.node;
   return useMemo(() => {
@@ -648,12 +647,10 @@ export function useCallView(row: TranscriptPartRow): CallView | null {
       state: onBranch ? "done" : running ? "running" : "no-result",
       result: withSiblings(onBranch),
       detachedResult: withSiblings(detached),
-      // While the agent works the head is the live end: no marker.
-      head: agentRunning ? null : headId === node.id ? "call" : onBranch && headId === onBranch.itemId ? "result" : null,
       defaultOpen: false,
       ...(lines ? { lineStats: { added: lines[0], removed: lines[1] } } : {}),
     } satisfies CallView;
-  }, [node, row.index, row.depth, row.detached, row.live, row.itemBlock, results, active, headOnPath, items, headId, agentRunning, turnDepth, item?.meta]);
+  }, [node, row.index, row.depth, row.detached, row.live, row.itemBlock, results, active, headOnPath, items, agentRunning, turnDepth, item?.meta]);
 }
 
 function RowLine({
@@ -706,7 +703,6 @@ function RowLine({
             <BranchArrows siblings={view.result.siblings} current={view.result.itemId} />
           </>
         ) : null}
-        {!open && view.head ? <HeadMarker /> : null}
       </button>
       {saved ? <TransferFileAction file={saved} origin={view.callItem?.fileOrigin ?? view.result?.node.fileOrigin ?? null} /> : null}
       {summary.progress !== undefined ? (
@@ -767,7 +763,6 @@ function ResultPart({ view, result, faded }: { view: CallView; result: NonNullab
         title="Result"
         right={
           <>
-            {view.head === "result" ? <HeadMarker /> : null}
             <time className="tabular-nums">{clockTime(time)}</time>
             <ItemMenu itemId={result.itemId} depth={result.depth} kind="result" time={time} />
           </>
@@ -824,7 +819,6 @@ export function CallRowView({ view, nested, detached }: { view: CallView; nested
                         Streaming
                       </span>
                     ) : null}
-                    {view.head === "call" ? <HeadMarker /> : null}
                     {callTime ? <time className="tabular-nums">{clockTime(callTime)}</time> : null}
                     {view.callItem ? <ItemMenu itemId={view.callItem.id} depth={view.callItem.depth} kind="call" time={callTime} /> : null}
                   </>
@@ -929,8 +923,7 @@ function OrphanRowView({ row, entry, node }: { row: TranscriptPartRow; entry: To
  * the agent read behind a disclosure.
  */
 function NoticeRowView({ row }: { row: TranscriptPartRow }) {
-  const { items, headId: currentHead, agentRunning } = useTranscript();
-  const headId = agentRunning ? null : currentHead;
+  const { items } = useTranscript();
   const [open, setOpen] = useTranscriptOpen(`row:${row.id}:notice`);
   const namesWorkers = useNamesWorkers();
   const node = items[row.depth]?.node;
@@ -970,7 +963,6 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
           {detail && !open && transfer ? <Separator /> : null}
           {detail && !open ? <span className={cn("min-w-0 truncate", transfer ? "font-mono text-xs text-slate-700 dark:text-slate-200" : "text-muted-foreground")}>{detail}</span> : null}
           {!open ? branches : null}
-          {!open && headId === node.id ? <HeadMarker /> : null}
         </button>
         {files.length === 1 ? <TransferFileAction file={files[0]!} origin={null} /> : null}
       </div>
@@ -980,7 +972,6 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
             title="Notice"
             right={
               <>
-                {headId === node.id ? <HeadMarker /> : null}
                 <time className="tabular-nums">{clockTime(time)}</time>
                 <ItemMenu itemId={node.id} depth={row.depth} kind="notice" time={time} text={text} />
               </>
@@ -1086,10 +1077,11 @@ export function WorkRowView({ row }: { row: Extract<TranscriptRow, { type: "work
 /**
  * One divider per turn: what it ran on, the model and effort as the
  * composer's chip shows them and the worker, then when the turn ended, how
- * long it took, and "Head" when the turn ends at the head. A narrow pane
- * wraps the time onto a line of its own rather than shortening the names;
- * only a name wider than the pane is shortened. A teammate's read of a shared
- * session shows the model and effort only, no worker.
+ * long it took, and, above the later messages the chat leaves behind, that
+ * it continues from here. A narrow pane wraps the time, and then the marker,
+ * onto a line of its own rather than shortening the names; only a name wider
+ * than the pane is shortened. A teammate's read of a shared session shows the
+ * model and effort only, no worker.
  */
 export function TurnDivider({ row }: { row: Extract<TranscriptRow, { type: "divider" }> }) {
   const modelProviders = useContext(TranscriptModelProvidersContext);
@@ -1124,8 +1116,8 @@ export function TurnDivider({ row }: { row: Extract<TranscriptRow, { type: "divi
             +{duration}
           </span>
         ) : null}
-        {row.head ? <HeadMarker /> : null}
       </span>
+      {row.head ? <HeadMarker /> : null}
     </div>
   );
 }
@@ -1161,7 +1153,7 @@ export function StreamingCallRows({ calls, nested }: { calls: StreamingToolCall[
     <>
       {calls.map((call, index) => {
         const callId = isToolRecord(call) && typeof call.id === "string" ? call.id : `streaming-${index}`;
-        const view: CallView = { openKey: `stream:${callId}`, call, state: "streaming", head: null, defaultOpen: false };
+        const view: CallView = { openKey: `stream:${callId}`, call, state: "streaming", defaultOpen: false };
         return <CallRowView key={callId} view={view} nested={nested} detached={false} />;
       })}
     </>

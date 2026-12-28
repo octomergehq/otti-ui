@@ -2,18 +2,22 @@
  * The head of the sidebar's chats, one line over them: what the list holds ("Chats", or how many of them show while
  * something narrows it, with Clear), and **View**, a menu in words with everything that changes the list: how it is
  * grouped and sorted, whose chats it holds (for someone in a team), what their agents do, and a name, where a filter can
- * be written too. View says how many of its filters are on. On a phone, where nothing stands over the list, Needs you is
- * here too, what the list holds has a line of its own while something narrows it, and View opens as a sheet.
+ * be written too. View says how many of its filters are on. Beside it, `+` makes a folder or a project. While several chats
+ * are chosen, what can be done with them takes the line's place (`chosen`). On a phone, where nothing stands over the list,
+ * Needs you is here too, what the list holds has a line of its own while something narrows it, and View opens as a sheet.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ChevronDown, CircleCheck, CircleStop, FilePen, LoaderCircle, MessageCircleQuestion, Watch } from "lucide-react";
+import { useNavigate } from "@richie-router/react";
+import { ChevronDown, CircleCheck, CircleStop, FilePen, FolderGit2, FolderPlus, LoaderCircle, MessageCircleQuestion, Plus, Watch } from "lucide-react";
 import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { HeadState, ListGrouping, ListOrder, ListStatus } from "./head-state";
 import { FilterHelp, MarkAllSeen, MarkAllSeenLine, type MarkAllSeenProps } from "./ListHead";
-import { useKeyboardFocusBack } from "./menu";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { openFolderDialog } from "@/app/folders/folder-dialogs";
+import { MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
 import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
 import { TONE } from "./tones";
 
@@ -55,12 +59,13 @@ export function ChatsHead({
   shown,
   loading,
   unseen,
+  chosen,
 }: {
   phone: boolean;
   head: HeadState;
   /** Keeps its identity, so that a name being typed applies after its pause however often the list refreshes. */
   onChange: (change: Partial<HeadState>) => void;
-  /** Shows every chat again: Needs you and View's filters off. */
+  /** Shows every chat again: Needs you, the one folder and View's filters off. */
   onClear: () => void;
   /** The user's teams: with none there is no choice of whose chats to list. */
   teams: ReadonlyArray<{ slug: string; name: string }>;
@@ -74,6 +79,8 @@ export function ChatsHead({
   loading: boolean;
   /** What Mark all as seen would mark, while the list is of what is unseen or needs the user. */
   unseen: MarkAllSeenProps | null;
+  /** The line for the chats chosen in the list (list-selection.tsx); null while there are none. */
+  chosen: ReactNode;
 }) {
   const holds = (
     <span role="status" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
@@ -82,22 +89,25 @@ export function ChatsHead({
   );
   return (
     <div className="shrink-0 px-2 pt-1.5 pb-0.5">
-      <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 pl-0.5 max-md:h-10 max-md:gap-1">
-        {phone ? (
-          <>
-            <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
-            <span className="flex-1" />
-          </>
-        ) : (
-          holds
-        )}
-        {head.needsYou || filtersOn > 0 ? (
-          <button type="button" aria-label="Clear filters" onClick={onClear} className={HEAD_BUTTON}>
-            Clear
-          </button>
-        ) : null}
-        <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />
-      </div>
+      {chosen ?? (
+        <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 pl-0.5 max-md:h-10 max-md:gap-1">
+          {phone ? (
+            <>
+              <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
+              <span className="flex-1" />
+            </>
+          ) : (
+            holds
+          )}
+          {head.needsYou || head.folder !== null || filtersOn > 0 ? (
+            <button type="button" aria-label="Clear filters" onClick={onClear} className={HEAD_BUTTON}>
+              Clear
+            </button>
+          ) : null}
+          <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />
+          <NewMenu />
+        </div>
+      )}
       {phone ? (
         loading || shown ? (
           <div className="flex min-h-9 items-center gap-2 pl-1.5">
@@ -129,6 +139,32 @@ function PhoneNeedsYou({ on, onToggle }: { on: boolean; onToggle: () => void }) 
       Needs you
       <NeedsYouCount count={count} />
     </button>
+  );
+}
+
+function NewMenu() {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  return (
+    <RowMenu
+      open={open}
+      onOpenChange={setOpen}
+      label="New folder or project"
+      focusBack="keyboard"
+      contentClassName="w-48"
+      trigger={
+        <button type="button" aria-label="New folder or project" title="New folder or project" className={cn(HEAD_BUTTON, "w-6 justify-center px-0 data-[state=open]:bg-muted max-md:w-9 max-md:px-0")}>
+          <Plus className="size-3.5 max-md:size-4" aria-hidden="true" />
+        </button>
+      }
+    >
+      <MenuItem icon={<FolderPlus />} onSelect={() => openFolderDialog({ kind: "new", parent: null })}>
+        New folder…
+      </MenuItem>
+      <MenuItem icon={<FolderGit2 />} onSelect={() => void navigate({ to: APP_ROUTE_PATHS.newProject })}>
+        New project
+      </MenuItem>
+    </RowMenu>
   );
 }
 

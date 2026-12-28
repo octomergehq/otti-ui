@@ -12,6 +12,7 @@ import { formatUsd } from "../../../shared/billing-plans";
 import { teamRepositoryLabel } from "../../../shared/teams";
 import { TeamNotFound } from "./team-page";
 import { AppLink, PersonAvatar, relativeTime, TEAMS_QUERY_KEY } from "./team-ui";
+import { TEAM_SHARE_LIMITS_QUERY_KEY, TeamShareUse, useTeamShareLimits } from "./share-limit";
 import { apiErrorMessage } from "@/api/api-error";
 import { Invitations } from "./team-invitations";
 
@@ -31,6 +32,8 @@ function Members({ team, userId }: { team: string; userId: string }) {
   const sharesQuery = api.getTeamShares.useQuery({ queryKey: ["getTeamShares", team], queryData: { params: { team } }, retry: false });
   const tabs = useTeamTabCounts(team);
   const { billing } = useBilling();
+  // What the team shares without the Team plan; null where it has no limit.
+  const { limitOf } = useTeamShareLimits(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | "leave" | "delete">(null);
@@ -38,6 +41,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
   if (teamQuery.error || teamQuery.data?.status !== 200) return <TeamNotFound />;
   const { team: view, members, invitations } = teamQuery.data.payload;
   const admin = view.role === "admin";
+  const shareLimit = limitOf(view.slug);
   const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload.shares : [];
   // The team's Team plan, where it covers the team: what a member costs it a period.
   const subscription = billing?.teams.find((entry) => entry.slug === view.slug)?.subscription;
@@ -46,6 +50,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
   const refresh = () => Promise.all([
     queryClient.invalidateQueries({ queryKey: ["getTeam", team] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamShares", team] }),
+    queryClient.invalidateQueries({ queryKey: [...TEAM_SHARE_LIMITS_QUERY_KEY] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamWork", team] }),
     queryClient.invalidateQueries({ queryKey: [...TEAMS_QUERY_KEY] }),
     // Members are who the team's Team plan covers and bills.
@@ -128,6 +133,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
 
         <section aria-labelledby="shares-heading" className="space-y-2">
           <h2 id="shares-heading" className="text-sm font-medium">Shared with {view.name}</h2>
+          {shareLimit ? <TeamShareUse limit={shareLimit} /> : null}
           {shares.length === 0 ? (
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Nothing is shared with the team yet.</p>
           ) : (
@@ -167,7 +173,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
             <DialogDescription>
               {confirm === "delete"
                 ? `Members lose access to everything shared with the team, or with them in it, its shares and invitations are removed, and its links stop working. This can't be undone.${seatPrice ? " A team whose Team plan still renews can't be deleted: cancel the plan on the Billing tab first." : ""}`
-                : `You lose access to what the team's members shared, and what you shared with the team, or with members of it, stops being shared.${seatPrice ? " The team's Team plan stops covering you: your agents run with a plan of your own." : ""}`}
+                : `You lose access to what the team's members shared, and what you shared with the team, or with members of it, stops being shared.${seatPrice ? " The team's Team plan stops covering you: you go on with Free, unless you have a plan of your own." : ""}`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">

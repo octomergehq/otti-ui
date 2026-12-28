@@ -15,7 +15,7 @@ export type TerminalMessage =
   | { type: "shell_pty_status"; message: string }
   | { type: "shell_pty_opened"; ptyId: string; workerLabel: string }
   /** Polled output arrives decoded; streamed output arrives as the PTY's raw
-   * bytes, which xterm decodes incrementally itself. */
+   * bytes, in whole characters. */
   | { type: "shell_pty_output"; ptyId: string; data: string | Uint8Array }
   | ({ type: "shell_pty_exit"; ptyId: string } & TerminalExit)
   /** `reopen`: the previous shell is gone and nothing is open, so the page
@@ -90,7 +90,7 @@ const UNCONFIRMED_PTY_POLL_LIMIT = 10;
  * channel is a bare code. */
 const NUL_INPUT_UNSUPPORTED = "nul_input_unsupported";
 const NUL_INPUT_UNSUPPORTED_NOTICE =
-  "Ctrl-Space or Ctrl-@ (NUL) was not sent: this worker cannot deliver it to a terminal yet. The shell is unaffected, and other keys still reach it. An update of r5d-worker, then a restart of the worker once none of its commands run, lets it.";
+  "Ctrl-Space or Ctrl-@ (NUL) was not sent: this worker cannot deliver it to a terminal yet. The shell is unaffected, and other keys still reach it. The worker can once it is updated, then restarted while none of its commands run.";
 
 /** Browsers open the live channel next to the page; nothing else (tests, SSR) has a page. */
 function defaultStreamFactory(): StreamFactory | undefined {
@@ -161,6 +161,8 @@ export class ProductTerminal {
   private cursor = 0;
   private pollEpoch = 0;
   private activeActionId?: string;
+  /** The open under way that `show` put another shell in place of. */
+  private givenUp?: TerminalAction;
   private inputTimer?: ReturnType<typeof setTimeout>;
   private retryTimer?: ReturnType<typeof setTimeout>;
   private pollTimer?: ReturnType<typeof setTimeout>;
@@ -228,6 +230,28 @@ export class ProductTerminal {
     if (this.saved.ptyId || this.saved.pending.some(action => action.method === "open")) return undefined;
     const exit = this.saved.exit;
     return exit && typeof exit === "object" ? exit : undefined;
+  }
+  /** Shows the shell `ptyId` in place of this tab's: one of the chat's that a person chose among its commands, which
+   * another tab, another device or the CLI may have opened. The one shown before goes on without this tab. */
+  show(ptyId: string, workerLabel?: string) {
+    if (this.saved.ptyId === ptyId) return;
+    this.stopStream();
+    this.pollEpoch++;
+    clearTimeout(this.pollTimer);
+    // A shell this tab was opening would take the chosen one's place.
+    const [first] = this.saved.pending;
+    if (first?.method === "open" && first.id === this.activeActionId) this.givenUp = first;
+    this.saved.pending = this.saved.pending.filter(action => action.method !== "open");
+    this.saved.ptyId = ptyId;
+    this.saved.workerLabel = workerLabel;
+    delete this.saved.exit;
+    this.confirmedPty = false;
+    this.unconfirmedPolls = 0;
+    this.cursor = 0;
+    try { this.persist(); } catch { /* Shown all the same; a reload forgets the choice. */ }
+    if (!this.listeners.size) return;
+    this.connection("connecting");
+    this.startPolling();
   }
   /** The person opens another shell: the last one's end no longer decides. */
   forgetExit() {
@@ -311,6 +335,15 @@ export class ProductTerminal {
         this.activeActionId = action.id;
         const response = await callWithTimeout(this.call, this.url, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", ...workspaceSessionHeaders(this.sessionId ?? "") }, body: JSON.stringify(action) });
         const result = await readJsonResponse<{ id?: string; ptyId?: string; workerLabel?: string; error?: string; message?: string; rejectedBeforeAdmission?: boolean }>(response, "Terminal temporarily unavailable");
+        if (this.givenUp === action) {
+          // Nobody sees the shell it opened: it ends.
+          this.givenUp = undefined;
+          if (response.ok && result.ptyId) {
+            this.saved.pending.unshift({ id: crypto.randomUUID(), method: "close", ptyId: result.ptyId });
+            this.persist();
+          }
+          continue;
+        }
         if (!response.ok) {
           if (result.rejectedBeforeAdmission === true && RETRYABLE_TERMINAL_REFUSALS.has(result.error ?? ""))
             throw new Error(RETRYABLE_TERMINAL_REASONS[result.error ?? ""] ?? "the worker is switching releases");
@@ -382,8 +415,11 @@ export class ProductTerminal {
         this.startStream();
       }
     } catch (error) {
-      if (this.saved.pending[0]?.method === "open") this.emit({ type: "shell_pty_status", message: `Waiting for worker shell; retrying the same request (${error instanceof Error ? error.message : "connection interrupted"}).` });
-      this.connection("connecting");
+      if (this.givenUp) this.givenUp = undefined;
+      else {
+        if (this.saved.pending[0]?.method === "open") this.emit({ type: "shell_pty_status", message: `Waiting for worker shell; retrying the same request (${error instanceof Error ? error.message : "connection interrupted"}).` });
+        this.connection("connecting");
+      }
       this.retryTimer = setTimeout(() => void this.flush(), 1500);
     } finally { this.activeActionId = undefined; this.pumping = false; }
   }
@@ -513,6 +549,8 @@ export class ProductTerminal {
     try {
       const response = await callWithTimeout(this.call, withTerminalQuery(this.url, { ptyId, after: this.cursor }), { credentials: "same-origin", headers: workspaceSessionHeaders(this.sessionId ?? "") });
       const result = await readJsonResponse<{ events?: Array<{ type: string; data?: string; exitCode?: number | null; signal?: number | string | null; reason?: string | null }>; nextCursor?: number; error?: string }>(response, "Could not read terminal output");
+      // Asked before the channel took over, or about a shell this tab no longer shows (`show`).
+      if (epoch !== this.pollEpoch) return;
       if (!response.ok) {
         const gone = result.error === "run_not_found" || result.error === "terminal_not_found";
         const rejectedBeforeAdmission = (result as { rejectedBeforeAdmission?: unknown }).rejectedBeforeAdmission === true;
@@ -546,7 +584,6 @@ export class ProductTerminal {
         }
         throw new Error(result.error ?? "Could not read terminal output");
       }
-      if (epoch !== this.pollEpoch) return;
       this.unconfirmedPolls = 0;
       this.workerUnavailableSince = undefined;
       if (!Array.isArray(result.events) || typeof result.nextCursor !== "number" || !Number.isSafeInteger(result.nextCursor) || result.nextCursor < this.cursor) throw new Error("Invalid terminal cursor");

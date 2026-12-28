@@ -109,7 +109,7 @@ export function ProductNavbar({
     // Full width: the bars' backgrounds reach the window's edge, and what sits
     // on their right keeps beside the page's scrollbar place. It covers
     // the page's top: the composer's `@` list keeps clear of it (data-page-cover,
-    // mention-list-placement.ts). Inside Otti Desktop its bars are the window's
+    // mention-list-placement.ts). Inside the desktop app its bars are the window's
     // title bar on macOS (src/app/desktop/titlebar.css).
     <header data-page-cover="top" data-desktop-titlebar={inDesktop ? "navbar" : undefined} className="fixed top-0 z-40 left-0 right-0 h-12 flex items-center pointer-events-none">
       {/* Opaque, with no blur: what blurs is a layer of its own, which Safari on iOS leaves blank for a moment when a

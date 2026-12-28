@@ -159,7 +159,7 @@ export function TeamsTab({ active }: { active: boolean }) {
         await client.acceptTeamInvitation({ params: { invitationId: invitation.id } });
         if (billingOn && (await teamPlanCovers(invitation.team.slug))) {
           toast(`You joined ${invitation.team.name}.`, {
-            description: "Its Team plan covers you: your agents run with Standard's limits, paid by the team.",
+            description: "Its Team plan covers you: you have Standard's limits, paid by the team.",
           });
         }
         const projects = await joinedTeamProjects(invitation.team);
@@ -309,7 +309,7 @@ export function TeamsTab({ active }: { active: boolean }) {
               <p className="text-xs text-muted-foreground">
                 {invitations.length > 0
                   ? "Create a team, or accept an invitation above."
-                  : "Share chats, branches or whole projects read-only with a team."}
+                  : "Share chats read-only with a team."}
               </p>
             </div>
             <Button variant="outline" className="h-9 w-full justify-center gap-1.5" onClick={() => setCreateOpen(true)}>
@@ -425,7 +425,7 @@ function TeamSidebarRow({
       data-row-key={rowKey}
       data-selected={selected || undefined}
       data-menu={menu.open ? "open" : undefined}
-      className={cn(ROW_FRAME, "min-h-[44px] gap-2.5 py-1.5 pl-2 pr-8 max-md:min-h-[48px] max-md:pr-10", selected && SELECTED_ROW)}
+      className={cn(ROW_FRAME, "min-h-[44px] gap-2.5 py-1.5 pl-2 pr-8 touch:min-h-[48px] touch:pr-10", selected && SELECTED_ROW)}
       onFocus={() => onFocusRow(rowKey)}
       onContextMenu={(event) => {
         event.preventDefault();

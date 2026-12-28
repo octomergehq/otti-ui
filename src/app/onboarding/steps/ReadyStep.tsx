@@ -1,10 +1,7 @@
 /**
- * Step 6, Ready: what the checklist built, the first task, and
- * how to follow agents from anywhere.
+ * The last step, Ready: the first task, and how to follow agents from
+ * anywhere. What the checklist built is in its cards above.
  *
- * - **The summary:** the models by where they come from, the workers, what
- *   Access gives every agent (names only, and a saved AGENTS.md) and the
- *   browser.
  * - **The first task:** New Chat's own composer (prompt.tsx: the text with its
  *   attachments, the model and effort, the worker and the browser), in a
  *   project: one of the account's, a source of each offered git provider (a
@@ -17,14 +14,13 @@
  *   is sent. Sending without a browser asks once more, unless the Browser step
  *   was skipped. The composer keeps its draft (text, files, model) in this
  *   browser; the project, worker and browser chosen stay in this tab while the
- *   user visits another step. Where billing is on it waits for a plan
- *   ("Choose a plan first", the Plan step).
- * - **Follow from anywhere:** a QR code to this r5d, and the r5dctl commands
- *   to install it, sign in, list models and a project's sessions, follow a
- *   session and steer it.
+ *   user visits another step.
+ * - **Follow from anywhere:** a QR code to this r5d, and, in a browser, the
+ *   r5dctl commands to install it, sign in, list models and a project's
+ *   sessions, follow a session and steer it.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { useNavigate } from "@richie-router/react";
+import { Link, useNavigate } from "@richie-router/react";
 import { CircleCheck, FolderOpen, FolderPlus, Smartphone, Sparkles, Terminal } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -47,15 +43,11 @@ import { RepositoryReadySource, useProviderRepositories, type RepositoryChoice }
 import { GIT_PROVIDER_IDS, type GitProviderDescriptor, type GitProviderId } from "../../../../shared/git-providers";
 import type { SessionTarget } from "../../../../shared/session-target";
 import { appOrigin, installCommandNames, signInCommand } from "@/app/settings/machines/client-info";
-import { connectionModels, listConnections, providerLabel } from "@/app/settings/models/connections";
-import { modelLabel } from "../../../../shared/model-catalog";
-import { browserReadNow, observedLiveness } from "../../../../shared/external-freshness";
-import { canRunAgents, defaultConnection, menuWorkers, workspaceWorkers } from "../onboarding-state";
-import { Callout, NameCode, STEP_BUTTON, StatusDot, StepFooter, StepLead, SubHeading } from "../onboarding-ui";
+import { defaultConnection, workspaceWorkers } from "../onboarding-state";
+import { Callout, STEP_BUTTON, StepFooter, StepLead, SubHeading } from "../onboarding-ui";
 import { QrCode } from "../qr-code";
-import { browserName, chromeVersionOf, shownBrowser } from "./BrowserStep";
-import { planSummary } from "./PlanStep";
 import type { StepContext } from "../step-context";
+import type { BillingView } from "../../../../shared/billing";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
@@ -64,10 +56,16 @@ import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 const DRAFT_KEY = "r5d:onboarding:first-task";
 /** The composer's draft (its text, files, model and effort), kept in this browser like New Chat's (draft-storage.ts). */
 const COMPOSER_DRAFT: ComposerDraftOwner = { scopeKey: "onboarding", sessionId: "first-task" };
+/** Example tasks: for a project that has code, and for a new one, which is empty. */
 const EXAMPLES = [
   "Explain how this project is organized and how to run it",
   "Find out why the tests fail and fix them",
-  "Add a /healthz endpoint and run it on the worker",
+  "Add a /healthz endpoint and run it",
+];
+const NEW_PROJECT_EXAMPLES = [
+  "Make a website with a page about me, and show me a screenshot",
+  "Write a script that finds large files I no longer use",
+  "Build a small game I can play in my browser",
 ];
 
 /**
@@ -134,47 +132,22 @@ function freeSlug(base: string, taken: readonly string[]) {
   return `${base}-${Date.now() % 1000}`;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/** The Models row: how many models come from Open LLM Router and from each connection added directly, and the default. */
-function ModelsLine({ ctx }: { ctx: StepContext }) {
-  const providers = ctx.facts.providers;
-  const entry = defaultConnection(providers);
-  if (!providers || !entry)
-    return (
-      <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => ctx.go("models")}>
-        Not connected
-      </button>
-    );
-  const routerIds = new Set((ctx.router.state?.connections ?? []).map((connection) => connection.connectionId));
-  const enabled = listConnections(providers).filter((candidate) => candidate.connection.enabled);
-  const routerCount = enabled.filter((candidate) => routerIds.has(candidate.connection.id)).reduce((sum, candidate) => sum + connectionModels(candidate).length, 0);
-  const parts = [
-    ...(routerCount ? [{ count: routerCount, from: "Open LLM Router" }] : []),
-    ...enabled
-      .filter((candidate) => !routerIds.has(candidate.connection.id) && connectionModels(candidate).length)
-      .map((candidate) => ({ count: connectionModels(candidate).length, from: `${candidate.connection.name} (${providerLabel(candidate.type)})` })),
-  ];
-  const models = connectionModels(entry);
-  const model = models.find((candidate) => candidate.modelId === providers.defaultModelId) ?? models[0];
+/** Somebody on Free reads how many agents it runs at once, with the way to the plans. Nothing for the others. */
+function FreePlanLine({ view }: { view: BillingView | null }) {
+  if (view?.access.reason !== "free" || !view.freePlan) return null;
+  const { name, limits } = view.freePlan;
   return (
-    <>
-      {parts.map((part, index) => (
-        <span key={part.from}>
-          {index ? (index === parts.length - 1 ? " and " : ", ") : null}
-          {index ? `${part.count} from ${part.from}` : `${plural(part.count, "model")} from ${part.from}`}
-        </span>
-      ))}
-      {model ? (
-        <>
-          {parts.length ? " · " : ""}default <NameCode>{modelLabel(model)}</NameCode>
-        </>
-      ) : null}
-    </>
+    <p className="text-sm text-muted-foreground">
+      You're on {name}: {limits.maxParallelRuns} agents at once.{" "}
+      <Link to={APP_ROUTE_PATHS.plans} className="font-medium text-foreground underline underline-offset-4">
+        See the plans
+      </Link>
+    </p>
   );
 }
 
-/** Follow and steer from anywhere: this r5d on a phone, and r5dctl in a terminal, its commands highlighted as shell. */
+/** Follow and steer from anywhere: this r5d on a phone, and r5dctl in a terminal, its commands highlighted as shell. The
+ * desktop app shows the phone alone: whoever uses it came without a terminal. */
 function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: string | null }) {
   const id = useId();
   const origin = appOrigin();
@@ -200,35 +173,36 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
       <SubHeading id={`${id}-title`} className="text-base">
         Follow from anywhere
       </SubHeading>
-      <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <div className={cn("grid min-w-0 gap-3", !ctx.here && "md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]")}>
         <div className="min-w-0 space-y-2 rounded-lg border bg-card p-3">
           <p className="flex items-center gap-2 text-sm font-medium">
             <Smartphone aria-hidden className="size-4 text-muted-foreground" />
             On your phone
           </p>
-          <div className="flex min-w-0 items-start gap-3 md:flex-col">
+          <div className={cn("flex min-w-0 items-start gap-3", !ctx.here && "md:flex-col")}>
             <QrCode value={origin} label={`QR code for ${origin}`} className="size-28 shrink-0" />
             <p className="min-w-0 text-xs text-muted-foreground">
-              Scan to open <span className="break-all font-mono">{origin.replace(/^https?:\/\//, "")}</span>. Follow every agent, answer their questions and steer them; the
-              work keeps running on your workers.
+              Scan to open <span className="break-all font-mono">{origin.replace(/^https?:\/\//, "")}</span>. Follow your agents there, answer their questions and steer them.
             </p>
           </div>
         </div>
-        <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
-          <div className="flex min-w-0 items-center justify-between gap-2 border-b bg-muted/40 py-1 pl-3 pr-1">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              <Terminal aria-hidden className="size-4 text-muted-foreground" />
-              In a terminal
+        {ctx.here ? null : (
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-card">
+            <div className="flex min-w-0 items-center justify-between gap-2 border-b bg-muted/40 py-1 pl-3 pr-1">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <Terminal aria-hidden className="size-4 text-muted-foreground" />
+                In a terminal
+              </p>
+              <CopyButton text={commands} variant="ghost" size="sm" label="Copy" copiedLabel="Copied" title={`Copy the ${cli} commands`} copiedTitle={`Copied the ${cli} commands`} className={STEP_BUTTON} />
+            </div>
+            <pre tabIndex={0} aria-label={`${cli} commands`} className="overflow-x-auto p-3 font-mono text-xs leading-5 focus-visible:outline-2 focus-visible:outline-ring">
+              <HighlightedCode code={commands} language="bash" />
+            </pre>
+            <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+              The first command installs the command line from {PRODUCT_NAME}'s registry; the second signs it in, and you approve it here. A chat's session ID is in its address.
             </p>
-            <CopyButton text={commands} variant="ghost" size="sm" label="Copy" copiedLabel="Copied" title={`Copy the ${cli} commands`} copiedTitle={`Copied the ${cli} commands`} className={STEP_BUTTON} />
           </div>
-          <pre tabIndex={0} aria-label={`${cli} commands`} className="overflow-x-auto p-3 font-mono text-xs leading-5 focus-visible:outline-2 focus-visible:outline-ring">
-            <HighlightedCode code={commands} language="bash" />
-          </pre>
-          <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-            The first command installs {cli} from {PRODUCT_NAME}'s registry; the second signs it in, and you approve it here. A chat's session ID is in its address.
-          </p>
-        </div>
+        )}
       </div>
     </section>
   );
@@ -310,16 +284,9 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const listRepository = choice?.kind === "repository" ? (listCandidates.find((repository) => repository.id === choice.repositoryId) ?? listCandidates[0] ?? null) : null;
   const listSlug = choice?.kind === "repository" ? (choice.slug ?? (listRepository ? suggestProjectSlug(listRepository, takenSlugs) : "")) : "";
 
-  const browsersNow = browserReadNow(ctx.facts.browsers?.serverTime, ctx.facts.browsersReadAt, ctx.facts.browsersFailedAt, Date.now());
-  const browser = shownBrowser(ctx.facts.browsers?.browsers ?? []);
-  const browserLive = !!browser && observedLiveness(browser, browsersNow) !== "disconnected";
-
-  const workers = menuWorkers(ctx.facts);
   const models = defaultConnection(ctx.facts.providers);
   const hasWorker = workspaceWorkers(ctx.facts.workers).length > 0;
-  // Where billing is on, agents run with a plan: the first task waits for one.
-  const planNeeded = !canRunAgents(ctx.facts);
-  const ready = !!models && hasWorker && !planNeeded;
+  const ready = !!models && hasWorker;
   const firstTask = !ctx.facts.hasChat;
 
   // The chat opens once a task the step started is sent (or saved as the chat's draft), as its queue entry links to it;
@@ -395,7 +362,9 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   };
 
   const missing = [!models ? "models" : null, !hasWorker ? "host" : null].filter((step): step is "models" | "host" => !!step);
-  const chrome = browser ? chromeVersionOf(browser) : null;
+  /** The step to do first, by what its button is called there. */
+  const connectLabel = (step: "models" | "host") =>
+    step === "models" ? (ctx.here ? "Connect your agents" : "Connect your models") : !ctx.here ? "Connect a worker" : ctx.here.platform === "win32" ? "Connect a computer" : "Connect this computer";
   const choiceKey = (value: ProjectChoice | null) => (value ? ("provider" in value ? `${value.kind}:${value.provider}` : value.kind) : null);
   const sourceButton = (key: string, icon: ReactNode, label: string, next: () => ProjectChoice) => {
     return (
@@ -428,67 +397,13 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
         {ready ? (
           <span className="flex items-start gap-2">
             <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-            <span>Your workspace is ready. Agents run on your workers with your models; you follow and steer them from any device.</span>
+            <span>Your workspace is ready.</span>
           </span>
         ) : (
           "Almost there."
         )}
       </StepLead>
-
-      <dl className="grid min-w-0 gap-x-6 gap-y-2 text-sm sm:grid-cols-[7rem_minmax(0,1fr)]">
-        <dt className="font-medium">Models</dt>
-        <dd className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
-          <ModelsLine ctx={ctx} />
-        </dd>
-        <dt className="font-medium">Workers</dt>
-        <dd className="min-w-0 text-muted-foreground">
-          {hasWorker ? (
-            <span className="flex flex-wrap gap-x-3 gap-y-1">
-              {workers.map((worker) => (
-                <span key={worker.id} className="inline-flex items-center gap-1.5">
-                  <StatusDot tone={worker.live ? (worker.liveness === "stale" ? "warn" : "ok") : "muted"} />
-                  <span className="font-mono">{worker.label}</span>
-                </span>
-              ))}
-            </span>
-          ) : (
-            <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => ctx.go("host")}>
-              None connected
-            </button>
-          )}
-        </dd>
-        <dt className="font-medium">Browser</dt>
-        <dd className="min-w-0 text-muted-foreground">
-          {browser ? (
-            <>
-              {installCommandNames(ctx.facts.workers).browser} on <NameCode>{browserName(browser)}</NameCode>
-              {chrome ? ` · Chrome ${chrome.split(".")[0]}` : ""}
-              {browserLive ? "" : " · disconnected"}
-            </>
-          ) : (
-            <>
-              None (optional) ·{" "}
-              <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => ctx.go("browser")}>
-                Connect a browser
-              </button>
-            </>
-          )}
-        </dd>
-        {ctx.facts.billing.on ? (
-          <>
-            <dt className="font-medium">Plan</dt>
-            <dd className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">
-              {planNeeded ? (
-                <button type="button" className="font-medium text-primary underline-offset-4 hover:underline" onClick={() => ctx.go("plan")}>
-                  None yet
-                </button>
-              ) : (
-                planSummary(ctx.facts)
-              )}
-            </dd>
-          </>
-        ) : null}
-      </dl>
+      <FreePlanLine view={ctx.facts.billing} />
 
       {missing.length ? (
         <Callout
@@ -496,25 +411,11 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
           title={missing.length === 2 ? "Two steps before a first task" : "One step before a first task"}
           actions={missing.map((step) => (
             <Button key={step} type="button" variant="outline" size="sm" className={STEP_BUTTON} onClick={() => ctx.go(step)}>
-              {step === "models" ? "Connect your models" : "Connect a worker"}
+              {connectLabel(step)}
             </Button>
           ))}
         >
-          <p>Agents need a model and a machine.</p>
-        </Callout>
-      ) : null}
-
-      {planNeeded ? (
-        <Callout
-          tone="warn"
-          title="Choose a plan first"
-          actions={
-            <Button type="button" variant="outline" size="sm" className={STEP_BUTTON} onClick={() => ctx.go("plan")}>
-              Choose a plan
-            </Button>
-          }
-        >
-          <p>Agents run with a plan. Your task, models and workers stay here meanwhile.</p>
+          <p>Agents need a model, and a computer to work on.</p>
         </Callout>
       ) : null}
 
@@ -535,7 +436,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
                     choice?.kind === "source" && choice.provider === provider.id ? choice : { kind: "source", provider: provider.id, projectId: null },
                   ),
             )}
-            {sourceButton("new", <FolderPlus aria-hidden className="size-4" />, "No remote", () => ({ kind: "new", slug: choice?.kind === "new" ? choice.slug : freeSlug("first-project", takenSlugs) }))}
+            {sourceButton("new", <FolderPlus aria-hidden className="size-4" />, "New project", () => ({ kind: "new", slug: choice?.kind === "new" ? choice.slug : freeSlug("first-project", takenSlugs) }))}
           </div>
           {choice?.kind === "existing" ? (
             <div className="min-w-0">
@@ -599,7 +500,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
                 {target.problem ??
                   (target.destination && "newProject" in target.destination && target.destination.newProject.projectId
                     ? `${PRODUCT_NAME} makes its first commit when the task starts.`
-                    : `${PRODUCT_NAME} creates it when the task starts, with an initial commit on main and without a remote; add one later in its settings.`)}
+                    : "It starts empty. You can connect it to a repository later in its settings.")}
               </p>
             </div>
           ) : (
@@ -609,25 +510,28 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
 
         {/* New Chat's composer (prompt.tsx): its message goes to New Chat's queue, which creates a new project first. */}
         <div className="min-w-0 space-y-2">
-          <NewConversationPrompt
-            ref={composer}
-            target={sessionTarget}
-            composer={{
-              ready: !!target.destination && !busy,
-              draftOwner: COMPOSER_DRAFT,
-              workerLabel: draft.workerLabel,
-              onWorkerChange: (label) => update({ workerLabel: label }),
-              browserId: draft.browserId,
-              onBrowserChange: (browserId) => update({ browserId }),
-              onSendingChange: setSending,
-              enqueue,
-            }}
-          />
+          {/* As high while its models load as afterwards, so what is below stays where it is. */}
+          <div className="min-h-36">
+            <NewConversationPrompt
+              ref={composer}
+              target={sessionTarget}
+              composer={{
+                ready: !!target.destination && !busy,
+                draftOwner: COMPOSER_DRAFT,
+                workerLabel: draft.workerLabel,
+                onWorkerChange: (label) => update({ workerLabel: label }),
+                browserId: draft.browserId,
+                onBrowserChange: (browserId) => update({ browserId }),
+                onSendingChange: setSending,
+                enqueue,
+              }}
+            />
+          </div>
           <NewChatQueueList ids={draft.entryIds} />
         </div>
 
         <div role="group" aria-label="Example tasks" className="flex flex-wrap gap-2">
-          {EXAMPLES.map((example) => (
+          {(choice?.kind === "new" ? NEW_PROJECT_EXAMPLES : EXAMPLES).map((example) => (
             <button
               key={example}
               type="button"

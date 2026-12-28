@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 import { copyTeamSessionLink, TeamMenuDialogs, type TeamMenuDialog } from "./team-session-actions";
 import { isTeamBranchView, useTeamSessionGitButton } from "./team-branch-view-panel";
 import { AppLink, PersonAvatar } from "./team-ui";
-import { readerSessionName, useReaderSessionInfo, type ReaderSessionInfo, type SharedSessionInfo } from "./shared-session-info";
+import { readerSessionName, readsBranch, useReaderSessionInfo, type ReaderSessionInfo, type SharedSessionInfo } from "./shared-session-info";
 import { useReaderSessionNavigation } from "./reader-navigation";
 import { teamChatSessionQueryKey, teamSessionsBasePath } from "@/app/chat/chat-session-registry";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
@@ -477,12 +477,12 @@ export function SharedSessionHeader({ team, sessionId, onBack, needsYou, leading
   const belowSidebar = !!info && !!panels && !besideSidebar && !hasModal && panels.room !== null;
   // The branch's Git and Code open beside the chat where the page has room for the side panel, as the owner's views
   // do, and over it where it hasn't (shared-session-page.tsx): a teammate has no pages for them.
-  const teamGit = useTeamSessionGitButton(belowSidebar && info?.session.branchName != null ? team : null, sessionId);
+  const teamGit = useTeamSessionGitButton(belowSidebar && readsBranch(info) ? team : null, sessionId);
   const request = panels?.request ?? null;
   const shownView = panels ? (panels.activePanel ?? (panels.room === false && request && isTeamBranchView(request.view) ? request.view : null)) : null;
   const views: BranchViewsProps | undefined =
     // An account workspace chat has no branch: no Git or Code.
-    info && panels && belowSidebar && info.session.projectSlug !== null && info.session.branchName !== null
+    info && panels && belowSidebar && readsBranch(info) && info.session.projectSlug !== null && info.session.branchName !== null
       ? {
           projectId: info.session.projectSlug,
           branchName: info.session.branchName,

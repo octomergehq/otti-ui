@@ -13,7 +13,8 @@
  * - `CopyCommand`: a command that wraps inside its column with its copy button in view.
  *
  * Icon buttons and switches use 44 px touch targets on phones (`TOUCH_*`).
- * Feedback goes to `toast()` (`@/components/ui/toast`), never below a long list.
+ * Feedback goes to `toast()` (`@/components/ui/toast`), never below a long list. An error raised while a `ResponsiveSheet` is
+ * open shows in it, above its buttons, as a form's own `error` does.
  */
 import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
 import { useDocumentTitle } from "@/app/document-title";
@@ -31,6 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DIALOG_BODY, Dialog } from "@/components/ui/dialog";
+import { DialogErrors } from "@/components/ui/toast";
 import { CopyButton } from "@/components/ui/copy-button";
 import {
   DropdownMenu,
@@ -458,6 +460,7 @@ export function ResponsiveSheet({
   title,
   description,
   children,
+  error,
   footer,
   fullScreen = false,
   wide = false,
@@ -468,6 +471,8 @@ export function ResponsiveSheet({
   title: string;
   description?: ReactNode;
   children: ReactNode;
+  /** Why the form's last try failed: above the buttons, so that it is in view wherever the form is scrolled to. */
+  error?: ReactNode;
   /** Actions that stay at the bottom, such as Save and Cancel. */
   footer?: ReactNode;
   /** The whole screen on phones; a large dialog on desktop. */
@@ -506,7 +511,7 @@ export function ResponsiveSheet({
         >
           <div className="flex shrink-0 items-start gap-3 border-b py-3 pl-4 pr-14 md:py-4 md:pl-6">
             <div className="min-w-0 flex-1 space-y-1">
-              <DialogPrimitive.Title className="text-base font-semibold">{title}</DialogPrimitive.Title>
+              <DialogPrimitive.Title className="text-base font-semibold [overflow-wrap:anywhere]">{title}</DialogPrimitive.Title>
               {description ? (
                 <DialogPrimitive.Description className="text-sm text-muted-foreground">{description}</DialogPrimitive.Description>
               ) : (
@@ -515,6 +520,14 @@ export function ResponsiveSheet({
             </div>
           </div>
           <div className={cn(DIALOG_BODY, "px-4 py-4 md:px-6")}>{children}</div>
+          <DialogErrors className={cn("shrink-0 px-4 py-3 md:px-6", !footer && "pb-[max(0.75rem,env(safe-area-inset-bottom))]")} />
+          {error ? (
+            <div className="shrink-0 px-4 py-3 md:px-6">
+              <p role="alert" className="max-h-[30dvh] overflow-y-auto rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive [overflow-wrap:anywhere]">
+                {error}
+              </p>
+            </div>
+          ) : null}
           {footer ? (
             <div className="flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:justify-end md:px-6">
               {footer}
@@ -557,7 +570,7 @@ export function useConfirm() {
     <AlertDialog open={request !== null} onOpenChange={(open) => !open && settle(false)}>
       <AlertDialogContent onOpenAutoFocus={returnFocus.onOpenAutoFocus} onCloseAutoFocus={returnFocus.onCloseAutoFocus}>
         <AlertDialogHeader>
-          <AlertDialogTitle>{request?.title}</AlertDialogTitle>
+          <AlertDialogTitle className="[overflow-wrap:anywhere]">{request?.title}</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2 text-sm text-muted-foreground">{request?.description}</div>
           </AlertDialogDescription>

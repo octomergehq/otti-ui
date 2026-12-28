@@ -1,10 +1,10 @@
 /**
- * The names Settings → Your agents uses for agent hosts: Otti Connect, the
+ * The names Settings → Your agents uses for agent hosts: Octomerge Connect, the
  * open-source connector, and the headings of the manual's page about it that
  * the page links; the protocol it speaks, named
  * after the product; and each agent with the company that makes it, whose
  * mark identifies it (referential use, never combined with the product's or
- * Otti Connect's own marks).
+ * Octomerge Connect's own marks).
  */
 import { AGENT_HOST_CLIENT, CREDENTIAL_CLIENT_LABELS } from "@ricsam/r5d-api/credential-scopes";
 import { MODEL_MAKER_NAMES, type ModelMaker } from "../../../../shared/model-maker";
@@ -14,12 +14,12 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import type { DocsTarget } from "../settings-ui";
 import { shortVersion, systemName } from "../machines/client-info";
 
-/** Otti Connect: the connector the page offers, by its name and the device sign-in's client name it reports (`HOST_API_CLIENT`). */
+/** Octomerge Connect: the connector the page offers, by its name and the device sign-in's client name it reports (`HOST_API_CLIENT`). */
 export const OTTI_CONNECT = { name: CREDENTIAL_CLIENT_LABELS[AGENT_HOST_CLIENT], client: AGENT_HOST_CLIENT } as const;
 
 /**
- * The manual's page about Your agents and Otti Connect (`docs/platform/your-agents.mdx` in octomergehq/octomerge),
- * at the headings the page links, by the slugs Mintlify gives them. The page links the manual, never Otti Connect's
+ * The manual's page about Your agents and Octomerge Connect (`docs/platform/your-agents.mdx` in octomergehq/octomerge),
+ * at the headings the page links, by the slugs Mintlify gives them. The page links the manual, never Octomerge Connect's
  * repository.
  */
 const YOUR_AGENTS_PAGE = "platform/your-agents";
@@ -68,11 +68,11 @@ export function platformText(platform: string): string {
 /** Whether a host is a Mac, PC or laptop (a laptop's mark) rather than a server. */
 export const isServerPlatform = (platform: string) => /^linux\b/i.test(platform.trim());
 
-/** Whether a host runs Otti Connect, rather than another connector. */
+/** Whether a host runs Octomerge Connect, rather than another connector. */
 export const runsOttiConnect = (connector: { name: string }) => connector.name === OTTI_CONNECT.client || connector.name === OTTI_CONNECT.name;
 
 /**
- * "Otti Connect v0.0.196", or another connector by the name and version it reports. Otti Connect's versions are the
+ * "Octomerge Connect v0.0.196", or another connector by the name and version it reports. Octomerge Connect's versions are the
  * CLI releases' (`0.0.196-prod.<stamp>.g<revision>`, `0.0.196-rev.g<revision>`), so the page shortens them as it does
  * the workers' and browsers' (`shortVersion`) and keeps the whole version for a title (`connectorTitle`).
  */
@@ -82,7 +82,7 @@ export function connectorText(connector: { name: string; version: string }): str
   return [ottiConnect ? OTTI_CONNECT.name : connector.name, version].filter(Boolean).join(" ");
 }
 
-/** The connector line's title: Otti Connect's whole version, or what any other connector is. */
+/** The connector line's title: Octomerge Connect's whole version, or what any other connector is. */
 export function connectorTitle(connector: { name: string; version: string }): string {
   return runsOttiConnect(connector)
     ? [OTTI_CONNECT.name, connector.version].filter(Boolean).join(" ")

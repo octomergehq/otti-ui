@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { api, client, queryClient } from "@/api/client";
 import {
   moveSidebarId,
@@ -58,8 +58,6 @@ export function SidebarOrderingProvider({ children }: { children: ReactNode }) {
 }
 
 export type SidebarReorderControls = {
-  isDragging: boolean;
-  dropIndicator: "before" | "after" | null;
   disabled: boolean;
   manual: boolean;
   canMoveUp: boolean;
@@ -67,131 +65,84 @@ export type SidebarReorderControls = {
   onMoveUp: () => void;
   onMoveDown: () => void;
   onReset: () => void;
-  onDragStart: (event: DragEvent) => void;
-  onDragEnd: () => void;
-  onDragOver: (event: DragEvent) => void;
-  onDrop: (event: DragEvent) => void;
 };
 
-// Each mounted list owns its drag state: a drag can never cross a pin, project,
-// or branch boundary. Scope keys also keep the saved positions independent.
+// Scope keys keep the saved positions of each order independent.
 export const sidebarOrderScope = (...parts: string[]) => JSON.stringify(parts);
+/** The scope of the projects in a folder of the list, or at its top (null): each has an order of its own. */
+export const projectOrderScope = (folderId: string | null) => (folderId ? sidebarOrderScope("projects", folderId) : sidebarOrderScope("projects"));
 
-type OrderHandlers = Pick<SidebarReorderControls, "onMoveUp" | "onMoveDown" | "onReset" | "onDragStart" | "onDragEnd" | "onDragOver" | "onDrop">;
+type OrderHandlers = Pick<SidebarReorderControls, "onMoveUp" | "onMoveDown" | "onReset">;
+
+/** Items that are ordered among themselves: the pins, or the projects of one folder. */
+export type OrderedGroup<T> = { scope: string; items: readonly T[] };
 
 /**
- * The items in their order, and each item's controls. An item's controls are the same object until what they say of
- * it changes (its place, a drag over it), and their handlers read the order when they run, so a list can memoize its
- * rows on them.
+ * Each group's items in their order (`itemsOf`, by its scope), and each item's controls. An item's controls are the same
+ * object until what they say of it changes, and their handlers read the order when they run, so a list can memoize its
+ * rows on them. `place` puts an item before or after another of its group: a drag's drop (list-drag.ts), also right after
+ * the item came to that group.
  */
-export function useSidebarOrder<T>(
-  scope: string,
-  source: readonly T[],
-  getId: (item: T) => string,
-  getActivity: (item: T) => string | number | null | undefined,
-) {
+export function useSidebarOrders<T>(groups: readonly OrderedGroup<T>[], getId: (item: T) => string, getActivity: (item: T) => string | number | null | undefined) {
   const { positions, disabled, save } = useContext(OrderingContext);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const [target, setTarget] = useState<{ id: string; position: "before" | "after" } | null>(null);
-  const items = sortSidebarItems(source, positions[scope], getId, getActivity);
-  const ids = items.map(getId);
-  const latest = useRef({ scope, ids, positions, disabled, dragged, save });
-  latest.current = { scope, ids, positions, disabled, dragged, save };
+  const ordered = new Map(groups.map(({ scope, items }) => [scope, sortSidebarItems(items, positions[scope], getId, getActivity)]));
+  const idsOf = new Map([...ordered].map(([scope, items]) => [scope, items.map(getId)]));
+  const scopeOf = new Map([...idsOf].flatMap(([scope, ids]) => ids.map((id) => [id, scope] as const)));
+  const latest = useRef({ idsOf, scopeOf, positions, disabled, save });
+  latest.current = { idsOf, scopeOf, positions, disabled, save };
   const handlers = useRef(new Map<string, OrderHandlers>());
   const cached = useRef(new Map<string, { signature: string; controls: SidebarReorderControls }>());
+  const reorder = useRef((moved: string, scope: string | undefined, next: (ids: readonly string[]) => string[]) => {
+    const { idsOf, positions, disabled, save } = latest.current;
+    if (disabled || scope === undefined) return;
+    const known = idsOf.get(scope) ?? [];
+    const ids = known.includes(moved) ? known : [...known, moved];
+    const after = next(ids);
+    if (ids.some((value, index) => value !== after[index])) return save({ ...positions, [scope]: updateSidebarManualPositions(positions[scope], ids, after, moved) });
+    // New here and dropped last, where it already stands: it keeps that place, whatever its activity.
+    if (known !== ids) save({ ...positions, [scope]: [...(positions[scope] ?? []).filter((position) => position.id !== moved), { id: moved, index: ids.length - 1 }] });
+  });
   const handlersOf = (id: string): OrderHandlers => {
     const existing = handlers.current.get(id);
     if (existing) return existing;
-    const end = () => {
-      setDragged(null);
-      setTarget(null);
-    };
-    const reorder = (moved: string, next: string[]) => {
-      const { scope, ids, positions, disabled, save } = latest.current;
-      if (disabled || ids.every((value, index) => value === next[index])) return;
-      save({ ...positions, [scope]: updateSidebarManualPositions(positions[scope], ids, next, moved) });
-    };
+    const move = (direction: "up" | "down") => () => reorder.current(id, latest.current.scopeOf.get(id), (ids) => moveSidebarId(ids, id, direction));
     const made: OrderHandlers = {
-      onMoveUp: () => reorder(id, moveSidebarId(latest.current.ids, id, "up")),
-      onMoveDown: () => reorder(id, moveSidebarId(latest.current.ids, id, "down")),
+      onMoveUp: move("up"),
+      onMoveDown: move("down"),
       onReset: () => {
-        const { scope, positions, disabled, save } = latest.current;
-        if (!disabled) save({ ...positions, [scope]: (positions[scope] ?? []).filter((position) => position.id !== id) });
-      },
-      onDragStart: (event) => {
-        event.stopPropagation();
-        if (latest.current.disabled) {
-          event.preventDefault();
-          return;
-        }
-        event.dataTransfer.effectAllowed = "move";
-        event.dataTransfer.setData("text/plain", id);
-        setDragged(id);
-      },
-      onDragEnd: end,
-      onDragOver: (event) => {
-        event.stopPropagation();
-        const { disabled, dragged } = latest.current;
-        if (disabled || !dragged || dragged === id) return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect = "move";
-        const rect = event.currentTarget.getBoundingClientRect();
-        const position = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-        // Drag-over fires continuously: only a change of the drop place re-renders.
-        setTarget((previous) => (previous?.id === id && previous.position === position ? previous : { id, position }));
-      },
-      onDrop: (event) => {
-        event.stopPropagation();
-        const { disabled, dragged, ids } = latest.current;
-        if (dragged && dragged !== id && !disabled) {
-          event.preventDefault();
-          const rect = event.currentTarget.getBoundingClientRect();
-          reorder(dragged, reorderSidebarIds(ids, dragged, { id, position: event.clientY < rect.top + rect.height / 2 ? "before" : "after" }));
-        }
-        end();
+        const { scopeOf, positions, disabled, save } = latest.current;
+        const scope = scopeOf.get(id);
+        if (!disabled && scope !== undefined) save({ ...positions, [scope]: (positions[scope] ?? []).filter((position) => position.id !== id) });
       },
     };
     handlers.current.set(id, made);
     return made;
   };
   const controls = (id: string): SidebarReorderControls => {
+    const scope = scopeOf.get(id);
+    const ids = scope === undefined ? [] : idsOf.get(scope)!;
     const index = ids.indexOf(id);
     const state = {
       disabled,
-      manual: !!positions[scope]?.some((position) => position.id === id),
-      isDragging: dragged === id,
-      dropIndicator: target?.id === id && dragged !== id ? target.position : null,
+      manual: scope !== undefined && !!positions[scope]?.some((position) => position.id === id),
       canMoveUp: !disabled && index > 0,
       canMoveDown: !disabled && index >= 0 && index < ids.length - 1,
     };
-    const signature = `${state.disabled}|${state.manual}|${state.isDragging}|${state.dropIndicator}|${state.canMoveUp}|${state.canMoveDown}`;
+    const signature = `${state.disabled}|${state.manual}|${state.canMoveUp}|${state.canMoveDown}`;
     const previous = cached.current.get(id);
     if (previous?.signature === signature) return previous.controls;
     const made = { ...state, ...handlersOf(id) };
     cached.current.set(id, { signature, controls: made });
     return made;
   };
-  return { items, controls };
+  const place = useRef((id: string, scope: string, target: { id: string; position: "before" | "after" }) => reorder.current(id, scope, (ids) => reorderSidebarIds(ids, id, target)));
+  return { itemsOf: (scope: string): readonly T[] => ordered.get(scope) ?? [], controls, place: place.current };
 }
 
-export function sidebarReorderClass(reorder?: SidebarReorderControls) {
-  return [
-    reorder?.isDragging && "opacity-50",
-    reorder?.dropIndicator === "before" && "shadow-[0_-2px_0_0_var(--color-cyan-500)]",
-    reorder?.dropIndicator === "after" && "shadow-[0_2px_0_0_var(--color-cyan-500)]",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
-export function sidebarDragProps(reorder?: SidebarReorderControls) {
-  return {
-    draggable: !!reorder && !reorder.disabled,
-    onDragStart: reorder?.onDragStart,
-    onDragEnd: reorder?.onDragEnd,
-    onDragOver: reorder?.onDragOver,
-    onDrop: reorder?.onDrop,
-  };
+/** `useSidebarOrders` of one group. */
+export function useSidebarOrder<T>(scope: string, items: readonly T[], getId: (item: T) => string, getActivity: (item: T) => string | number | null | undefined) {
+  const { itemsOf, controls, place } = useSidebarOrders([{ scope, items }], getId, getActivity);
+  return { items: itemsOf(scope), controls, place };
 }
 
 /**

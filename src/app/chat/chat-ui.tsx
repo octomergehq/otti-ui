@@ -14,6 +14,8 @@ import { AnswersPanel } from "@/bin-components/answers-panel";
 import { AskedQuestionsCard, OpenQuestionsContext } from "@/app/chat/open-questions";
 import { RequestMarkdown } from "@/app/chat/request-markdown";
 import { EnvInputPanel } from "@/app/chat/env-input-panel";
+import { Link } from "@richie-router/react";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, CirclePause, CornerUpLeft, Loader2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -967,7 +969,8 @@ export function AgentStatusLine({ status, isConnecting, agentRunning, quiet }: {
     case "compacting":
       return <AgentCompactionStatus status={status} />;
     case "paused":
-      return <p className="pt-2 text-[13px] text-muted-foreground">{status.message}</p>;
+      // An interrupted run goes on by itself; otherwise it waits for the user, whom the composer asks.
+      return status.recovering ? <LiveStatus text={status.message} /> : <p className="pt-2 text-[13px] text-muted-foreground">{status.message}</p>;
     case "waiting":
       return (
         <div role="status" className="pt-2 text-[13px] text-muted-foreground">
@@ -990,7 +993,7 @@ export function AgentStatusLine({ status, isConnecting, agentRunning, quiet }: {
   }
 }
 
-function LiveStatus({ text, detail }: { text: string; detail?: string | null }) {
+function LiveStatus({ text, detail }: { text: string; detail?: ReactNode }) {
   return (
     <div role="status" className="pt-2">
       <div className="flex h-7 items-center gap-2 text-[13px] text-muted-foreground">
@@ -1029,7 +1032,25 @@ function useSecondsTicker(key: string): number {
 function AgentStartupStatus({ status }: { status: AgentStartupStatusValue }) {
   const nowMs = useSecondsTicker(`${status.status}:${status.phaseStartedAt}:${status.acceptedAt}`);
   const display = getAgentStartupStatusDisplay(status, nowMs);
-  return <LiveStatus text={display.label} detail={display.detail} />;
+  // Its owner, on Free, can choose a plan that runs more at once.
+  const plans = !useChatAccess().readOnly && status.status === "starting" && status.queuedFor?.free === true;
+  return (
+    <LiveStatus
+      text={display.label}
+      detail={
+        display.detail && plans ? (
+          <>
+            {display.detail}{" "}
+            <Link to={APP_ROUTE_PATHS.plans} className="font-medium underline underline-offset-4">
+              See the plans
+            </Link>
+          </>
+        ) : (
+          display.detail
+        )
+      }
+    />
+  );
 }
 
 function AgentModelStatus({ status }: { status: AgentModelStatusValue }) {
@@ -1403,7 +1424,6 @@ function useVisibleCallView(node: ResponseNode & { type: "assistant_message" }, 
       callItem: { id: node.id, depth, time: String(node.timestamp ?? ""), fileOrigin: node.fileOrigin },
       state: result ? "done" : recorded !== undefined ? "loading" : running ? "running" : "no-result",
       result: result ? { ...result, siblings: transcript.items[result.depth]?.meta?.siblings } : undefined,
-      head: transcript.agentRunning ? null : transcript.headId === node.id ? "call" : result && transcript.headId === result.itemId ? "result" : null,
       defaultOpen: false,
     } satisfies CallView;
   }, [detached, index, node, results, transcript]);
@@ -1646,8 +1666,8 @@ function BranchCarousel({
             headMoveRefusal
               ? headMoveRefusal
               : continueDisabled
-                ? "Stop the agent before moving the chat's head"
-                : "Adopt the branch shown below: the head moves to its last message and the next message continues it. Files on disk are unchanged."
+                ? "Stop the agent first"
+                : "The next message continues from the last one shown below. Files stay as they are."
           }
           disabled={continueDisabled || !!headMoveRefusal}
           onClick={onContinueFromBranch}

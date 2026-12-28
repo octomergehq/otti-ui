@@ -36,7 +36,7 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Circle, CircleAlert, CircleCheck, CirclePause, HardDrive, Info, KeyRound, ListX, Loader2, Lock, Power, RotateCcw, SquareTerminal, Trash2 } from "lucide-react";
-import { CREDENTIAL_CLIENT_LABELS, describeCredentialScopes, isCredentialScope } from "@ricsam/r5d-api/credential-scopes";
+import { describeCredentialScopes, isCredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { LOSS_TEXT, type MachineUse } from "@ricsam/r5d-api/credential-uses";
 import type { WorkerRemoval } from "../../../contract";
 import { api, client, queryClient } from "@/api/client";
@@ -283,7 +283,7 @@ function RemoveBody({
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
   const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
-  const row = promptWorkers(payload ?? undefined, workersQuery.dataUpdatedAt, Date.now(), { remotes: true }).find((candidate) => candidate.label === label) ?? null;
+  const row = promptWorkers(payload ?? undefined, workersQuery, { remotes: true }).find((candidate) => candidate.label === label) ?? null;
   const facts = worker ? factsOf(worker) : followedFacts;
   const [passed, setPassed] = useState<ReadonlySet<string>>(() => {
     const review = removalPaused(removal) && (!worker || worker.removal?.id === removal.id);
@@ -987,10 +987,12 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
     <>
       <Header title={`${shutdown ? "Shut down" : "Removed"} ${label}`} icon={<Check aria-hidden className="mt-1 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}>
         {!shutdown
-          ? "It is off your lists. Chats keep the history of what ran there."
-          : change?.change === "revoked"
-            ? "It stopped. Its sign-in is revoked, so it is off your lists until it signs in again on its machine and starts."
-            : "It stopped and stays on your lists, disconnected. Its settings show the command that starts it again on its machine."}
+          ? `${removal.wentOffline ? `It went offline before it answered${removal.kind === "remote" ? "" : ", so what it hadn't published yet is only in its files"}. ` : ""}It is off your lists. Chats keep the history of what ran there.`
+          : `${removal.wentOffline ? "It went offline before it answered." : "It stopped."} ${
+              change?.change === "revoked"
+                ? "Its sign-in is revoked, so it is off your lists until it signs in again on its machine and starts."
+                : "It stays on your lists, disconnected. Its settings show the command that starts it again on its machine."
+            }`}
       </Header>
 
       <FilesOutcome label={label} remote={removal.kind === "remote"} files={files} facts={facts} shutdown={shutdown} connected={removal.connected} />
@@ -1033,7 +1035,7 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
         ))}
         {change?.otti === "signed_out" ? (
           <Consequence icon={SquareTerminal}>
-            <b>{CREDENTIAL_CLIENT_LABELS.r5dctl}</b> on {change.name ?? "that machine"} was signed out too.
+            <b>The command-line tool</b> on {change.name ?? "that machine"} was signed out too.
           </Consequence>
         ) : null}
         {(change?.restricted ?? []).map((other) => (
@@ -1043,7 +1045,7 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
         ))}
         {(change?.keepSecrets ?? []).map((other) => (
           <Consequence key={`secrets:${other.kind}:${other.label}`} icon={KeyRound}>
-            <b>{clientName(other)}</b> keeps your secrets, but not Full access: {CREDENTIAL_CLIENT_LABELS.r5dctl} no longer works in its commands.
+            <b>{clientName(other)}</b> keeps your secrets, but not Full access: its commands can&apos;t use your account any more.
           </Consequence>
         ))}
         <Consequence icon={RotateCcw}>{serviceNote(shutdown ? "shutdown" : "remove", removal.signIn === "keep", !!facts?.windows)}</Consequence>

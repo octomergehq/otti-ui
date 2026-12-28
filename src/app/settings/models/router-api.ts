@@ -1,6 +1,5 @@
 /**
- * Open LLM Router connections in Settings → Models
- * and the onboarding's Models step: starting a connection, the
+ * Open LLM Router connections in Settings → Models: starting a connection, the
  * callback's result on the page's URL, and the queries a change refreshes.
  */
 import { queryClient } from "@/api/client";
@@ -12,12 +11,12 @@ import {
   OPEN_LLM_ROUTER_START_PATH,
   type OpenLlmRouterAccountSchema,
   type OpenLlmRouterResult,
-  type OpenLlmRouterReturnTarget,
 } from "../../../../shared/open-llm-router";
 import { refreshAiProviderQueries } from "./provider-api";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { confirmedFetch } from "@/app/confirmation/questions";
 
-/** What the callback's result codes mean, shown on Settings → Models and in the onboarding. */
+/** What the callback's result codes mean, shown on Settings → Models. */
 export const ROUTER_RESULT_TEXT: Record<OpenLlmRouterResult, string> = {
   denied: "The connection wasn't approved in Open LLM Router, so nothing was connected.",
   expired: "That connection attempt expired or was already used. Connect again.",
@@ -51,34 +50,19 @@ export function clearRouterCallback() {
 }
 
 /**
- * Starts a flow: the server sets this browser's flow cookie, and with
- * `returnTo` the cookie naming where the callback returns (Settings → Models
- * without it). Answers the flow's ID and the router's consent page. Rejects
- * with the server's message.
+ * Starts a flow, for which the server sets this browser's flow cookie, then
+ * opens the router's consent page in this tab. The person may have to confirm
+ * it's them first. `reconnectConnectionId` connects that connection again.
+ * Rejects with the server's message.
  */
-export async function requestRouterAuthorization(body: { reconnectConnectionId?: string; returnTo?: OpenLlmRouterReturnTarget } = {}): Promise<{ flowId: string; authorizationUrl: string }> {
-  const response = await fetch(OPEN_LLM_ROUTER_START_PATH, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const answer = (await response.json().catch(() => null)) as { flowId?: unknown; authorizationUrl?: unknown; error?: unknown } | null;
-  if (!response.ok || typeof answer?.authorizationUrl !== "string" || typeof answer.flowId !== "string")
+export async function startRouterConnection(reconnectConnectionId?: string) {
+  const response = await confirmedFetch(OPEN_LLM_ROUTER_START_PATH, { method: "POST", body: reconnectConnectionId ? { reconnectConnectionId } : {} });
+  const answer = (await response.json().catch(() => null)) as { authorizationUrl?: unknown; error?: unknown } | null;
+  if (!response.ok || typeof answer?.authorizationUrl !== "string")
     throw new Error(typeof answer?.error === "string" ? answer.error : "Connecting could not be started");
   const target = new URL(answer.authorizationUrl);
   if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error(`Open LLM Router answered with an address ${PRODUCT_NAME} won't open`);
-  return { flowId: answer.flowId, authorizationUrl: target.href };
-}
-
-/**
- * Settings → Models: starts a flow, then opens the router's consent page in
- * this tab. `reconnectConnectionId` connects that connection again. Rejects
- * with the server's message.
- */
-export async function startRouterConnection(reconnectConnectionId?: string) {
-  const { authorizationUrl } = await requestRouterAuthorization(reconnectConnectionId ? { reconnectConnectionId } : {});
-  window.location.assign(authorizationUrl);
+  window.location.assign(target.href);
 }
 
 /** The router's connections and previews, and the connection list, after a change. */

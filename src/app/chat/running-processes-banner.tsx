@@ -1,7 +1,9 @@
 import { Terminal } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import type { SessionTarget } from "../../../shared/session-target";
 import { useOptionalChatSidePanel } from "./chat-side-panel";
 import { useChatProcessRuns, useProcessStops } from "./chat-sidebar/commands/process-runs";
+import { openableShell, useOpenShell } from "./open-shell";
 import { ProcessStopButton, ProcessStopConfirmation, RunningProcessesDialog, useProcessStopRequest } from "./running-processes-dialog";
 import { processAgentLabel, processScopeText } from "./process-scope";
 import { isStaleRun, LastReported, staleRunsText, staleStopHint } from "./stale-run";
@@ -30,6 +32,10 @@ export type ActiveProcessRun = {
   /** The chat that started it: this one, or one of its subagents. */
   sessionId?: string;
   sessionName?: string;
+  /** Where that chat works; absent for a teammate. */
+  target?: SessionTarget;
+  /** A shell its person opened, not a command (open-shell.ts). */
+  shell?: { terminalId?: string };
 };
 
 /**
@@ -56,7 +62,9 @@ export function RunningProcessesBanner({
   const { request: requestStop, confirmation } = useProcessStopRequest();
   const bannerRef = useRef<HTMLButtonElement>(null);
   const panels = useOptionalChatSidePanel();
+  const openShell = useOpenShell();
   const singleProcess = processes.length === 1 ? processes[0] : undefined;
+  const singleShell = !!singleProcess && openableShell(singleProcess) !== null;
   // What runs, apart from the processes whose worker isn't reporting: those may have ended since.
   const current = processes.filter((process) => !isStaleRun(process));
   const stale = staleRunsText(processes);
@@ -70,11 +78,12 @@ export function RunningProcessesBanner({
           <button
             ref={bannerRef}
             type="button"
-            aria-haspopup="dialog"
-            aria-expanded={dialog !== null}
+            aria-haspopup={singleShell ? undefined : "dialog"}
+            aria-expanded={singleShell ? undefined : dialog !== null}
             onClick={() => {
+              if (singleProcess && singleShell) openShell(singleProcess);
               // On a phone they are the chat's modal's: the one command, or the list.
-              if (!panels?.modal) setDialog({ initialProcess: singleProcess ?? null });
+              else if (!panels?.modal) setDialog({ initialProcess: singleProcess ?? null });
               else if (singleProcess) panels.openPanel("command", { run: singleProcess.runId });
               else panels.openPanel("commands");
             }}
@@ -85,20 +94,7 @@ export function RunningProcessesBanner({
               {singleProcess ? (
                 <>
                   <span className="block truncate font-medium">{singleProcess.description ?? "Shell command"}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                    {isStaleRun(singleProcess) ? (
-                      <>
-                        <LastReported run={singleProcess} className="font-sans" />
-                        {" · "}
-                      </>
-                    ) : singleProcess.status === "unresolved" ? (
-                      <span className="font-sans text-amber-700 dark:text-amber-300" title={singleProcess.error}>
-                        Stop unconfirmed ·{" "}
-                      </span>
-                    ) : null}
-                    {processAgentLabel(singleProcess, sessionId) ? `${processAgentLabel(singleProcess, sessionId)} · ` : ""}
-                    {singleProcess.command}
-                  </span>
+                  <ProcessFacts process={singleProcess} agentLabel={processAgentLabel(singleProcess, sessionId)} />
                 </>
               ) : (
                 <span>
@@ -136,5 +132,32 @@ export function RunningProcessesBanner({
       )}
       {onCancel ? <ProcessStopConfirmation confirmation={confirmation} processes={processes} stopping={stopping} onStop={onCancel} /> : null}
     </>
+  );
+}
+
+/** Under the one process's name: when its worker last reported it, or that its stop is unconfirmed, the sub-agent that runs
+ * it, and its command line, but a shell's, which only names the program. */
+function ProcessFacts({ process, agentLabel }: { process: ActiveProcessRun; agentLabel: string | null }) {
+  const facts = [
+    isStaleRun(process) ? (
+      <LastReported run={process} className="font-sans" />
+    ) : process.status === "unresolved" ? (
+      <span className="font-sans text-amber-700 dark:text-amber-300" title={process.error}>
+        Stop unconfirmed
+      </span>
+    ) : null,
+    agentLabel,
+    process.shell ? null : process.command,
+  ].filter(Boolean);
+  if (!facts.length) return null;
+  return (
+    <span className="block truncate font-mono text-[11px] text-muted-foreground">
+      {facts.map((fact, index) => (
+        <Fragment key={index}>
+          {index ? " · " : null}
+          {fact}
+        </Fragment>
+      ))}
+    </span>
   );
 }

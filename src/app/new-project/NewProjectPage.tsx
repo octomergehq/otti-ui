@@ -5,7 +5,7 @@
  * has connected to GitHub; until then it asks for the connection), a provider
  * with a source of its own shows that (SSH's URL and key), and a project can
  * always start without a remote. The first source is chosen until the user
- * picks one.
+ * picks one. At the plan's limit on projects the page says so instead.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "@richie-router/react";
@@ -14,6 +14,7 @@ import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { ProjectLimitNotice, useProjectLimitReached } from "@/app/billing/ProjectLimitNotice";
 import { ProjectCreationStatus, useProjectCreation } from "@/app/project-creation";
 import { isValidProjectSlug } from "@/app/project-creation-workflow";
 import { useGitProviders } from "@/app/git-providers/git-providers";
@@ -99,7 +100,7 @@ function NoRemoteProjectStarter({
         />
         {slug.trim() ? (
           <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/main, otti -p ${slug.trim()}. It must be unique among your projects.`}
+            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/main. It must be unique among your projects.`}
           </p>
         ) : null}
       </fieldset>
@@ -162,6 +163,10 @@ export function NewProjectPage() {
           : null;
 
   const busy = Boolean(pendingJob);
+  // At the plan's limit the page says so in place of its form. Not while a project is being made: the list may hold
+  // that one already.
+  const limitReached = useProjectLimitReached();
+  const full = busy ? null : limitReached;
 
   // A project without a remote that was added from here took the name itself: the notice below says whether its first
   // commit was refused or it is ready, so the form doesn't call the name taken, and doesn't create it again.
@@ -177,9 +182,11 @@ export function NewProjectPage() {
     <section className="mx-auto w-full max-w-3xl px-4 py-8 text-left sm:px-8 sm:py-12">
       <header className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Open a project and start an agent</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Choose where the project's code comes from.</p>
+        {full ? null : <p className="mt-2 text-sm text-muted-foreground">Choose where the project's code comes from.</p>}
       </header>
-      {!sources || !source ? (
+      {full ? (
+        <ProjectLimitNotice {...full} />
+      ) : !sources || !source ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading…

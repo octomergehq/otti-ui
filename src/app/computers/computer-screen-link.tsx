@@ -27,7 +27,7 @@ function useScreenPage(computer: string, asked: boolean, onNavigate?: () => void
     // On a phone the app opens it over this page (navigation/use-page-links.ts).
     if (phone && !inDesktop) return;
     event.preventDefault();
-    // The picture needs the browser session, which Otti Desktop's window doesn't have.
+    // The picture needs the browser session, which the desktop app's window doesn't have.
     if (inDesktop) return void openInBrowser(href);
     if (!window.open(href, `otti-computer-${computer}`)) window.location.assign(href);
   };

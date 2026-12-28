@@ -174,7 +174,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   running: { kind: "running", icon: "spinner", tone: "active", animated: true, label: "Agent running", description: "The agent is working." },
   pausing: { kind: "pausing", icon: "spinner", tone: "muted", animated: true, label: "Pausing for worker update", description: "The worker is switching to a new release. The agent pauses after its current step and continues automatically; running processes keep running." },
   starting: { kind: "starting", icon: "spinner", tone: "muted", animated: true, label: "Agent starting", description: "Queued; the agent starts automatically when a slot is available." },
-  recovering: { kind: "recovering", icon: "recovering", tone: "attention", animated: true, label: "Recovering interrupted work", description: "Checking saved results before continuing automatically." },
+  recovering: { kind: "recovering", icon: "recovering", tone: "attention", animated: true, label: "Continuing after an interruption", description: "The agent was interrupted, or a machine it uses isn't answering. It continues by itself." },
   paused: { kind: "paused", icon: "pause", tone: "attention", animated: false, label: "Paused — action needed", description: "Automatic recovery stopped. Open the chat to reconcile and resume." },
   held: { kind: "held", icon: "pause", tone: "muted", animated: false, label: "Paused for workspace remediation", description: "The chat's worker is being repaired. The task continues automatically once that is done." },
   heldForUser: { kind: "heldForUser", icon: "pause", tone: "attention", animated: false, label: "Paused: its worker's repair needs you", description: "The repair of the chat's worker waits for you. The task continues automatically once it is done." },
@@ -335,7 +335,7 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
     case "starting":
       return "starting";
     case "recovering":
-      return "recovering";
+      return "interrupted, continuing";
     case "paused":
     case "held":
     case "heldForUser":
@@ -456,7 +456,7 @@ export function sessionDeletionBlockedReason(executions: Iterable<SessionExecuti
 /** The subset of the chat snapshot the chat page renders its status from. */
 export type ChatExecutionSnapshot = {
   agentRunning: boolean;
-  status: { status: string; message?: string; phase?: string; remediation?: { needsUser?: unknown } };
+  status: { status: string; message?: string; phase?: string; recovering?: true; remediation?: { needsUser?: unknown } };
   resumeState: SessionResumeState;
   /** Requests to the user open on the selected path. */
   pendingRequests?: readonly UserRequestSummary[];
@@ -472,8 +472,6 @@ export type ChatExecutionSnapshot = {
     >;
   };
 };
-
-const RECOVERING_MESSAGE_PREFIX = "Recovering interrupted work";
 
 /** True when the user is asked something the agent waits for: an
  * idle or waiting chat with an open request. */
@@ -494,10 +492,7 @@ export function chatAwaitsUserInput(snapshot: Pick<ChatExecutionSnapshot, "pendi
 export function chatSessionExecution(snapshot: ChatExecutionSnapshot): SessionExecution {
   const status = snapshot.status.status;
   const reason = snapshot.resumeState.resumable ? snapshot.resumeState.reason : null;
-  if (status === "paused")
-    return (snapshot.status.message ?? "").startsWith(RECOVERING_MESSAGE_PREFIX) && reason !== "recovery"
-      ? { status: "recovering", busy: true }
-      : { status: "paused", pauseReason: "recovery", busy: true };
+  if (status === "paused") return snapshot.status.recovering ? { status: "recovering", busy: true } : { status: "paused", pauseReason: "recovery", busy: true };
   if (status === "stopping") return { status: "stopping", busy: true };
   if (status === "thinking" || status === "compacting" || status === "processing" || status === "running" || snapshot.agentRunning) return { status: "running", busy: true };
   if (reason === "model_failure") return { status: "stopped", busy: false };

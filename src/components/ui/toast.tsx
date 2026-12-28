@@ -6,20 +6,30 @@
  * A toast can offer actions (the session archive's Undo, Show in Archived, Archive branch…): buttons under its
  * words, each of which dismisses it once it has run. While the pointer is on it or the focus is in it, it doesn't
  * leave, so that its actions stay within reach; it leaves a few seconds after.
+ *
+ * A click on a toast isn't a click outside an open dialog or menu: closing the message leaves the dialog open. An error
+ * raised in a dialog that has a place for it (`DialogErrors`) shows there, above its buttons, and not at the edge of the
+ * window, where it would lie on the very button to press again.
  */
-import { useSyncExternalStore, type ComponentType } from "react";
+import { useId, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType } from "react";
 import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { DismissableLayer } from "radix-ui/internal";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "error" | "info";
 /** An action a toast offers: its words, an icon, and `primary` for the one it suggests (an outlined button). */
 export type ToastAction = { label: string; onClick: () => void; icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; primary?: boolean };
-type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[] };
+/** `dialog`: the open dialog that shows it, null for the edge of the window. `topic`: what it is about. */
+type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string };
 
 /** How long a toast that isn't an error stays. */
 const TOAST_MS = 5000;
+/** How long an error shows in a dialog before it counts as seen: one that came as the dialog closed moves to the edge of the window. */
+const SEEN_MS = 500;
 
 let entries: ToastEntry[] = [];
+/** The open dialogs with a place for errors (`DialogErrors`), and that place. The one opened last is on top. */
+let dialogs: { id: string; place: HTMLElement }[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
 const timers = new Map<number, number>();
@@ -37,24 +47,49 @@ export function dismissToast(id: number) {
   emit();
 }
 
+/** Dismisses a toast once the click on it is over. On a touch screen an open dialog looks only then where the click was, and
+ * a button that is gone by then counts as outside: the dialog would close. */
+const dismissAfterClick = (id: number) => window.setTimeout(() => dismissToast(id));
+
 /** (Re)starts a toast's time to leave; an error's never runs out. */
 function schedule(entry: ToastEntry) {
   clearTimer(entry.id);
   if (entry.tone !== "error") timers.set(entry.id, window.setTimeout(() => dismissToast(entry.id), TOAST_MS));
 }
 
-/** Show a message. Errors stay until dismissed or replaced; others leave after a few seconds. */
-export function toast(title: string, options: { description?: string; tone?: ToastTone; actions?: ToastAction[] } = {}) {
-  const entry: ToastEntry = { id: nextId++, title, description: options.description, tone: options.tone ?? "success", actions: options.actions ?? [] };
+/** The dialog that shows what is raised now: the one on top, when it has a place for errors. While one without a place is
+ * over it, such as a confirmation, errors show at the edge of the window, above everything. */
+function dialogOnTop(): string | null {
+  const top = dialogs.at(-1);
+  if (!top) return null;
+  const open = document.querySelectorAll('[role="dialog"][data-state="open"]:not([data-slot="popover-content"]), [role="alertdialog"][data-state="open"]');
+  return open[open.length - 1]?.contains(top.place) ? top.id : null;
+}
+
+/** Takes the error of the dialog on top away: its next try starts. */
+export function clearDialogErrors() {
+  const dialog = dialogOnTop();
+  if (dialog === null) return;
+  entries = entries.filter((entry) => entry.dialog !== dialog);
+  emit();
+}
+
+/** Show a message. Errors stay until dismissed or replaced; others leave after a few seconds. The next message on the same
+ * `topic` replaces it, so that an error doesn't outlast what it was about. */
+export function toast(title: string, options: { description?: string; tone?: ToastTone; actions?: ToastAction[]; topic?: string } = {}) {
+  const { topic } = options, tone = options.tone ?? "success", dialog = dialogOnTop();
+  const entry: ToastEntry = { id: nextId++, title, description: options.description, tone, actions: options.actions ?? [], at: Date.now(), dialog: tone === "error" ? dialog : null, topic };
+  // A dialog shows one error at a time: the next one, or a success, takes its place.
+  if (dialog !== null && tone !== "info") entries = entries.filter((old) => old.dialog !== dialog);
   // Three at most: the newest replaces the oldest.
-  const dropped = entries.slice(0, -2);
-  for (const old of dropped) clearTimer(old.id);
-  entries = [...entries.slice(-2), entry];
+  const kept = entries.filter((old) => topic === undefined || old.topic !== topic).slice(-2);
+  for (const old of entries) if (!kept.includes(old)) clearTimer(old.id);
+  entries = [...kept, entry];
   schedule(entry);
   emit();
   return entry.id;
 }
-toast.error = (title: string, description?: string) => toast(title, { tone: "error", description });
+toast.error = (title: string, description?: string, topic?: string) => toast(title, { tone: "error", description, topic });
 toast.info = (title: string, description?: string) => toast(title, { tone: "info", description });
 
 function subscribe(listener: () => void) {
@@ -69,69 +104,98 @@ function hold(entry: ToastEntry, held: boolean) {
   else schedule(entry);
 }
 
+/** A toast's words, its actions and Dismiss. `className`: its frame, at the edge of the window or in a dialog. */
+function ToastCard({ entry, className }: { entry: ToastEntry; className: string }) {
+  return (
+    <div
+      role={entry.tone === "error" ? "alert" : "status"}
+      onPointerEnter={() => hold(entry, true)}
+      onPointerLeave={(event) => !event.currentTarget.contains(document.activeElement) && hold(entry, false)}
+      onFocus={() => hold(entry, true)}
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && !event.currentTarget.matches(":hover") && hold(entry, false)}
+      className={cn("flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-sm animate-in fade-in-0", entry.tone === "error" && "border-destructive/40", className)}
+    >
+      {entry.tone === "error" ? (
+        <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      ) : (
+        <CircleCheck aria-hidden className={cn("mt-0.5 size-4 shrink-0", entry.tone === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} />
+      )}
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <p className={cn("font-medium", entry.tone === "error" && "text-destructive")}>{entry.title}</p>
+        {entry.description ? <p className="mt-0.5 text-muted-foreground">{entry.description}</p> : null}
+        {entry.actions.length ? (
+          <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">
+            {entry.actions.map((action) => {
+              const Icon = action.icon;
+              return (
+                <button
+                  key={action.label}
+                  type="button"
+                  onClick={() => {
+                    dismissAfterClick(entry.id);
+                    action.onClick();
+                  }}
+                  className={cn(
+                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                    action.primary ? "border border-border bg-background shadow-xs hover:bg-muted" : "text-foreground hover:bg-muted",
+                  )}
+                >
+                  {Icon ? <Icon aria-hidden /> : null}
+                  {action.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </div>
+      <button
+        type="button"
+        onClick={() => dismissAfterClick(entry.id)}
+        aria-label="Dismiss"
+        className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <X className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 export function Toaster() {
   const current = useSyncExternalStore(subscribe, () => entries, () => entries);
   return (
-    // Beside the page's scrollbar place, so toasts stay put when it comes and goes.
-    <div
+    // Beside the page's scrollbar place, so toasts stay put when it comes and goes. A branch of every dialog and menu that
+    // is open: a click on a toast doesn't close them.
+    <DismissableLayer.Branch
       aria-live="polite"
       className="pointer-events-none fixed bottom-0 left-0 right-[var(--scrollbar-compensation)] z-[100] flex flex-col items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:left-auto md:items-end md:p-5"
     >
-      {current.map((entry) => (
-        <div
-          key={entry.id}
-          role={entry.tone === "error" ? "alert" : "status"}
-          onPointerEnter={() => hold(entry, true)}
-          onPointerLeave={(event) => !event.currentTarget.contains(document.activeElement) && hold(entry, false)}
-          onFocus={() => hold(entry, true)}
-          onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && !event.currentTarget.matches(":hover") && hold(entry, false)}
-          className={cn(
-            "pointer-events-auto flex w-full max-w-md items-start gap-3 rounded-lg border bg-background px-4 py-3 text-sm shadow-lg animate-in fade-in-0 slide-in-from-bottom-2",
-            entry.tone === "error" && "border-destructive/40",
-          )}
-        >
-          {entry.tone === "error" ? (
-            <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-          ) : (
-            <CircleCheck aria-hidden className={cn("mt-0.5 size-4 shrink-0", entry.tone === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} />
-          )}
-          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-            <p className={cn("font-medium", entry.tone === "error" && "text-destructive")}>{entry.title}</p>
-            {entry.description ? <p className="mt-0.5 text-muted-foreground">{entry.description}</p> : null}
-            {entry.actions.length ? (
-              <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">
-                {entry.actions.map((action) => {
-                  const Icon = action.icon;
-                  return (
-                    <button
-                      key={action.label}
-                      type="button"
-                      onClick={() => {
-                        dismissToast(entry.id);
-                        action.onClick();
-                      }}
-                      className={cn(
-                        "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
-                        action.primary ? "border border-border bg-background shadow-xs hover:bg-muted" : "text-foreground hover:bg-muted",
-                      )}
-                    >
-                      {Icon ? <Icon aria-hidden /> : null}
-                      {action.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => dismissToast(entry.id)}
-            aria-label="Dismiss"
-            className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+      {current.map((entry) => (entry.dialog === null ? <ToastCard key={entry.id} entry={entry} className="pointer-events-auto max-w-md bg-background shadow-lg slide-in-from-bottom-2" /> : null))}
+    </DismissableLayer.Branch>
+  );
+}
+
+/**
+ * The place for a dialog's errors, above its buttons: while the dialog is open and on top, `toast.error` shows here. A
+ * dialog's frame renders it (`ResponsiveSheet`). What it showed leaves with the dialog.
+ */
+export function DialogErrors({ className }: { className?: string }) {
+  const id = useId();
+  const place = useRef<HTMLDivElement>(null);
+  const current = useSyncExternalStore(subscribe, () => entries, () => entries);
+  useLayoutEffect(() => {
+    dialogs = [...dialogs, { id, place: place.current! }];
+    return () => {
+      dialogs = dialogs.filter((dialog) => dialog.id !== id);
+      const now = Date.now();
+      entries = entries.flatMap((entry) => (entry.dialog !== id ? [entry] : now - entry.at < SEEN_MS ? [{ ...entry, dialog: null }] : []));
+      emit();
+    };
+  }, [id]);
+  const own = current.filter((entry) => entry.dialog === id);
+  return (
+    <div ref={place} className={own.length ? className : undefined}>
+      {own.map((entry) => (
+        <ToastCard key={entry.id} entry={entry} className="max-h-[30dvh] overflow-y-auto bg-destructive/5" />
       ))}
     </div>
   );

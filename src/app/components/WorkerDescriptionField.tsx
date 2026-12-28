@@ -23,16 +23,17 @@ export function WorkerDescriptionField({ label, description, className }: { labe
   const [focused, setFocused] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
-  // Another tab, otti or a worker start may change it while the field shows it.
+  // Another tab, otti or a worker start may change it while the field shows it. What couldn't be saved stays, to try again.
   useEffect(() => {
-    if (focused || update.isPending) return;
+    if (focused || update.isPending || update.isError) return;
     setDraft(description ?? "");
     setSaved(description ?? "");
-  }, [description, focused, update.isPending]);
+  }, [description, focused, update.isPending, update.isError]);
 
   const save = () => {
     const next = draft.trim();
-    if (next === saved.trim() || update.isPending) return;
+    if (update.isPending) return;
+    if (next === saved.trim()) return update.reset();
     setState("saving");
     setError(null);
     update.mutate(
@@ -57,7 +58,7 @@ export function WorkerDescriptionField({ label, description, className }: { labe
           What is it for?
         </label>
         <span id={`${id}-hint`} className="text-muted-foreground">
-          Optional · agents read this when they choose a worker
+          Optional · agents read this when they choose where to run something
         </span>
         <span
           role="status"
@@ -105,6 +106,8 @@ export function WorkerDescriptionField({ label, description, className }: { labe
             event.preventDefault();
             event.stopPropagation();
             setDraft(saved);
+            setState("idle");
+            update.reset();
           }
         }}
       />

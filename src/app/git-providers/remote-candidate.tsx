@@ -11,6 +11,7 @@ import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { PlanLinkText } from "@/app/billing/ComposerStorageNotice";
 import { ImportProgressLine, useProjectCreation } from "@/app/project-creation";
 import { isValidProjectSlug, suggestProjectSlug, suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
 import { repositoryViewQueryKey, SshRemoteFields, useSshRemoteDraft } from "@/app/components/SshRemoteSetup";
@@ -79,7 +80,7 @@ function AddRepositoryProject({ candidate, takenSlugs, afterwards, onAdded }: Ad
         </Button>
       </div>
       <p className={cn("text-xs", problem || job?.status === "error" ? "text-destructive" : "text-muted-foreground")}>
-        {job ? job.message : problem ?? `${PRODUCT_NAME} imports the repository; ${afterwards} once it is ready. You refer to the project as ${slug.trim()}.`}
+        {job ? <PlanLinkText text={job.message} /> : problem ?? `${PRODUCT_NAME} imports the repository; ${afterwards} once it is ready. You refer to the project as ${slug.trim()}.`}
       </p>
       {/* Where its import is: the job's status outside the form may be behind a dialog. */}
       {job?.status === "creating" ? <ImportProgressLine job={job} /> : null}
@@ -172,7 +173,7 @@ function SshCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Cand
       <SshRemoteFields draft={draft} idPrefix={idPrefix} disabled={adding.busy} />
       {remote ? <Input aria-label="Project name" value={slug} onChange={(event) => setSlug(event.target.value)} disabled={adding.busy} className="h-8 max-w-60 font-mono text-sm" /> : null}
       {problem ? <p className="text-xs text-destructive">{problem}</p> : null}
-      {adding.error ? <p role="alert" className="text-xs text-destructive">{adding.error}</p> : null}
+      {adding.error ? <p role="alert" className="text-xs text-destructive"><PlanLinkText text={adding.error} /></p> : null}
       <Button size="sm" disabled={!remote || Boolean(problem) || adding.busy}
         onClick={() => void adding.add(slug, { type: "ssh", url: draft.url, key: draft.key })}>
         {adding.busy ? <Loader2 className="mr-1 size-4 animate-spin" /> : <FolderPlus className="mr-1 size-4" />}
@@ -217,7 +218,7 @@ function HttpsCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Ca
       <HttpsRemoteFields draft={draft} idPrefix={idPrefix} disabled={adding.busy} />
       {remote ? <Input aria-label="Project name" value={slug} onChange={(event) => setSlug(event.target.value)} disabled={adding.busy} className="h-8 max-w-60 font-mono text-sm" /> : null}
       {problem ? <p className="text-xs text-destructive">{problem}</p> : null}
-      {adding.error ? <p role="alert" className="text-xs text-destructive">{adding.error}</p> : null}
+      {adding.error ? <p role="alert" className="text-xs text-destructive"><PlanLinkText text={adding.error} /></p> : null}
       <Button type="submit" size="sm" disabled={!draft.ready || Boolean(problem) || adding.busy}>
         {adding.busy ? <Loader2 className="mr-1 size-4 animate-spin" /> : <FolderPlus className="mr-1 size-4" />}
         {adding.busy ? "Adding the project and reading the repository…" : "Add project"}

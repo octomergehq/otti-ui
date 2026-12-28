@@ -80,7 +80,7 @@ function LimitedSignInNote({ account, refusal, approved }: { account: ServerAcco
   if (approved)
     return (
       <Callout tone="error" title="That approval didn't include your chats">
-        {refusal?.detail ?? `This computer's sign-in allows ${scopeList(scopes)}. Sign in again and choose otti or Full access on the approval page.`}
+        {refusal?.detail ?? `This computer's sign-in allows ${scopeList(scopes)}. Sign in again and choose ${CREDENTIAL_SCOPE_LABELS["r5dctl:write"]} or Full access on the approval page.`}
       </Callout>
     );
   // What a remote gets follows the sign-in it connected with: Full access gives it what a worker gets.

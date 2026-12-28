@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Archive, Check, Copy, FolderGit2, GitBranch, Globe, Loader2, MessageSquare, Share2, Users, X } from "lucide-react";
+import { Archive, Check, Copy, ExternalLink, FolderGit2, GitBranch, Globe, Loader2, MessageSquare, Share2, Users, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
+import { userDocsUrl } from "@/app/user-docs";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { teamArchiveLabel, type TeamArchiveView } from "@/app/archive/archive-model";
+import { TEAM_PLAN } from "../../../shared/billing-plans";
 import { teamBranchPath, teamPath, teamSessionPath, type ShareScope } from "../../../shared/teams";
 import { publicSessionTextPath } from "../../../shared/public-sessions";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
@@ -12,6 +15,7 @@ import { AppLink, InfoPopover, TEAMS_QUERY_KEY, type TeamPerson } from "./team-u
 import { apiErrorMessage } from "@/api/api-error";
 import type { SharedMember } from "../../../contract";
 import { PromptAccessSection, type PromptGranteeChoice } from "./prompt-access";
+import { TEAM_SHARE_LIMITS_QUERY_KEY, TeamShareCount, TeamShareLimitNotice, useTeamShareLimits } from "./share-limit";
 import { SharedMemberRow, ShareWithMembersForm } from "./share-with-members";
 
 /** What the owner shares from: a session (and so possibly its branch or
@@ -58,6 +62,7 @@ export async function invalidateShares() {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["listShares"] }),
     queryClient.invalidateQueries({ queryKey: [...OWN_SHARES_QUERY_KEY] }),
+    queryClient.invalidateQueries({ queryKey: [...TEAM_SHARE_LIMITS_QUERY_KEY] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamWork"] }),
     queryClient.invalidateQueries({ queryKey: ["getTeamShares"] }),
     // Whom prompt access can be given to: those who read the chat.
@@ -153,13 +158,17 @@ const AUDIENCES: ReadonlyArray<{ id: Audience; label: string; detail: string }> 
   { id: "members", label: "Specific members", detail: "only the people you choose from your teams" },
 ];
 
-/** One choice of a few, as a card: a radio button with what it means. */
-function RadioCard({ name, value, checked, onChoose, label, detail }: { name: string; value: string; checked: boolean; onChoose: () => void; label: string; detail: string }) {
+/** One choice of a few, as a card: a radio button with what it means, and the plan it needs (`plan`) where the team
+ * doesn't have it. */
+function RadioCard({ name, value, checked, onChoose, label, detail, plan }: { name: string; value: string; checked: boolean; onChoose: () => void; label: string; detail: string; plan?: string | null }) {
   return (
     <label className={cn("flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-sm", checked && "border-primary bg-primary/5")}>
       <input type="radio" name={name} value={value} checked={checked} onChange={onChoose} className="mt-1" />
-      <span>
-        <span className="block font-medium">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 font-medium">
+          {label}
+          {plan ? <span className="rounded-full border px-2 py-px text-[11px] font-normal text-muted-foreground">{plan}</span> : null}
+        </span>
         <span className="block text-xs text-muted-foreground">{detail}</span>
       </span>
     </label>
@@ -176,7 +185,7 @@ export function ShareDialog({
   target: ShareTarget;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** A session's Prompt access starts with this grantee (a request's Review…). */
+  /** A session's Prompt access starts with this grantee (a request's Review). */
   promptGrantee?: PromptGranteeChoice | null;
   /** The section to show first. */
   focus?: "prompt-access";
@@ -198,6 +207,10 @@ export function ShareDialog({
   const [scope, setScope] = useState<ShareScope>(target.kind);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Without the Team plan a team shares single sessions, and only so many at a time.
+  const { limitOf } = useTeamShareLimits(target.kind === "session" ? target.sessionId : null, open);
+  const limit = limitOf(team);
+  const refused = limit !== null && (scope !== "session" || limit.full);
   useEffect(() => {
     if (!team && teams[0]) setTeam(teams[0].slug);
   }, [team, teams]);
@@ -210,7 +223,7 @@ export function ShareDialog({
   }, [open, target.kind]);
 
   const share = async () => {
-    if (!team || busy) return;
+    if (!team || busy || refused) return;
     setBusy("share");
     setError(null);
     try {
@@ -222,6 +235,8 @@ export function ShareDialog({
       await invalidateShares();
     } catch (cause) {
       setError(apiErrorMessage(cause, "Sharing didn't work."));
+      // A team that got its last session meanwhile: the notice says which it shares.
+      void queryClient.invalidateQueries({ queryKey: [...TEAM_SHARE_LIMITS_QUERY_KEY] });
     } finally {
       setBusy(null);
     }
@@ -351,7 +366,7 @@ export function ShareDialog({
           </fieldset>
         ) : null}
         {teamsQuery.isLoading ? null : teams.length > 0 && target.kind === "session" && audience === "members" ? (
-          <ShareWithMembersForm key={target.sessionId} sessionId={target.sessionId} members={members} readingTeams={new Set(shares.map((item) => item.team.slug))} onShared={invalidateShares} onClose={() => onOpenChange(false)} />
+          <ShareWithMembersForm key={target.sessionId} sessionId={target.sessionId} members={members} readingTeams={new Set(shares.map((item) => item.team.slug))} limitOf={limitOf} onShared={invalidateShares} onClose={() => onOpenChange(false)} />
         ) : teams.length === 0 ? (
           <div className="flex items-start gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
             <Users className="mt-0.5 h-4 w-4 shrink-0" />
@@ -378,7 +393,7 @@ export function ShareDialog({
           </div>
         ) : (
           <form
-            className="space-y-3"
+            className="min-w-0 space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
               void share();
@@ -386,7 +401,14 @@ export function ShareDialog({
           >
             <label className="grid gap-1.5 text-xs font-medium">
               Team
-              <select value={team} onChange={(event) => setTeam(event.target.value)} className="h-9 rounded-md border bg-background px-2 text-sm">
+              <select
+                value={team}
+                onChange={(event) => {
+                  setTeam(event.target.value);
+                  setError(null);
+                }}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+              >
                 {teams.map((item) => <option key={item.id} value={item.slug}>{item.name} (/t/{item.slug})</option>)}
               </select>
             </label>
@@ -398,16 +420,27 @@ export function ShareDialog({
                   name="share-scope"
                   value={option}
                   checked={scope === option}
-                  onChoose={() => setScope(option)}
+                  onChoose={() => {
+                    setScope(option);
+                    setError(null);
+                  }}
                   label={SCOPE_TEXT[option].label}
                   detail={SCOPE_TEXT[option].detail(target, branch, `project ${projectSlug}`)}
+                  plan={limit && option !== "session" ? `${TEAM_PLAN.name} plan` : null}
                 />
               ))}
             </fieldset>
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+            {limit && refused ? (
+              <TeamShareLimitNotice limit={limit} scope={scope} onChanged={invalidateShares} onClose={() => onOpenChange(false)} />
+            ) : (
+              <>
+                {limit ? <TeamShareCount limit={limit} /> : null}
+                {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+              </>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Close</Button>
-              <Button type="submit" disabled={!team || busy !== null}>
+              <Button type="submit" disabled={!team || busy !== null || refused}>
                 {busy === "share" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
                 Share read-only
               </Button>
@@ -428,7 +461,7 @@ export function ShareDialog({
           />
         ) : null}
         {/* Anyone with the link: a chat's own publication, project or workspace chat alike. */}
-        {target.kind === "session" ? <PublishSection sessionId={target.sessionId} open={open} /> : null}
+        {target.kind === "session" ? <PublishSection sessionId={target.sessionId} branchless={target.projectId === null} open={open} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -483,40 +516,67 @@ function TextLinkField({ url }: { url: string }) {
   );
 }
 
+/** Whether a published chat's visitors read its branch's code and Git. */
+function CodeOption({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-1">
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium">
+        <Checkbox checked={checked} disabled={disabled} onCheckedChange={(value) => onChange(value === true)} />
+        {label}
+      </label>
+      <InfoPopover label="What the branch's code shows">
+        Every file and the Git history, with its authors' email addresses, even of a private repository. The branches its sub-agents work on show too, also in
+        your other projects. Without it, visitors still see the code the agent read or changed in the chat.
+      </InfoPopover>
+    </div>
+  );
+}
+
 /**
  * Publish to the web: anyone with the link reads the chat, with its sub-agents, without signing in. Its own publication
- * can be ended here; one of the chat that started it is ended there. Once it is published, its text link too: its
- * transcript as plain text (`/p/<id>.txt`), which another agent reads from the link, with curl or its web fetch.
+ * can be ended here; one of the chat that started it is ended there. Its branch's code and Git show only where the owner
+ * turns them on, before publishing or later. Once it is published, its text link too: its transcript as plain text
+ * (`/p/<id>.txt`), which another agent reads from the link, with curl or its web fetch. `branchless`: a chat without a
+ * project, whose sub-agents may have branches.
  */
-function PublishSection({ sessionId, open }: { sessionId: string; open: boolean }) {
+function PublishSection({ sessionId, branchless, open }: { sessionId: string; branchless: boolean; open: boolean }) {
   const query = useSessionPublication(sessionId, open);
   const publication = query.data?.status === 200 ? query.data.payload : null;
   // The text is the page's, at its own path: on the server's origin, as the public link is.
   const textUrl = publication ? publicTextUrl(publication) : null;
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [withCode, setWithCode] = useState(false);
   const [copied, setCopied] = useState<"page" | "text" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The question opens at the dialog's end: with its buttons in view.
+  const question = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (confirming) question.current?.scrollIntoView({ block: "nearest" });
+  }, [confirming]);
   const refresh = async () => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["getSessionPublication"] }),
       queryClient.invalidateQueries({ queryKey: ["listShares"] }),
     ]);
   };
-  const change = async (publish: boolean) => {
+  const run = async (request: () => Promise<unknown>, failed: string) => {
     setBusy(true);
     setError(null);
     try {
-      if (publish) await client.publishSession({ params: { sessionId } });
-      else await client.unpublishSession({ params: { sessionId } });
+      await request();
       setConfirming(false);
       await refresh();
     } catch (cause) {
-      setError(apiErrorMessage(cause, publish ? "The chat couldn't be published." : "The chat couldn't be unpublished."));
+      setError(apiErrorMessage(cause, failed));
     } finally {
       setBusy(false);
     }
   };
+  const publish = () => run(() => client.publishSession({ params: { sessionId }, body: { code: withCode } }), "The chat couldn't be published.");
+  const unpublish = () => run(() => client.unpublishSession({ params: { sessionId } }), "The chat couldn't be unpublished.");
+  const showCode = (code: boolean) => run(() => client.publishSession({ params: { sessionId }, body: { code } }), "That couldn't be changed.");
+  const codeLabel = branchless ? "Show the code of its sub-agents' branches" : "Show the branch's code";
   const copy = (which: "page" | "text", url: string) => {
     void navigator.clipboard.writeText(url).then(() => {
       setCopied(which);
@@ -530,6 +590,16 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
         <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>
       ) : !publication ? (
         <p className="text-sm text-muted-foreground">{query.error ? apiErrorMessage(query.error, "The chat's publication couldn't be read.") : null}</p>
+      ) : publication.removal ? (
+        <div role="note" className="space-y-1 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+          <p className="font-medium">
+            {publication.removal.inherited
+              ? `An administrator took ${publication.removal.sessionName ? `“${publication.removal.sessionName}”` : "the chat that started this one"} off the web, and this chat with it.`
+              : "An administrator took this chat off the web."}
+          </p>
+          <p>{publication.removal.reason}</p>
+          <p className="text-muted-foreground">It can't be published until an administrator allows it again.</p>
+        </div>
       ) : publication.published ? (
         <>
           <p className="text-xs text-muted-foreground">
@@ -557,8 +627,9 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
             </>
           ) : null}
           {publication.publication ? (
-            <div className="flex justify-end">
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void change(false)}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CodeOption label={codeLabel} checked={publication.publication.code} disabled={busy} onChange={(code) => void showCode(code)} />
+              <Button type="button" variant="ghost" size="sm" className="ml-auto" disabled={busy} onClick={() => void unpublish()}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                 Unpublish
               </Button>
@@ -566,16 +637,29 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
           ) : null}
         </>
       ) : confirming ? (
-        <div className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+        <div ref={question} className="scroll-mb-6 space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
+          <p>Anyone with the link reads this chat and its sub-agents without signing in, including everything written later. They also see:</p>
+          <ul className="list-disc space-y-1 pl-4">
+            <li>the pictures the agent saw, such as screenshots of your browser</li>
+            <li>its commands and their output, with only your saved secrets hidden</li>
+            <li>the code the agent read or changed</li>
+          </ul>
+          <CodeOption label={codeLabel} checked={withCode} disabled={busy} onChange={setWithCode} />
           <p>
-            Anyone with the link will read what a teammate reads, without signing in: the whole chat and its sub-agents, every message,
-            tool call and its output, its system prompt with your account and project instructions, the files its messages link, attach and save,
-            its plan, its commands and their output, its usage, and its branch's code and Git. Check that nothing in it is secret first: apart from
-            your saved secrets, what the agent wrote and printed stays as it was.
+            Your instructions stay out, except {withCode ? "an AGENTS.md in the code and " : ""}what the agent repeated in the chat.{" "}
+            <a
+              href={userDocsUrl("platform/publish-chats", "what-anyone-with-the-link-reads")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium underline underline-offset-2"
+            >
+              What visitors see
+              <ExternalLink aria-hidden className="size-3" />
+            </a>
           </p>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
-            <Button type="button" size="sm" disabled={busy} onClick={() => void change(true)}>
+            <Button type="button" size="sm" disabled={busy} onClick={() => void publish()}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe className="h-4 w-4" />}
               Publish
             </Button>
@@ -584,7 +668,15 @@ function PublishSection({ sessionId, open }: { sessionId: string; open: boolean 
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">Publish this chat to the web: anyone with its link reads it, read-only, without signing in.</p>
-          <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(true)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setWithCode(false);
+              setConfirming(true);
+            }}
+          >
             <Globe className="h-4 w-4" />
             Publish…
           </Button>

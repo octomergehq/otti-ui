@@ -20,8 +20,8 @@ export type TakeoverStatus =
   | { phase: "live" }
   | { phase: "ended"; code: string; message: string };
 
-/** A picture to draw: `width` and `height` are the space its input is in. */
-export type TakeoverPicture = { bitmap: ImageBitmap; width: number; height: number };
+/** A picture to draw: `width` and `height` are the space its input is in, `window` which of a tab's windows it shows. */
+export type TakeoverPicture = { bitmap: ImageBitmap; width: number; height: number; window?: string };
 
 /** What the connection reads of the server's frames itself. */
 type ServerFrame = { type: string } | ({ type: "ended" } & TakeoverEnd);
@@ -30,9 +30,10 @@ export type TakeoverConnectionOptions<Configuration, Frame extends ServerFrame> 
   /** The stream's address on this origin, read at every connect. */
   path: () => string;
   configuration: Configuration;
-  /** A takeover that cannot reconnect this long ends with `unreachable`; null: it tries for as long as the page shows. */
+  /** A takeover that cannot connect this long gives up; null: it tries for as long as the page shows. */
   retryBudgetMs: number | null;
-  unreachable: string;
+  /** What the page says then: why, by what the server said last (null: it wasn't reached), and what to do. */
+  gaveUp?(last: TakeoverEnd | null): string;
   status(status: TakeoverStatus): void;
   picture(picture: TakeoverPicture): void;
   frame(frame: Frame): void;
@@ -40,16 +41,22 @@ export type TakeoverConnectionOptions<Configuration, Frame extends ServerFrame> 
   opened?(): void;
 };
 
+/** The end of a takeover that couldn't connect for too long. */
+export const GAVE_UP = "gave_up";
+/** The sign-in that the socket was opened with no longer allows it. */
+const ACCESS_ENDED = "access_ended";
 /** Reconnect delays; the last one repeats. */
 const RETRY_DELAYS_MS = [500, 1_000, 2_000, 3_000, 4_000, 5_000];
 
-type Arrived = { image: Uint8Array; width: number; height: number; frame: number };
+type Arrived = Omit<TakeoverPicture, "bitmap"> & { image: Uint8Array; frame: number };
 
 export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent extends object> {
   private socket?: WebSocket;
   private configuration: Configuration;
   private paused = false;
   private ended = false;
+  /** It ended because the person was signed out here. */
+  private signedOut = false;
   private attempt = 0;
   private failingSince?: number;
   private retryTimer?: ReturnType<typeof setTimeout>;
@@ -114,9 +121,22 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
       clearTimeout(this.watchdog);
       if (this.ended) return;
       const end = this.endFrame;
+      if (end?.code === ACCESS_ENDED) return void this.accessEnded(end);
       if (end && !end.retry) return this.finish(end.code, end.message);
       this.retry(end);
     };
+  }
+
+  /** The page may be signed in all the same: its person confirmed that it's them by signing in again, in another tab, and
+   * that gave the browser another cookie. Then it connects again, with that one. */
+  private async accessEnded(end: TakeoverEnd) {
+    const signedIn = await fetch("/api/auth/session", { credentials: "same-origin" }).then((response) => response.ok, () => false);
+    // The page left, or connected again, meanwhile.
+    if (this.ended || this.socket) return;
+    if (!signedIn) return this.finish(end.code, end.message);
+    // Nobody was signed out here, so nothing says so while it connects.
+    this.endFrame = null;
+    this.retry(null);
   }
 
   private armWatchdog(socket: WebSocket) {
@@ -144,7 +164,7 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
     }
     this.failingSince ??= Date.now();
     const { retryBudgetMs } = this.options;
-    if (retryBudgetMs !== null && Date.now() - this.failingSince > retryBudgetMs) return this.finish("unavailable", message ?? this.options.unreachable);
+    if (retryBudgetMs !== null && Date.now() - this.failingSince > retryBudgetMs) return this.finish(GAVE_UP, this.options.gaveUp?.(end) ?? message ?? "");
     const delay = RETRY_DELAYS_MS[Math.min(this.attempt, RETRY_DELAYS_MS.length - 1)]!;
     this.attempt++;
     this.options.status({ phase: "connecting", attempt: this.attempt, code, message });
@@ -154,6 +174,7 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
   private finish(code: string, message: string) {
     if (this.ended) return;
     this.ended = true;
+    this.signedOut = code === ACCESS_ENDED;
     clearTimeout(this.retryTimer);
     this.options.status({ phase: "ended", code, message });
   }
@@ -193,12 +214,12 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
   private arrive(bytes: Uint8Array) {
     const decoded = decodeTakeoverFrame(bytes);
     if (!decoded) return;
-    const { frame, width, height, same } = decoded.header;
+    const { frame, width, height, same, window } = decoded.header;
     const image = same === undefined ? decoded.image : this.kept.find((entry) => entry.frame === same)?.image;
     // It names a picture this page no longer has: it is sent anew.
     if (!image) return this.control({ type: "ack", frame, missed: true });
     if (same === undefined) this.kept = [...this.kept.slice(-(TAKEOVER_KEPT_FRAMES - 1)), { frame, image }];
-    const next = { image, width, height, frame };
+    const next = { image, width, height, window, frame };
     if (this.decoding) {
       // Never shown: acknowledged at once, so the source keeps sending.
       if (this.waiting) this.control({ type: "ack", frame: this.waiting.frame });
@@ -212,7 +233,7 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
     this.decoding = true;
     try {
       const bitmap = await createImageBitmap(new Blob([next.image as BlobPart], { type: "image/jpeg" }));
-      if (!this.ended) this.options.picture({ bitmap, width: next.width, height: next.height });
+      if (!this.ended) this.options.picture({ bitmap, width: next.width, height: next.height, window: next.window });
       else bitmap.close();
     } catch {
       /* A picture that does not decode is skipped. */
@@ -273,8 +294,9 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
     if (socket) close(socket);
   }
 
-  /** Takes over again after an end. */
+  /** Takes over again after an end. A page that was signed out loads again, which asks to sign in. */
   restart(): void {
+    if (this.signedOut) return location.reload();
     this.ended = false;
     this.attempt = 0;
     this.failingSince = undefined;

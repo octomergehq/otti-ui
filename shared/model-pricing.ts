@@ -166,7 +166,7 @@ export const modelPriceSourceSchema = z.enum(MODEL_PRICE_SOURCES);
 
 export const MODEL_PRICE_SOURCE_LABELS: Record<ModelPriceSource, string> = {
   router_preset: "Router preset",
-  otti_connect_preset: "Otti Connect",
+  otti_connect_preset: "Octomerge Connect",
   api_preset: "API preset",
   subscription_zero: "Subscription ($0)",
   custom: "Custom",
@@ -253,7 +253,7 @@ const PRICING_RULES: readonly PricingRule[] = [
   { match: /^gemini-2\.0-flash(?:$|[.-])/, rate: { inputPerMillion: 0.1, outputPerMillion: 0.4, cacheReadPerMillion: 0.025, cacheWritePerMillion: null } },
 ];
 
-/** Strip Bedrock cross-region / vendor namespace prefixes and Otti Connect wrappers to match canonical model IDs. */
+/** Strip Bedrock cross-region / vendor namespace prefixes and Octomerge Connect wrappers to match canonical model IDs. */
 function normalizeModelIdCandidates(modelId: string, requestModelId?: string | null): string[] {
   const rawList = [modelId, requestModelId].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
   const out: string[] = [];
@@ -273,7 +273,7 @@ function normalizeModelIdCandidates(modelId: string, requestModelId?: string | n
       .replace(/^(?:anthropic|openai|google|amazon|meta)\./, "")
       .replace(/-v\d+:\d+$/, "");
     push(bedrockStripped);
-    // Strip Otti Connect agent prefixes (`codex-`, `antigravity-`) while keeping `claude-code-*` first
+    // Strip Octomerge Connect agent prefixes (`codex-`, `antigravity-`) while keeping `claude-code-*` first
     if (bedrockStripped.startsWith("codex-")) push(bedrockStripped.slice("codex-".length));
     if (bedrockStripped.startsWith("antigravity-")) push(bedrockStripped.slice("antigravity-".length));
   }
@@ -344,7 +344,7 @@ export const DEFAULT_USER_MODEL_COST_PREFERENCES: UserModelCostPreferences = {
  * 1. Explicit per-model custom override (`overrides[modelId]`)
  * 2. Subscription $0 mode (`zeroSubscriptionCosts` on `open_llm_router` / `your_agents`)
  * 3. Imported catalog preset (`catalogPricing`, e.g. from Open LLM Router `/v1/app`, `/models`, or Admin API)
- * 4. Built-in static preset (Open LLM Router, Otti Connect, or direct API list price)
+ * 4. Built-in static preset (Open LLM Router, Octomerge Connect, or direct API list price)
  * 5. Unpriced (`rate: null`, `source: "unpriced"`)
  */
 export function resolveModelPrice(

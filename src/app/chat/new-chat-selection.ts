@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { useNavigate } from "@richie-router/react";
 import { client, queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import type { SidebarFolder } from "../../../shared/sidebar-folders";
 
 export const NEW_CHAT_SELECTION_KEY = "r5d:new-chat-selection";
 // The worker is an account default or a choice for this session, not a remembered
@@ -57,6 +58,26 @@ export function saveNewChatSelection(selection: NewChatSelection) {
   }
 }
 
+/** The folder of the sidebar the next chat starts in, while New Chat was opened from one: this tab's, for one chat. */
+const NEW_CHAT_FOLDER_KEY = "r5d:new-chat-folder";
+
+export function loadNewChatFolder(): string | null {
+  try {
+    return sessionStorage.getItem(NEW_CHAT_FOLDER_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveNewChatFolder(folderId: string | null) {
+  try {
+    if (folderId) sessionStorage.setItem(NEW_CHAT_FOLDER_KEY, folderId);
+    else sessionStorage.removeItem(NEW_CHAT_FOLDER_KEY);
+  } catch {
+    /* Storage can be disabled: the chat starts in no folder. */
+  }
+}
+
 /** The event `chooseNewChatSelection` sends, with the selection as its detail: New Chat, when it is open, takes it. */
 export const NEW_CHAT_SELECTION_EVENT = "r5d:new-chat-selection";
 
@@ -67,16 +88,25 @@ const NEW_CHAT_CHOSEN_KEY = "r5d:new-chat-chosen";
  * Another part of the page chose where the next chat goes (a project's `+` in the sidebar, a branch's New chat,
  * New chat on a branch, the workspace chats' `+`): it is saved for New Chat to open with, and New Chat, if it is
  * already open, takes it at once, since a navigation to the page it is on doesn't open it again. Either way the choice
- * wins over the new branch the composer's draft remembers (`newChatSelectionChosen`).
+ * wins over the new branch the composer's draft remembers (`newChatSelectionChosen`). `folderId`: the folder of the
+ * sidebar the chat starts in; without it, in none, whatever was chosen before.
  */
-export function chooseNewChatSelection(selection: NewChatSelection) {
+export function chooseNewChatSelection(selection: NewChatSelection, folderId: string | null = null) {
   saveNewChatSelection(selection);
+  saveNewChatFolder(folderId);
   try {
     sessionStorage.setItem(NEW_CHAT_CHOSEN_KEY, "1");
   } catch {
     /* Storage can be disabled: New Chat opens with the draft's new branch, if it has one. */
   }
   window.dispatchEvent(new CustomEvent<NewChatSelection>(NEW_CHAT_SELECTION_EVENT, { detail: selection }));
+}
+
+/** New chat in a folder of the sidebar: where New Chat would open, in the folder's project where it is in one. */
+export function chooseNewChatFolder(folder: Pick<SidebarFolder, "id" | "projectId">) {
+  const last = loadNewChatSelection();
+  const there = folder.projectId === null || (!last.workspace && last.projectId === folder.projectId);
+  chooseNewChatSelection(there ? last : { projectId: folder.projectId!, branchName: "" }, folder.id);
 }
 
 /** Whether New Chat, opening now, opens with a choice made elsewhere (`chooseNewChatSelection`): it then leaves out the
@@ -108,15 +138,15 @@ type Navigate = ReturnType<typeof useNavigate>;
  * empty session. A branch created or added just now must be in the project's branch list New Chat reads first
  * (`refreshNewChatBranches`), or New Chat takes the primary branch instead.
  */
-export function openNewChat(navigate: Navigate, selection: NewChatSelection) {
-  chooseNewChatSelection(selection);
+export function openNewChat(navigate: Navigate, selection: NewChatSelection, folderId: string | null = null) {
+  chooseNewChatSelection(selection, folderId);
   void navigate({ to: APP_ROUTE_PATHS.newChat });
 }
 
 /** `openNewChat` with the router's navigation. */
-export function useOpenNewChat(): (selection: NewChatSelection) => void {
+export function useOpenNewChat(): (selection: NewChatSelection, folderId?: string | null) => void {
   const navigate = useNavigate();
-  return useCallback((selection: NewChatSelection) => openNewChat(navigate, selection), [navigate]);
+  return useCallback((selection: NewChatSelection, folderId: string | null = null) => openNewChat(navigate, selection, folderId), [navigate]);
 }
 
 /**

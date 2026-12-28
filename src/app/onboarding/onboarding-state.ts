@@ -1,23 +1,22 @@
 /**
  * The setup checklist's state. A step is done when
  * its result exists, read where the rest of the app reads it: a default model
- * connection, a worker, a browser (optional), a plan (where billing is on), a
- * chat. The account's settings keep only the progress (`shared/onboarding.ts`):
+ * connection, a worker, a browser (optional), a chat. The account's settings keep only the progress (`shared/onboarding.ts`):
  * where the checklist was left, whether Browser was skipped and whether it was
  * closed.
  *
  * The checklist opens after sign-in (`useOnboardingLanding`) while a required
- * setup step (Models, Worker, or Plan where billing is on) isn't done and it
- * hasn't been closed; an account with a model connection, a workspace worker,
- * and a plan (where billing is on) lands directly in the app even before its
- * first chat exists. The account menu reopens the checklist any time.
+ * setup step (Models or Worker) isn't done and it hasn't been closed; an
+ * account with a model connection and a workspace worker lands directly in the
+ * app even before its first chat exists. More in the sidebar reopens the
+ * checklist any time.
  */
 import type { GitProviderDescriptor } from "../../../shared/git-providers";
 import { api, client, queryClient } from "@/api/client";
-import { promptWorkers } from "@/app/chat/worker-selection";
 import { BILLING_QUERY_KEY } from "@/app/billing/billing-api";
-import { listConnections, type AiProviderSettings, type ConnectionEntry } from "@/app/settings/models/connections";
+import { connectionModels, listConnections, type AiProviderSettings, type ConnectionEntry } from "@/app/settings/models/connections";
 import type { BillingView } from "../../../shared/billing";
+import type { MachineRead } from "../../../shared/external-freshness";
 import { ONBOARDING_STEPS, type OnboardingProgress, type OnboardingStep, type OnboardingUpdate } from "../../../shared/onboarding";
 
 export type StepStatus = "done" | "skipped" | "todo";
@@ -29,20 +28,13 @@ export type StepMeta = {
   kind: "required" | "optional";
 };
 
-/** Every step, in order. The Plan step is there only where billing is on (`stepsFor`). */
+/** Every step, in order. */
 export const STEPS: readonly StepMeta[] = [
-  { id: "models", title: "Model providers", kind: "required" },
+  { id: "models", title: "Your agents", kind: "required" },
   { id: "host", title: "Worker", kind: "required" },
   { id: "browser", title: "Browser", kind: "optional" },
-  { id: "plan", title: "Plan", kind: "required" },
   { id: "ready", title: "Ready", kind: "required" },
 ];
-
-/** The steps this account's checklist has: the Plan step where billing is on. The same array each time. */
-export function stepsFor(facts: Pick<OnboardingFacts, "billing">): readonly StepMeta[] {
-  return facts.billing.on ? STEPS : STEPS_WITHOUT_PLAN;
-}
-const STEPS_WITHOUT_PLAN: readonly StepMeta[] = STEPS.filter((step) => step.id !== "plan");
 
 export const isOnboardingStep = (value: unknown): value is OnboardingStep => typeof value === "string" && (ONBOARDING_STEPS as readonly string[]).includes(value);
 
@@ -54,9 +46,13 @@ export type AccountWorker = WorkersPayload["workers"][number];
 type BrowsersPayload = Awaited<ReturnType<typeof client.getUserBrowsers>>["payload"];
 export type AccountBrowser = BrowsersPayload["browsers"][number];
 
-/** The default connection: what chats run on when they choose no model. */
+const chosenConnection = (settings: AiProviderSettings | null): ConnectionEntry | null => (settings ? (listConnections(settings).find((entry) => entry.connection.isDefault) ?? null) : null);
+
+/** The default connection: what chats run on when they choose no model. Null while it offers none, as Your agents does
+ * once none of them is signed in. */
 export function defaultConnection(settings: AiProviderSettings | null): ConnectionEntry | null {
-  return settings ? (listConnections(settings).find((entry) => entry.connection.isDefault) ?? null) : null;
+  const entry = chosenConnection(settings);
+  return entry && connectionModels(entry).length ? entry : null;
 }
 
 /** Workers that hold a workspace: a remote can't run a chat. */
@@ -72,19 +68,14 @@ export type OnboardingFacts = {
   progress: OnboardingProgress;
   providers: AiProviderSettings | null;
   workers: WorkersPayload | null;
-  /** When the workers were read, for their ages (`estimatedServerNow`). */
-  workersReadAt: number;
+  /** When the workers were read, for their ages (`machineReadNow`). */
+  workersRead: MachineRead;
   browsers: BrowsersPayload | null;
-  /** When the browsers were read, and when a read of them last failed, for their ages (`browserReadNow`). */
-  browsersReadAt: number;
-  browsersFailedAt: number;
+  /** When the browsers were read, the same. */
+  browsersRead: MachineRead;
   hasChat: boolean;
-  /**
-   * Billing: `on` where it is on in this installation, with
-   * the account's billing (`getBilling`); the Plan step is done once the
-   * account may run agents (an administrator, a comp or a subscription).
-   */
-  billing: { on: boolean; view: BillingView | null };
+  /** The account's billing (`getBilling`), whose plan Ready names; null where billing is off, and until it is read. */
+  billing: BillingView | null;
 };
 
 /** Each step's status, from what the account has and the progress kept. */
@@ -94,21 +85,13 @@ export function stepStatuses(facts: OnboardingFacts): Record<OnboardingStep, Ste
     models: defaultConnection(facts.providers) ? "done" : "todo",
     host: workers.length ? "done" : "todo",
     browser: facts.browsers?.browsers.length ? "done" : facts.progress.skipped.browser ? "skipped" : "todo",
-    plan: !facts.billing.on || facts.billing.view?.access.canRunAgents ? "done" : "todo",
     ready: facts.hasChat ? "done" : "todo",
   };
 }
 
-/** Whether the account may run agents: where billing is on, with a plan (or as an administrator or comped). */
-export const canRunAgents = (facts: Pick<OnboardingFacts, "billing">) => !facts.billing.on || !!facts.billing.view?.access.canRunAgents;
-
-/** The step a checklist opened without one in its address starts at: where it was left, else the first not done. A
- * checklist left at Plan goes on once the account has a plan (paid on the plans page or in Settings → Billing, or
- * comped): the Plan step is behind it, so it starts at the first step not done. */
-export function startingStep(statuses: Record<OnboardingStep, StepStatus>, progress: OnboardingProgress, steps: readonly StepMeta[] = STEPS): OnboardingStep {
-  const left = progress.step && steps.some((step) => step.id === progress.step) ? progress.step : null;
-  if (left && !(left === "plan" && statuses.plan === "done")) return left;
-  return steps.find((step) => statuses[step.id] === "todo")?.id ?? "ready";
+/** The step a checklist opened without one in its address starts at: where it was left, else the first not done. */
+export function startingStep(statuses: Record<OnboardingStep, StepStatus>, progress: OnboardingProgress): OnboardingStep {
+  return progress.step ?? STEPS.find((step) => statuses[step.id] === "todo")?.id ?? "ready";
 }
 
 /**
@@ -117,8 +100,7 @@ export function startingStep(statuses: Record<OnboardingStep, StepStatus>, progr
  * every 15 s otherwise so their dots stay true; the browsers likewise with
  * `pollBrowsers`. The git providers' connections come with the settings
  * (`connectedGitProviders`). `facts` is null until the essential reads
- * (settings, connections, workers, browsers, chats, and the account's billing
- * where billing is on) have answered.
+ * (settings, connections, workers, browsers, chats) have answered.
  */
 export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBrowsers = false } = {}) {
   // What another tab may change (a project or connection added in Settings) is read again when this tab is back.
@@ -129,11 +111,11 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
   const workers = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled, refetchInterval: pollWorkers ? 3000 : 15_000, ...again });
   const browsers = api.getUserBrowsers.useQuery({ queryKey: ["getUserBrowsers"], queryData: {}, enabled, refetchInterval: pollBrowsers ? 3000 : 15_000, ...again });
   const chats = api.getRecentChats.useQuery({ ...FIRST_CHAT_QUERY, enabled, ...again });
-  // The account's plan, where billing is on: a checkout in another tab or a seat offered meanwhile shows when this tab is back.
+  // The account's plan, where billing is on: nothing here waits for it.
   const billingOn = settings.data?.status === 200 && settings.data.payload.installation.billing;
   const billing = api.getBilling.useQuery({ queryKey: [...BILLING_QUERY_KEY], queryData: {}, enabled: enabled && billingOn, ...again });
 
-  const essential = [settings, providers, workers, browsers, chats, ...(billingOn ? [billing] : [])];
+  const essential = [settings, providers, workers, browsers, chats];
   const error = essential.find((query) => query.isError)?.error ?? null;
   const settingsPayload = settings.data?.status === 200 ? settings.data.payload : null;
   const billingView = billing.data?.status === 200 ? billing.data.payload : null;
@@ -142,8 +124,7 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
     providers.data?.status === 200 &&
     workers.data?.status === 200 &&
     browsers.data?.status === 200 &&
-    chats.data?.status === 200 &&
-    (!billingOn || billingView)
+    chats.data?.status === 200
       ? {
           enabled: settingsPayload.onboarding.enabled,
           gitProviders: settingsPayload.installation.gitProviders,
@@ -151,26 +132,21 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
           progress: settingsPayload.onboarding,
           providers: providers.data.payload,
           workers: workers.data.payload,
-          workersReadAt: workers.dataUpdatedAt,
+          workersRead: { dataUpdatedAt: workers.dataUpdatedAt, errorUpdatedAt: workers.errorUpdatedAt },
           browsers: browsers.data.payload,
-          browsersReadAt: browsers.dataUpdatedAt,
-          browsersFailedAt: browsers.errorUpdatedAt,
+          browsersRead: { dataUpdatedAt: browsers.dataUpdatedAt, errorUpdatedAt: browsers.errorUpdatedAt },
           hasChat: chats.data.payload.length > 0,
-          // Billing off reads as no Plan step, whatever the view would say.
-          billing: { on: billingOn && !!billingView?.offered, view: billingOn && billingView?.offered ? billingView : null },
+          billing: billingOn && billingView?.offered ? billingView : null,
         }
       : null;
   const retry = () => Promise.all(essential.filter((query) => query.isError).map((query) => query.refetch()));
-  // The account's plan is being read again (a payment just made, another tab back in focus): what was cached may be
-  // from before it, so the checklist doesn't choose its step from it.
-  const billingFetching = billingOn && billing.isFetching;
-  return { facts, error, retry, billingFetching };
+  return { facts, error, retry };
 }
 
 /**
  * Where a signed-in account lands (`/`, where sign-in returns): the checklist
- * while a required setup step (models, workspace worker, or plan where billing
- * is on) isn't done and it hasn't been closed, else the app. Accounts set up
+ * while a required setup step (models or workspace worker) isn't done and it
+ * hasn't been closed, else the app. Accounts set up
  * via a coding harness (`setup.md`) land directly in the app even before their
  * first chat exists. Unreadable state never keeps anyone out of the app.
  */
@@ -178,27 +154,20 @@ export function useOnboardingLanding(enabled: boolean): "pending" | "onboarding"
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {}, enabled });
   const onboarding = settings.data?.status === 200 ? settings.data.payload.onboarding : null;
   const wanted = enabled && !!onboarding?.enabled && !onboarding.dismissedAt;
-  const billingOn = settings.data?.status === 200 && settings.data.payload.installation.billing;
   const providers = api.getAiProviderSettings.useQuery({ queryKey: ["getAiProviderSettings"], queryData: {}, enabled: wanted });
   const workers = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: wanted });
-  const billing = api.getBilling.useQuery({ queryKey: [...BILLING_QUERY_KEY], queryData: {}, enabled: wanted && billingOn });
   if (!enabled) return "pending";
   if (settings.isError) return "app";
   if (!onboarding) return "pending";
   if (!wanted) return "app";
-  if (providers.isError || workers.isError || (billingOn && billing.isError)) return "app";
+  if (providers.isError || workers.isError) return "app";
   if (providers.data?.status !== 200 || workers.data?.status !== 200) return "pending";
-  if (billingOn && billing.data?.status !== 200) return "pending";
-  // A plan just bought: the cached view may be from before the payment, and its read again decides.
-  if (billingOn && billing.isFetching) return "pending";
-  const hasWorker = workspaceWorkers(workers.data.payload).length > 0;
-  const view = billingOn && billing.data?.status === 200 ? billing.data.payload : null;
-  const hasPlan = !view?.offered || view.access.canRunAgents;
-  // A default model connection, a workspace worker, and a plan where billing is on are enough.
-  return defaultConnection(providers.data.payload) && hasWorker && hasPlan ? "app" : "onboarding";
+  // A default model connection and a workspace worker are enough. The connection may offer no model just now: whoever's
+  // agents are signed out again finds what to do in the chat, not a setup.
+  return chosenConnection(providers.data.payload) && workspaceWorkers(workers.data.payload).length > 0 ? "app" : "onboarding";
 }
 
-/** Whether this installation offers the checklist: the account menu shows its entry only then. */
+/** Whether this installation offers the checklist: More shows its entry only then. */
 export function useOnboardingEnabled(enabled = true): boolean {
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {}, enabled });
   return settings.data?.status === 200 && settings.data.payload.onboarding.enabled;
@@ -209,9 +178,4 @@ export async function saveOnboardingProgress(update: OnboardingUpdate) {
   const response = await client.updateSettings({ body: { onboarding: update } });
   queryClient.setQueryData(["getSettings"], response);
   return response.payload.onboarding;
-}
-
-/** The workers as the composer's worker menu lists them, at the server's time. */
-export function menuWorkers(facts: OnboardingFacts) {
-  return promptWorkers(facts.workers ?? undefined, facts.workersReadAt || Date.now());
 }

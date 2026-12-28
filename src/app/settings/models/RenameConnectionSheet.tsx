@@ -9,7 +9,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "@/components/ui/toast";
+import { clearDialogErrors, toast } from "@/components/ui/toast";
 import { ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { connectionKindLabel, type EditableEntry, type SavedConnection } from "./connections";
 
@@ -23,6 +23,7 @@ export function RenameConnectionSheet({ entry, onClose, onSaved }: { entry: Edit
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!canSave) return;
+    clearDialogErrors();
     try {
       await rename.mutateAsync({ params: { provider: entry.type, connectionId: entry.connection.id }, body: { name: trimmed } });
       onSaved({ provider: entry.type, connectionId: entry.connection.id, name: trimmed, created: false });

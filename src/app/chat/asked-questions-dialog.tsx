@@ -31,7 +31,7 @@ import { TypedText } from "./user-message-content";
  */
 export function replyNote({ dismissed, quiet, answeredBy, by = null, count, workers = true }: { dismissed: boolean; quiet: boolean; answeredBy?: RequestAnswerer; by?: string | null; count?: number; workers?: boolean }): string | null {
   if (answeredBy) {
-    return `${dismissed ? "Dismissed" : "Answered"} by ${describeRequestAnswerer(answeredBy, { workers })} with otti, not by you${dismissed && quiet ? ", without telling the agent that asked" : ""}.`;
+    return `${dismissed ? "Dismissed" : "Answered"} by ${describeRequestAnswerer(answeredBy, { workers })} on the command line, not by you${dismissed && quiet ? ", without telling the agent that asked" : ""}.`;
   }
   if (!dismissed) return by ? `Answered by ${by}.` : null;
   const what = count === 1 ? "the agent's question without answering it" : "the agent's questions without answering them";

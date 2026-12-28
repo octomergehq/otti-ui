@@ -16,6 +16,7 @@ import { NewChatQueueList } from "@/app/chat/new-chat-queue-view";
 import { handOverMovedNewChatDraft } from "@/app/chat/new-chat-drafts";
 import { promptWorkers, workerSelectable } from "@/app/chat/worker-selection";
 import { useTargetShares, type ShareTarget } from "@/app/teams/share-dialog";
+import { TeamShareCount, useTeamShareLimits } from "@/app/teams/share-limit";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { repositoryViewQueryKey, RetryImportPanel } from "@/app/components/SshRemoteSetup";
 import { continuing, importProgressText, importStateOf } from "@/app/components/ssh-remote-helpers";
@@ -27,6 +28,7 @@ import { workItemNoun, workItemOf } from "../../../shared/work-items";
 import { useGitProviders } from "@/app/git-providers/git-providers";
 import { repositorySourceOfView, RepositorySourceNote, repositorySourceTitle, type RepositorySource } from "@/app/branch/repository-source";
 import type { HostKindLookup } from "../../../shared/git-host-kinds";
+import { teamSharesText } from "../../../shared/billing-plans";
 import { teamMembersPath, type ShareScope } from "../../../shared/teams";
 import { launchBranchName, r5dBranchNameFor, remoteLaunchBranchName, suggestLaunchBranchName, uniqueBranchName, type LaunchBranchName } from "./launch-branch";
 import { launchFirstMessage } from "./launch-message";
@@ -470,7 +472,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   // project's launch default, else the user's last choice here, as each is
   // connected when the dialog opens; otherwise the composer's own default.
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
-  const workers = promptWorkers(workersQuery.data?.payload, workersQuery.dataUpdatedAt);
+  const workers = promptWorkers(workersQuery.data?.payload, workersQuery);
   const [preferredWorker, setPreferredWorker] = useState<string | null | undefined>(undefined);
   const workersLoaded = Boolean(workersQuery.data);
   useEffect(() => {
@@ -506,8 +508,13 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   const linkTeam = payload.share ? teams.find((team) => team.slug === payload.share!.team.toLowerCase()) : undefined;
   // undefined: the link's proposal stands; null: the user chose not to share.
   const [shareChoice, setShareChoice] = useState<Share | null | undefined>(undefined);
-  const share: Share | null = entry ? entryShare : alreadyShared ? null
+  const proposed: Share | null = entry ? entryShare : alreadyShared ? null
     : shareChoice !== undefined ? shareChoice : linkTeam && payload.share ? { team: linkTeam.slug, scope: payload.share.scope } : null;
+  // A team without the Team plan shares single sessions, and only so many at a time: the launch shares this session
+  // alone with it, whatever the link asks for, and with no room left the session starts without being shared.
+  const { limitOf, known: limitsKnown } = useTeamShareLimits(null, Boolean(plan) && !entry);
+  const limit = proposed && !entry ? limitOf(proposed.team) : null;
+  const share: Share | null = limit && proposed ? (limit.full ? null : { team: proposed.team, scope: "session" }) : proposed;
   const uncoveredLinkTeam = alreadyShared && payload.share && !existingShares!.some((existing) => existing.team.slug === payload.share!.team.toLowerCase()) ? payload.share.team : null;
   if (payload.share && teamsQuery.data && !linkTeam && !alreadyShared && !entry)
     notices.push(`The link asks to share the chat with the team ${payload.share.team}, which you aren't a member of, so nothing is shared unless you choose a team.`);
@@ -544,7 +551,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   // The line names the repository branch taken away, else the one the link names, and shows with the source switch.
   const noteBranch = remoteNote?.branch ?? unreadRemote;
   const noteShown = Boolean(remoteStatus) && plan?.type === "new" && (Boolean(remoteNote) || Boolean(unreadRemote));
-  const ready = !entry && Boolean(plan) && !branchError && sharesKnown;
+  const ready = !entry && Boolean(plan) && !branchError && sharesKnown && (!proposed || limitsKnown);
   // The branch whose AGENTS.md and skills the session starts with, for the
   // composer's context panel: an existing branch, or a new branch's r5d
   // source; the default branch for a new branch from the remote.
@@ -673,7 +680,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
           ) : (
             <fieldset disabled={locked} className="space-y-2">
               <legend className="sr-only">Share the chat read-only with a team</legend>
-              <Select value={share?.team ?? "none"} onValueChange={(team) => setShareChoice(team === "none" ? null : { team, scope: share?.scope ?? payload.share?.scope ?? "branch" })}>
+              <Select value={share?.team ?? "none"} onValueChange={(team) => setShareChoice(team === "none" ? null : { team, scope: proposed?.scope ?? payload.share?.scope ?? "branch" })}>
                 <SelectTrigger aria-label="Team to share with" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Don't share</SelectItem>
@@ -682,7 +689,20 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                   {share && !teams.some((team) => team.slug === share.team) ? <SelectItem value={share.team}>/t/{share.team}</SelectItem> : null}
                 </SelectContent>
               </Select>
-              {share ? (
+              {limit?.full ? (
+                <p role="status" className="flex gap-1.5 text-xs">
+                  <AlertTriangle className="mt-0.5 size-3 shrink-0 text-amber-600" aria-hidden="true" />
+                  <span>
+                    {teamSharesText(limit.team.name, limit.shared, limit.limit)}, so this chat isn't shared with it.{" "}
+                    <a href={teamMembersPath(limit.team.slug)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline hover:text-foreground">
+                      Members and shares<ExternalLink className="size-3" aria-hidden="true" />
+                    </a>
+                  </span>
+                </p>
+              ) : limit ? (
+                <TeamShareCount limit={limit} />
+              ) : null}
+              {share && !limit ? (
                 <div className="inline-flex flex-wrap rounded-md border bg-background p-0.5" role="radiogroup" aria-label="What to share">
                   {(["session", "branch", "project"] as const).map((scope) => (
                     <button key={scope} type="button" role="radio" aria-checked={share.scope === scope} onClick={() => setShareChoice({ team: share.team, scope })}
@@ -693,7 +713,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                 </div>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                {share ? "The team's members can read the whole transcript, including tool output, and follow it live; they can't prompt, stop or fork it. " : ""}
+                {share ? "The team's members can read the whole transcript, including tool output, and follow it live. They can send it messages only when you give them prompt access. " : ""}
                 A tracker shows the chat's status only while the chat is shared with the tracker's team.
               </p>
               {sharesQuery.isError ? <p className="text-xs text-muted-foreground">{PRODUCT_NAME} couldn't check whether the branch or project is shared already.</p> : null}
@@ -727,7 +747,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
             <p className="text-xs text-muted-foreground">Enter adds a line; Ctrl/⌘+Enter starts the chat.</p>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground" role="status">{providersQuery.isError ? `${PRODUCT_NAME} couldn't load the model providers. Reload to try again.` : "Loading composer…"}</p>
+          <p className="text-sm text-muted-foreground" role="status">{providersQuery.isError ? `${PRODUCT_NAME} couldn't load the model providers. Reload to try again.` : "Loading…"}</p>
         )}
       </section>
 

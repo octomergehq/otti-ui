@@ -20,7 +20,10 @@ import { NewChatDraftChips } from "./new-chat-drafts-view";
 import { discardComposerDraft, type ChatDraftTarget } from "./draft-storage";
 import { SHARE_SCOPE_LABELS, type ChatLaunch } from "./chat-launch";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
-import { forgetNewChatSelectionChosen, loadNewChatSelection, NEW_CHAT_SELECTION_EVENT, newChatSelectionChosen, saveNewChatSelection, resolveNewChatBranch, type NewChatSelection } from "./new-chat-selection";
+import { forgetNewChatSelectionChosen, loadNewChatFolder, loadNewChatSelection, NEW_CHAT_SELECTION_EVENT, newChatSelectionChosen, saveNewChatFolder, saveNewChatSelection, resolveNewChatBranch, type NewChatSelection } from "./new-chat-selection";
+import { FolderGlyph } from "@/app/folders/FolderGlyph";
+import { useFolderTree } from "@/app/folders/folders";
+import { folderColor, holdsChatOf } from "../../../shared/sidebar-folders";
 import { enqueueNewChat, newChatQueueSnapshot, subscribeNewChatQueue, type NewChatBranchSource, type NewChatSubmission } from "./new-chat-queue";
 import { NewChatQueueList } from "./new-chat-queue-view";
 import { ProjectHistoryNotice } from "@/app/components/ProjectHistoryNotice";
@@ -89,6 +92,7 @@ export function NewChatPage() {
   const [draftId, setDraftId] = useState(() => loadTabNewChatDraftId() ?? createNewChatDraftId());
   useEffect(() => saveTabNewChatDraftId(draftId), [draftId]);
   const [selection, setSelection] = useState(loadNewChatSelection);
+  const [folderId, setFolderId] = useState(loadNewChatFolder);
   // No project: the next chat is a workspace chat, without a project or branch.
   const workspace = selection.workspace === true;
   const selectedProjectId = selection.workspace ? "" : selection.projectId;
@@ -118,7 +122,7 @@ export function NewChatPage() {
   // added here may not be listed yet.
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: restoredWorker !== null });
   const restoredWorkerGone =
-    restoredWorker !== null && !workersQuery.isFetching && workersQuery.data?.status === 200 && !promptWorkers(workersQuery.data.payload, workersQuery.dataUpdatedAt).some((worker) => worker.label === restoredWorker);
+    restoredWorker !== null && !workersQuery.isFetching && workersQuery.data?.status === 200 && !promptWorkers(workersQuery.data.payload, workersQuery).some((worker) => worker.label === restoredWorker);
   useEffect(() => {
     if (restoredWorkerGone) setWorkerLabel((current) => (current === restoredWorker ? null : current));
   }, [restoredWorker, restoredWorkerGone]);
@@ -387,6 +391,7 @@ export function NewChatPage() {
       forgetNewChatSelectionChosen();
       if (!next || choosing.current.sending || choosing.current.branchDialog) return;
       select(next);
+      setFolderId(loadNewChatFolder());
     };
     window.addEventListener(NEW_CHAT_SELECTION_EVENT, onChosen);
     return () => window.removeEventListener(NEW_CHAT_SELECTION_EVENT, onChosen);
@@ -422,6 +427,15 @@ export function NewChatPage() {
     selectedBranch,
   ]);
 
+  // The folder of the sidebar New Chat was opened from, for one chat. A project's folder takes that project's chats alone.
+  const { tree: folders } = useFolderTree();
+  const openedFrom = folderId ? folders.byId.get(folderId) : undefined;
+  const folder = openedFrom && holdsChatOf(openedFrom, workspace ? null : projectId) ? openedFrom : null;
+  const leaveFolder = useCallback(() => {
+    saveNewChatFolder(null);
+    setFolderId(null);
+  }, []);
+
   // The composer's message goes to the queue with where it is going, fixed
   // now: changing the project, branch, worker or model later only affects the
   // next message.
@@ -429,8 +443,9 @@ export function NewChatPage() {
     async (submission: NewChatSubmission) => {
       // The browser chosen in the composer's browser menu goes with the chat it creates.
       if (workspace) {
-        const id = await enqueueNewChat({ ...submission, browserId }, { workspace: true });
+        const id = await enqueueNewChat({ ...submission, browserId, folderId: folder?.id }, { workspace: true });
         sentHere.current.add(id);
+        leaveFolder();
         return id;
       }
       if (!project) throw new Error("Select a project before sending.");
@@ -447,15 +462,16 @@ export function NewChatPage() {
           ? { project: { id: project.id, slug: project.slug }, branchName: selectedBranch, ...(launch ? { launch } : {}) }
           : null;
       if (!destination) throw new Error("Select a branch before sending.");
-      const id = await enqueueNewChat({ ...submission, browserId }, destination);
+      const id = await enqueueNewChat({ ...submission, browserId, folderId: folder?.id }, destination);
       sentHere.current.add(id);
+      leaveFolder();
       // The new branch is taken now: the next chat starts on the branch selected before it. A launch's work items and
       // share went with this chat.
       if (chosenNewBranch) setNewBranch(null);
       if (launch) setLaunch(null);
       return id;
     },
-    [browserId, chosenLaunch, chosenNewBranch, project, selectedBranch, workspace],
+    [browserId, chosenLaunch, chosenNewBranch, folder?.id, leaveFolder, project, selectedBranch, workspace],
   );
 
   // A chat with nothing in it, to open, share or let a teammate prompt: created where the composer's message would go,
@@ -557,6 +573,26 @@ export function NewChatPage() {
                 onCreate={awaitingHistory ? undefined : (name) => setBranchDialog({ projectId, source: composerBranch, name: looksLikeLink(name) ? "" : name })}
               />
             )}
+            {folder ? (
+              <div className="flex min-w-0 max-w-full items-center">
+                <span className="flex h-8 min-w-0 items-center gap-2 px-2 text-sm" title="The folder the chat starts in">
+                  <FolderGlyph icon={folder.icon} color={folderColor(folders, folder.id)} />
+                  <span className="min-w-0 truncate">{folder.name}</span>
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0 cursor-pointer text-muted-foreground"
+                  aria-label={`Start outside ${folder.name}`}
+                  title="Start outside the folder"
+                  disabled={selectionDisabled}
+                  onClick={leaveFolder}
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
           </div>
           {workspace ? (
             <p className="px-2 text-xs text-muted-foreground">

@@ -46,6 +46,17 @@ export function planName(id: BillingPlanId | string, view?: Pick<BillingView, "p
 export const isEntitled = (subscription: { status: string; entitled?: boolean }) =>
   subscription.entitled ?? (ENTITLED_SUBSCRIPTION_STATUSES as readonly string[]).includes(subscription.status);
 
+/** When the Team plan that covers the account ends, for one that is cancelled: " It ends on January 27, 2027, and you go on
+ * with Free after it.", or nothing. */
+export function teamPlanEndText(view: Pick<BillingView, "access" | "teams" | "subscription" | "comp">): string {
+  const covering = view.teams.find((team) => team.id === view.access.team?.id)?.subscription;
+  if (!covering?.entitled || !covering.cancelAtPeriodEnd) return "";
+  const ends = formatBillingDate(covering.endsAt ?? covering.currentPeriodEnd);
+  // Unless another team covers the account, or it has a plan of its own.
+  const alone = !view.comp && !(view.subscription && isEntitled(view.subscription)) && view.teams.filter((team) => team.subscription?.entitled).length === 1;
+  return ` It ends ${ends ? `on ${ends}` : "at the end of this period"}${alone ? ", and you go on with Free after it" : ""}.`;
+}
+
 export type BillingTone = "ok" | "warn" | "error" | "muted";
 
 /** What a subscription's status in words reads: an account's or a team's. */

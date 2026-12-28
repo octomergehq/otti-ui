@@ -8,5 +8,5 @@
 /** Settings → Workspace & limits, which lists what holds an account's storage: the refusal links its Conversations section. */
 export const USAGE_SETTINGS_PATH = "/settings/usage";
 
-/** The run gate's refusal of an account whose storage is full, beside billing's `plan_required`. */
+/** The run gate's refusal of an account whose storage is full. */
 export const STORAGE_FULL_CODE = "storage_full";

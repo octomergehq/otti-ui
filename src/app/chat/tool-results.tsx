@@ -1497,7 +1497,7 @@ function EnvRequestResultView({ result, toolCallId, sessionId }: { result: Reque
   const workers = useNamesWorkers();
   // Another agent may answer with r5dctl: the note names it.
   const answeredBy = requestAnswerer(result.answeredBy);
-  const by = answeredBy ? ` by ${describeRequestAnswerer(answeredBy, { workers })} with otti` : "";
+  const by = answeredBy ? ` by ${describeRequestAnswerer(answeredBy, { workers })} on the command line` : "";
   // The agent that asked may dismiss its request itself, with a reason.
   const agentDismissal = result.dismissed === true ? userRequestAgentDismissal(result) : undefined;
   // A quiet dismissal: the agent was not told.

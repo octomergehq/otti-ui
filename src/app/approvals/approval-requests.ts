@@ -1,5 +1,5 @@
 /**
- * Inside Otti Desktop the page acts with the computer's own sign-in, which every program there could use, so what gives
+ * Inside the desktop app the page acts with the computer's own sign-in, which every program there could use, so what gives
  * lasting access waits for the account's owner as an agent's request does. The person is at the window: the request
  * opens there at once (`ApprovalDialog`), and once they approved it the page's call goes on by itself. Apart from the
  * dialog so that the API client can open it without loading its components.

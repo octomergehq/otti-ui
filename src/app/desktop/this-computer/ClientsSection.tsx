@@ -1,5 +1,5 @@
 /**
- * This computer's worker, browser and Otti Connect, one card each: what each is doing, its version against the
+ * This computer's worker, browser and Octomerge Connect, one card each: what each is doing, its version against the
  * server's release, Start or Stop, whether it starts with the app, and its log. The worker card is the app's own
  * worker (on Windows a remote, and called one): workers started with otti-worker are separate. While another process
  * holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run on
@@ -72,9 +72,9 @@ export function ClientsSection() {
   const clients = useDesktopClients();
   const [log, setLog] = useState<LocalClientKind | null>(null);
   return (
-    <SettingsSection id="clients" title={`${clientName("worker")}, browser and Otti Connect`}>
+    <SettingsSection id="clients" title={`${clientName("worker")}, browser and ${clientName("connect")}`}>
       {!capable ? (
-        <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">This version of Otti Desktop can't run clients on this computer.</p>
+        <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">This version of the app can't run clients on this computer.</p>
       ) : (
         KINDS.map((kind) => <ClientCard key={kind} kind={kind} status={clients.find((client) => client.kind === kind) ?? null} onLog={() => setLog(kind)} />)
       )}
@@ -198,8 +198,8 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
               ) : null}
               <Row label="Version" note={versionText(status)} />
               <SwitchRow
-                label="Start with Otti Desktop"
-                note={`Starts ${kind === "connect" ? name : `the ${name.toLowerCase()}`} whenever Otti Desktop starts.`}
+                label="Start with the app"
+                note={`Starts ${kind === "connect" ? name : `the ${name.toLowerCase()}`} whenever the app starts.`}
                 checked={status.autoStart}
                 onChange={(value) => void setClientAutoStart(kind, value)}
               />

@@ -27,7 +27,7 @@ function AppFailed() {
   const atHome = window.location.pathname === "/";
   return (
     <section role="alert" aria-labelledby="app-failed-title" className="flex min-h-[100dvh] items-center justify-center bg-background px-6 py-16 text-foreground">
-      {/* Inside Otti Desktop on macOS the page is the window's title bar: its top edge still moves the window. */}
+      {/* Inside the desktop app on macOS the page is the window's title bar: its top edge still moves the window. */}
       {inDesktop ? <DesktopDragStrip /> : null}
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
         <TriangleAlert aria-hidden="true" className="h-8 w-8 text-muted-foreground" />

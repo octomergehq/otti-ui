@@ -15,11 +15,40 @@
 /* A row off screen skips its style, layout and paint until it comes near the screen: a
    long list is mostly off screen, and a change that restyles the list restyles only what shows. Rows stay in the
    document, so the keyboard, find in page and screen readers reach every one. A row's height is its own (ROW_HEIGHT),
-   so skipping it moves nothing; what it draws stays in its box (marks, buttons, a chevron's target), but for the drop
-   indicator of a project being dragged, its own shadow, which content-visibility doesn't clip. */
+   so skipping it moves nothing; what it draws stays in its box (marks, buttons, a chevron's target, a drag's line).
+   A finger that holds a row takes it up, on a phone by hold-drag.ts and on a tablet by the browser's own drag: Safari would
+   show the chat's page for the same hold, a link's preview. */
 .session-list-rows > [data-list-row] {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 28px;
+  -webkit-touch-callout: none;
+}
+
+/* A drag in the list (list-drag.ts, and with a finger hold-drag.ts): the row it began on, the row that would take it in,
+   and the place between two rows, whose line starts where the rows it would stand among do. */
+.session-list-rows > [data-dragging] {
+  opacity: 0.5;
+}
+.session-list-rows > [data-drop="into"] {
+  background-color: color-mix(in oklab, var(--color-cyan-500) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--color-cyan-500);
+}
+.session-list-rows > :is([data-drop="before"], [data-drop="after"])::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--row-level, 0) * 24px);
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background-color: var(--color-cyan-500);
+  pointer-events: none;
+}
+.session-list-rows > [data-drop="before"]::after {
+  top: 0;
+}
+.session-list-rows > [data-drop="after"]::after {
+  bottom: 0;
 }
 
 /* A row near the list's own view is never skipped, wherever the list is: the phone's sidebar comes back with its rows
@@ -40,11 +69,11 @@
   overflow: hidden;
 }
 
-/* On a phone a top-level row's chevron takes taps across 44 px, from the screen's edge to its icon's end (docs, "Rows"),
-   and a tap on the name still opens the chat. The row reaches the list's edge with a transparent border as wide as the
-   list's padding (a tap there is the row's own: its chevron's, else its chat's, SessionRow.tsx), which its
+/* On a phone the arrow of a chat at the first level takes taps from the screen's edge to the name (docs, "Rows"), and a
+   tap on the name still opens the chat. The row reaches the list's edge with a transparent border as wide as the
+   list's padding (a tap there is the row's own: its arrow's, else its chat's, SessionRow.tsx), which its
    content-visibility doesn't cut as it cuts what is inside its padding box; its columns start 4 px further in than on a
-   desktop, its chevron's target (PHONE_CHEVRON_TARGET) reaching the border. The background, the selected row's ring and
+   desktop, its arrow's target reaching the border. The background, the selected row's ring and
    the corners stay where they were (inside the border; the outer corners as much wider as the border), the tree's lines
    move with the columns (`--tree-inset`), and what isn't a row moves the same 4 px. */
 @media (width < 48rem) {
