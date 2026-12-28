@@ -3,7 +3,7 @@ import type { contract } from "../../../contract";
 import { MODEL_EFFORT_LABELS, isModelEffort, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { runOptionLabels, runOptionsOf, settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { availableRunOptions, modelEffortFor, modelLabel } from "../../../shared/model-catalog";
-import { contextSelectionOf, sameConnection, type ContextSelection, type ModelConnectionRef, type ModelSelection } from "../../../shared/model-selection";
+import { contextSelectionOf, sameConnection, shownSelectionOf, type ContextSelection, type ModelConnectionRef, type ModelSelection } from "../../../shared/model-selection";
 import { agentOfModel } from "../../../shared/agent-hosts";
 import { modelMakerOf, type ModelMaker } from "../../../shared/model-maker";
 import { listText, OTTI_CONNECT, runsOttiConnect } from "../settings/agents/agent-names";
@@ -230,14 +230,15 @@ export function namedSelection(value: unknown): ContextSelection | undefined {
  * provider's display name when it is offered, and who makes the model, for
  * its mark. A teammate reading a shared session has none of the owner's
  * providers (`providers` null): the model as the owner's catalog names it
- * (`shared`) and the provider's kind.
+ * (`shared`) and the provider's kind. Anyone who reads a published chat isn't
+ * told the provider (null).
  */
-export function recordedSelectionLabel(providers: ModelProviders | null | undefined, recorded: unknown, shared?: SharedSessionModel | null): { provider: string; model: string; maker: ModelMaker | null } {
-  const selection = contextSelectionOf(recorded);
+export function recordedSelectionLabel(providers: ModelProviders | null | undefined, recorded: unknown, shared?: SharedSessionModel | null): { provider: string | null; model: string; maker: ModelMaker | null } {
+  const selection = shownSelectionOf(recorded);
   const provider = providers ? providerOf(providers, selection.connection) : undefined;
   const providerName = selection.connection
     ? (provider?.name ?? (providers ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
-    : "Default provider";
+    : selection.model ? null : "Default provider";
   if (!selection.model) return { provider: providerName, model: modelWithEffort("Default model", selection.effort, selection), maker: null };
   const named = recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) });
   return { provider: providerName, model: modelWithEffort(named.name, selection.effort, selection), maker: named.maker };
@@ -262,8 +263,9 @@ export function recordedModelChip(
   const options = settledRunOptions(selection);
   if (!selection.model && !Object.keys(options).length) return null;
   const provider = providers ? providerOf(providers, selection.connection) : undefined;
-  const providerName = provider?.name ?? (selection.connection ? PROVIDER_KIND_LABELS[selection.connection.provider] : "Default provider");
-  const title = [providerName, selection.model ?? "default model", ...(selection.effort ? [`effort ${selection.effort}`] : []), ...runOptionLabels(options)].join(" · ");
+  // A model without its connection is a published chat's, whose reader isn't told where it runs.
+  const providerName = provider?.name ?? (selection.connection ? PROVIDER_KIND_LABELS[selection.connection.provider] : selection.model ? null : "Default provider");
+  const title = [...(providerName ? [providerName] : []), selection.model ?? "default model", ...(selection.effort ? [`effort ${selection.effort}`] : []), ...runOptionLabels(options)].join(" · ");
   const model = selection.model ? recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) }) : undefined;
   return {
     name: model?.name ?? "Default model",

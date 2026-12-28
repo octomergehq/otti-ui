@@ -398,6 +398,13 @@ export function modelProviderUnavailableStatus(notice: ModelProviderUnavailableN
   return `${modelProviderUnavailableTitle(notice)} (${modelProviderUnavailableDetail(notice)}); retrying automatically`;
 }
 
+/** A refusal as someone who isn't the chat's owner reads it: the reason and the HTTP status. The provider's own token
+ * and words can name the service the owner's connection goes through, and what to do about it is the owner's. */
+export function readerProviderNotice<Notice extends ModelProviderFailureNotice | ModelProviderUnavailableNotice>(notice: Notice): Notice {
+  const { code: _code, ...rest } = notice;
+  return { ...rest, error: modelProviderFailureTitle(notice) } as Notice;
+}
+
 function formatRetryAt(value: string): string {
   const time = Date.parse(value);
   return Number.isNaN(time) ? value : new Date(time).toISOString().replace(/\.\d{3}Z$/, "Z");

@@ -269,9 +269,11 @@ export const sessionUsageModelSummarySchema = z.object({
   modelId: z.string(),
   displayName: z.string(),
   maker: modelMakerSchema.nullable(),
-  connectionName: z.string(),
-  connectionKind: modelUsageConnectionKindSchema,
-  priceSource: modelPriceSourceSchema,
+  /** The connection it ran on, and where its price comes from, which can name the connection too: only in the owner's
+   * own read. Everyone else who reads the chat reads the model. */
+  connectionName: z.string().optional(),
+  connectionKind: modelUsageConnectionKindSchema.optional(),
+  priceSource: modelPriceSourceSchema.optional(),
   rate: modelCostRateSchema.nullable(),
   steps: z.number().int().nonnegative(),
   processedTokens: z.number(),

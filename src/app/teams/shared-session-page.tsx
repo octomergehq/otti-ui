@@ -45,7 +45,7 @@ import { SharedSessionDriverBar } from "./shared-session-driver-bar";
 import { GrantChips, GrantContextMeter, SharedSessionComposer, useGrantModel } from "./shared-session-composer";
 import { useReaderPromptAccess } from "./prompt-access";
 import type { ReaderPromptAccess } from "../../../contract";
-import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import { shownSelectionOf, type ContextSelection } from "../../../shared/model-selection";
 import { AppLink } from "./team-ui";
 import { apiErrorMessage } from "@/api/api-error";
 
@@ -263,7 +263,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const sidebarReader = useMemo(() => ({ team, ownerName, displayName, git }), [team, ownerName, displayName, git]);
   // The model and effort it runs on, for the driver bar: its latest message's, as the owner's composer chip shows them.
   const headContext = chat.headNode?.context;
-  const selection = useMemo(() => (headContext ? contextSelectionOf(headContext) : null), [headContext]);
+  const selection = useMemo(() => (headContext ? shownSelectionOf(headContext) : null), [headContext]);
   // The open requests: the transcript's forms learn which are open (an open question's card shows it in the Questions
   // tab, a closed one says so), and the tab shows the open questions. The queue a reader gets (`sharedChatSession`) holds
   // the owner's replies not yet delivered: their questions leave the tab as soon as a reply is queued, as in the owner's

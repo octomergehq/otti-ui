@@ -29,7 +29,7 @@
  */
 import type { ResponseNode } from "../../../shared/conversation";
 import type { ChatWindowItemMeta } from "../../../shared/chat-window";
-import { contextSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import { shownSelectionOf, type ContextSelection } from "../../../shared/model-selection";
 import { namesRunOption } from "@ricsam/r5d-api/model-options";
 import {
   blockSpan,
@@ -196,7 +196,7 @@ export function turnRun(items: readonly TranscriptItem[], first: number, last: n
   for (let depth = last; depth >= Math.max(first, last - TURN_RUN_ITEMS + 1); depth--) {
     const node = items[depth]?.node;
     if (!node) return { ...known(), needs: depth };
-    selection ??= contextSelectionOf(node.context);
+    selection ??= shownSelectionOf(node.context);
     const metaWorker = items[depth]?.meta?.worker;
     const worker = recordedWorkerLabel(node) ?? (typeof metaWorker === "string" && metaWorker.trim() ? metaWorker : undefined);
     if (worker) return { run: { selection, worker } };

@@ -40,7 +40,7 @@ import type { ChatOutlineItem, ChatOutlineWork } from "../../../shared/chat-outl
 import { outlineStepCallRoles, toolCallLineStats } from "../../../shared/chat-outline";
 import { toolEntries, isToolRecord } from "../../../shared/tool-display-data";
 import { sentByName, withoutWorkerNames, type MessageSentBy } from "../../../shared/message-origin";
-import { contextSelectionOf } from "../../../shared/model-selection";
+import { shownSelectionOf } from "../../../shared/model-selection";
 import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
 import { useChatPins } from "./chat-pins";
@@ -350,7 +350,7 @@ function ItemMenuHeader({ itemId, depth, time }: { itemId: string; depth?: numbe
   const namesWorkers = useNamesWorkers();
   const resolvedDepth = depth !== undefined && items[depth]?.id === itemId ? depth : items.findIndex((candidate) => candidate.id === itemId);
   const item = resolvedDepth >= 0 ? items[resolvedDepth] : undefined;
-  const selection = item?.node ? contextSelectionOf(item.node.context) : undefined;
+  const selection = item?.node ? shownSelectionOf(item.node.context) : undefined;
   const shared = useSharedSessionModel(selection?.model);
   const stamp = time ? formatConversationTimestamp(time) : null;
   const model = selection ? recordedModelChip(modelProviders, selection, shared) : null;

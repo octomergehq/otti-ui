@@ -44,7 +44,7 @@ import { getMessageDeliveryInfo, MESSAGE_DELIVERY_OPTIONS } from "./delivery-sel
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import type { ModelMaker } from "../../../shared/model-maker";
 import { messageModelFields, recordedSelectionLabel, type ModelProviders } from "./model-selection";
-import { contextSelectionOf } from "../../../shared/model-selection";
+import { contextSelectionOf, shownSelectionOf } from "../../../shared/model-selection";
 import { cliBindingRefusal, type CliBinding } from "../../../shared/cli-binding";
 import { contextAgent } from "./cli-availability";
 import { ChatBanner } from "./chat-banner";
@@ -1127,7 +1127,7 @@ function fixedWorkerNote(worker: string): ReactNode {
 /** What a teammate's queued message runs on: the model as the owner's catalog names it, the provider's kind
  * (the owner's connections are not the reader's), and its worker. */
 function ReaderExecutionLabel({ entry, reader }: { entry: QueuedMessageEntry; reader: QueuedMessagesReader }) {
-  const modelId = contextSelectionOf(entry.value.context).model;
+  const modelId = shownSelectionOf(entry.value.context).model;
   // The transcript's dividers ask the same (`useSharedSessionModel`): one request per model and session. Anyone reading
   // a published conversation (`PUBLIC_READ_TEAM`) asks its public route.
   const publicRead = isPublicReadTeam(reader.team);
@@ -1153,10 +1153,10 @@ function ReaderExecutionLabel({ entry, reader }: { entry: QueuedMessageEntry; re
 
 /** What a queued message runs on, in its card's second row: the model with its maker's mark and its effort, then the
  * worker; the provider, which the mark and the model's name rarely leave in doubt, is in its title. */
-function ExecutionLabel({ provider, model, maker, worker }: { provider: string; model: string; maker: ModelMaker | null; worker?: string }) {
+function ExecutionLabel({ provider, model, maker, worker }: { provider: string | null; model: string; maker: ModelMaker | null; worker?: string }) {
   const workerName = worker ?? "Current worker";
   return (
-    <span title={`Runs on ${provider} · ${model} · ${workerName}`}>
+    <span title={`Runs on ${provider ? `${provider} · ` : ""}${model} · ${workerName}`}>
       <ModelMakerMark maker={maker} className="mr-1 inline-block size-3 align-[-2px]" />
       {model} · {workerName}
     </span>

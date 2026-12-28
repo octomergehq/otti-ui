@@ -65,6 +65,13 @@ export function contextSelectionOf(context: unknown): ContextSelection {
   return { ...(connection ? { connection } : {}), ...(model ? { model } : {}), ...runOptionsOf(record) };
 }
 
+/** The selection of a recorded context as its reader is shown it: also the model of a context whose connection they
+ * aren't told (`connection: null`, for anyone who reads a published chat). Only to show it: nothing runs on it. */
+export function shownSelectionOf(context: unknown): ContextSelection {
+  const { connection, model } = context && typeof context === "object" ? (context as Record<string, unknown>) : {};
+  return { ...(connection === null && typeof model === "string" && model.trim() ? { model } : {}), ...contextSelectionOf(context) };
+}
+
 /** A recorded context without its selection, to give it another one. */
 export function contextWithoutSelection(context: Record<string, unknown>): Record<string, unknown> {
   const { connection: _connection, model: _model, effort: _effort, speed: _speed, daybreak: _daybreak, ...rest } = context;

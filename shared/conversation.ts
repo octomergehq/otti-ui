@@ -475,7 +475,8 @@ export interface UserAnswer {
 export type MessageContext = {
   mode: ChatMode;
   workspaceStartCommitHash?: string;
-  connection?: import("./model-selection").ModelConnectionRef;
+  /** Null for a reader who isn't told it: anyone who reads a published chat (`shownSelectionOf`). */
+  connection?: import("./model-selection").ModelConnectionRef | null;
   model?: string;
 } & import("@ricsam/r5d-api/model-options").ModelRunOptions;
 

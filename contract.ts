@@ -2774,11 +2774,11 @@ const messageContextSchema = z
 // The context of a recorded message is display data: one queued before Plan
 // mode was removed still names it, and an older one names a
 // tier instead of a model, so any recorded mode is accepted and a field that
-// is not well formed reads as absent.
+// is not well formed reads as absent. A connection its reader isn't told stays null.
 const recordedMessageContextSchema = z.object({
   mode: z.string().transform((mode) => mode as z.infer<typeof chatModeSchema>),
   workspaceStartCommitHash: z.string().optional(),
-  connection: z.unknown().optional().transform(modelConnectionOf),
+  connection: z.unknown().optional().transform((connection) => (connection === null ? null : modelConnectionOf(connection))),
   model: z.unknown().optional().transform((model) => (typeof model === "string" && model.trim() ? model : undefined)),
   effort: z.unknown().optional().transform((effort) => (isModelEffort(effort) ? effort : undefined)),
   speed: z.unknown().optional().transform((speed) => (isModelSpeed(speed) ? speed : undefined)),

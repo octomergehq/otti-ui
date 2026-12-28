@@ -20,7 +20,7 @@ import { messageAttachmentsSchema, type MessageAttachment } from "./message-atta
 import type { MessageOrigin, MessageSentBy, MessageWorkerMove } from "./message-origin";
 import { normalizeMessageWorkerMove } from "./message-origin";
 import { normalizeAgentMessageKind, type AgentMessageKind } from "@ricsam/r5d-api/message-kind";
-import { contextSelectionOf } from "./model-selection";
+import { shownSelectionOf } from "./model-selection";
 import type { ModelProviderFailureNotice, ModelProviderUnavailableNotice } from "./model-provider-unavailable";
 
 export interface AnsweredQuestion {
@@ -44,8 +44,9 @@ function recordedAnswerIds(answer: unknown): Pick<AnsweredQuestion, "questionId"
 
 export type MessageMeta = {
   mode: ChatMode;
-  /** The provider, model and options the message ran on; absent: the default. */
-  connection?: import("./model-selection").ModelConnectionRef;
+  /** The provider, model and options the message ran on; absent: the default. The provider is null for a reader who
+   * isn't told it. */
+  connection?: import("./model-selection").ModelConnectionRef | null;
   model?: string;
 } & import("@ricsam/r5d-api/model-options").ModelRunOptions;
 
@@ -469,7 +470,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
             toolCallId: askQuestionsCall.id,
             meta: {
               mode: node.context.mode,
-              ...contextSelectionOf(node.context),
+              ...shownSelectionOf(node.context),
             },
           });
         }
@@ -487,7 +488,7 @@ export function extractMessagesFromConversation(conversation: Conversation): {
             envVars,
             meta: {
               mode: node.context.mode,
-              ...contextSelectionOf(node.context),
+              ...shownSelectionOf(node.context),
             },
           });
         }
