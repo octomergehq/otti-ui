@@ -100,7 +100,8 @@ export function PlanBanner({ sessionId, team = null, path, agentRunning }: { ses
         type="button"
         onClick={() => (panels?.modal ? panels.openPanel("plan") : setPlanOpen(true))}
         aria-haspopup="dialog"
-        className="block w-full min-w-0 max-w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        // The hover tint is opaque: the transcript scrolls under the banner.
+        className="block w-full min-w-0 max-w-full cursor-pointer overflow-hidden rounded-lg border border-border bg-background px-3 py-2 text-left transition-colors hover:bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         title={path}
       >
         <span className="flex min-w-0 max-w-full items-start gap-2 overflow-hidden">
