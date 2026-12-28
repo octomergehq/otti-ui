@@ -6,7 +6,9 @@
  * keeps clear of them, since they hide what passes under them: the `@` list
  * (mention-list-placement.ts) and the menus of the composer's chips
  * (popover-room.ts). The transcript's jumps bring their row in below the top
- * ones (use-transcript-jump.ts).
+ * ones (use-transcript-jump.ts), and the forms in it (an MCP server's, and the
+ * one for environment variables) keep what has the focus clear of them
+ * (`keepFocusClear`).
  */
 
 /**
@@ -30,4 +32,39 @@ export function pageCoverEdges(element: HTMLElement, rect: DOMRect): { top: numb
     else if (cover.dataset.pageCover === "bottom") bottom = Math.min(bottom, box.top);
   }
   return { top, bottom };
+}
+
+/** The room `keepFocusClear` leaves between a bar and what has the focus. */
+const COVER_GAP = 16;
+
+/**
+ * For the `ref` of a form in the page. While the focus is in it, the page has scroll padding for its bars, so the browser
+ * itself keeps clear of them: the field that Tab reaches, the caret in a long value and what the space bar scrolls to.
+ * Without it, it counts what a bar hides as in view.
+ */
+export function keepFocusClear(form: HTMLElement | null) {
+  if (!form) return;
+  const page = document.documentElement.style;
+  let inside = false;
+  const enter = (event: FocusEvent) => {
+    inside = true;
+    const { top, bottom } = pageCoverEdges(form, form.getBoundingClientRect());
+    page.scrollPaddingTop = top > 0 ? `${top + COVER_GAP}px` : "";
+    page.scrollPaddingBottom = bottom < window.innerHeight ? `${window.innerHeight - bottom + COVER_GAP}px` : "";
+    // The browser went to the first one before the padding was there. What a pointer presses stays under the pointer.
+    const target = event.target as Element;
+    if (target !== form && target.matches(":focus-visible:not(:active)")) target.scrollIntoView({ block: "nearest" });
+  };
+  const leave = (event?: FocusEvent) => {
+    if (!inside || (event && form.contains(event.relatedTarget as Node | null))) return;
+    inside = false;
+    page.scrollPaddingTop = page.scrollPaddingBottom = "";
+  };
+  form.addEventListener("focusin", enter);
+  form.addEventListener("focusout", leave);
+  return () => {
+    form.removeEventListener("focusin", enter);
+    form.removeEventListener("focusout", leave);
+    leave();
+  };
 }

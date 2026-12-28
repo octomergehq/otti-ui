@@ -1,9 +1,24 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { coarsePointer } from "@/app/takeover/device";
 import { pageCoverEdges } from "./page-covers";
 import { ANCHOR_CANCEL_EVENTS, ANCHOR_MAX_MS, ANCHOR_SETTLE_MS, renderedRowsChanging, type TranscriptRows } from "./use-chat-history-virtualizer";
 
-/** A row to bring into view; `navigation` changes with every request, so the same row can be requested again. */
-export type TranscriptJump = { key: string; navigation: number; pulse?: boolean };
+/**
+ * A row to bring into view; `navigation` changes with every request, so the same row can be requested again. `answer`:
+ * the call whose request to the user the reader answers in the row: the request's card (`data-answers`) comes to the
+ * top instead, once it shows, and takes the focus.
+ */
+export type TranscriptJump = { key: string; navigation: number; pulse?: boolean; answer?: string };
+
+/** Puts the focus where a request's card is answered: its first field. The card itself takes it without a field, with
+ * one that is out of view (a long text comes first, which the space bar scrolls), and on a touch screen, where a field's
+ * keyboard would cover what the request says. */
+function focusCard(card: HTMLElement) {
+  const field = coarsePointer() ? null : card.querySelector<HTMLElement>("input:enabled, select:enabled, textarea:enabled");
+  const bottom = Math.min(window.innerHeight, pageCoverEdges(card, card.getBoundingClientRect()).bottom);
+  const shown = field && field.getBoundingClientRect().bottom <= bottom ? field : card;
+  shown.focus({ preventScroll: true });
+}
 
 /**
  * Scroll so row `index` starts `inset` px below the top of the view, by the
@@ -66,6 +81,7 @@ export function useTranscriptJump(
     let corrected = started;
     let frame = 0;
     let done = false;
+    let focused = false;
     let pulse: Animation | undefined;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const finish = () => {
@@ -81,15 +97,24 @@ export function useTranscriptJump(
       if (done) return;
       const now = performance.now();
       const row = container.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(jump.key)}"]`);
+      const card = jump.answer === undefined ? null : row?.querySelector<HTMLElement>(`[data-answers="${CSS.escape(jump.answer)}"]`);
       if (row) {
-        const delta = row.getBoundingClientRect().top - top();
+        const delta = (card ?? row).getBoundingClientRect().top - top();
+        let moved = false;
         if (Math.abs(delta) > 2) {
-          const moved = moveTo(window.scrollY + delta);
+          moved = moveTo(window.scrollY + delta);
           onScrollWriteRef.current?.();
           // Near the end, the target cannot always reach the header. A clamped
           // scroll has already arrived; don't hold it for the full timeout.
           if (moved) corrected = now;
         }
+        // Near the end the page grows a frame after the card loaded, and only then the card's field comes into view.
+        if (card && !moved && (!focused || document.activeElement === card)) {
+          focused = true;
+          focusCard(card);
+        }
+        // The card loads after its row.
+        if (jump.answer !== undefined && !card) corrected = now;
       } else {
         scrollToRow();
         corrected = now;

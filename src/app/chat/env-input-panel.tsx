@@ -9,6 +9,7 @@ import type { PendingEnvResponse } from "../../../shared/agent-tool-results";
 import { parseRequestedEnvVariables } from "../../../shared/env-requests";
 import { loadEnvDraft, saveEnvDraft, type PendingEnvSubmission } from "./interactive-draft-storage";
 import { PromptTargetSelectors, usePromptTargetChoice, type PromptTarget } from "./prompt-target";
+import { keepFocusClear } from "./page-covers";
 import { RequestMarkdown } from "./request-markdown";
 import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
 import {
@@ -234,7 +235,7 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
   };
 
   return (
-    <div className="rounded-xl border border-border bg-muted/30 p-4 space-y-4">
+    <div ref={keepFocusClear} className="rounded-xl border border-border bg-muted/30 p-4 space-y-4">
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">{DESTINATIONS[destination].title}</p>
         <p className="text-xs text-muted-foreground">{DESTINATIONS[destination].saved}</p>

@@ -116,6 +116,7 @@ import type { TranscriptLinkRequest } from "./transcript-link";
 import { ChatRail, type RailMark } from "./chat-rail";
 import { useRailNavigation } from "./use-rail-navigation";
 import { requestState, usePendingRequests, useReopenedRequest, type RevealOutcome } from "./pending-requests";
+import { inDesktop } from "@/app/desktop/bridge";
 import { userRequestAgentDismissal, type UserRequestAgentDismissal } from "../../../shared/user-requests";
 import type { PromptTarget } from "./prompt-target";
 import { cliHeadMoveRefusal, type CliBinding } from "../../../shared/cli-binding";
@@ -598,6 +599,7 @@ function WindowedChat({
   // A link (`link`) shows a call, or an item: its row, or the work row that
   // shows it in the segment that folds it, with the rail's pulse.
   const pendingReveal = useRef<PendingReveal | null>(null);
+  const openRequests = usePendingRequests().open;
   /** Opens what folds a work block (its segment, or the live segment's earlier rows) and brings the row of the item at
    * `depth` in it to the top. */
   const showWorkRow = useCallback(
@@ -650,8 +652,12 @@ function WindowedChat({
           // to the item's row, also when its batch has work around it.
           const row = layout.rowOfItem.get(item.id);
           if (row === undefined || !rows[row]) continue;
+          // An MCP server's request is answered in its call's row, which starts folded. Otti Desktop shows a note there
+          // instead of the card.
+          const mcpRequest = openRequests?.get(toolCallId)?.kind === "mcp_elicitation";
+          if (mcpRequest) setTranscriptOpen(`${scope}:row:${item.id}:${index}`, true);
           onSearchStart?.();
-          setJump({ key: rows[row]!.key, navigation: Date.now(), pulse: true });
+          setJump({ key: rows[row]!.key, navigation: Date.now(), pulse: true, ...(mcpRequest && !inDesktop ? { answer: toolCallId } : {}) });
           // A question or an environment request shows its form with its item: without one, nothing answers it here.
           const request = role === "question" || role === "form";
           const form = item.group?.messages.some((message) => (message.type === "questions" || message.type === "env_input") && message.toolCallId === toolCallId);
@@ -671,7 +677,7 @@ function WindowedChat({
       }
       return "not_loaded";
     },
-    [items, layout, onSearchStart, resolvedOutline, revealItemLoaded, rows, scope, showWorkRow],
+    [items, layout, onSearchStart, openRequests, resolvedOutline, revealItemLoaded, rows, scope, showWorkRow],
   );
   const settleReveal = useCallback((reveal: PendingReveal, outcome: RevealOutcome) => {
     if (pendingReveal.current !== reveal) return;

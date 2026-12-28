@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { McpElicitationAction, McpElicitationView } from "../../../../shared/mcp-elicitations";
 import { fetchMcpElicitations, McpAppsApiError, respondMcpElicitation } from "./api";
 import { useMcpApps } from "./context";
+import { keepFocusClear } from "../page-covers";
 import { requestState, usePendingRequests } from "../pending-requests";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { inDesktop } from "@/app/desktop/bridge";
@@ -198,7 +199,16 @@ export function McpElicitationCard({ sessionId, toolCallId, live }: { sessionId:
   const pending = latest.state === "pending" && !closed;
   const error = answerError ?? loadError;
   return (
-    <div role="group" aria-label={`Request from ${latest.serverName}`} className="space-y-3 rounded-xl border border-border bg-muted/30 p-4" data-mcp-elicitation={latest.id}>
+    <div
+      role="group"
+      aria-label={`Request from ${latest.serverName}`}
+      ref={keepFocusClear}
+      // The banner's Answer brings the card up and gives it the focus (use-transcript-jump.ts).
+      tabIndex={-1}
+      data-answers={toolCallId}
+      data-mcp-elicitation={latest.id}
+      className="space-y-3 rounded-xl border border-border bg-muted/30 p-4 outline-none"
+    >
       <div className="flex items-start gap-2">
         <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="space-y-0.5">

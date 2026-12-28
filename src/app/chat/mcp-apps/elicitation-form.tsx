@@ -1,10 +1,15 @@
 import { useId } from "react";
+import { Input } from "@/components/ui/input";
 import {
   validateMcpFormContent,
   type McpFormSchema,
   type McpFormContent,
   type McpFormValue,
 } from "../../../../shared/mcp-elicitation-form";
+
+/** A native select in the frame of the app's `Input`. */
+const SELECT =
+  "min-h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30";
 
 export type McpElicitationFormProps = {
   schema: McpFormSchema;
@@ -61,6 +66,7 @@ export function McpElicitationForm({ schema, value, onChange, disabled = false }
             {field.type === "array" ? (
               <select
                 {...common}
+                className={SELECT}
                 multiple
                 value={Array.isArray(current) ? current : []}
                 onChange={(event) =>
@@ -79,6 +85,7 @@ export function McpElicitationForm({ schema, value, onChange, disabled = false }
             ) : field.type === "boolean" ? (
               <select
                 {...common}
+                className={SELECT}
                 value={typeof current === "boolean" ? String(current) : ""}
                 onChange={(event) => change(name, event.target.value === "" ? undefined : event.target.value === "true")}
               >
@@ -89,6 +96,7 @@ export function McpElicitationForm({ schema, value, onChange, disabled = false }
             ) : field.options ? (
               <select
                 {...common}
+                className={SELECT}
                 value={typeof current === "string" ? `value:${current}` : ""}
                 onChange={(event) => change(name, event.target.value === "" ? undefined : event.target.value.slice(6))}
               >
@@ -100,7 +108,7 @@ export function McpElicitationForm({ schema, value, onChange, disabled = false }
                 ))}
               </select>
             ) : field.type === "number" || field.type === "integer" ? (
-              <input
+              <Input
                 {...common}
                 type="number"
                 step={field.type === "integer" ? 1 : "any"}
@@ -110,7 +118,7 @@ export function McpElicitationForm({ schema, value, onChange, disabled = false }
                 onChange={(event) => change(name, event.target.value === "" ? undefined : event.target.valueAsNumber)}
               />
             ) : (
-              <input
+              <Input
                 {...common}
                 type={field.format === "email" ? "email" : field.format === "uri" ? "url" : field.format === "date" ? "date" : "text"}
                 placeholder={field.format === "date-time" ? "2025-11-25T12:00:00Z" : undefined}
