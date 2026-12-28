@@ -351,7 +351,7 @@ export function useBrowserMenu({ sessionId, newChat }: BrowserMenuOptions, open:
           actionVariant={thisComputer.offersStart ? "outline" : "default"}
           compact={section}
         >
-          {inDesktop ? <ThisComputerEmptyStart kind="browser" /> : null}
+          {inDesktop ? <ThisComputerEmptyStart /> : null}
         </MachineMenuEmpty>
         {/* A compact empty state leaves the action to the footer. */}
         {section ? footer : null}
@@ -463,7 +463,7 @@ export function useBrowserMenu({ sessionId, newChat }: BrowserMenuOptions, open:
             </div>
           </>
         ) : null}
-        {inDesktop ? <ThisComputerMenuSection kind="browser" listed={isThisComputer(view) || others.some(isThisComputer)} /> : null}
+        {inDesktop ? <ThisComputerMenuSection listed={isThisComputer(view) || others.some(isThisComputer)} /> : null}
         {footer}
       </>
     );

@@ -1,10 +1,10 @@
 /**
  * This computer's worker, browser and Octomerge Connect, one card each: what each is doing, its version against the
- * server's release, Start or Stop, whether it starts with the app, and its log. The worker card is the app's own
- * worker (on Windows a remote, and called one): workers started with otti-worker are separate. While another process
- * holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run on
- * this computer only says why. Under them, whether this computer is kept awake while agents work on it, which is one
- * setting for all of them.
+ * server's release, Start or Stop (which asks first while agents work on the worker), whether it starts with the app,
+ * and its log. The worker card is the app's own worker (on Windows a remote, and called one): workers started with
+ * otti-worker are separate. While another process holds the app's worker's state ("external"), its card says so and has
+ * no Start or Stop. A client that can't run on this computer only says why. Under them, whether this computer is kept
+ * awake while agents work on it, which is one setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Server, Square, type LucideIcon } from "lucide-react";
@@ -32,6 +32,7 @@ import {
   stopClient,
   workerIsRemote,
 } from "../clients";
+import { StopQuestion, useOwnStop, useOwnStopNote } from "../menus/this-computers-worker";
 import { setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
 import { Row, Rows, SwitchRow } from "./parts";
 
@@ -119,6 +120,10 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
       setPending(null);
     }
   };
+  // The worker's Stop asks first while agents work on it, as in the worker menus.
+  const stopNote = useOwnStopNote(kind === "worker" && status?.state === "running");
+  const stopping = useOwnStop(() => void run("stop"));
+  const asking = stopping.asked && stopNote !== null;
   const unavailable = clientUnavailable(status);
   const outside = clientOutside(status);
   const busy = clientBusy(status) || pending !== null;
@@ -127,10 +132,10 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   const runningLine = clientRunningLine(status);
 
   let action: ReactNode = null;
-  if (status && !unavailable && !outside) {
+  if (status && !unavailable && !outside && !asking) {
     action =
       status.state === "running" ? (
-        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void run("stop")}>
+        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} autoFocus={stopping.returnFocus} onClick={() => stopping.stop(stopNote)}>
           {pending === "stop" ? <Loader2 aria-hidden className="animate-spin" /> : <Square aria-hidden />}
           Stop
         </Button>
@@ -171,6 +176,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
+      {asking ? <StopQuestion large note={stopNote} noun={name.toLowerCase()} onStop={stopping.agree} onCancel={stopping.cancel} className="border-t px-4 py-3" /> : null}
       {status ? (
         <>
           {unavailable ? (

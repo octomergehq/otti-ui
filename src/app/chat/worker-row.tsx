@@ -19,7 +19,7 @@
  * required (red), starting or disconnected (grey).
  */
 import { Fragment, type ReactElement, type ReactNode } from "react";
-import { Bot, Check, Cpu, HardDrive, MemoryStick, MousePointerClick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
+import { Bot, Check, Cpu, HardDrive, Loader2, MemoryStick, MousePointerClick, Settings, SquareTerminal, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { branchViewHref } from "@/app/branch/branch-views";
@@ -248,6 +248,22 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
 }
 
 /**
+ * What the desktop app adds to the row of its own worker on this computer
+ * (this-computers-worker.tsx). `says`: what it says of that worker while it
+ * doesn't simply run, in place of what the server knows of it (`busy`: it
+ * starts or stops now; `error`: it didn't start; `title`: the whole of it).
+ * `mark`: that it is a remote, in place of a remote's access level. `control`:
+ * its Start or Stop, which always shows at the row's end. `ask`: what Stop
+ * asks first, under the row.
+ */
+export interface OwnRow {
+  says: { text: string; tone: "muted" | "error"; busy: boolean; title?: string } | null;
+  mark: ReactNode;
+  control: ReactNode;
+  ask: ReactNode;
+}
+
+/**
  * A machine's row. `agents`: the account's agents running on it, null while
  * unknown or where it runs none (a remote, a shell). `slots`: the slots it
  * shows, command slots where a conversation picks its worker, terminals on
@@ -263,6 +279,7 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * "Disconnected", such as why it will be soon.
  * `refusal`: why it can't be picked in this menu though it could be in
  * another (`workerMoveRefusal`), in place of its status.
+ * `own`: this computer's own worker, inside the desktop app.
  * Needs a TooltipProvider above it.
  */
 export function WorkerRow({
@@ -277,6 +294,7 @@ export function WorkerRow({
   screenLinked = false,
   statusText,
   refusal,
+  own,
 }: {
   worker: PromptWorker;
   slots: SlotKind;
@@ -289,9 +307,12 @@ export function WorkerRow({
   screenLinked?: boolean;
   statusText?: string | null;
   refusal?: string | null;
+  own?: OwnRow;
 }) {
+  const says = own?.says;
   const state = workerRowState(worker);
-  const status = refusal ? { text: refusal, className: WARNING }
+  const status = says ? { text: says.text, className: says.tone === "error" ? "line-clamp-3 text-destructive" : "text-muted-foreground" }
+    : refusal ? { text: refusal, className: WARNING }
     : statusText && state === "offline" ? { text: statusText, className: "text-muted-foreground" } : statusNote(worker, state, slots);
   // Stats only while it reports them: connected, and not below the minimum.
   const stats = state === "ready" || state === "attention" || state === "repair" || state === "stale" || state === "stalled" ? workerStats(worker, slots, agents) : [];
@@ -299,42 +320,70 @@ export function WorkerRow({
   // Why this menu can't pick it is the line to read: the rest of the row fades, not that.
   const fade = !!onSelect && !!refusal ? "opacity-50" : undefined;
   const checked = selected;
+  const check = checked ? <Check aria-hidden className={cn("size-3.5 shrink-0 text-primary", !selectable && "opacity-50")} /> : null;
   // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
-  const trailing =
-    checked || actions.length ? (
-      <span className="absolute right-1.5 top-[3px] z-10 flex items-center gap-1">
-        {checked ? <Check aria-hidden className={cn("size-3.5 shrink-0 text-primary", !selectable && "opacity-50")} /> : null}
-        {actions.length ? <span className="flex items-center">{actions}</span> : null}
+  // A control takes their place: the check goes before it, and the actions under it, beside the stats.
+  const trailing = own?.control ? (
+    <>
+      <span className="absolute right-1.5 top-1 z-10 flex items-center gap-1.5">
+        {check}
+        {own.control}
       </span>
-    ) : null;
-  const reserve = [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12", checked ? "pr-23" : "pr-18"][Math.min(actions.length, 3)];
+      {actions.length ? <span className="absolute right-1 top-[25px] flex items-center">{actions}</span> : null}
+    </>
+  ) : checked || actions.length ? (
+    <span className="absolute right-1.5 top-[3px] z-10 flex items-center gap-1">
+      {check}
+      {actions.length ? <span className="flex items-center">{actions}</span> : null}
+    </span>
+  ) : null;
+  const reserve = own?.control ? (checked ? "pr-[86px]" : "pr-16") : [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12", checked ? "pr-23" : "pr-18"][Math.min(actions.length, 3)];
   const body = (
     <>
-      <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", DOT[state], fade)} />
+      {says?.busy ? (
+        <span aria-hidden className="mt-1 grid size-2 shrink-0 place-items-center">
+          <Loader2 className="size-2.5 animate-spin text-muted-foreground" />
+        </span>
+      ) : (
+        <span aria-hidden className={cn("mt-1 size-2 shrink-0 rounded-full", says?.tone === "error" ? "bg-destructive" : DOT[state], fade)} />
+      )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         {/* The note and the badge go under a label they don't fit beside, rather than cutting the label short. */}
         <span className={cn("flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5", reserve, fade)}>
           <span className="truncate text-[12.5px] font-medium leading-4">{worker.label}</span>
           {labelNote ? <span className="shrink-0 text-[11px] leading-4 text-muted-foreground">{labelNote}</span> : null}
-          {worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null}
+          {own?.mark ?? (worker.remote ? <RemoteAccessBadge access={worker.remoteAccess} /> : null)}
           {worker.computers?.length && !screenLinked ? <ScreenMark /> : null}
           {worker.keptAwake ? <KeptAwakeMark /> : null}
         </span>
         {worker.description ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground", fade)}>{worker.description}</span> : null}
-        {status ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", status.className)}>{status.text}</span> : null}
+        {status ? (
+          <span title={says?.title} className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", own?.control && "pr-16", status.className)}>
+            {status.text}
+          </span>
+        ) : null}
         {stats.length ? <WorkerStatsLine worker={worker} stats={stats} slots={slots} dim={state === "stale" || state === "stalled" || !!fade} lead={note} /> : null}
       </span>
     </>
   );
   const main = "flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2.5 pb-2 pt-[7px] text-left";
+  const withQuestion = (row: ReactElement) =>
+    own?.ask ? (
+      <div className={cn("rounded-md", checked && "bg-muted")}>
+        {row}
+        {own.ask}
+      </div>
+    ) : (
+      row
+    );
   if (!onSelect)
-    return (
+    return withQuestion(
       <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md", checked && "bg-muted")}>
         <div className={main}>{body}</div>
         {trailing}
-      </div>
+      </div>,
     );
-  return (
+  return withQuestion(
     <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md transition-colors", checked ? "bg-muted" : selectable && "hover:bg-muted/50")}>
       <button
         type="button"
@@ -350,12 +399,12 @@ export function WorkerRow({
           main,
           "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50",
           // What a machine is doing meanwhile stays easier to read than that it is gone.
-          !selectable && cn("cursor-not-allowed", fade ? null : statusText && state === "offline" ? "[&>*]:opacity-75" : "[&>*]:opacity-50"),
+          !selectable && cn("cursor-not-allowed", fade || says ? null : statusText && state === "offline" ? "[&>*]:opacity-75" : "[&>*]:opacity-50"),
         )}
       >
         {body}
       </button>
       {trailing}
-    </div>
+    </div>,
   );
 }
