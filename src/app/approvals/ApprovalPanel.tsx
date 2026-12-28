@@ -64,7 +64,7 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold tracking-tight">{approval.title}</h1>
-      <dl className="divide-y divide-border rounded-lg border border-border text-sm">
+      <dl className="divide-y divide-border rounded-lg border border-border text-sm empty:hidden">
         {approval.rows.map((row) => (
           <div key={`${row.name}:${row.value}`} className="flex items-baseline justify-between gap-4 px-4 py-2.5">
             <dt className="shrink-0 text-muted-foreground">{row.name}</dt>
@@ -92,7 +92,7 @@ export function ApprovalPanel({ approval, own = false, onDecided }: { approval: 
         </div>
       ) : (
         <div className="space-y-2.5">
-          {method ? null : <p className="text-sm text-muted-foreground">Approving isn't possible right now. Try again in a few minutes.</p>}
+          {method ? null : <p className="text-sm text-muted-foreground">Approving isn't possible right now. Try again later.</p>}
           {method === "passkey" && !elsewhere ? (
             <ConfirmPasskey label="Approve with your passkey" questions={approvalQuestions(approval.id)} submit={submit} disabled={busy !== null} />
           ) : (

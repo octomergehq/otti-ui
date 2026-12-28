@@ -5630,7 +5630,10 @@ export const contract = defineContract({
   },
   // Shares a session (with its subagents), every session of a branch or every
   // session of a project, read-only, with a team the caller is a member of. An
-  // account workspace conversation is shared by session alone.
+  // account workspace conversation is shared by session alone. An agent's share
+  // of its own session that its owner would have to approve adds nothing where
+  // the team reads the session already: the answer is the share it is read
+  // through (`created: false`), which may be its branch's or its project's.
   // The caller's teams that share only so many sessions at a time, and no whole branch or project, until they get the
   // Team plan: what each shares now and who can get the plan. A team that isn't listed shares without a limit; none is
   // listed where the installation sells no plans. `sessionId`: the session about to be shared, without it a new one.
@@ -5662,7 +5665,8 @@ export const contract = defineContract({
   // Shares a session (with its subagents), read-only, with specific members of the caller's teams instead of a whole
   // team: `members` names each by the team and their handle or account ID (404 `member_not_found` for anyone else, and
   // then nothing is shared). Each reads it through that team; the rest of the team doesn't. 201 when a share is new; one
-  // that exists answers `created: false` and emails nobody. `email`: tell those it is newly shared with by email, as
+  // that exists answers `created: false` and emails nobody, and so does the share through which a member reads an agent's
+  // own session already, where its owner would have to approve another one. `email`: tell those it is newly shared with by email, as
   // the sending limits allow and unless they turned these emails off.
   shareSessionWithMembers: {
     type: "standard", method: "POST", path: "/sessions/:sessionId/members",

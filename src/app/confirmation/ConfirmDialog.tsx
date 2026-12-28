@@ -33,7 +33,7 @@ function Question({ request, settle }: { request: ConfirmationRequest; settle: (
   );
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="text-left">
         <DialogTitle className="flex items-center gap-2">
           <ShieldCheck aria-hidden className="size-5 text-muted-foreground" />
           Confirm it's you

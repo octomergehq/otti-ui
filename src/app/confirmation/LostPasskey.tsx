@@ -36,7 +36,7 @@ export function LostPasskey({ onClose }: { onClose: () => void }) {
   );
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="text-left">
         <DialogTitle>{reset ? "Your passkeys will be removed" : "Lost your passkey?"}</DialogTitle>
         <DialogDescription>
           {reset
