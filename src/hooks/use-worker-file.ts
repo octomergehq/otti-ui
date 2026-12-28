@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useState } from "react";
-import { readWorkerFile } from "@/lib/worker-file";
-import { cachedWorkerFile, sameBytes, workerFileKey, type WorkerFileCopy, type WorkerFileRequest } from "@/lib/worker-file-cache";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { readWorkerFile, svgDataUrl, workerFileStreamUrl } from "@/lib/worker-file";
+import { cachedWorkerFile, sameBytes, wholeCopy, workerFileKey, type WorkerFileCopy, type WorkerFileRequest } from "@/lib/worker-file-cache";
 
 export type WorkerFileFailure = {
   message: string;
@@ -91,4 +91,27 @@ export function useObjectUrl(bytes: Uint8Array | null, type: string | null): str
     return () => URL.revokeObjectURL(objectUrl);
   }, [bytes, type]);
   return url && url.bytes === bytes && url.type === type ? url.url : null;
+}
+
+/** An SVG's type: it is drawn from a data URL, never opened as a document, which could run scripts. */
+const SVG = "image/svg+xml";
+
+/**
+ * A picture of type `type` (`workerImageType`) as an image element shows it. `url` is the bytes read, or for a picture
+ * larger than a preview reads, the file's own address. It is null until the picture is read, and for an SVG that large
+ * (`whole` is false), which isn't drawn.
+ */
+export function useWorkerImage(
+  request: WorkerFileRequest | null,
+  type: string | null,
+  options: { attempt?: number; maxAgeMs?: number } = {},
+): WorkerFileState & { url: string | null; whole: boolean } {
+  const file = useWorkerFile(request, options);
+  const { copy } = file;
+  const whole = copy ? wholeCopy(copy) : true;
+  const bytes = copy && whole && type ? copy.bytes : null;
+  const svgUrl = useMemo(() => (bytes && type === SVG ? svgDataUrl(bytes) : null), [bytes, type]);
+  const objectUrl = useObjectUrl(type === SVG ? null : bytes, type);
+  const streamUrl = copy && !whole && type && type !== SVG && request ? workerFileStreamUrl(request, copy.version) : null;
+  return { ...file, url: svgUrl ?? objectUrl ?? streamUrl, whole };
 }

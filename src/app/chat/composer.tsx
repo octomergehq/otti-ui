@@ -31,16 +31,13 @@
  * text and files start from, what the actions do and what shows around the
  * box (banners, the queue, notes) belong to the caller.
  */
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { File, FolderOpen, Image, Paperclip, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { FolderOpen, Paperclip, Upload } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Streamdown } from "@/components/ui/streamdown";
 import { cn } from "@/lib/utils";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { ModelSelection } from "../../../shared/model-selection";
+import { ArtifactPicker, selectableArtifacts } from "./artifact-picker";
 import { SESSION_ARTIFACTS_REF } from "./artifact-reference";
 import { LocalFilePreviewDialog, PendingFileChip, UploadedFileChip } from "./attachment-chips";
 import { ModelSelector } from "./model-selector";
@@ -62,8 +59,8 @@ import { CONTEXT_BAR_ROOM_PX } from "./context-panel";
 export interface AvailableArtifact {
   filename: string;
   agentPath: string;
-  type: "image" | "text" | "binary";
   size: number;
+  modifiedAt: string;
 }
 
 /** The caller's files on this device and their upload (`useArtifactUpload`). */
@@ -180,7 +177,7 @@ export interface ComposerProps {
   onAddFiles: (files: File[], source: ComposerFileSource) => void;
   onRemovePending: (file: PendingFile) => void;
   uploaded?: ComposerUploadedFiles;
-  /** The conversation's artifacts: Select artifact inserts references to them. */
+  /** The conversation's artifacts: Select artifact inserts references to them (artifact-picker.tsx). */
   artifacts?: readonly AvailableArtifact[];
 
   /** Null: no model chip. Without configured providers the chip reads "Select a model to start" and offers what gets
@@ -312,7 +309,8 @@ export function Composer({
 }: ComposerProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const selectable = useMemo(() => selectableArtifacts(artifacts ?? []), [artifacts]);
   const [previewPending, setPreviewPending] = useState<PendingFile | null>(null);
   const previewArtifact = useArtifactPreview();
   // In a chat, files on this device show in its file viewer; elsewhere (New Chat) in a dialog of their own.
@@ -437,12 +435,12 @@ export function Composer({
                   <Upload className="h-3.5 w-3.5" />
                   Upload file
                 </button>
-                {artifacts?.length ? (
+                {sessionId && selectable.length ? (
                   <button
                     type="button"
                     onClick={() => {
                       setAttachOpen(false);
-                      setLibraryOpen(true);
+                      setPickerOpen(true);
                     }}
                     className="flex w-full cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50"
                   >
@@ -571,118 +569,17 @@ export function Composer({
       </div>
 
       <LocalFilePreviewDialog file={previewPending} onClose={() => setPreviewPending(null)} />
-      {artifacts?.length ? (
-        <ArtifactLibraryDialog
-          open={libraryOpen}
-          onOpenChange={setLibraryOpen}
-          artifacts={artifacts}
-          pendingFiles={pendingFiles}
+      {sessionId && selectable.length ? (
+        <ArtifactPicker
+          sessionId={sessionId}
+          artifacts={selectable}
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
           onAdd={(filenames) => {
             for (const filename of filenames) insertReference(filename);
           }}
         />
       ) : null}
     </section>
-  );
-}
-
-/** Select artifact: references to files of the conversation's artifacts folder go into the text. */
-function ArtifactLibraryDialog({
-  open,
-  onOpenChange,
-  artifacts,
-  pendingFiles,
-  onAdd,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  artifacts: readonly AvailableArtifact[];
-  pendingFiles: readonly PendingFile[];
-  onAdd: (filenames: string[]) => void;
-}) {
-  const [selection, setSelection] = useState<Set<string>>(new Set());
-  const [previewing, setPreviewing] = useState<string | null>(null);
-  const close = (next: boolean) => {
-    onOpenChange(next);
-    if (!next) {
-      setSelection(new Set());
-      setPreviewing(null);
-    }
-  };
-  return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="flex max-h-[70dvh] max-w-2xl flex-col overflow-hidden">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FolderOpen className="h-4 w-4" />
-            Artifacts
-          </DialogTitle>
-        </DialogHeader>
-        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
-          {/* File list */}
-          <div className="w-1/2 overflow-y-auto rounded-md border border-border">
-            {artifacts.map(({ filename, type }) => (
-              <div
-                key={filename}
-                className={cn("flex items-center gap-2 border-b border-border px-3 py-2 transition-colors last:border-b-0", previewing === filename && "bg-muted/50")}
-              >
-                <Checkbox
-                  checked={selection.has(filename)}
-                  onCheckedChange={() =>
-                    setSelection((previous) => {
-                      const next = new Set(previous);
-                      if (next.has(filename)) next.delete(filename);
-                      else next.add(filename);
-                      return next;
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  onClick={() => setPreviewing(filename)}
-                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left hover:text-foreground"
-                >
-                  {type === "image" ? <Image className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <File className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
-                  <span className="truncate text-xs">{filename}</span>
-                </button>
-              </div>
-            ))}
-          </div>
-
-          {/* Preview pane */}
-          <div className="w-1/2 overflow-y-auto rounded-md border border-border p-3">
-            {(() => {
-              if (!previewing) return <p className="py-8 text-center text-xs text-muted-foreground">Click a filename to preview</p>;
-              const pending = pendingFiles.find((file) => file.filename === previewing);
-              const artifact = artifacts.find((candidate) => candidate.filename === previewing);
-              if (pending?.type === "image" && pending.previewUrl) return <img src={pending.previewUrl} alt={pending.filename} className="max-w-full rounded" />;
-              if (pending?.type === "text" && pending.textContent) {
-                return (
-                  <Streamdown mode="static" className="prose prose-sm max-w-none dark:prose-invert">
-                    {pending.textContent}
-                  </Streamdown>
-                );
-              }
-              if (artifact?.type === "image") return <p className="py-8 text-center text-xs text-muted-foreground">Image preview not available for server artifacts</p>;
-              return <p className="py-8 text-center text-xs text-muted-foreground">Preview not available</p>;
-            })()}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between border-t border-border pt-3">
-          <span className="text-xs text-muted-foreground">{selection.size} selected</span>
-          <Button
-            size="sm"
-            disabled={selection.size === 0}
-            onClick={() => {
-              onAdd([...selection]);
-              close(false);
-            }}
-          >
-            Add {selection.size > 0 ? `${selection.size} file${selection.size > 1 ? "s" : ""}` : "files"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
   );
 }

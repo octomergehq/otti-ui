@@ -2,7 +2,7 @@
  * References to files in the conversation's artifacts folder, as the composer
  * writes them into a prompt: `[$OTTI_ROOT/artifacts/$OTTI_SESSION_ID/findings.md]`
  * (an attached file) or `[$OTTI_ROOT/artifacts/<conversation id>/findings.md]`
- * (one picked from the artifact library). The agent reads them as ordinary
+ * (one chosen with Select artifact). The agent reads them as ordinary
  * text; the prompt editors show each as a chip [findings.md ×].
  * References from before `$OTTI_ROOT` (`[$R5D_ROOT/artifacts/…]`) are none:
  * they stay text, a clean cut (the rename kept no fallback for the old name).

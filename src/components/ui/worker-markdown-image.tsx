@@ -1,8 +1,8 @@
 import { useContext, useMemo, useState, type ComponentProps } from "react";
 import { defaultUrlTransform } from "streamdown";
-import { useObjectUrl, useWorkerFile } from "@/hooks/use-worker-file";
-import { retryableRead, svgDataUrl, workerFileStreamUrl } from "@/lib/worker-file";
-import { sharedRecordedRoute, wholeCopy, type ChatFileSource, type WorkerFileRequest } from "@/lib/worker-file-cache";
+import { useWorkerImage } from "@/hooks/use-worker-file";
+import { retryableRead } from "@/lib/worker-file";
+import { sharedRecordedRoute, type ChatFileSource, type WorkerFileRequest } from "@/lib/worker-file-cache";
 import { cn } from "@/lib/utils";
 import { TEXT_ONLY, workerMarkdownLink, type WorkerFileOrigin } from "../../../shared/worker-file-reference";
 import { workerImageType } from "../../../shared/worker-file-types";
@@ -69,12 +69,7 @@ function ResolvedImage({
     [fileSource, sessionId, path, nodeId, workerId, inDocument, type],
   );
   const recorded = request?.kind === "recorded";
-  const { copy, failure } = useWorkerFile(request, { attempt, maxAgeMs: IMAGE_MAX_AGE_MS });
-  // A picture larger than a preview reads streams from the file's address; an SVG that large is not drawn.
-  const whole = copy ? wholeCopy(copy) : true;
-  const svgUrl = useMemo(() => (copy && whole && type === "image/svg+xml" ? svgDataUrl(copy.bytes) : null), [copy, whole, type]);
-  const objectUrl = useObjectUrl(copy && whole && type && type !== "image/svg+xml" ? copy.bytes : null, type);
-  const streamUrl = copy && !whole && type && type !== "image/svg+xml" && request ? workerFileStreamUrl(request, copy.version) : null;
+  const { copy, failure, whole, url: fileUrl } = useWorkerImage(request, type, { attempt, maxAgeMs: IMAGE_MAX_AGE_MS });
 
   // A kept copy still shows while reading the file again fails.
   const error = decodeError ? decodeError
@@ -87,7 +82,7 @@ function ResolvedImage({
   // A teammate's image says why it doesn't show (the server's sentence), and can be read again only where that helps.
   const retry = recorded ? request !== null && (decodeError !== null || retryableRead(failure)) : !!(path && sessionId && nodeId && type);
   // Web images load directly under the application's CSP; local files never fall back to web requests.
-  const url = local ? (svgUrl ?? objectUrl ?? streamUrl)
+  const url = local ? fileUrl
     : defaultUrlTransform(source, "src", { type: "element", tagName: "img", properties: {}, children: [] });
   if (error || (!local && !url))
     return (
