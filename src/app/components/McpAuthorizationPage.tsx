@@ -35,7 +35,7 @@ const ACCESS: Record<McpConnectionScope, { label: string; description: string }>
 
 export function McpAuthorizationPage({ authorizationId }: { authorizationId: string }) {
   useDocumentTitle("Connect an app");
-  // The session, not an API call: a signed-out visitor's 401 from the API signs out and leaves for `/`.
+  // The session, not an API call: a signed-out visitor's 401 from the API leaves for the sign-in page.
   const session = authClient.useSession();
   const signedIn = !!session.data;
   const request = api.getMcpAuthorization.useQuery({

@@ -23,7 +23,7 @@ import { SignInMark, useSignInProviders } from "@/app/sign-in";
 import { signInChoices, type SignInChoice } from "../../../shared/signup";
 import { phone, phoneErrorText, type PhoneEvent, type PhoneSignIn as PhoneSignInState, type PhoneSignInOptions } from "./bridge";
 
-/** The address's mark of a sign-in whose code the server refused (`/?app-sign-in=failed`). */
+/** The address's mark of a sign-in whose code the server refused (`app-sign-in=failed`), on the page the app was on. */
 const FAILED_PARAM = "app-sign-in";
 
 /** Whether the server sent the page here after refusing the app's sign-in code; and forgets that mark. */

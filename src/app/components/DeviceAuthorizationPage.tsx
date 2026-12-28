@@ -53,7 +53,7 @@ function DeviceCodeSlot({ index }: { index: number }) {
 export function DeviceAuthorizationPage() {
   useDocumentTitle("Authorize a device");
   // The session, not an API call: a signed-out visitor's 401 from the API
-  // signs out and leaves for `/`, and this page has to show its Sign in.
+  // leaves for the sign-in page, and this page has to show its Sign in.
   const session = authClient.useSession();
   const verifyMutation = api.authDeviceVerify.useMutation();
   const approveMutation = api.authDeviceApprove.useMutation();

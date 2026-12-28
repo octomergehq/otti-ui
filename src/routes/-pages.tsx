@@ -1,4 +1,4 @@
-import { api, client } from "@/api/client";
+import { api, client, signOutExpected } from "@/api/client";
 import { useSyncAccountTheme } from "@/platform-hooks/use-theme";
 import { Outlet, useLocation, useMatches, useNavigate, useParams } from "@richie-router/react";
 import { Loader2 } from "lucide-react";
@@ -30,6 +30,7 @@ import { ProjectSettingsPage as ProjectSettingsView } from "@/app/components/Pro
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
+import { leaveForSignIn, showsSignedOut } from "@/app/sign-in-return";
 import { SignInPage } from "@/app/signup/SignInPage";
 import { ACCOUNT_DELETED_PATH, isAccountDeletedReturn } from "../../shared/account-deletion";
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
@@ -135,6 +136,13 @@ export function RootLayout() {
     sessionId,
   });
 
+  // Signed out in a browser, a page that needs an account leads to the sign-in, which comes back to it. Not while the
+  // page signs out on purpose: it goes where it decides.
+  const signInFirst = !inDesktop && !inPhoneApp && session.data === null && !showsSignedOut(pathname) && !signOutExpected();
+  useEffect(() => {
+    if (signInFirst) leaveForSignIn();
+  }, [signInFirst]);
+
   // Track if we have an active conversation for layout purposes
   const hasActiveConversation = Boolean((projectId && (sessionId || params.branchName)) || isWorkspaceChatRoute);
 
@@ -220,7 +228,7 @@ export function RootLayout() {
   useEffect(letEdgeGestureThrough, []);
   useEffect(fitDialogsToKeyboard, []);
 
-  if (session.isPending || (session.data && currentUserQuery.isLoading)) {
+  if (session.isPending || (session.data && currentUserQuery.isLoading) || signInFirst) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-background text-foreground">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />

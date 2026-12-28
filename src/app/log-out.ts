@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { expectSignOut } from "@/api/client";
 import { authClient } from "@/platform-lib/auth-client";
 import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { toast } from "@/components/ui/toast";
@@ -36,11 +37,14 @@ export function useLogOut() {
       }
       return;
     }
+    // The page's other requests are refused from now on: they don't send it to the sign-in.
+    expectSignOut(true);
     try {
       const { endSession } = await authClient.signOut();
       clearStoredThemePreference();
       window.location.href = endSession ?? "/";
     } catch (error) {
+      expectSignOut(false);
       setPending(false);
       toast.error("Could not log out", error instanceof Error ? error.message : "Try again.");
     }

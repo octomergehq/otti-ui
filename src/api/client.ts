@@ -9,6 +9,7 @@ import { isPublicSessionPagePath } from "../../shared/public-sessions";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
 import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
+import { leaveForSignIn } from "@/app/sign-in-return";
 import { noticeRecentSignInRefusal } from "@/app/recent-sign-in-requests";
 import { phone } from "@/app/phone/bridge";
 import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-chats";
@@ -16,14 +17,17 @@ import { chatReadable, chatReadsHeld, goneChatError } from "@/app/chat/deleted-c
 export { isErrorResponse };
 
 let unauthorizedSignOutPromise: Promise<unknown> | null = null;
-/** Set while the page loses its session on purpose (its account deletes itself): a 401 of a request still in
- * flight then signs nothing out, and the page goes where it decides. */
+/** Set while the page loses its session on purpose (the person logs out, the account deletes itself): a 401 of a
+ * request still in flight then signs nothing out, and the page goes where it decides, never to the sign-in. */
 let signingOutOnPurpose = false;
 
 /** The page is about to lose its session on purpose (`true`), or kept it after all (`false`). */
 export function expectSignOut(expected: boolean) {
   signingOutOnPurpose = expected;
 }
+
+/** Whether the page is losing its session on purpose. */
+export const signOutExpected = () => signingOutOnPurpose;
 
 function logOutUnauthorizedUser() {
   if (signingOutOnPurpose) return Promise.resolve();
@@ -47,7 +51,7 @@ function logOutUnauthorizedUser() {
       })
       .finally(() => {
         unauthorizedSignOutPromise = null;
-        window.location.replace("/");
+        leaveForSignIn();
       });
   }
 

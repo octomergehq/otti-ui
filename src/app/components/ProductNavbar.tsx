@@ -5,11 +5,12 @@ import { cn } from "@/lib/utils";
 import { BackButton } from "@/app/components/MobileChatHeader";
 import { SessionChatHeader } from "@/app/components/SessionChatHeader";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
+import { signInReturn } from "@/app/sign-in-return";
 import { useNeedsYou } from "@/app/sidebar/NeedsYou";
 import logoPath from "../../../styles/logos/logo.svg";
 import { SharedSessionHeader } from "@/app/teams/shared-session-header";
 import { AppLink } from "@/app/teams/team-ui";
-import { PUBLIC_READ_TEAM, publicSessionPath } from "../../../shared/public-sessions";
+import { PUBLIC_READ_TEAM } from "../../../shared/public-sessions";
 import { BranchPageHeader } from "@/app/branch/BranchPageHeader";
 import { ProjectPageHeader } from "@/app/project/ProjectHeader";
 import { PRODUCT_NAME } from "@/app/product-name";
@@ -74,8 +75,8 @@ export function ProductNavbar({
   const showBranchHeader = showAppContextHeader && !sessionId && Boolean(projectId && branchName);
   // A project's own pages, Sessions, Branches and Settings, have the project's header.
   const showProjectHeader = showAppContextHeader && !sessionId && !branchName && Boolean(projectId);
-  // Signing in from a published chat's page comes back to it.
-  const { signIn, pending: signInPending } = useSignIn(publicSessionId ? publicSessionPath(publicSessionId) : undefined);
+  // Signing in comes back to the page on screen, a published chat's for example.
+  const { signIn, pending: signInPending } = useSignIn(signInReturn());
   const signInShown = !isLoading && !isLoggedIn && showSignIn;
   // The installation's sign-in: its only way to sign in names the
   // button; several (Google, Apple and GitHub on r5d.dev) open the /signin chooser.

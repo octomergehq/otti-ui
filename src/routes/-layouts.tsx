@@ -25,7 +25,7 @@ export function BranchOutletLayout() {
   const pathname = match?.pathname ?? location.pathname;
   const isChatRoute = isRoutePathActive(pathname, APP_ROUTE_PATHS.branchChat, params);
   // A chat's file in a tab of its own fills the tab, and asks a signed-out visitor to sign in there: the
-  // banner's branch list would answer 401, which signs the page out and leaves for `/`.
+  // banner's branch list would answer 401, which leaves for the sign-in page.
   if (isWorkerFilePagePath(pathname)) return <Outlet />;
 
   return (

@@ -4,6 +4,7 @@ import { Link } from "@richie-router/react";
 import { Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { expectSignOut } from "@/api/client";
 import { authClient } from "@/platform-lib/auth-client";
 import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -25,6 +26,7 @@ export function SessionsPage() {
     });
     if (!confirmed) return;
     setSigningOutEverywhere(true);
+    expectSignOut(true);
     try {
       const result = await authClient.revokeSessions();
       if (result.error) throw new Error(result.error.message || "Failed to sign out all devices.");
@@ -32,6 +34,7 @@ export function SessionsPage() {
       // This browser also ends its sign-in provider's session, which returns it to `/`.
       window.location.replace(result.endSession ?? "/");
     } catch (error) {
+      expectSignOut(false);
       setSigningOutEverywhere(false);
       toast.error("Could not sign out all devices", error instanceof Error ? error.message : "Try again.");
     }

@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { type Message } from "./chat-state";
 import { ChatUI } from "./chat-ui";
 import { SignInButtons } from "@/app/sign-in";
+import { signInReturn } from "@/app/sign-in-return";
 import { useDocumentTitle } from "@/app/document-title";
 import {
   clearDraftFiles,
@@ -172,7 +173,7 @@ export function Onboarding({ prompt, onSuccess }: { prompt: string; onSuccess: (
       />
 
       {/* A button per way to sign in: Continue with Google, Apple or GitHub. */}
-      {showSignIn && <SignInButtons returnTo="/" before={keepPrompt} className="max-w-[480px] gap-2 px-4" />}
+      {showSignIn && <SignInButtons returnTo={signInReturn()} before={keepPrompt} className="max-w-[480px] gap-2 px-4" />}
     </div>
   );
 }
