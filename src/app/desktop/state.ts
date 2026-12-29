@@ -90,8 +90,16 @@ export function onDesktopEvent(listener: (event: DesktopEvent) => void): () => v
   };
 }
 
+/** The account as the app knows it now. A sign-in that ended elsewhere (its device was revoked, the account deleted)
+ * takes the app's approval along, which the app itself keeps: the page then offers to sign in again, rather than wait for
+ * that approval to open the chats. */
+function setAccount(account: ServerAccount) {
+  const ended = state.signIn.state === "approved" && !!state.account?.signedIn && !account.signedIn && !account.problem;
+  setDesktopState({ account, ...(ended ? { signIn: { state: "idle" } } : {}) });
+}
+
 function applyEvent(event: DesktopEvent) {
-  if (event.type === "account") setDesktopState({ account: event.account });
+  if (event.type === "account") setAccount(event.account);
   else if (event.type === "sign-in") setDesktopState({ signIn: event.signIn, ...(event.signIn.state === "approved" ? { account: event.signIn.account } : {}) });
   else if (event.type === "clients") setDesktopState({ clients: event.clients });
   else if (event.type === "keep-awake") setDesktopState({ keepAwake: event.keepAwake });
@@ -143,7 +151,7 @@ export async function refreshDesktopAccount(): Promise<ServerAccount | null> {
   if (!desktop) return null;
   try {
     const account = await desktop.account();
-    setDesktopState({ account });
+    setAccount(account);
     return account;
   } catch {
     return state.account;
