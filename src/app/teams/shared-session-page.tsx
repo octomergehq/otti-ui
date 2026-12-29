@@ -170,7 +170,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const prompts = !!promptGrant;
   const access = useMemo<ChatAccess>(() => ({ readOnly: true, team, basePath: teamSessionsBasePath(team), ownerName, viewerId, prompts }), [team, ownerName, viewerId, prompts]);
   const files = useMemo(() => readerFileSource(team, ownerName), [team, ownerName]);
-  const chat = useChat({ sessionId, session, team });
+  const chat = useChat({ sessionId, session, team, ownerDisabled: promptAccess?.ownerDisabled });
   // An interrupted run that goes on by itself reads as work going on, as in its owner's chat.
   const agentWorking = chat.agentRunning || isRecoveringStatus(chat.state.status);
   const { activePanel, request, closePanel, sidebar, modal, room, setBranchless, setDefaultTab } = useChatSidePanel();

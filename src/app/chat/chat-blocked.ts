@@ -15,8 +15,8 @@ export const ChatBlockedContext = createContext(false);
 
 /**
  * Ends a failure that only said that the chat takes no message (`blocked`) once it takes them again, because its agent
- * has continued or was stopped: until then it is true, and afterwards it would keep people from sending. Any other
- * failure stays.
+ * has continued or was stopped, or its owner's account is enabled again: until then it is true, and afterwards it would
+ * keep people from sending. Any other failure stays.
  */
 export function useBlockedFailureEnds<Failure extends { blocked?: true }>(blocked: boolean, setFailure: Dispatch<SetStateAction<Failure | null>>): void {
   const before = useRef(blocked);

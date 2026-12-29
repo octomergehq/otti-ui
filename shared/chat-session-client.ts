@@ -8,7 +8,7 @@ import { isPinned, type ChatPin, type ChatPins } from "./chat-pins";
 import { chatReducer, initialState, type HeroChatAction } from "./chat-state";
 import { runtimeJson } from "@ricsam/r5d-api/runtime";
 import { readJsonResponse } from "./http-response";
-import { SESSION_BLOCKED, type ChatRecoveryRequest } from "./chat-recovery";
+import { ACCOUNT_DISABLED, SESSION_BLOCKED, type ChatRecoveryRequest } from "./chat-recovery";
 import type { ChatResumeTarget } from "./session-resume";
 import { normalizeStopReason, type ChatStopOptions } from "./session-stop";
 import {
@@ -74,9 +74,11 @@ export function isDraftChanged(error: unknown): boolean {
   return error instanceof ChatSessionHttpError && (error.data as { code?: unknown } | null | undefined)?.code === DRAFT_CHANGED;
 }
 
-/** Whether a message was refused only because the chat took none then: that ends once it takes messages again. */
+/** Whether a message was refused only because the chat took none then, whose agent paused or whose owner's account is
+ * disabled: that ends once it takes messages again. */
 export function isBlockedRefusal(error: unknown): boolean {
-  return error instanceof ChatSessionHttpError && (error.data as { code?: unknown } | null | undefined)?.code === SESSION_BLOCKED;
+  const code = error instanceof ChatSessionHttpError ? (error.data as { code?: unknown } | null | undefined)?.code : undefined;
+  return code === SESSION_BLOCKED || code === ACCOUNT_DISABLED;
 }
 
 /**

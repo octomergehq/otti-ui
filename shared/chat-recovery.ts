@@ -14,3 +14,7 @@ export type ChatRecoveryRequest = z.infer<typeof chatRecoveryRequestSchema>;
 /** The code of a message's refusal while its chat takes none: the chat recovers, or waits for the user's Reconcile and
  * resume. Once it has continued or was stopped, it takes messages again. */
 export const SESSION_BLOCKED = "session_blocked";
+
+/** The code of a refusal while the account is disabled. A chat of it takes no teammate's message until it is enabled
+ * again. */
+export const ACCOUNT_DISABLED = "account_disabled";

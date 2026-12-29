@@ -80,6 +80,7 @@ export function useChat({
   session,
   optimisticUserMessage,
   team,
+  ownerDisabled = false,
 }: {
   sessionId: string;
   session: ChatSession;
@@ -87,6 +88,8 @@ export function useChat({
   /** A team member reading a shared session: its read-only team routes; anyone reading a published
    * conversation (`PUBLIC_READ_TEAM`): its read-only public routes. */
   team?: string;
+  /** The account of the chat's owner is disabled, so that a teammate with prompt access can't send either. */
+  ownerDisabled?: boolean;
 }) {
   /** Someone other than the owner reads it: nothing here writes the owner's cached state. */
   const reader = !!team;
@@ -117,7 +120,7 @@ export function useChat({
       setErrorBanner(message ? { message, ...(messageId ? { messageId } : {}), ...(blocked ? { blocked: true } : {}) } : null),
     [],
   );
-  useBlockedFailureEnds(isBlockedStatus(state.status), setErrorBanner);
+  useBlockedFailureEnds(isBlockedStatus(state.status) || ownerDisabled, setErrorBanner);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [errorEventCount, setErrorEventCount] = useState(0);
   const [freshContextFailure, setFreshContextFailure] = useState<string | null>(null);
