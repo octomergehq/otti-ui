@@ -66,6 +66,7 @@ import { MarkAllSeenLine, QuickChips, WhoseMenu } from "@/app/sidebar/ListHead";
 import type { QuickFilter } from "@/app/sidebar/head-state";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { useStableById, useStableCallback } from "@/app/sidebar/list-stability";
+import { projectIcons } from "@/app/sidebar/project-icons";
 import { projectLabels } from "@/app/sidebar/project-names";
 import { SessionRowsProvider, type BranchFacts, type RowsContext } from "@/app/sidebar/rows-context";
 import { useRowsKeyboard } from "@/app/sidebar/tree-keyboard";
@@ -211,6 +212,7 @@ export function SessionTable({
   const queryClient = useQueryClient();
   const projectLabel = useMemo(() => projectLabels(projects), [projects]);
   const slugs = useMemo(() => new Map(projects.map((project) => [project.id, project.slug])), [projects]);
+  const icons = useMemo(() => projectIcons(projects), [projects]);
   const allSessions = !projectId;
 
   // The search applies after a pause; a link's at once.
@@ -490,12 +492,13 @@ export function SessionTable({
     () => ({
       projectLabel,
       projectSlug: (id) => slugs.get(id),
+      projectIcon: (id) => icons.get(id),
       branchFacts,
       tabStopKey: keyboard.tabStopKey,
       onRowFocus: keyboard.onRowFocus,
       teams,
     }),
-    [projectLabel, slugs, branchFacts, keyboard.tabStopKey, keyboard.onRowFocus, teams],
+    [projectLabel, slugs, icons, branchFacts, keyboard.tabStopKey, keyboard.onRowFocus, teams],
   );
   // The same function while the projects' primary branches don't change, so that the rows, memoized, render only when
   // what they show does.

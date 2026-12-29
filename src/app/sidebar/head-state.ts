@@ -6,10 +6,12 @@
  * (shared/chat-filter.ts) that the server reads: Needs you, the statuses any-of, and the written filter, all of which
  * must match. Whose isn't part of it: the head's counts are of what Whose lets in, whatever the filters.
  */
-import { useCallback, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { allOfChatFilters, anyOfChatFilters, parseChatFilter, type ChatFilter } from "../../../shared/chat-filter";
 
-export type ListGrouping = "project" | "none" | "branch" | "status";
+/** How the list is laid out: by project, by project and branch, or in sections (shared/sidebar-sections.ts), the inbox's or
+ * the user's own. */
+export type ListGrouping = "project" | "branch" | "inbox" | "own";
 export type ListOrder = "activity" | "created" | "name";
 /** The statuses a team page and the session table offer as chips beside their list, with how many sessions each has. */
 export type QuickFilter = "unseen" | "asking" | "running";
@@ -37,7 +39,7 @@ export const NOTHING_NARROWS = { needsYou: false, folder: null, whose: "all", st
 
 const STORAGE_KEY = "r5d:list-head";
 const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "done", "draft"];
-const GROUPINGS: readonly ListGrouping[] = ["project", "none", "branch", "status"];
+const GROUPINGS: readonly ListGrouping[] = ["project", "branch", "inbox", "own"];
 const ORDERS: readonly ListOrder[] = ["activity", "created", "name"];
 
 const strings = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
@@ -52,7 +54,8 @@ function readHead(): HeadState {
       whose: typeof stored.whose === "string" && (stored.whose === "all" || stored.whose === "mine" || stored.whose.startsWith("team:")) ? stored.whose : "all",
       statuses: strings(stored.statuses).filter((item): item is ListStatus => STATUSES.includes(item as ListStatus)),
       text: typeof stored.text === "string" ? stored.text.slice(0, 300) : "",
-      grouping: GROUPINGS.includes(stored.grouping as ListGrouping) ? (stored.grouping as ListGrouping) : "project",
+      // Until 2026-12-28 the list could be grouped by status, or not at all: the inbox is both.
+      grouping: GROUPINGS.includes(stored.grouping as ListGrouping) ? (stored.grouping as ListGrouping) : stored.grouping === "status" || stored.grouping === "none" ? "inbox" : "project",
       order: ORDERS.includes(stored.order as ListOrder) ? (stored.order as ListOrder) : "activity",
     };
   } catch {
@@ -65,23 +68,31 @@ export type HeadChange = Partial<HeadState> | ((state: HeadState) => Partial<Hea
 /** Needs you is of every chat, as its number is, and one folder alone is of that folder: turning on one leaves the other. */
 const settled = (next: HeadState, change: Partial<HeadState>): HeadState => (change.needsYou && next.folder !== null ? { ...next, folder: null } : change.folder && next.needsYou ? { ...next, needsYou: false } : next);
 
-/** The list's state, View's part remembered on the device. `update` keeps its identity. */
+let state: HeadState | null = null;
+const listeners = new Set<() => void>();
+const now = (): HeadState => (state ??= readHead());
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+/** Changes how the list shows, View's part of it remembered on the device. */
+export function changeHead(change: HeadChange) {
+  const previous = now();
+  const changed = typeof change === "function" ? change(previous) : change;
+  state = settled({ ...previous, ...changed }, changed);
+  try {
+    const { needsYou: _needsYou, folder: _folder, ...remembered } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
+  } catch {
+    /* Storage may be unavailable. */
+  }
+  for (const listener of listeners) listener();
+}
+
+/** The list's state, one for the tab: the sidebar's, and that of the page where its sections are changed. */
 export function useHeadState() {
-  const [state, setState] = useState<HeadState>(readHead);
-  const update = useCallback((change: HeadChange) => {
-    setState((previous) => {
-      const changed = typeof change === "function" ? change(previous) : change;
-      const next = settled({ ...previous, ...changed }, changed);
-      try {
-        const { needsYou: _needsYou, folder: _folder, ...remembered } = next;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
-      } catch {
-        /* Storage may be unavailable. */
-      }
-      return next;
-    });
-  }, []);
-  return [state, update] as const;
+  return [useSyncExternalStore(subscribe, now, now), changeHead] as const;
 }
 
 const STATUS_TERM: Record<ListStatus, ChatFilter> = {

@@ -3,11 +3,13 @@ import { ChatLinksContext } from "./chat-links-context";
 import { namesRetiredRoot, TEXT_ONLY, workerMarkdownLink } from "../../../shared/worker-file-reference";
 import { browserTabLinkId } from "../../../shared/browser-tab-link";
 import { computerScreenLinkName } from "../../../shared/computer-screen-link";
+import { formatsInAMoment } from "../../../shared/markdown-text";
 import { WorkerMarkdownImage } from "./worker-markdown-image";
 import { rehypeContentPositions } from "./markdown-content-positions";
-import { createContext, useContext, useMemo, type ComponentProps } from "react";
+import { Component, createContext, useContext, useMemo, type ComponentProps, type ReactNode } from "react";
 import { defaultRehypePlugins, Streamdown as StreamdownPrimitive, type LinkSafetyConfig, type StreamdownProps } from "streamdown";
 import { cn } from "@/lib/utils";
+import { endlessWordClass } from "@/lib/endless-words";
 
 /**
  * Handled inside rendered Markdown documents (`MarkdownDocument`) so same-file
@@ -153,25 +155,52 @@ const rehypePlugins: StreamdownProps["rehypePlugins"] = Object.entries(defaultRe
 
 const preserveUrl = (url: string) => url;
 
-/** Markdown as the app shows it. Text that changes in place shows as it is now, whatever its length (`rehypeContentPositions`). */
+/**
+ * A text formatted, or as it was typed where that can't be done, or not in a moment (`formatsInAMoment`): one such text
+ * would otherwise take the page around it along, or hold it up for minutes, each time it is opened. A reply that is
+ * still written stays as typed once it was.
+ */
+class FormattedOrTyped extends Component<{ text: string; typed: ReactNode; children: ReactNode }, { text: string; typed: boolean }> {
+  override state = { text: "", typed: false };
+
+  static getDerivedStateFromError() {
+    return { typed: true };
+  }
+
+  static getDerivedStateFromProps({ text }: { text: string }, state: FormattedOrTyped["state"]) {
+    return text === state.text ? null : { text, typed: (state.typed && text.startsWith(state.text)) || !formatsInAMoment(text) };
+  }
+
+  override render() {
+    return this.state.typed ? this.props.typed : this.props.children;
+  }
+}
+
+/** Markdown as the app shows it. Text that changes in place shows as it is now, whatever its length (`rehypeContentPositions`).
+ * `typed`: the text to show where it can't be formatted, when it isn't the one given. */
 export function Streamdown({
   rehypePlugins: rehypePluginsOverride = rehypePlugins,
   urlTransform = preserveUrl,
   components,
+  typed,
   ...props
-}: StreamdownProps) {
+}: StreamdownProps & { typed?: string }) {
   const openFile = useContext(WorkerFileLinkContext);
   // A chat's links: to browser tabs and computers, and to its worker files when it has a viewer.
   const chatLinks = useContext(ChatLinksContext) !== null;
   // Last, after the caller's own steps, whose changes it takes in too.
   const rehypeSteps = useMemo(() => [...(rehypePluginsOverride ?? []), rehypeContentPositions], [rehypePluginsOverride]);
+  const quick = useMemo(() => endlessWordClass(props.children ?? ""), [props.children]);
   return (
-    <StreamdownPrimitive
-      linkSafety={linkSafety}
-      rehypePlugins={rehypeSteps}
-      urlTransform={urlTransform}
-      components={{ a: openFile || chatLinks ? WorkerAwareLink : MarkdownLink, input: TaskBox, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
-      {...props}
-    />
+    <FormattedOrTyped text={props.children ?? ""} typed={<div className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", props.className, quick)}>{typed ?? props.children}</div>}>
+      <StreamdownPrimitive
+        linkSafety={linkSafety}
+        rehypePlugins={rehypeSteps}
+        urlTransform={urlTransform}
+        components={{ a: openFile || chatLinks ? WorkerAwareLink : MarkdownLink, input: TaskBox, ...(openFile ? { img: WorkerMarkdownImage } : {}), ...components }}
+        {...props}
+        className={cn(props.className, quick)}
+      />
+    </FormattedOrTyped>
   );
 }

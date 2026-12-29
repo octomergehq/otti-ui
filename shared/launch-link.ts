@@ -14,6 +14,7 @@ import {
 } from "./work-items";
 import { BUILT_IN_HOST_KIND_LOOKUP, type HostKindLookup } from "./git-host-kinds";
 import { BRANCH_NAME_MAX_BYTES } from "@ricsam/r5d-api/branch-names";
+import { messageTextSchema } from "@ricsam/r5d-api/message-length";
 
 /**
  * Launch links: `/launch#<payload>` opens a confirmation dialog in the
@@ -28,18 +29,6 @@ export const LAUNCH_PAYLOAD_VERSION = 1;
 /** Basic sanity bounds only: there are no size limits beyond these. */
 export const MAX_LAUNCH_FRAGMENT_CHARS = 1_000_000;
 export const MAX_LAUNCH_PAYLOAD_BYTES = 2_000_000;
-export const MAX_LAUNCH_PROMPT_CHARS = 100_000;
-/**
- * The first message of a launched session, as JSON-encoded UTF-8 bytes. The
- * runtime keeps a message's text twice in its input record, which holds at
- * most 256 KB, so a longer first message could never be sent.
- */
-export const MAX_LAUNCH_MESSAGE_BYTES = 120_000;
-
-/** The size `MAX_LAUNCH_MESSAGE_BYTES` bounds. */
-export function launchMessageBytes(message: string): number {
-  return new TextEncoder().encode(JSON.stringify(message)).length;
-}
 
 /** Display text a link may send empty: an empty string counts as absent. */
 const optionalText = (schema: z.ZodString) =>
@@ -94,7 +83,8 @@ export const launchPayloadSchema = z.object({
     .optional(),
   /** Each URL once: the first item with a URL wins. */
   workItems: z.array(launchWorkItemSchema).max(MAX_WORK_ITEMS).transform((items) => uniqueWorkItems(items)).optional(),
-  prompt: z.string().max(MAX_LAUNCH_PROMPT_CHARS).optional(),
+  /** The first message, as long as any other. The user may make it longer in the dialog, whose composer then says so. */
+  prompt: messageTextSchema("The prompt").optional(),
   /** A model ID (`r5dctl get models`), preselected on the provider that offers it. */
   model: z.string().trim().min(1).max(200).optional(),
   /** One of the model's efforts (`MODEL_EFFORTS`); absent, its default effort. */

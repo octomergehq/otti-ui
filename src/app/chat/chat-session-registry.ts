@@ -37,7 +37,8 @@ export function acquireChatSessionClient(options: {
   const client = new ChatSessionClient({ ...rest, windowSize: DEFAULT_CHAT_WINDOW_SIZE, readGate: chatReadable, ...(basePath ? { basePath } : {}) });
   // The owner's poll answered that the chat doesn't exist: it was deleted elsewhere, and its page says so. A team
   // member's read answered so only says that the team no longer reads it; its page says that itself.
-  if (!team) client.onGone(() => markChatGone(options.sessionId));
+  // Its transport asks no more: shared or published again, the chat opens with a new one.
+  client.onGone(team ? () => void (clients.get(key) === client && clients.delete(key)) : () => markChatGone(options.sessionId));
   clients.set(key, client);
   for (const [retainedKey, retained] of clients) {
     if (clients.size <= MAX_RETAINED_CLIENTS) break;
@@ -95,6 +96,21 @@ export const teamChatSessionQueryKey = (team: string, sessionId: string) => ["ge
 export function isChatNotFoundError(error: unknown): boolean {
   return isErrorResponse(error) && [400, 403, 404].includes(error.status);
 }
+
+/** Whether a read of a chat failed for now: the server is away or had a problem, or the network is gone. That says
+ * nothing about the chat, as `isChatNotFoundError` does: a reader's page keeps what it shows and asks again soon
+ * (`failedReadInterval`). */
+export function isFailedForNow(error: unknown): boolean {
+  return error != null && !isChatNotFoundError(error);
+}
+
+/** How soon a read that failed for now is made again. */
+const FAILED_READ_RETRY_MS = 3_000;
+/** A query's `refetchInterval`: soon after a read that failed for now, else `otherwise`. */
+export const failedReadInterval =
+  <T extends number | false>(otherwise: T) =>
+  (query: { state: { error: unknown } }) =>
+    isFailedForNow(query.state.error) ? FAILED_READ_RETRY_MS : otherwise;
 
 /** The server's answer for an archived conversation whose history it could
  * not read (503 `history_unavailable`). */

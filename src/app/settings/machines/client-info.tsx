@@ -11,6 +11,7 @@ import { installedCommandNames, OTTI_COMMANDS, R5D_COMMANDS, type CommandNames }
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { InfoPopover } from "@/app/teams/team-ui";
 import { formatAge, type ResourceLiveness } from "../../../../shared/external-freshness";
 import type { ClientCompatibilityView, ClientNamesView, LifeVestView, WorkerRuntimeView, WorkerShellView, WorkerToolsView } from "../../../../contract";
 import { CopyCommand, DocsLink, formatDateTime, formatRelativeTime, TOUCH_BUTTON, type StatusTone } from "../settings-ui";
@@ -442,13 +443,6 @@ export function ClientNamesDetail({ names, kind, platform }: { names: ClientName
   );
 }
 
-/** Where agents' commands look for programs (after r5d's own directory),
- * and so where a worker's tools are found. */
-export const AGENT_TOOL_DIRECTORIES = "/usr/local/bin, /usr/bin and /bin";
-/** The same on a native Windows remote: r5d's own
- * directory, then the Path its remote started with. */
-export const WINDOWS_AGENT_TOOL_DIRECTORIES = "the Windows Path the remote started with";
-
 /** Why Docker is there but can't be used, in a phrase after "Docker found, but". */
 const DOCKER_UNUSABLE_TEXT: Record<NonNullable<WorkerToolsView["docker"]["reason"]>, string> = {
   permission: "this worker's user may not use its socket",
@@ -460,14 +454,14 @@ const DOCKER_UNUSABLE_TEXT: Record<NonNullable<WorkerToolsView["docker"]["reason
 export type WorkerToolLine = { key: string; text: string; tone: "ok" | "absent" | "warn"; detail?: string | null };
 
 /** Each tool of a worker in one line, as agents' commands find it:
- * "git 2.43.0", "Node.js not found where agents look", "Docker 29.8.1" or why
- * Docker can't be used. Null tools, from a worker that doesn't report them,
+ * "git 2.43.0", "Node.js not found", "Docker 29.8.1" or why Docker can't be
+ * used. Null tools, from a worker that doesn't report them,
  * are unknown, never missing. */
 export function workerToolLines(tools: WorkerToolsView | null | undefined): WorkerToolLine[] | null {
   if (!tools) return null;
   const version = (key: "git" | "node" | "bun", name: string): WorkerToolLine => {
     const found = tools[key];
-    return found ? { key, text: `${name} ${found}`, tone: "ok" } : { key, text: `${name} not found where agents look`, tone: "absent" };
+    return found ? { key, text: `${name} ${found}`, tone: "ok" } : { key, text: `${name} not found`, tone: "absent" };
   };
   const docker = tools.docker;
   const dockerLine: WorkerToolLine =
@@ -475,16 +469,18 @@ export function workerToolLines(tools: WorkerToolsView | null | undefined): Work
       ? { key: "docker", text: docker.version ? `Docker ${docker.version}` : "Docker works", tone: "ok" }
       : docker.state === "unusable"
         ? { key: "docker", text: `Docker found, but ${DOCKER_UNUSABLE_TEXT[docker.reason ?? "error"]}`, tone: "warn", detail: docker.detail }
-        : { key: "docker", text: "Docker not found where agents look", tone: "absent" };
+        : { key: "docker", text: "Docker not found", tone: "absent" };
   return [version("git", "git"), version("node", "Node.js"), version("bun", "Bun"), dockerLine];
 }
 
-/** A worker's tools for its details: one line each, then where agents
- * look and when the worker checked, and how to give agents a tool they don't
- * find. "Unknown" for a worker that doesn't report them (an older release, or
- * a start whose first check hasn't finished). `platform` is its host's: on
- * Windows (a native remote) agents find programs through its Path. */
-export function WorkerToolsList({ tools, now, platform }: { tools: WorkerToolsView | null | undefined; now: number; platform?: string | null }) {
+/** A worker's tools for its details: one line each, how to give agents a tool
+ * they don't find, and when the worker checked. Where agents look is behind the
+ * info button: where a terminal of the person's shell does, or on Windows
+ * (`platform`, its host's: a native remote) on the Path the remote started
+ * with. A warning takes the place of both when that shell gave no answer.
+ * "Unknown" for a worker that doesn't report its tools (an older release, or a
+ * start whose first check hasn't finished). */
+export function WorkerToolsList({ tools, now, platform, remote = false }: { tools: WorkerToolsView | null | undefined; now: number; platform?: string | null; remote?: boolean }) {
   const windows = platform === "win32";
   const lines = workerToolLines(tools);
   if (!tools || !lines) {
@@ -497,7 +493,17 @@ export function WorkerToolsList({ tools, now, platform }: { tools: WorkerToolsVi
   }
   const checked = Date.parse(tools.checkedAt);
   const checkedText = Number.isFinite(checked) ? formatRelativeTime(Math.min(checked, now), now) : null;
-  const path = (text: string) => <span className="font-mono">{text}</span>;
+  const machine = remote ? "remote" : "worker";
+  const missing = lines.some((line) => line.tone === "absent");
+  const { searchPath } = tools;
+  // A worker from before it reported its search path looks in three system folders: it updates itself.
+  const about = windows
+    ? { where: "Agents find the programs on the Windows Path that the remote started with.",
+        missing: "To give agents a tool, add its folder to your Windows Path (Settings → System → About → Advanced system settings → Environment Variables), then start the remote again from a new window." }
+    : searchPath?.read
+      ? { where: `Agents find the programs that your terminal finds on this computer. The ${machine} asks your shell where to look each time it starts.`,
+          missing: `Install what agents need on this computer, then start the ${machine} again.` }
+      : null;
   return (
     <div className="min-w-0">
       <ul className="min-w-0 space-y-0.5">
@@ -508,28 +514,20 @@ export function WorkerToolsList({ tools, now, platform }: { tools: WorkerToolsVi
           </li>
         ))}
       </ul>
-      <p className="mt-1 text-xs text-muted-foreground">
-        As agents&apos; commands find them, in {windows ? WINDOWS_AGENT_TOOL_DIRECTORIES : AGENT_TOOL_DIRECTORIES}
-        {checkedText ? (
-          <>
-            {" · "}
-            <span title={formatDateTime(tools.checkedAt)}>checked {checkedText}</span>
-          </>
+      {searchPath && !searchPath.read ? (
+        <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+          When the {machine} started, {searchPath.shell.slice(searchPath.shell.lastIndexOf("/") + 1)} didn&apos;t say where it finds programs, so agents may miss some that your terminal finds. The {machine}&apos;s log says why.
+        </p>
+      ) : null}
+      {about && missing ? <p className="mt-1 text-xs text-muted-foreground">{about.missing}</p> : null}
+      <p className="mt-1 flex min-w-0 items-center gap-0.5 text-xs text-muted-foreground">
+        {checkedText ? <span title={formatDateTime(tools.checkedAt)}>Checked {checkedText}</span> : null}
+        {about ? (
+          <InfoPopover label="Where agents find programs" className="[&_svg]:size-3.5">
+            {about.where}
+          </InfoPopover>
         ) : null}
       </p>
-      {lines.some((line) => line.tone === "absent") ? (
-        windows ? (
-          <p className="mt-1 text-xs text-muted-foreground">
-            To give agents a tool, add its folder to your Windows Path (Settings → System → About → Advanced system settings → Environment Variables),
-            then start the remote again from a new window.
-          </p>
-        ) : (
-          <p className="mt-1 text-xs text-muted-foreground">
-            To give agents a tool installed elsewhere, such as {path("/opt/homebrew/bin")} or {path("~/.bun/bin")}, link it into {path("/usr/local/bin")} (this
-            may need sudo).
-          </p>
-        )
-      ) : null}
     </div>
   );
 }

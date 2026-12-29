@@ -8,7 +8,7 @@ import { z } from "zod";
 import { billingPlanIdSchema } from "./billing";
 
 /** What happens to a team the account is in: it goes with the account (no other member), another member becomes its
- * admin (the account is its only admin), or the account just leaves it. */
+ * admin (it has no other who can sign in), or the account just leaves it. */
 export const ACCOUNT_DELETION_TEAM_OUTCOMES = ["deleted", "admin_promoted", "left"] as const;
 export type AccountDeletionTeamOutcome = (typeof ACCOUNT_DELETION_TEAM_OUTCOMES)[number];
 

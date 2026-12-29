@@ -22,11 +22,11 @@ import { AlertCircle, Archive, ArrowDown, ArrowUp, Bot, ChartGantt, CloudDownloa
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/app/archive/archive-model";
 import { useRelabelledWorkItems, WorkItemIcon } from "@/app/components/WorkItemLinks";
-import { teamProjectName } from "@/app/teams/sidebar-projects";
 import { readingWords, relativeTime, teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
 import { useSessionMembers, useSessionShares } from "@/app/teams/share-indicators";
 import { sessionExecutionOf, sessionStatusIndicator, sessionStatusWords } from "../../../shared/session-execution";
 import type { BranchReview } from "../../../shared/branch-state";
+import { teamProjectName } from "../../../shared/teams";
 import { workItemShortLabel, type WorkItem } from "../../../shared/work-items";
 import type { TeamArchiveRef } from "../../../contract";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";

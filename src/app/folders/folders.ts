@@ -329,10 +329,13 @@ export function withChatsMoved(list: ListAnswer, chats: ReadonlySet<string>, fol
     const at = after < 0 ? others.length : after;
     return { branches: [...others.slice(0, at), { branchName: name, total }, ...others.slice(at)], branchTotal: (group.branchTotal ?? 0) + (known ? 0 : 1) };
   };
-  let moved = false;
+  let moved = false, placed = false;
   for (const id of chats) {
     const row = rows.get(id);
     if (!row || (row.folderId ?? null) === folderId) continue;
+    placed = true;
+    // A chat in a section stays there, where its rule has it, whatever its folder is.
+    if (row.sectionId) continue;
     const [from, to] = [row.folderId ? folderGroupKey(row.folderId) : projectGroup(row), folderId ? folderGroupKey(folderId) : projectGroup(row)];
     const source = groups.get(from);
     if (source) {
@@ -347,8 +350,8 @@ export function withChatsMoved(list: ListAnswer, chats: ReadonlySet<string>, fol
     groups.set(to, { ...target, roots, total: target.total + 1, ...branchesWith(target, roots, row, 1) });
     moved = true;
   }
-  if (!moved) return list;
-  return { ...list, ...placedRows(list, chats, folderId), groups: [...groups.values()], moving: true };
+  if (!placed) return list;
+  return { ...list, ...placedRows(list, chats, folderId), groups: [...groups.values()], ...(moved ? { moving: true } : {}) };
 }
 
 /** How the groups grew once chats moved, over what `query`, the list's key's, asks for: a page lists what shows and no more,

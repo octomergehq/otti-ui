@@ -23,6 +23,8 @@ export type PromptWorker = {
   liveness?: ResourceLiveness;
   /** For example "last seen 40 s ago", once the worker is stale or disconnected. */
   lastSeen?: string | null;
+  /** The same in milliseconds, where the server says it. */
+  silentMs?: number | null;
   /** Why the server refuses this worker new work: it is below the
    * declared minimum. Null or absent when it accepts it. */
   updateRequired?: string | null;
@@ -116,7 +118,7 @@ export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWo
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the chats on it wait and continue by themselves once it takes work again.`;
 }
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "refusals" | "keptAwake"> & {
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "silentMs" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "refusals" | "keptAwake"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
   heartbeatAt?: string | null;
@@ -147,13 +149,16 @@ export function promptWorkers(
   const now = machineReadNow(response.serverTime, read === "now" ? { dataUpdatedAt: Date.now(), errorUpdatedAt: 0 } : read);
   return response.workers.filter((worker) => options.remotes || !worker.remote).map((worker) => {
     const liveness = observedLiveness(worker, now);
+    const lastSeenAt = worker.heartbeatAt ?? worker.lastSeenAt;
+    const silentMs = lastSeenAt ? now - Date.parse(lastSeenAt) : Number.NaN;
     return {
       id: worker.id,
       label: worker.label,
       description: worker.description ?? null,
       live: liveness !== "disconnected",
       liveness,
-      lastSeen: liveness === "connected" ? null : lastSeenText(worker.heartbeatAt ?? worker.lastSeenAt, now),
+      lastSeen: liveness === "connected" ? null : lastSeenText(lastSeenAt, now),
+      silentMs: liveness === "connected" || !Number.isFinite(silentMs) ? null : Math.max(0, silentMs),
       socketConnected: worker.socketConnected,
       activity: worker.activity,
       aheadOfOriginBranches: worker.aheadOfOriginBranches,

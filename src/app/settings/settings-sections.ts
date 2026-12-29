@@ -10,8 +10,9 @@
  * from their own computers, which the model menu offers beside the models.
  * This computer, the Machines group's first page, is listed only inside the
  * desktop app (src/app/desktop): the computer's worker, browser and the app.
+ * Sidebar is the one page outside `/settings`: the chats stay beside it.
  */
-import { Bell, BookText, Bot, Cable, CreditCard, Fingerprint, Gauge, GitBranch, Globe, KeyRound, Laptop, LogIn, Monitor, Plug, ShieldCheck, Sparkles, SunMoon, Terminal, UserRoundCheck, UserX, type LucideIcon } from "lucide-react";
+import { Bell, BookText, Bot, Cable, CreditCard, Fingerprint, Gauge, GitBranch, Globe, KeyRound, Laptop, LogIn, Monitor, PanelLeft, Plug, ShieldCheck, Sparkles, SunMoon, Terminal, UserRoundCheck, UserX, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { authClient } from "@/platform-lib/auth-client";
@@ -31,6 +32,7 @@ export type SettingsPageId =
   | "usage"
   | "billing"
   | "appearance"
+  | "sidebar"
   | "notifications"
   | "sign-in-methods"
   | "passkeys"
@@ -53,6 +55,7 @@ export type SettingsPath =
   | typeof APP_ROUTE_PATHS.settingsUsage
   | typeof APP_ROUTE_PATHS.settingsBilling
   | typeof APP_ROUTE_PATHS.settingsAppearance
+  | typeof APP_ROUTE_PATHS.sidebar
   | typeof APP_ROUTE_PATHS.settingsNotifications
   | typeof APP_ROUTE_PATHS.settingsSignInMethods
   | typeof APP_ROUTE_PATHS.settingsPasskeys
@@ -64,9 +67,10 @@ export type SettingsPath =
   | typeof APP_ROUTE_PATHS.settingsConnectedApps;
 
 /** What an installation offers that some pages need: `billing`, `getSettings().installation.billing`; `analytics`,
- * `getSettings().usageAnalytics.offered`; `signInMethods`, the session's `signInMethods` (the account signs in through
+ * `getSettings().usageAnalytics.offered`; `selfDeletion`, `getSettings().installation.selfDeletion` (elsewhere only an
+ * administrator deletes accounts); `signInMethods`, the session's `signInMethods` (the account signs in through
  * r5d's broker); `desktop`, the web app runs inside the desktop app. */
-export type SettingsRequirement = "billing" | "analytics" | "signInMethods" | "desktop";
+export type SettingsRequirement = "billing" | "analytics" | "selfDeletion" | "signInMethods" | "desktop";
 /** `keywords`: what else of the page the settings search finds, in lower case. */
 export type SettingsPageInfo = { id: SettingsPageId; title: string; path: SettingsPath; icon: LucideIcon; summary: string; keywords?: readonly string[]; requires?: SettingsRequirement };
 export type SettingsGroup = { id: string; title: string; pages: SettingsPageInfo[] };
@@ -110,6 +114,8 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "usage", title: "Workspace & limits", path: APP_ROUTE_PATHS.settingsUsage, icon: Gauge, summary: "Files, storage and agents against your limits" },
       { id: "billing", title: "Billing", path: APP_ROUTE_PATHS.settingsBilling, icon: CreditCard, summary: "Your plan, payments and invoices", requires: "billing" },
       { id: "appearance", title: "Appearance", path: APP_ROUTE_PATHS.settingsAppearance, icon: SunMoon, summary: "Light, dark or system color mode" },
+      // Beside the chats, not in their place: the page shows what it changes.
+      { id: "sidebar", title: "Sidebar", path: APP_ROUTE_PATHS.sidebar, icon: PanelLeft, summary: "How your chats are laid out", keywords: ["inbox", "sections", "layout"] },
       { id: "notifications", title: "Notifications", path: APP_ROUTE_PATHS.settingsNotifications, icon: Bell, summary: "Emails from agents and stopped chats" },
       {
         id: "sign-in-methods",
@@ -122,7 +128,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "passkeys", title: "Passkeys", path: APP_ROUTE_PATHS.settingsPasskeys, icon: Fingerprint, summary: "Confirm it's you with Face ID, a fingerprint or a security key", keywords: ["touch id", "windows hello", "two-factor", "2fa", "webauthn"] },
       { id: "sessions", title: "Sign-in sessions", path: APP_ROUTE_PATHS.settingsSessions, icon: LogIn, summary: "Log out here or everywhere" },
       { id: "privacy", title: "Privacy", path: APP_ROUTE_PATHS.settingsPrivacy, icon: ShieldCheck, summary: `Help improve ${PRODUCT_NAME}: usage analytics`, requires: "analytics" },
-      { id: "delete-account", title: "Delete account", path: APP_ROUTE_PATHS.settingsDeleteAccount, icon: UserX, summary: "Delete your account and everything in it" },
+      { id: "delete-account", title: "Delete account", path: APP_ROUTE_PATHS.settingsDeleteAccount, icon: UserX, summary: "Delete your account and everything in it", requires: "selfDeletion" },
     ],
   },
   {
@@ -156,6 +162,7 @@ export function useVisibleSettingsGroups(enabled = true): SettingsGroup[] {
   return visibleSettingsGroups({
     billing: payload?.installation.billing,
     analytics: payload?.usageAnalytics.offered,
+    selfDeletion: payload?.installation.selfDeletion,
     signInMethods: session.data ? session.data.signInMethods !== null : undefined,
     desktop: inDesktop,
   });

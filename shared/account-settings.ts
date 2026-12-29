@@ -71,7 +71,7 @@ export const accountEnvironmentMetadataSchema = z.object({
   value: z.string().nullable().optional(),
   updatedAt: z.string(),
   ...envLifetimeStateFields,
-  /** An administrator set it through the admin API: its person sees it read-only,
+  /** An administrator set it: its person sees it read-only,
    * without its value, and only an administrator replaces or deletes it. */
   setByAdministrator: z.boolean(),
 });
@@ -88,7 +88,7 @@ export type AccountWorkspaceSettings = z.infer<typeof accountWorkspaceSettingsSc
 export const ADMIN_MANAGED_ENTRY = "admin_managed_entry";
 
 /**
- * Why its person can't do `action` to an entry an administrator set through the admin API: Settings, otti and a
+ * Why its person can't do `action` to an entry an administrator set: Settings, otti and a
  * chat's reply alike. Only an administrator replaces or deletes such an entry; Settings shows it read-only, without its
  * value.
  */

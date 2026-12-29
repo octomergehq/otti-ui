@@ -67,6 +67,12 @@ const TERMINAL_REFUSALS: Record<string, string> = {
  * shell id is never given up on it. */
 const WORKER_UNAVAILABLE = "selected_worker_unavailable";
 const WORKER_RECONNECT_WINDOW_MS = 30_000;
+/** What a request to a shell is refused with while its worker, or its remote, isn't connected. */
+const WORKER_GONE = new Set([WORKER_UNAVAILABLE, "personal_resource_disconnected"]);
+const inputNotSent = (worker = "the worker") => `Not sent: ${worker} is disconnected. Type it again once it is back.`;
+/** What keys or a new size are refused with when they crossed the shell's end. The end itself, which a poll reads, says
+ * why and decides whether the page opens another shell. */
+const SHELL_ENDED = new Set(["run_not_running", "stdin_closed", "run_not_found", "terminal_not_found"]);
 /** Answers to an output poll that say the worker is away or between
  * processes, never that a shell is gone: it is not live yet, still starting,
  * switching releases or rotating its authority. A page reloaded during a
@@ -79,6 +85,11 @@ const WORKER_AWAY_POLL_REFUSALS = new Set([
   "personal_worker_updating",
   "personal_worker_authority_rotating",
 ]);
+/** What fails is asked again after 1.5 s at first, and less and less often once that went on for a while: a page can stay
+ * open for hours on a shell whose worker is away. */
+const RETRY_MS = 1500;
+const RETRY_MAX_MS = 15_000;
+const TRIES_PER_DELAY = 20;
 /** Polls a retained but unconfirmed PTY id gets before the transport stops
  * trusting it. The worker normally answers run_not_found at once; this bound
  * is for a worker that answers anything else, so a page never polls a dead
@@ -156,8 +167,16 @@ export class ProductTerminal {
   private polling = false;
   private confirmedPty = false;
   private unconfirmedPolls = 0;
+  /** The requests that failed since the worker last answered. */
+  private failures = 0;
   /** When the current run of `selected_worker_unavailable` refusals began. */
   private workerUnavailableSince?: number;
+  /** When requests began to fail since the worker last answered. */
+  private failingSince?: number;
+  /** Whether the person was told that keys typed since then were not sent. */
+  private inputLostNoted = false;
+  /** When the worker last checked in, while the page knows that it is away. */
+  private awaySince: number | null = null;
   private cursor = 0;
   private pollEpoch = 0;
   private activeActionId?: string;
@@ -192,6 +211,31 @@ export class ProductTerminal {
     const now = this.now();
     this.workerUnavailableSince ??= now;
     return now - this.workerUnavailableSince < WORKER_RECONNECT_WINDOW_MS;
+  }
+  /** The worker answered: the next absence counts from its own start. */
+  private workerAnswered() {
+    this.workerUnavailableSince = undefined;
+    this.failingSince = undefined;
+    this.inputLostNoted = false;
+    this.failures = 0;
+  }
+  /** The page heard that the worker is away, and checked in last at `since`, or that it is back (null). A computer that
+   * sleeps or lost its network closes nothing: its live channel would go on taking keys that never reach the shell. */
+  workerAway(since: number | null) {
+    if (this.awaySince === since) return;
+    this.awaySince = since;
+    if (since !== null) {
+      this.failingSince = Math.min(this.failingSince ?? since, since);
+      this.stopStream();
+    } else if (this.listeners.size) {
+      void this.flush();
+      this.startStream();
+    }
+    this.startPolling();
+  }
+  private retryDelay() {
+    this.failingSince ??= this.now();
+    return Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** Math.floor(this.failures++ / TRIES_PER_DELAY));
   }
   private connection(state: "connected" | "connecting") { for (const listener of this.listeners) listener.connection(state); }
   private scheduleInputFlush() {
@@ -345,6 +389,24 @@ export class ProductTerminal {
           continue;
         }
         if (!response.ok) {
+          const keysOrSize = action.method === "input" || action.method === "resize";
+          if (keysOrSize && SHELL_ENDED.has(result.error ?? "")) {
+            this.saved.pending = this.saved.pending.filter((queued) => queued.ptyId !== action.ptyId || queued.method === "close");
+            this.persist();
+            this.activeActionId = undefined;
+            continue;
+          }
+          if (keysOrSize && WORKER_GONE.has(result.error ?? "")) {
+            const away = this.now() - (this.failingSince ??= this.now());
+            if (away < WORKER_RECONNECT_WINDOW_MS || !this.saved.pending.some((queued) => queued.method === "input")) throw new Error("the worker is reconnecting");
+            // Keys kept for longer would run whenever the worker comes back, perhaps hours later. The size still counts then.
+            this.saved.pending = this.saved.pending.filter((queued) => queued.method !== "input");
+            this.persist();
+            this.activeActionId = undefined;
+            if (!this.inputLostNoted) this.emit({ type: "shell_pty_notice", ptyId: action.ptyId, message: inputNotSent(this.saved.workerLabel) });
+            this.inputLostNoted = true;
+            continue;
+          }
           if (result.rejectedBeforeAdmission === true && RETRYABLE_TERMINAL_REFUSALS.has(result.error ?? ""))
             throw new Error(RETRYABLE_TERMINAL_REASONS[result.error ?? ""] ?? "the worker is switching releases");
           if (result.rejectedBeforeAdmission === true && result.error === WORKER_UNAVAILABLE && this.workerReconnecting())
@@ -389,7 +451,7 @@ export class ProductTerminal {
           }
           throw new Error(result.error ?? "Terminal temporarily unavailable");
         }
-        this.workerUnavailableSince = undefined;
+        this.workerAnswered();
         if (result.id !== action.id) throw new Error("Terminal receipt does not match the pending action");
         if (action.method === "open") {
           if (typeof result.ptyId !== "string" || !result.ptyId) throw new Error("Invalid terminal receipt");
@@ -420,7 +482,7 @@ export class ProductTerminal {
         if (this.saved.pending[0]?.method === "open") this.emit({ type: "shell_pty_status", message: `Waiting for worker shell; retrying the same request (${error instanceof Error ? error.message : "connection interrupted"}).` });
         this.connection("connecting");
       }
-      this.retryTimer = setTimeout(() => void this.flush(), 1500);
+      this.retryTimer = setTimeout(() => void this.flush(), this.retryDelay());
     } finally { this.activeActionId = undefined; this.pumping = false; }
   }
   private startPolling() {
@@ -437,7 +499,7 @@ export class ProductTerminal {
     return `${path}/stream?${params.toString()}`;
   }
   private startStream() {
-    if (!this.streamFactory || this.stream || !this.listeners.size || !this.saved.ptyId || !this.confirmedPty) return;
+    if (!this.streamFactory || this.stream || this.awaySince !== null || !this.listeners.size || !this.saved.ptyId || !this.confirmedPty) return;
     clearTimeout(this.streamRetryTimer);
     this.streamRetryTimer = undefined;
     const ptyId = this.saved.ptyId;
@@ -470,7 +532,7 @@ export class ProductTerminal {
         stream.attached = true;
         clearTimeout(stream.attachTimer);
         this.streamFailures = 0;
-        this.workerUnavailableSince = undefined;
+        this.workerAnswered();
         this.cursor = frame.offset;
         this.connection("connected");
         return;
@@ -565,7 +627,7 @@ export class ProductTerminal {
         // bounded run of any other failure, proves that nothing is attached.
         const abandoned = !this.confirmedPty && (rejectedBeforeAdmission || ++this.unconfirmedPolls >= UNCONFIRMED_PTY_POLL_LIMIT);
         if (gone || abandoned) {
-          if (gone) this.workerUnavailableSince = undefined;
+          if (gone) this.workerAnswered();
           delete this.saved.ptyId;
           delete this.saved.workerLabel;
           this.confirmedPty = false;
@@ -585,7 +647,7 @@ export class ProductTerminal {
         throw new Error(result.error ?? "Could not read terminal output");
       }
       this.unconfirmedPolls = 0;
-      this.workerUnavailableSince = undefined;
+      this.workerAnswered();
       if (!Array.isArray(result.events) || typeof result.nextCursor !== "number" || !Number.isSafeInteger(result.nextCursor) || result.nextCursor < this.cursor) throw new Error("Invalid terminal cursor");
       const confirming = !this.confirmedPty && !!this.saved.ptyId;
       if (confirming) {
@@ -617,7 +679,7 @@ export class ProductTerminal {
       void this.flush();
     } catch {
       if (epoch === this.pollEpoch) this.connection("connecting");
-      delay = 1500;
+      delay = this.retryDelay();
     } finally {
       this.polling = false;
       if (this.listeners.size && this.saved.ptyId && !this.stream) this.pollTimer = setTimeout(() => this.startPolling(), delay);

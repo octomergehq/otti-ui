@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import { apiErrorMessage } from "@/api/api-error";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import type { MessageAttachment } from "../../../shared/message-attachments";
+import { isBlockedRefusal } from "../../../shared/chat-session-client";
 import { renameArtifactReferences } from "./artifact-reference";
 
 const CHUNK_BYTES = 512 * 1024;
@@ -89,12 +90,12 @@ export class UploadCancelledError extends Error {
 }
 
 /** What a composer says when a message wasn't sent or saved. `cancelled`: its person cancelled the upload, which is no
- * error and doesn't look like one. */
-export type SendFailure = { text: string; cancelled: boolean };
+ * error and doesn't look like one. `blocked`: the chat took no message then, which ends (chat-blocked.ts). */
+export type SendFailure = { text: string; cancelled: boolean; blocked?: true };
 /** Every composer says a failed send or save with this, since its files upload first. */
 export function sendFailure(error: unknown, outcome: "sent" | "saved", fallback: string): SendFailure {
   if (error instanceof UploadCancelledError) return { text: `The upload was cancelled, and nothing was ${outcome}.`, cancelled: true };
-  return { text: apiErrorMessage(error, fallback), cancelled: false };
+  return { text: apiErrorMessage(error, fallback), cancelled: false, ...(isBlockedRefusal(error) ? { blocked: true } : {}) };
 }
 
 /** The chat's artifacts folder on a worker, as the page has listed it and it still is. A file whose name it doesn't hold

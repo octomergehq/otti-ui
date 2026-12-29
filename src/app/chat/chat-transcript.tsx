@@ -585,10 +585,10 @@ const PATH_TOOLS = new Set(["read", "edit", "write", "ls", "show_plan", "copy_fi
  * The time from a call to its result, on the row's line once it is a second
  * or more (an edit or a read is instant: "0s" is noise). A call that is
  * still live, or that started a transfer, has no final duration: its result
- * came back while the work went on.
+ * came back while the work went on. Nor has a command that never ran.
  */
 function rowDuration(view: CallView, summary: ToolRowSummary): string | null {
-  if (!view.result || !view.callItem || summary.live || startsTransfer(view.call)) return null;
+  if (!view.result || !view.callItem || summary.live || summary.neverRan || startsTransfer(view.call)) return null;
   const label = elapsedLabel(view.callItem.time, String(view.result.node.timestamp ?? ""));
   return label === "0s" ? null : label;
 }
@@ -690,7 +690,7 @@ function RowLine({
         ) : (
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-        <span className="shrink-0 text-slate-600 dark:text-slate-300">{summary.verb}</span>
+        <span className={cn("shrink-0", summary.neverRan && summary.failed ? "text-red-600 dark:text-red-400" : "text-slate-600 dark:text-slate-300")}>{summary.verb}</span>
         {argument ? (
           // The argument gives way first: a short outcome ("exit 1", "351.3 KB") keeps its words.
           <span
@@ -761,7 +761,7 @@ function ResultPart({ view, result, faded }: { view: CallView; result: NonNullab
   const summary = useToolRowSummary({ call: view.call, result: result.entry, state: "done", lineStats: view.lineStats });
   const time = String(result.node.timestamp ?? "");
   // A transfer's result came back as it started: the time to it is not the transfer's.
-  const duration = view.callItem && !startsTransfer(view.call) ? elapsedLabel(view.callItem.time, time) : null;
+  const duration = view.callItem && !summary.neverRan && !startsTransfer(view.call) ? elapsedLabel(view.callItem.time, time) : null;
   return (
     <div className={cn(faded && DETACHED)}>
       <PartHeader

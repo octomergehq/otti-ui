@@ -23,7 +23,7 @@ import { continuing, importProgressText, importStateOf } from "@/app/components/
 import { AddCandidateProject, type RemoteCandidate } from "@/app/git-providers/remote-candidate";
 import { gitProviderPieces } from "@/app/git-providers/registry";
 import { promptBranchName } from "../branch-name";
-import { launchMessageBytes, launchRemoteOf, MAX_LAUNCH_MESSAGE_BYTES, relabelLaunchItems, type LaunchPayload, type LaunchWorkItem } from "../../../shared/launch-link";
+import { launchRemoteOf, relabelLaunchItems, type LaunchPayload, type LaunchWorkItem } from "../../../shared/launch-link";
 import { workItemNoun, workItemOf } from "../../../shared/work-items";
 import { useGitProviders } from "@/app/git-providers/git-providers";
 import { repositorySourceOfView, RepositorySourceNote, repositorySourceTitle, type RepositorySource } from "@/app/branch/repository-source";
@@ -448,11 +448,6 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   const plan = entryPlan ?? editedPlan ?? linkPlan?.plan ?? null;
   const notices = entry ? [] : [...(linkPlan?.notices ?? [])];
 
-  // The composer starts with exactly the first message the agent will receive.
-  const initialBytes = useMemo(() => launchMessageBytes(initialMessage), [initialMessage]);
-  if (initialBytes > MAX_LAUNCH_MESSAGE_BYTES && !entry)
-    notices.push(`The link's prompt is ${Math.ceil(initialBytes / 1000)} KB, more than the ${MAX_LAUNCH_MESSAGE_BYTES / 1000} KB a first message can have. Shorten it below, or attach long content as a file.`);
-
   // The model and effort: the link's (on the provider that offers it),
   // else the project's launch default, else the user's last choice here, else
   // what a new chat on the branch starts with; each as the providers offer it
@@ -565,9 +560,6 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
    */
   const enqueue = async (submission: NewChatSubmission) => {
     if (!plan) throw new Error("Choose the branch first.");
-    const bytes = launchMessageBytes(submission.message);
-    if (bytes > MAX_LAUNCH_MESSAGE_BYTES)
-      throw new Error(`The first message is too long (${Math.ceil(bytes / 1000)} KB of at most ${MAX_LAUNCH_MESSAGE_BYTES / 1000} KB). Shorten it, or attach long content as a file.`);
     // Only what identifies the items: a snapshot stays in the dialog unless the user pastes it into the message.
     const launch: ChatLaunch = { workItems: items.map(({ snapshot: _snapshot, ...item }) => workItemOf(item)), ...(share ? { share } : {}) };
     const where = { project: { id: project.id, slug: project.slug }, branchName: plan.name, launch };

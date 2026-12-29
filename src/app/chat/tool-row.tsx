@@ -104,13 +104,14 @@ export type ToolRowOutcome = {
 
 export type ToolRowSummary = {
   icon: LucideIcon;
-  /** Past tense for a finished call ("Ran", "Edited", "Read"), present for a live one ("Running", "Editing"). */
+  /** Past tense for a finished call ("Ran", "Edited", "Read"), present for a live one ("Running", "Editing"); "Didn't run"
+   * for a command that was never started. */
   verb: string;
   /** The call's main argument on one line: a path, a command, a URL, a query. */
   argument?: string;
   /** The argument is code (Fira Code 12 px, slate-700) rather than prose (muted-foreground). */
   argumentCode?: boolean;
-  /** What the result says, in order: "exit 1", "+12", "−3", "failed", "cancelled", transfer progress. Empty without a result. */
+  /** What the result says, in order: "exit 1", "+12", "−3", "failed", "cancelled", "out of memory", transfer progress. Empty without a result. */
   outcome: ToolRowOutcome[];
   /**
    * What the result part's header says about the result ("Result · exit 1"):
@@ -128,6 +129,9 @@ export type ToolRowSummary = {
   files?: TransferFile[];
   /** The call failed. */
   failed: boolean;
+  /** A command that was never started: the verb says so, in red where it counts as failed (it was refused), and the time
+   * until its result, which it only waited, doesn't show. */
+  neverRan?: true;
   /** The call's work is live: its input streams, it runs, or the transfer it started runs. */
   live: boolean;
 };
@@ -243,15 +247,18 @@ export function toolRowSummary(
     if (name === "edit" || name === "write") outcome = [...lineOutcome(lineStats ?? toolCallLineStats(name, input) ?? undefined), ...outcome];
   }
   const progress = transferRunning ? transferFraction(transfer!) : undefined;
+  const neverRan = name === "shell" && !live && (entry?.notStarted === true || isToolRecord(entry?.cancellation));
+  if (neverRan) outcome = [];
   return {
     icon,
-    verb: described.verb,
+    verb: neverRan ? "Didn't run" : described.verb,
     ...(described.argument ? { argument: oneLine(described.argument), argumentCode: described.code ?? true } : {}),
     outcome,
     resultOutcome: transferRunning ? [{ text: "running", tone: "muted" }] : outcome,
     ...(progress !== undefined ? { progress } : {}),
     ...(files.length ? { files } : {}),
     failed,
+    ...(neverRan ? { neverRan: true as const } : {}),
     live,
   };
 }
@@ -294,7 +301,7 @@ function shellOutcome(output: unknown): { outcome: ToolRowOutcome[]; failed: boo
     case "failed":
       return { outcome: [failure(exit !== undefined ? `exit ${exit}` : "failed")], failed: true };
     case "cancelled":
-      return { outcome: [muted("cancelled")], failed: false };
+      return output.outOfMemory === true ? { outcome: [failure("out of memory")], failed: true } : { outcome: [muted("cancelled")], failed: false };
     case "starting":
     case "running":
       return { outcome: [muted(output.status)], failed: false };

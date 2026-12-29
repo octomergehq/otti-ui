@@ -8,7 +8,7 @@ import { isPinned, type ChatPin, type ChatPins } from "./chat-pins";
 import { chatReducer, initialState, type HeroChatAction } from "./chat-state";
 import { runtimeJson } from "@ricsam/r5d-api/runtime";
 import { readJsonResponse } from "./http-response";
-import type { ChatRecoveryRequest } from "./chat-recovery";
+import { SESSION_BLOCKED, type ChatRecoveryRequest } from "./chat-recovery";
 import type { ChatResumeTarget } from "./session-resume";
 import { normalizeStopReason, type ChatStopOptions } from "./session-stop";
 import {
@@ -72,6 +72,11 @@ export function choiceRefusalOf(error: unknown): StopChoiceRefusal | ContinueCho
  * opened it. */
 export function isDraftChanged(error: unknown): boolean {
   return error instanceof ChatSessionHttpError && (error.data as { code?: unknown } | null | undefined)?.code === DRAFT_CHANGED;
+}
+
+/** Whether a message was refused only because the chat took none then: that ends once it takes messages again. */
+export function isBlockedRefusal(error: unknown): boolean {
+  return error instanceof ChatSessionHttpError && (error.data as { code?: unknown } | null | undefined)?.code === SESSION_BLOCKED;
 }
 
 /**
@@ -190,6 +195,8 @@ function queuedValueWith(value: UserMessagePayload, update: QueuedMessageUpdate)
  */
 export type ChatPollDelays = { active: number; waiting: number; idle: number; hidden: number; failed: number };
 const DEFAULT_POLL_DELAYS: ChatPollDelays = { active: 700, waiting: 2_500, idle: 5_000, hidden: 30_000, failed: 2_500 };
+/** How often a read without an answer is made again. */
+const READS_AGAIN = 3;
 const ACTIVE_STATUSES = new Set(["thinking", "running", "starting", "stopping", "compacting", "synchronizing"]);
 const WAITING_STATUSES = new Set(["waiting", "paused"]);
 /** Connected clients, for change-feed hints. */
@@ -221,7 +228,7 @@ export class ChatSessionClient {
   readonly basePath: string;
   private state: WindowedChatSession;
   private listeners = new Set<(state: WindowedChatSession) => void>();
-  private errors = new Set<(message: string, unansweredMessageId?: string) => void>();
+  private errors = new Set<(message: string, unansweredMessageId?: string, blocked?: boolean) => void>();
   private accepted = new Set<(optimisticResponseId: string) => void>();
   private pollingErrors = new Set<(message: string | null) => void>();
   private goneListeners = new Set<() => void>();
@@ -294,11 +301,17 @@ export class ChatSessionClient {
   private readonly onOnline = () => this.repoll();
   /** Path depths requested by history pages in flight, so overlapping scroll loads request each depth once. */
   private loadingDepths = new Map<number, symbol>();
+  /** History pages that got no answer: asked for again once a poll gets through. */
+  private missedPages: Array<[number, number]> = [];
+  /** How often a read (a history page, an item's body) has gone without an answer (`readAgain`). */
+  private unanswered = new Map<string, number>();
   private fullItems = new Set<string>();
   private loadingItems = new Set<string>();
   /** Only the latest explicit navigation may replace the displayed path. */
   private navigationVersion = 0;
   private searchPinned = false;
+  /** The message that is being edited here (`keepBranch`), with the branch the reader had chosen and the head as the edit started. */
+  private edited?: { itemId: string; chosen: string | null; head: string };
   /** This transport owns the session's unacknowledged message (see `observeOnly`). */
   private readonly ownsPendingInput: boolean;
 
@@ -397,7 +410,7 @@ export class ChatSessionClient {
    */
   private fail(error: unknown, resending = false) {
     const unanswered = resending ? this.getUnansweredMessageId() : undefined;
-    for (const listener of this.errors) listener(error instanceof Error ? error.message : String(error), unanswered);
+    for (const listener of this.errors) listener(error instanceof Error ? error.message : String(error), unanswered, isBlockedRefusal(error));
   }
   private set(state: WindowedChatSession) {
     this.state = state;
@@ -427,8 +440,9 @@ export class ChatSessionClient {
       query.set("since", String(basis.since));
       if (basis.leaf) query.set("leaf", basis.leaf);
       // An explicit search destination must not disappear when the agent
-      // appends a message; the outline still needs the head the view was made under.
-      query.set(this.searchPinned ? "viewHead" : "head", basis.head);
+      // appends a message, nor a message being edited when somebody else moves the
+      // head; the outline still needs the head the view was made under.
+      query.set(this.searchPinned || this.edited ? "viewHead" : "head", basis.head);
       if (basis.outline) query.set("outline", "full");
     }
     if (basis.through) query.set("through", basis.through);
@@ -530,9 +544,10 @@ export class ChatSessionClient {
    * Failures the client reports, which the chat shows in its error banner.
    * `unansweredMessageId`: the failure is that of sending the message with
    * this `optimisticResponseId`, which r5d has not answered. r5d accepting it
-   * (`onMessageAccepted`) ends the failure.
+   * (`onMessageAccepted`) ends the failure. `blocked`: r5d refused a message
+   * because the chat took none then, which ends once it takes them again.
    */
-  onError(listener: (message: string, unansweredMessageId?: string) => void) {
+  onError(listener: (message: string, unansweredMessageId?: string, blocked?: boolean) => void) {
     this.errors.add(listener);
     return () => {
       this.errors.delete(listener);
@@ -680,6 +695,7 @@ export class ChatSessionClient {
       }, data);
       this.quietPolls = this.changeMark() === before ? this.quietPolls + 1 : 0;
       for (const listener of this.pollingErrors) listener(null);
+      for (const [start, end] of this.missedPages.splice(0)) void this.loadRange(start, end);
       // A message without r5d's answer goes again, unless a send of it still
       // waits for one; one r5d refused is no longer pending.
       if (this.pending && this.sending === 0) {
@@ -690,8 +706,7 @@ export class ChatSessionClient {
       if (epoch === this.epoch) {
         // The poll's own read was answered that the session doesn't exist: asking again changes nothing.
         gone = !received && isGoneError(error);
-        const permanentHttpFailure = error instanceof ChatSessionHttpError && error.status < 500 && ![408, 429].includes(error.status);
-        if (received || permanentHttpFailure) this.fail(error, resending);
+        if (received || gone || isRefusal(error)) this.fail(error, resending);
         else for (const listener of this.pollingErrors) listener(error instanceof Error ? error.message : String(error));
         delay = this.pollDelays.failed;
       }
@@ -732,6 +747,27 @@ export class ChatSessionClient {
       return;
     }
     this.focus = itemId;
+    this.repoll();
+  }
+  /**
+   * A message of the displayed path is being edited: its branch stays in view while others move the head, with an edit
+   * of the same message or a message sent from an earlier point. What comes after it on the head's branch shows as
+   * ever. Null once no edit is open: the view follows the head again. A branch the reader had chosen before holds
+   * until the head moves, as ever.
+   */
+  keepBranch(itemId: string | null) {
+    const before = this.edited;
+    if (itemId) {
+      this.edited = { itemId, chosen: this.through, head: this.state.conversation.head };
+      this.through ??= itemId;
+    } else {
+      this.edited = undefined;
+      const holds = before?.chosen && (this.searchPinned || before.head === this.state.conversation.head);
+      // Not where the reader has gone elsewhere since.
+      if (before && !holds && this.through === (before.chosen ?? before.itemId)) this.through = null;
+    }
+    // A poll in flight was computed under the other rule.
+    this.viewVersion += 1;
     this.repoll();
   }
   /** Load a search hit and its surrounding branch without moving the conversation head. */
@@ -790,12 +826,29 @@ export class ChatSessionClient {
     }
     await Promise.all(pages.map(([start, end]) => this.loadPage(leaf, start, end)));
   }
+  /**
+   * Whether a read that failed is made again with the next poll that gets
+   * through: when it got no answer, as while the server or the network is away,
+   * which the failing polls say. Its failure is reported when the server refused
+   * it, or when it still gets no answer although the polls do.
+   */
+  private readAgain(read: string, error: unknown): boolean {
+    const times = (this.unanswered.get(read) ?? 0) + 1;
+    if (!isRefusal(error) && times <= READS_AGAIN) {
+      this.unanswered.set(read, times);
+      return true;
+    }
+    this.unanswered.delete(read);
+    return false;
+  }
   private async loadPage(leaf: string, start: number, end: number) {
+    const read = `history ${start}-${end}`;
     const token = Symbol("history page");
     for (let depth = start; depth < end; depth++) this.loadingDepths.set(depth, token);
     try {
       const query = new URLSearchParams({ leaf, from: String(start), limit: String(end - start) });
       const page = (await this.request(`/history?${query}`)) as ChatHistoryPage;
+      this.unanswered.delete(read);
       if (page.id !== this.sessionId) return;
       // Applies only while the page's leaf is still on the displayed path.
       const merged = mergeHistoryPage(this.state.conversation, page);
@@ -804,8 +857,9 @@ export class ChatSessionClient {
         this.refreshFullItems(merged);
       }
     } catch (error) {
+      if (this.readAgain(read, error)) this.missedPages.push([start, end]);
       // A path that changed while the page loaded is shown by the next poll.
-      if (!(error instanceof ChatSessionHttpError && error.status === 409)) this.fail(error);
+      else if (!(error instanceof ChatSessionHttpError && error.status === 409)) this.fail(error);
     } finally {
       for (let depth = start; depth < end; depth++) if (this.loadingDepths.get(depth) === token) this.loadingDepths.delete(depth);
     }
@@ -818,10 +872,16 @@ export class ChatSessionClient {
       this.loadingItems.add(id);
       void this.request(`/items/${encodeURIComponent(id)}`)
         .then((body: ChatItemBody) => {
+          this.unanswered.delete(id);
           const merged = mergeItemBody(this.state.conversation, body);
           if (merged) this.set({ ...this.state, conversation: merged });
         })
-        .catch((error) => this.fail(error))
+        .catch((error) => {
+          // The next poll asks for it again (`refreshFullItems`), or nothing does.
+          if (this.readAgain(id, error)) return;
+          this.fullItems.delete(id);
+          this.fail(error);
+        })
         .finally(() => this.loadingItems.delete(id));
     }
   }

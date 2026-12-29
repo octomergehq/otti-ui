@@ -163,7 +163,7 @@ export function BranchShellPage() {
           if (chat && label !== chat.workerLabel) replaceAddress(addressWith({ [SHELL_SESSION_PARAM]: null }));
         }}
       >
-        {(workerLabel, remote, restricted) => {
+        {(workerLabel, remote, restricted, awaySince) => {
           const sessionId = chat && workerLabel === chat.workerLabel ? chat.sessionId : undefined;
           return (
             <ShellView
@@ -174,6 +174,7 @@ export function BranchShellPage() {
               sessionId={sessionId}
               remote={remote}
               restricted={restricted}
+              awaySince={awaySince}
               terminalId={linkedTerminal}
               onTerminalTaken={forgetLinkedTerminal}
             />

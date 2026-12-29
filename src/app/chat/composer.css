@@ -304,7 +304,11 @@
     clip-path: inset(0 0 0.625rem 0);
   }
 
-  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main:has(> .composer-context:not(:empty)) > .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
+  /* Beside a meter that shows something. The `+` needs the meter's element directly before the editor: an element between
+     the two breaks this rule and the fold's below. `:has(> .composer-context:not(:empty))` on their parent says the same,
+     but an `:empty` inside `:has()` makes Safari go over the whole text again for every line that is put in or taken out
+     while the box has no focus. */
+  .chat-composer[data-collapsed] .composer-box:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main > .composer-context:not(:empty) + .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
     padding-right: 0.375rem;
   }
 
@@ -395,7 +399,8 @@
   overflow-y: hidden;
 }
 
-.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main:has(> .composer-context:not(:empty)) > .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
+/* Beside a meter that shows something, directly before the editor (see the collapsed box's rule above). */
+.composer-fold[data-folded]:not(:has(.prompt-editor:focus-within, .composer-bar:focus-within, .composer-bar [aria-expanded="true"])) .composer-main > .composer-context:not(:empty) + .prompt-editor[data-variant="composer"] :is(.prompt-editor-input, .prompt-editor-fallback, .prompt-editor-placeholder) {
   padding-right: 0.375rem;
 }
 

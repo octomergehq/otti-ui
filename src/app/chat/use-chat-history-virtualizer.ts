@@ -101,13 +101,15 @@ function precedesMeasuredRowInView(index: number, instance: Virtualizer<Window, 
  * paints it, every rendered row is measured, the page goes along with its end,
  * and the rows that this moves or brings into view are rendered, until nothing
  * changes. A chat opens this way too: its first render has the rows at its
- * end, and its first paint shows them measured, at the page's end. What the
- * browser reports by itself (`ResizeObserver`: a font or a picture arrived, a
- * row changed on its own) comes between a frame's layout and its paint. The
- * rows are moved to their places in that frame, ahead of the render that says
- * the same: at the chat's end those above the changed row move up, so the page
- * keeps its height and its place. Nothing is rendered in between: that may
- * change a height, which the browser would report as an error.
+ * end, and its first paint shows them measured, at the page's end. One that
+ * opens at its first message (`opensAtStart`) has its first rows, and holds
+ * the first one in place while those under it load. What the browser reports
+ * by itself (`ResizeObserver`: a font or a picture arrived, a row changed on
+ * its own) comes between a frame's layout and its paint. The rows are moved to
+ * their places in that frame, ahead of the render that says the same: at the
+ * chat's end those above the changed row move up, so the page keeps its height
+ * and its place. Nothing is rendered in between: that may change a height,
+ * which the browser would report as an error.
  *
  * `isPlaceholder` says which rows show a placeholder for an item that is not
  * loaded yet. A row keeps its key while its item loads, so every size
@@ -183,9 +185,9 @@ export function useChatHistoryVirtualizer(
     scrollMargin,
     paddingStart: origin.current,
     rangeExtractor,
-    // The first render shows the rows at the chat's end, by their estimates.
+    // The first render shows the rows at the chat's end, by their estimates, or at its start.
     initialRect: { width: window.innerWidth, height: window.innerHeight },
-    ...(liveEnd ? { initialOffset: () => Math.max(0, keys.reduce((height, _key, index) => height + estimate(index), 0) - window.innerHeight) } : {}),
+    ...(liveEnd && !liveEnd.opensAtStart ? { initialOffset: () => Math.max(0, keys.reduce((height, _key, index) => height + estimate(index), 0) - window.innerHeight) } : {}),
     measureElement: (element, entry, instance) => {
       if (entry && !reporting.current) {
         const report = { changed: false };
@@ -282,6 +284,10 @@ export function useChatHistoryVirtualizer(
     },
     [virtualizer],
   );
+  useLayoutEffect(() => {
+    const first = keysRef.current[0];
+    if (liveEnd?.opensAtStart && first !== undefined) holdPlace(first);
+  }, [holdPlace, liveEnd]);
 
   const settle = useCallback(() => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);

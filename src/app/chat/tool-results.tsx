@@ -202,6 +202,14 @@ function WaitResultView({ result }: { result: SessionWaitResult }) {
   );
 }
 
+/** Why a command that waited behind another call of its step was never started, by the reason its agent read. */
+function notStartedText(reason: unknown): string {
+  const text = typeof reason === "string" ? reason : "";
+  if (/earlier tool/i.test(text)) return "Nothing was started: an earlier call of the same step was interrupted.";
+  if (/urgent input|user stopped/i.test(text)) return "Nothing was started: the chat was stopped or interrupted first.";
+  return "Nothing was started.";
+}
+
 /**
  * One recorded result, complete. The result of a call that started a
  * transfer follows the transfer's live record; every other result
@@ -248,6 +256,12 @@ export function ToolResultView({
 
   if (!toolResult.result || !isToolRecord(toolResult.result as unknown)) {
     return <InvalidTool kind="result" value={toolResult} />;
+  }
+
+  if (toolResult.notStarted === true) {
+    // There is no run to give the details of: a refusal's reason, else why its turn never came.
+    const { error, reason } = toolResult.result as { error?: unknown; reason?: unknown };
+    return typeof error === "string" && error ? <ErrorDisplay error={error} /> : <PartNote>{notStartedText(reason)}</PartNote>;
   }
 
   switch (toolResult.result.type) {
@@ -1446,6 +1460,7 @@ function PollableShellResultView({ result }: { result: PollableShellResult }) {
 function formatPollableShellResultStatus(result: PollableShellResult): string {
   if (result.status === "starting") return "Starting";
   if (result.status === "running") return "Running";
+  if (result.outOfMemory) return "Ended, out of memory";
   if (result.status === "cancelled") return "Cancelled";
   if (result.status === "failed") return "Failed";
   return result.exitCode == null ? "Exited" : `Exited ${result.exitCode}`;

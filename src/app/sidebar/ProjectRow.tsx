@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import { queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
+import { countChats } from "@/app/chat-counts";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { NewBranchDialog } from "@/app/components/new-branch-dialog";
 import type { SidebarReorderControls } from "@/app/components/SidebarOrdering";
@@ -104,7 +105,8 @@ export function HiddenMark({ hides }: { hides: Hidden | null }) {
   return null;
 }
 
-export const countWords = (count: number) => `closed, ${count.toLocaleString()} ${count === 1 ? "chat" : "chats"}`;
+/** Of a closed group: its chats, or with none left, how many are in sections (`elsewhere`). */
+export const countWords = (count: number, elsewhere = 0) => `closed, ${countChats(count || elsewhere)}${!count && elsewhere ? " in sections above" : ""}`;
 
 const HIDDEN_WORDS: Record<Hidden, string> = { asking: "a chat asks for your answer", running: "work in progress", unseen: "something you haven't seen" };
 export const hiddenWords = (hides: Hidden | null): string | null => (hides ? HIDDEN_WORDS[hides] : null);
@@ -118,6 +120,7 @@ export const ProjectRow = memo(function ProjectRow({
   group,
   count,
   hides,
+  elsewhere,
   level = 0,
   reorder,
   draggable = false,
@@ -139,6 +142,8 @@ export const ProjectRow = memo(function ProjectRow({
   /** Its chats, those in its folders included, and what they hide while it is closed. */
   count: number;
   hides: Hidden | null;
+  /** How many more would be under it, but are in sections. */
+  elsewhere?: number;
   /** Whole columns of indent: how many folders it is in. */
   level?: number;
   reorder?: SidebarReorderControls;
@@ -176,7 +181,7 @@ export const ProjectRow = memo(function ProjectRow({
       aria-level={level + 1}
       aria-expanded={open}
       aria-selected={current}
-      aria-label={[label, open ? null : countWords(count), open ? null : hiddenWords(hides), archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
+      aria-label={[label, open ? null : countWords(count, elsewhere), open ? null : hiddenWords(hides), archiving ? "its branches are being archived" : null].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -361,6 +366,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   onToggle,
   count,
   hides,
+  elsewhere,
   rowKey,
   tabStop,
   className,
@@ -370,6 +376,8 @@ export const WorkspaceRow = memo(function WorkspaceRow({
   onToggle: (key: string) => void;
   count: number;
   hides: Hidden | null;
+  /** How many more would be under it, but are in sections. */
+  elsewhere?: number;
   rowKey: string;
   tabStop: boolean;
   className?: string;
@@ -386,7 +394,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
       role="treeitem"
       aria-level={1}
       aria-expanded={open}
-      aria-label={["No project", open ? null : countWords(count), open ? null : hiddenWords(hides)].filter(Boolean).join(", ")}
+      aria-label={["No project", open ? null : countWords(count, elsewhere), open ? null : hiddenWords(hides)].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}

@@ -55,7 +55,7 @@ export const modelCostRateSchema = z.object({
 
 export type ModelCostRate = z.infer<typeof modelCostRateSchema>;
 
-/** Strict input schema for admin API / CLI pricing configs: cache rates may be omitted (defaulting to null). */
+/** Strict input schema for pricing configs: cache rates may be omitted (defaulting to null). */
 export const modelCostRateInputSchema = z
   .object({
     inputPerMillion: rateNumberSchema,
@@ -344,7 +344,7 @@ export const DEFAULT_USER_MODEL_COST_PREFERENCES: UserModelCostPreferences = {
  * Precedence:
  * 1. Explicit per-model custom override (`overrides[modelId]`)
  * 2. Subscription $0 mode (`zeroSubscriptionCosts` on `open_llm_router` / `your_agents`)
- * 3. Imported catalog preset (`catalogPricing`, e.g. from Open LLM Router `/v1/app`, `/models`, or Admin API)
+ * 3. Imported catalog preset (`catalogPricing`, e.g. from Open LLM Router `/v1/app`, `/models`, or set by an administrator)
  * 4. Built-in static preset (Open LLM Router, Octomerge Connect, or direct API list price)
  * 5. Unpriced (`rate: null`, `source: "unpriced"`)
  */

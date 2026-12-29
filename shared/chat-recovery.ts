@@ -10,3 +10,7 @@ export const chatRecoveryRequestSchema = z.object({
   epoch: z.number().int().positive(),
 }).strict();
 export type ChatRecoveryRequest = z.infer<typeof chatRecoveryRequestSchema>;
+
+/** The code of a message's refusal while its chat takes none: the chat recovers, or waits for the user's Reconcile and
+ * resume. Once it has continued or was stopped, it takes messages again. */
+export const SESSION_BLOCKED = "session_blocked";

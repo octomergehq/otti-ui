@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
-/** One choice of a picker: its value, its label, and what it shows on the right (`detail`: a branch's review and when
- * it was last active). `reason` makes it one that can't be chosen, and says why. */
-export type TargetChoice = { value: string; label: string; detail?: ReactNode; description?: ReactNode; reason?: string | null };
+/** One choice of a picker: its value, its label, what stands before it in the picker's icon's place, here and in the
+ * trigger while it is chosen (`glyph`: a project's own icon), and what it shows on the right (`detail`: a branch's review
+ * and when it was last active). `reason` makes it one that can't be chosen, and says why. */
+export type TargetChoice = { value: string; label: string; glyph?: ReactNode; detail?: ReactNode; description?: ReactNode; reason?: string | null };
 /** A group after the picker's own choices, which its owner filters (the remote's branches, found on the server as
  * the query changes), with a line in place of its choices while they load or can't be read (`status`). */
 export type TargetChoiceGroup = { heading: string; choices: TargetChoice[]; status?: ReactNode; icon?: LucideIcon };
@@ -85,7 +86,7 @@ export function NewChatTargetPicker({
       onSelect={() => { if (choice.reason) return; onSelect(choice.value); changeOpen(false); }}
       className="min-h-11 gap-2 py-2"
     >
-      <ItemIcon aria-hidden="true" className="size-4 shrink-0" />
+      {choice.glyph ?? <ItemIcon aria-hidden="true" className="size-4 shrink-0" />}
       <span className="min-w-0 flex-1">
         <span className="block break-all">{choice.label}</span>
         {choice.reason || choice.description ? <span className="block text-xs text-muted-foreground">{choice.reason ?? choice.description}</span> : null}
@@ -108,7 +109,7 @@ export function NewChatTargetPicker({
           aria-label={`${label}: ${selected?.label ?? placeholder}`}
           className="h-11 min-w-0 max-w-full justify-start gap-2 px-2 text-base font-normal"
         >
-          <TriggerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {selected?.glyph ?? <TriggerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
           <span className="truncate">{selected?.label ?? placeholder}</span>
           <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         </Button>

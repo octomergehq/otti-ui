@@ -7,6 +7,7 @@ import {
   isAtEnd,
   isElasticScroll,
   isTextEntryFocused,
+  isTranscriptFieldFocused,
   LIVE_END_TOLERANCE,
   maxScrollTop,
   resolveAutoScrollState,
@@ -17,9 +18,10 @@ import { movePage } from "./move-page";
 
 /**
  * Why following is paused: the reader's own scrolling (touch, wheel, keys or
- * the scrollbar), or a navigation (search, the rail, opening something).
+ * the scrollbar), a navigation (search, the rail, opening something), or a
+ * field of the transcript they write in, which has left the live end.
  */
-type PauseReason = "scrolling" | "navigation";
+type PauseReason = "scrolling" | "navigation" | "field";
 
 /** How long after the reader's last upward wheel or key a scroll may still be theirs (smooth scrolling, momentum). */
 const INPUT_QUIET_MS = 500;
@@ -53,6 +55,8 @@ export function composerCollapseHeight(composer: HTMLElement | null): number {
  * before the browser paints them, so that no frame shows rows on their way to their places.
  */
 export type LiveEnd = {
+  /** The chat opens at its first message rather than at its end, and the reader follows the end only once they go there. */
+  opensAtStart: boolean;
   /** Whether the reader follows the end and the page shows it. */
   isShown: () => boolean;
   /** Brings the page to its end if the reader follows it and nothing else holds the page. Returns whether it moved. */
@@ -78,8 +82,12 @@ const isUpwardKey = (event: KeyboardEvent) => ["ArrowUp", "PageUp", "Home"].incl
  * page by `composerCollapse()` pixels, so it waits until the reader is that much
  * further away: it never brings them to the end of the page, where they would
  * see the latest messages and a jump button at once.
+ *
+ * `opensAtStart`: the chat opens at its first message instead, as a reader who
+ * went back to it would have it (a published chat, for someone who doesn't
+ * know it).
  */
-export function useChatAutoScroll(sessionId: string, { composerCollapse }: { composerCollapse?: () => number } = {}) {
+export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAtStart = false }: { composerCollapse?: () => number; opensAtStart?: boolean } = {}) {
   // Observe the always-mounted page, not a transcript inside Suspense. This also
   // includes composer banners, queued messages and delayed history measurements.
   const pageRef = useRef<HTMLDivElement>(null);
@@ -89,9 +97,14 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
   composerCollapseRef.current = composerCollapse;
   const [detached, setDetached] = useState(false);
   const [composerCollapsed, setComposerCollapsed] = useState(false);
-  // A chat opens at its end: its transcript is laid out there before anything here runs (a parent's effects follow its
-  // children's).
-  const [liveEnd] = useState<LiveEnd>(() => ({ isShown: () => false, follow: () => toPageEnd({ opening: true }), render: null }));
+  // A chat opens at its end, or at its start: its transcript is laid out there before anything here runs (a parent's
+  // effects follow its children's).
+  const [liveEnd] = useState<LiveEnd>(() => ({
+    opensAtStart,
+    isShown: () => false,
+    follow: () => (opensAtStart ? movePage(0, { opening: true }) : toPageEnd({ opening: true })),
+    render: null,
+  }));
   const jumpToLatest = useCallback(() => jumpRef.current(), []);
   const pauseFollowing = useCallback(() => pauseRef.current(), []);
   // A reload shows the conversation's latest window, not older history: a new
@@ -99,8 +112,8 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
   useReloadHold(detached && "reading");
 
   useLayoutEffect(() => {
-    let follow = true;
-    let pausedBy: PauseReason | null = null;
+    let follow = !liveEnd.opensAtStart;
+    let pausedBy: PauseReason | null = follow ? null : "navigation";
     // Set once a paused reader is further than LIVE_END_TOLERANCE from the
     // bottom (and for the composer, further by its collapse too), until
     // following resumes. Collapsing the composer shortens the page, which must
@@ -167,6 +180,22 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
         frame = null;
       }
       markAway();
+    };
+    // A reader who writes in the transcript (an earlier message's editor, a form of the agent's) stays there once its
+    // live end is elsewhere: messages arrived below, or the page moved to show the field whole. Also after the field
+    // loses the focus, since following would then pull the button under it away from the press on it. They follow again
+    // with the page at its end; and once the field is gone (the edit was sent or cancelled), with the end in sight.
+    let field: Element | null = null;
+    const stayWithField = () => {
+      const now = position();
+      const distance = distanceFromBottom(now);
+      if (follow && distance > LIVE_END_TOLERANCE && isTranscriptFieldFocused()) {
+        field = document.activeElement;
+        pause("field");
+      } else if (!follow && pausedBy === "field" && distance <= (field?.isConnected ? 1 : now.viewport / 2)) {
+        resume();
+        schedule();
+      }
     };
     const scrollToBottom = () => {
       const moved = toPageEnd();
@@ -260,6 +289,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
         else if (!following && follow && !layoutCorrection(next)) pause("scrolling");
         schedule();
       }
+      stayWithField();
       lookedAt(next);
       markAway();
       // A trackpad nudge or a scrollbar drag that stays at the live end
@@ -345,6 +375,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse }: { com
     // the live end. They are reported before the frame that shows them is
     // painted, and followed in that frame.
     const onGeometry = () => {
+      stayWithField();
       markAway();
       followNow();
       schedule();

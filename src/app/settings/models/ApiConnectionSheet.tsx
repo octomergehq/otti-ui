@@ -33,6 +33,7 @@ import { useBackCloses } from "@/app/navigation/use-app-history";
 import { MoreDetails, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
 import { focusFirstField, providerLabel, type ApiFormProvider, type ConnectionOf, type SavedConnection } from "./connections";
 import { useLoadModels, useModelTest, useTakenModelIds } from "./provider-api";
+import { CONNECTION_ADDRESS_MAX_LENGTH, CONNECTION_NAME_MAX_LENGTH } from "../../../../shared/model-catalog";
 import { addressOrigin, savedKeyStaysWith } from "../../../../shared/saved-key-address";
 
 export type ApiFormTarget =
@@ -229,6 +230,7 @@ export function ApiConnectionSheet({
         id={`${fieldId}-name`}
         placeholder="Connection name"
         autoComplete="off"
+        maxLength={CONNECTION_NAME_MAX_LENGTH}
         value={name}
         aria-invalid={nameMissing || undefined}
         aria-describedby={nameMissing ? `${fieldId}-name-error` : undefined}
@@ -252,6 +254,7 @@ export function ApiConnectionSheet({
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
+          maxLength={CONNECTION_ADDRESS_MAX_LENGTH}
           placeholder="https://api.example.com/v1"
           value={baseUrl}
           onChange={(event) => setBaseUrl(event.target.value)}

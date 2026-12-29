@@ -1,14 +1,15 @@
 /**
  * The head of the sidebar's chats, one line over them: what the list holds ("Chats", or how many of them show while
- * something narrows it, with Clear), and **View**, a menu in words with everything that changes the list: how it is
- * grouped and sorted, whose chats it holds (for someone in a team), what their agents do, and a name, where a filter can
- * be written too. View says how many of its filters are on. Beside it, `+` makes a folder or a project. While several chats
- * are chosen, what can be done with them takes the line's place (`chosen`). On a phone, where nothing stands over the list,
- * Needs you is here too, what the list holds has a line of its own while something narrows it, and View opens as a sheet.
+ * something narrows it, with Clear), and **View**, a menu in words with everything that changes the list: its layout and
+ * order, whose chats it holds (for someone in a team), what their agents do, and a name, where a filter can be written too;
+ * and the way to the page where the user makes a layout of their own. View says how many of its filters are on. Beside it,
+ * `+` makes a folder or a project. While several chats are chosen, what can be done with them takes the line's place
+ * (`chosen`). On a phone, where nothing stands over the list, Needs you is here too, what the list holds has a line of its
+ * own while something narrows it, and View opens as a sheet.
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { useNavigate } from "@richie-router/react";
-import { ChevronDown, CircleCheck, CircleStop, FilePen, FolderGit2, FolderPlus, LoaderCircle, MessageCircleQuestion, Plus, Watch } from "lucide-react";
+import { Link, useNavigate } from "@richie-router/react";
+import { ChevronDown, CircleCheck, CircleStop, FilePen, FolderGit2, FolderPlus, LoaderCircle, MessageCircleQuestion, Plus, SlidersHorizontal, Watch } from "lucide-react";
 import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -21,11 +22,11 @@ import { MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
 import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
 import { TONE } from "./tones";
 
-const GROUPINGS: ReadonlyArray<Option<ListGrouping>> = [
-  { value: "project", label: "Project" },
-  { value: "branch", label: "Branch" },
-  { value: "status", label: "Status" },
-  { value: "none", label: "None" },
+const LAYOUTS: ReadonlyArray<Option<ListGrouping>> = [
+  { value: "project", label: "Projects" },
+  { value: "branch", label: "Branches" },
+  { value: "inbox", label: "Inbox" },
+  { value: "own", label: "My own" },
 ];
 const ORDERS: ReadonlyArray<Option<ListOrder>> = [
   { value: "activity", label: "Latest activity" },
@@ -182,14 +183,14 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
       </span>
     </button>
   );
-  const body = <ViewBody head={head} onChange={onChange} teams={teams} error={error} />;
+  const body = <ViewBody head={head} onChange={onChange} teams={teams} error={error} onLeave={() => setOpen(false)} />;
   if (phone)
     return (
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
         <DrawerContent>
           <DrawerTitle className="sr-only">View</DrawerTitle>
-          <DrawerDescription className="sr-only">How the chats are grouped and sorted, and which show</DrawerDescription>
+          <DrawerDescription className="sr-only">How the chats are laid out and sorted, and which show</DrawerDescription>
           <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
         </DrawerContent>
       </Drawer>
@@ -224,12 +225,12 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
   );
 }
 
-function ViewBody({ head, onChange, teams, error }: { head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; error: string | null }) {
+function ViewBody({ head, onChange, teams, error, onLeave }: { head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; error: string | null; onLeave: () => void }) {
   const whose: Array<Option<string>> = [{ value: "all", label: "Everyone" }, { value: "mine", label: "Mine" }, ...teams.map((team) => ({ value: `team:${team.slug}`, label: team.name }))];
   return (
     <div className="flex flex-col gap-3 text-xs max-md:gap-4 max-md:text-sm">
-      <ViewRow label="Group by" role="radiogroup">
-        {(name) => <Choices type="radio" name={name} options={GROUPINGS} isOn={(value) => value === head.grouping} onPick={(grouping) => onChange({ grouping })} />}
+      <ViewRow label="Layout" role="radiogroup">
+        {(name) => <Choices type="radio" name={name} options={LAYOUTS} isOn={(value) => value === head.grouping} onPick={(grouping) => onChange({ grouping })} />}
       </ViewRow>
       <ViewRow label="Sort by" role="radiogroup">
         {(name) => <Choices type="radio" name={name} options={ORDERS} isOn={(value) => value === head.order} onPick={(order) => onChange({ order })} />}
@@ -252,6 +253,16 @@ function ViewBody({ head, onChange, teams, error }: { head: HeadState; onChange:
         )}
       </ViewRow>
       <NameFilter text={head.text} onText={(text) => onChange({ text })} error={error} />
+      <div className="border-t border-border pt-2 max-md:pt-3">
+        <Link
+          to={APP_ROUTE_PATHS.sidebar}
+          onClick={onLeave}
+          className="-mx-1.5 -mb-1.5 flex h-8 items-center gap-2 rounded-md px-1.5 text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11 dark:text-slate-300 [&_svg]:size-3.5"
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          Customize sidebar
+        </Link>
+      </div>
     </div>
   );
 }

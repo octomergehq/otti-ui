@@ -1,6 +1,6 @@
 /**
- * A command's output as the terminal it ran in shows it: the prompt (worker, directory, the time it started, `$` and the
- * command, highlighted and wrapped as a terminal wraps it), then everything the command wrote, stdout and stderr in the
+ * A command's output as the terminal it ran in shows it: the prompt (worker and directory, which whoever reads a published
+ * chat isn't told, the time it started, `$` and the command, highlighted and wrapped as a terminal wraps it), then everything the command wrote, stdout and stderr in the
  * order it wrote them, colours and redraws applied; a block cursor while it runs, and the prompt again when it ended,
  * with how it ended on the right. A line from stderr keeps its text and gets a rose mark in the gutter. The terminal
  * follows the theme (`.terminal-surface`, globals.css): its palette reads on its surface in each, and a colour a program
@@ -26,7 +26,7 @@ import { isActiveProcessStatus, type ProcessOutputState } from "./use-process-ru
 
 /** What the terminal shows of a run: who ran what where, when, and how it ended. */
 export type TerminalRun = {
-  workerLabel: string;
+  workerLabel?: string;
   command: string;
   cwd?: string;
   /** The directory as the prompt says it (`<slug>/<branch>/…`, `$OTTI_ROOT/…`), from the server. */
@@ -35,6 +35,8 @@ export type TerminalRun = {
   status: ProcessRunStatus;
   exitCode?: number;
   signal?: string;
+  /** Its worker ended it because its machine's memory was running out. */
+  outOfMemory?: boolean;
   completedAt?: string;
   updatedAt?: string;
   /** Why an unresolved run is unresolved. */
@@ -330,7 +332,11 @@ function Prompt({ run, time, dim = false, children }: { run: TerminalRun; time: 
   const quiet = dim ? "text-slate-400 dark:text-slate-500" : "text-slate-500 dark:text-slate-400";
   return (
     <>
-      <span className={dim ? "text-green-600/80 dark:text-green-700" : "text-green-700 dark:text-green-400"}>{run.workerLabel}</span>{" "}
+      {run.workerLabel ? (
+        <>
+          <span className={dim ? "text-green-600/80 dark:text-green-700" : "text-green-700 dark:text-green-400"}>{run.workerLabel}</span>{" "}
+        </>
+      ) : null}
       {directory ? (
         <>
           <span className={dim ? "text-blue-500/70 dark:text-blue-400/50" : "text-blue-700 dark:text-blue-400"} title={run.cwd}>
@@ -391,7 +397,7 @@ function TerminalNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** How an ended run ended, as a right prompt says it: ✓ and its duration, ✗ and its exit code, or that it was stopped. */
+/** How an ended run ended, as a right prompt says it: ✓ and its duration, ✗ and its exit code (or that memory ran out), or that it was stopped. */
 function Ending({ run, output }: { run: TerminalRun; output: ProcessOutputState }) {
   const duration = formatRunDuration(Date.parse(runEndedAt(run, output) ?? "") - Date.parse(run.startedAt));
   const status = output.isLoading ? run.status : output.status;
@@ -399,7 +405,7 @@ function Ending({ run, output }: { run: TerminalRun; output: ProcessOutputState 
   const signal = output.signal ?? run.signal;
   const icon = "size-3 shrink-0 self-center";
   const quiet = "text-slate-500 dark:text-slate-400";
-  if (status === "cancelled")
+  if (status === "cancelled" && !run.outOfMemory)
     return (
       <span className={cn("flex items-center gap-1.5 whitespace-nowrap", quiet)}>
         <CircleStop aria-hidden="true" className={icon} />
@@ -418,7 +424,7 @@ function Ending({ run, output }: { run: TerminalRun; output: ProcessOutputState 
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap text-red-700 dark:text-red-400">
       <CircleX aria-hidden="true" className={icon} />
-      {exitCode !== undefined ? `exit ${exitCode}` : "failed"}
+      {run.outOfMemory ? "out of memory" : exitCode !== undefined ? `exit ${exitCode}` : "failed"}
       {duration ? <span className={quiet}>· {duration}</span> : null}
     </span>
   );
@@ -498,7 +504,7 @@ export function ProcessTerminal({
   const unresolved = status === "unresolved";
   const stale = isStaleRun({ status, stale: run.stale });
   const alert = stale
-    ? { tone: "warn" as const, text: `${run.workerLabel} isn't reporting. What this command writes, or how it ended, shows here once it does.` }
+    ? { tone: "warn" as const, text: `${run.workerLabel ?? "Its worker"} isn't reporting. What this command writes, or how it ended, shows here once it does.` }
     : output.pollingError
       ? { tone: "bad" as const, text: `Output stream interrupted: ${output.pollingError}` }
       : unresolved

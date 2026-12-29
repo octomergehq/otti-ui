@@ -19,7 +19,7 @@ import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Composer, COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS, NAME_CHIP_CLASS } from "@/app/chat/composer";
-import { DraftsBanner, OpenDraft, type DraftActions } from "@/app/chat/drafts-banner";
+import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "@/app/chat/drafts-banner";
 import type { TeammateEditing } from "@/app/chat/message-editor";
 import { LockedChip } from "@/app/chat/locked-chip";
 import { ChatBanner } from "@/app/chat/chat-banner";
@@ -44,6 +44,7 @@ import type { useChat } from "@/app/chat/use-chat";
 import type { ReaderPromptAccess } from "../../../contract";
 import type { SessionDraft } from "../../../shared/session-draft";
 import type { MessageDelivery } from "../../../shared/user-message";
+import { excessMessageLength } from "@ricsam/r5d-api/message-length";
 import { isModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { promptAccessUntil } from "../../../shared/prompt-access";
 import { refreshPromptAccess } from "./prompt-access";
@@ -123,8 +124,9 @@ export function SharedSessionComposer({
   const deliveryInfo = getMessageDeliveryInfo(delivery);
   const busy = sending || isUploading;
   const hasContent = !!text.trim() || hasPendingFiles;
-  const canSend = hasContent && !busy && !stopping;
-  const canSaveDraft = hasContent && !busy;
+  const tooLong = useMemo(() => excessMessageLength(text.trim()), [text]);
+  const canSend = hasContent && tooLong === null && !busy && !stopping;
+  const canSaveDraft = hasContent && tooLong === null && !busy;
 
   // Files chosen with the paperclip, dropped on the box or pasted into the text: their references go to the caret.
   const handleAddFiles = async (files: File[]) => {
@@ -201,7 +203,9 @@ export function SharedSessionComposer({
       setForced(false);
       setText("");
       void clearFiles();
-      editorRef.current?.focus();
+      // For the next message. On a touch device the keyboard would come up over the answer, which the page doesn't follow
+      // while a field has the focus there (`shouldSuspendAutoScroll`).
+      if (!window.matchMedia("(pointer: coarse)").matches) editorRef.current?.focus();
     } catch (error) {
       // A choice that appeared meanwhile: Send asks it. Else the chat's error line says why; the text and the files stay
       // to send again.
@@ -243,6 +247,10 @@ export function SharedSessionComposer({
   const [draftInBox, setDraftInBox] = useState<SessionDraft | null>(null);
   const openDraft = async (draft: SessionDraft) => {
     if (draftInBox) return;
+    if (hasContent && !canSaveDraft) {
+      setFailure({ text: DRAFT_NOT_OPENED, cancelled: false });
+      return;
+    }
     if (hasContent && !(await saveAsDraft())) return;
     setFailure(null);
     setDraftInBox(draft);
@@ -316,6 +324,7 @@ export function SharedSessionComposer({
         editorRef={editorRef}
         text={text}
         onTextChange={setText}
+        tooLong={tooLong}
         textLabel="Message"
         placeholder="Ask a question or describe a task..."
         onKeyDown={(event) => {

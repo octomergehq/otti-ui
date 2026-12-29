@@ -28,7 +28,7 @@ import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { shortRelativeTime } from "@/app/teams/team-ui";
-import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
+import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, ParentLink, ProjectName, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, useRowElement, useRowFacts, useRowStatus } from "./table-row-parts";
 
 const NO_WORDS: readonly string[] = [];
 import type { TableRow } from "./table-tree";
@@ -38,7 +38,7 @@ export const COLUMN = {
   select: "flex w-6 shrink-0 items-center justify-center",
   name: "flex min-w-0 flex-1 items-center gap-2",
   status: "hidden w-[150px] shrink-0 items-center gap-1.5 @min-[40rem]/table:flex",
-  project: "hidden w-[130px] shrink-0 items-center @min-[50rem]/table:flex",
+  project: "hidden w-[150px] shrink-0 items-center @min-[50rem]/table:flex",
   branch: "hidden w-[190px] shrink-0 items-center @min-[56rem]/table:flex",
   review: "hidden w-[56px] shrink-0 items-center @min-[36rem]/table:flex",
   created: "hidden w-[72px] shrink-0 items-center justify-end @min-[76rem]/table:flex",
@@ -112,7 +112,7 @@ export const SessionTableRow = memo(function SessionTableRow({
   const { session, subagents, parent, key } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, place, git, owner, projectName, unseen } = facts;
+  const { own, name, place, git, owner, projectName, projectIcon, unseen } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -208,7 +208,11 @@ export const SessionTableRow = memo(function SessionTableRow({
           {parent || place.branchName || showProject ? (
             <span className="flex min-w-0 items-center gap-2 empty:hidden">
               {parent ? <ParentLink parent={parent} /> : null}
-              {showProject ? <span className={cn("shrink-0 truncate text-[11px] @min-[50rem]/table:hidden", QUIET_TEXT)}>{projectName}</span> : null}
+              {showProject ? (
+                <span className={cn("min-w-0 shrink-0 text-[11px] @min-[50rem]/table:hidden", QUIET_TEXT)}>
+                  <ProjectName icon={projectIcon} name={projectName} quiet={sameProject} />
+                </span>
+              ) : null}
               {place.branchName ? (
                 <span className="flex min-w-0 max-w-[60%] @min-[56rem]/table:hidden">
                   <BranchCell session={session} tone={sameBranch ? QUIET_TEXT : undefined} />
@@ -229,9 +233,7 @@ export const SessionTableRow = memo(function SessionTableRow({
       </div>
       {showProject ? (
         <div role="gridcell" className={cn(COLUMN.project, "text-[11px]", sameProject ? QUIET_TEXT : "text-slate-600 dark:text-slate-300", quietCell)}>
-          <span className="min-w-0 truncate" title={sameProject ? `${projectName}, as the row above it` : projectName}>
-            {projectName}
-          </span>
+          <ProjectName icon={projectIcon} name={projectName} quiet={sameProject} title={sameProject ? `${projectName}, as the row above it` : projectName} />
         </div>
       ) : null}
       <div role="gridcell" className={cn(COLUMN.branch, quietCell)}>

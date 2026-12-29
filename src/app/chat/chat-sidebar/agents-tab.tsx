@@ -271,27 +271,17 @@ function PhaseCount({ icon, count, label }: { icon: ReactNode; count: number; la
  * 200 sessions the CLI lists as recent (read once a minute while the tab shows), the commands from the list of the
  * chat's and its sub-agents' commands that the composer reads (by its key). A teammate's (`team`; the sidebar names
  * workers for teammates too): the workers of the sessions the team reads (`getTeamSessionWorkers`), the commands from
- * the team's list. A command's worker is fresher than the lists'.
+ * the team's list. A command's worker is fresher than the lists'. Whoever reads a published chat is told no worker.
  */
 function useSubagentActivity(sessionId: string, team: string | null, enabled: boolean, working: boolean) {
   const recent = api.r5dctlSessionsRecent.useQuery({ queryKey: ["r5dctlSessionsRecent", 200], queryData: { query: { limit: 200 } }, enabled: enabled && team === null, staleTime: 60_000 });
-  // Anyone reading a published conversation reads them as a teammate does.
-  const publicRead = isPublicReadTeam(team);
   const teamWorkers = api.getTeamSessionWorkers.useQuery({
     queryKey: ["getTeamSessionWorkers", team, sessionId],
     queryData: { params: { team: team ?? "", sessionId } },
-    enabled: enabled && team !== null && !publicRead,
+    enabled: enabled && team !== null && !isPublicReadTeam(team),
     staleTime: 60_000,
     retry: false,
   });
-  const publishedWorkers = api.getPublicSessionWorkers.useQuery({
-    queryKey: ["getPublicSessionWorkers", sessionId],
-    queryData: { params: { sessionId } },
-    enabled: enabled && publicRead,
-    staleTime: 60_000,
-    retry: false,
-  });
-  const readWorkers = publicRead ? publishedWorkers : teamWorkers;
   const ownProcesses = api.getActiveProcessRuns.useQuery({
     queryKey: ["getActiveProcessRuns", "chat", sessionId],
     queryData: { query: { sessionId, includeSubagents: "true" as const } },
@@ -300,7 +290,7 @@ function useSubagentActivity(sessionId: string, team: string | null, enabled: bo
   });
   const teamProcesses = useChatProcessRuns(sessionId, { team, enabled: enabled && working && team !== null });
   const recentRows = enabled && team === null && recent.data?.status === 200 ? recent.data.payload : null;
-  const sharedWorkers = enabled && team !== null && readWorkers.data?.status === 200 ? readWorkers.data.payload.workers : null;
+  const sharedWorkers = enabled && team !== null && teamWorkers.data?.status === 200 ? teamWorkers.data.payload.workers : null;
   const runs = !enabled || !working ? null : team === null ? (ownProcesses.data?.status === 200 ? ownProcesses.data.payload.processes : null) : teamProcesses.listed ? teamProcesses.processes : null;
   return useMemo(() => {
     const workers = new Map<string, string>();
@@ -309,7 +299,7 @@ function useSubagentActivity(sessionId: string, team: string | null, enabled: bo
     for (const row of sharedWorkers ?? []) workers.set(row.sessionId, row.workerLabel);
     for (const run of runs ?? []) {
       if (run.sessionId === undefined) continue;
-      workers.set(run.sessionId, run.workerLabel);
+      if (run.workerLabel) workers.set(run.sessionId, run.workerLabel);
       const listed = commands.get(run.sessionId);
       if (listed) listed.push(run);
       else commands.set(run.sessionId, [run]);

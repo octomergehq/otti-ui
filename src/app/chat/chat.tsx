@@ -29,6 +29,7 @@ import { SessionContextMeterProvider, type SessionContextMeterState } from "./co
 import { selectedModelContextWindow } from "./context-window";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
 import { ARCHIVED_OWNER, ARCHIVED_SESSION_OWNER, ChatAccessContext } from "./chat-access";
+import { ChatBlockedContext, isBlockedStatus } from "./chat-blocked";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
 import { ArchivedSessionNotice } from "@/app/archive/session-archive";
 import { useArchivedBranch } from "@/app/archive/use-archive";
@@ -105,6 +106,7 @@ export function Chat({
     findNodeItem,
     loadToolCallItem,
     selectBranch,
+    keepBranch,
     showSearchResult,
     followHead,
     // Branch navigation
@@ -361,6 +363,7 @@ export function Chat({
       onLoadHistoryRange={loadHistoryRange}
       onLoadItemBodies={loadItemBodies}
       onSelectBranch={selectBranch}
+      onKeepBranch={keepBranch}
       onShowSearchResult={showSearchResult}
       onSearchStart={pauseFollowing}
       liveEnd={liveEnd}
@@ -388,6 +391,7 @@ export function Chat({
       <WorkerFileViewer key={sessionId} sessionId={sessionId} chatHref={getChatSessionHref(target, sessionId)} presentation="panel" codeLinks={codeLinks}>
       {/* What prompts outside the composer start from: the request panels, MCP App messages, message editors. */}
       <PromptTargetContext.Provider value={promptTargets}>
+      <ChatBlockedContext.Provider value={isBlockedStatus(state.status)}>
       {/* What the page knows of the chat's folder, for the uploads of all of them. */}
       <ListedArtifactsFolderContext.Provider value={listedFolder}>
       <SessionContextMeterProvider value={contextMeter}>
@@ -546,6 +550,7 @@ export function Chat({
       <ChatSidebarTabs sessionId={sessionId} target={target} planPath={state.shownPlan ?? null} agentRunning={agentWorking} questions={openQuestions.badge} />
       </SessionContextMeterProvider>
       </ListedArtifactsFolderContext.Provider>
+      </ChatBlockedContext.Provider>
       </PromptTargetContext.Provider>
       </WorkerFileViewer>
     </TransferProgressProvider>

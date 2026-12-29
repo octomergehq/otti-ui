@@ -44,6 +44,8 @@ export const APP_ROUTE_PATHS = {
   settingsBilling: "/settings/billing" as const,
   // Delete account, last in Settings' Account group.
   settingsDeleteAccount: "/settings/delete-account" as const,
+  // The sidebar's layouts, and the sections of the user's own: beside the chats, which show every change.
+  sidebar: "/sidebar" as const,
   skills: "/skills" as const,
   schedules: "/schedules" as const,
   // Queued jobs: the account's work queues, beside Scheduled jobs.

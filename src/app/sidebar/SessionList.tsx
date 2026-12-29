@@ -1,17 +1,19 @@
 /**
  * The sidebar's one list: its head (ChatsHead.tsx) over the user's sessions and their teammates' shared ones, in one tree
- * grouped by project (or not, by branch, or by status), with pinned sessions and projects first. What narrows, groups and
- * sorts it is the sidebar's (`head`), whose Needs you stands over it; how many need the user is counted here (NeedsYou.tsx).
+ * grouped by project (and by branch), or in sections (shared/sidebar-sections.ts), the inbox's or the user's own, with
+ * pinned sessions and projects first. What narrows, lays out and sorts it is the sidebar's (`head`), whose Needs you stands
+ * over it; how many need the user is counted here (NeedsYou.tsx).
  *
  * - **One query.** `getSessionList` holds the rows, the head's counts, each project's marks, how much it has archived
  *   (which the empty list uses to say where the sessions are) and what the rows show of their branches; the change
  *   feed refreshes it (list-data.ts). No row asks the server anything of its own; a row's menu, mounted while it
  *   shows, reads what it needs (the branch's processes) as it opens.
  * - **Paging** per group: five conversations, then ten more per "n more"; by branch, per branch heading, five
- *   branches a project, then ten more. Fifty, then fifty more, without project rows. While a filter is on, every group
+ *   branches a project, then ten more. While a filter is on, every group
  *   with matches is open with up to a hundred of them, and the head says how many match.
  * - **Open and closed** groups are remembered on the device; a group starts closed, but for the first ones on a device
- *   that remembers none, and the open session's group opens for it, with the folders it is in.
+ *   that remembers none, and the open session's group opens for it, with the folders it is in. A section starts open.
+ * - **Sections**: a chat is in the first whose rule it fits, which the server decides; it stays there while it is open.
  * - **Folders** (src/app/folders/) hold chats, projects and each other: the list's model places them (list-model.ts), a
  *   drag moves what is in them (list-drag.ts), and so do the rows' menus.
  * - **Rendering**: the rows are memoized on what they show (`list-stability.ts` keeps
@@ -35,6 +37,7 @@ import { Plus } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useLasting } from "@/platform-hooks/use-lasting";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatFolder, chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { useChatGone } from "@/app/chat/deleted-chats";
@@ -51,13 +54,13 @@ import { growOnly, NO_GROWTH, useFolderTree, useListMoves, type ListAnswer } fro
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { folderGroupKey, folderOfGroup, type SidebarFolder } from "../../../shared/sidebar-folders";
-import { chatFilterUsesDraft, chatFilterUsesSeen, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
+import { chatFilterPeriods, chatFilterUsesDraft, chatFilterUsesReview, chatFilterUsesSeen, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
 import { listedBranchRow, UNKNOWN_BRANCH_ROW, type BranchRowState } from "./branch-state";
 import { ChatsHead } from "./ChatsHead";
 import { FolderRow } from "./FolderRow";
 import { filterCount, listFilter, NOTHING_NARROWS, writtenFilter, type HeadChange, type HeadState } from "./head-state";
 import { branchPageKey, ownSession, sessionActiveAt, teammateSession, useSessionListQuery, type ListSession, type OwnListSession, type SessionListResponse } from "./list-data";
-import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, FLAT_PAGE, GROUP_FIRST, GROUP_MORE, isTeamProject, statusBucket, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
+import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, conversationNeedsOwner, conversationStatuses, deviceClock, GROUP_FIRST, GROUP_MORE, isTeamProject, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
 import { useHoldDrag } from "./hold-drag";
 import { chatOf, useListDrag } from "./list-drag";
 import { ChosenBar, useListSelection } from "./list-selection";
@@ -72,9 +75,11 @@ import { projectLabels } from "./project-names";
 import { useNearRows } from "./near-rows";
 import { useReportNeedsYou } from "./NeedsYou";
 import { useSidebarPage } from "./sidebar-page";
-import { teamProjectName } from "@/app/teams/sidebar-projects";
-import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectOfGroup } from "../../../shared/teams";
-import { BranchHeadingRow, NewProjectRow, QuietRow, SubagentsMoreRow } from "./QuietRows";
+import { layoutSections, reportSectionChats, reportTeamProjects, useClosedSections, useOwnSections } from "./own-sections";
+import { SectionRow } from "./SectionRow";
+import { formatSections, listSections, parseSections, REST_SECTION, sectionGroupKey, sectionOfGroup } from "../../../shared/sidebar-sections";
+import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectName, teamProjectNames, teamProjectOfGroup } from "../../../shared/teams";
+import { BranchHeadingRow, InSectionsRow, NewProjectRow, QuietRow, SubagentsMoreRow } from "./QuietRows";
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
@@ -150,28 +155,15 @@ function useOpenGroups() {
   return { open, isOpen, toggle, reveal, start };
 }
 
-/** Whether `on` has lasted `ms` so far. */
-function useLasting(on: boolean, ms: number): boolean {
-  const [lasting, setLasting] = useState(false);
-  useEffect(() => {
-    if (!on) return setLasting(false);
-    const timer = window.setTimeout(() => setLasting(true), ms);
-    return () => window.clearTimeout(timer);
-  }, [on, ms]);
-  return on && lasting;
-}
-
 /** The pages asked for beyond the first, from the start again whenever the filter, Whose, the grouping or the order
- * changes: a group's (by its key), the whole list's without project rows, and by branch a project's branches and a
- * branch heading's (by project and branch). */
+ * changes: a group's (by its key), and by branch a project's branches and a branch heading's (by project and branch). */
 type Paging = {
   key: string;
   pages: ReadonlyMap<string, number>;
-  flat: number;
   branches: ReadonlyMap<string, number>;
   branchPages: ReadonlyMap<string, number>;
 };
-const freshPaging = (key: string): Paging => ({ key, pages: new Map(), flat: FLAT_PAGE, branches: new Map(), branchPages: new Map() });
+const freshPaging = (key: string): Paging => ({ key, pages: new Map(), branches: new Map(), branchPages: new Map() });
 
 /** What a listed branch's row reads (`BranchFacts`), once per response object (which keeps its identity while unchanged). */
 const FACTS = new WeakMap<ListedBranch, BranchFacts>();
@@ -220,7 +212,6 @@ export function SessionList({
   const filter = useMemo(() => listFilter(head, appliedWritten), [head, appliedWritten]);
   const filterText = formatChatFilter(filter);
   const filtered = !!filter;
-  const flat = head.grouping === "none" || head.grouping === "status";
 
   // Whose is remembered on the device; a team the user is no longer in, or any choice once they are in no team,
   // lists everyone's (theirs), as View shows no Whose then. Unknown until the first answer names the user's teams.
@@ -243,12 +234,30 @@ export function SessionList({
   const narrowed = filtered || whoseTeam !== null;
   const narrowKey = [filterText, whose].join("\u0000");
   const { tree: folders, pending: foldersPending } = useFolderTree();
+  const settingsQuery = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   // Show only this folder, while there is one: once it is deleted, the whole list shows again.
   const within = head.folder !== null && folders.byId.has(head.folder) ? head.folder : null;
   const folderGone = head.folder !== null && within === null && !foldersPending;
   useEffect(() => {
     if (folderGone) onHeadChange({ folder: null });
   }, [folderGone, onHeadChange]);
+  // The sections the list is in: the inbox's or the user's own, with the folders and projects after them or without. One
+  // folder alone shows as it is, whatever the rules.
+  const ownSections = useOwnSections();
+  const sections = within === null ? layoutSections(head.grouping, ownSections) : null;
+  const sectionsText = sections ? formatSections(listSections(sections)) : undefined;
+  /** Whether projects and folders have rows. */
+  const byProject = !sections || sections.rest?.by === "project";
+  const sectionKeys = sections ? [...sections.sections.map((section) => sectionGroupKey(section.id)), ...(sections.rest?.by === "time" ? [sectionGroupKey(REST_SECTION)] : [])] : [];
+  const closedSections = useClosedSections(head.grouping);
+  // What a filter or a rule says of hours and days: the user's own day begins at their midnight, and the last hours go on
+  // without anything happening.
+  const periods = useMemo(() => {
+    const rules = sectionsText === undefined ? null : parseSections(sectionsText);
+    return new Set([...chatFilterPeriods(filter), ...(rules?.ok ? rules.sections.flatMap((section) => [...chatFilterPeriods(section.rule)]) : [])]);
+  }, [filter, sectionsText]);
+  const today = periods.has("today") ? new Date(deviceClock(now).today).toISOString() : undefined;
+  const refreshMs = periods.has("1h") ? 60_000 : [...periods].some((period) => period !== "today") ? 600_000 : undefined;
   // By branch, a project pages by branch (5 branches, 5 sessions a heading); narrowed, as a group does.
   const byBranch = head.grouping === "branch" && !narrowed;
 
@@ -258,7 +267,6 @@ export function SessionList({
   const liveById = useMemo(() => new Map(liveProjects.map((project) => [project.id, project])), [liveProjects]);
   const pinnedItems = pins?.pinnedItems ?? [];
   // The projects, the folders and, with the settings, the pins and orders come on their own: the list waits for them all.
-  const settingsQuery = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const projectsPending = projectsQuery.isPending || settingsQuery.isPending || foldersPending;
   const projectsKnown = projectsQuery.isSuccess && !settingsQuery.isPending;
   const pinnedProjectIds = new Set(pinnedItems.flatMap((item) => (item.type === "project" && liveById.has(item.id) ? [item.id] : [])));
@@ -269,6 +277,7 @@ export function SessionList({
   const icons = useMemo(() => projectIcons(projects), [projects]);
 
   // Paging, from the start again whenever the filter, Whose, the grouping or the order changes.
+  // Not when the user's own sections change: the list is the same one then, and stays where it is scrolled to.
   const pagingKey = [filterText, whose, head.grouping, head.order, within ?? ""].join("\u0000");
   const [paging, setPaging] = useState<Paging>(() => freshPaging(pagingKey));
   const page = paging.key === pagingKey ? paging : freshPaging(pagingKey);
@@ -277,9 +286,12 @@ export function SessionList({
   // While the list is narrowed, a group with matches is open until the user closes it, for this filter and Whose.
   const [narrowClosed, setNarrowClosed] = useState<{ key: string; closed: ReadonlySet<string> }>({ key: narrowKey, closed: new Set() });
   const closedWhileNarrowed = narrowClosed.key === narrowKey ? narrowClosed.closed : NONE_CLOSED;
-  const isOpen = useCallback((key: string) => (narrowed ? !closedWhileNarrowed.has(key) : groups.isOpen(key)), [narrowed, closedWhileNarrowed, groups]);
+  const isOpen = useCallback(
+    (key: string) => (narrowed ? !closedWhileNarrowed.has(key) : sectionOfGroup(key) !== null ? !closedSections.isClosed(key) : groups.isOpen(key)),
+    [narrowed, closedWhileNarrowed, groups, closedSections.isClosed],
+  );
   const toggleGroup = useStableCallback((key: string) => {
-    if (!narrowed) return groups.toggle(key);
+    if (!narrowed) return sectionOfGroup(key) !== null ? closedSections.toggle(key) : groups.toggle(key);
     const closed = new Set(closedWhileNarrowed);
     if (!closed.delete(key)) closed.add(key);
     setNarrowClosed({ key: narrowKey, closed });
@@ -289,10 +301,10 @@ export function SessionList({
   // asks for both (`keep`) wherever Whose lets the user's own sessions in, from the moment a chat opens, so a refresh
   // that no longer holds one among its group's first (newer sessions came, or it was opened from elsewhere) never
   // takes it out (else it would go, and come back once the next response kept it), and swapping between two chats moves
-  // no rows. Under a filter of what is unseen, drafted or done, only the open chat, once a response listed it, so that
-  // seeing it, sending its draft or answering it doesn't take it out under the user; under other
-  // filters, none. Under a team the user's chats are never in the list.
-  const keepsOpenChat = chatFilterUsesSeen(filter) || chatFilterUsesDraft(filter) || chatFilterUsesStatus(filter);
+  // no rows. Under a filter of what is unseen, drafted or done, of pull requests or of when, only the open chat, once a
+  // response listed it, so that seeing it, sending its draft, answering it or merging it doesn't take it out under the user;
+  // under other filters, none. Under a team the user's chats are never in the list.
+  const keepsOpenChat = chatFilterUsesSeen(filter) || chatFilterUsesDraft(filter) || chatFilterUsesStatus(filter) || chatFilterUsesReview(filter) || chatFilterPeriods(filter).size > 0;
   const [listedUnder, setListedUnder] = useState<{ filter: string; sessionId: string } | null>(null);
   const [chats, setChats] = useState<{ open: string | undefined; previous: string | undefined }>({ open: activeSessionId, previous: undefined });
   if (activeSessionId && activeSessionId !== chats.open) setChats({ open: activeSessionId, previous: chats.open });
@@ -307,23 +319,26 @@ export function SessionList({
         ? [activeSessionId]
         : [];
   const keepKey = keep.join(",");
+  // While a chat is open it stays in the section it was opened in, also when it stops fitting its rule: one that needed the
+  // user is seen as it opens, and would go from under the pointer. It goes where it fits once another opens, and when what
+  // its agents do changes (`statuses`): one that starts to work goes to what is at work. `section` is null while the list is
+  // asked where it is then.
+  const [openedIn, setOpenedIn] = useState<{ chat: string; statuses: string; section: string | null } | null>(null);
+  const stays = sectionsText === undefined || !activeSessionId ? null : `${activeSessionId}\u0000${sectionsText}`;
+  const kept = stays !== null && openedIn?.chat === stays ? (openedIn.section ?? undefined) : undefined;
 
   const open = new Map<string, number>();
   const branches = new Map<string, number>();
   const branchOpen: Array<readonly [string, string, number]> = [];
-  if (flat) {
-    open.set("*", 0);
-    // Only the pinned projects have rows of their own here, with their folders.
-    const inPinned = [...pinnedProjectIds].flatMap((projectId) => folders.childrenOf({ projectId }).flatMap((folder) => folders.within(folder.id)));
-    for (const key of [...pinnedProjectIds, ...inPinned.map((folder) => folderGroupKey(folder.id))]) if (isOpen(key)) open.set(key, page.pages.get(key) ?? groupPage);
-  } else if (narrowed) {
+  if (narrowed) {
     open.set("*", FILTERED_PAGE);
     for (const key of closedWhileNarrowed) open.set(key, 0);
     for (const [key, count] of page.pages) if (isOpen(key)) open.set(key, count);
   } else {
     open.set("*", 0);
+    for (const key of sectionKeys) if (isOpen(key)) open.set(key, page.pages.get(key) ?? GROUP_FIRST);
     // A team project's group (`repo:…`) is asked for once opened; the server answers only the ones it has.
-    for (const key of groups.open)
+    for (const key of byProject ? groups.open : [])
       if (liveById.has(key) || key === WORKSPACE_GROUP || key.startsWith(TEAM_PROJECT_GROUP_PREFIX) || folders.byId.has(folderOfGroup(key) ?? "")) open.set(key, page.pages.get(key) ?? GROUP_FIRST);
     if (byBranch) {
       branches.set("*", BRANCHES_FIRST);
@@ -339,7 +354,7 @@ export function SessionList({
   const moves = useListMoves();
   const growth = moves.growth.get(pagingKey) ?? NO_GROWTH;
   const pagesByBranch = (group: string) => byBranch && group !== WORKSPACE_GROUP && folderOfGroup(group) === null;
-  const atHand = flat || narrowed ? [] : moves.groups.filter((group) => !open.has(group)).map((group) => [group, page.pages.get(group) ?? GROUP_FIRST] as const);
+  const atHand = !byProject || narrowed ? [] : moves.groups.filter((group) => !open.has(group)).map((group) => [group, page.pages.get(group) ?? GROUP_FIRST] as const);
   const openMoved = new Map([...open, ...atHand].map(([group, count]) => [group, count && !pagesByBranch(group) ? count + (growth.chats.get(group) ?? 0) : count]));
   const branchesMoved = new Map(branches);
   const branchOpenMoved: Array<readonly [string, string, number]> = [];
@@ -356,9 +371,11 @@ export function SessionList({
     branches,
     branchOpen,
     moves: { moved: moves.moved, open: openMoved, branches: branchesMoved, branchOpen: branchOpenMoved },
-    limit: flat ? page.flat : undefined,
     order: head.order,
-    statusFirst: head.grouping === "status",
+    sections: sectionsText,
+    kept,
+    today,
+    refreshMs,
     whose,
     filter: filterText,
     keep,
@@ -394,13 +411,9 @@ export function SessionList({
   // The team projects: repositories the user reads teammates' sessions on and
   // has no project for, each named as shortly as the user's projects and the others leave it.
   const teamProjects = useMemo(() => {
-    const taken = new Set(liveProjects.map((project) => projectLabel(project.id).toLowerCase()));
-    return stableGroups.flatMap((group): OrderedTeamProject[] => {
-      if (group.kind !== "repository" || !group.repositoryKey) return [];
-      const label = teamProjectName(group.repositoryKey, taken, group.name);
-      taken.add(label.toLowerCase());
-      return [{ kind: "team-project", id: group.key, repositoryKey: group.repositoryKey, label, activeAt: group.activeAt }];
-    });
+    const listed = stableGroups.flatMap((group) => (group.kind === "repository" && group.repositoryKey ? [{ ...group, repositoryKey: group.repositoryKey }] : []));
+    const names = teamProjectNames(liveProjects.map((project) => projectLabel(project.id)), listed);
+    return listed.map((group): OrderedTeamProject => ({ kind: "team-project", id: group.key, repositoryKey: group.repositoryKey, label: names.get(group.repositoryKey)!, activeAt: group.activeAt }));
   }, [stableGroups, liveProjects, projectLabel]);
   // The user's projects and the team projects, by the folder they are in ("" for none), each folder's in one order: manual
   // positions, else the latest activity, the user's own for a project and their teammates' for a team project.
@@ -503,6 +516,37 @@ export function SessionList({
       : activeTeamSessionId
         ? (activeMate?.group ?? infoGroup)
         : undefined;
+  // The section it is in, the inbox's Earlier too; none where it stands in its folder or project.
+  const activeSection = (activeMain ?? activeMate)?.sectionId;
+  const activeStatuses = activeMain ? conversationStatuses(activeMain, ownFamilies.descendantsOf(activeMain.id)) : "";
+  useEffect(() => {
+    if (stays === null || !settled || !activeMain) return;
+    if (openedIn?.chat !== stays) setOpenedIn({ chat: stays, statuses: activeStatuses, section: activeSection ?? REST_SECTION });
+    else if (openedIn.statuses !== activeStatuses) setOpenedIn({ chat: stays, statuses: activeStatuses, section: null });
+  }, [stays, settled, activeMain, activeStatuses, activeSection, openedIn]);
+  const askWhere = useStableCallback(async (chat: string) => {
+    const answer = await query.refetch({ cancelRefetch: true });
+    const row = answer.data?.status === 200 ? answer.data.payload.sessions.find((session) => session.id === chat) : undefined;
+    return row?.sectionId ?? REST_SECTION;
+  });
+  const asking = openedIn?.section === null && activeMain ? activeMain.id : undefined;
+  useEffect(() => {
+    if (!asking) return;
+    let current = true;
+    void askWhere(asking).then((section) => {
+      if (current) setOpenedIn((opened) => opened && opened.section === null ? { ...opened, section } : opened);
+    });
+    return () => {
+      current = false;
+    };
+  }, [asking, openedIn, askWhere]);
+  useEffect(() => reportTeamProjects(teamProjects.filter((project) => !isTeamWorkspaceKey(project.repositoryKey))), [teamProjects]);
+  // How many chats are in each section, for the page where they are changed.
+  const sectionChats = sections && data && settled && !narrowed ? JSON.stringify(sectionKeys.map((key) => [key, data.groups.find((group) => group.key === key)?.total ?? 0])) : null;
+  useEffect(() => {
+    reportSectionChats(sectionChats && JSON.parse(sectionChats));
+    return () => reportSectionChats(null);
+  }, [sectionChats]);
   /** The group, with those it is in. */
   const activeGroups = activeGroup === undefined || activeGroup === WORKSPACE_GROUP ? activeGroup : groupsTo(folders, activeFolder ? { folderId: activeFolder } : { projectId: activeGroup }).join("\n");
   // The first groups with sessions, as the list shows them: open on a device that remembers none.
@@ -512,15 +556,16 @@ export function SessionList({
     .slice(0, FIRST_OPEN)
     .join("\n");
   useEffect(() => {
-    if (settled && projectsKnown && !narrowed && !flat && firstGroups) startOpen(firstGroups.split("\n"));
-  }, [settled, projectsKnown, narrowed, flat, firstGroups, startOpen]);
+    if (settled && projectsKnown && !narrowed && byProject && firstGroups) startOpen(firstGroups.split("\n"));
+  }, [settled, projectsKnown, narrowed, byProject, firstGroups, startOpen]);
   const revealed = useRef<string | undefined>(undefined);
   const revealKey = activeSessionId ?? activeTeamSessionId;
   useEffect(() => {
     if (!revealKey || !activeGroups || foldersPending || revealed.current === revealKey) return;
     revealed.current = revealKey;
-    groups.reveal(activeGroups.split("\n"));
-  }, [revealKey, activeGroups, foldersPending, groups]);
+    if (activeSection) closedSections.open(sectionGroupKey(activeSection));
+    else groups.reveal(activeGroups.split("\n"));
+  }, [revealKey, activeGroups, activeSection, foldersPending, groups, closedSections.open]);
 
   // While a page loads (a project just opened, an "n more"), the response shown is the previous one: the model puts
   // skeleton rows where what this request asks for will be. A filter's or a team's pages are a new list.
@@ -532,13 +577,12 @@ export function SessionList({
   if (settled) answeredKey.current = pagingKey;
   const awaited = query.isPlaceholderData && answeredKey.current !== pagingKey;
   const late = useLasting(awaited, LATE_MS);
-  const askedKey = JSON.stringify([[...openMoved], [...branchesMoved], branchOpenMoved, page.flat]);
+  const askedKey = JSON.stringify([[...openMoved], [...branchesMoved], branchOpenMoved]);
   const asked = useMemo<ListAsked>(
     () => ({
       group: (group) => openMoved.get(group) ?? openMoved.get("*") ?? 0,
       branch: (group, branch) => branchOpenMoved.find(([key, name]) => key === group && name === branch)?.[2] ?? openMoved.get(group) ?? openMoved.get("*") ?? 0,
       branches: (group) => branchesMoved.get(group) ?? branchesMoved.get("*") ?? 0,
-      flat: page.flat,
     }),
     // The maps are new every render; what they hold says what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -551,6 +595,7 @@ export function SessionList({
         ? buildListModel({
             data: stableData,
             grouping: head.grouping,
+            sections,
             order: head.order,
             filter,
             team: whoseTeamName,
@@ -579,7 +624,7 @@ export function SessionList({
         : null,
     // The orders' items are new arrays every render; their IDs say what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stableData, projectsPending, head.grouping, head.order, filter, whoseTeamName, folders, within, [...orderedProjects].map(([folderId, items]) => [folderId, ...items.map((project) => project.id)].join()).join("\n"), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, attention.isUnseen, projectOf, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
+    [stableData, projectsPending, head.grouping, JSON.stringify(sections), head.order, filter, whoseTeamName, folders, within, [...orderedProjects].map(([folderId, items]) => [folderId, ...items.map((project) => project.id)].join()).join("\n"), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, attention.isUnseen, projectOf, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
   );
   const shown = useRef<{ model: ListModel | null; words: string | null; nothing: string | null; listsUnseen: boolean }>({ model: null, words: null, nothing: null, listsUnseen: false });
   if (!awaited)
@@ -593,7 +638,9 @@ export function SessionList({
             ? head.needsYou && !filtersOn
               ? "Nothing needs you."
               : "No chat matches these filters."
-            : null,
+            : built?.empty === "no-section"
+              ? "No chat fits your sections."
+              : null,
       listsUnseen: head.needsYou || head.statuses.includes("unseen"),
     };
   const { model } = shown.current;
@@ -624,13 +671,13 @@ export function SessionList({
 
   // The list's one tab stop: the row the keyboard was last on, else the open session's, else the first.
   const rowByKey = useMemo(() => new Map((model?.rows ?? []).map((row) => [row.key, row])), [model]);
-  const rowKeys = useMemo(() => (model?.rows ?? []).flatMap((row) => (row.kind === "caption" || row.kind === "skeleton" ? [] : [row.key])), [model]);
+  const rowKeys = useMemo(() => (model?.rows ?? []).flatMap((row) => (row.kind === "caption" || row.kind === "in-sections" || row.kind === "skeleton" ? [] : [row.key])), [model]);
   const activeKey = model?.rows.find((row) => row.kind === "session" && (row.session.id === activeSessionId || row.session.id === activeTeamSessionId))?.key;
   const keyboard = useRowsKeyboard(rowKeys, activeKey);
   const tabStopKey = keyboard.tabStopKey;
   // A row that leaves its place, put in a folder or deleted, leaves the keyboard to the row now there.
   const placedRows = useMemo(
-    () => (model?.rows ?? []).flatMap((row): PlacedRow[] => (row.kind === "caption" || row.kind === "skeleton" ? [] : [{ key: row.key, parentKey: "parentKey" in row ? row.parentKey : undefined, chat: row.kind === "session" ? row.session.id : undefined }])),
+    () => (model?.rows ?? []).flatMap((row): PlacedRow[] => (row.kind === "caption" || row.kind === "in-sections" || row.kind === "skeleton" ? [] : [{ key: row.key, parentKey: "parentKey" in row ? row.parentKey : undefined, chat: row.kind === "session" ? row.session.id : undefined }])),
     [model],
   );
   const place = useKeyboardPlace({ surface, rows: placedRows, view: pagingKey, listed: (chat) => ownById.has(chat) || teammateById.has(chat), onPlace: keyboard.onRowFocus });
@@ -689,8 +736,6 @@ export function SessionList({
     setPaging((previous) => {
       const current = previous.key === pagingKey ? previous : freshPaging(pagingKey);
       switch (target.kind) {
-        case "flat":
-          return { ...current, flat: current.flat + FLAT_PAGE };
         case "group":
           return { ...current, pages: new Map(current.pages).set(target.group, (current.pages.get(target.group) ?? groupPage) + groupStep) };
         case "branch": {
@@ -712,9 +757,9 @@ export function SessionList({
     if (folderId !== null) groups.reveal([folderGroupKey(folderId)]);
     onHeadChange({ folder: folderId });
   });
-  // While a filter or a team narrows the list, rows stand where their matches are; without project rows only the pinned
-  // projects have a place to go.
-  const mayMove = (row: RowEntry) => !narrowed && (!flat || (row.kind === "project" && row.pinned));
+  // While a filter or a team narrows the list, rows stand where their matches are; without folders and projects there is
+  // nowhere to go.
+  const mayMove = (_row: RowEntry) => !narrowed && byProject;
   const drag = useListDrag({
     rowByKey,
     mayMove,
@@ -732,9 +777,9 @@ export function SessionList({
   const awaitedRow = useRef<string | null>(null);
   useListReveal(({ groups: keys, rowKey, made }) => {
     groups.reveal(keys);
-    if (made && (narrowed || (flat && !(made.projectId && pinnedProjectIds.has(made.projectId))))) {
+    if (made && (narrowed || !byProject)) {
       const show = () => {
-        onHeadChange({ ...NOTHING_NARROWS, ...(flat ? { grouping: "project" as const } : {}) });
+        onHeadChange({ ...NOTHING_NARROWS, ...(byProject ? {} : { grouping: "project" as const }) });
         revealInList({ groups: keys, rowKey });
       };
       toast(`${made.name} created`, { actions: [{ label: "Show", onClick: show }] });
@@ -769,6 +814,8 @@ export function SessionList({
             {row.text}
           </ListCaption>
         );
+      case "section":
+        return <SectionRow key={row.key} rowKey={row.key} id={sectionOfGroup(row.group)!} own={head.grouping === "own"} groupKey={row.group} tabStop={tabStop} name={row.name} open={row.open} onToggle={toggleGroup} count={row.count} hides={row.hides} className={spaced} />;
       case "folder":
         return (
           <FolderRow
@@ -784,6 +831,7 @@ export function SessionList({
             own={row.own}
             projects={row.projects}
             hides={row.hides}
+            elsewhere={row.elsewhere}
             level={row.level}
             only={within === row.folder.id}
             onToggle={toggleGroup}
@@ -801,6 +849,7 @@ export function SessionList({
             level={row.level}
             count={row.count}
             hides={row.hides}
+            elsewhere={row.elsewhere}
             draggable={draggable(row)}
             tabStop={tabStop}
             project={row.project}
@@ -834,7 +883,7 @@ export function SessionList({
           />
         );
       case "workspace":
-        return <WorkspaceRow key={row.key} rowKey={row.key} tabStop={tabStop} open={row.open} onToggle={toggleGroup} count={row.count} hides={row.hides} className={spaced} />;
+        return <WorkspaceRow key={row.key} rowKey={row.key} tabStop={tabStop} open={row.open} onToggle={toggleGroup} count={row.count} hides={row.hides} elsewhere={row.elsewhere} className={spaced} />;
       case "session": {
         const session = row.session;
         const own = session.kind === "own";
@@ -909,6 +958,8 @@ export function SessionList({
         );
       case "skeleton":
         return <SkeletonRows key={row.key} count={row.count} level={row.level} offset={index} />;
+      case "in-sections":
+        return <InSectionsRow key={row.key} level={row.level} count={row.count} />;
       case "start-chat":
         return (
           <StartChatRow
@@ -932,7 +983,7 @@ export function SessionList({
   // How many need the user, whatever narrows the list, and how many of them aren't the open chat. That one is seen as it
   // changes, before the server hears of it: until it does, its answer counts the chat, and this doesn't, so that a run that
   // ends under the user's eyes counts nowhere.
-  const openNeeds = !!activeOwn && statusBucket(activeOwn, ownFamilies.descendantsOf(activeOwn.id), attention.isUnseen) === 0;
+  const openNeeds = !!activeOwn && conversationNeedsOwner(activeOwn, ownFamilies.descendantsOf(activeOwn.id), attention.isUnseen);
   const needsYou = data ? Math.max(0, data.counts.needsYou - (activeOwn?.unseen && !openNeeds ? 1 : 0)) : null;
   const reportNeedsYou = useReportNeedsYou();
   useEffect(() => {
@@ -972,7 +1023,7 @@ export function SessionList({
           {!model && !query.isError ? (
             // The first answer: rows in the shape of the list's (projects, or sessions without project rows).
             <div role="status" aria-label="Loading chats">
-              {flat ? <SkeletonRows count={12} level={1} /> : <SkeletonRows count={12} shape="project" />}
+              {sections ? <SkeletonRows count={12} level={1} /> : <SkeletonRows count={12} shape="project" />}
             </div>
           ) : null}
           {!data && query.isError ? (
@@ -1060,10 +1111,7 @@ const narrowedWords = (narrowed: NonNullable<ListModel["narrowed"]>): string =>
 type StartPlace = { projectId: string } | { folder: SidebarFolder };
 
 const samePage = (left: PageTarget, right: PageTarget) =>
-  left.kind === right.kind &&
-  (left.kind === "flat" ||
-    (left.group === (right as { group: string }).group &&
-      (left.kind !== "branch" || left.branch === (right as { branch: string }).branch)));
+  left.kind === right.kind && left.group === right.group && (left.kind !== "branch" || left.branch === (right as { branch: string }).branch);
 
 /** "n more": a group's next ten, a branch heading's next ten, a project's next ten branches, or the list's next
  * fifty. */
@@ -1099,10 +1147,10 @@ const MoreRow = memo(
         onFocusRow={onFocusRow}
         level={level}
         height="more"
-        label={page.kind === "flat" ? `Show ${count} more of ${remaining}` : headings ? `Show ${count} more ${headings} of the ${remaining} not shown` : `Show ${count} more of the ${remaining} not shown`}
+        label={headings ? `Show ${count} more ${headings} of the ${remaining} not shown` : `Show ${count} more of the ${remaining} not shown`}
         onActivate={() => onMore(page)}
       >
-        {page.kind === "flat" ? "Show more" : headings ? `${count} more ${headings}` : `${count} more`}
+        {headings ? `${count} more ${headings}` : `${count} more`}
       </QuietRow>
     );
   },

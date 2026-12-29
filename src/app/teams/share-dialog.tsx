@@ -11,6 +11,7 @@ import { TEAM_PLAN } from "../../../shared/billing-plans";
 import { teamBranchPath, teamPath, teamSessionPath, type ShareScope } from "../../../shared/teams";
 import { publicSessionTextPath } from "../../../shared/public-sessions";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
+import { objectToRemovalHref } from "@/app/public/report-page";
 import { AppLink, InfoPopover, TEAMS_QUERY_KEY, type TeamPerson } from "./team-ui";
 import { apiErrorMessage } from "@/api/api-error";
 import type { SharedMember } from "../../../contract";
@@ -598,7 +599,20 @@ function PublishSection({ sessionId, branchless, open }: { sessionId: string; br
               : "An administrator took this chat off the web."}
           </p>
           <p>{publication.removal.reason}</p>
-          <p className="text-muted-foreground">It can't be published until an administrator allows it again.</p>
+          {publication.removal.rule ? <p>What it breaks: {publication.removal.rule}</p> : null}
+          <p className="text-muted-foreground">
+            It can't be published until an administrator allows it again.
+            {publication.removal.contact ? (
+              <>
+                {" "}
+                If you think this is wrong, write to{" "}
+                <a href={objectToRemovalHref(publication.removal.contact, sessionId)} className="font-medium text-foreground underline underline-offset-4">
+                  {publication.removal.contact}
+                </a>
+                .
+              </>
+            ) : null}
+          </p>
         </div>
       ) : publication.published ? (
         <>
@@ -646,7 +660,7 @@ function PublishSection({ sessionId, branchless, open }: { sessionId: string; br
           </ul>
           <CodeOption label={codeLabel} checked={withCode} disabled={busy} onChange={setWithCode} />
           <p>
-            Your instructions and drafts stay out, except {withCode ? "an AGENTS.md in the code and " : ""}what the agent repeated in the chat.{" "}
+            Your instructions, your drafts and your computers' names stay out, except where the chat itself{withCode ? " or an AGENTS.md in the code" : ""} shows them.{" "}
             <a
               href={userDocsUrl("platform/publish-chats", "what-anyone-with-the-link-reads")}
               target="_blank"

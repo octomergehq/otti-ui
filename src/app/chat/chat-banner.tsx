@@ -47,7 +47,7 @@ export function ChatBanner({ type, message, action, onDismiss, className, role =
         className={cn("py-2! px-3! flex flex-row items-center", bannerStyles[type], className)}
       >
         <Icon className="h-4 w-4 translate-y-0! hidden md:block" />
-        <AlertDescription className="flex items-center gap-2 sm:gap-0 flex-1 flex-wrap">
+        <AlertDescription className="flex items-center gap-2 flex-1 flex-wrap">
           <span className="flex-1 text-xs flex-1">{message}</span>
           <div className="flex items-center gap-3">
             {action && (

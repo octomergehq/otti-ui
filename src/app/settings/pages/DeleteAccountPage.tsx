@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { useHeld } from "@/hooks/use-held";
 import { ACCOUNT_DELETED_PATH, ACCOUNT_DELETED_STORAGE_KEY, type AccountDeletionResult, type AccountDeletionView } from "../../../../shared/account-deletion";
 import { teamBillingPath } from "../../../../shared/teams";
-import { ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, TOUCH_BUTTON, useReturnFocus } from "../settings-ui";
+import { EmptyState, ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, TOUCH_BUTTON, useReturnFocus } from "../settings-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 type AccountDeletionResultDeleted = Extract<AccountDeletionResult, { status: "deleted" }>;
@@ -58,7 +58,7 @@ function teamLine(team: AccountDeletionView["teams"][number]) {
   if (team.outcome === "deleted") return <>deleted with your account: you're its only member.</>;
   if (team.outcome === "admin_promoted") {
     const heir = team.promoted?.handle ? `@${team.promoted.handle}` : (team.promoted?.name ?? "Its longest-standing member");
-    return <>{heir} becomes its admin: you're its only admin.</>;
+    return <>{heir} becomes its admin.</>;
   }
   return <>you leave it.</>;
 }
@@ -385,7 +385,10 @@ function DeleteAccountDialog({ view, open, onOpenChange, onFailed }: { view: Acc
 }
 
 export function DeleteAccountPage() {
-  const query = api.getAccountDeletion.useQuery({ queryKey: ["getAccountDeletion"], queryData: {}, refetchOnWindowFocus: true });
+  const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
+  const offered = settings.data?.status === 200 ? settings.data.payload.installation.selfDeletion : null;
+  // Read again whenever the page opens: workers connect and agents start meanwhile.
+  const query = api.getAccountDeletion.useQuery({ queryKey: ["getAccountDeletion"], queryData: {}, staleTime: 0, refetchOnWindowFocus: true, enabled: offered === true });
   const [open, setOpen] = useState(false);
   const view = query.data?.status === 200 ? query.data.payload : null;
   const blocked = !view || view.blockers.length > 0;
@@ -396,14 +399,21 @@ export function DeleteAccountPage() {
   };
   useResumeAfterRecentSignIn(view && !blocked ? "delete-account" : null, () => setOpen(true));
 
+  // Only someone who opens the address: no list has the page then.
+  if (offered === false)
+    return (
+      <SettingsPage title="Delete account">
+        <EmptyState>Only an administrator can delete accounts here.</EmptyState>
+      </SettingsPage>
+    );
   return (
     <SettingsPage
       title="Delete account"
       description="Delete your account and everything in it, at once. This can't be undone."
       docs={{ page: "get-started/sign-in", anchor: "deleting-your-account" }}
     >
-      {query.isError ? (
-        <ErrorState message="Could not load what deleting your account would delete." onRetry={() => void query.refetch()} />
+      {query.isError || settings.isError ? (
+        <ErrorState message="Could not load what deleting your account would delete." onRetry={() => void (settings.isError ? settings : query).refetch()} />
       ) : !view ? (
         <LoadingState label="Loading your account…" />
       ) : (

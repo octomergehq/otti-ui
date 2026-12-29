@@ -6,6 +6,8 @@
  * Its editor chooses the condition's values, turns it around (is, is not) and removes it; it is a popover, a sheet on
  * a phone. Filter lists the fields; choosing one adds its chip and shows its editor in the same popover, and a chip
  * left without values when it closes goes away. The word between two chips switches the combination too.
+ *
+ * The rules of the sidebar's sections (src/app/sidebar-sections/RuleEditor.tsx) are made of the same parts.
  */
 import { useId, useMemo, useState, type ReactNode } from "react";
 import {
@@ -67,12 +69,12 @@ export const STATUS: Record<SessionTableStatus, { label: string; icon: ReactNode
   idle: { label: "Idle", icon: <Circle className={TONE.dim} />, hint: "none of these, such as a chat that never ran" },
 };
 
-const PERIOD: Record<SessionTablePeriod, string> = { "1h": "the last hour", "1d": "the last 24 hours", "7d": "the last 7 days", "30d": "the last 30 days", "90d": "the last 90 days" };
+export const PERIOD: Record<SessionTablePeriod, string> = { "1h": "the last hour", "1d": "the last 24 hours", "7d": "the last 7 days", "30d": "the last 30 days", "90d": "the last 90 days" };
 
 /** What the editors read: the scope's counts, project names, the names of the sessions chips name. */
 export type FilterContext = { counts: Counts | undefined; names: Readonly<Record<string, string>>; projectLabel: (projectId: string | null) => string };
 
-const listWords = (values: readonly string[], joiner: string) =>
+export const listWords = (values: readonly string[], joiner: string) =>
   values.length <= 2 ? values.join(` ${joiner} `) : `${values.slice(0, -1).join(", ")} ${joiner} ${values.at(-1)}`;
 
 /** A chip's condition in words: a lead ("Status is") and what it names ("Running or Asking"). */
@@ -106,7 +108,7 @@ export function chipWords(chip: ChipCondition, context: Pick<FilterContext, "nam
 }
 
 /** A popover on a wide screen, a sheet on a phone. */
-function FilterPopover({ open, onOpenChange, trigger, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactNode; title: string; children: ReactNode }) {
+export function FilterPopover({ open, onOpenChange, trigger, title, children }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactNode; title: string; children: ReactNode }) {
   const phone = useSidebarLayout() === "phone";
   // The ring on the trigger is the keyboard's: a pointer's close doesn't give the trigger the focus back.
   const focusBack = useKeyboardFocusBack();
@@ -137,10 +139,10 @@ function FilterPopover({ open, onOpenChange, trigger, title, children }: { open:
   );
 }
 
-const OPTION = "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:min-h-10 max-md:text-sm [&_svg]:size-3.5 [&_svg]:shrink-0";
+export const OPTION = "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-foreground hover:bg-muted focus-visible:bg-muted focus-visible:outline-none max-md:min-h-10 max-md:text-sm [&_svg]:size-3.5 [&_svg]:shrink-0";
 
 /** One of several choices, any of which may be on. */
-function CheckOption({ checked, onToggle, icon, label, hint, count }: { checked: boolean; onToggle: () => void; icon?: ReactNode; label: ReactNode; hint?: string; count?: number }) {
+export function CheckOption({ checked, onToggle, icon, label, hint, count }: { checked: boolean; onToggle: () => void; icon?: ReactNode; label: ReactNode; hint?: string; count?: number }) {
   return (
     <button type="button" role="checkbox" aria-checked={checked} onClick={onToggle} title={hint} className={OPTION}>
       <span aria-hidden="true" className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/50")}>
@@ -154,7 +156,7 @@ function CheckOption({ checked, onToggle, icon, label, hint, count }: { checked:
 }
 
 /** One of several choices, one of which is on. */
-function RadioOption({ checked, onSelect, label }: { checked: boolean; onSelect: () => void; label: ReactNode }) {
+export function RadioOption({ checked, onSelect, label }: { checked: boolean; onSelect: () => void; label: ReactNode }) {
   return (
     <button type="button" role="radio" aria-checked={checked} onClick={onSelect} className={OPTION}>
       <span aria-hidden="true" className={cn("flex size-3.5 shrink-0 items-center justify-center rounded-full border", checked ? "border-primary" : "border-muted-foreground/50")}>
@@ -166,7 +168,7 @@ function RadioOption({ checked, onSelect, label }: { checked: boolean; onSelect:
 }
 
 /** Two words for a condition and its opposite (is, is not), one of which is on. */
-function NotToggle({ not, onChange, words }: { not: boolean; onChange: (not: boolean) => void; words: readonly [string, string] }) {
+export function NotToggle({ not, onChange, words }: { not: boolean; onChange: (not: boolean) => void; words: readonly [string, string] }) {
   return (
     <div role="radiogroup" aria-label="Match" className="inline-flex h-6 shrink-0 overflow-hidden rounded-md border border-border text-[11px] max-md:h-8 max-md:text-xs">
       {words.map((word, index) => {
@@ -205,7 +207,7 @@ const NOT_WORDS: Record<SessionTableField, readonly [string, string]> = {
 };
 
 /** A field filter for long lists (projects): what is typed narrows the choices. */
-function useNarrowing<T>(items: readonly T[], text: (item: T) => string) {
+export function useNarrowing<T>(items: readonly T[], text: (item: T) => string) {
   const [query, setQuery] = useState("");
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -227,7 +229,7 @@ function useNarrowing<T>(items: readonly T[], text: (item: T) => string) {
   return { shown, field };
 }
 
-const toggled = <T,>(list: readonly T[], item: T) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
+export const toggled = <T,>(list: readonly T[], item: T) => (list.includes(item) ? list.filter((other) => other !== item) : [...list, item]);
 
 function ProjectChoices({ values, onChange, label }: { values: readonly string[]; onChange: (values: string[]) => void; label: (projectId: string | null) => string }) {
   const projects = useProjects();
@@ -558,14 +560,14 @@ export function AddFilter({
 }
 
 /** The word between two chips: how they combine, which switches it. */
-function JoinWord({ join, onSwitch }: { join: SessionTableJoin; onSwitch: () => void }) {
+export function JoinWord({ join, onSwitch, className }: { join: SessionTableJoin; onSwitch: () => void; /** How it looks elsewhere. */ className?: string }) {
   return (
     <button
       type="button"
       onClick={onSwitch}
       title={join === "and" ? "All of these must match. Switch to any" : "Any of these may match. Switch to all"}
       aria-label={join === "and" ? "and: switch to or" : "or: switch to and"}
-      className="h-6 shrink-0 cursor-pointer rounded px-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-8"
+      className={className ?? "h-6 shrink-0 cursor-pointer rounded px-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-muted-foreground hover:bg-muted hover:text-foreground max-md:h-8"}
     >
       {join}
     </button>

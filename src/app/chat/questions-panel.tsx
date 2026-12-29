@@ -64,11 +64,12 @@
 
 import { ArrowLeft, ArrowRight, Check, Loader2, MessageCircleQuestion, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { apiErrorMessage } from "@/api/api-error";
 import { cn } from "@/lib/utils";
 import { deleteArtifactFile } from "@/lib/worker-file";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
+import { excessMessageLength } from "@ricsam/r5d-api/message-length";
 import { TONE } from "@/app/sidebar/tones";
 import type { AIQuestion } from "../../../shared/conversation";
 import type { UserAnswer } from "../../../shared/conversation";
@@ -90,18 +91,20 @@ import { RequestMarkdown } from "./request-markdown";
 import { ChoiceMark, OptionText, choiceCardClass } from "./question-options";
 import { chatWorkerAway, usePromptTargetChoice, workerMoveNote, type PromptTarget } from "./prompt-target";
 import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
-import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
+import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle, type PromptEditorProps } from "./prompt-editor";
 import type { SkillSource } from "./skill-data";
 import { LocalFilePreviewDialog } from "./attachment-chips";
 import { Composer, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
+import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
 import { usePromptWorkers } from "./use-prompt-workers";
-import { removeArtifactReferences } from "./artifact-reference";
+import { removeArtifactReferences, withReferenceNames } from "./artifact-reference";
 import { attachmentReferenceText, enterSends } from "./composer-handle";
 import { clearDraftFiles } from "./draft-storage";
 import { toStoredDraftFileMeta, type PendingFile } from "./pending-files";
+import { rememberLongPaste, TooLongLine, useTextFile } from "./text-file";
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { useArtifactPreview, useLocalFilePreview } from "./worker-file-viewer";
 
@@ -293,11 +296,11 @@ function updateCustomAnswers(responses: QuestionResponses, update: (text: string
   return changed ? next : responses;
 }
 
-/** A question's answer in one line of plain text: its options, then its custom answer in quotes. */
-function answerSummary(question: AIQuestion, responses: QuestionResponses): string {
+/** A question's answer in one line of plain text: its options, then its custom answer in quotes, its files by their names. */
+function answerSummary(question: AIQuestion, responses: QuestionResponses, sessionId: string): string {
   const [answer] = buildUserAnswers([question], responses);
   const labels = (answer?.selectedLabels ?? []).map(markdownPlainText);
-  return [...labels, ...(answer?.customAnswer ? [`“${answer.customAnswer}”`] : [])].join(", ");
+  return [...labels, ...(answer?.customAnswer ? [`“${withReferenceNames(answer.customAnswer, sessionId)}”`] : [])].join(", ");
 }
 
 /** The step a draft remembers, within this request's steps: a question, or the review (the number of questions). */
@@ -470,6 +473,43 @@ export function QuestionSteps({
   );
 }
 
+/** A question's own answer: the composer's text field, with pasted files, @-mentions and chips. An answer that is too long
+ * says so over the field, and goes with the reply as a file, as the composer's text does (text-file.tsx). */
+function CustomAnswerField({
+  field,
+  register,
+  onFocus,
+  onAddFiles,
+  ...editor
+}: {
+  field: string;
+  /** The panel's own reference to the field's editor. */
+  register: (handle: PromptEditorHandle | null) => void;
+  onFocus: () => void;
+  /** Files for the reply, whose references go to the field's caret. */
+  onAddFiles: (files: File[]) => void;
+} & Pick<PromptEditorProps, "value" | "onValueChange" | "disabled" | "placeholder" | "aria-labelledby" | "sessionId" | "references">) {
+  const editorRef = useRef<PromptEditorHandle | null>(null);
+  const setEditor = useCallback(
+    (handle: PromptEditorHandle | null) => {
+      editorRef.current = handle;
+      register(handle);
+    },
+    [register],
+  );
+  const tooLong = useMemo(() => excessMessageLength(editor.value), [editor.value]);
+  const textFile = useTextFile({ text: editor.value, editorRef, onAddFiles });
+  return (
+    <>
+      {tooLong !== null ? <TooLongLine length={tooLong} subject="This answer" onTakeOut={editor.disabled ? undefined : textFile.takeOut} className="top-0" /> : null}
+      <div data-question-field={field} className={ANSWER_FIELD_CLASS} onFocus={onFocus}>
+        <PromptEditor ref={setEditor} {...editor} variant="embedded" mentions onPasteFiles={onAddFiles} onPasteText={rememberLongPaste} />
+      </div>
+      {textFile.dialog}
+    </>
+  );
+}
+
 export function QuestionsPanel({
   questions,
   projectId,
@@ -494,11 +534,15 @@ export function QuestionsPanel({
   const [questionsContext, setQuestionsContext] = useState(storedDraft?.additionalNotes ?? "");
   // Every question has an answer, or the notes stand in for the answers left open.
   const ready = replyReady(questions, responses, questionsContext);
+  // The answers and the notes are one message: together they are longer than one may be.
+  const answerTexts = useMemo(() => buildUserAnswers(questions, responses).map((answer) => answer.customAnswer ?? ""), [questions, responses]);
+  const tooLong = useMemo(() => excessMessageLength(questionsContext, ...answerTexts), [answerTexts, questionsContext]);
   const [pendingSubmission, setPendingSubmission] = useState<PendingQuestionSubmission | undefined>(storedDraft?.pendingSubmission);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
   const [submitFailure, setSubmitFailure] = useState<SendFailure | null>(null);
   const setSubmitError = (text: string | null) => setSubmitFailure(text === null ? null : { text, cancelled: false });
+  useBlockedFailureEnds(useContext(ChatBlockedContext), setSubmitFailure);
   // The reply's own model and worker: the composer's until the user picks another for it (prompt-target.tsx). A
   // teammate's runs on what the owner chose (`replyChips`), with no choice of its own.
   const targetChoice = usePromptTargetChoice();
@@ -747,7 +791,7 @@ export function QuestionsPanel({
 
   const submit = async () => {
     // Files another tab added to the reply are still being read: the reply waits for them.
-    if (panelDisabled || isSyncingFiles || !ready) return;
+    if (panelDisabled || isSyncingFiles || !ready || tooLong !== null) return;
     const optimisticResponseId = pendingSubmission?.optimisticResponseId ?? crypto.randomUUID();
     const nextPendingSubmission: PendingQuestionSubmission = {
       optimisticResponseId,
@@ -784,7 +828,7 @@ export function QuestionsPanel({
       await onDismiss({ optimisticResponseId, target: targetChoice.target, mode });
       finishReply(mode === "quiet" ? "quiet" : "reply");
     } catch (error) {
-      setSubmitError(apiErrorMessage(error, "Failed to dismiss the questions. Please try again."));
+      setSubmitFailure(sendFailure(error, "sent", "Failed to dismiss the questions. Please try again."));
     } finally {
       setIsSubmitting(false);
     }
@@ -928,28 +972,21 @@ export function QuestionsPanel({
             <span id={`${questionKey}-custom`} className="sr-only">
               Custom answer for
             </span>
-            {/* The composer's text field: pasted files, @-mentions and chips. */}
-            <div
-              data-question-field={field}
-              className={ANSWER_FIELD_CLASS}
+            <CustomAnswerField
+              field={field}
+              register={editorRef(field)}
               onFocus={() => {
                 activeField.current = field;
               }}
-            >
-              <PromptEditor
-                ref={editorRef(field)}
-                value={response.customAnswer}
-                onValueChange={(value) => onChangeCustomAnswer(q.id, value)}
-                variant="embedded"
-                disabled={panelDisabled}
-                placeholder={q.allowMultiple ? "Custom answer (optional)..." : "Enter your answer..."}
-                aria-labelledby={`${questionKey}-custom ${questionKey}-question`}
-                mentions
-                sessionId={sessionId}
-                references={references}
-                onPasteFiles={(files) => void attach(files, field)}
-              />
-            </div>
+              onAddFiles={(files) => void attach(files, field)}
+              value={response.customAnswer}
+              onValueChange={(value) => onChangeCustomAnswer(q.id, value)}
+              disabled={panelDisabled}
+              placeholder={q.allowMultiple ? "Custom answer (optional)..." : "Enter your answer..."}
+              aria-labelledby={`${questionKey}-custom ${questionKey}-question`}
+              sessionId={sessionId}
+              references={references}
+            />
           </>
         )}
       </div>
@@ -989,7 +1026,7 @@ export function QuestionsPanel({
       size="sm"
       onClick={() => void submit()}
       className={FOOT_BUTTON}
-      disabled={panelDisabled || isSyncingFiles || !ready}
+      disabled={panelDisabled || isSyncingFiles || !ready || tooLong !== null}
       title={replyHint ?? undefined}
       aria-describedby={replyHint ? replyHintId : undefined}
     >
@@ -1030,11 +1067,14 @@ export function QuestionsPanel({
         editorRef={notesEditor}
         text={questionsContext}
         onTextChange={setQuestionsContext}
+        // The single question's own field over the reply says it of an answer.
+        tooLong={!stepped && answerTexts.some((answer) => excessMessageLength(answer) !== null) ? null : tooLong}
+        tooLongSubject="This reply"
         textLabel="Additional context"
         placeholder="Additional context (optional)..."
         onKeyDown={(event) => {
           // Enter continues as it sends in the chat input: on a desktop only. On a touch device it adds a line.
-          if (!enterSends(event) || !ready || panelDisabled) return false;
+          if (!enterSends(event) || !ready || tooLong !== null || panelDisabled) return false;
           event.preventDefault();
           void submit();
           return true;
@@ -1148,7 +1188,7 @@ export function QuestionsPanel({
           <div className="min-w-0 flex-1">
             <RequestMarkdown text={question.question} compact className="text-muted-foreground" />
             {answered[index] ? (
-              <p className="mt-0.5 line-clamp-3 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{answerSummary(question, responses)}</p>
+              <p className="mt-0.5 line-clamp-3 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{answerSummary(question, responses, sessionId)}</p>
             ) : (
               <p className="mt-0.5 text-sm font-medium text-amber-700 dark:text-amber-300">Not answered yet</p>
             )}

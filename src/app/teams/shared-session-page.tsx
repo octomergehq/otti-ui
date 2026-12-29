@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { ArrowDownIcon, Loader2 } from "lucide-react";
 import { api } from "@/api/client";
 import { Onboarding } from "@/app/chat/onboarding";
@@ -11,7 +11,9 @@ import { composerCollapseHeight, useChatAutoScroll } from "@/app/chat/use-chat-a
 import { useComposerKeyboardInset } from "@/app/chat/use-composer-keyboard-inset";
 import { useTranscriptLink } from "@/app/chat/transcript-link";
 import { ChatAccessContext, type ChatAccess } from "@/app/chat/chat-access";
-import { teamChatSessionQueryKey, teamSessionsBasePath } from "@/app/chat/chat-session-registry";
+import { ChatBlockedContext, isBlockedStatus } from "@/app/chat/chat-blocked";
+import { failedReadInterval, isChatNotFoundError, teamChatSessionQueryKey, teamSessionsBasePath } from "@/app/chat/chat-session-registry";
+import { ChatBanner } from "@/app/chat/chat-banner";
 import { PlanBanner } from "@/app/chat/plan-banner";
 import { useChatSidePanel } from "@/app/chat/chat-side-panel";
 import { useSearchConversationShortcut } from "@/app/chat/chat-search-state";
@@ -21,6 +23,7 @@ import { isTeamBranchView, TeamBranchViewPanel, TeamBranchViewSheet, useTeamSess
 import { ChatSidebar } from "@/app/chat/chat-sidebar/chat-sidebar";
 import { ChatSidebarModal } from "@/app/chat/chat-sidebar/chat-sidebar-modal";
 import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
+import type { ChatSidebarTab } from "@/app/chat/chat-sidebar/types";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
 import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
 import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/chat/open-questions";
@@ -38,6 +41,9 @@ import { cliHeadMoveRefusal } from "../../../shared/cli-binding";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { readerSessionPath } from "../../../shared/public-sessions";
 import type { ChatSession } from "../../../shared/chat-session";
+import { useLasting } from "@/platform-hooks/use-lasting";
+import { historyUnavailableBanner } from "../../../shared/history-archive";
+import { ChatNotLoaded } from "./chat-not-loaded";
 import { TeamNotFound } from "./team-page";
 import { readerSessionName, readsBranch, useReaderSessionInfo, type ReaderSessionInfo } from "./shared-session-info";
 import { useReaderChatTitle } from "@/app/chat/chat-tab-title";
@@ -59,6 +65,8 @@ export function SharedSessionPage({ team, sessionId }: { team: string; sessionId
 }
 
 const NOT_SHARED = "This chat isn't shared with you, or isn't any more. Its owner can share it with you, or with a team you are in.";
+/** A poll that failed is made again after 2.5 s: one alone says nothing. */
+const RECONNECTING_NOTICE_MS = 4_000;
 
 function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId: string; viewerId: string }) {
   const infoQuery = useReaderSessionInfo(team, sessionId);
@@ -75,6 +83,7 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
     // The chat's own transport keeps it current once it shows.
     staleTime: Number.POSITIVE_INFINITY,
     refetchOnWindowFocus: false,
+    refetchInterval: failedReadInterval(false),
   });
   // Shared with the reader while this page said it wasn't: the live updates bring its head, and the chat opens with it.
   const readable = !!infoQuery.info;
@@ -84,14 +93,16 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
     if (readable && !wasReadable.current && refused) void reopen();
     wasReadable.current = readable;
   }, [readable, refused, reopen]);
-  if (infoQuery.isLoading || sessionQuery.isLoading)
-    return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared chat…</div>;
-  if (infoQuery.error || sessionQuery.error || !infoQuery.info || sessionQuery.data?.status !== 200) {
-    const error = infoQuery.error ?? sessionQuery.error;
-    const message = apiErrorMessage(error, NOT_SHARED);
+  const refusal = [infoQuery.error, sessionQuery.error].find(isChatNotFoundError);
+  if (refusal) {
+    const message = apiErrorMessage(refusal, NOT_SHARED);
     return <TeamNotFound message={/not found/i.test(message) ? NOT_SHARED : message} />;
   }
+  const failure = infoQuery.error ?? sessionQuery.error;
+  if (failure) return <ChatNotLoaded error={failure} />;
   const info = infoQuery.info;
+  if (!info || sessionQuery.data?.status !== 200)
+    return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared chat…</div>;
   return (
     <SharedChat
       team={team}
@@ -132,7 +143,7 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
  *
  * A published conversation's page (`/p/<session>`) is this chat too, read by anyone through
  * its public routes (`team` PUBLIC_READ_TEAM: a publication shows what a team member sees), with its own bar. */
-export function SharedChat({ team, sessionId, session, info, onUnavailable, ownChatHref, bar, viewerId = null, promptAccess = null }: {
+export function SharedChat({ team, sessionId, session, info, onUnavailable, ownChatHref, bar, viewerId = null, promptAccess = null, opensAtStart = false, defaultTab = null }: {
   team: string;
   sessionId: string;
   session: ChatSession;
@@ -148,6 +159,10 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   /** The reader's prompt access (a member on the team's page, never a published
    * chat's reader): with a grant, their composer stands in the bar's place and they answer the agent's questions. */
   promptAccess?: ReaderPromptAccess | null;
+  /** The chat opens at its first message rather than at its end (a published chat's page). */
+  opensAtStart?: boolean;
+  /** The tab a published chat's sidebar opens at by itself; null: only its strip shows. */
+  defaultTab?: ChatSidebarTab | null;
 }) {
   const ownerName = ownChatHref ? null : info.session.owner.name;
   // Nobody prompts an archived chat: the bar says so in the composer's place, as in its owner's chat.
@@ -158,7 +173,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const chat = useChat({ sessionId, session, team });
   // An interrupted run that goes on by itself reads as work going on, as in its owner's chat.
   const agentWorking = chat.agentRunning || isRecoveringStatus(chat.state.status);
-  const { activePanel, request, closePanel, sidebar, modal, room, setBranchless } = useChatSidePanel();
+  const { activePanel, request, closePanel, sidebar, modal, room, setBranchless, setDefaultTab } = useChatSidePanel();
   // An account workspace chat has no branch, and a published chat may keep its own: no Git or Code, in the sidebar or
   // beside the chat.
   const branchless = !readsBranch(info);
@@ -166,6 +181,11 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     setBranchless(branchless);
     return () => setBranchless(false);
   }, [branchless, setBranchless]);
+  // Before the sidebar is painted, so that it doesn't unfold afterwards.
+  useLayoutEffect(() => {
+    setDefaultTab(defaultTab);
+    return () => setDefaultTab(null);
+  }, [defaultTab, setDefaultTab]);
   const besideSidebar = sidebar !== null;
   // Without room for the side panel, the branch's Git or Code covers the chat until Close.
   const sheetView = !besideSidebar && !modal && room === false && request && isTeamBranchView(request.view) && !branchless ? request.view : null;
@@ -174,7 +194,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   const composerRef = useRef<HTMLDivElement>(null);
   useComposerKeyboardInset(composerRef);
   const composerCollapse = useCallback(() => (promptGrant ? composerCollapseHeight(composerRef.current) : 0), [promptGrant]);
-  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd } = useChatAutoScroll(sessionId, { composerCollapse });
+  const { pageRef, detached, composerCollapsed, jumpToLatest, pauseFollowing, liveEnd } = useChatAutoScroll(sessionId, { composerCollapse, opensAtStart });
   // ⌘⇧F opens Search chat, as on the owner's chat.
   useSearchConversationShortcut();
   // A teammate reads the branch's Git and Code, never its Shell or Settings, which are its owner's: an address that
@@ -188,6 +208,8 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     chat.followHead();
     jumpToLatest();
   };
+  // While its polls fail the chat stays as it was last read: a notice says so once that lasts.
+  const reconnecting = useLasting(chat.connectionError !== null, RECONNECTING_NOTICE_MS);
   // A revoked share answers 404 to the next poll: the page then says so.
   const lastError = useRef<string | null>(null);
   useEffect(() => {
@@ -303,6 +325,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
       <div className="flex min-h-full min-w-0 flex-1 flex-col">
         <div className="flex min-h-full w-full flex-1 flex-col">
           <ChatAccessContext.Provider value={access}>
+            <ChatBlockedContext.Provider value={isBlockedStatus(chat.state.status)}>
             <WorkerFileViewer key={sessionId} sessionId={sessionId} chatHref={readerSessionPath(team, sessionId)} presentation="panel" source={files}>
               <SessionContextMeterProvider value={contextMeter}>
               <OpenQuestionsContext.Provider value={openQuestions.value}>
@@ -337,6 +360,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       onLoadHistoryRange={chat.loadHistoryRange}
                       onLoadItemBodies={chat.loadItemBodies}
                       onSelectBranch={chat.selectBranch}
+                      onKeepBranch={chat.keepBranch}
                       onShowSearchResult={chat.showSearchResult}
                       onSearchStart={pauseFollowing}
                       liveEnd={liveEnd}
@@ -424,6 +448,9 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                     {shownPlan && !besideSidebar ? <PlanBanner sessionId={sessionId} team={team} path={shownPlan} agentRunning={agentWorking} /> : null}
                     {/* Its queued and steered messages, as its owner's composer lists them, read-only without prompt access. */}
                     <QueuedMessages state={chat.state} reader={queueReader} />
+                    {reconnecting ? (
+                      <ChatBanner type="warning" role="status" message={historyUnavailableBanner(chat.connectionError) ?? "Reconnecting… What shows may be out of date."} />
+                    ) : null}
                     {promptGrant && editing ? (
                       <SharedSessionComposer
                         team={team}
@@ -454,6 +481,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
               </OpenQuestionsContext.Provider>
               </SessionContextMeterProvider>
             </WorkerFileViewer>
+            </ChatBlockedContext.Provider>
           </ChatAccessContext.Provider>
         </div>
       </div>

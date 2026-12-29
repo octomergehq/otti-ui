@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { api } from "@/api/client";
+import { failedReadInterval, isChatNotFoundError } from "@/app/chat/chat-session-registry";
 import type { BranchReview } from "../../../shared/branch-state";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
 import { usePublicSessionInfo, type PublicSessionInfo } from "../public/public-session-info";
@@ -39,7 +40,7 @@ export function useSharedSessionInfo(team: string, sessionId: string, enabled = 
   return api.getTeamSessionInfo.useQuery({
     queryKey: [...teamSessionInfoQueryKey(team, sessionId)],
     queryData: { params: { team, sessionId } },
-    refetchInterval: 15_000,
+    refetchInterval: failedReadInterval(15_000),
     retry: false,
     enabled,
   });
@@ -75,14 +76,15 @@ export function readerSessionName(info: ReaderSessionInfo | null): string {
 /**
  * The head of a session its reader reads by its team (`team`, `PUBLIC_READ_TEAM` for a published conversation): a
  * team's info (`getTeamSessionInfo`) or the public one (`getPublicSessionInfo`), in one shape. `info` is null while
- * it hasn't come or when it failed (`error`).
+ * it hasn't come, and once the server answers that the reader can't read the session (`error`). A read that fails for
+ * now, while the server or the network is away, leaves the last one.
  */
 export function useReaderSessionInfo(team: string, sessionId: string, enabled = true) {
   const publicRead = isPublicReadTeam(team);
   const shared = useSharedSessionInfo(team, sessionId, enabled && !publicRead);
   const published = usePublicSessionInfo(sessionId, enabled && publicRead);
   const query = publicRead ? published : shared;
-  const data = query.error ? null : query.data;
+  const data = isChatNotFoundError(query.error) ? null : query.data;
   const info = useMemo((): ReaderSessionInfo | null => {
     if (data?.status !== 200) return null;
     if (!publicRead) return { ...(data.payload as SharedSessionInfo), publication: null, reportTo: null };
@@ -103,5 +105,5 @@ export function useReaderSessionInfo(team: string, sessionId: string, enabled = 
       reportTo: head.reportTo,
     };
   }, [data, publicRead]);
-  return { info, isLoading: query.isLoading, error: query.error, refetch: query.refetch };
+  return { info, isLoading: query.isLoading, error: info ? null : query.error, refetch: query.refetch };
 }

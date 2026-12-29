@@ -252,7 +252,7 @@ export function ChatSearch({
               ) : !term ? (
                 "Search the full chat"
               ) : error ? null : results.length ? (
-                `${active >= 0 ? `${active + 1} of ` : ""}${results.length}${cursor ? "+" : ""} matching messages`
+                `${active >= 0 ? `${active + 1} of ` : ""}${results.length}${cursor ? "+" : ""} matching ${results.length === 1 && !cursor ? "message" : "messages"}`
               ) : (
                 "No matching messages"
               )}

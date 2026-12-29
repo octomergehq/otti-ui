@@ -37,10 +37,15 @@ export type SessionListParams = {
   byBranch?: boolean;
   branches?: ReadonlyMap<string, number>;
   branchOpen?: ReadonlyArray<readonly [group: string, branchName: string, count: number]>;
-  /** The whole list's page, for the groupings without project rows. */
-  limit?: number;
   order: "activity" | "created" | "name";
-  statusFirst?: boolean;
+  /** The sections the list is in (`formatSections`), and the one the open chat stays in while it is open, which is not part
+   * of the query's key: which list it is doesn't follow from it. */
+  sections?: string;
+  kept?: string;
+  /** When the day began here, for a filter or a rule that asks what is of today. */
+  today?: string;
+  /** How often the list is asked again by itself, for one that asks what is of the last hours or days. */
+  refreshMs?: number;
   whose: string;
   filter: string;
   /** The open chat and the one open before it, listed in their groups even beyond the page. Not part of the query's
@@ -127,16 +132,16 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
     byBranch: params.byBranch ? ("true" as const) : undefined,
     branches: params.byBranch ? encodeCounts(params.branches) : undefined,
     branchOpen: params.byBranch ? encodeBranchOpen(params.branchOpen) : undefined,
-    limit: params.limit,
     order: params.order,
-    statusFirst: params.statusFirst ? ("true" as const) : undefined,
+    sections: params.sections,
+    today: params.today,
     whose: params.whose === "all" ? undefined : params.whose,
     filter: params.filter || undefined,
     include: params.include?.length ? [...params.include].sort().join(",") : undefined,
     within: params.within ?? undefined,
   };
   return api.getSessionList.useQuery({
-    // Without `keep` and `moves`: they change what the request asks, not which list it is.
+    // Without `keep`, `kept` and `moves`: they change what the request asks, not which list it is.
     queryKey: [...LIST_KEY, query, params.view],
     queryData: {
       query: {
@@ -145,10 +150,12 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
         branches: params.byBranch ? encodeCounts(params.moves?.branches ?? params.branches) : undefined,
         branchOpen: params.byBranch ? encodeBranchOpen(params.moves?.branchOpen ?? params.branchOpen) : undefined,
         keep: params.keep?.length ? params.keep.join(",") : undefined,
+        kept: params.kept,
         moved: params.moves?.moved.length ? params.moves.moved.join(",") : undefined,
       },
     },
     placeholderData: keepPreviousData,
+    refetchInterval: params.refreshMs ?? false,
     notifyOnChangeProps: [...LIST_RESULT_PROPS],
     enabled,
   });

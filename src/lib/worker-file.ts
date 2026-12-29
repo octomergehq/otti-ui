@@ -31,8 +31,8 @@ export const NO_SOURCE_WORKER = "File unavailable: this message has no recorded 
  * didn't say), and the worker is never named;
  * `kind` is how it came into the conversation (`x-r5d-file-recorded`). A live
  * address answers with a record where it can't read the file where it is: its
- * worker is disconnected, doesn't answer, was replaced or removed, or it is a
- * fork's copy of its original's file. `live` says why (`because`, with the
+ * worker is disconnected, doesn't answer, was replaced or removed, the file was
+ * deleted there, or it is a fork's copy of its original's file. `live` says why (`because`, with the
  * worker it is about) and when the file was recorded; null for any other
  * recorded file. `path` is the file a live read read when it isn't
  * the one the link names (`x-r5d-file-path`): the one at the same path in the

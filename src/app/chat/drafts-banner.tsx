@@ -51,6 +51,9 @@ import { useRememberedDelivery } from "./delivery-preference";
 import { TypedText } from "./user-message-content";
 import { formatConversationTimestamp } from "./utils";
 
+/** Why a draft doesn't open while the box holds a message that can't be saved as one, such as a text that is too long. */
+export const DRAFT_NOT_OPENED = "Your message can't be saved as a draft right now, so the draft didn't open: send your message, or open the draft once it can be saved.";
+
 /** A draft's content as a save replaces it. */
 export type DraftContent = { message: string; attachments: MessageAttachment[]; context: ContextSelection; workerLabel: string | null };
 

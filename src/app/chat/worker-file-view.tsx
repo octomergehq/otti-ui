@@ -10,6 +10,7 @@ import { AppLink } from "@/app/teams/team-ui";
 import { ChatFileSourceContext, WorkerFileBaseContext, WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { useObjectUrl, useWorkerFile, type WorkerFileFailure } from "@/hooks/use-worker-file";
+import { endlessWordClass } from "@/lib/endless-words";
 import { cn } from "@/lib/utils";
 import { NO_SOURCE_WORKER, recordedRefusal, recordedVersionText, retryableRead, startFileDownload, workerFileDownloadUrl, workerFilePageHref, workerFileStreamUrl } from "@/lib/worker-file";
 import { sharedRecordedRoute, wholeCopy, workerFileKey, type ChatFileSource, type WorkerFileCopy, type WorkerFileRequest } from "@/lib/worker-file-cache";
@@ -266,7 +267,7 @@ function RawText({ text }: { text: string }) {
       </p>
     );
   return (
-    <pre aria-label="File text" className="whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">
+    <pre aria-label="File text" className={cn("whitespace-pre-wrap p-4 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]", endlessWordClass(text))}>
       {text}
     </pre>
   );
@@ -300,7 +301,7 @@ type ShownWorkerFile = {
   retryable: boolean;
   /** Why a recorded file can't be read: its content route's `code`, or `network`. */
   failureCode: string | null;
-  /** A live address answered that the worker that held the file is off or gone, and that nothing holds the version
+  /** A live address answered that the file can't be read where it is, or was deleted, and that nothing holds the version
    * recorded then either. */
   recordedFailure: boolean;
 };
@@ -740,8 +741,8 @@ export function WorkerFileFrame({
   const artifactCopy = from && from.source === "worker" && from.path ? from.path : null;
   const servedFrom = recorded ? servedFromText(from?.source === "recorded" ? from.servedFrom : null, source.kind !== "owner" ? source.ownerName : null) : null;
   const recordedAs = selection.recordedAs ?? (selection.artifact ? "attached" : "linked");
-  // A live address answered with the file's record: the worker that holds it is off or gone, or it is a fork's copy of
-  // its original's file. It shows as the version recorded then, and says so, with why.
+  // A live address answered with the file's record: the worker that holds it is off or gone, the file was deleted, or it
+  // is a fork's copy of its original's file. It shows as the version recorded then, and says so, with why.
   const recordedCopy = !recorded && from?.source === "recorded" ? from : null;
   const recordedVersion = recordedCopy ? (recordedCopy.live ? recordedVersionText(recordedCopy.live) : ".") : null;
   const recordedCopyAs: RecordedAs = recordedCopy?.kind ? RECORDED_AS_OF_KIND[recordedCopy.kind] : recordedAs;
@@ -823,7 +824,8 @@ export function WorkerFileFrame({
             </p>
           ) : recordedCopy ? (
             <p className="text-muted-foreground">
-              {RECORDED_AS[recordedCopyAs]} Later changes to it don't show here.
+              {RECORDED_AS[recordedCopyAs]}
+              {recordedCopy.live?.because === "deleted" ? "" : " Later changes to it don't show here."}
               {recordedCopyFrom ? ` ${recordedCopyFrom}` : ""}
             </p>
           ) : selection.artifact ? (

@@ -45,6 +45,7 @@ export type TakeoverConnectionOptions<Configuration, Frame extends ServerFrame> 
 export const GAVE_UP = "gave_up";
 /** The sign-in that the socket was opened with no longer allows it. */
 const ACCESS_ENDED = "access_ended";
+const SIGNED_OUT = "You were signed out. Sign in again to continue.";
 /** Reconnect delays; the last one repeats. */
 const RETRY_DELAYS_MS = [500, 1_000, 2_000, 3_000, 4_000, 5_000];
 
@@ -97,8 +98,10 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
     this.started = false;
     this.kept = [];
     this.options.status({ phase: "connecting", attempt: this.attempt, code: last?.code ?? null, message: this.attempt ? (last?.message ?? null) : null });
+    let opened = false;
     socket.onopen = () => {
       if (this.socket !== socket) return;
+      opened = true;
       this.control({ type: "configure", configuration: this.configuration });
       if (this.paused) this.control({ type: "pause" });
       this.options.opened?.();
@@ -121,19 +124,22 @@ export class TakeoverConnection<Configuration, Frame extends ServerFrame, Sent e
       clearTimeout(this.watchdog);
       if (this.ended) return;
       const end = this.endFrame;
-      if (end?.code === ACCESS_ENDED) return void this.accessEnded(end);
+      // A page that isn't let in isn't told why: its socket closes before it opens.
+      if (end?.code === ACCESS_ENDED || !opened) return void this.askSignIn(end);
       if (end && !end.retry) return this.finish(end.code, end.message);
       this.retry(end);
     };
   }
 
-  /** The page may be signed in all the same: its person confirmed that it's them by signing in again, in another tab, and
-   * that gave the browser another cookie. Then it connects again, with that one. */
-  private async accessEnded(end: TakeoverEnd) {
-    const signedIn = await fetch("/api/auth/session", { credentials: "same-origin" }).then((response) => response.ok, () => false);
+  /** Ends the page when its person was signed out: the server ended its socket for that (`end`), or let it in no more as
+   * it connected again. The page may be signed in all the same: its person confirmed that it's them by signing in again,
+   * in another tab, and that gave the browser another cookie. Then it connects again, with that one. */
+  private async askSignIn(end: TakeoverEnd | null) {
+    const answered = await fetch("/api/auth/session", { credentials: "same-origin" }).then((response) => response.status, () => null);
     // The page left, or connected again, meanwhile.
     if (this.ended || this.socket) return;
-    if (!signedIn) return this.finish(end.code, end.message);
+    // Without the server's word (`end`), only a definite no counts: it may be away itself.
+    if (answered === 401 || (end && answered !== 200)) return this.finish(ACCESS_ENDED, SIGNED_OUT);
     // Nobody was signed out here, so nothing says so while it connects.
     this.endFrame = null;
     this.retry(null);

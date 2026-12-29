@@ -7,7 +7,7 @@
  * it (showing a secret's value asks for a recent sign-in: "Confirm it's you", src/app/recent-sign-in.tsx), a
  * variable's comes with the list, and changing either replaces it when the entry is saved.
  *
- * An entry an administrator set through the admin API is read-only, marked "Set by an administrator": its value stays
+ * An entry an administrator set is read-only, marked "Set by an administrator": its value stays
  * hidden and the row has no actions, since only an administrator replaces or deletes it.
  *
  * An entry added by hand has a lifetime: its row shows it as one chip, and the sheet edits it with the Lifetime field

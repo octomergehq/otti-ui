@@ -132,7 +132,7 @@ function Asked({ approval }: { approval: ApprovalView }) {
       <p className="[overflow-wrap:anywhere]">
         {approval.chat ? (
           <>
-            Asked by the agent in{" "}
+            {approval.shell ? "Asked from the Shell of" : "Asked by the agent in"}{" "}
             <AppLink href={approval.chat.path} className="font-medium underline underline-offset-4">
               {approval.chat.name ?? "Untitled chat"}
             </AppLink>

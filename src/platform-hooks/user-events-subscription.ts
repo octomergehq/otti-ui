@@ -58,6 +58,9 @@ export const CATALOG_QUERY_FAMILIES = [
   "getAiProviderSettings",
   "getProjectAiProviderOverride",
   "getBranchAiProviderOverride",
+  // The sidebar's folders, and the account's settings with its sections, pins and orders.
+  "r5dctlFoldersList",
+  "getSettings",
 ] as const;
 const ALL_CATALOG_KEYS: ChangeFeedQueryKey[] = CATALOG_QUERY_FAMILIES.map((family) => [family]);
 

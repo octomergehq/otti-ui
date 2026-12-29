@@ -285,6 +285,8 @@ export type PollableShellResultBase = {
   command: string;
   status: PollableShellStatus;
   exitCode?: number;
+  /** Its worker ended it because its machine's memory was running out; its output ends with how much was left. */
+  outOfMemory?: true;
   /** Number of known secret values masked as `[redacted]` in this result's stdout/stderr. */
   maskedSecrets?: number;
   stdoutChunk: string;
@@ -604,4 +606,9 @@ export type ToolResultNode = {
     code: "workspace_paused" | "remediation_completed" | "historical_incomplete_batch" | "user_cancelled";
     message: string;
   };
+  /**
+   * Nothing of a `shell` call's command was started: it was refused before
+   * that, or it was still behind another call of its step when the step ended.
+   */
+  notStarted?: true;
 };

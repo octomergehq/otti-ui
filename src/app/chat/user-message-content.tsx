@@ -273,6 +273,7 @@ function MessageMarkdown({ content, attachments, sessionId }: { content: string;
       mode="static"
       remarkPlugins={remarkPlugins}
       components={components}
+      typed={content}
       className="prose prose-sm max-w-none text-foreground dark:prose-invert [&_p]:mb-2 [&_p:last-child]:mb-0 word-break-break-all [overflow-wrap:anywhere]"
     >
       {linked}

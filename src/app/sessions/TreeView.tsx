@@ -26,7 +26,7 @@ import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { shortRelativeTime } from "@/app/teams/team-ui";
 import { SESSION_TABLE_GROUP_MORE } from "../../../shared/session-table";
-import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, liveStateOf, ParentLink, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, TreeLines, useRowElement, useRowFacts, useRowStatus, whatIsNew } from "./table-row-parts";
+import { ActiveTime, BranchCell, Chevron, familyWords, Highlighted, liveStateOf, ParentLink, ProjectName, RowLink, RowMenu, RowStatusIcon, SubagentsCount, TO_ROW_LINK, TreeLines, useRowElement, useRowFacts, useRowStatus, whatIsNew } from "./table-row-parts";
 import type { TableLine, TableRow } from "./table-tree";
 
 /** A level of the desktop Tree: 20 px; of the phone's: 16 px, the sidebar's column, up to five levels. */
@@ -70,19 +70,20 @@ export type TreeRowProps = {
 };
 
 /** What is new about a row, as a quiet line or inline after its name: its project and branch, its git mark. */
-function NewFacts({ row, parentRow, showProject, primaryBranch, projectName, git, phone }: {
+function NewFacts({ row, parentRow, showProject, primaryBranch, projectName, projectIcon, git, phone }: {
   row: TableRow;
   parentRow: TableRow | null;
   showProject: boolean;
   primaryBranch: (projectId: string | null) => string | null;
   projectName: string;
+  projectIcon: ReturnType<typeof useRowFacts>["projectIcon"];
   git: ReturnType<typeof useRowFacts>["git"];
   phone: boolean;
 }) {
   const fresh = whatIsNew(row, parentRow, { showProject, primaryBranch });
   const place = sessionPlace(row.session);
   const parts: ReactNode[] = [];
-  if (fresh.project) parts.push(<span key="project" className={cn("min-w-0 shrink-0 truncate", phone ? "max-w-[45%]" : "max-w-56", TONE.t2)}>{projectName}</span>);
+  if (fresh.project) parts.push(<span key="project" className={cn("min-w-0 shrink-0", phone ? "max-w-[45%]" : "max-w-56", TONE.t2)}><ProjectName icon={projectIcon} name={projectName} /></span>);
   if (fresh.branch && place.branchName)
     parts.push(
       <span key="branch" className="flex min-w-0 shrink items-center font-mono">
@@ -121,7 +122,7 @@ export const TreeRowView = memo(function TreeRowView({
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, owner, unseen, git, projectName } = facts;
+  const { own, name, owner, unseen, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -209,7 +210,7 @@ export const TreeRowView = memo(function TreeRowView({
         ) : null}
         <span className={cn("ml-2 flex min-w-0 shrink items-center gap-1.5 text-[11px]", context && "opacity-60")}>
           {parent ? <ParentLink parent={parent} /> : null}
-          <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} phone={false} />
+          <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} projectIcon={projectIcon} git={git} phone={false} />
         </span>
       </span>
       <span className={cn("relative z-[1] w-[46px] shrink-0 text-right text-[10.5px] tabular-nums", QUIET_TEXT, TO_ROW_LINK)}>
@@ -262,7 +263,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, owner, unseen, git, projectName } = facts;
+  const { own, name, owner, unseen, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -306,7 +307,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
     .filter(Boolean)
     .join(", ");
   const fresh = (
-    <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} git={git} phone />
+    <NewFacts row={row} parentRow={parentRow} showProject={showProject} primaryBranch={primaryBranch} projectName={projectName} projectIcon={projectIcon} git={git} phone />
   );
   return (
     <>

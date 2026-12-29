@@ -5,7 +5,7 @@
  * message and a queued message (message-editor.tsx) and the reply to the
  * agent's questions (questions-panel.tsx), which folds while it is empty and
  * has no focus (`folded`). It has the same arrangement at every width:
- * - top row: attach (Upload file, Select artifact) and the attachment chips
+ * - top row: attach (Upload file, Paste text, Select artifact) and the attachment chips
  *   (files already uploaded, then files on this device) at the left, the
  *   context meter at the right;
  * - the text, where file references, session links and the skills the message names are chips;
@@ -27,14 +27,18 @@
  * long one takes what the other leaves.
  *
  * Files chosen with the paperclip, dropped on the box or pasted into the text
- * go to the caller, which adds them and inserts their references. What the
- * text and files start from, what the actions do and what shows around the
- * box (banners, the queue, notes) belong to the caller.
+ * go to the caller, which adds them and inserts their references. So does a
+ * long text that goes with the message as a file (text-file.tsx), pasted into
+ * the dialog of Paste text or taken out of a message that is too long, which a
+ * line over the box says (`tooLong`). What the text and files start from, what
+ * the actions do and what else shows around the box (banners, the queue,
+ * notes) belong to the caller.
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FolderOpen, Paperclip, Upload } from "lucide-react";
+import { ClipboardPaste, FolderOpen, Paperclip, Upload } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { MESSAGE_MAX_CHARACTERS, messageLength } from "@ricsam/r5d-api/message-length";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import type { ModelSelection } from "../../../shared/model-selection";
 import { ArtifactPicker, selectableArtifacts } from "./artifact-picker";
@@ -46,6 +50,7 @@ import { NoModelSelector } from "./no-model-selector";
 import type { PendingFile } from "./pending-files";
 import { PromptEditor, type ArtifactReferenceActions, type PromptEditorHandle } from "./prompt-editor";
 import type { SkillSource } from "./skill-data";
+import { rememberLongPaste, TooLongLine, useTextFile } from "./text-file";
 import type { useArtifactUpload } from "./use-artifact-upload";
 import type { ShellBranch } from "./worker-row";
 import { WorkerSelector } from "./worker-selector";
@@ -156,6 +161,14 @@ export interface ComposerProps {
   editorRef: RefObject<PromptEditorHandle | null>;
   text: string;
   onTextChange: (value: string) => void;
+  /**
+   * How many characters what the box sends has, when a message may not have that many (`excessMessageLength`); null when
+   * it fits. A line over the box says so, and takes what is too long out of the text and into a file. Until it fits, the
+   * caller neither sends nor saves it.
+   */
+  tooLong: number | null;
+  /** What is too long, as that line names it (`messageTooLong`). */
+  tooLongSubject?: string;
   /** The text field's accessible name. */
   textLabel: string;
   placeholder: string;
@@ -286,6 +299,8 @@ export function Composer({
   editorRef,
   text,
   onTextChange,
+  tooLong,
+  tooLongSubject,
   textLabel,
   placeholder,
   onKeyDown,
@@ -310,6 +325,9 @@ export function Composer({
   const [isDragOver, setIsDragOver] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const textFile = useTextFile({ text, editorRef, onAddFiles: (added) => onAddFiles(added, "paste") });
+  // A reply's answers count too: a file for the box's text helps when the rest fits.
+  const fitsAsFile = useMemo(() => tooLong !== null && !!text.trim() && tooLong - messageLength(text) <= MESSAGE_MAX_CHARACTERS, [text, tooLong]);
   const selectable = useMemo(() => selectableArtifacts(artifacts ?? []), [artifacts]);
   const [previewPending, setPreviewPending] = useState<PendingFile | null>(null);
   const previewArtifact = useArtifactPreview();
@@ -345,7 +363,7 @@ export function Composer({
   // Its bars fold: the chat input's on a phone, a reply's at every width.
   const foldable = collapsible || folded !== undefined;
 
-  return (
+  const box = (
     <section
       aria-label={label}
       aria-busy={busy}
@@ -435,6 +453,17 @@ export function Composer({
                   <Upload className="h-3.5 w-3.5" />
                   Upload file
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAttachOpen(false);
+                    textFile.open();
+                  }}
+                  className="flex w-full cursor-pointer items-center gap-2 rounded px-2.5 py-1.5 text-xs transition-colors hover:bg-muted/50"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste text
+                </button>
                 {sessionId && selectable.length ? (
                   <button
                     type="button"
@@ -493,6 +522,7 @@ export function Composer({
           disabled={busy}
           onKeyDown={onKeyDown}
           onPasteFiles={(pasted) => onAddFiles(pasted, "paste")}
+          onPasteText={rememberLongPaste}
           mentions
           suppressMentions={suppressMentions}
           skills={skills}
@@ -569,6 +599,7 @@ export function Composer({
       </div>
 
       <LocalFilePreviewDialog file={previewPending} onClose={() => setPreviewPending(null)} />
+      {textFile.dialog}
       {sessionId && selectable.length ? (
         <ArtifactPicker
           sessionId={sessionId}
@@ -581,5 +612,19 @@ export function Composer({
         />
       ) : null}
     </section>
+  );
+  return (
+    <div className="space-y-2">
+      {tooLong !== null ? (
+        <TooLongLine
+          length={tooLong}
+          subject={tooLongSubject}
+          onTakeOut={fitsAsFile && !busy ? textFile.takeOut : undefined}
+          // Under the app's header, where an earlier message in the transcript is edited.
+          className="top-[calc(3rem+var(--sticky-notice-height))]"
+        />
+      ) : null}
+      {box}
+    </div>
   );
 }

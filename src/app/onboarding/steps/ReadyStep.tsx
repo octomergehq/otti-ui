@@ -34,6 +34,8 @@ import { NewConversationPrompt } from "@/app/chat/prompt";
 import type { ChatComposerHandle } from "@/app/chat/composer-handle";
 import type { ComposerDraftOwner } from "@/app/chat/draft-storage";
 import { NewChatTargetPicker } from "@/app/chat/new-chat-target-picker";
+import { projectIcons } from "@/app/sidebar/project-icons";
+import { ProjectTile } from "@/app/sidebar/ProjectTile";
 import { resolveNewChatBranch } from "@/app/chat/new-chat-selection";
 import { enqueueNewChat, newChatQueueSnapshot, subscribeNewChatQueue, type NewChatDestination, type NewChatSubmission } from "@/app/chat/new-chat-queue";
 import { NewChatQueueList } from "@/app/chat/new-chat-queue-view";
@@ -45,6 +47,7 @@ import type { SessionTarget } from "../../../../shared/session-target";
 import { appOrigin, installCommandNames, signInCommand } from "@/app/settings/machines/client-info";
 import { AGENT_KINDS } from "../../../../shared/agent-hosts";
 import { agentLabel, listText } from "@/app/settings/agents/agent-names";
+import { isYourAgents, type ConnectionEntry } from "@/app/settings/models/connections";
 import { agentsState } from "../desktop/AgentsHere";
 import { computerComing, computerState } from "../desktop/ComputerHere";
 import { Tasks, useSeen, type TaskState } from "../desktop/parts";
@@ -217,7 +220,8 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
  * What a first task needs and the app is already connecting, for somebody who went on without waiting, as the steps
  * before say they can: this computer's agents, and this computer. Each says when it is there.
  */
-function useOnTheirWay(ctx: StepContext, hasModel: boolean, hasWorker: boolean) {
+function useOnTheirWay(ctx: StepContext, models: ConnectionEntry | null, hasWorker: boolean) {
+  const hasModel = !!models;
   // On Windows the app's own can't hold a project.
   const here = ctx.here?.platform === "win32" ? null : ctx.here;
   const agents = here ? agentsState(here, ctx.agentHosts?.hosts ?? []) : null;
@@ -228,12 +232,14 @@ function useOnTheirWay(ctx: StepContext, hasModel: boolean, hasWorker: boolean) 
   const agentsSeen = useSeen(agentsComing);
   const thisSeen = useSeen(thisComing);
   const tasks: Array<{ state: TaskState; text: string }> = [];
-  if (agents && agentsSeen && (agentsComing || (hasModel && agents.usable.length > 0))) {
+  // The account's models may come from them before the list of its computers says so.
+  const connected = !!models && isYourAgents(models) && !!agents && (agents.usable.length > 0 || !agents.host);
+  if (agents && agentsSeen && (agentsComing || connected)) {
     const names = agents.usable.map((agent) => agentLabel(agent.kind));
     const downloading = AGENT_KINDS.filter((kind) => agents.progress.agents[kind] === "downloading").map(agentLabel);
     tasks.push(
-      hasModel
-        ? { state: "done", text: `${listText(names)} ${names.length === 1 ? "is" : "are"} connected` }
+      connected
+        ? { state: "done", text: names.length ? `${listText(names)} ${names.length === 1 ? "is" : "are"} connected` : "Your agents are connected" }
         : { state: "now", text: downloading.length ? `Downloading ${listText(downloading)}` : "Connecting your agents" },
     );
   }
@@ -274,6 +280,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
     () => [...(projectsQuery.data?.status === 200 ? projectsQuery.data.payload : [])].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug)),
     [projectsQuery.data],
   );
+  const icons = useMemo(() => projectIcons(projects), [projects]);
   const takenSlugs = projects.map((project) => project.slug);
 
   // The queue entries the step started, as New Chat's queue reports them; while one is under way, the next waits.
@@ -328,7 +335,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
 
   const models = defaultConnection(ctx.facts.providers);
   const hasWorker = workspaceWorkers(ctx.facts.workers).length > 0;
-  const onTheirWay = useOnTheirWay(ctx, !!models, hasWorker);
+  const onTheirWay = useOnTheirWay(ctx, models, hasWorker);
   const ready = !!models && hasWorker && !onTheirWay.waiting;
   const firstTask = !ctx.facts.hasChat;
 
@@ -493,7 +500,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
                 icon={FolderOpen}
                 value={choice.projectId}
                 placeholder="Choose a project"
-                choices={projects.map((candidate) => ({ value: candidate.id, label: candidate.slug }))}
+                choices={projects.map((candidate) => ({ value: candidate.id, label: candidate.slug, glyph: <ProjectTile icon={icons.get(candidate.id)!} /> }))}
                 disabled={busy}
                 onSelect={(value) => update({ project: { kind: "existing", projectId: value } })}
               />

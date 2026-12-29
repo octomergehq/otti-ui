@@ -79,7 +79,7 @@ export function messageWords(message: string): string {
     .replace(ADDRESS, (address) => `${GONE}${address.slice(addressEnd(address))}`);
   return unwrapped(text)
     .replace(/^[ ,.;:!?…–—-]*\0[ \0,.;:!?…–—-]*/, "")
-    .replace(/[ \0:,–—-]*\0 ?$/, "")
+    .replace(/(?<![ \0:,–—-])[ \0:,–—-]*\0 ?$/, "")
     .replace(/ ?\0[ \0]*([,.;:!?…)\]])/g, "$1")
     .replace(/ ?\0[ \0]*/g, " ")
     .trim();

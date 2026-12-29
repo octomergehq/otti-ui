@@ -19,15 +19,17 @@ import {
   $isRangeSelection,
   $isTextNode,
   $setSelection,
+  getTextDirection,
   type LexicalNode,
   type PointType,
   type RangeSelection,
+  type RootNode,
   type TextNode,
 } from "lexical";
 import { sessionMentionLinks, splitSessionMentions } from "../../../shared/session-mentions";
 import { splitSkillReferences } from "../../../shared/skill-references";
 import { ARTIFACTS_REF, artifactReferencePattern, splitArtifactReferences } from "./artifact-reference";
-import { $createArtifactReferenceNode } from "./artifact-reference-node";
+import { $createArtifactReferenceNode, $isArtifactReferenceNode } from "./artifact-reference-node";
 import { $createSessionMentionNode } from "./session-mention-node";
 import { $createSkillReferenceNode } from "./skill-reference-node";
 
@@ -86,8 +88,27 @@ export function $setPromptText(text: string, chips: PromptChips): void {
   const root = $getRoot();
   root.clear();
   const paragraph = $createParagraphNode();
-  paragraph.append(...$createPromptNodes(text, chips));
+  // Not `append(...nodes)`: a text of very many lines is more arguments than a call takes.
+  paragraph.splice(0, 0, $createPromptNodes(text, chips));
   root.append(paragraph);
+  $setTextDirection(root);
+}
+
+/**
+ * A node transform: each block has the direction of its first letter, left to right without one, which is what
+ * `dir="auto"` gives it. Lexical puts `auto` on a block that has no direction, and the browser then works it out again
+ * over the whole block for every node that goes in or out: a long paste froze Safari for seconds. A file's chip counts
+ * as the name it shows.
+ */
+export function $setTextDirection(root: RootNode): void {
+  for (const block of root.getChildren()) {
+    if (!$isElementNode(block)) continue;
+    let direction: "ltr" | "rtl" | null = null;
+    for (let node = block.getFirstChild(); node && !direction; node = node.getNextSibling())
+      direction = getTextDirection($isArtifactReferenceNode(node) ? node.getFilename() : node.getTextContent());
+    direction ??= "ltr";
+    if (block.getDirection() !== direction) block.setDirection(direction);
+  }
 }
 
 /** Where a selection point is in the prompt text. */

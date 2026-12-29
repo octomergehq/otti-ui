@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { countChats } from "@/app/chat-counts";
 import { TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import type { TeamSidebarProject } from "../../../contract";
-import { isTeamWorkspaceKey, teamRepositoryLabel, teamRepositoryNames } from "../../../shared/teams";
+import { isTeamWorkspaceKey, teamProjectName } from "../../../shared/teams";
 import { PersonAvatar, relativeTime } from "./team-ui";
 
 export type { TeamSidebarProject };
@@ -39,16 +39,6 @@ type ProjectChange = { key: string; shown: boolean };
 export const teamSidebarQueryKey = (slug: string) => ["getTeamSidebar", slug] as const;
 /** The sidebar's list (keyed under recent chats, list-data.ts), which a choice changes. */
 const LIST_QUERY_KEY = ["getRecentChats", "seen", "list"] as const;
-
-/** A team project's name, as short as it can be among the others it stands beside (`taken`, in lower case): the name
- * of its teammates' project (`name`, which keeps the case the repository key loses), else its repository's name (`api`),
- * else its owner and name (`acme/api`), else the whole key. A member's account workspace (`~alice`) is its label,
- * "alice's workspace", as the team pages name it: handles are unique, and `workspace` alone would say whose it isn't. */
-export function teamProjectName(key: string, taken?: ReadonlySet<string>, name?: string | null): string {
-  if (isTeamWorkspaceKey(key)) return teamRepositoryLabel(key);
-  const names = [...new Set([...(name?.trim() ? [name.trim()] : []), ...teamRepositoryNames(key)])];
-  return names.find((candidate) => !taken?.has(candidate.toLowerCase())) ?? names.at(-1)!;
-}
 
 /** What a hidden project means, in the words every place uses. */
 export const HIDDEN_PROJECT_HINT = "Hidden projects stay on the team page. Your own chats always show.";

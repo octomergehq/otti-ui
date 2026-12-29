@@ -20,10 +20,12 @@ import { ChevronRight, KeyRound, Layers, MessageCircleQuestion } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { inDesktop } from "@/app/desktop/bridge";
 import { TONE } from "@/app/sidebar/tones";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { requestQuestionTexts, type UserRequestSummary } from "../../../shared/user-requests";
 import type { ChatSession } from "../../../shared/chat-session";
+import { fetchMcpElicitations } from "./mcp-apps/api";
 import type { PromptTarget } from "./prompt-target";
 import { RequestMarkdown } from "./request-markdown";
 
@@ -431,9 +433,7 @@ function PendingRequestCard({
           : names.length > 1
             ? `${names.length} environment values`
             : "Environment values"
-        : request.summary.trim()
-          ? `${request.summary.trim()} · Input request`
-          : "Input request";
+        : requestPreview(request).label;
 
   return (
     <div
@@ -491,9 +491,7 @@ function PendingRequestCard({
             <p className="text-sm text-muted-foreground">Environment values requested.</p>
           )
         ) : (
-          <p className="text-sm text-foreground [overflow-wrap:anywhere]">
-            {request.summary.trim() ? `${request.summary.trim()} is waiting for your input.` : "An MCP server is waiting for your input."}
-          </p>
+          <McpRequestText toolCallId={request.toolCallId} sessionId={sessionId} />
         )}
       </div>
 
@@ -504,6 +502,34 @@ function PendingRequestCard({
       ) : null}
     </div>
   );
+}
+
+/**
+ * What an MCP server's request asks, in the server's words: requests of one server look alike without them. They are
+ * loaded, since the conversation's record of the request names only the server: a form's text never enters the model's
+ * context.
+ */
+function McpRequestText({ toolCallId, sessionId }: { toolCallId: string; sessionId: string }) {
+  const [asked, setAsked] = useState<{ message: string; host?: string }[]>([]);
+  useEffect(() => {
+    // The desktop app shows an MCP server's requests only in the browser.
+    if (inDesktop) return;
+    const abort = new AbortController();
+    fetchMcpElicitations(sessionId, toolCallId, abort.signal).then(
+      (rounds) => {
+        const open = rounds.find((round) => round.state === "pending");
+        setAsked(open ? [...open.forms, ...open.requests] : []);
+      },
+      () => {}, // Without them, the card still names the server.
+    );
+    return () => abort.abort();
+  }, [sessionId, toolCallId]);
+  return asked.map(({ message, host }, index) => (
+    <div key={index} className="space-y-0.5 text-sm [overflow-wrap:anywhere]">
+      <p className="line-clamp-4 whitespace-pre-wrap text-foreground">{message}</p>
+      {host ? <p className="text-xs text-muted-foreground">Opens {host}</p> : null}
+    </div>
+  ));
 }
 
 /**

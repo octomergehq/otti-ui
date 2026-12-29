@@ -1,6 +1,8 @@
 import { Component, useId, type ReactNode } from "react";
 import { AlertCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { useChatExpansion } from "./chat-expansion-state";
+import { cn } from "@/lib/utils";
+import { endlessWordClass } from "@/lib/endless-words";
 
 import { isToolRecord } from "../../../shared/tool-display-data";
 export { isToolRecord, toolEntries } from "../../../shared/tool-display-data";
@@ -40,7 +42,7 @@ export function InvalidTool({ kind, value }: InvalidToolProps) {
       {expanded && (
         <div id={id} className="mt-1 min-w-0">
           <p className="mb-1.5">This tool {kind} could not be displayed. Raw JSON:</p>
-          <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/45 px-3 py-[9px] font-mono text-xs leading-[19px] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-200">
+          <pre className={cn("max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/45 px-3 py-[9px] font-mono text-xs leading-[19px] text-slate-800 [overflow-wrap:anywhere] dark:text-slate-200", endlessWordClass(rawToolJson(value)))}>
             {rawToolJson(value)}
           </pre>
         </div>

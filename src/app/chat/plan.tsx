@@ -3,6 +3,7 @@ import { AlertTriangle, ListChecks, Loader2 } from "lucide-react";
 import { Streamdown } from "@/components/ui/streamdown";
 
 import { documentOverlayDialogClassName } from "./dialog-layouts";
+import { planTaskPlainText } from "./plan-task-text";
 
 export function SpecDocumentRenderer({ content }: { filename: string; content: string }) {
   return (
@@ -12,9 +13,9 @@ export function SpecDocumentRenderer({ content }: { filename: string; content: s
   );
 }
 
-/** A plan file's name for display: its title, else the last part of its path. */
+/** A plan file's name for display: its title without its Markdown, else the last part of its path. */
 export function planDisplayName(path: string, title?: string | null): string {
-  return title?.trim() || path.split("/").at(-1) || "Plan";
+  return planTaskPlainText(title?.trim() ?? "") || path.split("/").at(-1) || "Plan";
 }
 
 /**

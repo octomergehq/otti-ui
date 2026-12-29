@@ -10,6 +10,7 @@
 import { createContext, useContext, useId, useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { endlessWordClass } from "@/lib/endless-words";
 import { useChatExpansion } from "./chat-expansion-state";
 import { ansiLines, renderAnsiSegments } from "./ansi-output";
 import { rawToolJson } from "./invalid-tool";
@@ -143,6 +144,7 @@ export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "en
     if (ansi) return ansiLines(text).map((segments) => ({ content: renderAnsiSegments(segments) }));
     return splitTextLines(text).map((line) => ({ content: line }));
   }, [rows, ansi, text]);
+  const endless = useMemo(() => endlessWordClass(rows ? rows.map(({ content }) => (typeof content === "string" ? content : "")).join("\n") : text), [rows, text]);
   const streaming = useStreamingBody();
   const limit = streaming ? Infinity : Math.max(2, lines);
   const long = allRows.length > limit;
@@ -167,6 +169,7 @@ export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "en
           CODE_BOX_CLASS,
           CODE_TONE_CLASSES[tone ?? "default"],
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto whitespace-pre",
+          endless,
         )}
       >
         {shown.map((row, index) => {

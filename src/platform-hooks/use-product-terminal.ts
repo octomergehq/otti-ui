@@ -33,14 +33,23 @@ export function useProductTerminal({
   branchName,
   workerLabel,
   sessionId: givenSessionId,
+  awaySince = null,
   onMessage,
-}: TerminalTarget & { onMessage: (message: TerminalMessage) => void }) {
+}: TerminalTarget & {
+  /** When the worker last checked in, for a page that knows that it is away; null while it is connected. */
+  awaySince?: number | null;
+  onMessage: (message: TerminalMessage) => void;
+}) {
   const [state, setState] = useState<"connecting" | "connected">("connecting");
   const callback = useRef(onMessage);
   callback.current = onMessage;
   const sessionId = givenSessionId ?? routeWorkspaceSessionId();
   const terminal = useMemo(() => terminalOf({ projectId, branchName, workerLabel, sessionId }), [projectId, branchName, sessionId, workerLabel]);
   useEffect(() => terminal.attach({ message: message => callback.current(message), connection: setState }), [terminal]);
+  useEffect(() => {
+    terminal.workerAway(awaySince);
+    return () => terminal.workerAway(null);
+  }, [terminal, awaySince]);
   const send = useCallback((message: Parameters<ProductTerminal["send"]>[0]) => terminal.send(message), [terminal]);
   const lastExit = useCallback(() => terminal.lastExit, [terminal]);
   const forgetExit = useCallback(() => terminal.forgetExit(), [terminal]);

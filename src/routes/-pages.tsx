@@ -316,7 +316,7 @@ export function RootLayout() {
       {/* A chat's side panel, kept in its address (`?view=`), and the room the page beside the sidebar has for it; on a
           large desktop an owner's chat and a teammate's shared session have its sidebar instead. */}
       {/* A published chat's page is a teammate's shared session's, read through its public routes. */}
-      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? "branch" : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute || isPublicChatRoute ? "shared" : null}>
+      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? "branch" : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute ? "shared" : isPublicChatRoute ? "published" : null}>
       <SidebarPinsProvider enabled={isLoggedIn}>
       {/* Who reads what of the user's: the sidebar's rows and chips and the branch pages read one query. */}
       <OwnSharesProvider enabled={isLoggedIn}>

@@ -2,11 +2,14 @@ import { ArrowRight, Check, Eye, EyeOff, KeyRound, Variable } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { environmentValueProblem } from "@ricsam/r5d-api/environment-limits";
+import { excessMessageLength, messageTooLong } from "@ricsam/r5d-api/message-length";
 import type { PendingEnvResponse } from "../../../shared/agent-tool-results";
 import { parseRequestedEnvVariables } from "../../../shared/env-requests";
+import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
+import { sendFailure, type SendFailure } from "./use-artifact-upload";
 import { loadEnvDraft, saveEnvDraft, type PendingEnvSubmission } from "./interactive-draft-storage";
 import { PromptTargetSelectors, usePromptTargetChoice, type PromptTarget } from "./prompt-target";
 import { keepFocusClear } from "./page-covers";
@@ -167,7 +170,8 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
   const [pendingSubmission, setPendingSubmission] = useState<PendingEnvSubmission | undefined>(storedDraft?.pendingSubmission);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [accepted, setAccepted] = useState<false | "reply" | "quiet">(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
+  useBlockedFailureEnds(useContext(ChatBlockedContext), setFailure);
   const [masked, setMasked] = useState<Record<string, boolean>>({});
   const response = buildEnvResponse(envVars, values, additionalContext, lifetimes, secrets);
   // A value that is too large, or given with a lifetime that can't be kept (a missing date, a deletion date that
@@ -178,7 +182,10 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
       return environmentValueProblem(value.value, value.name) ?? (lifetimeProblem ? `${value.name}: ${lifetimeProblem}` : null);
     })
     .find(Boolean);
-  const canSubmit = canSubmitEnvResponse(response) && !valueProblem;
+  // The context is a message like any other, as long as one may be.
+  const contextLength = excessMessageLength(response.additionalContext ?? "");
+  const problem = valueProblem ?? (contextLength === null ? undefined : messageTooLong(contextLength, "The additional context"));
+  const canSubmit = canSubmitEnvResponse(response) && !problem;
   const panelDisabled = disabled || isSubmitting || !!accepted || !!replied;
   // The model and worker of this reply: the composer's until chosen here.
   const targetChoice = usePromptTargetChoice();
@@ -204,13 +211,13 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
     setPendingSubmission(submission);
     saveEnvDraft(draftScope, sessionId, toolCallId, { values, additionalContext, pendingSubmission: submission });
     setIsSubmitting(true);
-    setError(null);
+    setFailure(null);
     try {
       await onResolve(response, optimisticResponseId, targetChoice.target);
       setAccepted("reply");
       saveEnvDraft(draftScope, sessionId, toolCallId, null);
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : "Failed to submit environment values");
+      setFailure(sendFailure(submitError, "sent", "Failed to submit environment values"));
     } finally {
       setIsSubmitting(false);
     }
@@ -222,13 +229,13 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
     if (panelDisabled || !onDismiss) return;
     const optimisticResponseId = pendingSubmission?.optimisticResponseId ?? crypto.randomUUID();
     setIsSubmitting(true);
-    setError(null);
+    setFailure(null);
     try {
       await onDismiss({ mode, note: mode === "quiet" ? "" : additionalContext, optimisticResponseId, target: targetChoice.target });
       setAccepted(mode === "quiet" ? "quiet" : "reply");
       saveEnvDraft(draftScope, sessionId, toolCallId, null);
     } catch (dismissError) {
-      setError(dismissError instanceof Error ? dismissError.message : "Failed to dismiss the request");
+      setFailure(sendFailure(dismissError, "sent", "Failed to dismiss the request"));
     } finally {
       setIsSubmitting(false);
     }
@@ -300,7 +307,7 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
                 onChange={(event) => setValues((current) => ({ ...current, [env.name]: event.target.value }))}
                 placeholder={isSensitive ? "••••••••" : `Enter ${env.name}`}
                 disabled={panelDisabled}
-                className="min-h-9 resize-y font-mono text-sm"
+                className="max-h-80 min-h-9 resize-y font-mono text-sm"
                 style={currentlyMasked ? ({ WebkitTextSecurity: "disc" } as CSSProperties) : undefined}
                 rows={value.includes("\n") ? undefined : 1}
               />
@@ -328,11 +335,11 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
           onChange={(event) => setAdditionalContext(event.target.value)}
           placeholder="Explain missing values, ask the agent to generate the rest, or add setup instructions."
           disabled={panelDisabled}
-          className="min-h-20 resize-y"
+          className="max-h-80 min-h-20 resize-y"
         />
       </div>
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {failure && <p className="text-xs text-destructive">{failure.text}</p>}
 
       <div className="space-y-1.5 pt-1">
         <p className="text-xs text-muted-foreground">
@@ -340,8 +347,8 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
             ? "Dismissed without telling the agent."
             : replied || accepted
               ? "Your reply is on its way to the agent."
-              : valueProblem
-                ? valueProblem
+              : problem
+                ? problem
                 : canSubmit
                   ? "Ready to continue"
                   : "Provide at least one value or additional context"}

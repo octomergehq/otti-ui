@@ -31,6 +31,7 @@ export const FolderRow = memo(function FolderRow({
   own,
   projects,
   hides,
+  elsewhere,
   level,
   only,
   onToggle,
@@ -52,6 +53,8 @@ export const FolderRow = memo(function FolderRow({
   /** The projects in it, as the list has them. */
   projects: number;
   hides: Hidden | null;
+  /** How many more would be under it, but are in sections. */
+  elsewhere?: number;
   /** Whole columns of indent. */
   level: number;
   /** The list shows this folder alone. */
@@ -81,7 +84,7 @@ export const FolderRow = memo(function FolderRow({
       role="treeitem"
       aria-level={level + 1}
       aria-expanded={open}
-      aria-label={[folder.name, "folder", open ? null : countWords(count), open ? null : hiddenWords(hides)].filter(Boolean).join(", ")}
+      aria-label={[folder.name, "folder", open ? null : countWords(count, elsewhere), open ? null : hiddenWords(hides)].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}

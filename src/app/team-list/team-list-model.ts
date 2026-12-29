@@ -21,8 +21,10 @@
  */
 import { chatFilterMatches, executionChatStatuses, type ChatFilter, type ChatFilterFacts } from "../../../shared/chat-filter";
 import { sessionExecutionOf } from "../../../shared/session-execution";
+import { teamProjectFilterNames } from "../../../shared/teams";
 import type { SessionFamilies } from "@/app/components/session-family";
-import type { ListSession } from "@/app/sidebar/list-data";
+import { sessionActiveAt, type ListSession } from "@/app/sidebar/list-data";
+import { deviceClock } from "@/app/sidebar/list-model";
 import type { SubagentGroups } from "@/app/sidebar/subagent-groups";
 import { conversationTree, type ConversationFacts, type RowSubagents, type TreePlace } from "@/app/sidebar/subagent-tree";
 import { TEAM_FLAT_PAGE, TEAM_GROUP_PAGE, type TeamArchiveResponse, type TeamConversationArchive, type TeamGrouping, type TeamItem, type TeamWorkResponse } from "./team-list-data";
@@ -113,12 +115,14 @@ export type TeamListModelInput = {
   groups: Pick<SubagentGroups, "isOpen" | "isClosed" | "more">;
   /** Each conversation's facts, derived once from its members (subagent-tree.ts). */
   factsOf: (root: ListSession) => ConversationFacts<ListSession>;
+  now: Date;
 };
 
 type ConversationContext = {
   items: ReadonlyMap<string, TeamItem>;
   families: SessionFamilies<ListSession>;
   filter: ChatFilter | null;
+  now?: Date;
   groups: Pick<SubagentGroups, "isOpen" | "isClosed" | "more">;
   factsOf: (root: ListSession) => ConversationFacts<ListSession>;
   repositoryLabel: (key: string) => string | undefined;
@@ -129,15 +133,20 @@ type ConversationContext = {
 const ROOT_LEVEL = 1;
 
 /** A conversation's rows: its main session, then the sub-agents its open groups show, as a tree, and their "n more". */
-function conversationRows({ items, families, filter, groups, factsOf, repositoryLabel, branchOf }: ConversationContext) {
+function conversationRows({ items, families, filter, now = new Date(), groups, factsOf, repositoryLabel, branchOf }: ConversationContext) {
+  const clock = deviceClock(now);
   /** Sub-agents a conversation matches the filter through, with their listed ancestors: shown while the filter is on. */
-  const matchedThrough = (root: ListSession): Set<string> => {
+  const matchedThrough = (item: TeamItem): Set<string> => {
+    const root = item.session, { repositoryKey, branchName } = item.row;
     const shown = new Set<string>();
     if (!filter) return shown;
-    const facts: ChatFilterFacts = { name: root.name, needsYou: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }) };
-    if (chatFilterMatches(filter, facts)) return shown;
+    const facts: ChatFilterFacts = {
+      name: root.name, needsYou: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }), review: branchOf(item)?.review ?? null,
+      projects: teamProjectFilterNames(repositoryKey), branch: branchName, activeAt: Date.parse(sessionActiveAt(root)), createdAt: Date.parse(root.createdAt ?? ""),
+    };
+    if (chatFilterMatches(filter, facts, clock)) return shown;
     for (const session of families.descendantsOf(root.id)) {
-      if (!chatFilterMatches(filter, { ...facts, statuses: executionChatStatuses(sessionExecutionOf(session), { root: false }) })) continue;
+      if (!chatFilterMatches(filter, { ...facts, statuses: executionChatStatuses(sessionExecutionOf(session), { root: false }) }, clock)) continue;
       shown.add(session.id);
       for (const ancestor of families.ancestorsOf(session.id)) if (ancestor.id !== root.id) shown.add(ancestor.id);
     }
@@ -152,7 +161,7 @@ function conversationRows({ items, families, filter, groups, factsOf, repository
       isOpen: groups.isOpen,
       isClosed: filter ? groups.isClosed : undefined,
       more: groups.more,
-      forced: filter ? matchedThrough(root.session) : undefined,
+      forced: filter ? matchedThrough(root) : undefined,
     });
     for (const row of tree) {
       if (row.kind === "more") {
@@ -261,6 +270,7 @@ export function buildTeamListModel(input: TeamListModelInput): TeamListModel {
     items,
     families: input.families,
     filter: input.filter,
+    now: input.now,
     groups: input.groups,
     factsOf: input.factsOf,
     repositoryLabel: (key) => repositories.get(key)?.label,

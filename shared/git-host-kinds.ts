@@ -6,7 +6,7 @@ import { parseGitRemoteUrl } from "./git-remote-identity";
  * shape of its issue and review URLs, their labels (`!12` for a GitLab merge request, `#12` elsewhere), what it
  * calls a review, its link templates (a branch, a commit, a comparison, a new review) and one line of agent context.
  * github.com, gitlab.com and bitbucket.org have theirs built in, so an account that reaches github.com by SSH still
- * gets `#42` on a link; an administrator sets other hosts' kinds for the installation (Admin settings → Git hosts),
+ * gets `#42` on a link; an administrator sets other hosts' kinds for the installation,
  * a person for themselves (Settings → Git). Without a kind, a link is labelled by its host and path (`urlHostPath`).
  *
  * Everything here is plain functions of a URL and a kind, the same in the web app, the server and the CLI.
@@ -18,7 +18,7 @@ export const gitHostKindSchema = z.enum(GIT_HOST_KINDS);
 /** The kinds an administrator or a person chooses from. Bitbucket Cloud is bitbucket.org alone, built in. */
 export const CHOOSABLE_GIT_HOST_KINDS = ["gitlab", "gitea", "github", "bitbucket-server", "other"] as const satisfies readonly GitHostKind[];
 
-/** Where a host's kind comes from, most binding first: built in, the installation's (Admin settings), the account's
+/** Where a host's kind comes from, most binding first: built in, the installation's, the account's
  * own (Settings → Git). A host has the first of them; the account's applies only to hosts the others leave out. */
 export const GIT_HOST_KIND_SOURCES = ["built-in", "installation", "account"] as const;
 export type GitHostKindSource = (typeof GIT_HOST_KIND_SOURCES)[number];

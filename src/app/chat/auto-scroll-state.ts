@@ -4,6 +4,11 @@ export function isTextEntryFocused() {
   return focused instanceof HTMLElement && (focused.matches("input, textarea, select") || focused.isContentEditable);
 }
 
+/** Whether the reader writes in a row of the transcript: an earlier message's editor, or a form of the agent's. */
+export function isTranscriptFieldFocused() {
+  return isTextEntryFocused() && !!document.activeElement?.closest(".chat-transcript [data-row-key]");
+}
+
 export function shouldSuspendAutoScroll() {
   if (!isTextEntryFocused()) return false;
   // Where Enter sends (`enterSends`), it keeps the sticky composer focused. That

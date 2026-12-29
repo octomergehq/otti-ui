@@ -26,6 +26,7 @@ import {
   clearDraftFiles,
   listChatDrafts,
   loadChatDraft,
+  saveChatDraft,
   saveChatPendingSend,
   subscribeChatDraftChanges,
   type ChatDraftTarget,
@@ -80,6 +81,14 @@ export function saveTabNewChatWorker(label: string | null): void {
   } catch {
     // Without sessionStorage the choice lasts while New Chat is open.
   }
+}
+
+/** A message written for the next chat on another page: New Chat opens with it as this tab's draft, to be read and sent
+ * there. The draft the tab had stays among the others. */
+export function writeNewChatDraft(message: string, target: ChatDraftTarget): void {
+  const id = createNewChatDraftId();
+  saveChatDraft(NEW_CHAT_DRAFT_SCOPE, id, { message, pendingFiles: [], target });
+  saveTabNewChatDraftId(id);
 }
 
 export type NewChatDraftSummary = {

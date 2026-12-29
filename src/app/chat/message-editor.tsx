@@ -36,6 +36,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Loader2, Monitor, Save, Send } from "lucide-react";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { excessMessageLength } from "@ricsam/r5d-api/message-length";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useBackCloses } from "@/app/navigation/use-app-history";
@@ -48,6 +49,7 @@ import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact
 import { attachmentReferenceText } from "./composer-handle";
 import { removeArtifactReferences } from "./artifact-reference";
 import { useNamesWorkers } from "./chat-access";
+import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
 import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
@@ -119,6 +121,8 @@ export interface MessageEditorProps {
   onCancel: () => void;
   /** Told whether the text or the files differ from what the editor opened with. */
   onChanged?: (changed: boolean) => void;
+  /** Told the text as it is written. */
+  onText?: (text: string) => void;
   /** Draft and queued message. Resolves true when saved (the caller closes the editor). */
   onSave?: (result: MessageEditorResult) => Promise<boolean>;
   /** How Save names itself where it does something else than save the message. */
@@ -133,6 +137,8 @@ export interface MessageEditorProps {
   /** How Send names itself ("Send", "Queue"…). */
   sendLabel?: string;
   sendTitle?: string;
+  /** Why it can't be sent for now, said under the box: Send is off, and the edit stays open. */
+  sendOff?: string | null;
   /**
    * A queued message's hold while it is edited (queued-edit-hold.tsx): activity in the box renews it, a save in
    * flight (uploads included) keeps it, and a countdown left of Cancel says when the edit is cancelled without
@@ -168,6 +174,7 @@ export function MessageEditor({
   teammate,
   onCancel,
   onChanged,
+  onText,
   onSave,
   saveLabel,
   saveTitle,
@@ -175,6 +182,7 @@ export function MessageEditor({
   sendChoices,
   sendLabel = "Send",
   sendTitle,
+  sendOff,
   hold,
   className,
 }: MessageEditorProps) {
@@ -189,6 +197,8 @@ export function MessageEditor({
   const team = teammate?.team ?? null;
   const skills = useMemo<SkillSource | null>(() => (offersSkills ? (team ? { kind: "teammate", team, sessionId } : { kind: "chat", sessionId }) : null), [offersSkills, sessionId, team]);
   const [text, setText] = useState(initialMessage);
+  // Longer than a message may be, sent or saved.
+  const tooLong = useMemo(() => excessMessageLength(text), [text]);
   const [kept, setKept] = useState<MessageAttachment[]>(() => [...initialAttachments]);
   const [wanted, setWanted] = useState<WantedModelSelection>(() => contextSelectionOf(initialContext));
   // A message that names no model runs on the scope's default: it keeps doing
@@ -198,6 +208,7 @@ export function MessageEditor({
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
   const [failure, setFailure] = useState<SendFailure | null>(null);
   const setError = (text: string | null) => setFailure(text === null ? null : { text, cancelled: false });
+  useBlockedFailureEnds(useContext(ChatBlockedContext), setFailure);
   const [deleting, setDeleting] = useState<ReadonlySet<string>>(() => new Set());
   const previewArtifact = useArtifactPreview();
   const namesWorkers = useNamesWorkers();
@@ -243,10 +254,18 @@ export function MessageEditor({
   const changed =
     lineEnds(text) !== opened.text || pendingFiles.length > 0 || kept.length !== opened.files.length || kept.some((attachment) => !opened.files.includes(attachment.filename));
   useEffect(() => onChanged?.(changed), [changed, onChanged]);
+  useEffect(() => {
+    onText?.(text);
+  }, [onText, text]);
   // Save does something else now: why the last one failed no longer matters.
   useEffect(() => setFailure(null), [saveLabel]);
 
   const disabled = busy !== null;
+  // A send of its own that is under way is no reason.
+  const sendWaits = busy ? null : (sendOff ?? null);
+  useEffect(() => {
+    if (sendWaits) setChoicePlan(null);
+  }, [sendWaits]);
   useBackCloses(true, () => {
     if (!busy) onCancel();
   });
@@ -319,8 +338,8 @@ export function MessageEditor({
 
   const submit = async (kind: "save" | "send", choices?: ContinueChoices) => {
     const handler = kind === "save" ? onSave : onSend;
-    if (!handler || busy) return;
-    if (kind === "send" && noAllowedModel) return;
+    if (!handler || busy || tooLong !== null) return;
+    if (kind === "send" && (noAllowedModel || sendWaits)) return;
     if (!hasContent) {
       setError("Write a message or attach a file.");
       return;
@@ -398,6 +417,7 @@ export function MessageEditor({
         editorRef={editorRef}
         text={text}
         onTextChange={setText}
+        tooLong={tooLong}
         textLabel={labels.text}
         placeholder={mode === "draft" ? "Write your draft…" : "Write your message…"}
         onKeyDown={onKeyDown}
@@ -481,7 +501,7 @@ export function MessageEditor({
                 variant={onSend ? "outline" : "default"}
                 size="sm"
                 className="h-7 cursor-pointer rounded-md px-2.5 text-xs"
-                disabled={disabled || !hasContent}
+                disabled={disabled || !hasContent || tooLong !== null}
                 onClick={() => void submit("save")}
                 title={saveTitle ?? (mode === "draft" ? "Save the draft without sending it" : "Save the changes to this queued message (Ctrl/⌘+Enter)")}
               >
@@ -505,9 +525,9 @@ export function MessageEditor({
                   type="button"
                   size="sm"
                   className="h-7 cursor-pointer rounded-md px-3 text-xs"
-                  disabled={disabled || !hasContent || noAllowedModel}
+                  disabled={disabled || !hasContent || tooLong !== null || noAllowedModel || !!sendWaits}
                   onClick={() => void submit("send")}
-                  title={noAllowedModel ? (modelNote ?? undefined) : (sendTitle ?? `${sendLabel} (Ctrl/⌘+Enter)`)}
+                  title={noAllowedModel ? (modelNote ?? undefined) : (sendWaits ?? sendTitle ?? `${sendLabel} (Ctrl/⌘+Enter)`)}
                 >
                   {busy === "send" ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
                   {sendLabel}
@@ -523,11 +543,11 @@ export function MessageEditor({
           {failure.text}
         </p>
       )}
-      {moveNote ? (
-        <p className="rounded-md bg-background px-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
-          {moveNote}
+      {[sendWaits, moveNote].filter(Boolean).map((note) => (
+        <p key={note} className="rounded-md bg-background px-1 text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
+          {note}
         </p>
-      ) : null}
+      ))}
     </div>
   );
 }

@@ -25,7 +25,6 @@ import {
   CircleDashed,
   FilePen,
   FolderOpen,
-  Folders,
   GitBranch,
   HardDriveDownload,
   Loader2,
@@ -59,6 +58,8 @@ import {
 import { cn } from "@/lib/utils";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
+import { useProjectIcons } from "@/app/project/use-project-icons";
+import { NoProjectTile, ProjectTile } from "@/app/sidebar/ProjectTile";
 import { modelMakerOf } from "../../../shared/model-maker";
 import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { APP_ROUTE_PATHS } from "../route-paths";
@@ -370,6 +371,7 @@ function QueuedEntry({
     repositoryId: entry.newProject?.source === "repository" ? entry.newProject.repositoryId : null,
     enabled: !failed && entry.step === "project" && entry.newProject?.source === "repository",
   });
+  const icon = useProjectIcons().get(entry.project?.id ?? "");
   const text = withReferenceNames(entry.message, entry.id);
   // Two lines of the message, and all of it on demand once it has more.
   const [expanded, setExpanded] = useState(false);
@@ -415,14 +417,14 @@ function QueuedEntry({
             )}
             {entry.project ? (
               <>
-                <FolderOpen className="size-3.5" aria-hidden="true" />
+                {icon ? <ProjectTile icon={icon} size={14} /> : <FolderOpen className="size-3.5" aria-hidden="true" />}
                 <span>{entry.project.slug}</span>
                 {entry.newProject ? <span className="rounded bg-muted px-1 text-[10px] font-medium uppercase">new</span> : null}
               </>
             ) : (
               // No project: a workspace chat.
               <>
-                <Folders className="size-3.5" aria-hidden="true" />
+                <NoProjectTile />
                 <span>No project</span>
               </>
             )}

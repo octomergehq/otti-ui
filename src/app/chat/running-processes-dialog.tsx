@@ -261,13 +261,17 @@ function ProcessDetails({
                   <span aria-hidden="true">·</span>
                 </>
               )}
-              <span className="break-all">{run.workerLabel}</span>
-              <span aria-hidden="true">·</span>
+              {run.workerLabel ? (
+                <>
+                  <span className="break-all">{run.workerLabel}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              ) : null}
               {stale ? (
                 <LastReported run={run} />
               ) : (
                 <>
-                  <ProcessStatusLabel status={run.status} stopping={stopping} />
+                  {run.outOfMemory ? <span className="text-destructive">Out of memory</span> : <ProcessStatusLabel status={run.status} stopping={stopping} />}
                   <span aria-hidden="true">·</span>
                   <ProcessElapsed startedAt={run.startedAt} active={active} endedAt={runEndedAt(run, output)} />
                 </>
@@ -411,8 +415,12 @@ export function RunningProcessesDialog({
                                 <span aria-hidden="true">·</span>
                               </>
                             )}
-                            <span className="break-all">{item.workerLabel}</span>
-                            <span aria-hidden="true">·</span>
+                            {item.workerLabel ? (
+                              <>
+                                <span className="break-all">{item.workerLabel}</span>
+                                <span aria-hidden="true">·</span>
+                              </>
+                            ) : null}
                             {isStaleRun(item) ? (
                               <LastReported run={item} />
                             ) : (
@@ -495,8 +503,12 @@ function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: Proces
               <span aria-hidden="true">·</span>
             </>
           )}
-          <span className="break-all">{run.workerLabel}</span>
-          <span aria-hidden="true">·</span>
+          {run.workerLabel ? (
+            <>
+              <span className="break-all">{run.workerLabel}</span>
+              <span aria-hidden="true">·</span>
+            </>
+          ) : null}
           <span className={cn(ending.failed && "font-medium text-destructive")}>{ending.text}</span>
           {Number.isFinite(took) ? (
             <>

@@ -10,6 +10,6 @@ export function shortShellRunId(runId: string): string {
 export function shellRunRemote(runId: unknown): string | undefined {
   return typeof runId === "string" ? /^remote:([A-Za-z0-9][A-Za-z0-9_.-]{0,62}):/.exec(runId)?.[1] : undefined;
 }
-export function shellResultFailed(result: { status?: string; exitCode?: number | null }): boolean {
-  return result.status === "failed" || (typeof result.exitCode === "number" && result.exitCode !== 0);
+export function shellResultFailed(result: { status?: string; exitCode?: number | null; outOfMemory?: boolean }): boolean {
+  return result.status === "failed" || result.outOfMemory === true || (typeof result.exitCode === "number" && result.exitCode !== 0);
 }

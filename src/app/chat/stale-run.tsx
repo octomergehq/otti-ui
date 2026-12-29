@@ -19,7 +19,7 @@ export function isStaleRun(run: Pick<ActiveProcessRun, "status" | "stale">): boo
 
 /** Why a stale command can't be stopped now, in Stop's place; null for any other. */
 export function staleStopHint(run: ReportedRun): string | null {
-  return isStaleRun(run) ? `${run.workerLabel} isn't reporting: this command can be stopped once it does` : null;
+  return isStaleRun(run) ? `${run.workerLabel ?? "Its worker"} isn't reporting: this command can be stopped once it does` : null;
 }
 
 /** How many of a list's commands are stale, in words, beside how many run; null for none. */
@@ -39,7 +39,7 @@ export function LastReported({ run, short = false, className }: { run: ReportedR
   return (
     <span
       className={cn(TONE.warn, className)}
-      title={`${run.workerLabel} isn't reporting. This is how the command stood when it last did${at && Number.isFinite(at.getTime()) ? `, ${at.toLocaleString()}` : ""}; it may have ended since.`}
+      title={`${run.workerLabel ?? "Its worker"} isn't reporting. This is how the command stood when it last did${at && Number.isFinite(at.getTime()) ? `, ${at.toLocaleString()}` : ""}; it may have ended since.`}
     >
       Last reported{state}
       {age ? ` ${age}` : ""}

@@ -2,10 +2,12 @@
  * The files of a conversation: the files a finished message links, an
  * attachment carries, a browser transfer saved and a browser upload sent from
  * the conversation's artifacts folder, each recorded with its size and SHA-256
- * when it happens, in every conversation. Nothing is copied: a teammate who
- * reads the conversation opens exactly the recorded bytes, from the file cache
- * or streamed from the owner's worker through the server, when the file is one
- * of the conversation's own (`scope`) and its owner shares it.
+ * when it happens, in every conversation. Of a file that is one of the
+ * conversation's own (`scope`), the server keeps a copy of those bytes as long
+ * as the conversation (`FILE_COPY_DECISIONS`): its owner opens it while the
+ * worker that holds the file is off or gone, and a teammate who reads the
+ * conversation opens exactly the recorded bytes, from the copy or streamed
+ * from the owner's worker through the server, when its owner shares it.
  *
  * Pure data and helpers for the web app, the server and otti: no imports.
  */
@@ -21,16 +23,25 @@ export const SHARED_FILE_DECISIONS = Object.freeze({
   teamApiKeysReadFiles: true,
   /** Browsers keep a file response under its hash, as they keep the stored images. */
   browserCacheControl: "private, max-age=31536000, immutable",
-  /** The file cache fills ahead with files of up to 25 MiB linked in conversations a share covers, and a conversation's recent links when it gets shared. */
-  fillAheadMaxBytes: 25 * 1024 * 1024,
-  /** It fills on first read with files of up to 1 GiB. */
-  fillOnReadMaxBytes: 1024 * 1024 * 1024,
-  /** Each file is evicted after 30 days without a read, */
-  evictUnreadAfterMs: 30 * 24 * 60 * 60 * 1000,
-  /** and the least recently read go first once an owner account's cached files pass 2 GiB. */
-  accountCacheBudgetBytes: 2 * 1024 * 1024 * 1024,
+  /** A file outside the conversation's own files is shared by hand as a copy in its artifacts folder, of up to 1 GB. */
+  shareByHandMaxBytes: 1_000_000_000,
   /** The files of account workspace conversations, which can't be shared with a team themselves, may be shared on their own: their owner shares only the file they chose. */
   workspaceFilesShareable: true,
+});
+
+/**
+ * The choices for the copies the server keeps of conversations' files, each in
+ * this one place.
+ */
+export const FILE_COPY_DECISIONS = Object.freeze({
+  /** Every recorded file of up to 25 MB that is one of its conversation's own files is copied when it is recorded, in every conversation, and the copy is kept as long as the conversation. */
+  maxBytes: 25_000_000,
+  /** A larger one, of up to 1 GB, is copied once a teammate opened it, */
+  onReadMaxBytes: 1_000_000_000,
+  /** and that copy goes after 30 days without being opened. */
+  largeUnreadMs: 30 * 24 * 60 * 60 * 1000,
+  /** Above 5 GB per account the larger ones go first, then the ones unopened longest. The copies never count as the account's storage. */
+  accountBytes: 5_000_000_000,
 });
 
 /** How a file came into the conversation: a message's link or image, a message's attachment, a browser download's or a page export's saved file, or a file of the conversation's artifacts folder a browser upload sent to a website. `share` is no record of the conversation: it is a version its owner shared with a team on its own (`file_shares`), as a team's reads and its Files tab name it. */
@@ -74,7 +85,7 @@ export type ConversationFile = {
   sharing: ConversationFileSharing;
   /** Whether the conversation's teammates may open it: recorded, one of the conversation's own files (a file shared by hand is its copy in the artifacts folder), and not withdrawn. */
   shared: boolean;
-  /** Whether the file cache holds its bytes now (it may evict them at any time). */
+  /** Whether the server has a copy of its bytes now. */
   cached: boolean;
 };
 
@@ -127,10 +138,11 @@ export function conversationFileUnavailableText(code: ConversationFileUnavailabl
  * - `replaced`: another worker has that worker's name now (it was installed again, for example);
  * - `removed`: that worker is no longer one of the owner's;
  * - `archived`: the chat's branch is archived, so nothing on a worker is read in its name;
+ * - `deleted`: the worker is connected, and the file is no longer there;
  * - `fork`: the file is in the chat this one was forked from;
  * - `chat_deleted`: the chat whose folder held the file was deleted.
  */
-export const RECORDED_VERSION_REASONS = ["disconnected", "unanswered", "replaced", "removed", "archived", "fork", "chat_deleted"] as const;
+export const RECORDED_VERSION_REASONS = ["disconnected", "unanswered", "replaced", "removed", "archived", "deleted", "fork", "chat_deleted"] as const;
 export type RecordedVersionReason = (typeof RECORDED_VERSION_REASONS)[number];
 
 /** That reason as a clause its reader understands, naming the owner's worker where one is known: only the owner reads it. */
@@ -147,6 +159,8 @@ export function recordedVersionReasonText(reason: RecordedVersionReason, worker:
       return `${holder} was removed`;
     case "archived":
       return "the chat's branch is archived";
+    case "deleted":
+      return "the file was deleted";
     case "fork":
       return "the file is in the chat this one was forked from";
     case "chat_deleted":
@@ -156,6 +170,7 @@ export function recordedVersionReasonText(reason: RecordedVersionReason, worker:
 
 /** What the owner sees for a file that can't be read where it is and that nothing kept: one sentence, with why. */
 export function noFileCopyText(reason: RecordedVersionReason, worker: string | null): string {
+  if (reason === "deleted") return "This file was deleted, and there is no copy of it.";
   const why = recordedVersionReasonText(reason, worker);
   return `${worker ? why : why.charAt(0).toUpperCase() + why.slice(1)}, and there is no copy of this file.`;
 }

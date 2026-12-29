@@ -14,6 +14,7 @@ import { buildSessionFamilies, type SessionFamilies } from "@/app/components/ses
 import type { BranchState } from "../../../shared/branch-state";
 import type { ListSession, OwnListSession, TeammateListSession } from "./list-data";
 import type { Chosen, ClickKeys } from "./list-selection";
+import type { Icon } from "./project-icons";
 
 export type BranchFacts = {
   /** Visible sessions the branch holds; null while unknown. */
@@ -40,6 +41,8 @@ export type RowsContext = {
    * (`repo:<repository key>`) by its repository's name; null: workspace chats. */
   projectLabel: (group: string | null) => string;
   projectSlug: (projectId: string) => string | undefined;
+  /** A project's icon, for the rows that name their project (a table of chats). */
+  projectIcon?: (projectId: string) => Icon | undefined;
   ownFamilies: SessionFamilies<OwnListSession>;
   teammateFamilies: SessionFamilies<TeammateListSession>;
   branchFacts: (projectId: string, branchName: string) => BranchFacts;

@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from "@/lib/utils";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { useNamesWorkers } from "./chat-access";
-import type { PendingFile } from "./pending-files";
+import { pendingFileLabel, type PendingFile } from "./pending-files";
 import { workerImageType } from "../../../shared/worker-file-types";
 import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage, ImageZoomToggle, type ImageDimensions } from "./image-viewer-stage";
 import { formatTransferBytes } from "./transfer-display";
@@ -105,7 +105,7 @@ export function LocalFilePreviewDialog({ file, onClose }: { file: PendingFile | 
               {file.type === "text" && file.textContent !== undefined ? (
                 <pre className="whitespace-pre-wrap break-words rounded-md bg-muted/40 p-3 font-mono text-xs">{file.textContent}</pre>
               ) : (
-                <p className="py-8 text-center text-sm text-muted-foreground">Preview is not available for this file type.</p>
+                <p className="py-8 text-center text-sm text-muted-foreground">{file.type === "text" ? "This file is too large to preview." : "Preview is not available for this file type."}</p>
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border bg-background px-4 py-2 text-xs text-muted-foreground">
@@ -139,7 +139,8 @@ export function PendingFileChip({
   onRemove: () => void;
   previewTitle?: string;
 }) {
-  const title = `${file.type === "binary" ? file.file.name : previewTitle}${onReference ? " · ⌘/Ctrl-click to reference it in the text" : ""} · not uploaded yet`;
+  const name = pendingFileLabel(file);
+  const title = `${file.type === "binary" ? name : previewTitle}${onReference ? " · ⌘/Ctrl-click to reference it in the text" : ""} · not uploaded yet`;
   return (
     <div className="inline-flex max-w-full shrink-0 items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/50 px-1.5 py-1" data-attachment="pending">
       <button
@@ -154,7 +155,7 @@ export function PendingFileChip({
         ) : (
           <File className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
         )}
-        <span className="min-w-0 max-w-[120px] truncate text-[11px] text-muted-foreground">{file.file.name}</span>
+        <span className="min-w-0 max-w-[120px] truncate text-[11px] text-muted-foreground">{name}</span>
       </button>
       {progress && progress.draftId === file.draftId ? (
         <progress
@@ -169,8 +170,8 @@ export function PendingFileChip({
         type="button"
         disabled={disabled}
         onClick={onRemove}
-        aria-label={`Remove ${file.file.name}`}
-        title={`Remove ${file.file.name}`}
+        aria-label={`Remove ${name}`}
+        title={`Remove ${name}`}
         className="shrink-0 cursor-pointer rounded p-0.5 transition-colors hover:bg-destructive/20 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <X className="h-3 w-3" aria-hidden="true" />

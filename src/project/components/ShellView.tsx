@@ -7,7 +7,6 @@ import { showTerminal, useProductTerminal } from "@/platform-hooks/use-product-t
 import { noteReloadActivity } from "@/platform-lib/frontend-release";
 import type { TerminalExit, TerminalMessage } from "@/platform-lib/product-terminal";
 import { formatTerminalExit, terminalSafeText } from "@ricsam/r5d-api/terminal-exit";
-import { PRODUCT_NAME } from "@/app/product-name";
 import "@xterm/xterm/css/xterm.css";
 
 interface ShellViewProps {
@@ -21,6 +20,8 @@ interface ShellViewProps {
   remote?: boolean;
   /** A remote that signed in without Full access: its shells get none of your credentials. */
   restricted?: boolean;
+  /** When the worker last checked in, for a page that knows that it is away; null while it is connected. */
+  awaySince?: number | null;
 }
 
 /** Streamed output arrives in whole characters. */
@@ -78,7 +79,7 @@ function ChosenTerminal({ projectId, branchName, workerLabel, sessionId, termina
   return <div className="h-full min-h-0 w-full bg-black" />;
 }
 
-function ShellTerminal({ projectId, branchName, workerLabel, sessionId, remote = false, restricted = false }: ShellViewProps) {
+function ShellTerminal({ projectId, branchName, workerLabel, sessionId, remote = false, restricted = false, awaySince }: ShellViewProps) {
   const [openingDetails, setOpeningDetails] = useState<string | null>(null);
   const [openingSeconds, setOpeningSeconds] = useState(0);
   // Each increment asks for one more shell once the transport is connected.
@@ -217,6 +218,7 @@ function ShellTerminal({ projectId, branchName, workerLabel, sessionId, remote =
     branchName,
     workerLabel,
     sessionId,
+    awaySince,
     onMessage: handleMessage,
   });
   sendRef.current = send;
@@ -400,7 +402,7 @@ function ShellTerminal({ projectId, branchName, workerLabel, sessionId, remote =
     }
 
     if (hasConnectedRef.current) {
-      terminalRef.current?.writeln(`\r\n\x1b[2mDisconnected from ${PRODUCT_NAME}. Reconnecting...\x1b[0m`);
+      terminalRef.current?.writeln("\r\n\x1b[2mDisconnected. Reconnecting...\x1b[0m");
     }
   }, [isConnected]);
 

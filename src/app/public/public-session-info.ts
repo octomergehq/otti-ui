@@ -1,4 +1,5 @@
 import { api } from "@/api/client";
+import { failedReadInterval } from "@/app/chat/chat-session-registry";
 import type { PublicSession } from "../../../contract";
 import type { BranchReview } from "../../../shared/branch-state";
 
@@ -23,7 +24,7 @@ export function usePublicSessionInfo(sessionId: string, enabled = true) {
   return api.getPublicSessionInfo.useQuery({
     queryKey: [...publicSessionInfoQueryKey(sessionId)],
     queryData: { params: { sessionId } },
-    refetchInterval: 15_000,
+    refetchInterval: failedReadInterval(15_000),
     retry: false,
     enabled,
   });

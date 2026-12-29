@@ -15,11 +15,13 @@ export type ProcessRunStatus = "starting" | "running" | "unresolved" | "exited" 
 
 export type ActiveProcessRun = {
   runId: string;
-  workerLabel: string;
+  /** The worker it runs on, which whoever reads a published chat isn't told. */
+  workerLabel?: string;
   command: string;
   description?: string;
   cwd?: string;
-  /** The directory as its terminal's prompt says it: `<slug>/<branch>/…` in a checkout, `$OTTI_ROOT/…` elsewhere in the workspace. */
+  /** The directory as its terminal's prompt says it: `<slug>/<branch>/…` in a checkout, `$OTTI_ROOT/…` elsewhere in the
+   * workspace. Told as its worker is. */
   cwdLabel?: string;
   status: ProcessRunStatus;
   startedAt: string;

@@ -210,7 +210,7 @@ function StatusIcon({ run, stopping }: { run: ProcessRun; stopping: boolean }) {
   // A shell waits for its person: nothing spins.
   if (isRunActive(run) && run.shell && !stopping) return <ShellIcon aria-hidden="true" className={cn(className, TONE.live)} />;
   if (isRunActive(run)) return <LoaderCircle aria-hidden="true" className={cn(className, "animate-spin", stopping ? TONE.bad : TONE.live)} />;
-  if (run.status === "cancelled") return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
+  if (run.status === "cancelled" && !run.outOfMemory) return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
   return runEnding(run).failed ? <CircleX aria-hidden="true" className={cn(className, TONE.bad)} /> : <CircleCheck aria-hidden="true" className={cn(className, "text-green-500")} />;
 }
 
@@ -307,7 +307,7 @@ function CommandRow({
     ) : ending ? (
       // A stopped command's signal is its tooltip: the row keeps its room for the name.
       <span key="status" className={cn(ending.failed && "font-medium text-red-700 dark:text-red-400")} title={run.status === "cancelled" ? run.signal : undefined}>
-        {run.status === "cancelled" ? "stopped" : ending.text}
+        {run.status === "cancelled" && !run.outOfMemory ? "stopped" : ending.text}
       </span>
     ) : null,
     stale ? null : active ? <ProcessElapsed key="elapsed" startedAt={run.startedAt} active /> : Number.isFinite(took) ? <span key="took">{formatProcessDuration(took)}</span> : null,

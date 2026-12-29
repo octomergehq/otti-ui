@@ -52,6 +52,8 @@
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
+  /* Text in the primary colour (a link) has a tone of its own. */
+  --text-color-primary: var(--primary-text);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
@@ -71,6 +73,7 @@
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.1371 0.036 258.5258);
   --primary: oklch(0.2079 0.0399 265.7275);
+  --primary-text: var(--primary);
   --primary-foreground: oklch(0.9838 0.0035 247.8583);
   --secondary: oklch(0.9684 0.0068 247.8951);
   --secondary-foreground: oklch(0.2079 0.0399 265.7275);
@@ -152,6 +155,9 @@
   --popover: oklch(0.1918 0.033 262.286);
   --popover-foreground: oklch(1 0 0);
   --primary: oklch(0.6056 0.2189 292.7172);
+  /* Lighter than the buttons, which are dark enough for white on them: it reads on the page (7.1:1), on a card (6.5:1)
+     and on a code word (5.5:1). */
+  --primary-text: oklch(0.7 0.17 292.7172);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.6231 0.188 259.8145);
   --secondary-foreground: oklch(1 0 0);
@@ -522,6 +528,44 @@
   padding-inline-end: 2rem;
 }
 
+/* Markdown shows what was written, without what the typography plugin adds to it. A code word has no backticks around it
+   and is as heavy as the words beside it, in a heading as large, too. */
+.prose code:not(.not-prose *) {
+  font-weight: inherit;
+}
+
+.prose code:not(.not-prose *)::before,
+.prose code:not(.not-prose *)::after {
+  content: none;
+}
+
+:is(.prose, .markdown-document) :is(h1, h2, h3, h4, h5, h6) code:not(.not-prose *) {
+  font-size: 0.9em;
+  line-height: inherit;
+}
+
+/* Quoted text has no quotation marks around it. */
+.prose blockquote p:not(.not-prose *)::before,
+.prose blockquote p:not(.not-prose *)::after {
+  content: none;
+}
+
+/* A code block stands in the frame a table has, without a dark bar in it, in type as large as its line numbers. */
+.prose [data-streamdown="code-block"] pre {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.prose [data-streamdown="code-block"] pre code {
+  font-size: inherit;
+  line-height: inherit;
+}
+
 /* Only top-level assistant tables can leave the text lane. Keep a 3rem pane
    gutter for the conversation rail; narrow panes get no breakout at all. */
 .chat-surface .chat-assistant-message > .prose > [data-streamdown="table-wrapper"] {
@@ -583,6 +627,11 @@
 .chat-transcript [data-streamdown] > .sticky > * {
   background-color: var(--sidebar);
   backdrop-filter: none;
+}
+
+/* A quotation in a rendered Markdown file keeps its paragraphs apart. */
+.markdown-document blockquote > * + * {
+  margin-top: 1em;
 }
 
 /* Rendered Markdown files: a table keeps its words whole and scrolls

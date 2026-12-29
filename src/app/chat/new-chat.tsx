@@ -1,4 +1,4 @@
-import { FolderOpen, Folders, GitBranch, GitPullRequest, Info, MessageSquareDashed, X } from "lucide-react";
+import { CircleDashed, FolderOpen, GitBranch, GitPullRequest, Info, MessageSquareDashed, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@richie-router/react";
 import { api } from "@/api/client";
@@ -32,6 +32,8 @@ import { setOpenChatWhenSent, useOpenChatWhenSent } from "./new-chat-open-when-s
 import "./composer.css";
 import { useNewChatTools } from "../webmcp/new-chat-tools";
 import { isArchivedProject } from "@/app/archive/archive-model";
+import { projectIcons } from "@/app/sidebar/project-icons";
+import { ProjectTile } from "@/app/sidebar/ProjectTile";
 import { looksLikeLink, useRemoteBranchLink, useRemoteBranchRead, useRemoteBranches } from "@/app/branch/remote-branches-data";
 import { shortRelativeTime } from "@/app/teams/team-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
@@ -55,7 +57,7 @@ const NO_PROJECT_CHOICE: LeadingTargetChoice = {
   value: NO_PROJECT_VALUE,
   label: "No project",
   description: "A chat without a project, in Chats",
-  icon: Folders,
+  icon: CircleDashed,
   keywords: "chats workspace none",
 };
 
@@ -166,6 +168,7 @@ export function NewChatPage() {
   const availableProjects = useMemo(() => (projects.data?.payload ?? []).filter((project) => !isArchivedProject(project)).sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug),
   ), [projects.data]);
+  const icons = useMemo(() => projectIcons(projects.data?.payload ?? []), [projects.data]);
   const projectId = workspace ? "" : availableProjects.some((project) => project.id === selectedProjectId) ? selectedProjectId : availableProjects[0]?.id ?? "";
   const project = availableProjects.find((candidate) => candidate.id === projectId);
   const branches = api.getProjectBranches.useQuery({
@@ -526,7 +529,7 @@ export function NewChatPage() {
                 value={workspace ? NO_PROJECT_VALUE : projectId}
                 placeholder={projects.isLoading ? "Loading projects…" : "Select a project"}
                 leading={[NO_PROJECT_CHOICE]}
-                choices={availableProjects.map((candidate) => ({ value: candidate.id, label: candidate.slug }))}
+                choices={availableProjects.map((candidate) => ({ value: candidate.id, label: candidate.slug, glyph: <ProjectTile icon={icons.get(candidate.id)!} /> }))}
                 disabled={selectionDisabled || projects.isLoading || projects.isError}
                 onSelect={(value) => select(value === NO_PROJECT_VALUE ? { workspace: true } : { projectId: value, branchName: "" })}
                 onNewProject={() => void navigate({ to: APP_ROUTE_PATHS.newProject })}

@@ -344,6 +344,11 @@ const OWN_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["waiting", "an agent waits for a timer, its sub-agents or the model provider"],
   ["stopped", "an agent stopped before finishing"],
   ["done", "the main agent finished its task"],
+  ["pr:open", "its branch has an open pull request; also pr:draft, pr:merged, pr:closed and pr:none"],
+  ["project:web", "it is in the project; project:none for no project"],
+  ["branch:login", "its branch's name contains the word"],
+  ["active:7d", "active in the last 7 days; also today, 1h, 1d, 30d and 90d"],
+  ["created:today", "created today; also the other times"],
   ["not done", "the main agent hasn't finished its task (also -done)"],
   ["asking or stopped", "either"],
   ["(ios or android) not done", "grouped with parentheses"],
@@ -358,8 +363,8 @@ export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [st
       <PopoverTrigger className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50" aria-label="How to write a filter" title="How to write a filter">
         <CircleHelp className="size-3.5" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] space-y-2 p-3 text-xs">
-        <p className="font-medium">{owner ? "Filter by name, unseen, your drafts and what the agents do" : "Filter by name and what the agents do"}</p>
+      <PopoverContent align="end" collisionPadding={8} className="max-h-(--radix-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] space-y-2 overflow-y-auto p-3 text-xs">
+        <p className="font-medium">{owner ? "Filter by name, project, branch, pull request, time and what the agents do" : "Filter by name and what the agents do"}</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           {(examples ?? OWN_EXAMPLES).map(([example, meaning]) => (
             <div key={example} className="contents">
@@ -373,7 +378,7 @@ export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [st
         {owner ? (
           <p className="text-muted-foreground">
             Words match anywhere in a chat's name. To search for a keyword (needs-you, unseen, seen, draft, asking, running, waiting, stopped, done, and,
-            or, not), put it in quotes. not binds tightest, then and, then or. A teammate's chat matches by its name and what its agents do.
+            or, not), put it in quotes. not binds tightest, then and, then or. needs-you, unseen and draft are about your own chats.
           </p>
         ) : (
           <p className="text-muted-foreground">

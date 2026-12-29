@@ -21,6 +21,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, CirclePause, CornerUpLeft, Load
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LiveEnd } from "./use-chat-auto-scroll";
 import { rowTop, useChatHistoryVirtualizer } from "./use-chat-history-virtualizer";
+import { PagePlace } from "./page-place";
 import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-search";
 import { useChatSearchNavigation } from "./use-chat-search-navigation";
 import { Streamdown } from "@/components/ui/streamdown";
@@ -199,6 +200,8 @@ interface ChatUIProps {
   onLoadItemBodies?: (ids: string[]) => void;
   /** Display the branch through a branch alternative in a windowed history. */
   onSelectBranch?: (itemId: string) => void;
+  /** Keep the branch of a message in view while it is edited; null once no edit is open. */
+  onKeepBranch?: (itemId: string | null) => void;
   onShowSearchResult?: (itemId: string, signal: AbortSignal) => Promise<boolean>;
   /** Stop following the live end: the reader navigates (search, the rail, opening something). */
   onSearchStart?: () => void;
@@ -296,6 +299,7 @@ function WindowedChat({
   onLoadHistoryRange,
   onLoadItemBodies,
   onSelectBranch,
+  onKeepBranch,
   onShowSearchResult,
   onSearchStart,
   liveEnd,
@@ -313,16 +317,19 @@ function WindowedChat({
   // The message being edited, and its item as it was loaded when the edit started.
   const [editing, setEditing] = useState<{ id: string; item: TranscriptItem } | null>(null);
   const editingMessageId = editing?.id ?? null;
+  // What was written in the edits that were neither sent nor cancelled, by message. An editor that leaves the screen (the
+  // reader looks at another branch, or edits another message) starts from it when it is back.
+  const unsentEdits = useRef(new Map<string, string>());
+  const closeEditor = useCallback((nodeId: string) => {
+    unsentEdits.current.delete(nodeId);
+    setEditing((current) => (current?.id === nodeId ? null : current));
+  }, []);
   const [searchSelection, setSearchSelection] = useState<ChatSearchSelection | null>(null);
   const [jump, setJump] = useState<TranscriptJump | null>(null);
   const scope = sessionId ?? "chat";
   // A conversation a CLI agent runs in its own session can't move its head: why, for the actions that would.
   const headMoveRefusal = cliHeadMoveRefusal(cliBinding, { forks: !access.readOnly });
   const rewinds = mayRewind(access);
-
-  useEffect(() => {
-    setEditing(null);
-  }, [headNode?.id]);
 
   // The items of the displayed path, by depth, with their recorded form.
   const items = useMemo(
@@ -365,13 +372,16 @@ function WindowedChat({
               const outcome = await onEditUserMessage(nodeId, edit);
               if (outcome === "cancelled") return false;
               if (outcome === "failed") throw new Error("The edited message was not sent. Try again.");
-              setEditing(null);
+              closeEditor(nodeId);
               return true;
             },
+            unsent: unsentEdits.current,
+            // A turn owns the head it started from: the edit stays open, and waits for its end.
+            sendOff: agentRunning || branchActionPending ? "You can send it once the agent is done." : null,
             ...(onLoadEditChoices ? { loadSendChoices: onLoadEditChoices } : {}),
           }
         : null,
-    [artifacts, editBinding, onEditUserMessage, onLoadEditChoices, rewinds, sessionId, sessionWorkerLabel, target, teammate, workerFixed],
+    [agentRunning, artifacts, branchActionPending, closeEditor, editBinding, onEditUserMessage, onLoadEditChoices, rewinds, sessionId, sessionWorkerLabel, target, teammate, workerFixed],
   );
 
   // Every recorded result on the path, for the rows of their calls, and the
@@ -478,6 +488,13 @@ function WindowedChat({
   // over from the message's text, files and model.
   const editedRow = editingMessageId === null ? undefined : layout.rowOfItem.get(editingMessageId);
   const keepRow = editedRow === undefined ? null : (rows[editedRow]?.key ?? null);
+  // Its branch stays on screen too, whoever else sends a message or an edit meanwhile.
+  const openEdit = editor && editedRow !== undefined ? editingMessageId : null;
+  useEffect(() => {
+    if (!openEdit) return;
+    onKeepBranch?.(openEdit);
+    return () => onKeepBranch?.(null);
+  }, [onKeepBranch, openEdit]);
   const transcriptRows = useChatHistoryVirtualizer(historyKeys, historyScrollMargin, estimate, isPlaceholder, keepRow, liveEnd);
   const { virtualizer: historyVirtualizer, view: historyView, holdPlace } = transcriptRows;
   const virtualItems = historyVirtualizer.getVirtualItems();
@@ -780,7 +797,7 @@ function WindowedChat({
           editingId={editingMessageId}
           editor={editor}
           onEditStart={editor && item ? (nodeId) => setEditing({ id: nodeId, item }) : undefined}
-          onEditCancel={() => setEditing(null)}
+          onEditCancel={closeEditor}
           onContinueFromBranch={onMoveConversationHead && visibleBranchTipNodeId && rewinds ? () => onMoveConversationHead(visibleBranchTipNodeId) : undefined}
           agentRunning={agentRunning}
           branchActionPending={branchActionPending}
@@ -798,6 +815,7 @@ function WindowedChat({
       agentRunning,
       branchActionPending,
       branchName,
+      closeEditor,
       editingMessageId,
       editor,
       handleSubmitEnvValues,
@@ -845,6 +863,8 @@ function WindowedChat({
   // below the transcript.
   const streamed = !!streaming?.thinking || !!streamingText || visibleStreamingToolCalls.length > 0;
   const liveModelStatus = layout.live && !streamed && isModelRequestStatus(status) ? status : null;
+  // The agent works on the head's branch: a view of another one shows nothing of it.
+  const showsHead = !pathPinned || active >= historyRows.length;
 
   return (
     <McpAppsProvider
@@ -866,6 +886,7 @@ function WindowedChat({
           <LiveModelStatusContext.Provider value={liveModelStatus}>
           <TranscriptModelProvidersContext.Provider value={modelProviders}>
           <div ref={resolvedContainerRef} className="chat-surface flex min-w-0 flex-col [overflow-wrap:anywhere]" style={{ overflowAnchor: "none" }}>
+            <PagePlace />
             {sessionId && onShowSearchResult && (
               <ChatSearch
                 key={sessionId}
@@ -921,33 +942,36 @@ function WindowedChat({
                   })}
                 </div>
 
-                <WorkerFileOriginContext.Provider value={streaming?.fileOrigin ?? null}>
-                  {streaming?.thinking ? <ThinkingRowView id="streaming" thinking={streaming.thinking} nested={layout.live} detached={false} streaming /> : null}
-                  {streamingText ? (
-                    <div className="flex justify-start py-2.5">
-                      <div className="chat-assistant-message text-left">
-                        <Streamdown className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p:last-child]:mb-0">{streamingText}</Streamdown>
-                      </div>
-                    </div>
-                  ) : null}
-                  {visibleStreamingToolCalls.length > 0 ? (
-                    layout.live ? (
-                      <StreamingCallRows calls={visibleStreamingToolCalls} nested />
-                    ) : (
-                      <>
-                        <StreamingLiveHeader calls={visibleStreamingToolCalls.length} start={streamingStart ?? streamingSince} />
-                        <StreamingCallRows calls={visibleStreamingToolCalls} nested />
-                      </>
-                    )
-                  ) : null}
-                </WorkerFileOriginContext.Provider>
-
-                <AgentStatusLine
-                  status={status}
-                  isConnecting={isConnecting}
-                  agentRunning={agentRunning}
-                  quiet={streamed || layout.live}
-                />
+                {showsHead ? (
+                  <>
+                    <WorkerFileOriginContext.Provider value={streaming?.fileOrigin ?? null}>
+                      {streaming?.thinking ? <ThinkingRowView id="streaming" thinking={streaming.thinking} nested={layout.live} detached={false} streaming /> : null}
+                      {streamingText ? (
+                        <div className="flex justify-start py-2.5">
+                          <div className="chat-assistant-message text-left">
+                            <Streamdown className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p:last-child]:mb-0">{streamingText}</Streamdown>
+                          </div>
+                        </div>
+                      ) : null}
+                      {visibleStreamingToolCalls.length > 0 ? (
+                        layout.live ? (
+                          <StreamingCallRows calls={visibleStreamingToolCalls} nested />
+                        ) : (
+                          <>
+                            <StreamingLiveHeader calls={visibleStreamingToolCalls.length} start={streamingStart ?? streamingSince} />
+                            <StreamingCallRows calls={visibleStreamingToolCalls} nested />
+                          </>
+                        )
+                      ) : null}
+                    </WorkerFileOriginContext.Provider>
+                    <AgentStatusLine
+                      status={status}
+                      isConnecting={isConnecting}
+                      agentRunning={agentRunning}
+                      quiet={streamed || layout.live}
+                    />
+                  </>
+                ) : null}
                 {/* Live MCP App views, drawn over their transcript slots (after the rows, so on top of them). */}
                 {hasMcpToolCalls && <McpAppsLayer />}
               </div>
@@ -1094,6 +1118,10 @@ type MessageEditing = {
   send: (nodeId: string, edit: MessageEdit) => Promise<boolean>;
   /** What sending the edit of this message asks: its Send asks it in a popover. */
   loadSendChoices?: (nodeId: string) => Promise<ContinueChoicePlan>;
+  /** What was written in edits that are neither sent nor cancelled, by message. */
+  unsent: Map<string, string>;
+  /** Why no edit can be sent for now. */
+  sendOff: string | null;
 };
 
 /** An item that shows at every level: a message, agent text, a question, a card, an MCP call that involves the user. */
@@ -1121,7 +1149,7 @@ export function VisibleItem({
   editingId: string | null;
   editor: MessageEditing | null;
   onEditStart?: (nodeId: string) => void;
-  onEditCancel: () => void;
+  onEditCancel: (nodeId: string) => void;
   onContinueFromBranch?: () => void;
   agentRunning: boolean;
   branchActionPending: boolean;
@@ -1225,7 +1253,7 @@ function ItemMessage({
   editingId: string | null;
   editor: MessageEditing | null;
   onEditStart?: (nodeId: string) => void;
-  onEditCancel: () => void;
+  onEditCancel: (nodeId: string) => void;
   projectId?: string;
   branchName?: string;
   sessionId?: string;
@@ -1267,7 +1295,8 @@ function ItemMessage({
                     sessionId={editor.sessionId}
                     target={editor.target}
                     mode="message"
-                    initialMessage={message.content}
+                    initialMessage={editor.unsent.get(message.id) ?? message.content}
+                    onText={(text) => void editor.unsent.set(message.id, text)}
                     initialAttachments={node.type === "user_message" ? (node.attachments ?? []) : []}
                     initialContext={node.context}
                     initialWorkerLabel={null}
@@ -1278,8 +1307,9 @@ function ItemMessage({
                     artifacts={editor.artifacts}
                     cliBinding={editor.cliBinding}
                     teammate={editor.teammate}
-                    onCancel={onEditCancel}
+                    onCancel={() => onEditCancel(message.id)}
                     onSend={(edit) => editor.send(message.id, edit)}
+                    sendOff={editor.sendOff}
                     sendChoices={editor.loadSendChoices ? { load: () => editor.loadSendChoices!(message.id), trigger: "edit" } : undefined}
                     sendTitle="Send the edited message as a new branch from here (Ctrl/⌘+Enter)"
                   />

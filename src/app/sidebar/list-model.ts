@@ -14,8 +14,9 @@
  *   active branches in the list's order, each with its first sessions and its own "n more", then "n more branches".
  *   While the list is narrowed it lists a project's matches as one page, under the headings of their branches in the
  *   order of each branch's first session, and "n more" ends the project's branches.
- * - **None** and **Status**: every project's sessions in one list under captions (Today, Yesterday, Earlier; Needs
- *   you, Waiting for their owner, Working, Done and idle), each with its project's tile; "Show more".
+ * - **In sections** (shared/sidebar-sections.ts), the inbox's or the user's own: each a caption that opens and closes, with
+ *   the chats its rule has, each with its project's tile, and "n more". Then what no rule has: the folders and projects as
+ *   above, under a caption, or one more section, or nothing.
  *
  * While a filter is on, the projects and folders with matches are open and the others are left out, as are "n more" and
  * the quiet rows; a team chosen in Whose narrows the list the same way, to the projects with that team's other
@@ -23,16 +24,19 @@
  * shows its 5 latest, what is at work, the open session's line and, while a filter is on, the ones a conversation
  * matches through, then "n more".
  *
- * While a page loads (a project just opened, an "n more", a branch heading's "n more", "n more branches", "Show
- * more"), the response shown is the previous one: skeleton rows stand where the sessions asked for will be, and "n
+ * While a page loads (a project just opened, an "n more", a branch heading's "n more", "n more branches"),
+ * the response shown is the previous one: skeleton rows stand where the sessions asked for will be, and "n
  * more" already says what will be left, so the rows that arrive take the skeletons' places.
  */
-import { chatFilterMatches, executionChatStatuses, executionNeedsOwner, type ChatFilter, type ChatFilterFacts, type ChatStatus } from "../../../shared/chat-filter";
+import { chatFilterMatches, executionChatStatuses, executionNeedsOwner, type ChatFilter, type ChatFilterClock, type ChatFilterFacts, type ChatStatus } from "../../../shared/chat-filter";
+import type { BranchReview } from "../../../shared/branch-state";
 import { sessionExecutionOf } from "../../../shared/session-execution";
 import type { IconColor } from "../../../shared/project-icon";
 import { folderColor, folderGroupKey, type FolderTree, type SidebarFolder } from "../../../shared/sidebar-folders";
-import { isTeamWorkspaceKey } from "../../../shared/teams";
+import { REST_SECTION, sectionGroupKey, type NamedSections } from "../../../shared/sidebar-sections";
+import { isTeamWorkspaceKey, teamProjectFilterNames, teamProjectOfGroup } from "../../../shared/teams";
 import type { SessionFamilies } from "@/app/components/session-family";
+import { branchReviewOf } from "./branch-state";
 import type { ListGrouping, ListOrder } from "./head-state";
 import { sessionActiveAt, type ListSession, type OwnListSession, type SessionListGroup, type SessionListResponse, type TeammateListSession } from "./list-data";
 import { folderRowKey } from "@/app/folders/folder-keys";
@@ -43,6 +47,8 @@ import { conversationTree, type ConversationFacts, type RowSubagents, type TreeP
 
 export type RowEntry =
   | { kind: "caption"; key: string; text: string; count?: number }
+  /** A section of the list, by its group (`section:<ID>`). */
+  | ({ kind: "section"; key: string; group: string; name: string; open: boolean } & Holds)
   /** A folder of the user's. `count` and `hides` are of every chat under it, in its folders and projects too. */
   | ({ kind: "folder"; key: string; parentKey?: string; level: number; folder: SidebarFolder; color: IconColor | null; open: boolean; /** The chats in it, not those in its folders and projects. */ own: number; /** The projects in it that the list has: no archived one. */ projects: number } & Holds)
   /** Its chats include those in its folders. */
@@ -71,19 +77,21 @@ export type RowEntry =
   /** "n more": what it pages (`page`), how many it adds and how many are left. */
   | { kind: "more"; key: string; parentKey?: string; level: number; page: PageTarget; count: number; remaining: number }
   /** An open project or folder with nothing in it yet: offers to start a new chat. */
+  /** Says of an open group with nothing left in it how many of its chats are in sections. */
+  | { kind: "in-sections"; key: string; level: number; count: number }
   | { kind: "start-chat"; key: string; parentKey: string; level: number; place: { projectId: string } | { folder: SidebarFolder } }
   /** New project, the last row of an account without one: a quiet row, or a full-width button where it is all the list shows. */
   | { kind: "new-project"; key: string; button: boolean }
   /** Sessions on their way: `count` skeleton rows where a loading page's sessions will be. Not a row of the tree. */
   | { kind: "skeleton"; key: string; level: number; count: number };
 
-/** What a group has under it: how many chats, and while it is closed what they hide of the user's own work. */
-export type Holds = { count: number; hides: Hidden | null };
+/** What a group has under it: how many chats, and while it is closed what they hide of the user's own work. `elsewhere`: how
+ * many more would be there, but are in sections. */
+export type Holds = { count: number; hides: Hidden | null; elsewhere?: number };
 
-/** What a "n more" pages: the list without project rows, a group's sessions, a branch heading's sessions (by
- * branch), or a project's branches (by branch). */
+/** What a "n more" pages: a group's sessions, a branch heading's sessions (by branch), or a project's branches (by
+ * branch). */
 export type PageTarget =
-  | { kind: "flat" }
   | { kind: "group"; group: string }
   | { kind: "branch"; group: string; branch: string }
   | { kind: "branches"; group: string };
@@ -96,14 +104,16 @@ export type ListModel = {
    * lets in ("2 of 12 chats"); with a team chosen in Whose alone, how many sessions of its other members show; with one
    * folder alone, how many are in it. */
   narrowed: { kind: "filter"; shown: number; total: number } | { kind: "team"; shown: number; team: string } | { kind: "folder"; shown: number; folder: string } | null;
-  /** Why the list has no session rows: no session yet, none matches the filter, or a team chosen in Whose
-   * has none of its other members'. */
-  empty: "no-sessions" | "no-match" | "no-team-sessions" | null;
+  /** Why the list has no session rows: no session yet, none matches the filter, a team chosen in Whose has none of its other
+   * members', or none fits a section and the others aren't shown. */
+  empty: "no-sessions" | "no-match" | "no-team-sessions" | "no-section" | null;
 };
 
 export type ListModelInput = {
   data: SessionListResponse;
   grouping: ListGrouping;
+  /** The sections the list is in, and what stands after them; null for the folders and projects alone. */
+  sections: NamedSections | null;
   order: ListOrder;
   /** The filter the server applied; null without one. */
   filter: ChatFilter | null;
@@ -156,7 +166,6 @@ export type ListAsked = {
   group: (group: string) => number;
   branch: (group: string, branch: string) => number;
   branches: (group: string) => number;
-  flat: number;
 };
 
 /** At most this many skeleton rows stand for a loading page. */
@@ -171,78 +180,72 @@ export const GROUP_MORE = 10;
 /** By branch: how many branches an open project lists at first, and how many more "n more branches" adds. */
 export const BRANCHES_FIRST = 5;
 export const BRANCHES_MORE = 10;
-/** The list without project rows: its first page, and what "Show more" adds. */
-export const FLAT_PAGE = 50;
 
 type ExecutionRow = Parameters<typeof sessionExecutionOf>[0];
+
+/** The branch a session is on; null for one without a project. */
+const branchOf = (session: ListSession): string | null => (session.kind === "teammate" ? session.branchName : session.target.type === "project" ? session.target.branchName : null);
 
 /** What the filter's statuses are of a session: as the server reads them (`executionChatStatuses`). */
 function statusesOf(row: ExecutionRow, root: boolean): Set<ChatStatus> {
   return executionChatStatuses(sessionExecutionOf(row), { root });
 }
 
-/** What only the owner knows of their conversations: whether they have seen it. */
-export type OwnerFilterFacts = { isUnseen: (sessionId: string) => boolean };
+/** What the filter asks of a conversation that its rows don't hold: whether its owner has seen it, its branch's review as
+ * its row shows it, and what the list calls its project (`ChatFilterFacts`). */
+export type ListFilterFacts = {
+  isUnseen: (sessionId: string) => boolean;
+  reviewOf: (root: ListSession) => BranchReview | null;
+  projectsOf: (root: ListSession) => ReadonlyArray<string | null>;
+};
 
-/** What the filter knows of a conversation's main session: a teammate's has no unseen or draft. */
-export function conversationFilterFacts(root: ListSession, owner: OwnerFilterFacts): ChatFilterFacts {
+/** What the filter knows of a conversation's main session, whose row has the whole conversation's activity: a teammate's has
+ * no unseen or draft. */
+export function conversationFilterFacts(root: ListSession, list: ListFilterFacts): ChatFilterFacts {
   const own = root.kind === "own";
   return {
     name: root.name,
-    needsYou: own && (owner.isUnseen(root.id) || executionNeedsOwner(sessionExecutionOf(root))),
-    unseen: own && owner.isUnseen(root.id),
+    needsYou: own && (list.isUnseen(root.id) || executionNeedsOwner(sessionExecutionOf(root))),
+    unseen: own && list.isUnseen(root.id),
     draft: own && !!sessionExecutionOf(root).draft,
     statuses: statusesOf(root, true),
+    review: list.reviewOf(root),
+    projects: list.projectsOf(root),
+    branch: branchOf(root),
+    activeAt: Date.parse(sessionActiveAt(root)),
+    createdAt: Date.parse(root.createdAt ?? ""),
   };
 }
 
+const startOfDay = (at: Date) => new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+/** What the filter's periods are counted from on this device: now, and when the day began here. */
+export const deviceClock = (now: Date): ChatFilterClock => ({ now: now.getTime(), today: startOfDay(now) });
+
 /** Sub-agents a conversation matches the filter through (with the main chat's name and the sub-agent's own
  * statuses), with their listed ancestors: they show while the filter is on. */
-export function matchedThroughSubagents(filter: ChatFilter | null, root: ListSession, families: SessionFamilies<ListSession>, owner: OwnerFilterFacts): Set<string> {
+export function matchedThroughSubagents(filter: ChatFilter | null, root: ListSession, families: SessionFamilies<ListSession>, list: ListFilterFacts, clock: ChatFilterClock): Set<string> {
   const shown = new Set<string>();
   if (!filter) return shown;
-  const facts = conversationFilterFacts(root, owner);
-  if (chatFilterMatches(filter, facts)) return shown;
+  const facts = conversationFilterFacts(root, list);
+  if (chatFilterMatches(filter, facts, clock)) return shown;
   for (const session of families.descendantsOf(root.id)) {
     const own = session.kind === "own";
     const execution = sessionExecutionOf(session);
     const subFacts: ChatFilterFacts = { ...facts, needsYou: own && executionNeedsOwner(execution), draft: facts.draft || (own && !!execution.draft), statuses: statusesOf(session, false) };
-    if (!chatFilterMatches(filter, subFacts)) continue;
+    if (!chatFilterMatches(filter, subFacts, clock)) continue;
     shown.add(session.id);
     for (const ancestor of families.ancestorsOf(session.id)) if (ancestor.id !== root.id) shown.add(ancestor.id);
   }
   return shown;
 }
 
-/**
- * The bucket of the grouping by status, as the server orders it (`statusFirst`): 0 needs the user (their own,
- * unseen, asking or paused until they act), 1 waits for its owner (a teammate's, asking or paused), 2 works, 3 the
- * rest. A conversation counts what any of its sessions does.
- */
-export function statusBucket(root: ListSession, sessions: readonly ListSession[], isUnseen: (sessionId: string) => boolean): 0 | 1 | 2 | 3 {
-  const statuses = new Set<ChatStatus>();
-  let attention = false;
-  for (const session of [root, ...sessions]) {
-    for (const status of statusesOf(session, session === root)) statuses.add(status);
-    if (executionNeedsOwner(sessionExecutionOf(session))) attention = true;
-  }
-  if (root.kind === "own" && (attention || isUnseen(root.id))) return 0;
-  if (root.kind === "teammate" && attention) return 1;
-  if (statuses.has("running") || statuses.has("waiting")) return 2;
-  return 3;
-}
+/** Whether a conversation needs its owner, the user: it is unseen, or any of its sessions asks them something or waits for
+ * them to resume it. */
+export const conversationNeedsOwner = (root: ListSession, sessions: readonly ListSession[], isUnseen: (sessionId: string) => boolean): boolean =>
+  root.kind === "own" && (isUnseen(root.id) || [root, ...sessions].some((session) => executionNeedsOwner(sessionExecutionOf(session))));
 
-const BUCKET_CAPTIONS = ["Needs you", "Waiting for their owner", "Working", "Done and idle"] as const;
-
-/** The day a row's time falls on, as the list without groups captions it. */
-function dayCaption(at: string | null | undefined, now: Date): "Today" | "Yesterday" | "Earlier" {
-  const time = at ? new Date(at) : null;
-  if (!time || Number.isNaN(time.getTime())) return "Earlier";
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (time.getTime() >= startOfToday) return "Today";
-  if (time.getTime() >= startOfToday - 86_400_000) return "Yesterday";
-  return "Earlier";
-}
+/** What a conversation's agents do, as the statuses in View: any of its sessions'. */
+export const conversationStatuses = (root: ListSession, sessions: readonly ListSession[]): string => [...new Set([root, ...sessions].flatMap((session) => [...statusesOf(session, session === root)]))].sort().join();
 
 /** Whether an item of the list's projects is a team project. */
 export const isTeamProject = (item: ListProject | ListTeamProject): item is ListTeamProject => "kind" in item && item.kind === "team-project";
@@ -260,18 +263,29 @@ export function buildListModel(input: ListModelInput): ListModel {
   const filtered = !!input.filter;
   // A filter, or a team in Whose: the list holds only what matches, in the shape a filter gives it.
   const narrowed = filtered || input.team !== null;
-  const flat = input.grouping === "none" || input.grouping === "status";
   const lookup = (id: string): ListSession | undefined => input.ownById.get(id) ?? input.teammateById.get(id);
   // The project a session is in: a teammate's conversation's is the user's, or a team project.
   const placeOf = (session: ListSession): string | null =>
     session.kind === "teammate" ? (session.group ?? session.readerProjectId) : session.target.type === "project" ? session.target.projectId : null;
-  const branchOf = (session: ListSession): string | null => (session.kind === "teammate" ? session.branchName : session.target.type === "project" ? session.target.branchName : null);
 
   /** The conversations the server listed, in any group or the flat page: what a filter lets in. */
   const listedRoots = new Set<string>([...data.roots, ...data.groups.flatMap((group) => group.roots)]);
 
+  // What the filter asks of a conversation beyond its rows: the reviews of the listed branches, and the list's names for the
+  // projects, as the server had them.
+  const reviews = new Map(filtered ? data.branches.map((branch) => [`${branch.projectId}\u0000${branch.branchName}`, branchReviewOf(branch.state)] as const) : []);
+  const filterFacts: ListFilterFacts = {
+    isUnseen: input.isUnseen,
+    reviewOf: (root) => (root.kind === "teammate" ? (root.review ?? null) : (reviews.get(`${placeOf(root)}\u0000${branchOf(root)}`) ?? null)),
+    projectsOf: (root) => {
+      const place = placeOf(root), repository = place === null ? null : teamProjectOfGroup(place);
+      const name = place === null ? undefined : input.projectOf(place)?.label;
+      return repository === null ? [name ?? null] : teamProjectFilterNames(repository, name);
+    },
+  };
+  const clock = deviceClock(input.now);
   /** Sub-agents a conversation matches the filter through, with their listed ancestors: shown while the filter is on. */
-  const matchedThrough = (root: ListSession, families: SessionFamilies<ListSession>): Set<string> => matchedThroughSubagents(input.filter, root, families, input);
+  const matchedThrough = (root: ListSession, families: SessionFamilies<ListSession>): Set<string> => matchedThroughSubagents(input.filter, root, families, filterFacts, clock);
 
   /** A conversation's rows: its main session, then the sub-agents its open groups show, as a tree, and each open
    * group's "n more" (subagent-tree.ts). */
@@ -383,9 +397,15 @@ export function buildListModel(input: ListModelInput): ListModel {
   const groupsOf = (projectId: string): string[] => [projectId, ...input.folders.childrenOf({ projectId }).flatMap(groupsUnder)];
   const holds = (keys: readonly string[]): Holds => {
     const under = keys.flatMap((key) => groupByKey.get(key) ?? []);
-    return { count: under.reduce((sum, group) => sum + group.total, 0), hides: under.some((group) => group.asking) ? "asking" : under.some((group) => group.running) ? "running" : under.some((group) => group.unseen) ? "unseen" : null };
+    const elsewhere = data.inSections ? keys.reduce((sum, key) => sum + (data.inSections![key] ?? 0), 0) : 0;
+    return { ...(elsewhere ? { elsewhere } : {}), count: under.reduce((sum, group) => sum + group.total, 0), hides: under.some((group) => group.asking) ? "asking" : under.some((group) => group.running) ? "running" : under.some((group) => group.unseen) ? "unseen" : null };
   };
   type Place = { level: number; parentKey?: string };
+  /** What an open group with nothing in it shows: where its chats are, or how to start one. */
+  const emptyRow = (key: string, groupKey: string, level: number, place: Extract<RowEntry, { kind: "start-chat" }>["place"]) => {
+    const count = data.inSections?.[groupKey];
+    rows.push(count ? { kind: "in-sections", key: `${key}/in-sections`, level, count } : { kind: "start-chat", key: `${key}/start-chat`, parentKey: key, level, place });
+  };
 
   const projectBlock = (project: ListProject, pinned: boolean, { level, parentKey }: Place = { level: 0 }) => {
     const group = groupByKey.get(project.id);
@@ -399,8 +419,7 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const folder of input.folders.childrenOf({ projectId: project.id })) folderBlock(folder, { level: level + 1, parentKey: key });
     if (!group) return;
     groupSessions(group, key, project.id, level + 1);
-    // An open project with no sessions offers to start a new chat.
-    if (!narrowed && group.total === 0 && rows.length === before) rows.push({ kind: "start-chat", key: `${key}/start-chat`, parentKey: key, level: level + 1, place: { projectId: project.id } });
+    if (!narrowed && group.total === 0 && rows.length === before) emptyRow(key, project.id, level + 1, { projectId: project.id });
   };
 
   /** A team project: its group while the response has one (Whose and the filter let its teammates' sessions in). */
@@ -411,6 +430,8 @@ export function buildListModel(input: ListModelInput): ListModel {
     const open = input.isOpen(project.id);
     rows.push({ kind: "team-project", key, parentKey, level, project, open, group });
     if (open) groupSessions(group, key, project.id, level + 1);
+    const elsewhere = open && !group.total ? data.inSections?.[project.id] : undefined;
+    if (elsewhere) rows.push({ kind: "in-sections", key: `${key}/in-sections`, level: level + 1, count: elsewhere });
   };
 
   const projectsIn = (folderId: string, place: Place = { level: 0 }) => {
@@ -434,14 +455,15 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const child of input.folders.childrenOf({ folderId: folder.id })) folderBlock(child, inside);
     projectsIn(folder.id, inside);
     if (group) groupSessions(group, key, groupKey, level + 1, folder.projectId === null);
-    if (!narrowed && rows.length === before) rows.push({ kind: "start-chat", key: `${key}/start-chat`, parentKey: key, level: level + 1, place: { folder } });
+    if (!narrowed && rows.length === before) emptyRow(key, groupKey, level + 1, { folder });
   };
 
   const sortKey = (session: ListSession) =>
     input.order === "created" ? -Date.parse(session.createdAt ?? "") || 0 : input.order === "name" ? 0 : -Date.parse(sessionActiveAt(session)) || 0;
 
-  // Pinned projects and sessions stay first in every grouping.
-  const pinnedProjects = input.pinnedProjects.filter((project) => !narrowed || holds(groupsOf(project.id)).count > 0);
+  // What is pinned stays first in every layout: a project's row only where projects have one.
+  const byProject = !input.sections || input.sections.rest?.by === "project";
+  const pinnedProjects = input.pinnedProjects.filter((project) => byProject && (!narrowed || holds(groupsOf(project.id)).count > 0));
   const pinnedSessions = input.pinnedSessionIds
     .flatMap((id) => input.ownById.get(id) ?? [])
     .filter((session) => !narrowed || listedRoots.has(session.id))
@@ -457,41 +479,23 @@ export function buildListModel(input: ListModelInput): ListModel {
     for (const session of pinnedSessions) conversation(session, { level: 1, context: "flat", project: projectOf(session), keyPrefix: "pin/" });
   }
 
-  if (flat) {
-    let roots = data.roots.flatMap((id) => lookup(id) ?? []);
-    const families = (root: ListSession) => (root.kind === "own" ? input.ownFamilies.descendantsOf(root.id) : input.teammateFamilies.descendantsOf(root.id)) as ListSession[];
-    const buckets = new Map<string, 0 | 1 | 2 | 3>();
-    if (input.grouping === "status") {
-      for (const root of roots) buckets.set(root.id, statusBucket(root, families(root), input.isUnseen));
-      // The server orders by its buckets; the list's own view of a status is fresher, and a caption shows once.
-      roots = roots.map((root, index) => ({ root, index })).sort((left, right) => buckets.get(left.root.id)! - buckets.get(right.root.id)! || left.index - right.index).map(({ root }) => root);
-    }
-    const captionOf = (root: ListSession): string | null =>
-      input.grouping === "status"
-        ? BUCKET_CAPTIONS[buckets.get(root.id)!]
-        : input.order === "name"
-          ? null
-          : dayCaption(input.order === "created" ? root.createdAt : sessionActiveAt(root), input.now);
-    const captions: Array<Extract<RowEntry, { kind: "caption" }>> = [];
-    for (const root of roots) {
-      const text = captionOf(root);
-      if (text !== null && text !== captions.at(-1)?.text) {
-        const entry: Extract<RowEntry, { kind: "caption" }> = { kind: "caption", key: `caption:${text}`, text, count: input.grouping === "status" ? 0 : undefined };
-        captions.push(entry);
-        rows.push(entry);
-      }
-      const current = captions.at(-1);
-      if (current && current.count !== undefined) current.count += 1;
-      conversation(root, { level: 1, context: "flat", project: projectOf(root), keyPrefix: "f/" });
-    }
-    // The sessions not listed yet are the last caption's where no status comes after it; else how many are its is unknown.
-    const last = captions.at(-1);
-    if (last?.count !== undefined && data.total > data.roots.length) last.count = last.text === BUCKET_CAPTIONS[3] ? last.count + data.total - data.roots.length : undefined;
-    const listed = pending("f", 1, data.roots.length, Math.min(data.total, input.asked.flat));
-    const remaining = Math.max(0, data.total - listed);
-    if (remaining > 0) rows.push({ kind: "more", key: "f/more", level: 1, page: { kind: "flat" }, count: Math.min(FLAT_PAGE, remaining), remaining });
-  } else if (only) {
+  /** A section with its chats, each with its project; one without a chat is left out. */
+  const sectionBlock = (id: string, name: string) => {
+    const groupKey = sectionGroupKey(id), group = groupByKey.get(groupKey);
+    if (!group || (!group.total && !group.roots.length)) return;
+    const key = `s:${id}`, open = input.isOpen(groupKey);
+    rows.push({ kind: "section", key, group: groupKey, name, open, ...holds([groupKey]) });
+    if (open) groupSessions(group, key, groupKey, 1, true);
+  };
+  for (const section of only ? [] : (input.sections?.sections ?? [])) sectionBlock(section.id, section.name);
+  const rest = input.sections?.rest;
+  const before = rows.length;
+  if (only) {
     folderBlock(only);
+  } else if (input.sections && !rest) {
+    // The chats no rule fits are not in this sidebar.
+  } else if (rest?.by === "time") {
+    sectionBlock(REST_SECTION, rest.name);
   } else {
     for (const folder of input.folders.childrenOf(null)) folderBlock(folder);
     // The chats without a project are the first group, above the projects: only what is pinned and the folders stay above
@@ -503,12 +507,14 @@ export function buildListModel(input: ListModelInput): ListModel {
       if (open) groupSessions(workspace, "w", WORKSPACE_GROUP, 1);
     }
     projectsIn("");
+    // What is left has its name after a section: with none above it, it is the list.
+    if (rest && rows.length > before && rows.some((row) => row.kind === "section")) rows.splice(before, 0, { kind: "caption", key: "caption:rest", text: rest.name });
   }
   // New project is the head's (ChatsHead.tsx). An account without a project has it as the list's last row too, a quiet one
   // under what it has (chats without a project, a team's projects), and as a full-width button where that is all.
   if (!narrowed && !only && !input.hasProjects) rows.push({ kind: "new-project", key: "new-project", button: rows.length === 0 });
 
-  const shown = flat ? data.total : data.groups.reduce((sum, group) => sum + group.total, 0);
+  const shown = data.groups.reduce((sum, group) => sum + group.total, 0);
   // The open chat keeps its row once it is archived, where it counts nowhere; a closed group's sessions count.
   const listsAny = shown > 0 || rows.some((row) => row.kind === "session");
   return {
@@ -516,6 +522,6 @@ export function buildListModel(input: ListModelInput): ListModel {
     shownOwnRoots: [...shownOwn.values()],
     // One folder alone is said first, whatever else is on: of all chats, the filter's words would say too much.
     narrowed: only ? { kind: "folder", shown, folder: only.name } : filtered ? { kind: "filter", shown, total: data.counts.scope } : input.team !== null ? { kind: "team", shown, team: input.team } : null,
-    empty: listsAny ? null : filtered ? "no-match" : input.team !== null ? "no-team-sessions" : data.counts.scope === 0 ? "no-sessions" : null,
+    empty: listsAny ? null : filtered ? "no-match" : input.team !== null ? "no-team-sessions" : data.counts.scope === 0 ? "no-sessions" : input.sections && !only ? "no-section" : null,
   };
 }

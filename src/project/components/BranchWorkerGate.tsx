@@ -66,8 +66,9 @@ export function BranchWorkerGate({
   /** The worker chosen, first by the gate and then by the person. */
   onSelected?: (label: string) => void;
   /** `remote`: the selected machine is a remote, with no checkout of the branch.
-   * `restricted`: a remote that signed in without Full access, whose shells get none of your credentials. */
-  children: (workerLabel: string, remote: boolean, restricted: boolean) => ReactNode;
+   * `restricted`: a remote that signed in without Full access, whose shells get none of your credentials.
+   * `awaySince`: when it last checked in, while it is away; null while it is connected. */
+  children: (workerLabel: string, remote: boolean, restricted: boolean, awaySince: number | null) => ReactNode;
 }) {
   const storageKey = savedWorkerKey(projectId, branchName);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
@@ -101,6 +102,14 @@ export function BranchWorkerGate({
 
   const selectedWorker = workers.find((worker) => worker.label === selectedLabel);
   const ready = selectedWorker?.live === true;
+  // What was shown stays while its worker is away, for an update or a lost connection: a shell waits for its worker by
+  // itself, with its screen, what is typed meanwhile and the focus. Only a worker that was removed takes it along.
+  const shownRef = useRef<{ label: string; remote: boolean; restricted: boolean } | null>(null);
+  if (ready) shownRef.current = { label: selectedWorker.label, remote: selectedWorker.remote === true, restricted: selectedWorker.restricted === true };
+  const shown = shownRef.current?.label === selectedLabel && (selectedWorker || !loaded) ? shownRef.current : null;
+  const awayNotice = shown && selectedWorker && !ready ? `${shown.label} is disconnected${selectedWorker.lastSeen ? `, ${selectedWorker.lastSeen}` : ""}` : null;
+  const awaySinceRef = useRef<number | null>(null);
+  awaySinceRef.current = awayNotice ? awaySinceRef.current ?? Date.now() - (selectedWorker?.silentMs ?? 0) : null;
   // A stale worker stays usable; the gate says when it was last seen. One
   // below the server's declared minimum keeps its running shells, but opens
   // no new one until it updates.
@@ -122,7 +131,7 @@ export function BranchWorkerGate({
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-2">
         <div className="min-w-0">
           <p className="text-sm font-medium">{feature}</p>
-          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice || repairNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? repairNotice ?? remoteNotice ?? undefined}>
+          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice || repairNotice || awayNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? repairNotice ?? remoteNotice ?? awayNotice ?? undefined}>
             {ready
               ? updateNotice
                 ? `Using ${selectedWorker.label} · update required: new shells are refused until it updates`
@@ -131,7 +140,9 @@ export function BranchWorkerGate({
                 : staleNotice
                 ? `Using ${selectedWorker.label} · not responding, ${selectedWorker.lastSeen ?? "last seen unknown"}`
                 : repairNotice ?? remoteNotice ?? `Using ${selectedWorker.label}`
-              : `Select a connected worker to use ${feature.toLowerCase()}.`}
+              : shown
+                ? awayNotice ?? `Using ${shown.label}`
+                : `Select a connected worker to use ${feature.toLowerCase()}.`}
           </p>
         </div>
         <WorkerSelector
@@ -150,9 +161,9 @@ export function BranchWorkerGate({
         />
       </div>
 
-      {ready && selectedLabel ? (
-        <div key={selectedLabel} className="flex min-h-0 flex-1 flex-col">
-          {children(selectedLabel, selectedWorker?.remote === true, selectedWorker?.restricted === true)}
+      {shown ? (
+        <div key={shown.label} className="flex min-h-0 flex-1 flex-col">
+          {children(shown.label, shown.remote, shown.restricted, awaySinceRef.current)}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/5 px-6 text-center">

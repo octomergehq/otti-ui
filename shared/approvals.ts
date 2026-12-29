@@ -43,7 +43,7 @@ export const approvalSummarySchema = z.object({
   title: z.string(),
   /** What it does, after "asks to": "create the API key “ci” with Full access". */
   what: z.string(),
-  /** Who asks, as a sentence starts: "The agent in “Set up deploys”". */
+  /** Who asks, as a sentence starts: "The agent in “Set up deploys”", "A command in the Shell of “Set up deploys”". */
   asker: z.string(),
   chat: chatReferenceSchema.nullable(),
   createdAt: z.string(),
@@ -58,6 +58,8 @@ export const approvalViewSchema = approvalSummarySchema.extend({
   rows: z.array(z.object({ name: z.string(), value: z.string(), path: z.string().optional() })),
   /** The computer the agent runs on, or the one the command-line tool or the desktop app is signed in on. */
   computer: z.string().nullable(),
+  /** A command in the chat's Shell asks, not its agent. Whoever has a sign-in, a key or an agent of the account can open one. */
+  shell: z.boolean(),
   /** The person's message the agent was working on, while its chat still has it. `chat` when it is another chat's. */
   message: z
     .object({

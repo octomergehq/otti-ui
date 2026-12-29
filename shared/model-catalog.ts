@@ -29,6 +29,9 @@ export const MODEL_DESCRIPTION_MAX_LENGTH = 500;
 export const MODEL_ID_MAX_LENGTH = 200;
 /** A model's display name, shown in menus instead of its ID. */
 export const MODEL_DISPLAY_NAME_MAX_LENGTH = 200;
+/** A model connection's name and address, as people type them. */
+export const CONNECTION_NAME_MAX_LENGTH = 200;
+export const CONNECTION_ADDRESS_MAX_LENGTH = 2048;
 export const MAX_CATALOG_MODELS = 200;
 /** The catalog's limits on a model's context window and output limit, in tokens. */
 export const MAX_CONTEXT_WINDOW = 100_000_000;
@@ -63,7 +66,7 @@ export const catalogModelSchema = z
     maxOutputTokens: z.number().int().min(1).max(MAX_OUTPUT_TOKENS).optional(),
     /** Static provider options of the connection kind (its SDK's own options), sent with every request; the effort is merged over them. */
     providerOptions: z.record(z.string(), z.unknown()).optional(),
-    /** Optional API-equivalent pricing preset (USD / 1M tokens) imported from an upstream manifest, `/models` listing, or Admin API. */
+    /** Optional API-equivalent pricing preset (USD / 1M tokens) imported from an upstream manifest, `/models` listing, or set by an administrator. */
     pricing: modelCostRateSchema.optional(),
   })
   .strict();

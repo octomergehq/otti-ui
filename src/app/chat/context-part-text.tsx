@@ -18,6 +18,7 @@ import { defaultRehypePlugins, defaultRemarkPlugins, defaultUrlTransform, type S
 import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { MarkdownLink, Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
+import { endlessWordClass } from "@/lib/endless-words";
 import { cn } from "@/lib/utils";
 import { PreviewBoundary } from "@/project/components/TextFilePreview";
 import type { ContextSectionId } from "../../../shared/context-sections";
@@ -173,7 +174,7 @@ export function ContextTextPreview({ partId, text }: { partId: string; text: str
           <p role="status" className="text-xs text-muted-foreground">
             The preview failed. Showing the source.
           </p>
-          <pre className="font-mono text-xs leading-5 break-words whitespace-pre-wrap text-foreground/90">{text}</pre>
+          <pre className={cn("font-mono text-xs leading-5 break-words whitespace-pre-wrap text-foreground/90", endlessWordClass(text))}>{text}</pre>
         </div>
       }
     >

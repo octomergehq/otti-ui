@@ -465,7 +465,7 @@ export function WorkerDetailsSheet({
             </DetailRow>
           ) : null}
           <DetailRow term="Tools">
-            <WorkerToolsList tools={worker.identity?.tools} now={now} platform={hostInfoString(worker.hostInfo, "platform")} />
+            <WorkerToolsList tools={worker.identity?.tools} now={now} platform={hostInfoString(worker.hostInfo, "platform")} remote={!!worker.remote} />
           </DetailRow>
           <DetailRow term="Version">
             {workerVersionSummary(worker)}

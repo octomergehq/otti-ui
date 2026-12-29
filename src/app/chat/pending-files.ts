@@ -49,6 +49,11 @@ export function deduplicateFilename(name: string, existingNames: Set<string>): s
   return free;
 }
 
+/** What a file on this device is called: as on the device, or as the text calls it when another file has that name already. */
+export function pendingFileLabel(file: PendingFile): string {
+  return sanitizePendingFilename(file.file.name) === file.filename ? file.file.name : file.filename;
+}
+
 export function revokePendingFilePreview(file: PendingFile): void {
   if (file.previewUrl) {
     URL.revokeObjectURL(file.previewUrl);

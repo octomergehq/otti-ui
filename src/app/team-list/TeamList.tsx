@@ -104,7 +104,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
   const groups = useSubagentGroups(PAGE_SUBAGENTS_KEY, NO_REVEAL, filterText);
   const factsOf = useConversationFacts(families);
   const model = useMemo(
-    () => (data ? buildTeamListModel({ data, grouping: head.grouping, filter, viewerId, items, families, groups, factsOf }) : null),
+    () => (data ? buildTeamListModel({ data, grouping: head.grouping, filter, viewerId, items, families, groups, factsOf, now: new Date() }) : null),
     [data, head.grouping, filter, viewerId, items, families, groups, factsOf],
   );
 

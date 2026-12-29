@@ -9,6 +9,7 @@ import { useNavigate } from "@richie-router/react";
 import { ChevronDown, ChevronRight, GitBranch, MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { countChats } from "@/app/chat-counts";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { BranchName } from "./BranchName";
@@ -101,6 +102,17 @@ export function QuietRow({
           <span className={cn("list-caps text-[10.5px] tabular-nums", QUIET_TEXT)}>{count}</span>
         </Mark>
       ) : null}
+    </div>
+  );
+}
+
+/** In an open folder or project that has nothing left, while the list is in sections: how many of its chats are in one. */
+export function InSectionsRow({ level, count }: { level: number; count: number }) {
+  return (
+    <div role="presentation" className={cn("flex min-w-0 items-center", ROW_HEIGHT.quiet)} style={roomStyle(6, 6)}>
+      <Indent level={level} />
+      <RowIcon />
+      <RowName className={cn("text-[12px]", QUIET_TEXT)}>{countChats(count)} in sections above</RowName>
     </div>
   );
 }

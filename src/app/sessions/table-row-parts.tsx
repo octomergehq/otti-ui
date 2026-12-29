@@ -23,6 +23,8 @@ import { branchGitMark, listedBranchRow, teammateGitMark, UNKNOWN_BRANCH_ROW, ty
 import { sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
 import { MenuButton, useRowMenu } from "@/app/sidebar/menu";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
+import type { Icon } from "@/app/sidebar/project-icons";
+import { NoProjectTile, ProjectTile } from "@/app/sidebar/ProjectTile";
 import { useRows, type BranchFacts } from "@/app/sidebar/rows-context";
 import { TeammateSessionMenu } from "@/app/sidebar/TeammateSessionMenu";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
@@ -93,9 +95,21 @@ export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
     git,
     owner: session.kind === "teammate" ? session.owner.name : null,
     projectName: rows.projectLabel(place.projectId),
+    projectIcon: place.projectId ? rows.projectIcon?.(place.projectId) : null,
     // Unseen is a main session's, and the owner's.
     unseen: own && !sub && isUnseen(session.id),
   };
+}
+
+/** The project a row works in: its icon, the dashed circle of a chat without one, and its name. `quiet`: it is that of the
+ * row above, whose icon says it already. */
+export function ProjectName({ icon, name, quiet = false, title }: { icon: Icon | null | undefined; name: string; quiet?: boolean; title?: string }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5" title={title}>
+      {icon === undefined ? null : <span className={cn("flex shrink-0", quiet && "opacity-55")}>{icon ? <ProjectTile icon={icon} size={14} /> : <NoProjectTile />}</span>}
+      <span className="min-w-0 truncate">{name}</span>
+    </span>
+  );
 }
 
 /** Where a session's branch opens: the user's own branch's page, or a teammate's branch in their team. */

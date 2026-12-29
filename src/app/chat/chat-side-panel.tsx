@@ -119,15 +119,16 @@ type PanelOpenOptions = {
 };
 
 /** Which chat's page shows the sidebar on a large desktop: an owner's project chat, with its branch's tabs, an owner's
- * workspace chat, which has no branch, or a teammate's shared session,
+ * workspace chat, which has no branch, or a teammate's shared session or a published chat,
  * read-only, with its branch's Git and Code: Shell and Settings are its owner's. */
-export type ChatSidebarPage = "branch" | "workspace" | "shared";
+export type ChatSidebarPage = "branch" | "workspace" | "shared" | "published";
 
 /** The branch's tabs each page's sidebar has. */
 const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
   branch: BRANCH_PANEL_VIEWS,
   workspace: [],
   shared: ["git", "code"],
+  published: ["git", "code"],
 };
 
 /**
@@ -137,14 +138,15 @@ const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
  */
 export type ChatSidebarControl = {
   /** The tab shown, or marked while the sidebar is folded: the address's (`?view=`), else the last tab used in this
-   * browser, else Plan. */
+   * browser, else Plan (on a published chat the one its page names, `setDefaultTab`). */
   tab: ChatSidebarTab;
   /** Its place (Code's file, Settings' section, the file's or the command's). */
   place: PanelPlace;
   /** The branch's tabs the sidebar has: all of them on a project chat (Git, Shell, Code, Settings), Git and Code on a
    * teammate's shared session, none on a workspace chat. */
   branchTabs: readonly BranchPanelView[];
-  /** Only the strip shows. Kept in this browser. */
+  /** Only the strip shows: the reader's choice, kept in this browser, or a published chat has nothing to show by
+   * itself. */
   folded: boolean;
   toggleFolded: () => void;
   /** A tab's button in the strip: opens its tab (unfolding the sidebar), or folds the sidebar when its tab is open. */
@@ -227,6 +229,9 @@ type ChatSidePanelContextValue = {
   /** A teammate's shared session that is an account workspace chat says it has no branch: its sidebar then has no
    * branch tabs, as an owner's workspace chat has none. */
   setBranchless: (branchless: boolean) => void;
+  /** A published chat says which tab its sidebar opens at by itself, in place of Plan: one that has something to show.
+   * Null: none has, and only the strip shows until the reader opens one. */
+  setDefaultTab: (tab: ChatSidebarTab | null) => void;
   /** The chat shown says which question requests are open (its open questions, open-questions.tsx), or null while it
    * doesn't know or has gone: Questions is in the sidebar's strip while one is, a new one opens it over the
    * conversation's tabs, and when the last one closes the sidebar returns to the tab it showed before. */
@@ -269,6 +274,11 @@ function rememberedTab(value: string | null): ChatSidebarTab | null {
   return isChatView(value) && !ofThisChat(value) ? value : null;
 }
 
+/** What the sidebar of the published chat at `path` opens at by itself (`setDefaultTab`). */
+type DefaultTab = { path: string; tab: ChatSidebarTab };
+/** What unfolding a sidebar that has nothing to show by itself opens. */
+const UNFOLDED_TAB: ChatSidebarTab = "commands";
+
 /** The question requests the chat at `path` reports open (`reportQuestions`). */
 type ReportedQuestions = { path: string; ids: readonly string[] };
 /** The pinned messages the chat at `path` reports (`reportPins`). */
@@ -292,7 +302,9 @@ const NO_PLACE: PanelPlace = {};
  * `LARGE_PAGE` wide, the chat's sidebar shows instead: the address names its tab the same way
  * (`?view=plan`, `?view=command&run=…`); without one the last tab used in this browser shows, else Plan. Whether
  * it is folded and the last tab used are kept in this browser (its width too, by `ChatSidebar`); the File and Command
- * tabs stay in its strip while another tab shows, until their ×.
+ * tabs stay in its strip while another tab shows, until their ×. A published chat never opens at a Plan without a plan,
+ * which is all that its visitors would see of the sidebar: its page names the tab in Plan's place (`setDefaultTab`), and
+ * with nothing to show the sidebar rests folded, whatever is kept, until the reader opens a tab.
  *
  * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A request the sidebar
  * hasn't seen opens it by itself while the sidebar shows one of the conversation's tabs, unfolded: never over a
@@ -331,15 +343,16 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   const branchless = branchlessPath !== null && branchlessPath === pathname;
   const setBranchless = useCallback((value: boolean) => setBranchlessPath(value ? window.location.pathname : null), []);
   const branchTabs = sidebarPage && !branchless ? PAGE_BRANCH_TABS[sidebarPage] : PAGE_BRANCH_TABS.workspace;
+  const [defaultTab, setDefaultTabState] = useState<DefaultTab | null>(null);
+  const setDefaultTab = useCallback((tab: ChatSidebarTab | null) => setDefaultTabState(tab && { path: window.location.pathname, tab }), []);
   // Where each view was last on a chat, by the chat's path, so that opening it again returns there.
   const places = useRef(new Map<string, PanelPlace>());
   const placeKey = useCallback((view: ChatSidebarTab) => `${window.location.pathname}\u0000${view}`, []);
 
   // The sidebar's own state, kept in this browser: folded or not, and the last tab used, read when the app opens and
   // written on each choice (another browser tab keeps its own until it opens again).
-  const [folded, setFoldedState] = useState(() => readStored(FOLDED_KEY) === "1");
-  const foldedRef = useRef(folded);
-  foldedRef.current = folded;
+  const [foldedByReader, setFoldedState] = useState(() => readStored(FOLDED_KEY) === "1");
+  const foldedRef = useRef(foldedByReader);
   const setFolded = useCallback((next: boolean) => {
     setFoldedState(next);
     writeStored(FOLDED_KEY, next ? "1" : "0");
@@ -401,8 +414,8 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
 
   // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
   // session only Git and Code, a command needs its run, Questions an open request, Pinned a pinned message), else the
-  // last tab used in this browser, else Plan. Questions the agent no longer asks gives way to the tab shown before it,
-  // and so does Pinned once nothing is pinned.
+  // last tab used in this browser, else Plan, in whose place a published chat's page names its own. Questions the agent
+  // no longer asks gives way to the tab shown before it, and so does Pinned once nothing is pinned.
   const available = useCallback(
     (tab: ChatSidebarTab, run: string | null) =>
       isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : tab === "pinned" ? hasPins : true,
@@ -423,11 +436,23 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     [placeKey],
   );
   let shown: PanelRequest | null = null;
+  // A published chat has nothing to show by itself, and its reader opened nothing.
+  let resting = false;
   if (sidebarShown) {
     if (request && available(request.view, commandRun)) shown = request;
     else if ((request?.view === "questions" && questionIds) || (request?.view === "pinned" && knownPins)) shown = tabBefore(request.view, (tab) => available(tab, commandRun));
-    shown ??= { view: lastTab && available(lastTab, commandRun) ? lastTab : "plan", place: NO_PLACE };
+    if (!shown) {
+      const used = lastTab && available(lastTab, commandRun) ? lastTab : null;
+      const named = defaultTab?.path === pathname && available(defaultTab.tab, null) ? defaultTab.tab : null;
+      const opensAt = sidebarPage !== "published" ? (used ?? "plan") : used && used !== "plan" ? used : named;
+      resting = opensAt === null;
+      shown = { view: opensAt ?? UNFOLDED_TAB, place: NO_PLACE };
+    }
   }
+  const restingRef = useRef(resting);
+  restingRef.current = resting;
+  const folded = foldedByReader || resting;
+  foldedRef.current = folded;
   // The modal is open while the address names one of its tabs; closed, it is at the tab it opens at.
   const modalOpen = inModal && request !== null && available(request.view, commandRun);
   if (inModal) shown = modalOpen ? request : { view: lastTab && available(lastTab, null) ? lastTab : branchTabs.includes("git") ? "git" : "files", place: NO_PLACE };
@@ -438,10 +463,10 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
 
   const shownTab = shown?.view ?? null;
   useEffect(() => {
-    if (!shownTab) return;
+    if (!shownTab || resting) return;
     const tabs = history.current.path === pathname ? history.current.tabs : [];
     history.current = { path: pathname, tabs: [...tabs.filter((tab) => tab !== shownTab), shownTab].slice(-12) };
-  }, [pathname, shownTab]);
+  }, [pathname, resting, shownTab]);
 
   /** `step`: what opens is a step further (a phone's modal), not in the place of what the address names. */
   const write = useCallback(
@@ -558,7 +583,10 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     },
     [insteadOfShown, openPanel, setFolded],
   );
-  const toggleFolded = useCallback(() => setFolded(!foldedRef.current), [setFolded]);
+  const toggleFolded = useCallback(() => {
+    if (restingRef.current) openPanel(UNFOLDED_TAB);
+    else setFolded(!foldedRef.current);
+  }, [openPanel, setFolded]);
 
   // A question request the sidebar hasn't seen on this chat opens Questions while one of the conversation's tabs shows
   // and the sidebar is unfolded; over a branch's tab, a file or a command, or folded, the banner above the composer and
@@ -600,7 +628,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     // A phone turned on its side has no modal, nor room beside the chat: the modal's entries go with it.
     const steps = entryMark().panel;
     if (steps) return stepBack(steps);
-    if (sidebarPage === "shared" && before !== true) return;
+    if ((sidebarPage === "shared" || sidebarPage === "published") && before !== true) return;
     write(null);
   }, [inModal, room, request, sidebarPage, write]);
 
@@ -611,11 +639,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !shortcut.matches(event) || isTypingTarget(event.target)) return;
       event.preventDefault();
-      setFolded(!foldedRef.current);
+      toggleFolded();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [setFolded, sidebarShown]);
+  }, [sidebarShown, toggleFolded]);
 
   const observer = useRef<ResizeObserver | null>(null);
   const [mainColumn, setMainColumnElement] = useState<HTMLElement | null>(null);
@@ -681,11 +709,12 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       setMainColumn,
       mainColumn,
       setBranchless,
+      setDefaultTab,
       reportQuestions,
       pins,
       reportPins,
     }),
-    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, reportQuestions, pins, reportPins],
+    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, setDefaultTab, reportQuestions, pins, reportPins],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }

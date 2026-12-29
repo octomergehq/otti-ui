@@ -11,6 +11,8 @@
  *   Who else may prompt it shows as a count whose title names them.
  * - **The owner**, reading their own session through a team link, has **Open your chat** at its end: their chat,
  *   where they send messages.
+ * - **A session whose owner's account is disabled** is read-only too: a chip says so, and nobody can be asked for
+ *   prompt access.
  * - **A session its owner archived** (or its branch: `archived`, frozen) carries the Archived chip, whose title says
  *   that it's read-only until they unarchive it.
  * - **A published conversation's page** (`/p/<id>`) has its own bar (public-session-page.tsx): never a request.
@@ -62,6 +64,7 @@ export function SharedSessionDriverBar({
       ? "You archived this chat: it's read-only until you unarchive it."
       : `${owner.name} archived this chat: it's read-only until they unarchive it.`
     : null;
+  const disabled = promptAccess?.ownerDisabled ? `${owner.name}'s account is disabled: this chat is read-only.` : null;
   // The model as its owner's catalog names it: the transcript's dividers ask the same, once per model and session.
   const modelId = selection?.model;
   const sharedModel = api.getTeamSessionModel.useQuery({
@@ -80,6 +83,7 @@ export function SharedSessionDriverBar({
     model ? [`on ${model.name}`, ...(model.effort ? [`${MODEL_EFFORT_LABELS[model.effort]} effort`] : []), ...runOptionLabels(model)].join(", ") : null,
     prompting,
     frozen,
+    disabled,
   ]
     .filter(Boolean)
     .join(", ");
@@ -97,6 +101,14 @@ export function SharedSessionDriverBar({
         </span>
       ) : null}
       {frozen ? <ArchivedChip title={frozen} /> : null}
+      {disabled ? (
+        <span
+          title={disabled}
+          className="inline-flex h-5 shrink-0 items-center rounded-md border border-border bg-muted/60 px-1.5 text-[11px] font-medium leading-none text-muted-foreground"
+        >
+          Account disabled
+        </span>
+      ) : null}
       <span className="flex-1" aria-hidden="true" />
       {prompting ? (
         <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title={prompting}>
@@ -105,7 +117,7 @@ export function SharedSessionDriverBar({
         </span>
       ) : null}
       {/* A member who reads a teammate's live chat may ask for prompt access. */}
-      {promptAccess && !own && !info.session.archived && !promptAccess.grant ? (
+      {promptAccess && !own && !info.session.archived && !promptAccess.grant && !disabled ? (
         <PromptAccessRequest team={team} sessionId={sessionId} ownerName={owner.name} request={promptAccess.request} />
       ) : null}
       {info.sourceSessionPath ? (

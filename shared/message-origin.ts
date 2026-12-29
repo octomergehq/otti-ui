@@ -29,8 +29,9 @@ export type MessageOrigin =
    * names them (`sentBy`); without it the conversation's owner wrote it. `othersBehind`: it came with a sign-in or a key
    * that someone else could have copied, who had prompt access to a chat of the owner's since it was made. */
   | { kind: "user"; sentBy?: MessageSentBy; othersBehind?: true }
-  /** An agent shell whose worker credential is bound to exactly one session's process runs. `othersBehind`: someone else
-   * could have copied that credential, or has had a hand in the session that sent it. */
+  /** An agent shell whose worker credential is bound to exactly one session's process runs. `workerLabel` is empty for a
+   * reader who isn't told it, as anyone who reads a published chat. `othersBehind`: someone else could have copied that
+   * credential, or has had a hand in the session that sent it. */
   | { kind: "agent"; sessionId: string; sessionName?: string; workerLabel: string; othersBehind?: true }
   /** A worker-scoped credential with no single verifiable source session (system PTY, managed worker, ambiguous binding). */
   | { kind: "worker"; workerLabel: string }
@@ -132,11 +133,11 @@ export function isMessageOrigin(value: unknown): value is MessageOrigin {
     case "agent":
       return (
         isNonEmptyString(record.sessionId) &&
-        isNonEmptyString(record.workerLabel) &&
+        typeof record.workerLabel === "string" &&
         (record.sessionName === undefined || typeof record.sessionName === "string")
       );
     case "worker":
-      return isNonEmptyString(record.workerLabel);
+      return typeof record.workerLabel === "string";
     case "platform":
       return (
         (record.sessionId === undefined || isNonEmptyString(record.sessionId)) &&
@@ -147,11 +148,12 @@ export function isMessageOrigin(value: unknown): value is MessageOrigin {
   }
 }
 
-/** A persisted move's recognised fields; anything else, or a "move" to the worker it came from, is undefined. */
+/** A persisted move's recognised fields; anything else, or a "move" to the worker it came from, is undefined. A move whose
+ * reader isn't told the workers names none (`to` empty). */
 export function normalizeMessageWorkerMove(value: unknown): MessageWorkerMove | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const { from, to } = value as Record<string, unknown>;
-  if (!isNonEmptyString(to) || !(from === null || isNonEmptyString(from)) || from === to) return undefined;
+  if (!(isNonEmptyString(to) || to === "") || !(from === null || isNonEmptyString(from)) || from === to) return undefined;
   return { from, to };
 }
 
@@ -308,6 +310,9 @@ function describeSessionReference(sessionId: string, sessionName: string | undef
  * header always names them.
  */
 export type WorkerNaming = { workers?: boolean };
+/** Whether an attribution says the sender's worker: its reader is told workers, and this one's label. */
+const namesWorker = (origin: MessageOrigin | undefined, naming: WorkerNaming): boolean =>
+  naming.workers !== false && !!origin && "workerLabel" in origin && origin.workerLabel !== "";
 
 /** A label (`WORKER_LABEL_PATTERN`) where a template writes one bare: lazy,
  * so the words the template writes after it decide where it ends, and a
@@ -317,6 +322,8 @@ const BARE_LABEL = "[A-Za-z0-9][A-Za-z0-9_.-]{0,62}?";
 const ATTRIBUTION_END = "(?=[\\s;:,\\])]|\\.(?:\\s|$)|$)";
 /** `WORKER_LABEL_PATTERN`'s rule (credential-scopes.ts), here since this module stays dependency-free. */
 const WORKER_LABEL = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+/** What a remote's command has before its own ID: `remote:laptop:agent:…`. */
+const REMOTE_OF_RUN = "\\bremote:[A-Za-z0-9][A-Za-z0-9_.-]{0,62}:(?=agent:)";
 
 /**
  * Where the product's own texts put a worker, each alternative named for
@@ -335,7 +342,10 @@ function workerPositions(known: readonly string[]): RegExp {
       `\\b(?<quoted>[Ww])orker '[^'\\n]*'`,
       // A shell run's notices: "Shell run … on laptop exited with code 0", "Interactive shell run … on laptop printed new output",
       // and one the platform ended, which names what the run was first: "Shell run … ("Tests": `bun test`) on laptop was cancelled",
-      `\\b(?<shell>[Ss]hell run \\S+(?: \\([^\\n]*?\\))? on )${BARE_LABEL}(?= (?:exited|was cancelled|ended in|printed new output)\\b)`,
+      // The command it quotes may have several lines.
+      `\\b(?<shell>[Ss]hell run \\S+(?: \\([^\\n]*?\\)| \\([\\s\\S]{0,2000}?\`\\))? on )${BARE_LABEL}(?= (?:exited|was cancelled|ended in|printed new output)\\b)`,
+      // the run's ID by itself, which names its remote,
+      `(?<run>${REMOTE_OF_RUN})`,
       // and an exit's while that worker is away: "laptop is not connected now; use shell_poll …".
       `(?<away>^|[.!?]\\s+)${BARE_LABEL}(?= is not connected now; use shell_poll\\b)`,
       // A worker holding a waiting agent's work: "Worker laptop has been disconnected since …", "… is connected again".
@@ -392,7 +402,8 @@ export function withoutWorkerNames(text: string, labels: readonly (string | null
   return text.replace(positions, (match: string, ...rest: unknown[]) => {
     const at = rest.at(-1) as Record<string, string | undefined>;
     if (at.quoted !== undefined) return at.quoted === "W" ? "A worker" : "a worker";
-    if (at.shell !== undefined) return `${at.shell}a worker`;
+    if (at.shell !== undefined) return `${at.shell.replace(new RegExp(REMOTE_OF_RUN), "")}a worker`;
+    if (at.run !== undefined) return "";
     if (at.away !== undefined) return `${at.away}That worker`;
     if (at.held !== undefined) return at.held === "W" ? "A worker" : "a worker";
     if (at.answer !== undefined) return `${at.answer}${at.answerBrowser ? "a browser" : "a worker"}`;
@@ -455,7 +466,7 @@ export function formatMessageModelChange(value: unknown): string | null {
 export function formatMessageWorkerMove(value: unknown, naming: WorkerNaming = {}): string | null {
   const move = normalizeMessageWorkerMove(value);
   if (!move) return null;
-  if (naming.workers === false) return "[Moved: to deliver this message, its sender moved this conversation to another worker.]";
+  if (naming.workers === false || !move.to) return "[Moved: to deliver this message, its sender moved this conversation to another worker.]";
   const to = sanitizeIdentifier(move.to);
   if (!move.from) return `[Moved: to deliver this message, its sender selected worker ${to} for this conversation, which had none. Your commands and file tools run on ${to}.]`;
   const from = sanitizeIdentifier(move.from);
@@ -466,7 +477,7 @@ export function formatMessageWorkerMove(value: unknown, naming: WorkerNaming = {
 export function describeMessageWorkerMove(value: unknown, naming: WorkerNaming = {}): string | null {
   const move = normalizeMessageWorkerMove(value);
   if (!move) return null;
-  if (naming.workers === false) return "Moved this chat to another worker";
+  if (naming.workers === false || !move.to) return "Moved this chat to another worker";
   const to = sanitizeIdentifier(move.to);
   return move.from ? `Moved this chat from ${sanitizeIdentifier(move.from)} to ${to}` : `Moved this chat to ${to}`;
 }
@@ -480,7 +491,7 @@ export function describeMessageWorkerMove(value: unknown, naming: WorkerNaming =
 export function describeMessageSender(input: MessageAttributionInput, naming: WorkerNaming = {}): string {
   const title = isNonEmptyString(input.sender) ? input.sender : undefined;
   const origin = input.origin;
-  const workers = naming.workers !== false;
+  const workers = namesWorker(origin, naming);
   if (!origin) {
     return title
       ? `unverified sender; title ${quoteTitle(title)} (caller-supplied, not a verified identity)`
@@ -541,7 +552,7 @@ export type MessageOriginParts = {
 export function describeMessageOriginParts(input: MessageAttributionInput, naming: WorkerNaming = {}): MessageOriginParts {
   const title = isNonEmptyString(input.sender) ? sanitizeInline(input.sender, TITLE_LIMIT) : undefined;
   const origin = input.origin;
-  const workers = naming.workers !== false;
+  const workers = namesWorker(origin, naming);
   if (!origin) {
     return title ? { kind: "unverified", subject: title, verified: false } : { kind: "unattributed", subject: "Unattributed", verified: false };
   }

@@ -6,7 +6,7 @@ import type { ChatRecoveryRequest } from "../../../shared/chat-recovery";
 import type { ChatResumeTarget } from "../../../shared/session-resume";
 import type { ChatStopOptions } from "../../../shared/session-stop";
 import type { ContinueChoices, ContinueInput } from "../../../shared/session-choices";
-import { choiceRefusalOf } from "../../../shared/chat-session-client";
+import { choiceRefusalOf, isBlockedRefusal } from "../../../shared/chat-session-client";
 import type { WebResearchProgress } from "../../../shared/agent-tool-results";
 import {
   ChatSessionClient,
@@ -32,6 +32,7 @@ import { buildEditedUserMessagePayload, type MessageEdit } from "./edited-messag
 import { promptTargetFields, type PromptTarget } from "./prompt-target";
 import { acquireChatSessionClient, chatSessionQueryKey, teamChatSessionQueryKey } from "./chat-session-registry";
 import { isChatGone } from "./deleted-chats";
+import { isBlockedStatus, useBlockedFailureEnds } from "./chat-blocked";
 import { apiErrorMessage } from "@/api/api-error";
 import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth, type ChatWindowItemMeta } from "../../../shared/chat-window";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
@@ -66,11 +67,13 @@ export type StreamingToolCall = PartialInput<ToolCall>;
 /**
  * What the conversation's error banner shows. `messageId` is the
  * `optimisticResponseId` of a message whose send failed and which r5d has not
- * answered: r5d accepting it ends the banner. `pinning` marks a message that
- * couldn't be pinned or unpinned: trying again ends it. A banner of any other
- * failure stays until it is dismissed or replaced.
+ * answered: r5d accepting it ends the banner. `blocked` marks a message
+ * refused because the chat took none then: the chat taking messages again ends
+ * it. `pinning` marks a message that couldn't be pinned or unpinned: trying
+ * again ends it. A banner of any other failure stays until it is dismissed or
+ * replaced.
  */
-type ErrorBanner = { message: string; messageId?: string; pinning?: true };
+type ErrorBanner = { message: string; messageId?: string; blocked?: true; pinning?: true };
 
 export function useChat({
   sessionId,
@@ -107,11 +110,14 @@ export function useChat({
   const [isConnecting, setIsConnecting] = useState(true);
   const [errorBanner, setErrorBanner] = useState<ErrorBanner | null>(null);
   const error = errorBanner?.message ?? null;
-  /** Show a failure in the banner (null empties it); `messageId`: the unanswered message whose send failed. */
+  /** Show a failure in the banner (null empties it); `messageId`: the unanswered message whose send failed; `blocked`:
+   * the chat took no message. */
   const setError = useCallback(
-    (message: string | null, messageId?: string) => setErrorBanner(message ? { message, ...(messageId ? { messageId } : {}) } : null),
+    (message: string | null, messageId?: string, blocked?: boolean) =>
+      setErrorBanner(message ? { message, ...(messageId ? { messageId } : {}), ...(blocked ? { blocked: true } : {}) } : null),
     [],
   );
+  useBlockedFailureEnds(isBlockedStatus(state.status), setErrorBanner);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [errorEventCount, setErrorEventCount] = useState(0);
   const [freshContextFailure, setFreshContextFailure] = useState<string | null>(null);
@@ -182,8 +188,8 @@ export function useChat({
     });
 
     // Set up error handling
-    const unsubscribeErrors=client.onError((errorMsg, unansweredMessageId) => {
-      setError(errorMsg, unansweredMessageId);
+    const unsubscribeErrors=client.onError((errorMsg, unansweredMessageId, blocked) => {
+      setError(errorMsg, unansweredMessageId, blocked);
       setErrorEventCount((count) => count + 1);
     });
     // r5d accepted a message this tab sent, by its send or by the automatic
@@ -253,7 +259,7 @@ export function useChat({
         // A message r5d has not answered is sent again by the connection (the
         // one just sent, or the earlier one this send waits for): the banner
         // ends when r5d accepts it. A refused message is no longer pending.
-        setError(apiErrorMessage(sendError, "Failed to send message"), client.getUnansweredMessageId());
+        setError(apiErrorMessage(sendError, "Failed to send message"), client.getUnansweredMessageId(), isBlockedRefusal(sendError));
         setErrorEventCount((count) => count + 1);
         throw sendError;
       }
@@ -632,6 +638,7 @@ export function useChat({
 
   const showSearchResult = useCallback((itemId: string, signal: AbortSignal) => client.showSearchResult(itemId, signal), [client]);
   const selectBranch = useCallback((itemId: string) => client.selectBranch(itemId), [client]);
+  const keepBranch = useCallback((itemId: string | null) => client.keepBranch(itemId), [client]);
   const loadHistoryRange = useCallback((from: number, to: number) => void client.loadRange(from, to), [client]);
   const loadItemBodies = useCallback((ids: string[]) => client.loadItemBodies(ids), [client]);
   const findToolCallItem = useCallback((toolCallId: string) => client.findToolCallItem(toolCallId), [client]);
@@ -707,6 +714,7 @@ export function useChat({
     findNodeItem,
     loadToolCallItem,
     selectBranch,
+    keepBranch,
     showSearchResult,
     followHead,
     // Branch navigation

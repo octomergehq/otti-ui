@@ -147,6 +147,38 @@ export function teamRepositoryNames(key: string): string[] {
   return [...new Set(names)];
 }
 
+/** A team project's name, as short as it can be among the others it stands beside (`taken`, in lower case): the name
+ * of its teammates' project (`name`, which keeps the case the repository key loses), else its repository's name (`api`),
+ * else its owner and name (`acme/api`), else the whole key. A member's account workspace (`~alice`) is its label,
+ * "alice's chats", as the team pages name it: handles are unique, and `workspace` alone would say whose it isn't. */
+export function teamProjectName(key: string, taken?: ReadonlySet<string>, name?: string | null): string {
+  if (isTeamWorkspaceKey(key)) return teamRepositoryLabel(key);
+  const names = [...new Set([...(name?.trim() ? [name.trim()] : []), ...teamRepositoryNames(key)])];
+  return names.find((candidate) => !taken?.has(candidate.toLowerCase())) ?? names.at(-1)!;
+}
+
+/** The names of the team projects in the sidebar's list, by their repository keys: beside the reader's own projects
+ * (`own`, their names), and in the list's order, each as short as those before it leave it. */
+export function teamProjectNames(own: readonly string[], projects: ReadonlyArray<{ repositoryKey: string; name: string | null }>): Map<string, string> {
+  const taken = new Set(own.map((name) => name.toLowerCase()));
+  return new Map(
+    projects.map(({ repositoryKey, name }) => {
+      const shown = teamProjectName(repositoryKey, taken, name);
+      taken.add(shown.toLowerCase());
+      return [repositoryKey, shown];
+    }),
+  );
+}
+
+/** What `project:` in a list's filter (chat-filter.ts) finds the chats of a team project by: the name the list has for it
+ * (`shown`, by default its repository's), and its longer ones, which stay its own whatever stands beside it and whichever
+ * was active last (`acme/api`, `github.com/acme/api`). A member's chats without a project have names in the list too, and
+ * are without one all the same: null. */
+export function teamProjectFilterNames(key: string, shown?: string): Array<string | null> {
+  const [short, ...longer] = teamRepositoryNames(key);
+  return [...(isTeamWorkspaceKey(key) ? [null] : []), shown ?? short!, ...longer];
+}
+
 const encodeSegments = (value: string) => value.split("/").map(encodeURIComponent).join("/");
 
 export function teamPath(teamSlug: string): string {

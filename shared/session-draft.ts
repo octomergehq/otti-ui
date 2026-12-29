@@ -53,9 +53,6 @@ export type SessionDraft = {
 /** The agent session that wrote a draft with otti, as its credential names it (never what the caller says). */
 export type SessionDraftAuthor = { kind: "agent"; sessionId: string; sessionName?: string; workerLabel?: string };
 
-/** As long as a message may be. */
-export const SESSION_DRAFT_MAX_CHARS = 256_000;
-
 /** The `code` of a refusal for a draft that somebody changed, sent or discarded since the chat opened it. */
 export const DRAFT_CHANGED = "draft_changed";
 
@@ -118,7 +115,8 @@ export function sessionDraftTitle(draft: Pick<SessionDraft, "message">, max = 80
 }
 
 const draftContentFields = {
-  message: z.string().max(SESSION_DRAFT_MAX_CHARS),
+  // As long as a message may be (`@ricsam/r5d-api/message-length`): the server refuses a longer one and says so.
+  message: z.string(),
   attachments: messageAttachmentsSchema,
   context: messageSelectionSchema,
   workerLabel: messageWorkerLabelSchema.nullable(),
@@ -155,7 +153,7 @@ export type SendSessionDraft = z.infer<typeof sendSessionDraftSchema>;
  */
 export const queuedMessageUpdateSchema = z
   .object({
-    message: z.string().max(SESSION_DRAFT_MAX_CHARS).optional(),
+    message: z.string().optional(),
     delivery: z.enum(["queue", "steer", "force"]).optional(),
     attachments: messageAttachmentsSchema.optional(),
     context: messageSelectionSchema.optional(),

@@ -50,7 +50,7 @@ import { contextAgent } from "./cli-availability";
 import { ChatBanner } from "./chat-banner";
 import { MessageEditor, type MessageEditorResult, type TeammateEditing } from "./message-editor";
 import { useQueuedEditHold } from "./queued-edit-hold";
-import { useQueueReorder, type QueueReorderHandleProps } from "./queued-message-reorder";
+import { useListReorder, type ListReorderHandleProps } from "@/app/components/use-list-reorder";
 import type { AvailableArtifact } from "./composer";
 import { splitSkillReferences } from "../../../shared/skill-references";
 import { withReferenceNames } from "./artifact-reference";
@@ -319,10 +319,10 @@ export type QueuedMessageItemActions = {
   keepsAsDraft?: boolean;
 };
 
-/** Moving one queued item in a queue of two or more (queued-message-reorder.ts). */
+/** Moving one queued item in a queue of two or more (use-list-reorder.ts). */
 export type QueuedMessageItemReorder = {
   /** The drag handle's pointer drag (mouse, pen, touch) and arrow keys. */
-  handle: QueueReorderHandleProps;
+  handle: ListReorderHandleProps;
   canMoveUp: boolean;
   canMoveDown: boolean;
   onMoveUp: () => void;
@@ -423,11 +423,11 @@ export function QueuedMessageItem({
         "min-w-0 rounded-md border border-border bg-background px-2 py-1 text-xs",
         // Its rows follow the card's own width (Force now's label); not around an editor, which brings its own layout.
         !editor && "@container/queued",
-        // Lifted while dragged: it follows the pointer (queued-message-reorder.ts) above the others, opaque, so that the
+        // Lifted while dragged: it follows the pointer (use-list-reorder.ts) above the others, opaque, so that the
         // cards it passes don't show through it.
         reorder?.dragging && "relative z-10 border-primary/40 shadow-xl ring-2 ring-primary/20",
       )}
-      data-queue-key={entry.key}
+      data-reorder-key={entry.key}
     >
       {editor ? (
         <>
@@ -510,7 +510,7 @@ export function QueuedMessageItem({
                 <button
                   type="button"
                   {...reorder.handle}
-                  data-queue-handle=""
+                  data-reorder-handle=""
                   aria-label="Move queued message"
                   aria-disabled={reorder.disabled || undefined}
                   title="Drag to move this message in the queue (or focus it and press ↑ or ↓)"
@@ -741,7 +741,7 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
 /**
  * The queued and steered messages above the composer: each with how it waits and what it runs on. The owner, and a
  * teammate with prompt access, edits, removes, re-chooses, forces and rearranges them (a drag handle and Move up / Move
- * down, queued-message-reorder.ts); a message being edited holds itself and the Queue and Steer messages after it
+ * down, use-list-reorder.ts); a message being edited holds itself and the Queue and Steer messages after it
  * (queued-edit-hold.tsx), which the list shows. A message can leave the queue while it is edited here (the agent got it,
  * or somebody else, or its writer on another device, changed or removed it): its editor then stays in its place with what
  * was written, which Save keeps as a draft. A teammate reading the shared session (`reader`) without prompt access
@@ -768,7 +768,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
   const place = useRef(0);
   if (edited && edited.waits >= 0) place.current = edited.waits;
   const moving = !!changes?.movingQueuedMessage || gone;
-  const reorder = useQueueReorder({
+  const reorder = useListReorder({
     keys,
     listRef,
     scrollRef,
@@ -897,7 +897,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
         className={cn("mt-2 mb-2.5 overflow-y-auto overscroll-contain", cards.some((card) => card.edited) ? "max-h-[clamp(15rem,calc(100svh-25rem),36rem)]" : "max-h-[min(15rem,30svh)] md:max-h-60")}
       >
         {legendOpen && <QueuedDeliveryLegend id={legendId} gate={gate} />}
-        {/* Positioned: the drag reads its cards' offsets in it (queued-message-reorder.ts). */}
+        {/* Positioned: the drag reads its cards' offsets in it (use-list-reorder.ts). */}
         <ul ref={listRef} className="relative space-y-1.5">
           {cards.map(({ key, entry, index, edited }) => {
             const hold = index === null ? null : (holds[index] ?? null);

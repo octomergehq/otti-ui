@@ -9,7 +9,7 @@ import { AGENT_MESSAGE_KINDS } from "@ricsam/r5d-api/message-kind";
 import { COMPACTION_INSTRUCTIONS_MAX_CHARS } from "@ricsam/r5d-api/context-compaction";
 import { IMPORT_PHASES, IMPORT_STEPS } from "@ricsam/r5d-api/import-progress";
 import { aiProviderTypeSchema, modelConnectionOf, modelConnectionSchema, modelIdSchema, modelSelectionSchema } from "./shared/model-selection";
-import { MAX_CONTEXT_WINDOW, MAX_OUTPUT_TOKENS, MODEL_DESCRIPTION_MAX_LENGTH, MODEL_DISPLAY_NAME_MAX_LENGTH, defaultEffortsSchema, modelCatalogSchema, offeredOptionsSchema } from "./shared/model-catalog";
+import { CONNECTION_ADDRESS_MAX_LENGTH, CONNECTION_NAME_MAX_LENGTH, MAX_CONTEXT_WINDOW, MAX_OUTPUT_TOKENS, MODEL_DESCRIPTION_MAX_LENGTH, MODEL_DISPLAY_NAME_MAX_LENGTH, defaultEffortsSchema, modelCatalogSchema, offeredOptionsSchema } from "./shared/model-catalog";
 import { modelMakerSchema } from "./shared/model-maker";
 import { modelCostRateSchema } from "./shared/model-pricing";
 import {
@@ -42,7 +42,7 @@ import {
   passkeyResetSchema,
   passkeySchema,
 } from "./shared/confirmation";
-import { messageWorkerLabelSchema, SESSION_DRAFT_MAX_CHARS, sessionDraftSchema } from "./shared/session-draft";
+import { messageWorkerLabelSchema, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
 import { cliBindingSchema } from "./shared/cli-binding";
 import { sessionTransferSchema } from "./shared/session-transfer";
@@ -79,6 +79,7 @@ import {
   branchChoiceSchema,
 } from "./shared/session-choices";
 import { CHAT_FILTER_MAX_LENGTH } from "./shared/chat-filter";
+import { SECTION_ID_MAX_LENGTH, SECTIONS_MAX_LENGTH } from "./shared/sidebar-sections";
 import { MEMBER_SHARES_MAX, TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
 import { SESSION_TABLE_FILTER_MAX_LENGTH, SESSION_TABLE_KINDS, SESSION_TABLE_OPEN_MAX_LENGTH, SESSION_TABLE_SEARCH_MAX_LENGTH, SESSION_TABLE_SORTS } from "./shared/session-table";
 import { SESSION_WAKE_EVENT_REASONS } from "./shared/session-wait";
@@ -351,6 +352,29 @@ const sidebarFolderItems = {
   // Projects of the user's by ID or slug, and team projects by their keys in the list.
   projects: z.array(z.string().min(1).max(1000)).max(FOLDER_MOVE_MAX).optional(),
 };
+/** The sections of the user's own sidebar (shared/sidebar-sections.ts), and what stands after them. */
+const namedSectionsSchema = z.object({
+  sections: z.array(z.object({ id: z.string(), name: z.string(), rule: z.string() })),
+  rest: z.object({ by: z.enum(["project", "time"]), name: z.string() }).nullable(),
+});
+/** The same as a request brings them: a section without an ID gets one from its name, and what is left is called
+ * "Everything else" without a name. The server says what is wrong with a name or a rule, or with too many: these limits
+ * are far above its own. */
+const namedSectionsInput = z.object({
+  sections: z.array(z.object({ id: z.string().max(100).optional(), name: z.string().max(1000), rule: z.string().max(10_000) })).max(1000),
+  rest: z.object({ by: z.enum(["project", "time"]), name: z.string().max(1000).optional() }).nullable(),
+});
+const sidebarSectionsShape = {
+  sections: namedSectionsSchema.nullable(),
+  before: namedSectionsSchema.nullable(),
+  initial: namedSectionsSchema,
+  inbox: namedSectionsSchema,
+  chats: z.record(z.string(), z.number().int().nonnegative()),
+  taken: z.array(z.string()),
+  inNames: z.record(z.string(), z.array(z.string())),
+};
+/** When the user's day began, for `today` in a rule; without it, the day in UTC. */
+const sidebarSectionsQuery = z.object({ today: z.string().datetime({ offset: true }).optional() });
 const sidebarFolderErrors = {
   [Status.BadRequest]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string() }),
   [Status.NotFound]: z.object({ error: z.string() }), [Status.Conflict]: z.object({ error: z.string() }),
@@ -400,6 +424,7 @@ const toolResultSchema = z.object({
       message: z.string(),
     })
     .optional(),
+  notStarted: z.literal(true).optional(),
   result: z.any().optional(),
 });
 
@@ -1315,15 +1340,18 @@ export const clientIdentityViewSchema = z.object({
   // for a client started by its own command. Null for clients that predate
   // reporting it; expand-only.
   launch: z.object({ method: z.enum(["npx", "package"]), registry: z.string().nullable(), installer: z.enum(["bun", "npm"]).optional(), command: z.string().optional() }).nullable().optional(),
-  // The tools agents' commands find on a worker: the version of the
-  // git, node and bun in /usr/local/bin, /usr/bin or /bin, where agents look
-  // (null: none there, or it didn't answer), and what `docker version`
-  // answered as the worker's user: `usable` with the engine's version,
-  // `unusable` with why (`permission` on the socket, daemon `not_running`,
-  // `not_responding` within 5 s, or another `error`, docker's line in
-  // `detail`), or `missing` (no docker there). Null, meaning unknown and
-  // never missing, for browsers, for workers that predate reporting it and
-  // until a starting worker's first check finishes; expand-only, older
+  // The tools agents' commands find on a worker: the version of the git,
+  // node and bun they run (null: none there, or it didn't answer), and what
+  // `docker version` answered as the worker's user: `usable` with the
+  // engine's version, `unusable` with why (`permission` on the socket, daemon
+  // `not_running`, `not_responding` within 5 s, or another `error`, docker's
+  // line in `detail`), or `missing` (no docker there). `searchPath`: agents
+  // look where a terminal of the person's `shell` does, which the worker asked
+  // when it started; `read` is false when that shell gave no answer. Absent on
+  // Windows, where the remote's own Path serves, and from older workers, which
+  // look in /usr/local/bin, /usr/bin and /bin. Null tools, meaning unknown
+  // and never missing, for browsers, for workers that predate reporting them
+  // and until a starting worker's first check finishes; expand-only, older
   // servers omit it.
   tools: z.object({
     git: z.string().nullable(),
@@ -1335,6 +1363,7 @@ export const clientIdentityViewSchema = z.object({
       reason: z.enum(["permission", "not_running", "not_responding", "error"]).nullable(),
       detail: z.string().nullable(),
     }),
+    searchPath: z.object({ shell: z.string(), read: z.boolean() }).optional(),
     checkedAt: z.string(),
   }).nullable().optional(),
   // The Bun a worker process runs on: its version (`bun`) and its executable
@@ -2383,6 +2412,8 @@ const activeProcessRunSchema = z.object({
   exitCode: z.number().optional(),
   // The signal that ended it, such as SIGHUP.
   signal: z.string().optional(),
+  // Its worker ended it because its machine's memory was running out: its output ends with how much was left.
+  outOfMemory: z.literal(true).optional(),
   logPath: z.string(),
   stdoutBytes: z.number(),
   stderrBytes: z.number(),
@@ -2600,6 +2631,10 @@ const settingsSchema = z.object({
   // Only explicitly moved rows have a saved slot, scoped to their sidebar list.
   sidebarManualPositions: sidebarManualPositionsSchema.optional(),
   sidebarPinnedItems: z.array(sidebarPinnedItemSchema).optional(),
+  // The sections of the user's own sidebar; null until they make some. `sidebarSectionsBefore`: what they were before the
+  // last change, absent until there was one.
+  sidebarSections: namedSectionsSchema.nullable().optional(),
+  sidebarSectionsBefore: namedSectionsSchema.nullable().optional(),
   // The setup checklist: whether this installation offers it, where the
   // account left it, the steps it skipped and whether it closed it.
   onboarding: onboardingSettingsSchema,
@@ -2626,6 +2661,8 @@ const settingsSchema = z.object({
     gitProviders: z.array(gitProviderDescriptorSchema),
     // Whether the edition has billing: the Plan step, /plans and Settings → Billing.
     billing: z.boolean(),
+    // Whether people delete their own account in Settings → Delete account.
+    selfDeletion: z.boolean(),
     // The access a sign-in, API key or enrollment token can get here: every scope, except the contract
     // scopes, Remote with secrets (`remote:secrets`) and Agent host
     // (`agents`), until the database takes each. The approval pages, Change
@@ -3648,7 +3685,7 @@ const r5dctlSessionDraftSaveBodySchema = z
   .object({
     id: z.string().uuid(),
     expectedRevision: z.number().int().min(1).nullable(),
-    message: z.string().max(SESSION_DRAFT_MAX_CHARS).refine((message) => !!message.trim(), { message: "A draft needs text" }),
+    message: z.string().refine((message) => !!message.trim(), { message: "A draft needs text" }),
     model: modelIdSchema.optional(),
     ...modelRunOptionFields,
     provider: z.string().trim().min(1).max(200).optional(),
@@ -3817,8 +3854,11 @@ export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
  * branch's), which never take the user's own work out of their lists: Details in
  * its menu says them, for the teams that read it. `unseen`: a main session its owner
  * hasn't seen, as this answer's counts take it; absent on the others. `folderId`: the folder of the user's sidebar a
- * main session's conversation is in; absent in none. */
-const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional() });
+ * main session's conversation is in; absent in none. `sectionId`: the section of the request it is in, `rest` where those
+ * no rule fits are one list; absent in none. */
+const sessionListOwnRowSchema = chatSessionSummarySchema.extend({
+  activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional(), sectionId: z.string().optional(),
+});
 /** A teammate's shared session, with the list's group its conversation
  * is in (`group`): the reader's project for its main session's repository
  * (`readerProjectId`), or that repository's team project group
@@ -3831,12 +3871,14 @@ const sessionListOwnRowSchema = chatSessionSummarySchema.extend({ activeAt: z.st
  * from: as one of the team's admins (its owner is the other who may).
  * `review` is its branch's review, from its owner's record of that branch:
  * the row's git mark, the review alone. `folderId`: the folder of the
- * reader's sidebar its conversation is in, on its main session's row; the
+ * reader's sidebar its conversation is in, and `sectionId`, the section of the
+ * request, as on the user's own rows, on its main session's row; the
  * conversation is then listed there, and `group` names its project still. */
 const sessionListTeammateRowSchema = readerTeamSessionSchema.extend({
   readerProjectId: z.string().nullable(),
   group: z.string(),
   folderId: z.string().optional(),
+  sectionId: z.string().optional(),
   activeAt: z.string(),
   manage: z.array(z.string()),
   manageSession: z.array(z.string()),
@@ -3844,13 +3886,17 @@ const sessionListTeammateRowSchema = readerTeamSessionSchema.extend({
 });
 /** A group of the list (`kind`): a project of the user's (`projectId`), the
  * workspace chats, a team project, a repository the user reads teammates'
- * sessions on and has no live project for, or a folder of the user's sidebar
+ * sessions on and has no live project for, a folder of the user's sidebar
  * that holds chats (the chats in it are in no other group; what it is, the
- * folders say). `key` names it in `open` and in `branches`: the project's ID,
- * `workspace`, `repo:<repository key>`, or `folder:<folder ID>`. */
+ * folders say), or a section of the request, whose chats are in no other
+ * group either: the sections come first, in the request's order, also those
+ * without a chat, and after them, where the chats no rule fits are one list,
+ * that one. `key` names it in `open` and in `branches`: the project's ID,
+ * `workspace`, `repo:<repository key>`, `folder:<folder ID>`, or
+ * `section:<section ID>` (`section:rest`). */
 const sessionListGroupSchema = z.object({
   key: z.string(),
-  kind: z.enum(["project", "workspace", "repository", "folder"]),
+  kind: z.enum(["project", "workspace", "repository", "folder", "section"]),
   projectId: z.string().nullable(),
   /** The conversations the group lists, own and teammates' merged in the
    * list's order: as many as `open` asked for, and the kept conversation. */
@@ -3887,7 +3933,7 @@ const sessionListGroupSchema = z.object({
   /** What places it among the projects: when a project's own sessions were
    * last active, whatever the list shows of them (as `getProjects`'
    * `updatedAt`), and the latest activity of a team project's conversations
-   * that Whose lets in; null for the others. */
+   * that Whose lets in, also of those in a section; null for the others. */
   activeAt: z.string().nullable(),
   /** A team project: its name, the name of the teammate's project its latest
    * conversation is in (the repository key is in lower case); null for the
@@ -3926,8 +3972,11 @@ const sessionListSchema = z.object({
   sessions: z.array(sessionListOwnRowSchema),
   /** Teammates' listed conversations, each root followed by its readable subagents. */
   teammates: z.array(sessionListTeammateRowSchema),
-  /** Every live project of the user's and, when they have any, the workspace chats. */
+  /** The request's sections; the folders that hold chats; every live project of the user's and, when they have any, the
+   * workspace chats; and the team projects. A project stays when all of its chats are in sections. */
   groups: z.array(sessionListGroupSchema),
+  /** With sections before the folders and projects: how many conversations of each, by its group's key, are in a section. */
+  inSections: z.record(z.string(), z.number().int().positive()).optional(),
   /** `limit`: the conversations listed across groups, in the list's order. */
   roots: z.array(z.string()),
   /** `limit`: how many conversations Whose and the filter let in. */
@@ -4572,7 +4621,16 @@ const sessionPublicationSchema = z.object({
   inherited: z.object({ sessionId: z.string(), sessionName: z.string().nullable(), depth: z.number().int().positive(), publishedAt: z.string(), code: z.boolean() }).nullable(),
   /** An administrator took it off the web, itself or with the session above it (`inherited`, named by `sessionName`):
    * why, and since when. It can't be published while this is set. */
-  removal: z.object({ reason: z.string(), removedAt: z.string(), inherited: z.boolean(), sessionName: z.string().nullable() }).nullable(),
+  removal: z.object({
+    reason: z.string(),
+    /** The rule or law it breaks; null where the administrator named none. */
+    rule: z.string().nullable(),
+    removedAt: z.string(),
+    inherited: z.boolean(),
+    sessionName: z.string().nullable(),
+    /** The address an objection goes to; null where the installation names none. */
+    contact: z.string().nullable(),
+  }).nullable(),
 });
 export type SessionPublication = z.infer<typeof sessionPublicationSchema>;
 /** Prompt access to a conversation: who may prompt it, a team or one member. */
@@ -4622,6 +4680,8 @@ const readerPromptAccessSchema = z.object({
   }).nullable(),
   request: z.object({ id: z.string(), note: z.string().nullable(), createdAt: z.string() }).nullable(),
   prompters: z.array(prompterSchema),
+  /** Whether the owner's account is disabled: the conversation is read-only, and nobody is there to ask for access. */
+  ownerDisabled: z.boolean(),
 });
 export type ReaderPromptAccess = z.infer<typeof readerPromptAccessSchema>;
 /** One of a shared session's commands as a teammate reads it: the owner's
@@ -4629,6 +4689,10 @@ export type ReaderPromptAccess = z.infer<typeof readerPromptAccessSchema>;
  * without the owner's project ID, process ID, argv and routes; `error` in a reader's words. */
 const teamProcessRunSchema = activeProcessRunSchema.omit({ target: true, platform: true, arch: true, pid: true, argv: true, logPath: true });
 export type TeamProcessRun = z.infer<typeof teamProcessRunSchema>;
+/** One of a published conversation's commands as anyone reads it: a teammate's view, without the computer it ran on and
+ * its folder there. The ID of one on a remote doesn't name the remote. */
+const publicProcessRunSchema = teamProcessRunSchema.omit({ workerLabel: true, cwd: true, cwdLabel: true });
+export type PublicProcessRun = z.infer<typeof publicProcessRunSchema>;
 
 // A conversation's recorded files: what
 // its messages link, attach and save, with the size and SHA-256 recorded then.
@@ -4845,9 +4909,8 @@ const sessionCompactionReceiptSchema = z.object({
 /** Optional instructions for the summary of a requested compaction. */
 const compactionInstructionsSchema = z.string().trim().min(1).max(COMPACTION_INSTRUCTIONS_MAX_CHARS).optional();
 
-/** A model connection's name and address, as people type them. */
-const connectionNameSchema = z.string().max(200, "The name can have at most 200 characters");
-const connectionBaseUrlSchema = z.string().max(2048, "The address can have at most 2,048 characters");
+const connectionNameSchema = z.string().max(CONNECTION_NAME_MAX_LENGTH, "The name can have at most 200 characters");
+const connectionBaseUrlSchema = z.string().max(CONNECTION_ADDRESS_MAX_LENGTH, "The address can have at most 2,048 characters");
 
 export const contract = defineContract({
   // Teams. Any user creates a team and is its admin;
@@ -4981,8 +5044,11 @@ export const contract = defineContract({
   // - `member`: one member's conversations (Whose's place on the team page).
   //   `counts` are of what it lets in, whatever `filter`.
   // - `filter`: the list's filter language (shared/chat-filter.ts), matched
-  //   by a conversation's name and what its agents do; never `unseen`
-  //   or `draft`, which are their owners'.
+  //   by what the page shows of a conversation; never `unseen` or `draft`,
+  //   which are their owners'. `project:` takes a repository by any of its
+  //   names (`api`, `acme/api`, `github.com/acme/api`), and `project:none` the
+  //   members' chats without a project. `today`: when the caller's day began
+  //   (an ISO time), for the filter's `today`; by default the day in UTC.
   getTeamWork: {
     type: "standard", method: "GET", path: "/teams/:team/work",
     params: teamParamsSchema,
@@ -4993,6 +5059,7 @@ export const contract = defineContract({
       limit: z.coerce.number().int().min(0).max(1000).optional(),
       member: z.string().max(200).optional(),
       filter: z.string().max(CHAT_FILTER_MAX_LENGTH).optional(),
+      today: z.string().datetime({ offset: true }).optional(),
     }),
     responses: { [Status.OK]: teamWorkSchema },
     errorResponses: teamErrorResponses,
@@ -6031,9 +6098,9 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.array(r5dctlSessionListEntrySchema) },
     errorResponses: teamErrorResponses,
   },
-  // What a teammate's sidebar and menus read of a shared session (getTeamSessionUsage, the process runs, the workers,
-  // the context and the branch's Git), for anyone reading a published conversation: the same handlers answer them
-  // as for a team member.
+  // What a teammate's sidebar and menus read of a shared session (getTeamSessionUsage, the process runs, the context
+  // and the branch's Git), for anyone reading a published conversation: the same handlers answer them as for a team
+  // member, without the owner's computers (no `workers`, and commands without theirs).
   getPublicSessionUsage: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/usage",
     params: publicSessionParamsSchema,
@@ -6044,13 +6111,13 @@ export const contract = defineContract({
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/process-runs",
     params: publicSessionParamsSchema,
     query: z.object({ state: z.enum(["running", "ended"]), limit: z.coerce.number().int().min(1).max(50).optional() }),
-    responses: { [Status.OK]: z.object({ processes: z.array(teamProcessRunSchema), complete: z.boolean() }) },
+    responses: { [Status.OK]: z.object({ processes: z.array(publicProcessRunSchema), complete: z.boolean() }) },
     errorResponses: teamErrorResponses,
   },
   getPublicSessionProcessRun: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/process-runs/:runId",
     params: publicSessionParamsSchema.extend({ runId: z.string().min(1).max(512) }),
-    responses: { [Status.OK]: teamProcessRunSchema },
+    responses: { [Status.OK]: publicProcessRunSchema },
     errorResponses: teamErrorResponses,
   },
   getPublicSessionProcessRunOutput: {
@@ -6062,12 +6129,6 @@ export const contract = defineContract({
       maxBytes: z.coerce.number().int().min(1).max(64_000).optional(),
     }),
     responses: { [Status.OK]: processRunOutputSchema },
-    errorResponses: teamErrorResponses,
-  },
-  getPublicSessionWorkers: {
-    type: "standard", method: "GET", path: "/public/sessions/:sessionId/workers",
-    params: publicSessionParamsSchema,
-    responses: { [Status.OK]: z.object({ workers: z.array(z.object({ sessionId: z.string(), workerLabel: z.string() })) }) },
     errorResponses: teamErrorResponses,
   },
   // What a model request was made of, as the team's reads have it, but its system prompt as one part, whose read only
@@ -6304,14 +6365,6 @@ export const contract = defineContract({
       [Status.NotFound]: z.object({ error: z.string() }),
     },
   },
-  getUsers: {
-    type: "standard",
-    method: "GET",
-    path: "/users",
-    responses: {
-      [Status.OK]: z.array(userSchema),
-    },
-  },
   createUser: {
     type: "standard",
     method: "POST",
@@ -6357,23 +6410,6 @@ export const contract = defineContract({
     },
     errorResponses: {
       [Status.Unauthorized]: z.object({ error: z.string() }),
-    },
-  },
-  // An administrator deletes another account. An account deletes itself only
-  // from a signed-in browser, in Settings → Delete account (POST /api/auth/delete-account): 403
-  // `self_deletion_in_settings` here.
-  deleteUser: {
-    type: "standard",
-    method: "DELETE",
-    path: "/users/:id",
-    params: z.object({ id: z.string() }),
-    responses: {
-      [Status.OK]: z.object({ success: z.boolean() }),
-    },
-    errorResponses: {
-      [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }),
-      [Status.NotFound]: z.object({ error: z.string() }),
-      [Status.Conflict]: z.object({ error: z.string() }),
     },
   },
   // Settings → Delete account: what deleting the signed-in account would do (its projects, running
@@ -6649,6 +6685,10 @@ export const contract = defineContract({
       messageDelivery: rememberedMessageDeliverySchema.optional(),
       sidebarManualPositions: sidebarManualPositionsSchema.optional(),
       sidebarPinnedItems: z.array(sidebarPinnedItemSchema).optional(),
+      // `sidebarSectionsFrom`: the sections the change was made of; where others are kept by now it is refused with a 409
+      // (`sections_changed`).
+      sidebarSections: namedSectionsInput.nullable().optional(),
+      sidebarSectionsFrom: namedSectionsInput.nullable().optional(),
       // Changes to the setup checklist's progress; the rest of it is kept.
       onboarding: onboardingUpdateSchema.optional(),
       // Help improve r5d: false forgets the account's usage analytics and records no more.
@@ -6660,6 +6700,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.Unauthorized]: z.object({ error: z.string() }),
       [Status.BadRequest]: z.object({ error: z.string() }),
+      [Status.Conflict]: codedErrorSchema,
     },
   },
 
@@ -8622,7 +8663,7 @@ export const contract = defineContract({
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),
       [Status.Forbidden]: z.object({ error: z.string() }),
-      [Status.Conflict]: z.union([continueChoiceRefusalSchema, z.object({ error: z.string() })]),
+      [Status.Conflict]: z.union([continueChoiceRefusalSchema, z.object({ error: z.string(), code: z.string().optional() })]),
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
@@ -9081,8 +9122,11 @@ export const contract = defineContract({
   // its visible subagents (any depth), so a family is never split across
   // pages. `filter` keeps the conversations whose main chat matches it, in
   // the language of shared/chat-filter.ts (text in the title,
-  // unseen/seen, draft, asking, running, waiting, stopped, not, and, or,
-  // parentheses); an invalid one is a 400. `keep`, a chat ID, lists that
+  // unseen/seen, draft, asking, running, waiting, stopped, the branch's pull
+  // request, the project, the branch, when it was active or created, not, and,
+  // or, parentheses); an invalid one is a 400. `today`, an ISO time, is when
+  // the user's day began, for the filter's `today`; by default the day in UTC.
+  // `keep`, a chat ID, lists that
   // chat's conversation even when it no longer matches, so the chat open on
   // screen stays in a list filtered by what the user has seen, by drafts or
   // by what the agents do.
@@ -9093,6 +9137,7 @@ export const contract = defineContract({
     query: z.object({
       limit: z.coerce.number().int().min(1).max(1000).default(50),
       filter: z.string().max(CHAT_FILTER_MAX_LENGTH).optional(),
+      today: z.string().datetime({ offset: true }).optional(),
       keep: z.string().min(1).max(100).optional(),
     }),
     responses: { [Status.OK]: z.array(chatSessionSummarySchema) },
@@ -9106,7 +9151,8 @@ export const contract = defineContract({
   // - `open` pages per group: `<group>:<n>` with the group's key
   //   (`groups[].key`: a project's ID, `workspace` for the workspace chats,
   //   `repo:<repository key>` for a team project, `folder:<folder ID>` for a
-  //   folder of the user's sidebar) URI-encoded, `*` for every group not
+  //   folder of the user's sidebar, `section:<section ID>` for a section of
+  //   the request) URI-encoded, `*` for every group not
   //   named, comma-separated; each group lists its first n conversations
   //   (`groups[].roots`).
   // - `byBranch=true` (the grouping by branch) pages a project, and a team
@@ -9124,8 +9170,29 @@ export const contract = defineContract({
   //   reads only through teams they hid its project for (getTeamSidebar);
   //   `team:<slug>` shows all of that team's projects.
   // - `filter`: Latest's filter language (shared/chat-filter.ts). A
-  //   teammate's session matches its text by name and its statuses; never
-  //   `unseen` or `draft`, which are the owner's.
+  //   teammate's session matches by what the list shows of it, `project:` by
+  //   the name of the project it is listed in, a team project's also by its
+  //   repository (`acme/api`, `github.com/acme/api`); never `unseen` or
+  //   `draft`, which are the owner's. `today`, an ISO time: when the user's day began,
+  //   for `today` in the filter and in the sections' rules; by default the
+  //   day in UTC.
+  // - `sections`: the sections the list is laid out in, as JSON
+  //   (`formatSections`, shared/sidebar-sections.ts):
+  //   `{"sections": [{"id", "rule"}], "rest": "project" | "time" | null}`, at
+  //   most 12, each with an ID of its own and a rule in the filter's language.
+  //   A conversation is in the first section whose rule it fits, evaluated for
+  //   all of it as the filter is, and in no other group. One that fits none
+  //   stays in its folder or project (`rest` `project`), is in one list with
+  //   the others (`time`), or isn't in the list (null; a pinned one,
+  //   `include`, is returned all the same). Everything else goes by these
+  //   groups; `filter`, `whose`, `within` and `order` work as without them.
+  //   Sections that don't read are a 400 that says which and why, and so are
+  //   sections with `byBranch`.
+  // - `kept`: the section the open chat, `keep`'s first, was in: it stays
+  //   there, and counts there, also once it no longer fits, or fits one before
+  //   it. `rest`: with the conversations no rule fits. Without it, or where
+  //   the request has no such section, the chat goes where it fits. With it
+  //   `keep`'s first may be a teammate's.
   // - `keep`: sessions whose conversations stay listed in their groups beyond
   //   the page (comma-separated, at most two: the open chat and the one open
   //   before it), as for `getRecentChats`; `moved`: the conversations put in
@@ -9149,6 +9216,9 @@ export const contract = defineContract({
       statusFirst: z.enum(["true", "false"]).optional(),
       whose: z.string().max(200).optional(),
       filter: z.string().max(CHAT_FILTER_MAX_LENGTH).optional(),
+      today: z.string().datetime({ offset: true }).optional(),
+      sections: z.string().max(SECTIONS_MAX_LENGTH).optional(),
+      kept: z.string().max(SECTION_ID_MAX_LENGTH).optional(),
       keep: z.string().min(1).max(200).optional(),
       moved: z.string().max(10_000).optional(),
       include: z.string().max(20_000).optional(),
@@ -11441,7 +11511,7 @@ export const contract = defineContract({
     params: z.object({ sessionId: z.string() }),
     body: z.object({
       toolCallId: z.string().trim().min(1).max(200).optional(),
-      note: z.string().trim().min(1).max(256000).optional(),
+      note: z.string().trim().min(1).optional(),
       quiet: z.boolean().optional(),
       ...r5dctlInputWorkerFields,
       model: modelIdSchema.optional(),
@@ -11628,6 +11698,27 @@ export const contract = defineContract({
     body: z.object({ reason: z.string().max(2000).optional() }).strict(),
     responses: { [Status.OK]: z.object({ job: workQueueJobSchema }) },
     errorResponses: workQueueErrors,
+  },
+  // The sections of the user's own sidebar (shared/sidebar-sections.ts), as they are in its settings: null until there are
+  // some, while the layout My own shows the `initial` ones. `before`: what they were before the last change, for taking it
+  // back. `inbox`: those of the layout Inbox, for a copy. Of the sections that show: `chats`, how many chats are in each now,
+  // by its ID, and by `rest` how many no rule fits; `taken`, those without a chat whose rule some fit all the same, which
+  // are in sections above them; `inNames`, the words of a rule that are looked for in the chats' names, so that one
+  // someone took for a word of the rules' language stands out.
+  r5dctlSidebarSections: {
+    type: "standard", method: "GET", path: "/otti/sidebar",
+    query: sidebarSectionsQuery,
+    responses: { [Status.OK]: z.object(sidebarSectionsShape) },
+    errorResponses: sidebarFolderErrors,
+  },
+  r5dctlSidebarSectionsSave: {
+    type: "standard", method: "PUT", path: "/otti/sidebar",
+    query: sidebarSectionsQuery,
+    // `from`: the sections this change was made of (null: there were none). Where others were kept meanwhile it is refused
+    // with a 409 (`sections_changed`), so that of two changes at once neither undoes the other unseen.
+    body: z.object({ sections: namedSectionsInput.nullable(), from: namedSectionsInput.nullable().optional() }).strict(),
+    responses: { [Status.OK]: z.object(sidebarSectionsShape) },
+    errorResponses: sidebarFolderErrors,
   },
   // The folders of the user's sidebar and what is in them (shared/sidebar-folders.ts). Every change answers with all of
   // them, as they are then.

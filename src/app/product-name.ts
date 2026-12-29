@@ -1,7 +1,7 @@
 /**
  * The product's name: what people read, as the server's edition names it
  * ("Octomerge"), and the wordmark that spells it: "octo" with an accented "merge".
- * The server compiles both into the app and the admin app from its edition,
+ * The server compiles both into the app from its edition,
  * like the legal pages; a build without them names the product r5d, its
  * internal name, without an accent.
  *

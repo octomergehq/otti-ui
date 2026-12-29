@@ -23,17 +23,6 @@ import { startThemeSync } from "@/platform-lib/theme";
 import { startDesktopIntegration } from "@/app/desktop/integration";
 import { startPhoneIntegration } from "@/app/phone/integration";
 
-if (typeof import.meta.env !== "undefined" && import.meta.env.DEV) {
-  const { init } = await import("react-grab/core");
-  init({
-    theme: {
-      toolbar: {
-        enabled: false,
-      },
-    },
-  });
-}
-
 const elem = document.getElementById("root")!;
 // Before the first render, so the page lays out with its scrollbar compensation and color mode from the start.
 trackScrollbarWidth();

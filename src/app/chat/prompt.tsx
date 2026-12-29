@@ -72,6 +72,7 @@ import { useRememberDelivery, useRememberedDelivery } from "./delivery-preferenc
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import type { ChatSession } from "../../../shared/chat-session";
 import { contextSelectionOf, sameSelection, type ModelSelection } from "../../../shared/model-selection";
+import { excessMessageLength, messageTooLong } from "@ricsam/r5d-api/message-length";
 import { settledRunOptions } from "@ricsam/r5d-api/model-options";
 import { ChatBanner } from "./chat-banner";
 import type { HeroChatAction } from "./chat-state";
@@ -156,7 +157,7 @@ import { ComposerStorageNotice, PlanLinkText, useFullStorage, useStorageRefusalR
 import { PRODUCT_NAME } from "@/app/product-name";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
+import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
 import { NoComputerNotice } from "@/app/desktop/no-computer-notice";
 
 /** The composer's notice while the account has no worker that can take a message: Settings → Workers is a link,
@@ -1466,8 +1467,11 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       : moveLock;
   const workerSelectorDisabled = (!sessionId && !newConversation) || !!workerLockedReason || setChatSessionWorkerMutation.isPending;
   const composerBusy = isConnecting || isUploading || isHydratingDraftFiles || isSending || setChatSessionWorkerMutation.isPending;
+  // Longer than a message may be, sent or saved: the line above the box says so (composer.tsx), and the text stays here.
+  const tooLong = useMemo(() => excessMessageLength(messageInput), [messageInput]);
   const canSend =
     !composerBusy &&
+    tooLong === null &&
     // Files another tab added to the draft are still being read: the message waits for them.
     !isSyncingFiles &&
     !providersLoading &&
@@ -1488,6 +1492,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const canSaveDraft =
     draftSupported &&
     !composerBusy &&
+    tooLong === null &&
     !isSyncingFiles &&
     !providersLoading &&
     !connectionError &&
@@ -1505,7 +1510,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     if (draftInBox) return;
     if (messageInput.trim() || hasPendingFiles) {
       if (!canSaveDraft) {
-        setComposerError("Your message can't be saved as a draft right now, so the draft didn't open: send your message, or open the draft once it can be saved.");
+        setComposerError(DRAFT_NOT_OPENED);
         return;
       }
       if (!(await handleSaveDraft())) return;
@@ -1659,6 +1664,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       notices: [
         connectionError,
         composerError,
+        tooLong !== null ? messageTooLong(tooLong) : null,
         workerAvailabilityMessage ?? repairNotice,
         // Without a model the model chip says so, and its menu offers what gets one (no-model-selector.tsx); a
         // conversation that can't run on any model the account has says why.
@@ -1950,6 +1956,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             editorRef={editorRef}
             text={messageInput}
             onTextChange={setDraftValue}
+            tooLong={tooLong}
             textLabel="Message"
             // Its draft is stored, so a reload may happen while it has focus.
             reloadSafe
@@ -2036,7 +2043,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                     {withSendSplit(
                       <Button
                         onClick={() => void handleSend()}
-                        disabled={composerBusy || !hasConfiguredProvider}
+                        disabled={composerBusy || tooLong !== null || !hasConfiguredProvider}
                         size="sm"
                         className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
                         aria-label={`${deliveryInfo.label} message`}

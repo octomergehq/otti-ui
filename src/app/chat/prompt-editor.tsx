@@ -51,6 +51,7 @@ import {
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
   PASTE_TAG,
+  RootNode,
   SKIP_DOM_SELECTION_TAG,
   TextNode,
   type LexicalEditor,
@@ -72,7 +73,7 @@ import { useMentionListPlacement } from "./mention-list-placement";
 import { focusPromptEditor } from "./prompt-editor-focus";
 import { projectMentionAtCursor, replaceProjectMention, sessionMatchesMentionQuery } from "./project-mentions";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { $chipReferencesInTextNode, $chipText, $createPromptNodes, $promptText, $selectTextOffsets, $setPromptText, $textOffset, type PromptChips } from "./prompt-editor-text";
+import { $chipReferencesInTextNode, $chipText, $createPromptNodes, $promptText, $selectTextOffsets, $setPromptText, $setTextDirection, $textOffset, type PromptChips } from "./prompt-editor-text";
 import { mapTextOffset, textChange } from "./draft-sync";
 import { primeSessionMention, sessionMentionTitle, type SessionMention } from "./session-mention-data";
 import { $createSessionMentionNode, SessionMentionNode } from "./session-mention-node";
@@ -86,6 +87,8 @@ export interface PromptEditorHandle {
   insertTextAtCursor(text: string): boolean;
   /** Place the caret at the end of the text (used after prompt-history recall and for a launch's prefilled message). */
   moveCaretToEnd(): void;
+  /** Select the text between two offsets, without taking the focus: the next `insertTextAtCursor` replaces it. */
+  selectText(start: number, end: number): void;
   /**
    * Replace the text with another tab's version of it (the same draft open in several tabs): unlike a
    * new `value`, which puts the caret at the end, the caret and the selection stay with the text around them, and
@@ -123,6 +126,8 @@ export interface PromptEditorProps {
   onKeyDown?(event: KeyboardEvent): boolean;
   /** Files pasted from the clipboard; the editor inserts no text for them (preventDefault). Text pastes go through the editor (references in pasted text become chips). */
   onPasteFiles?(files: File[]): void;
+  /** Text pasted into the field, as the field holds it. */
+  onPasteText?(text: string): void;
   /** Offer sessions to mention and @project/branch references. */
   mentions?: boolean;
   /** Suppress the suggestions while the text is an unedited recalled prompt. */
@@ -355,6 +360,7 @@ function PromptEditorBody({
   className,
   onKeyDown,
   onPasteFiles,
+  onPasteText,
   mentions = false,
   suppressMentions = false,
   skills = null,
@@ -367,9 +373,9 @@ function PromptEditorBody({
   const listId = useId();
 
   // Listeners registered once read the latest props through refs.
-  const callbacks = useRef({ onValueChange, onKeyDown, onPasteFiles });
+  const callbacks = useRef({ onValueChange, onKeyDown, onPasteFiles, onPasteText });
   useLayoutEffect(() => {
-    callbacks.current = { onValueChange, onKeyDown, onPasteFiles };
+    callbacks.current = { onValueChange, onKeyDown, onPasteFiles, onPasteText };
   });
   const offersSkills = skills !== null;
   const offers = useRef({ mentions, skills: offersSkills });
@@ -575,6 +581,8 @@ function PromptEditorBody({
     const unregister = [
       // A reference typed in full becomes a chip.
       editor.registerNodeTransform(TextNode, (node) => $chipReferencesInTextNode(node, chips.current)),
+      // After every edit: the root's transform runs last.
+      editor.registerNodeTransform(RootNode, $setTextDirection),
       editor.registerCommand(
         KEY_DOWN_COMMAND,
         (event) => {
@@ -620,6 +628,7 @@ function PromptEditorBody({
           if (text) {
             selection.insertNodes($createPromptNodes(text, chips.current));
             $addUpdateTag(PASTE_TAG);
+            callbacks.current.onPasteText?.(text.replaceAll("\r\n", "\n"));
           }
           return true;
         },
@@ -706,6 +715,11 @@ function PromptEditorBody({
             if (focused) $getRoot().selectEnd();
             else $setSelection(null);
           });
+        },
+        selectText(start, end) {
+          if (!editor.getRootElement()) return;
+          leftCaret.current = null;
+          editor.update(() => void $selectTextOffsets(start, end), { tag: SKIP_DOM_SELECTION_TAG });
         },
         syncText(text) {
           if (!editor.getRootElement()) return false;
@@ -1083,6 +1097,10 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(fu
         if (lexical.current) return lexical.current.moveCaretToEnd();
         const textarea = fallback.current;
         textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
+      },
+      selectText(start, end) {
+        if (lexical.current) return lexical.current.selectText(start, end);
+        fallback.current?.setSelectionRange(start, end);
       },
       // The plain text field takes another tab's text through its `value`.
       syncText(text) {

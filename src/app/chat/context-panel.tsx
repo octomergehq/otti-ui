@@ -32,6 +32,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { endlessWordClass } from "@/lib/endless-words";
 import { cn } from "@/lib/utils";
 import { FileViewModeSwitch, isMarkdownTooLargeForPreview } from "@/project/components/TextFilePreview";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -897,7 +898,7 @@ function ContextPartDialog({ part, content, loading, error, status, onClose }: {
               {text === null ? null : preview ? (
                 <ContextTextPreview key={text} partId={content.id} text={text} />
               ) : (
-                <pre className="font-mono text-xs leading-5 break-words whitespace-pre-wrap text-foreground/90">{text}</pre>
+                <pre className={cn("font-mono text-xs leading-5 break-words whitespace-pre-wrap text-foreground/90", endlessWordClass(text))}>{text}</pre>
               )}
               {content.tools?.length ? (
                 <ul className="space-y-2">

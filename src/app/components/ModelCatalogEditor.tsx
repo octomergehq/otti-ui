@@ -80,7 +80,7 @@ export type EditorModel = {
   maxOutputTokens: string;
   /** The model's static provider options as JSON text; empty: none. */
   providerOptions: string;
-  /** Optional API-equivalent pricing preset imported from an endpoint or Admin API; preserved across edits, and replaced by
+  /** Optional API-equivalent pricing preset imported from an endpoint or set by an administrator; preserved across edits, and replaced by
    * what the endpoint lists when its models are loaded again. */
   pricing?: ModelCostRate;
 };

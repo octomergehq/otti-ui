@@ -11,6 +11,7 @@
  * - `parseMarkdown`: the syntax tree, for a renderer of its own (the question
  *   email's HTML part).
  */
+import { Lexer, type Token } from "marked";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
@@ -29,7 +30,72 @@ export type MarkdownNode = {
   children?: readonly MarkdownNode[];
 };
 
+/** The characters that open or close a link, an image, emphasis, code or a tag. */
+const MARKS = /[![\]()*_~`<]/g;
+/** A whole link or image with plain words, as pages from the web are full of: the parser settles it where it stands. */
+const LINK = /(?<!\\)!?\[(?:\\.|[^[\]\\*_~`<])*\]\((?:\\.|[^()\s\\<])*(?:\s+"(?:\\.|[^"\\])*")?\)/g;
+const count = (text: string, pattern: RegExp) => text.match(pattern)?.length ?? 0;
+/** As many marks as one paragraph may hold. Busy ones hold some dozens. */
+const MAX_MARKS = 500;
+/** 10 quotes and lists nested in one line. Dashes or asterisks alone are a divider. */
+const NESTED = /^(?:[ \t]*(?:>|(?:[*+-]|\d{1,9}[.)])[ \t])){10}.*[^\s*-]/m;
+/** A word of 2,000 characters that an email address may begin with. */
+const LONG_WORD = /(?<![-.+\w])[-.+\w]{2000}/;
+/** Tags that hold nothing, or that end with the next of their kind. */
+const FLAT_TAGS = new Set("area base br col embed hr img input link meta source track wbr p li dt dd option thead tbody tr td th".split(" "));
+const MAX_OPEN_TAGS = 100;
+
+/** What one paragraph, list item or table cell costs, in marks squared: every mark is held against the others, and an
+ * email address is looked for behind every dot and dash of a word, up to its end. */
+function inlineCost(text: string): number {
+  let words = 0;
+  for (const [word] of text.matchAll(/[-.+\w]{500,}/g)) words += word.length * count(word, /[-.+_]/g);
+  return count(text.replace(LINK, ""), MARKS) ** 2 + words / 600;
+}
+
+/** How many tags are open at once in the blocks of HTML. */
+function openTags(tokens: readonly Token[], open = { now: 0, most: 0 }): number {
+  for (const token of tokens) {
+    if (token.type === "html")
+      for (const [, end, name] of token.raw.matchAll(/<(\/?)([a-z][a-z\d-]*)/gi)) {
+        if (!FLAT_TAGS.has(name!.toLowerCase())) open.now += end ? -1 : 1;
+        open.most = Math.max(open.most, open.now);
+      }
+    else openTags(token.type === "list" ? token.items : ("tokens" in token && token.tokens) || [], open);
+  }
+  return open.most;
+}
+
+/**
+ * Whether a text can be formatted in a moment. The parser's time grows with the square of some texts, and the page
+ * stands still meanwhile, for minutes at worst. Whoever formats or reads one that can't be shows it as it was typed.
+ * Long texts can, up to 100,000 characters and 2,000 lines, as long as no paragraph is all marks.
+ */
+export function formatsInAMoment(markdown: string): boolean {
+  if (markdown.length > 100_000 || markdown.split("\n", 2_001).length > 2_000 || NESTED.test(markdown)) return false;
+  // Most texts: too few marks to take long, however they stand.
+  if (count(markdown, MARKS) <= MAX_MARKS && !LONG_WORD.test(markdown)) return true;
+  try {
+    // Blocks alone, without what is in them: the lexer keeps the text of each paragraph, item and cell for later.
+    const lexer = new Lexer();
+    const blocks = lexer.blockTokens(markdown);
+    return openTags(blocks) <= MAX_OPEN_TAGS && lexer.inlineQueue.reduce((cost, { src }) => cost + inlineCost(src), 0) <= MAX_MARKS ** 2;
+  } catch {
+    return false;
+  }
+}
+
 export const parseMarkdown = (markdown: string): MarkdownNode => fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+
+/** The syntax tree of a text that has one in a moment; null for any other, which reads as it was typed. */
+function quickTree(markdown: string): MarkdownNode | null {
+  if (!formatsInAMoment(markdown)) return null;
+  try {
+    return parseMarkdown(markdown);
+  } catch {
+    return null;
+  }
+}
 
 /** The addresses of a document's link definitions (`[label]: https://…`), which its reference links (`[text][label]`) use. */
 export function markdownDefinitions(root: MarkdownNode): Map<string, string> {
@@ -67,7 +133,8 @@ const PLAIN_TEXT_KEPT_LENGTH = 4_000;
 export function markdownPlainText(markdown: string): string {
   const known = plainTexts.get(markdown);
   if (known !== undefined) return known;
-  const text = plainText(parseMarkdown(markdown)).replace(/\s+/g, " ").trim();
+  const tree = quickTree(markdown);
+  const text = (tree ? plainText(tree) : markdown).replace(/\s+/g, " ").trim();
   if (markdown.length <= PLAIN_TEXT_KEPT_LENGTH) {
     if (plainTexts.size >= PLAIN_TEXTS_KEPT) plainTexts.clear();
     plainTexts.set(markdown, text);
@@ -139,6 +206,6 @@ function blockLines(node: MarkdownNode, context: LineContext): string[] {
  * as its text, or as `link` makes it of its text and address.
  */
 export function markdownPlainLines(markdown: string, { breaks = false, link }: { breaks?: boolean; link?: (text: string, url: string) => string } = {}): string {
-  const root = parseMarkdown(markdown);
-  return blockLines(root, { breaks, link, definitions: link ? markdownDefinitions(root) : new Map() }).join("\n");
+  const root = quickTree(markdown);
+  return (root ? blockLines(root, { breaks, link, definitions: link ? markdownDefinitions(root) : new Map() }) : textLines(markdown)).join("\n");
 }
