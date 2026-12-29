@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 30 December 2026
+Last updated: 29 December 2026
 
 This policy covers Octomerge (octomerge.dev), its sign-in service, auth.octomerge.dev, and our community on Discord. It says what personal data they collect, how they use, store and share it, how long they keep it, and what you can ask of us. "Octomerge", "we" and "us" mean the operator of both, who is the controller of this data. Octomerge was called r5d.dev until 19 November 2026; the service, your account and this policy carried over unchanged. Questions and requests go to [contact@octomerge.dev](mailto:contact@octomerge.dev).
 
