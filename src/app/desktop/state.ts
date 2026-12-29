@@ -12,8 +12,8 @@ export type DesktopState = {
   account: ServerAccount | null;
   signIn: SignInState;
   clients: LocalClientStatus[];
-  /** Since when the app's worker doesn't run (nor starts or stops), as far as this page saw it; null while it does. */
-  workerQuietSince: number | null;
+  /** Since when each of them doesn't run (nor starts or stops), as far as this page saw it; absent while it does. */
+  quietSince: Partial<Record<LocalClientKind, number>>;
   /** Whether this computer is kept awake while agents work on it; null for one that doesn't go to sleep by itself. */
   keepAwake: KeepAwake | null;
   /** This Mac's macOS VMs; null until something asked for them, and where the app runs none. */
@@ -22,7 +22,7 @@ export type DesktopState = {
   update: UpdateStatus | null;
 };
 
-let state: DesktopState = { info: null, account: null, signIn: { state: "idle" }, clients: [], workerQuietSince: null, keepAwake: null, macosVms: null, appSettings: null, update: null };
+let state: DesktopState = { info: null, account: null, signIn: { state: "idle" }, clients: [], quietSince: {}, keepAwake: null, macosVms: null, appSettings: null, update: null };
 const listeners = new Set<() => void>();
 const eventListeners = new Set<(event: DesktopEvent) => void>();
 /** The latest request to show something (navigate, command) that came before the page listened: given to the first
@@ -42,13 +42,9 @@ export function desktopState(): DesktopState {
 
 const QUIET_STATES: ReadonlySet<string> = new Set(["not-installed", "stopped", "failed", "unavailable"]);
 
-export function setDesktopState(patch: Partial<Omit<DesktopState, "workerQuietSince">>) {
-  const worker = patch.clients?.find((client) => client.kind === "worker");
-  state = {
-    ...state,
-    ...patch,
-    ...(patch.clients ? { workerQuietSince: worker && QUIET_STATES.has(worker.state) ? (state.workerQuietSince ?? Date.now()) : null } : {}),
-  };
+export function setDesktopState(patch: Partial<Omit<DesktopState, "quietSince">>) {
+  const quiet = patch.clients?.filter((client) => QUIET_STATES.has(client.state));
+  state = { ...state, ...patch, ...(quiet ? { quietSince: Object.fromEntries(quiet.map(({ kind }) => [kind, state.quietSince[kind] ?? Date.now()])) } : {}) };
   for (const listener of listeners) listener();
 }
 

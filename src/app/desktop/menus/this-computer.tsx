@@ -30,7 +30,7 @@ import {
 import { useDesktopCapability, useLocalClient } from "../state";
 
 /** The clients of this computer that the composer's menus show. */
-export type MenuClientKind = "worker" | "browser";
+export type MenuClientKind = "worker" | "remote" | "browser";
 
 /** What a menu's row of a worker or browser on this computer says after its label. */
 export const THIS_COMPUTER_NOTE = "· this computer";
@@ -38,6 +38,7 @@ export const THIS_COMPUTER_NOTE = "· this computer";
 /** The queries that list the client once it connects. */
 const LIST_QUERIES: Record<MenuClientKind, string[][]> = {
   worker: [["getUserWorkers"]],
+  remote: [["getUserWorkers"]],
   browser: [["getUserBrowsers"], ["getUserBrowser"], ["getChatSessionBrowser"]],
 };
 

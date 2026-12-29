@@ -1,8 +1,10 @@
 /**
  * This computer in the worker menus, inside the desktop app: a section of its own at the menu's top, whose row is there
  * whether the app's own worker runs or not, with Start or Stop at its end. While the worker runs it is a row like any
- * other, which a chat picks. While it doesn't, the row keeps its place and says so, or why. On Windows the app's own
- * worker is a remote, which the row says too: a chat can't run on it.
+ * other, which a chat picks. While it doesn't, the row keeps its place and says so, or why.
+ *
+ * On macOS and Linux the app runs a remote too, beside the worker or without it: a second row, once it is of use, which
+ * says that it is a remote, since a chat can't run on it. On Windows the app's own worker is that remote.
  *
  * What the app says of its worker counts before what the server lists: the server takes a stopped worker for connected
  * until its lease runs out, and doesn't know one that never started. Stop ends the commands and terminals the worker
@@ -21,7 +23,7 @@ import { api } from "@/api/client";
 import type { OwnRow } from "@/app/chat/worker-row";
 import { runningAgentsOn } from "@/app/chat/worker-capacity-text";
 import { promptWorkers, type PromptWorker } from "@/app/chat/worker-selection";
-import type { LocalClientStatus } from "../bridge";
+import type { LocalClientKind, LocalClientStatus } from "../bridge";
 import { clientBusy, clientOutside, clientRuns, clientStartProblem, clientStateLabel, clientStoppedNote, clientUnavailable, startClient, workerIsRemote } from "../clients";
 import { useDesktopAccount, useDesktopCapability, useDesktopInfo, useDesktopState, useLocalClient } from "../state";
 import { useMenuRefresh } from "./this-computer";
@@ -30,7 +32,7 @@ import { useMenuRefresh } from "./this-computer";
 const LEASE_MS = 60_000;
 
 /** The label the app gives its own worker: this computer's name followed by `-desktop`, in the characters a label may
- * have. The app says it only once the worker started; until then it is worked out here, as the app does. */
+ * have. Apps before bridge 11 say it only once the worker started; until then it is worked out here, as the app does. */
 function defaultLabel(hostname: string | null | undefined): string {
   const host = (hostname ?? "")
     .replace(/\.local$/i, "")
@@ -41,8 +43,12 @@ function defaultLabel(hostname: string | null | undefined): string {
   return host ? `${host}-desktop` : "desktop";
 }
 
-/** The app's own worker as the menus show it. */
+/** The app's own that run agents' commands: its worker, and its remote. */
+export type OwnKind = "worker" | "remote";
+
+/** The app's own worker, or its remote, as the menus show it. */
 export interface OwnWorker {
+  kind: OwnKind;
   status: LocalClientStatus;
   label: string;
   /** Whether it is a remote, which holds no workspace. */
@@ -53,24 +59,41 @@ export interface OwnWorker {
   quietSince: number | null;
 }
 
-/** The app's own worker, whether it runs or not. Null in a browser, in an app that runs none, and until the app
- * answered. `open`: the menu shows, so the app looks again. */
-export function useOwnWorker(open: boolean): OwnWorker | null {
+/** The app's own worker, and then its remote where the app has one, whether they run or not. None in a browser, in an app
+ * that runs none, and until the app answered. `open`: the menu shows, so the app looks again. */
+export function useOwnWorkers(open: boolean): OwnWorker[] {
   const capable = useDesktopCapability("local-clients");
-  const local = useLocalClient("worker");
+  const worker = useLocalClient("worker");
+  const remote = useLocalClient("remote");
   const hostname = useDesktopInfo()?.hostname;
   const account = useDesktopAccount();
-  const quietSince = useDesktopState((state) => state.workerQuietSince);
-  const status = capable ? local : null;
-  useMenuRefresh("worker", status, open);
-  if (!status) return null;
-  return {
-    status,
-    label: status.label ?? defaultLabel(hostname),
-    remote: workerIsRemote(),
-    needsFullAccess: !!account?.signedIn && !account.canRunWorker,
-    quietSince,
-  };
+  const quietSince = useDesktopState((state) => state.quietSince);
+  useMenuRefresh("worker", worker, open && capable);
+  useMenuRefresh("remote", remote, false);
+  if (!capable) return [];
+  return ([["worker", worker], ["remote", remote]] as const).flatMap(([kind, status]) =>
+    status
+      ? {
+          kind,
+          status,
+          label: status.label ?? defaultLabel(hostname),
+          remote: kind === "remote" || workerIsRemote(),
+          needsFullAccess: !!account?.signedIn && !account.canRunWorker,
+          quietSince: quietSince[kind] ?? null,
+        }
+      : [],
+  );
+}
+
+/**
+ * Those the menu shows: the worker always, and beside it the remote once it is of use, or was started here before. What
+ * a remote is for: chats that run on a worker elsewhere have commands run on this computer. An account whose only
+ * worker is this computer's has none, and its agents run commands here already. `marked`: a machine's label is one of
+ * this computer's others.
+ */
+export function shownOwn(own: readonly OwnWorker[], machines: readonly PromptWorker[], marked: (label: string) => boolean): OwnWorker[] {
+  const elsewhere = machines.some((machine) => !machine.remote && !marked(machine.label) && !own.some((one) => isOwn(one, machine)));
+  return own.filter((one) => one.kind === "worker" || one.status.state !== "not-installed" || elsewhere || machines.some((machine) => isOwn(one, machine)));
 }
 
 /** Whether the server's row of that label is this computer's worker. One that is still connected long after ours stopped
@@ -105,8 +128,8 @@ export function ownWorkerRow(own: OwnWorker, machines: readonly PromptWorker[]):
   return { worker: says ? { ...worker, live: false, socketConnected: false } : worker, listed: !!listed, says };
 }
 
-/** The machines the lists below show: all but this computer's own worker. */
-export const othersThan = (own: OwnWorker | null, machines: readonly PromptWorker[]): PromptWorker[] => (own ? machines.filter((machine) => !isOwn(own, machine)) : [...machines]);
+/** The machines the lists below show: all but this computer's own. */
+export const othersThan = (own: readonly OwnWorker[], machines: readonly PromptWorker[]): PromptWorker[] => machines.filter((machine) => !own.some((one) => isOwn(one, machine)));
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -125,30 +148,31 @@ export function stopNote(worker: PromptWorker, agents: number | null): string | 
 
 /** Stop (`run`) as a row or a card runs it: at once, or once the person agreed to end what runs there (`note`). `open`:
  * the menu shows; a question left open is gone when it opens again. */
-export function useOwnStop(run: () => void, open = true) {
-  const [asked, setAsked] = useState(false);
-  const [returnFocus, setReturnFocus] = useState(false);
+export function useOwnStop<Kind extends LocalClientKind>(run: (kind: Kind) => void, open = true) {
+  const [asked, setAsked] = useState<Kind | null>(null);
+  const [returnFocus, setReturnFocus] = useState<Kind | null>(null);
   useEffect(() => {
     if (open) return;
-    setAsked(false);
-    setReturnFocus(false);
+    setAsked(null);
+    setReturnFocus(null);
   }, [open]);
   return {
+    /** Whose Stop asks now. */
     asked,
-    /** Whether Stop takes the keyboard's focus back, from the question that was cancelled. */
+    /** Whose Stop takes the keyboard's focus back, from the question that was cancelled. */
     returnFocus,
-    stop: (note: string | null) => {
-      setReturnFocus(false);
-      setAsked(!!note);
-      if (!note) run();
+    stop: (kind: Kind, note: string | null) => {
+      setReturnFocus(null);
+      setAsked(note ? kind : null);
+      if (!note) run(kind);
     },
-    agree: () => {
-      setAsked(false);
-      run();
+    agree: (kind: Kind) => {
+      setAsked(null);
+      run(kind);
     },
-    cancel: () => {
-      setAsked(false);
-      setReturnFocus(true);
+    cancel: (kind: Kind) => {
+      setAsked(null);
+      setReturnFocus(kind);
     },
   };
 }
@@ -173,13 +197,14 @@ export function StopQuestion({ note, noun, large = false, onStop, onCancel, clas
   );
 }
 
-/** What Stop would end on this computer's worker now (`stopNote`), for a page that reads no workers itself. `enabled`:
- * whether it is this worker's Stop, and offered. */
-export function useOwnStopNote(enabled: boolean): string | null {
-  const own = useOwnWorker(false);
+/** What Stop would end on this computer's worker or remote now (`stopNote`), for a page that reads no workers itself.
+ * `running`: whether it is one of them (`kind`), and runs. */
+export function useOwnStopNote(kind: LocalClientKind, running: boolean): string | null {
+  const own = useOwnWorkers(false).find((one) => one.kind === kind);
+  const enabled = !!own && running;
   const workers = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled, refetchInterval: 5_000 });
   const agents = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, enabled, refetchInterval: 5_000, retry: false });
-  if (!enabled || !own || workers.data?.status !== 200) return null;
+  if (!enabled || workers.data?.status !== 200) return null;
   const { worker, says } = ownWorkerRow(own, promptWorkers(workers.data.payload, workers, { remotes: true }));
   return says ? null : stopNote(worker, own.remote || agents.data?.status !== 200 ? null : runningAgentsOn(agents.data.payload, own.label));
 }
@@ -206,14 +231,14 @@ function Control({ own, onStop, focusStop, onNavigate }: { own: OwnWorker; onSto
       </Button>
     );
   return (
-    <Button type="button" size="xs" aria-label={`Start ${label}`} onClick={() => void startClient("worker")}>
+    <Button type="button" size="xs" aria-label={`Start ${label}`} onClick={() => void startClient(own.kind)}>
       <Play aria-hidden />
       Start
     </Button>
   );
 }
 
-/** Says that this computer's own worker is a remote. */
+/** Says that this computer's own is a remote. */
 function RemoteMark() {
   return (
     <span
@@ -229,14 +254,14 @@ function RemoteMark() {
 export const outsideNote = (own: OwnWorker): ReactNode => (clientOutside(own.status) ? <span title={own.status.lastError ?? undefined}>Started outside the app</span> : undefined);
 
 /** What the row adds to a machine's (`WorkerRow`'s `own`): what the app says, Start or Stop, and Stop's question. */
-export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop>, agents: number | null, onNavigate: () => void): OwnRow {
+export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop<OwnKind>>, agents: number | null, onNavigate: () => void): OwnRow {
   const note = row.says ? null : stopNote(row.worker, own.remote ? null : agents);
-  const asking = stopping.asked && note !== null;
+  const asking = stopping.asked === own.kind && note !== null;
   return {
     says: row.says,
     mark: own.remote ? <RemoteMark /> : null,
-    control: asking ? null : <Control own={own} onStop={() => stopping.stop(note)} focusStop={stopping.returnFocus} onNavigate={onNavigate} />,
-    ask: asking ? <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={stopping.agree} onCancel={stopping.cancel} className="mb-2 ml-7 mr-2.5" /> : null,
+    control: asking ? null : <Control own={own} onStop={() => stopping.stop(own.kind, note)} focusStop={stopping.returnFocus === own.kind} onNavigate={onNavigate} />,
+    ask: asking ? <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={() => stopping.agree(own.kind)} onCancel={() => stopping.cancel(own.kind)} className="mb-2 ml-7 mr-2.5" /> : null,
   };
 }
 

@@ -16,6 +16,8 @@
 export type DesktopCapability =
   /** `clients`, `startClient`, `stopClient`, `setClientAutoStart`, `clientLog`. */
   | "local-clients"
+  /** The client `remote`: this computer's remote, beside its worker or without it. Only on macOS and Linux. */
+  | "local-remote"
   | "context-menu"
   | "notifications"
   /** `openPath`: reveals a local file in its folder. */
@@ -153,7 +155,9 @@ export type SignInState =
   | { state: "approved"; account: ServerAccount }
   | { state: "failed"; reason: "denied" | "expired" | "error"; message: string };
 
-export type LocalClientKind = "worker" | "browser" | "connect";
+/** `remote`: beside the worker on macOS and Linux (capability "local-remote"). Windows' own worker is a remote itself, so
+ * there is no other one there. */
+export type LocalClientKind = "worker" | "remote" | "browser" | "connect";
 
 export type LocalClientState =
   | "unavailable" /** this platform or setup can't run it (reason in lastError) */
@@ -178,7 +182,8 @@ export interface LocalClientStatus {
   version: string | null;
   targetVersion: string | null;
   pid: number | null;
-  /** The worker's label, or the browser's, as the server knows it. */
+  /** The label the server knows it by. A worker's or remote's also while it doesn't run: the one it starts with (from
+   * bridge 11; null then from earlier apps). */
   label: string | null;
   startedAt: string | null;
   /** Why it failed or can't run, in words; while it runs, what its card says beside that. */
@@ -203,7 +208,8 @@ export interface LocalClientStatus {
 }
 
 export interface ClientStartOptions {
-  /** The worker's label (default: this computer's name followed by `-desktop`). */
+  /** The worker's label (default: this computer's name followed by `-desktop`). A remote's is always this computer's name
+   * followed by `-remote`. */
   label?: string;
 }
 

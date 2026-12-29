@@ -58,7 +58,7 @@ export type SetupHere = {
 const LOG_POLL_MS = 1_000;
 
 /** What the name of each client's package holds, whoever publishes it. */
-const PACKAGE_WORD: Record<LocalClientKind, string> = { worker: "worker", browser: "browser", connect: "connect" };
+const PACKAGE_WORD: Record<LocalClientKind, string> = { worker: "worker", remote: "worker", browser: "browser", connect: "connect" };
 
 /** The clients this window started from the setup, kept across a reload: they start with the app once they are in. */
 const STARTED_KEY = "r5d:onboarding:started-here";

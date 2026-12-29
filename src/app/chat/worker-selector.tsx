@@ -8,7 +8,7 @@
  * menu for both, as a section of that menu (worker-browser-selector.tsx).
  *
  * Inside the desktop app, this computer comes first, in a section of its own: its worker has a row there whether it runs
- * or not, with Start or Stop (src/app/desktop/menus/this-computers-worker.tsx).
+ * or not, with Start or Stop, and so has its remote (src/app/desktop/menus/this-computers-worker.tsx).
  *
  * Rows you can pick come first, then being repaired, not responding, not
  * taking work, starting, update required and disconnected (worker-row.tsx says
@@ -50,7 +50,7 @@ import { inDesktop } from "@/app/desktop/bridge";
 import { stopClient } from "@/app/desktop/clients";
 import { MACOS_VM_NOTE, MacosVmMenuLine, offersVmStart, rowVm, rowVmStatus, StartVmButton, useMenuMacosVms } from "@/app/desktop/menus/macos-vm";
 import { THIS_COMPUTER_NOTE, useThisComputer, WslWorkerLink } from "@/app/desktop/menus/this-computer";
-import { othersThan, outsideNote, ownRowOf, ownWorkerRow, ThisComputerSection, useOwnStop, useOwnWorker } from "@/app/desktop/menus/this-computers-worker";
+import { othersThan, outsideNote, ownRowOf, ownWorkerRow, shownOwn, ThisComputerSection, useOwnStop, useOwnWorkers, type OwnKind } from "@/app/desktop/menus/this-computers-worker";
 
 /** The parts of a capacity line joined by " · ", as Settings → Workers
  * shows them. A part never breaks, so a line too narrow for all of them wraps
@@ -254,10 +254,10 @@ export function useWorkerMenu(
   const [adding, setAdding] = useState(false);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
-  // Inside the desktop app: the app's own worker, which has a row of its own above the list, with Start or Stop, and
-  // the account's other workers on this computer, marked in the list (src/app/desktop/menus).
-  const own = useOwnWorker(open);
-  const ownStop = useOwnStop(() => void stopClient("worker"), open);
+  // Inside the desktop app: the app's own worker and remote, which have rows of their own above the list, with Start or
+  // Stop, and the account's other workers on this computer, marked in the list (src/app/desktop/menus).
+  const own = useOwnWorkers(open);
+  const ownStop = useOwnStop<OwnKind>((kind) => void stopClient(kind), open);
   const thisComputer = useThisComputer("worker");
   // And this Mac's macOS VMs: the rows of their workers start one that doesn't run.
   const macosVms = useMenuMacosVms(open);
@@ -328,9 +328,10 @@ export function useWorkerMenu(
   const machines = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery, { remotes: true }) : [];
   const reported = new Map(machines.map((machine) => [machine.id, machine]));
   const listed: PromptWorker[] = workers.map((worker) => reported.get(worker.id) ?? worker);
-  const ownMachine = own ? ownWorkerRow(own, listed.concat(machines)) : null;
+  const known = listed.concat(machines);
+  const ownRows = shownOwn(own, known, thisComputer.marked).map((one) => ({ own: one, ...ownWorkerRow(one, known) }));
   const rows = othersThan(own, listed);
-  if (selectedLabel && !selectedWorker && selectedLabel !== own?.label) rows.push({ id: `missing:${selectedLabel}`, label: selectedLabel, live: false, socketConnected: false, activity: null, aheadOfOriginBranches: [] });
+  if (selectedLabel && !selectedWorker && !ownRows.some((one) => one.own.label === selectedLabel)) rows.push({ id: `missing:${selectedLabel}`, label: selectedLabel, live: false, socketConnected: false, activity: null, aheadOfOriginBranches: [] });
   rows.sort(compareWorkerRows);
   const workerRows = rows.filter((worker) => !worker.remote);
   const remoteRows = remotes ? rows.filter((worker) => worker.remote) : othersThan(own, machines).filter((machine) => machine.remote).sort(compareWorkerRows);
@@ -345,8 +346,9 @@ export function useWorkerMenu(
     close();
     setSettingsLabel(label);
   };
-  // `ownRow`: of this computer's own worker, what the desktop app adds to it, and its note after the label.
-  const row = (readOnly: boolean, ownRow?: OwnRow, ownNote?: ReactNode) => (worker: PromptWorker) => {
+  // `ownRow`: of this computer's own, what the desktop app adds to it, its note after the label, and whether the account
+  // lists it.
+  const row = (readOnly: boolean, ownRow?: OwnRow, ownNote?: ReactNode, ownListed = true) => (worker: PromptWorker) => {
     const pickable = (!worker.remote || remotes) && !readOnly;
     // The chat's own worker moves nothing.
     const refusal = pickable && movesFrom !== undefined && worker.label !== movesFrom ? workerMoveRefusal(worker) : null;
@@ -377,7 +379,7 @@ export function useWorkerMenu(
         refusal={refusal}
         // A machine that the account doesn't list, or not any more, has no settings to open.
         actions={
-          worker.id.startsWith("missing:") || (ownRow && !ownMachine?.listed)
+          worker.id.startsWith("missing:") || !ownListed
             ? undefined
             : [
                 ...(offersVmStart(vm, worker) ? [<StartVmButton key="start-vm" vm={vm} />] : []),
@@ -407,18 +409,20 @@ export function useWorkerMenu(
     // Where a chat picks its worker and there is none for it: this computer's own is one, running or not, unless it is a
     // remote (on Windows), where the way to one is WSL.
     const noWorkersNote =
-      remotes || workerRows.length || (own && !own.remote) ? null : (
+      remotes || workerRows.length || ownRows.some((one) => !one.own.remote) ? null : (
         <div className="px-2.5 py-2 text-xs text-muted-foreground">
           No workers yet: add one for chats to run on.
-          {own ? <WslWorkerLink /> : null}
+          {ownRows.length ? <WslWorkerLink /> : null}
         </div>
       );
     return (
       <TooltipProvider delayDuration={150}>
         {notice ? <AgentLimitNotice summary={notice} /> : null}
-        {own && ownMachine ? (
+        {ownRows.length ? (
           <ThisComputerSection last={nothingBelow && !loading && !noWorkersNote}>
-            {row(readOnly, ownRowOf(own, ownMachine, ownStop, agentCapacity ? runningAgentsOn(agentCapacity, own.label) : null, close), outsideNote(own))(ownMachine.worker)}
+            {ownRows.map(({ own: one, ...machine }) =>
+              row(readOnly, ownRowOf(one, machine, ownStop, agentCapacity ? runningAgentsOn(agentCapacity, one.label) : null, close), outsideNote(one), machine.listed)(machine.worker),
+            )}
           </ThisComputerSection>
         ) : null}
         {nothingBelow ? (
@@ -427,7 +431,7 @@ export function useWorkerMenu(
               <Loader2 aria-hidden className="size-3.5 animate-spin" />
               Loading workers…
             </p>
-          ) : own ? (
+          ) : ownRows.length ? (
             <>
               {noWorkersNote}
               {remotes ? null : <MacosVmMenuLine macosVms={macosVms} onNavigate={close} />}

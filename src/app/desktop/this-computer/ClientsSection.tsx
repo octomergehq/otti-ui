@@ -1,5 +1,5 @@
 /**
- * This computer's worker, browser and Octomerge Connect, one card each: what each is doing, its version against the
+ * This computer's worker, remote, browser and Octomerge Connect, one card each: what each is doing, its version against the
  * server's release, Start or Stop (which asks first while agents work on the worker), whether it starts with the app,
  * and its log. The worker card is the app's own worker (on Windows a remote, and called one): workers started with
  * otti-worker are separate. While another process holds the app's worker's state ("external"), its card says so and has
@@ -26,7 +26,9 @@ import {
   clientStateLabel,
   clientStoppedNote,
   clientUnavailable,
+  isWorkerClient,
   readClientLog,
+  runsRemote,
   setClientAutoStart,
   startClient,
   stopClient,
@@ -36,14 +38,15 @@ import { StopQuestion, useOwnStop, useOwnStopNote } from "../menus/this-computer
 import { setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
 import { Row, Rows, SwitchRow } from "./parts";
 
-const KINDS: LocalClientKind[] = ["worker", "browser", "connect"];
+const KINDS: LocalClientKind[] = ["worker", "remote", "browser", "connect"];
 
-const ICONS: Record<LocalClientKind, LucideIcon> = { worker: Monitor, browser: Chromium, connect: Plug };
+const ICONS: Record<LocalClientKind, LucideIcon> = { worker: Monitor, remote: Server, browser: Chromium, connect: Plug };
 
 /** What a client is for. */
 function about(kind: LocalClientKind): ReactNode {
   if (kind === "browser") return "Google Chrome on this computer, with its own profile, for agents to use.";
   if (kind === "connect") return "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.";
+  if (kind === "remote") return "For chats that run on another worker: their agents can run commands on this computer too. It keeps no copy of your workspace.";
   if (!workerIsRemote()) return "Where agents run commands and keep your workspace.";
   return (
     <>
@@ -73,11 +76,11 @@ export function ClientsSection() {
   const clients = useDesktopClients();
   const [log, setLog] = useState<LocalClientKind | null>(null);
   return (
-    <SettingsSection id="clients" title={`${clientName("worker")}, browser and ${clientName("connect")}`}>
+    <SettingsSection id="clients" title={`${clientName("worker")}, ${runsRemote() ? "remote, " : ""}browser and ${clientName("connect")}`}>
       {!capable ? (
         <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">This version of the app can't run clients on this computer.</p>
       ) : (
-        KINDS.map((kind) => <ClientCard key={kind} kind={kind} status={clients.find((client) => client.kind === kind) ?? null} onLog={() => setLog(kind)} />)
+        KINDS.filter((kind) => kind !== "remote" || runsRemote()).map((kind) => <ClientCard key={kind} kind={kind} status={clients.find((client) => client.kind === kind) ?? null} onLog={() => setLog(kind)} />)
       )}
       <KeepAwakeCard />
       <ClientLog kind={log} onClose={() => setLog(null)} />
@@ -121,9 +124,9 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
     }
   };
   // The worker's Stop asks first while agents work on it, as in the worker menus.
-  const stopNote = useOwnStopNote(kind === "worker" && status?.state === "running");
+  const stopNote = useOwnStopNote(kind, status?.state === "running");
   const stopping = useOwnStop(() => void run("stop"));
-  const asking = stopping.asked && stopNote !== null;
+  const asking = stopping.asked === kind && stopNote !== null;
   const unavailable = clientUnavailable(status);
   const outside = clientOutside(status);
   const busy = clientBusy(status) || pending !== null;
@@ -135,7 +138,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   if (status && !unavailable && !outside && !asking) {
     action =
       status.state === "running" ? (
-        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} autoFocus={stopping.returnFocus} onClick={() => stopping.stop(stopNote)}>
+        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} autoFocus={stopping.returnFocus === kind} onClick={() => stopping.stop(kind, stopNote)}>
           {pending === "stop" ? <Loader2 aria-hidden className="animate-spin" /> : <Square aria-hidden />}
           Stop
         </Button>
@@ -168,7 +171,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
           <p className="text-sm text-muted-foreground">{about(kind)}</p>
           {status && runningLine ? (
             <p className="break-words text-sm">{runningLine}</p>
-          ) : status?.label && kind === "worker" ? (
+          ) : status?.label && isWorkerClient(kind) ? (
             <p className="break-words text-sm text-muted-foreground">
               Label: <span className="font-medium text-foreground">{status.label}</span>
             </p>
@@ -176,7 +179,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
       </div>
-      {asking ? <StopQuestion large note={stopNote} noun={name.toLowerCase()} onStop={stopping.agree} onCancel={stopping.cancel} className="border-t px-4 py-3" /> : null}
+      {asking ? <StopQuestion large note={stopNote} noun={name.toLowerCase()} onStop={() => stopping.agree(kind)} onCancel={() => stopping.cancel(kind)} className="border-t px-4 py-3" /> : null}
       {status ? (
         <>
           {unavailable ? (
