@@ -18,11 +18,8 @@ import {
   type ConnectionEntry,
 } from "./connections";
 
-const SEP = "\u0000";
-
-function encodeChoice(entry: ConnectionEntry, modelId: string): string {
-  return `${entry.type}${SEP}${entry.connection.id}${SEP}${modelId}`;
-}
+/** An option's value. It is part of the page, where agents read it. */
+const encodeChoice = (entry: ConnectionEntry, modelId: string) => `${entry.key}:${modelId}`;
 
 export function DefaultModelField({
   entries,
@@ -33,7 +30,7 @@ export function DefaultModelField({
   entries: readonly ConnectionEntry[];
   /** Currently effective default connection + model, or null when none is set. */
   defaultSelection: { entry: ConnectionEntry; model: CatalogModel } | null;
-  /** Encoded `${entry.key}:${modelId}` while a change is saving. */
+  /** The choice while it is being saved. */
   pendingChoice: { entry: ConnectionEntry; modelId: string } | null;
   onChange: (entry: ConnectionEntry, modelId: string) => void;
 }) {

@@ -109,7 +109,8 @@ export function TeamUnavailable({ reason }: { reason: string | null }) {
   );
 }
 
-const NEW_TEAM = "\u0000new";
+/** The choice of a new team, beside the teams' slugs, which hold no "+". */
+const NEW_TEAM = "+new";
 
 /** A team in the picker's list, with what it would cost or why it can't be chosen. */
 function TeamChoiceDetail({ team, plan, interval }: { team: BillingTeamView; plan: TeamPlanView; interval: BillingInterval }) {
