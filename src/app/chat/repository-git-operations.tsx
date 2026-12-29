@@ -1,10 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { AlertTriangle, Loader2 } from "lucide-react";
-import { toast } from "@/components/ui/toast";
 import type { RepositoryPullTarget } from "./repository-pull";
 
-// Durable Git page commit and push. The server owns every accepted
-// intent; this module only renders its state and builds pinned requests.
+// Commit and push of the Git page. The server carries them out; this module
+// only renders their state and builds pinned requests.
 
 export type RepositoryGitOperationPhaseOutcome = {
   status: "pending" | "running" | "succeeded" | "failed" | "unknown" | "skipped";
@@ -68,17 +67,16 @@ export function repositoryGitOperationsPollInterval(state: RepositoryGitOperatio
 }
 
 type RemoteToken = { connectionId: string | null; connectionGeneration: string | null; head: string | null; mappedBranch: string };
-type SnapshotToken = { branchId: string; mirrorHead: string; workspaceHead: string; remote: RemoteToken };
+type SnapshotToken = { branchId: string; mirrorHead: string; workspaceHead: string; treeHash: string; remote: RemoteToken };
 
-/** A pinned commit or push intent: the reviewed snapshot, the remote lease and
- * the exact worktree/worker the page shows. The request ID deduplicates retries. */
+/** A pinned commit or push intent: the reviewed snapshot and the remote's
+ * head the page shows. The request ID deduplicates retries. */
 export function buildRepositoryGitOperationRequest(
   input: { requestId: string; target: RepositoryPullTarget; state: SnapshotToken } & (
-    | { kind: "commit"; message: string; push: boolean; diff: { mirrorHead: string; workspaceHead: string; treeHash: string } }
+    | { kind: "commit"; message: string; push: boolean }
     | { kind: "push" }
   ),
 ) {
-  const reviewed = input.kind === "commit" ? input.diff : input.state;
   const pinned = {
     requestId: input.requestId,
     expectedBranchId: input.state.branchId,
@@ -86,17 +84,15 @@ export function buildRepositoryGitOperationRequest(
     expectedRemoteConnectionGeneration: input.state.remote.connectionGeneration,
     expectedRepositoryUrl: input.target.repositoryUrl,
     expectedRemoteBranch: input.state.remote.mappedBranch,
-    expectedWorkspaceSessionId: input.target.workspaceSessionId,
-    expectedWorkerLabel: input.target.workerLabel,
-    expectedMirrorHead: reviewed.mirrorHead,
-    expectedWorkspaceHead: reviewed.workspaceHead,
+    expectedMirrorHead: input.state.mirrorHead,
+    expectedWorkspaceHead: input.state.workspaceHead,
     expectedRemoteHead: input.state.remote.head,
   };
   return {
     params: { projectId: input.target.projectId, branchName: input.target.branchName },
     body:
       input.kind === "commit"
-        ? { kind: "commit" as const, message: input.message.trim(), push: input.push, expectedTreeHash: input.diff.treeHash, ...pinned }
+        ? { kind: "commit" as const, message: input.message.trim(), push: input.push, expectedTreeHash: input.state.treeHash, ...pinned }
         : { kind: "push" as const, ...pinned },
   };
 }
@@ -178,32 +174,25 @@ export function repositoryGitOperationPushRetryAvailable(
 }
 
 /**
- * Says how a commit or push this page saw under way ended, once, in a toast: the server's words for it ("Committed
- * abc1234 and pushed it to main") for a few seconds, or why it failed until dismissed. One that had ended before the
- * page read it says nothing; one whose outcome is unknown stays in the panel (`RepositoryGitOperationNotes`).
+ * Hands each commit or push that ended to `onEnd`, once: one this page saw under way, or started. Most have ended when
+ * the server answers, and the answer can get lost, so the caller names the request of each it starts to the function
+ * this returns, before it sends it. Any other that had ended before the page read it isn't told.
  */
-export function useRepositoryGitOperationOutcome(state: RepositoryGitOperationsState | undefined) {
+export function useRepositoryGitOperationOutcome(state: RepositoryGitOperationsState | undefined, onEnd: (operation: RepositoryGitOperation) => void) {
   const watching = useRef(new Set<string>());
   useEffect(() => {
     if (!state) return;
-    for (const { id } of state.operations) watching.current.add(id);
-    const latest = state.latest;
-    if (!latest || latest.blocking || !watching.current.has(latest.id)) return;
-    watching.current.delete(latest.id);
-    if (latest.status === "succeeded") toast(latest.message);
-    else if (latest.status === "failed")
-      // A commit that went through before its push failed: the push failed (Retry push pushes the same commit).
-      toast.error(
-        latest.kind === "commit" && latest.commit?.status === "succeeded" ? "Push failed" : `${repositoryGitOperationTitle(latest)} failed`,
-        latest.message,
-      );
-  }, [state]);
+    for (const { requestId } of state.operations) watching.current.add(requestId);
+    const { latest } = state;
+    if (latest && !latest.blocking && watching.current.delete(latest.requestId)) onEnd(latest);
+  }, [state, onEnd]);
+  return useCallback((requestId: string) => void watching.current.add(requestId), []);
 }
 
 /**
  * The branch's commits and pushes where they need words, over the panel's bottom bar: each one under way in a line
  * ("Commit & push · Pushing", its buttons spin too) with why it stalls, and the last one's outcome while it is
- * unknown, which says what to check. A finished one says nothing here (`useRepositoryGitOperationOutcome` toasts it).
+ * unknown, which says what to check. A finished one says nothing here (`useRepositoryGitOperationOutcome`).
  */
 export function RepositoryGitOperationNotes({
   operations,

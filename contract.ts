@@ -182,7 +182,8 @@ export const repositoryPullTargetSchema = z.object({
   remoteProvider: gitProviderIdSchema.nullable().optional(),
 });
 export const repositoryPullOperationSchema = z.object({
-  id: z.string(), status: z.enum(["pending", "running", "succeeded", "failed", "unknown"]),
+  // `requestId`: the request that started it; absent from those of an earlier release.
+  id: z.string(), requestId: z.string().optional(), status: z.enum(["pending", "running", "succeeded", "failed", "unknown"]),
   message: z.string(), target: repositoryPullTargetSchema,
   createdAt: z.string(), updatedAt: z.string(), head: z.string().nullable(), previousHead: z.string().nullable(), unchanged: z.boolean().nullable(),
 });
@@ -1005,6 +1006,8 @@ const projectBranchRepositoryFileChangeSchema = z.object({
   additions: z.number().int().nonnegative().nullable(),
   deletions: z.number().int().nonnegative().nullable(),
   binary: z.boolean(),
+  // A Git repository of its own inside the checkout: no commit of this branch holds it.
+  nested: z.literal(true).optional(),
 });
 const projectBranchRepositoryStateSchema = z.object({
   source: z.literal("server_synced"),
@@ -1159,31 +1162,9 @@ const projectBranchRepositoryRevisionFileDiffSchema = z.object({
   modified: projectBranchRepositoryFileDiffSideSchema,
   maxBytesPerSide: z.number().int().positive(),
 });
-const commitProjectBranchRepositoryStateResultSchema = z.object({
-  source: z.literal("server_synced"),
-  branchId: z.string().min(1),
-  previousMirrorHead: repositoryGitObjectIdSchema,
-  mirrorHead: repositoryGitObjectIdSchema,
-  workspaceHead: repositoryGitObjectIdSchema,
-  treeHash: repositoryGitObjectIdSchema,
-  commitHash: repositoryGitObjectIdSchema,
-  pushRequested: z.boolean(),
-  pushed: z.boolean(),
-  pushError: z.string().nullable(),
-  remoteBranch: z.string().nullable(),
-});
-const pushProjectBranchRepositoryHeadResultSchema = z.object({
-  source: z.literal("server_synced"),
-  branchId: z.string().min(1),
-  mirrorHead: repositoryGitObjectIdSchema,
-  workspaceHead: repositoryGitObjectIdSchema,
-  pushed: z.boolean(),
-  pushError: z.string().nullable(),
-  remoteBranch: z.string().nullable(),
-});
-
-// Durable Git page commit/push. One operation per accepted intent; a
-// commit that also pushes reports each phase's outcome separately.
+// Commit and push of the Git page, carried out by the server. One operation
+// per accepted intent; a commit that also pushes reports each phase's outcome
+// separately. A worker is named only by operations of an earlier release.
 export const repositoryGitOperationPhaseOutcomeSchema = z.object({
   status: z.enum(["pending", "running", "succeeded", "failed", "unknown", "skipped"]),
   head: repositoryGitObjectIdSchema.nullable(),
@@ -1230,8 +1211,9 @@ const repositoryGitOperationTargetBody = {
   expectedRemoteConnectionGeneration: z.string().nullable(),
   expectedRepositoryUrl: z.string().nullable(),
   expectedRemoteBranch: z.string().min(1),
-  expectedWorkspaceSessionId: z.string().nullable(),
-  expectedWorkerLabel: z.string().nullable(),
+  // From pages loaded before the server carried these out itself; they count for nothing.
+  expectedWorkspaceSessionId: z.string().nullable().optional(),
+  expectedWorkerLabel: z.string().nullable().optional(),
   expectedMirrorHead: repositoryGitObjectIdSchema,
   expectedWorkspaceHead: repositoryGitObjectIdSchema,
   expectedRemoteHead: repositoryGitObjectIdSchema.nullable(),
@@ -8208,33 +8190,6 @@ export const contract = defineContract({
       [Status.Conflict]: z.union([workspaceMutationConflictSchema, z.object({ error: z.string() })]),
     },
   },
-  commitProjectBranchRepositoryState: {
-    type: "standard",
-    method: "POST",
-    path: "/projects/:projectId/branches/:branchName/commit-synced-changes",
-    params: z.object({ projectId: z.string(), branchName: z.string() }),
-    body: z.object({
-      message: z.string().trim().min(1).max(1000),
-      push: z.boolean(),
-      expectedMirrorHead: gitObjectIdSchema,
-      expectedWorkspaceHead: gitObjectIdSchema,
-      expectedTreeHash: gitObjectIdSchema,
-      expectedBranchId: z.string().min(1),
-      expectedRemoteConnectionId: z.string().nullable(),
-      expectedRemoteConnectionGeneration: z.string().nullable(),
-      expectedRemoteHead: gitObjectIdSchema.nullable(),
-      expectedRemoteBranch: z.string().min(1),
-    }),
-    responses: {
-      [Status.OK]: commitProjectBranchRepositoryStateResultSchema,
-    },
-    errorResponses: {
-      [Status.NotFound]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
-      [Status.BadRequest]: z.object({ error: z.string() }),
-      [Status.Conflict]: z.union([workspaceMutationConflictSchema, z.object({ error: z.string() })]),
-    },
-  },
   getProjectBranchRepositoryPull: {
     type: "standard", method: "GET", path: "/projects/:projectId/branches/:branchName/pull",
     params: z.object({ projectId: z.string(), branchName: z.string() }),
@@ -8260,30 +8215,6 @@ export const contract = defineContract({
     body: startRepositoryGitOperationBodySchema,
     responses: { [Status.Accepted]: z.object({ operation: repositoryGitOperationSchema }) },
     errorResponses: codedErrorResponses,
-  },
-  pushProjectBranchRepositoryHead: {
-    type: "standard",
-    method: "POST",
-    path: "/projects/:projectId/branches/:branchName/push-synced-head",
-    params: z.object({ projectId: z.string(), branchName: z.string() }),
-    body: z.object({
-      expectedMirrorHead: gitObjectIdSchema,
-      expectedWorkspaceHead: gitObjectIdSchema,
-      expectedBranchId: z.string().min(1),
-      expectedRemoteConnectionId: z.string().nullable(),
-      expectedRemoteConnectionGeneration: z.string().nullable(),
-      expectedRemoteHead: gitObjectIdSchema.nullable(),
-      expectedRemoteBranch: z.string().min(1),
-    }),
-    responses: {
-      [Status.OK]: pushProjectBranchRepositoryHeadResultSchema,
-    },
-    errorResponses: {
-      [Status.NotFound]: z.object({ error: z.string() }),
-      [Status.Forbidden]: z.object({ error: z.string() }),
-      [Status.BadRequest]: z.object({ error: z.string() }),
-      [Status.Conflict]: z.union([workspaceMutationConflictSchema, z.object({ error: z.string() })]),
-    },
   },
   // The user's project whose identifying remote is a launch link's
   // remote, or the repository the launch dialog (and a team project's `+`)

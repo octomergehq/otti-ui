@@ -1,7 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
 import { UnavailableReason } from "./repository-toolbar";
 
 export type RepositoryPullTarget = {
@@ -18,6 +17,7 @@ export type RepositoryPullTarget = {
 
 export type RepositoryPullOperation = {
   id: string;
+  requestId?: string;
   status: "pending" | "running" | "succeeded" | "failed" | "unknown";
   message: string;
   target: RepositoryPullTarget;
@@ -95,46 +95,29 @@ export function RepositoryPullButton({
 }
 
 /**
- * Says how a pull this page saw under way ended, once: "Pull completed" or "Already up to date" for a few seconds, or
- * why it failed until it is dismissed. A pull that had ended before the page read it says nothing. One whose outcome
- * is unknown holds Pull back, and `RepositoryPullStatus` says so in the panel until it is known.
+ * Hands a pull that ended to `onEnd`, once: one this page saw under way, or started, whose request the caller names to
+ * the function this returns before it sends it (its answer can get lost). Any other that had ended before the page read it
+ * isn't told. One whose outcome is unknown holds Pull back, and `RepositoryPullStatus` says so in the panel until it is
+ * known.
  */
-export function useRepositoryPullOutcome(operation: RepositoryPullOperation | null | undefined) {
-  const watching = useRef<string | null>(null);
-  const id = operation?.id;
-  const status = operation?.status;
-  const message = operation?.message;
+export function useRepositoryPullOutcome(operation: RepositoryPullOperation | null | undefined, onEnd: (operation: RepositoryPullOperation) => void) {
+  const watching = useRef(new Set<string>());
   useEffect(() => {
-    if (!id || !status) return;
-    if (status === "pending" || status === "running" || status === "unknown") {
-      watching.current = id;
-      return;
-    }
-    if (watching.current !== id) return;
-    watching.current = null;
-    if (status === "succeeded") toast(message ?? "Pull completed");
-    else toast.error("Pull failed", message);
-  }, [id, status, message]);
+    if (!operation) return;
+    const { id, requestId } = operation;
+    if (repositoryPullIsPending(operation)) watching.current.add(id);
+    else if ([watching.current.delete(id), requestId !== undefined && watching.current.delete(requestId)].includes(true)) onEnd(operation);
+  }, [operation, onEnd]);
+  return useCallback((requestId: string) => void watching.current.add(requestId), []);
 }
 
-/** A pull whose outcome is unknown, which holds Pull back, and a pull the server could not be shown to accept: notes over
- * the bottom bar that holds Pull. */
-export function RepositoryPullStatus({ operation, error }: { operation?: RepositoryPullOperation | null; error: string | null }) {
-  const unknown = operation?.status === "unknown" ? operation : null;
-  if (!unknown && !error) return null;
+/** A pull whose outcome is unknown, which holds Pull back: a note over the bottom bar that holds Pull. */
+export function RepositoryPullStatus({ operation }: { operation?: RepositoryPullOperation | null }) {
+  if (operation?.status !== "unknown") return null;
   return (
-    <div className="space-y-1 text-xs [overflow-wrap:anywhere]">
-      {unknown ? (
-        <p role="alert" className="text-amber-700 dark:text-amber-300">
-          {unknown.message.replace(/\.$/, "")}
-          {unknown.target.workerLabel ? ` (worker ${unknown.target.workerLabel}).` : "."}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
+    <p role="alert" className="text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-300">
+      {operation.message.replace(/\.$/, "")}
+      {operation.target.workerLabel ? ` (worker ${operation.target.workerLabel}).` : "."}
+    </p>
   );
 }

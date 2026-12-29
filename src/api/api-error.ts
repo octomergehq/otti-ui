@@ -18,6 +18,11 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
+/** Whether the server answered at all: otherwise the error has the browser's own words for a lost connection. */
+export const apiAnswered = (error: unknown): boolean => isErrorResponse(error) || error instanceof HTTPError;
+/** Nobody answered, or the server couldn't for now (a 5xx): asked again, it may. */
+export const apiUnavailable = (error: unknown): boolean => (isErrorResponse(error) || error instanceof HTTPError ? error.status >= 500 : true);
+
 /** The machine-readable `code` of an API error response, if any: also of a status the contract does not declare. */
 export function apiErrorCode(error: unknown): string | null {
   const body = isErrorResponse(error) ? error.payload : error instanceof HTTPError ? error.body : null;

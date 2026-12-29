@@ -33,6 +33,8 @@ export type RepositoryChangedFile = {
   additions: number | null;
   deletions: number | null;
   binary: boolean;
+  /** A Git repository of its own inside the checkout, which no commit of the branch holds. */
+  nested?: true;
 };
 
 const FILES_WIDTH_KEY = "r5d:git-files-width";
@@ -102,8 +104,8 @@ function rowDecoration(row: FileTreeVisibleRow, files: ReadonlyMap<string, Repos
   const moved = renamedFrom(file);
   const parts = [
     ...(moved ? [{ text: moved }] : []),
-    ...(file.binary
-      ? [{ text: "binary" }]
+    ...(file.binary || file.nested
+      ? [{ text: file.nested ? "repository" : "binary" }]
       : file.additions === null || file.deletions === null
         ? []
         : [
@@ -115,7 +117,7 @@ function rowDecoration(row: FileTreeVisibleRow, files: ReadonlyMap<string, Repos
   const said = [
     ...(file.status === "type_changed" || file.status === "unknown" ? [fileStatusLabel(file)] : []),
     ...(moved ? [moved] : []),
-    file.binary ? "binary" : file.additions === null || file.deletions === null ? null : `${file.additions} added, ${file.deletions} removed`,
+    file.nested ? "a Git repository of its own" : file.binary ? "binary" : file.additions === null || file.deletions === null ? null : `${file.additions} added, ${file.deletions} removed`,
   ].filter(Boolean);
   return { text: parts.map((part) => part.text).join(" "), title: said.join(", "), parts };
 }

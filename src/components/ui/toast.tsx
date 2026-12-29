@@ -160,6 +160,28 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
   );
 }
 
+/** The bars of buttons at the window's bottom edge that toasts stand above. */
+const bars = new Set<HTMLElement>();
+function placeAboveBars() {
+  const tops = [...bars].filter((bar) => bar.getClientRects().length).map((bar) => bar.getBoundingClientRect().top);
+  document.documentElement.style.setProperty("--toasts-bottom", `${Math.max(0, window.innerHeight - Math.min(window.innerHeight, ...tops))}px`);
+}
+/** A ref for a bar of buttons at the window's bottom edge: while it is there toasts stand above it, so that what a button
+ * did doesn't cover the next one. */
+export function toastsAbove(bar: HTMLElement | null) {
+  if (!bar) return;
+  bars.add(bar);
+  const observer = new ResizeObserver(placeAboveBars);
+  observer.observe(bar);
+  window.addEventListener("resize", placeAboveBars);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", placeAboveBars);
+    bars.delete(bar);
+    placeAboveBars();
+  };
+}
+
 export function Toaster() {
   const current = useSyncExternalStore(subscribe, () => entries, () => entries);
   return (
@@ -167,7 +189,7 @@ export function Toaster() {
     // is open: a click on a toast doesn't close them.
     <DismissableLayer.Branch
       aria-live="polite"
-      className="pointer-events-none fixed bottom-0 left-0 right-[var(--scrollbar-compensation)] z-[100] flex flex-col items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:left-auto md:items-end md:p-5"
+      className="pointer-events-none fixed bottom-[var(--toasts-bottom,0px)] left-0 right-[var(--scrollbar-compensation)] z-[100] flex flex-col items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:left-auto md:items-end md:p-5"
     >
       {current.map((entry) => (entry.dialog === null ? <ToastCard key={entry.id} entry={entry} className="pointer-events-auto max-w-md bg-background shadow-lg slide-in-from-bottom-2" /> : null))}
     </DismissableLayer.Branch>

@@ -12,6 +12,7 @@
  */
 import type { z } from "zod";
 import { useQuery } from "@tanstack/react-query";
+import { apiUnavailable } from "@/api/api-error";
 import { api, type workspaceApiForSession } from "@/api/client";
 import type { contract } from "../../../contract";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
@@ -43,9 +44,14 @@ export type RepositorySource =
   | { kind: "owner"; api: WorkspaceApi; projectId: string; branchName: string; sessionId?: string }
   | { kind: "team"; team: string; sessionId: string; branchName: string; primaryBranch: string | null };
 
-/** A read as TanStack Query takes it: its key, its request, whose answer the cache keeps, and what the view takes of
- * the answer (`select`). */
-export type RepositoryRead<T> = { queryKey: readonly unknown[]; queryFn: () => Promise<unknown>; select: (answer: unknown) => T };
+/** How often a read is repeated by itself (false: never). One that nobody could answer is repeated within seconds: the
+ * server restarted, or the connection was gone for a moment. */
+export const repeatRead = (milliseconds: number | false) => (query: { state: { status: string; error: unknown } }) =>
+  query.state.status === "error" && apiUnavailable(query.state.error) ? 3_000 : milliseconds;
+
+/** A read as TanStack Query takes it: its key, its request, whose answer the cache keeps, what the view takes of
+ * the answer (`select`), and when it is repeated. */
+export type RepositoryRead<T> = { queryKey: readonly unknown[]; queryFn: () => Promise<unknown>; select: (answer: unknown) => T; refetchInterval: ReturnType<typeof repeatRead> };
 
 /** Names the source where a key isn't a query's: a diff's snapshot, the Working tree's acknowledgement of a
  * limited preview. The owner's is the project's ID, as it always was. */
@@ -55,7 +61,7 @@ const read = <A extends { payload: unknown }, T = A["payload"]>(
   queryKey: readonly unknown[],
   queryFn: () => Promise<A>,
   take: (answer: A) => T = (answer) => answer.payload as T,
-): RepositoryRead<T> => ({ queryKey, queryFn, select: (answer) => take(answer as A) });
+): RepositoryRead<T> => ({ queryKey, queryFn, select: (answer) => take(answer as A), refetchInterval: repeatRead(false) });
 
 /** Every team read of a shared session's branch is keyed under this: never an owner's key. */
 export const teamSessionRepositoryQueryKey = (team: string, sessionId: string) => ["teamSessionRepository", team, sessionId] as const;
@@ -105,7 +111,7 @@ export const TEAM_REPOSITORY_POLL_MS = 30_000;
 
 /** A reader's facts of the session's branch, read while shown (`enabled`, false without a team). */
 export function useTeamRepositoryFacts(team: string | null, sessionId: string) {
-  return useQuery({ ...teamRepositoryFactsRead(team ?? "", sessionId), enabled: team !== null, refetchInterval: TEAM_REPOSITORY_POLL_MS });
+  return useQuery({ ...teamRepositoryFactsRead(team ?? "", sessionId), enabled: team !== null, refetchInterval: repeatRead(TEAM_REPOSITORY_POLL_MS) });
 }
 
 /** A reader's Working tree (`getTeamSessionRepositoryState`), the Git view's and the strip's Git badge's. */

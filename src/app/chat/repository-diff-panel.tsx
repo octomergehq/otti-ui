@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo, useRef } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef } from "react";
 import { keepPreviousData, useIsFetching, useQuery } from "@tanstack/react-query";
 import { FileWarning, GitCommitHorizontal, Loader2, Upload } from "lucide-react";
 import { api as globalApi, workspaceApiForSession, isErrorResponse, queryClient } from "@/api/client";
@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { LoadingBar } from "@/components/ui/loading-bar";
 import { Textarea } from "@/components/ui/textarea";
+import { toast, toastsAbove } from "@/components/ui/toast";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { remoteSummaryWords, useBranchRowState } from "@/app/sidebar/branch-state";
@@ -35,7 +36,7 @@ import {
   type RepositoryCompareTab,
   type RepositoryView,
 } from "./repository-toolbar";
-import { repositoryReads, repositorySourceKey, teamRepositoryStateRead, useTeamRepositoryFacts, type RepositorySource, type TeamRepositoryFacts } from "./repository-source";
+import { repeatRead, repositoryReads, repositorySourceKey, teamRepositoryStateRead, useTeamRepositoryFacts, type RepositorySource, type TeamRepositoryFacts } from "./repository-source";
 import {
   buildRepositoryPullRequest,
   refreshRepositoryGitQueries,
@@ -49,14 +50,16 @@ import {
   repositoryGitOperationIntentKey,
   repositoryGitOperationPushRetryAvailable,
   repositoryGitOperationsPollInterval,
+  REPOSITORY_GIT_OPERATIONS_ACTIVE_POLL_MS,
   repositoryGitOperationsQueryKey,
   repositoryGitOperationsSettledKey,
   RepositoryGitOperationNotes,
   useRepositoryGitOperationOutcome,
   withRepositoryGitOperation,
+  type RepositoryGitOperation,
   type RepositoryGitOperationsState,
 } from "./repository-git-operations";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiAnswered, apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { primaryBranchOf, useProjectBranchList } from "@/app/archive/use-archive";
 import { useBranchRepositoryState } from "@/app/branch/use-branch-data";
 import type { PanelHeadSlots } from "./panel-head";
@@ -68,7 +71,7 @@ type RepositoryCommitDiffToken = {
   treeHash: string;
 };
 
-/** A diff's snapshot: its source (`repositorySourceKey`: the owner's project ID, or a team's read), branch, incarnation,
+/** A snapshot's key: its source (`repositorySourceKey`: the owner's project ID, or a team's read), branch, incarnation,
  * heads and tree. */
 export function repositoryDiffSnapshotKey(scope: string, branchName: string, diff: RepositoryCommitDiffToken): string {
   return `${scope}:${branchName}:${diff.branchId}:${diff.mirrorHead}:${diff.workspaceHead}:${diff.treeHash}`;
@@ -80,8 +83,6 @@ export function isRepositoryCommitReady(input: {
   filesChanged: number;
   hasMessage: boolean;
   mutationPending: boolean;
-  /** The worker it would commit on is being repaired. */
-  workerRepaired: boolean;
   operationsUnavailable: boolean;
   queryError: boolean;
   reviewAcknowledgementRequired: boolean;
@@ -93,7 +94,6 @@ export function isRepositoryCommitReady(input: {
     input.filesChanged > 0 &&
     input.hasMessage &&
     !input.mutationPending &&
-    !input.workerRepaired &&
     !input.operationsUnavailable &&
     !input.queryError &&
     (!input.reviewAcknowledgementRequired || input.reviewAcknowledged)
@@ -116,6 +116,10 @@ function repositoryPanelOpening(input: { onPrimary: boolean; uncommitted: boolea
 }
 
 const NO_FILES: readonly never[] = [];
+/** An answer the page waits a minute for: the server gives one within half of that. Then it is taken as lost, and the
+ * operation, if there is one, shows by itself. */
+const withinAMinute = <T,>(answer: Promise<T>): Promise<T> =>
+  Promise.race([answer, new Promise<never>((_, lost) => setTimeout(() => lost(new Error("The server did not answer")), 60_000))]);
 /** A file's diff the editor shows: each side text, or absent. */
 const isTextFileDiff = (diff: { original: { kind: string }; modified: { kind: string } }) =>
   (diff.original.kind === "text" || diff.original.kind === "missing") && (diff.modified.kind === "text" || diff.modified.kind === "missing");
@@ -327,6 +331,8 @@ function RepositoryDiffPanelContent({
   const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
   const [limitedPreviewSnapshotKey, setLimitedPreviewSnapshotKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // The commit, push or pull that this page saw fail last.
+  const [failedId, setFailedId] = useState<string | null>(null);
   const [acknowledgedDiffKey, setAcknowledgedDiffKey] = useState<string | null>(null);
   const { ofWorker } = useWorkspaceRemediations();
   // The remote line reads the branch's stored state, as the header over the page does;
@@ -334,8 +340,8 @@ function RepositoryDiffPanelContent({
   // project's branch list.
   const branchRow = useBranchRowState(owner?.projectId, branchName, owner ? undefined : { enabled: false, listed: branchState });
 
-  const stateQuery = useQuery({ ...reads.state(), refetchInterval: 30_000 });
-  const diffQuery = useQuery({ ...reads.diff(), refetchInterval: 10_000 });
+  const stateQuery = useQuery({ ...reads.state(), refetchInterval: repeatRead(30_000) });
+  const diffQuery = useQuery({ ...reads.diff(), refetchInterval: repeatRead(10_000) });
   // History is keyed by the branch's stored head and its remote's (useBranchHeads): a commit on the branch from anywhere
   // (an agent, a shell, another worker) or a push of it reads History again within seconds, as the rest of the panel
   // follows the branch, and a head elsewhere in the project moving reads nothing.
@@ -354,24 +360,52 @@ function RepositoryDiffPanelContent({
   // Commit and push run as server-owned operations; the page renders the
   // branch's operations from the server and polls quickly while any is active.
   const gitOperationsQueryKey = repositoryGitOperationsQueryKey(projectId, branchName, sessionId);
+  /** The commit, push or pull request that waits for its answer. */
+  const inFlight = useRef<string | null>(null);
   const gitOperationsQuery = api.getProjectBranchRepositoryGitOperations.useQuery({
     queryKey: gitOperationsQueryKey,
     queryData: { params: { projectId, branchName } },
     enabled: owner !== null && !readOnly,
     refetchInterval: (query) =>
-      repositoryGitOperationsPollInterval(query.state.data?.status === 200 ? query.state.data.payload : undefined),
+      inFlight.current ? REPOSITORY_GIT_OPERATIONS_ACTIVE_POLL_MS : repeatRead(repositoryGitOperationsPollInterval(query.state.data?.status === 200 ? query.state.data.payload : undefined))(query),
   });
   const startGitOperation = api.startProjectBranchRepositoryGitOperation.useMutation();
+  // The request whose operation the server hasn't shown yet: a retry sends it again.
   const gitRequest = useRef<{ key: string; request: ReturnType<typeof buildRepositoryGitOperationRequest> } | null>(null);
-  const gitSubmitting = useRef(false);
   // Local overlay only until the server acknowledges the request.
-  const [requestSent, setRequestSent] = useState<"commit" | "push" | null>(null);
+  const [requestSent, setRequestSent] = useState<"commit" | "push" | "pull" | null>(null);
   const gitState = gitOperationsQuery.data?.status === 200 ? gitOperationsQuery.data.payload : undefined;
   const gitOperations = gitState?.operations ?? [];
-  const gitBusy = requestSent !== null || gitOperations.length > 0;
+  const gitBusy = requestSent === "commit" || requestSent === "push" || gitOperations.length > 0;
   const gitSettledKey = repositoryGitOperationsSettledKey(gitState);
-  // A commit or push this page saw under way says how it ended in a toast.
-  useRepositoryGitOperationOutcome(gitState);
+  /** The request has its answer, or its outcome shows although the answer got lost: nothing waits for it. */
+  const answered = useCallback((requestId: string | undefined) => {
+    if (!requestId || inFlight.current !== requestId) return;
+    inFlight.current = null;
+    setRequestSent(null);
+  }, []);
+  // How a commit, push or pull that this page started, or saw under way, ended: done in a toast, or why not over the
+  // buttons, in place of what was said when its answer got lost.
+  const onEnd = useCallback(
+    (operation: Pick<RepositoryGitOperation, "id" | "status" | "message"> & { requestId?: string }) => {
+      setActionError(null);
+      answered(operation.requestId);
+      if (operation.status === "succeeded") toast(operation.message);
+      else if (operation.status === "failed") setFailedId(operation.id);
+    },
+    [answered],
+  );
+  const watchGitOutcome = useRepositoryGitOperationOutcome(
+    gitState,
+    useCallback(
+      (operation: RepositoryGitOperation) => {
+        // A commit that was refused keeps its message for the next try.
+        if (operation.commit?.status === "succeeded") setMessage((text) => (text.trim() === operation.input.commitMessage ? "" : text));
+        onEnd(operation);
+      },
+      [onEnd],
+    ),
+  );
   const lastGitSettled = useRef<string | null>(null);
   useEffect(() => {
     if (gitSettledKey === null) return;
@@ -382,11 +416,13 @@ function RepositoryDiffPanelContent({
     void refreshRepositoryGitQueries((input) => queryClient.invalidateQueries(input), projectId, branchName);
   }, [gitSettledKey, projectId, branchName]);
   useEffect(() => {
-    // Once the server shows the request's operation, its identity is settled.
+    // Once the server shows the request's operation, its identity is settled, and that its answer got lost is no news.
     const pending = gitRequest.current;
     if (!pending || !gitState) return;
     const known = [...gitState.operations, ...(gitState.latest ? [gitState.latest] : [])];
-    if (known.some(({ requestId }) => requestId === pending.request.body.requestId)) gitRequest.current = null;
+    if (!known.some(({ requestId }) => requestId === pending.request.body.requestId)) return;
+    gitRequest.current = null;
+    setActionError(null);
   }, [gitState]);
   const pullQueryKey = ["getProjectBranchRepositoryPull", projectId, branchName, sessionId];
   const pullQuery = api.getProjectBranchRepositoryPull.useQuery({
@@ -397,19 +433,22 @@ function RepositoryDiffPanelContent({
   });
   const pullMutation = api.pullProjectBranchRepositoryHead.useMutation();
   const pullRequest = useRef<ReturnType<typeof buildRepositoryPullRequest> | null>(null);
-  const pullSubmitting = useRef(false);
-  const [pullError, setPullError] = useState<string | null>(null);
   const pullState = pullQuery.data?.status === 200 ? pullQuery.data.payload : undefined;
   const pullOperation = pullState?.operation;
-  const pullPending = pullMutation.isPending || repositoryPullIsPending(pullOperation);
-  // The worker a commit, a push or a pull runs on: being repaired, it takes none of them until that is done.
-  const actionWorker = gitState?.target.workerLabel ?? pullState?.target.workerLabel ?? null;
-  const repair = ofWorker(actionWorker);
-  const workerRepaired = repair !== null;
-  const commitBlockedReason = repair
-    ? `${repair.needsUser ? `The repair of worker ${actionWorker}, where this would run, needs you` : `Worker ${actionWorker}, where this would run, is being repaired`}: you can commit, push and pull there again once that is done.`
+  const pullPending = requestSent === "pull" || repositoryPullIsPending(pullOperation);
+  // The worker a pull runs on: being repaired, it takes none until that is done.
+  const pullWorker = pullState?.target.workerLabel ?? null;
+  const repair = ofWorker(pullWorker);
+  const pullBlockedReason = repair
+    ? `${repair.needsUser ? `The repair of worker ${pullWorker}, where this would run, needs you` : `Worker ${pullWorker}, where this would run, is being repaired`}: you can pull there again once that is done.`
     : null;
-  useRepositoryPullOutcome(pullOperation);
+  const watchPullOutcome = useRepositoryPullOutcome(pullOperation, onEnd);
+  useEffect(() => {
+    // Its request is settled: the next Pull is another one, and that its answer got lost is no news.
+    if (!pullOperation?.requestId || pullOperation.requestId !== pullRequest.current?.body.requestId) return;
+    pullRequest.current = null;
+    setActionError(null);
+  }, [pullOperation]);
   const lastPullRefresh = useRef<string | null>(null);
   useEffect(() => {
     if (!pullOperation || !["succeeded", "failed", "unknown"].includes(pullOperation.status)) return;
@@ -424,6 +463,10 @@ function RepositoryDiffPanelContent({
   const history = historyQuery.data;
   const firstFile = firstChangedFile(state?.files ?? NO_FILES);
   const selectedFile = state?.files.find(({ path }) => path === selectedFilePath) ?? firstFile;
+  // A binary file and a repository inside the checkout have no diff to read.
+  const selectedHasDiff = Boolean(selectedFile && !selectedFile.binary && !selectedFile.nested);
+  // What a commit would hold: a repository inside the checkout is listed, and left out of it.
+  const committable = !state ? 0 : state.filesTruncated ? state.filesChanged : state.files.filter((file) => !file.nested).length;
   const fileDiffQuery = useQuery({
     ...reads.fileDiff({
       path: selectedFile?.path,
@@ -432,7 +475,7 @@ function RepositoryDiffPanelContent({
       workspaceHead: state?.workspaceHead,
       treeHash: state?.treeHash,
     }),
-    enabled: Boolean(state && selectedFile && !selectedFile.binary),
+    enabled: Boolean(state && selectedHasDiff),
     staleTime: Infinity,
     gcTime: 30_000,
     // The file on screen stays while the next one loads (its row shimmers, a bar runs over it).
@@ -452,23 +495,15 @@ function RepositoryDiffPanelContent({
       : null) ?? (!gitState ? "Checking commit and push availability…" : gitState.unavailableReason);
   const pushUnavailableReason = gitUnavailableReason ?? gitState?.pushUnavailableReason ?? null;
   const pullDisabledReason =
-    commitBlockedReason ??
+    pullBlockedReason ??
     (pullQuery.error ? apiErrorMessage(pullQuery.error, "Could not check pull availability. Refresh or reconnect.") : null) ??
     (!pullState ? "Checking pull availability…" : pullState.unavailableReason) ??
     (gitBusy ? "Wait for the current commit or push to finish." : null) ??
     (state?.filesChanged ? "Commit or stash local changes before pulling. Worker checks also protect changes not yet synced." : null);
   const loading = !state || !diff;
-  const previewIsCurrent = Boolean(
-    state &&
-    diff &&
-    state.branchId === diff.branchId &&
-    state.mirrorHead === diff.mirrorHead &&
-    state.workspaceHead === diff.workspaceHead &&
-    state.treeHash === diff.treeHash,
-  );
   const filePreviewIsCurrent = Boolean(
     !selectedFile ||
-    selectedFile.binary ||
+    !selectedHasDiff ||
     (state &&
       fileDiff &&
       fileDiff.path === selectedFile.path &&
@@ -478,6 +513,7 @@ function RepositoryDiffPanelContent({
       fileDiff.treeHash === state.treeHash),
   );
   const selectedFilePreviewUnavailable = Boolean(
+    selectedHasDiff &&
     fileDiff &&
     filePreviewIsCurrent &&
     !(
@@ -486,9 +522,10 @@ function RepositoryDiffPanelContent({
     ),
   );
   /** The chosen file's diff still loads; meanwhile the last one shown stays, if it is text. */
-  const fileDiffLoading = Boolean(selectedFile && !selectedFile.binary && !fileDiffError && !filePreviewIsCurrent && (fileDiffQuery.isFetching || !fileDiff));
+  const fileDiffLoading = Boolean(selectedHasDiff && !fileDiffError && !filePreviewIsCurrent && (fileDiffQuery.isFetching || !fileDiff));
   const shownFileDiff = fileDiff && isTextFileDiff(fileDiff) ? fileDiff : null;
-  const currentSnapshotKey = diff ? repositoryDiffSnapshotKey(scopeKey, branchName, diff) : null;
+  // The files listed are what a commit holds, whatever changed since they were read (an agent at work).
+  const currentSnapshotKey = state ? repositoryDiffSnapshotKey(scopeKey, branchName, state) : null;
   useEffect(() => {
     if (selectedFilePreviewUnavailable && currentSnapshotKey) setLimitedPreviewSnapshotKey(currentSnapshotKey);
   }, [currentSnapshotKey, selectedFilePreviewUnavailable]);
@@ -506,35 +543,32 @@ function RepositoryDiffPanelContent({
       : null,
   ].filter((value): value is string => Boolean(value));
   const reviewAcknowledgementRequired = reviewLimitReasons.length > 0;
-  const reviewAcknowledgementKey = diff && reviewAcknowledgementRequired ? repositoryDiffSnapshotKey(scopeKey, branchName, diff) : null;
+  const reviewAcknowledgementKey = reviewAcknowledgementRequired ? currentSnapshotKey : null;
   const reviewAcknowledged = Boolean(reviewAcknowledgementKey && acknowledgedDiffKey === reviewAcknowledgementKey);
   const pendingReviewAcknowledgement = reviewAcknowledgementRequired && !reviewAcknowledged;
   const canCommit = isRepositoryCommitReady({
     hasSnapshot: Boolean(state && diff),
-    previewIsCurrent: previewIsCurrent && filePreviewIsCurrent,
-    filesChanged: state?.filesChanged ?? 0,
+    previewIsCurrent: filePreviewIsCurrent,
+    filesChanged: committable,
     hasMessage: Boolean(message.trim()),
     mutationPending: gitBusy || pullPending,
-    workerRepaired,
     operationsUnavailable: Boolean(gitUnavailableReason),
     queryError: Boolean(queryError || fileDiffError),
     reviewAcknowledgementRequired,
     reviewAcknowledged,
   });
-  const commitFormDisabled = !state || state.filesChanged === 0 || gitBusy || pullPending || workerRepaired;
+  const commitFormDisabled = committable === 0 || gitBusy || pullPending;
   const pushDisabled =
     !state ||
     !state.remote.connectionId ||
     Boolean(queryError) ||
     gitBusy ||
     pullPending ||
-    workerRepaired ||
     Boolean(pushUnavailableReason);
   // Why Push is unavailable, in its tooltip and a tap on it (UnavailableReason).
   const pushDisabledReason = !pushDisabled
     ? null
-    : (commitBlockedReason ??
-      pushUnavailableReason ??
+    : (pushUnavailableReason ??
       queryError ??
       (!state
         ? "Reading the branch's changes…"
@@ -546,17 +580,9 @@ function RepositoryDiffPanelContent({
               ? "Wait for the pull to finish."
               : null));
   const pushRetryAvailable = !gitBusy && repositoryGitOperationPushRetryAvailable(gitState?.latest, state);
-  const commitDescription = [
-    commitBlockedReason ? "repository-commit-disabled-reason" : null,
-    pendingReviewAcknowledgement ? "repository-limited-preview-reason" : null,
-  ]
-    .filter((value): value is string => Boolean(value))
-    .join(" ");
-  const commitButtonTitle =
-    commitBlockedReason ?? (pendingReviewAcknowledgement ? "Acknowledge the limited file preview before committing." : undefined);
 
   const refresh = async () => {
-    setActionError(null);
+    clearFailure();
     await Promise.all([
       stateQuery.refetch(),
       diffQuery.refetch(),
@@ -565,7 +591,7 @@ function RepositoryDiffPanelContent({
       heads.refetch(),
       ...(activeView === "history" ? [historyQuery.refetch()] : []),
       ...(activeView === "compare" ? [queryClient.invalidateQueries({ queryKey: reads.compareKey })] : []),
-      ...(selectedFile && !selectedFile.binary ? [fileDiffQuery.refetch()] : []),
+      ...(selectedHasDiff ? [fileDiffQuery.refetch()] : []),
     ]);
   };
   const historyFetching = (activeView === "history" && historyQuery.isFetching) || (activeView === "compare" && compareFetching);
@@ -605,60 +631,77 @@ function RepositoryDiffPanelContent({
   };
   const openCommit = (view: RepositoryView) => (hash: string) => setOpenCommits((open) => ({ ...open, [view]: hash }));
 
-  /** Hands one commit or push intent to the server. Returns true once the
-   * server acknowledged it; its progress and outcome then come from the
-   * operation read model, in this tab and any other. */
+  /** Forgets why the last try failed: it is tried again, or read anew. */
+  const clearFailure = () => {
+    setActionError(null);
+    setFailedId(null);
+  };
+  /** Why the last commit, push or pull failed. Not once another one ended after it, also in another tab ("Pull first"). */
+  const failure =
+    actionError ??
+    (failedId && gitState?.latest?.id === failedId && !(pullOperation?.status === "succeeded" && pullOperation.createdAt > gitState.latest.createdAt)
+      ? gitState.latest.message
+      : failedId && pullOperation?.id === failedId
+        ? `Pull failed: ${pullOperation.message}`
+        : null);
+  /** Why the server took no commit, push or pull: over the buttons until the next try, or for a moment in a toast where
+   * it only has to wait for another one. */
+  const notTaken = (what: "commit" | "push" | "pull", error: unknown) => {
+    const unconfirmed = `The server did not confirm the ${what}. Try again; it is not done twice.`;
+    const reason = apiAnswered(error) ? apiErrorMessage(error, unconfirmed) : unconfirmed;
+    if (apiErrorCode(error) === "operation_in_progress") toast.info(reason);
+    else setActionError(reason);
+  };
+
+  /** Hands one commit or push to the server, which carries it out: it is done when the server answers, or still under
+   * way after a while. Its progress and outcome come from the operation read model, in this tab and any other, also when
+   * the answer gets lost. */
   const submitGitOperation = async (
     kind: "commit" | "push",
     build: (requestId: string) => ReturnType<typeof buildRepositoryGitOperationRequest>,
   ) => {
-    if (gitSubmitting.current) return false;
-    gitSubmitting.current = true;
-    setActionError(null);
+    if (inFlight.current) return;
+    // Retain this exact identity after an uncertain HTTP response; never
+    // create a second operation merely because the first response was lost.
+    const candidate = build(crypto.randomUUID());
+    const key = repositoryGitOperationIntentKey(candidate);
+    if (gitRequest.current?.key !== key) gitRequest.current = { key, request: candidate };
+    const { request } = gitRequest.current;
+    inFlight.current = request.body.requestId;
+    clearFailure();
     setRequestSent(kind);
+    watchGitOutcome(request.body.requestId);
     try {
-      // Retain this exact identity after an uncertain HTTP response; never
-      // create a second operation merely because the first response was lost.
-      const candidate = build(crypto.randomUUID());
-      const key = repositoryGitOperationIntentKey(candidate);
-      if (gitRequest.current?.key !== key) gitRequest.current = { key, request: candidate };
-      const result = await startGitOperation.mutateAsync(gitRequest.current.request);
+      const { operation } = (await withinAMinute(startGitOperation.mutateAsync(request))).payload;
+      // The same commit or push from another tab is under way: this one is that one.
+      if (operation.requestId !== request.body.requestId) watchGitOutcome(operation.requestId);
       queryClient.setQueryData(gitOperationsQueryKey, (previous: { status: number; payload: RepositoryGitOperationsState } | undefined) =>
-        previous?.status === 200
-          ? { ...previous, payload: withRepositoryGitOperation(previous.payload, result.payload.operation) }
-          : previous,
+        previous?.status === 200 ? { ...previous, payload: withRepositoryGitOperation(previous.payload, operation) } : previous,
       );
       gitRequest.current = null;
-      return true;
     } catch (error) {
+      // The page showed its operation meanwhile: the answer only got lost.
+      if (gitRequest.current?.request !== request) return;
       // A definitive refusal admitted no operation; allow corrected inputs.
       if (isErrorResponse(error) && [400, 401, 403, 404, 409, 422].includes(error.status)) gitRequest.current = null;
-      setActionError(
-        apiErrorMessage(
-          error,
-          `${kind === "commit" ? "Commit" : "Push"} acceptance could not be confirmed. Checking the server; a retry uses the same request identity.`,
-        ),
-      );
+      notTaken(kind, error);
       await gitOperationsQuery.refetch();
-      return false;
     } finally {
-      gitSubmitting.current = false;
-      setRequestSent(null);
+      answered(request.body.requestId);
     }
   };
 
   const commit = async () => {
-    if (!state || !diff || !gitState || !canCommit) return;
+    if (!state || !gitState || !canCommit) return;
     const target = gitState.target;
-    const accepted = await submitGitOperation("commit", (requestId) =>
-      buildRepositoryGitOperationRequest({ kind: "commit", requestId, target, state, diff, message, push }),
+    await submitGitOperation("commit", (requestId) =>
+      buildRepositoryGitOperationRequest({ kind: "commit", requestId, target, state, message, push }),
     );
-    if (accepted) setMessage("");
   };
 
   const retryPush = async () => {
-    if (!gitState || gitBusy || pullPending || workerRepaired) return;
-    setActionError(null);
+    if (!gitState || gitBusy || pullPending) return;
+    clearFailure();
     const refreshed = await stateQuery.refetch();
     if (refreshed.error) {
       setActionError(apiErrorMessage(refreshed.error, "Could not refresh the server-synced repository state before retrying the push"));
@@ -676,26 +719,29 @@ function RepositoryDiffPanelContent({
   };
 
   const pull = async () => {
-    if (!pullState || pullDisabledReason || pullPending || pullSubmitting.current) return;
-    pullSubmitting.current = true;
-    setPullError(null);
+    if (!pullState || pullDisabledReason || pullPending || inFlight.current) return;
+    clearFailure();
+    // Retain this exact identity after an uncertain HTTP response; never create
+    // a second operation merely because the first response was lost.
+    const request = (pullRequest.current ??= buildRepositoryPullRequest(pullState.target, crypto.randomUUID()));
+    inFlight.current = request.body.requestId;
+    setRequestSent("pull");
+    watchPullOutcome(request.body.requestId);
     try {
-      // Retain this exact identity after an uncertain HTTP response; never create
-      // a second operation merely because the first response was lost.
-      pullRequest.current ??= buildRepositoryPullRequest(pullState.target, crypto.randomUUID());
-      const result = await pullMutation.mutateAsync(pullRequest.current);
-      queryClient.setQueryData(pullQueryKey, { status: 200, payload: { ...pullState, operation: result.payload.operation } });
+      const { operation } = (await withinAMinute(pullMutation.mutateAsync(request))).payload;
+      // A pull that another tab started: this one is that one.
+      if (operation.requestId && operation.requestId !== request.body.requestId) watchPullOutcome(operation.requestId);
+      queryClient.setQueryData(pullQueryKey, { status: 200, payload: { ...pullState, operation } });
       pullRequest.current = null;
-      setActionError(null);
     } catch (error) {
+      // The page showed its operation meanwhile: the answer only got lost.
+      if (pullRequest.current !== request) return;
       // A definitive refusal admitted no new operation; allow corrected inputs.
       if (isErrorResponse(error) && [400, 401, 403, 404, 409, 422].includes(error.status)) pullRequest.current = null;
-      setPullError(
-        apiErrorMessage(error, "Pull acceptance could not be confirmed. Checking the server; a retry uses the same request identity."),
-      );
+      notTaken("pull", error);
       await pullQuery.refetch();
     } finally {
-      pullSubmitting.current = false;
+      answered(request.body.requestId);
     }
   };
 
@@ -751,6 +797,10 @@ function RepositoryDiffPanelContent({
         ) : !selectedFile ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
             No server-synced changes to display.
+          </div>
+        ) : selectedFile.nested ? (
+          <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
+            {selectedFile.path} is a Git repository of its own. It isn't part of this branch's commits.
           </div>
         ) : selectedFile.binary ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
@@ -811,37 +861,28 @@ function RepositoryDiffPanelContent({
   );
 
   /** Over the bottom bar, whatever runs or needs a word: a commit or push under way (or unknown), a pull whose outcome is
-   * unknown, a request the server couldn't be shown to accept. None where the branch is read-only. */
+   * unknown, why the last commit, push or pull failed. None where the branch is read-only. */
   const notes = readOnly ? null : (
     <>
       <RepositoryGitOperationNotes operations={gitOperations} latest={gitState?.latest ?? null} />
-      <RepositoryPullStatus operation={pullOperation} error={pullError} />
-      {actionError ? (
+      <RepositoryPullStatus operation={pullOperation} />
+      {failure ? (
         <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
-          {actionError}
+          {failure}
         </p>
       ) : null}
     </>
   );
   const stale = Boolean(state?.stale);
-  // Why commit and push are unavailable, once the server said (not while it is asked).
-  const commitUnavailableReason = gitState || gitOperationsQuery.error ? gitUnavailableReason : null;
+  // Why commit and push are unavailable, once the server said (not while it is asked, nor beside the same words over the diff).
+  const commitUnavailableReason = !queryError && (gitState || gitOperationsQuery.error) ? gitUnavailableReason : null;
 
   const commitForm = readOnly ? (
     <p className="shrink-0 border-t border-border bg-background px-3 py-2 text-xs text-muted-foreground">{readOnlyNote}</p>
   ) : (
     <div className="shrink-0 space-y-2 border-t border-border bg-background p-3 @min-[640px]:max-h-[45dvh] @min-[640px]:overflow-y-auto @min-[640px]:overscroll-contain">
       {notes}
-      {!previewIsCurrent && state && diff ? (
-        <p role="status" className="text-xs text-amber-600 dark:text-amber-300">
-          The synced state changed while this preview was open. Refresh before committing.
-        </p>
-      ) : null}
-      {commitBlockedReason ? (
-        <p id="repository-commit-disabled-reason" role="status" className="text-xs text-amber-600 dark:text-amber-300">
-          {commitBlockedReason}
-        </p>
-      ) : commitUnavailableReason ? (
+      {commitUnavailableReason ? (
         <p role="status" className="text-xs text-muted-foreground">
           {commitUnavailableReason}
         </p>
@@ -853,8 +894,7 @@ function RepositoryDiffPanelContent({
           size="sm"
           onClick={() => void retryPush()}
           disabled={pushDisabled}
-          aria-describedby={commitBlockedReason ? "repository-commit-disabled-reason" : undefined}
-          title={commitBlockedReason ?? "Refresh remote state and push this exact commit again as a new push"}
+          title="Refresh remote state and push this exact commit again as a new push"
         >
           <Upload className="size-4" />
           Retry push
@@ -865,7 +905,7 @@ function RepositoryDiffPanelContent({
           <Checkbox
             checked={reviewAcknowledged}
             onCheckedChange={(checked) => setAcknowledgedDiffKey(checked === true ? reviewAcknowledgementKey : null)}
-            disabled={gitBusy || workerRepaired}
+            disabled={gitBusy}
             aria-describedby="repository-limited-preview-reason"
           />
           <span>I understand that this commit may include changes not fully shown in the preview.</span>
@@ -888,8 +928,6 @@ function RepositoryDiffPanelContent({
           maxLength={1000}
           disabled={commitFormDisabled}
           aria-label="Commit message"
-          aria-describedby={commitBlockedReason ? "repository-commit-disabled-reason" : undefined}
-          title={commitBlockedReason ?? undefined}
         />
         <Button
           type="button"
@@ -897,8 +935,8 @@ function RepositoryDiffPanelContent({
           className="col-start-2 row-start-2 h-11 md:h-8 @min-[640px]:row-start-1"
           onClick={() => void commit()}
           disabled={!canCommit}
-          aria-describedby={commitDescription || undefined}
-          title={commitButtonTitle}
+          aria-describedby={pendingReviewAcknowledgement ? "repository-limited-preview-reason" : undefined}
+          title={pendingReviewAcknowledgement ? "Acknowledge the limited file preview before committing." : undefined}
         >
           {requestSent === "commit" || gitOperations.some(({ phase }) => phase === "committing") ? (
             <Loader2 className="size-4 animate-spin" />
@@ -911,8 +949,7 @@ function RepositoryDiffPanelContent({
           <Checkbox
             checked={push}
             onCheckedChange={(checked) => setPush(checked === true)}
-            disabled={gitBusy || workerRepaired}
-            aria-describedby={commitBlockedReason ? "repository-commit-disabled-reason" : undefined}
+            disabled={gitBusy}
           />
           <Upload className="size-3.5" />
           <span>Push after commit</span>
@@ -1066,7 +1103,9 @@ function RepositoryDiffPanelContent({
           />
         </RepositoryListWithCommit>
       )}
-      {bottomBar}
+      <div ref={toastsAbove} className="shrink-0">
+        {bottomBar}
+      </div>
     </div>
   );
 }
