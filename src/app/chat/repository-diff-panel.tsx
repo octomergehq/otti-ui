@@ -8,7 +8,6 @@ import { LoadingBar } from "@/components/ui/loading-bar";
 import { Textarea } from "@/components/ui/textarea";
 import { toast, toastsAbove } from "@/components/ui/toast";
 import { useBackCloses } from "@/app/navigation/use-app-history";
-import { useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { remoteSummaryWords, useBranchRowState } from "@/app/sidebar/branch-state";
 import { relativeTime } from "@/app/teams/team-ui";
 import { useElementWidth } from "@/platform-hooks/use-element-width";
@@ -334,7 +333,6 @@ function RepositoryDiffPanelContent({
   // The commit, push or pull that this page saw fail last.
   const [failedId, setFailedId] = useState<string | null>(null);
   const [acknowledgedDiffKey, setAcknowledgedDiffKey] = useState<string | null>(null);
-  const { ofWorker } = useWorkspaceRemediations();
   // The remote line reads the branch's stored state, as the header over the page does;
   // Push still reads the remote's head live. A team's reader has it from its facts (`branchState`), never the
   // project's branch list.
@@ -436,12 +434,6 @@ function RepositoryDiffPanelContent({
   const pullState = pullQuery.data?.status === 200 ? pullQuery.data.payload : undefined;
   const pullOperation = pullState?.operation;
   const pullPending = requestSent === "pull" || repositoryPullIsPending(pullOperation);
-  // The worker a pull runs on, where the server can't pull by itself yet: being repaired, it takes none until that is done.
-  const pullWorker = pullState?.target.workerLabel ?? null;
-  const repair = ofWorker(pullWorker);
-  const pullBlockedReason = repair
-    ? `${repair.needsUser ? `The repair of worker ${pullWorker}, where this would run, needs you` : `Worker ${pullWorker}, where this would run, is being repaired`}: you can pull there again once that is done.`
-    : null;
   const watchPullOutcome = useRepositoryPullOutcome(pullOperation, onEnd);
   useEffect(() => {
     // Its request is settled: the next Pull is another one, and that its answer got lost is no news.
@@ -498,7 +490,6 @@ function RepositoryDiffPanelContent({
   // pull finishes it.
   const pullUnfinished = Boolean(pullOperation?.unfinished && state?.filesChanged && state.workspaceHead === pullOperation.unfinished);
   const pullDisabledReason =
-    pullBlockedReason ??
     (pullQuery.error ? apiErrorMessage(pullQuery.error, "Could not check pull availability. Refresh or reconnect.") : null) ??
     (!pullState ? "Checking pull availability…" : pullState.unavailableReason) ??
     (gitBusy ? "Wait for the current commit or push to finish." : null) ??

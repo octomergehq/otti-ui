@@ -1,7 +1,7 @@
 /**
  * The setup inside the desktop app on Windows, where one click isn't enough: the app connects the computer as one that
  * runs agents' commands and holds no projects, and the agents' connector runs in WSL only. So the steps say what a chat
- * needs, and lead to the ways that give it: WSL on the same computer, or a server.
+ * needs, and lead to the ways that give it: a worker that is started in a terminal, on this computer or on a server.
  */
 import { DocsLink, CopyCommand } from "@/app/settings/settings-ui";
 import { StepLead } from "../onboarding-ui";
@@ -11,11 +11,11 @@ export function WindowsComputers() {
   return (
     <>
       <StepLead>
-        Your agents need a computer that keeps your projects, and Windows can't do that by itself. Two can: WSL, which is Linux inside this computer, or a server with Linux.
+        Your agents need a computer that keeps your projects: this one, or a server with Linux.
       </StepLead>
       <ul className="min-w-0 space-y-1.5 text-sm">
         <li>
-          <DocsLink page="get-started/windows-worker">Set up WSL on this computer</DocsLink>
+          <DocsLink page="get-started/windows-worker">Set up this computer</DocsLink>
         </li>
         <li>
           <DocsLink page="get-started/cloud-server">Set up a server</DocsLink>

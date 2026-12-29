@@ -185,10 +185,10 @@ export function ThisComputerEmptyStart() {
 
 /** Where a chat picks its worker on Windows and the account has none: the app's own is a remote there, which a chat
  * can't run on, so this leads to how to run a worker on this computer. */
-export function WslWorkerLink() {
+export function WindowsWorkerLink() {
   return (
     <p className="mt-0.5 text-xs">
-      <DocsLink page="get-started/windows-worker">Run a worker in WSL</DocsLink>
+      <DocsLink page="get-started/windows-worker">Run a worker on this computer</DocsLink>
     </p>
   );
 }

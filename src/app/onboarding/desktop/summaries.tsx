@@ -53,7 +53,7 @@ export function hereSummary(step: OnboardingStep, status: StepStatus, here: Setu
     if (here.worker.phase === "failed") return "This computer didn't connect";
     return status === "todo" ? "This computer, or a server" : null;
   }
-  if (step === "host") return status === "todo" ? "WSL on this computer, or a server" : null;
+  if (step === "host") return status === "todo" ? "This computer, or a server" : null;
   if (step === "browser") {
     const { phase } = here.browser;
     if (phase === "asking" || phase === "installing" || phase === "starting") return <Working>Connecting Google Chrome</Working>;

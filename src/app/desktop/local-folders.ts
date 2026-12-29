@@ -2,7 +2,7 @@
  * This computer's copies of the account's projects, inside the desktop app. Every worker with a workspace keeps a checkout
  * of every branch, its files kept current within seconds of a change on any worker, so a worker that runs here has the
  * agents' work, wherever they run. The app says where each worker here keeps the account's workspace (bridge 5): its
- * own worker's while it runs, else another of the account's workers it found on this computer (on Windows, in WSL).
+ * own worker's while it runs, else another of the account's workers it found on this computer (on Windows, in WSL too).
  * In it a project's folder is `projects/<slug>` and a branch's checkout `projects/<slug>/<branch>`.
  *
  * What the menus do with them: show the folder in the file manager (`openPath`), copy its path (`copyText`) and open
@@ -39,7 +39,7 @@ export function localFolderPath(workspace: LocalWorkspace, projectSlug: string, 
 
 /** Why there is no copy here, in words, with what to do. */
 function noWorkspaceReason(status: LocalClientStatus | null, platform: DesktopPlatform | undefined): string {
-  if (platform === "win32") return "On Windows, a worker in WSL keeps your projects: run one there to open them here.";
+  if (platform === "win32") return "No worker on this computer keeps a copy of your projects. Run one to open them here.";
   if (status && clientBusy(status)) return "The worker on this computer is starting.";
   if (status && (status.state === "running" || status.state === "external")) return "The worker on this computer is still making its first copy of your projects.";
   if (status && clientCanStart(status)) return "Start the worker on this computer to keep a copy of your projects here.";

@@ -176,7 +176,6 @@ export const repositoryPullTargetSchema = z.object({
   projectId: z.string(), branchId: z.string(), branchName: z.string(),
   repositoryUrl: z.string().nullable(), remoteBranch: z.string(),
   remoteConnectionId: z.string().nullable(), remoteConnectionGeneration: z.string().nullable(),
-  workspaceSessionId: z.string().nullable(), workerLabel: z.string().nullable(),
   // The remote's git provider, which names it in messages (an HTTPS remote on
   // github.com is no GitHub repository); absent from operations recorded
   // before HTTPS remotes, which are named by their URL.
@@ -1170,12 +1169,11 @@ const projectBranchRepositoryRevisionFileDiffSchema = z.object({
 });
 // Commit and push of the Git page, carried out by the server. One operation
 // per accepted intent; a commit that also pushes reports each phase's outcome
-// separately. A worker is named only by operations of an earlier release.
+// separately.
 export const repositoryGitOperationPhaseOutcomeSchema = z.object({
   status: z.enum(["pending", "running", "succeeded", "failed", "unknown", "skipped"]),
   head: repositoryGitObjectIdSchema.nullable(),
   unchanged: z.boolean().nullable(),
-  receiptId: z.string().nullable(),
   message: z.string().nullable(),
   settledAt: z.string().nullable(),
 });
@@ -1188,7 +1186,7 @@ export const repositoryGitOperationSchema = z.object({
   status: z.enum(["pending", "running", "succeeded", "failed", "unknown"]),
   phase: z.enum(["queued", "committing", "pushing"]),
   // `remote`: confirming an interrupted push on the remote (GitHub, or an SSH remote's host).
-  waitingFor: z.enum(["worker", "remote"]).nullable(),
+  waitingFor: z.literal("remote").nullable(),
   blocking: z.boolean(),
   stalled: z.boolean(),
   stalledReason: z.string().nullable(),
@@ -1217,9 +1215,6 @@ const repositoryGitOperationTargetBody = {
   expectedRemoteConnectionGeneration: z.string().nullable(),
   expectedRepositoryUrl: z.string().nullable(),
   expectedRemoteBranch: z.string().min(1),
-  // From pages loaded before the server carried these out itself; they count for nothing.
-  expectedWorkspaceSessionId: z.string().nullable().optional(),
-  expectedWorkerLabel: z.string().nullable().optional(),
   expectedMirrorHead: repositoryGitObjectIdSchema,
   expectedWorkspaceHead: repositoryGitObjectIdSchema,
   expectedRemoteHead: repositoryGitObjectIdSchema.nullable(),
@@ -8315,7 +8310,7 @@ export const contract = defineContract({
   pullProjectBranchRepositoryHead: {
     type: "standard", method: "POST", path: "/projects/:projectId/branches/:branchName/pull",
     params: z.object({ projectId: z.string(), branchName: z.string() }),
-    body: z.object({ expectedWorkspaceSessionId: z.string().nullable().optional(), expectedWorkerLabel: z.string().nullable().optional(), requestId: z.string().min(1).max(128), expectedBranchId: z.string().min(1), expectedRemoteConnectionId: z.string().min(1), expectedRemoteConnectionGeneration: z.string().nullable(), expectedRepositoryUrl: z.string().min(1), expectedRemoteBranch: z.string().min(1) }),
+    body: z.object({ requestId: z.string().min(1).max(128), expectedBranchId: z.string().min(1), expectedRemoteConnectionId: z.string().min(1), expectedRemoteConnectionGeneration: z.string().nullable(), expectedRepositoryUrl: z.string().min(1), expectedRemoteBranch: z.string().min(1) }),
     responses: { [Status.Accepted]: z.object({ operation: repositoryPullOperationSchema }) },
     errorResponses: codedErrorResponses,
   },

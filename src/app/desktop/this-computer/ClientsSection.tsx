@@ -52,7 +52,7 @@ function about(kind: LocalClientKind, chromeWhenNeeded: boolean): ReactNode {
   if (!workerIsRemote()) return "Where agents run commands and keep your workspace.";
   return (
     <>
-      Agents can run commands on this computer. For chats to run here, <DocsLink page="get-started/windows-worker">run a worker in WSL</DocsLink>.
+      Agents can run commands on this computer. For chats to run here, <DocsLink page="get-started/windows-worker">run a worker</DocsLink>.
     </>
   );
 }

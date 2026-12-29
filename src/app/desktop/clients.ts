@@ -18,7 +18,7 @@ const NAMES: Record<LocalClientKind, string> = {
 };
 
 /** Whether the app's own worker is a remote, as on Windows: it runs agents' commands and holds no workspace (a worker
- * with one runs in WSL there). */
+ * with one is started with otti-worker there). */
 export function workerIsRemote(): boolean {
   return desktopState().info?.platform === "win32";
 }

@@ -50,7 +50,7 @@ import { usePopoverRoom } from "./popover-room";
 import { inDesktop } from "@/app/desktop/bridge";
 import { stopClient } from "@/app/desktop/clients";
 import { MACOS_VM_NOTE, MacosVmMenuLine, offersVmStart, rowVm, rowVmStatus, StartVmButton, useMenuMacosVms } from "@/app/desktop/menus/macos-vm";
-import { THIS_COMPUTER_NOTE, useThisComputer, WslWorkerLink } from "@/app/desktop/menus/this-computer";
+import { THIS_COMPUTER_NOTE, useThisComputer, WindowsWorkerLink } from "@/app/desktop/menus/this-computer";
 import { othersThan, outsideNote, ownRowOf, ownWorkerRow, shownOwn, ThisComputerSection, useOwnStop, useOwnWorkers, type OwnKind } from "@/app/desktop/menus/this-computers-worker";
 
 /** The parts of a capacity line joined by " · ", as Settings → Workers
@@ -413,12 +413,12 @@ export function useWorkerMenu(
     );
     const nothingBelow = rows.length === 0 && remoteRows.length === 0;
     // Where a chat picks its worker and there is none for it: this computer's own is one, running or not, unless it is a
-    // remote (on Windows), where the way to one is WSL.
+    // remote (on Windows), where the way to one is the worker's own command.
     const noWorkersNote =
       remotes || workerRows.length || ownRows.some((one) => !one.own.remote) ? null : (
         <div className="px-2.5 py-2 text-xs text-muted-foreground">
           No workers yet: add one for chats to run on.
-          {ownRows.length ? <WslWorkerLink /> : null}
+          {ownRows.length ? <WindowsWorkerLink /> : null}
         </div>
       );
     return (

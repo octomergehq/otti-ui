@@ -11,8 +11,6 @@ export type RepositoryPullTarget = {
   remoteBranch: string;
   remoteConnectionId: string | null;
   remoteConnectionGeneration: string | null;
-  workspaceSessionId: string | null;
-  workerLabel: string | null;
 };
 
 export type RepositoryPullOperation = {
@@ -46,8 +44,6 @@ export function buildRepositoryPullRequest(target: RepositoryPullTarget, request
       expectedRemoteConnectionGeneration: target.remoteConnectionGeneration,
       expectedRepositoryUrl: target.repositoryUrl,
       expectedRemoteBranch: target.remoteBranch,
-      // Named while the server can't pull by itself yet and a worker does it.
-      ...(target.workerLabel ? { expectedWorkspaceSessionId: target.workspaceSessionId, expectedWorkerLabel: target.workerLabel } : {}),
     },
   };
 }
@@ -119,8 +115,7 @@ export function RepositoryPullStatus({ operation, unfinished }: { operation?: Re
   if (operation?.status !== "unknown" && !unfinished) return null;
   return (
     <p role="alert" className="text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-300">
-      {operation?.status === "unknown" ? operation.message.replace(/\.$/, "") : "The last pull was cut short. Pull again to finish it"}
-      {operation?.status === "unknown" && operation.target.workerLabel ? ` (worker ${operation.target.workerLabel}).` : "."}
+      {operation?.status === "unknown" ? operation.message.replace(/\.$/, "") : "The last pull was cut short. Pull again to finish it"}.
     </p>
   );
 }

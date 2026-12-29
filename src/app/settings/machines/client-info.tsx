@@ -308,8 +308,8 @@ export function KeeperVersion({ keeper }: { keeper: { version: string; matchesWo
 }
 
 /** The shell the worker's terminals and agent commands run in, and why:
- * the login shell, `--shell`, or the fallback for one it could not use. A
- * native Windows remote's default is Git Bash unless `--shell` names
+ * the login shell, `--shell`, or the fallback for one it could not use. On
+ * native Windows the default is Git Bash unless `--shell` names
  * PowerShell or cmd; the other shells a request may name there follow it
  * (Git Bash among them when it is found but not the default). */
 export function WorkerShellLine({ shell }: { shell: WorkerShellView | null | undefined }) {
@@ -393,7 +393,7 @@ const NAMES_PATH_TEXT: Record<string, string> = { root: "Root", installation: "W
  * `names`), for its details: the paths and the launcher left to move, and
  * how to move them, or that its names are current. Nothing for a client that
  * doesn't report it (an earlier release). `platform` is its host's: a
- * native Windows remote keeps its state where it is.
+ * worker or remote on native Windows keeps its state where it is.
  */
 export function ClientNamesDetail({ names, kind, platform }: { names: ClientNamesView | null | undefined; kind: "worker" | "browser"; platform: string | null }) {
   if (!names) return null;
@@ -428,7 +428,7 @@ export function ClientNamesDetail({ names, kind, platform }: { names: ClientName
       </ul>
       <p className="mt-1 text-xs text-muted-foreground">
         {platform === "win32" ? (
-          <>A remote on Windows keeps its state where it is.{oldLauncher ? " Install the CLIs on its computer again, then start it again." : ""}</>
+          <>On Windows a worker keeps its state where it is.{oldLauncher ? " Install the CLIs on its computer again, then start it again." : ""}</>
         ) : names.earlier.length ? (
           <>
             On its computer, install the CLIs again, stop its clients (workers, remotes, browsers and the desktop app), run {code("otti-worker move --to ~/.local/share/otti")}, which moves
@@ -476,7 +476,7 @@ export function workerToolLines(tools: WorkerToolsView | null | undefined): Work
 /** A worker's tools for its details: one line each, how to give agents a tool
  * they don't find, and when the worker checked. Where agents look is behind the
  * info button: where a terminal of the person's shell does, or on Windows
- * (`platform`, its host's: a native remote) on the Path the remote started
+ * itself (`platform`, its host's) on the Path the worker or remote started
  * with. A warning takes the place of both when that shell gave no answer.
  * "Unknown" for a worker that doesn't report its tools (an older release, or a
  * start whose first check hasn't finished). */
@@ -498,8 +498,8 @@ export function WorkerToolsList({ tools, now, platform, remote = false }: { tool
   const { searchPath } = tools;
   // A worker from before it reported its search path looks in three system folders: it updates itself.
   const about = windows
-    ? { where: "Agents find the programs on the Windows Path that the remote started with.",
-        missing: "To give agents a tool, add its folder to your Windows Path (Settings → System → About → Advanced system settings → Environment Variables), then start the remote again from a new window." }
+    ? { where: `Agents find the programs on the Windows Path that the ${machine} started with.`,
+        missing: `To give agents a tool, add its folder to your Windows Path (Settings → System → About → Advanced system settings → Environment Variables), then start the ${machine} again from a new window.` }
     : searchPath?.read
       ? { where: `Agents find the programs that your terminal finds on this computer. The ${machine} asks your shell where to look each time it starts.`,
           missing: `Install what agents need on this computer, then start the ${machine} again.` }

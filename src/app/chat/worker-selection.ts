@@ -1,3 +1,4 @@
+import { CHECKOUT_LEAVING_CODE } from "@ricsam/r5d-api/worker-state";
 import type { WorkerCapacityView, WorkerLoadView, WorkerNotSyncingYet } from "../../../contract";
 import { lastSeenText, machineReadNow, observedLiveness, resourceLiveness, type MachineRead, type ResourceLiveness } from "../../../shared/external-freshness";
 import { remediationNeedsYouText, type RemediationNeed } from "../../../shared/workspace-remediation";
@@ -72,20 +73,23 @@ export type PromptWorker = {
   newWorkWaitsFor?: "update" | "maintenance" | "copy" | null;
 };
 
-/** What a worker can't publish and why, as `GET /user/workers` reports it: a branch's commits, or, without a branch,
- * its workspace as a whole. */
-export type WorkerRefusal = { projectId: string | null; projectPath: string | null; branchName: string | null; message: string; since: string };
+/** What a worker can't publish and why, as `GET /user/workers` reports it: a branch's commits (or all of the branch,
+ * where a part of its folder is missing), or, without a branch, its workspace as a whole. */
+export type WorkerRefusal = { projectId: string | null; projectPath: string | null; branchName: string | null; code?: string; message: string; since: string };
 
 /** What a refusal keeps from being published, a sentence without its period. */
-export function refusedText(refusal: Pick<WorkerRefusal, "projectPath" | "branchName">): string {
-  return refusal.branchName === null ? "Its changes aren't published" : `Commits on ${refusal.branchName} in ${refusal.projectPath} aren't published`;
+export function refusedText(refusal: Pick<WorkerRefusal, "projectPath" | "branchName" | "code">): string {
+  if (refusal.branchName === null) return "Its changes aren't published";
+  const branch = `${refusal.branchName} in ${refusal.projectPath}`;
+  return refusal.code === CHECKOUT_LEAVING_CODE ? `${branch} isn't synchronized` : `Commits on ${branch} aren't published`;
 }
 
 /** All a worker can't publish, in one sentence: the worker menus say this much, and its settings why and what helps. */
 export function refusedSummary([first, ...rest]: readonly WorkerRefusal[]): string | null {
   if (!first) return null;
   if (!rest.length || first.branchName === null) return refusedText(first);
-  return `Commits on ${first.branchName} in ${first.projectPath} and on ${rest.length} more ${rest.length === 1 ? "branch" : "branches"} aren't published`;
+  const branch = `${first.branchName} in ${first.projectPath}`, more = `${rest.length} more ${rest.length === 1 ? "branch" : "branches"}`;
+  return first.code === CHECKOUT_LEAVING_CODE ? `${branch} and ${more} aren't synchronized` : `Commits on ${branch} and on ${more} aren't published`;
 }
 
 /** Why and since when a worker takes no work, as `GET /user/workers` reports it. */

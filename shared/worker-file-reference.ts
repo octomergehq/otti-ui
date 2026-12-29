@@ -1,3 +1,5 @@
+import { msysPath } from "@ricsam/r5d-api/host-paths";
+
 /** Recorded by the platform at a model boundary, never inferred from Markdown. */
 export type WorkerFileSource = { label: string; resourceId: string };
 /**
@@ -87,7 +89,9 @@ export function isWorkerFileCwd(value: unknown): value is string {
   return value.startsWith(`${ROOT}/`) && value.slice(ROOT.length + 1).split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
-/** Recognize local Markdown destinations without treating web URLs as worker files. */
+/** Recognize local Markdown destinations without treating web URLs as worker files. A drive path of a worker on Windows
+ * (`C:/…`, `C:\…`) is named as Git Bash there writes it, `/c/…`, which that worker takes as well: every path here has
+ * `/` alone. */
 export function workerFileReference(href: string, decode = true): string | null {
   // Strip presentation metadata (query, fragment, or a line suffix, `WorkerFileLines`) before decoding so an encoded
   // `#`, `?` or colon remains a literal filename character. API paths (`decode = false`) are already canonical.
@@ -101,6 +105,7 @@ export function workerFileReference(href: string, decode = true): string | null 
     if (!value.startsWith("file:///")) return null;
     value = value.slice(7);
   }
+  if (/^\/?[A-Za-z]:[\\/]/.test(value)) value = msysPath(value.replace(/^\//, ""));
   if (unsafeCharacter(value) || value.startsWith("//")) return null;
   if (!(value.startsWith("/") || value.startsWith("~/") || value.startsWith(`${ROOT}/`))) return null;
   if (decode && (value === "/" || value === "~/" || value === `${ROOT}/`)) return null;

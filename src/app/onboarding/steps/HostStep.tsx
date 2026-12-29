@@ -13,7 +13,7 @@
  * Inside the desktop app the step is this computer first, which the app
  * connects with one button (desktop/ComputerHere.tsx); that flow is one step
  * further away, for a server or another computer. On Windows, where the app's
- * own can't hold projects, the step says which computers can.
+ * own can't hold projects, the step says what can, and leads with that flow.
  */
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";

@@ -9,7 +9,6 @@ export type RepositoryGitOperationPhaseOutcome = {
   status: "pending" | "running" | "succeeded" | "failed" | "unknown" | "skipped";
   head: string | null;
   unchanged: boolean | null;
-  receiptId: string | null;
   message: string | null;
   settledAt: string | null;
 };
@@ -20,7 +19,7 @@ export type RepositoryGitOperation = {
   kind: "commit" | "push";
   status: "pending" | "running" | "succeeded" | "failed" | "unknown";
   phase: "queued" | "committing" | "pushing";
-  waitingFor: "worker" | "remote" | null;
+  waitingFor: "remote" | null;
   blocking: boolean;
   stalled: boolean;
   stalledReason: string | null;
@@ -112,12 +111,7 @@ export function repositoryGitOperationPhaseLabel(operation: RepositoryGitOperati
   if (operation.status === "succeeded") return "Completed";
   if (operation.status === "failed") return "Failed";
   if (operation.status === "unknown")
-    return operation.waitingFor === "remote"
-      ? "Confirming on the remote"
-      : operation.waitingFor === "worker"
-        ? "Confirming on the worker"
-        : "Outcome unknown";
-  if (operation.waitingFor === "worker") return "Waiting for the worker";
+    return operation.waitingFor === "remote" ? "Confirming on the remote" : "Outcome unknown";
   return operation.phase === "committing" ? "Committing" : operation.phase === "pushing" ? "Pushing" : "Queued";
 }
 
