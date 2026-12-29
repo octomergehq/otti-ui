@@ -94,7 +94,7 @@ export function billingPlan(id: BillingPlanId): BillingPlan {
 }
 
 /**
- * The Free plan: what every account has without a plan of its own, a comp or a team's plan. One person, no card, no
+ * The Free plan: what every account has without a plan of its own, a comp or a team's plan. One person, no
  * checkout and nothing at Polar: it's no `BillingPlanId`, since nobody buys it. The landing page renders from it.
  */
 export type FreePlan = {

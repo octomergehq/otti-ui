@@ -121,7 +121,7 @@ const OTTI =
 /** A team's members, as the Teams section draws teammates: slate initials. Decoration only. */
 const FACES = '<span class="tier__faces" aria-hidden="true"><span>A</span><span>P</span><span>S</span><span>+</span></span>';
 
-/** Free: what an account has without a card or a plan of its own. Its card is the one drawn out (`tier--free`). */
+/** Free: what an account has without a plan of its own. Its card is the one drawn out (`tier--free`). */
 function freeCard(free: FreePlan, defaults: Defaults): string {
   const id = `plan-${escape(free.id)}`;
   return [
