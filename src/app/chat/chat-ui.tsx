@@ -669,7 +669,7 @@ function WindowedChat({
           // to the item's row, also when its batch has work around it.
           const row = layout.rowOfItem.get(item.id);
           if (row === undefined || !rows[row]) continue;
-          // An MCP server's request is answered in its call's row, which starts folded. Otti Desktop shows a note there
+          // An MCP server's request is answered in its call's row, which starts folded. The desktop app shows a note there
           // instead of the card.
           const mcpRequest = openRequests?.get(toolCallId)?.kind === "mcp_elicitation";
           if (mcpRequest) setTranscriptOpen(`${scope}:row:${item.id}:${index}`, true);
