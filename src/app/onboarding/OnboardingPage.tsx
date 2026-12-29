@@ -202,14 +202,15 @@ export function OnboardingPage() {
   const [open, setOpen] = useState<OnboardingStep | null>(null);
   const [closing, setClosing] = useState(false);
   const here = useSetupHere();
+  // Also while it runs: the account's list has it a moment after the app says so.
   const starting = (phase: string | undefined) => phase === "starting" || phase === "running";
   const { facts, error, retry } = useOnboardingFacts({
     enabled: signedIn,
     pollWorkers: open === "host" || open === "ready" || starting(here?.worker.phase),
-    pollBrowsers: open === "browser" || open === "ready" || here?.browser.phase === "starting",
+    pollBrowsers: open === "browser" || open === "ready" || starting(here?.browser.phase),
   });
   // Which agents the person's computers have, for this computer's own: a browser reads them in the Models step.
-  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || open === "ready" || here?.connect.phase === "starting" ? 5000 : 30_000 }).data ?? null;
+  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || open === "ready" || starting(here?.connect.phase) ? 5000 : 30_000 }).data ?? null;
   const agents = here ? agentsState(here, agentHosts?.hosts ?? []) : null;
   // An agent that is signed in here gives the account its first models: what the steps and the first task's box say of
   // them is read again.

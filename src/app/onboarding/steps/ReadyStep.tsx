@@ -468,9 +468,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
               {connectLabel(step)}
             </Button>
           ))}
-        >
-          <p>Agents need a model, and a computer to work on.</p>
-        </Callout>
+        />
       ) : null}
       {onTheirWay.tasks.length ? <Tasks label="Connecting your agents and this computer" tasks={onTheirWay.tasks} /> : null}
 

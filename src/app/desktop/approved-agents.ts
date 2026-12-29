@@ -16,7 +16,7 @@ import { useSyncExternalStore } from "react";
 import { AGENT_HOST_CLIENT } from "@ricsam/r5d-api/credential-scopes";
 import { client } from "@/api/client";
 import { workspaceWorkers } from "@/app/onboarding/onboarding-state";
-import { desktop, type LocalClientKind, type SignInState } from "./bridge";
+import { desktop, type SignInState } from "./bridge";
 import { refreshAppSettings, refreshClients } from "./clients";
 import { desktopState } from "./state";
 
@@ -86,14 +86,18 @@ async function startOnceCollected(): Promise<void> {
     const state = clients.find((status) => status.kind === "connect")?.state;
     if (state !== "not-installed" && state !== "stopped") return;
     if (!(await agentsApproved())) continue;
-    const together = await needsThisComputer();
-    let kinds: LocalClientKind[] = ["connect"];
     try {
-      // The app says which it covers: an earlier one doesn't start the browser.
-      if (together) kinds = ((await desktop?.startTogether()) ?? []).map((status) => status.kind);
-      else await desktop?.startClient("connect");
-      // Each waits for the same question; one that the person declines stays off.
-      await Promise.all(kinds.map((kind) => desktop?.setClientAutoStart(kind, true)));
+      if (await needsThisComputer()) {
+        // The app says which it covers: an earlier one doesn't start the browser.
+        const covered = (await desktop?.startTogether()) ?? [];
+        // Each waits for the same question; one that the person declines stays off.
+        await Promise.all(covered.map(({ kind }) => desktop?.setClientAutoStart(kind, true)));
+      } else {
+        // This asks, and leaves them off where the person declines, now or at an earlier sign-in: a start would be
+        // refused then, which reads like a failure.
+        const agents = await desktop?.setClientAutoStart("connect", true);
+        if (agents?.autoStart) await desktop?.startClient("connect");
+      }
     } catch {
       // Its state says why, where the person can start it.
     }
