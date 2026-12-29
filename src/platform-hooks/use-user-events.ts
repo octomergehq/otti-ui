@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { createQueryRefresher } from "./query-refresher";
 import { UserEventsSubscription, type UserEventsConnectionState } from "./user-events-subscription";
 import { hintChatSessionChanges } from "../../shared/chat-session-client";
 
@@ -18,8 +19,8 @@ export interface UseUserEventsReturn {
 
 /**
  * Keeps the catalog query cache current from the revisioned user change feed:
- * an EventSource on `/api/events/user` invalidates only the queries
- * whose data changed, reconnects reconcile precisely, and a slow fallback
+ * an EventSource on `/api/events/user` reads again only the queries
+ * whose data changed (`query-refresher.ts`), reconnects reconcile precisely, and a slow fallback
  * bounds staleness while the feed is unavailable. Mounted once by the sidebar.
  */
 export function useUserEvents(): UseUserEventsReturn {
@@ -27,10 +28,11 @@ export function useUserEvents(): UseUserEventsReturn {
   const [state, setState] = useState<UserEventsConnectionState>("connecting");
   const subscription = useRef<UserEventsSubscription | null>(null);
   useEffect(() => {
+    const refresher = createQueryRefresher(queryClient);
     const instance = new UserEventsSubscription({
       createEventSource: (url) => new EventSource(url),
       invalidate: (keys) => {
-        for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey: [...queryKey] });
+        refresher.refresh(keys);
         // An open chat that is backing off its polls checks at once.
         if (keys.some((queryKey) => SESSION_LIST_QUERIES.has(String(queryKey[0])))) hintChatSessionChanges();
       },
@@ -48,6 +50,7 @@ export function useUserEvents(): UseUserEventsReturn {
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       instance.stop();
+      refresher.stop();
       if (subscription.current === instance) subscription.current = null;
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onOnline);
