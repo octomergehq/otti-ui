@@ -22,6 +22,7 @@ import { AddWorkerPanel } from "@/app/components/AddWorker";
 import { machineReadNow } from "../../../../shared/external-freshness";
 import { ComputerHere, computerState } from "../desktop/ComputerHere";
 import { NO_NEED_TO_WAIT, OtherWays } from "../desktop/parts";
+import { browserComing } from "../desktop/BrowserHere";
 import type { SetupHere } from "../desktop/setup-here";
 import { WindowsComputers } from "../desktop/Windows";
 import { workspaceWorkers } from "../onboarding-state";
@@ -60,10 +61,10 @@ export function HostStep({ ctx }: { ctx: StepContext }) {
 }
 
 /** Continue once the step has what it is for, or is on its way to it without anything more from the person; else Set up
- * later. */
+ * later. Continue leads past the browser's step while this computer's browser needs nothing there. */
 function Onward({ ctx, onward }: { ctx: StepContext; onward: boolean }) {
   return onward ? (
-    <Button type="button" className={STEP_BUTTON} onClick={() => ctx.next()}>
+    <Button type="button" className={STEP_BUTTON} onClick={() => (ctx.here && browserComing(ctx.here) ? ctx.go("ready") : ctx.next())}>
       Continue
       <ArrowRight aria-hidden />
     </Button>

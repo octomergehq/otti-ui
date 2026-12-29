@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Chromium, ExternalLink } from "lucide-react";
 import { queryClient } from "@/api/client";
 import { chromeMissing } from "@/app/desktop/clients";
+import { useDesktopCapability } from "@/app/desktop/state";
 import { Button } from "@/components/ui/button";
 import { Callout, STEP_BUTTON } from "../onboarding-ui";
 import { StartTasks, Trouble, TryAgain, useFollowed } from "./parts";
@@ -11,9 +12,14 @@ import type { SetupHere } from "./setup-here";
 
 const CHROME_URL = "https://www.google.com/chrome/";
 
+/** Whether the browser will be there without anything more from the person: allowed, and on its way or running. */
+export const browserComing = (here: SetupHere): boolean => ["installing", "starting", "running"].includes(here.browser.phase);
+
 /** `skip`: the button that leaves the step without it, beside the one that connects it. */
 export function BrowserHere({ here, skip }: { here: SetupHere; skip: ReactNode }) {
   const { phase, status, problem, start } = here.browser;
+  // An app from before it opens Chrome as soon as the browser starts.
+  const whenNeeded = useDesktopCapability("chrome-when-needed");
   const followed = useFollowed(phase);
   const before = useRef(phase);
   useEffect(() => {
@@ -21,12 +27,18 @@ export function BrowserHere({ here, skip }: { here: SetupHere; skip: ReactNode }
     before.current = phase;
   }, [phase]);
 
-  const tasks = { label: "Connecting Google Chrome", phase, takes: "a minute", last: "Open Google Chrome" };
-  if (phase === "running" && followed) return <StartTasks {...tasks} done="Connected, with a profile of its own: sign in to a site there, and agents can use it" />;
+  const tasks = { label: "Connecting Google Chrome", phase, takes: "a minute", last: whenNeeded ? "Connect Google Chrome" : "Open Google Chrome" };
+  if (phase === "running" && followed)
+    return (
+      <StartTasks
+        {...tasks}
+        done={whenNeeded ? "Connected. It opens when an agent needs it, in violet windows of its own" : "Connected, with a profile of its own: sign in to a site there, and agents can use it"}
+      />
+    );
   if (phase === "running")
     return (
       <Callout tone="ok" role="status" title="Google Chrome is connected">
-        <p>It has a profile of its own: sign in to a site there, and agents can use it.</p>
+        <p>{whenNeeded ? "It opens when an agent needs it, in violet windows of its own." : "It has a profile of its own: sign in to a site there, and agents can use it."}</p>
       </Callout>
     );
   if (phase === "asking" || phase === "installing" || phase === "starting") return <StartTasks {...tasks} />;

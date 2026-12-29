@@ -43,8 +43,8 @@ const KINDS: LocalClientKind[] = ["worker", "remote", "browser", "connect"];
 const ICONS: Record<LocalClientKind, LucideIcon> = { worker: Monitor, remote: Server, browser: Chromium, connect: Plug };
 
 /** What a client is for. */
-function about(kind: LocalClientKind): ReactNode {
-  if (kind === "browser") return "Google Chrome on this computer, with its own profile, for agents to use.";
+function about(kind: LocalClientKind, chromeWhenNeeded: boolean): ReactNode {
+  if (kind === "browser") return `Google Chrome on this computer, with its own profile, for agents to use.${chromeWhenNeeded ? " It opens when an agent needs it." : ""}`;
   if (kind === "connect") return "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.";
   if (kind === "remote") return "For chats that run on another worker: their agents can run commands on this computer too. It keeps no copy of your workspace.";
   if (!workerIsRemote()) return "Where agents run commands and keep your workspace.";
@@ -113,6 +113,7 @@ function KeepAwakeCard() {
 function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: LocalClientStatus | null; onLog: () => void }) {
   const Icon = kind === "worker" && workerIsRemote() ? Server : ICONS[kind];
   const name = clientName(kind);
+  const chromeWhenNeeded = useDesktopCapability("chrome-when-needed");
   const [pending, setPending] = useState<"start" | "stop" | null>(null);
   const run = async (action: "start" | "stop") => {
     setPending(action);
@@ -168,7 +169,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
               </StatusBadge>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">{about(kind)}</p>
+          <p className="text-sm text-muted-foreground">{about(kind, chromeWhenNeeded)}</p>
           {status && runningLine ? (
             <p className="break-words text-sm">{runningLine}</p>
           ) : status?.label && isWorkerClient(kind) ? (

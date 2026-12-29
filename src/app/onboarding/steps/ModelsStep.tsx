@@ -38,6 +38,7 @@ import { MODEL_EFFORT_LABELS } from "@ricsam/r5d-api/model-efforts";
 import { modelLabel } from "../../../../shared/model-catalog";
 import { cn } from "@/lib/utils";
 import { AgentsHere, agentsState } from "../desktop/AgentsHere";
+import { browserComing } from "../desktop/BrowserHere";
 import { computerComing, computerState } from "../desktop/ComputerHere";
 import { NO_NEED_TO_WAIT } from "../desktop/parts";
 import type { SetupHere } from "../desktop/setup-here";
@@ -235,8 +236,8 @@ function ModelsHere({ ctx, here }: { ctx: StepContext; here: SetupHere }) {
         ctx={ctx}
         ready={hasDefault || agents.usable.length > 0 || agents.unread}
         onItsWay={agents.underWay && !agents.code && here.connect.phase !== "asking"}
-        // This computer came along with the agents: its step has nothing left to do.
-        onward={computerComing(here, computerState(here, ctx.facts)) ? () => ctx.go("browser") : undefined}
+        // This computer came along with the agents, and maybe its browser: their steps have nothing left to do.
+        onward={computerComing(here, computerState(here, ctx.facts)) ? () => ctx.go(browserComing(here) ? "ready" : "browser") : undefined}
       />
     </div>
   );

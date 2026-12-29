@@ -5,9 +5,9 @@
  * they authorized happens without another click. The app still asks before it installs anything here, and from then on
  * the connector starts with the app.
  *
- * A new account has no computer yet where its agents could work. Then this computer is started for that too, and the app
- * asks once for both (`startTogether`; an app without it is asked for the connector alone, and the setup's next step
- * asks for the rest).
+ * A new account has no computer yet where its agents could work. Then this computer is started for that too, with its
+ * browser, and the app asks once for all of them (`startTogether`; an app without it is asked for the connector alone,
+ * and the setup's next steps ask for the rest).
  *
  * The page isn't told what was approved. Their sign-in in the account's list says it: the app collected it, and nothing
  * has used it yet.
@@ -87,9 +87,10 @@ async function startOnceCollected(): Promise<void> {
     if (state !== "not-installed" && state !== "stopped") return;
     if (!(await agentsApproved())) continue;
     const together = await needsThisComputer();
-    const kinds: LocalClientKind[] = together ? ["connect", "worker"] : ["connect"];
+    let kinds: LocalClientKind[] = ["connect"];
     try {
-      if (together) await desktop?.startTogether();
+      // The app says which it covers: an earlier one doesn't start the browser.
+      if (together) kinds = ((await desktop?.startTogether()) ?? []).map((status) => status.kind);
       else await desktop?.startClient("connect");
       // Each waits for the same question; one that the person declines stays off.
       await Promise.all(kinds.map((kind) => desktop?.setClientAutoStart(kind, true)));
