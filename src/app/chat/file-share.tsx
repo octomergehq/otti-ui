@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, CircleAlert, Copy, ExternalLink, Info, Link2, Loader2, Share2, Users } from "lucide-react";
 import { client, queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -128,7 +129,9 @@ export function CopyFileLinkButton({ href, className }: { href: string; classNam
  * (`fileRef` null).
  */
 export function FileShareButton({ sessionId, fileRef, className, labelled = false }: { sessionId: string; fileRef: SharedFileRef | null; className?: string; labelled?: boolean }) {
-  const ref = fileRef;
+  // Everyone in the team opens the files of a team's own chat already.
+  const { team } = useAccount();
+  const ref = team ? null : fileRef;
   const [open, setOpen] = useState(false);
   const listed = useFileSharing(sessionId, ref ?? { kind: "recorded", fileId: "" }, false, ref !== null);
   if (!ref) return null;

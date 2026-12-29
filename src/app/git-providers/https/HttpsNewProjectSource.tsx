@@ -4,6 +4,7 @@ import { ArrowRight, Loader2, Plus } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAccount } from "@/app/account-scope";
 import { PlanLinkText } from "@/app/billing/ComposerStorageNotice";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { suggestProjectSlugFromPath } from "@/app/project-creation-workflow";
@@ -21,6 +22,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
  * with Retry import when the import fails or stops. An Add project whose answer was lost goes on with the
  * project it made (`useAddRemoteProject`). */
 export function HttpsNewProjectSource({ takenSlugs, slugProblem, disabled }: SourceProps) {
+  const { team } = useAccount();
   const navigate = useNavigate();
   const draft = useHttpsRemoteDraft();
   const [slugInput, setSlugInput] = useState<{ remote: string; value: string } | null>(null);
@@ -129,7 +131,7 @@ export function HttpsNewProjectSource({ takenSlugs, slugProblem, disabled }: Sou
             className="w-full rounded-md border bg-background px-3 py-2 text-sm font-mono"
           />
           <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/<branch>. It must be unique among your projects.`}
+            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/<branch>. It must be unique among ${team ? `${team.name}'s` : "your"} projects.`}
           </p>
         </div>
       ) : null}

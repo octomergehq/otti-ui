@@ -6,7 +6,8 @@
  *
  * - whole Settings pages (`DesktopSettingsOutlet`): Sign-in sessions (logging browsers out) and Delete account. Your
  *   agents has a page of its own there: the app connects this computer's, and only a browser session changes the rest;
- * - parts of other pages (`BrowserOnlyNote`), such as enrollment tokens on Settings → Workers.
+ * - parts of other pages (`BrowserOnlyNote`), such as enrollment tokens on Settings → Workers;
+ * - every page about a team's own project (`TeamInBrowser`): its chats, its files and shell, and its settings.
  *
  * In a browser nothing here renders.
  */
@@ -110,5 +111,14 @@ export function BrowserOnlyNote({ children, path, className }: { children: React
         Open in browser
       </Button>
     </div>
+  );
+}
+
+/** In place of a page about a team's own project: what everyone in the team works on together opens in the browser alone. */
+export function TeamInBrowser({ name }: { name: string }) {
+  return (
+    <main className="mx-auto w-full max-w-2xl p-4 sm:p-8">
+      <BrowserOnlyNote>{name}&apos;s chats and projects open in your browser.</BrowserOnlyNote>
+    </main>
   );
 }

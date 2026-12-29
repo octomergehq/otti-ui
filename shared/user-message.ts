@@ -27,6 +27,9 @@ export type UserMessagePayload = {
    * named another worker for a chat that isn't running), which the
    * recipient reads in its header. */
   workerMove?: MessageWorkerMove;
+  /** Server-derived, in a team's own chat: the member the chat works for once its agent has the message. That is whoever
+   * wrote it, or whom the agent that sent it works for. */
+  worksFor?: string;
   /** Server-derived when the message is delivered, never accepted from a
    * client: the model, effort and provider its conversation runs on from the
    * message on and before it, when the message changed them, which the

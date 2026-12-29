@@ -1,9 +1,14 @@
 import { useState, type ReactNode } from "react";
+import { useQueries } from "@tanstack/react-query";
 import { Link } from "@richie-router/react";
-import { AlertCircle, ArrowUpRight, CalendarClock, ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarClock, ChevronRight, Loader2, RefreshCw, Users } from "lucide-react";
 import { api } from "@/api/client";
+import { accountOf } from "@/app/account-scope";
 import { Onboarding } from "@/app/chat/onboarding";
+import { inDesktop } from "@/app/desktop/bridge";
+import { BrowserOnlyNote } from "@/app/desktop/browser-only-pages";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { TEAMS_QUERY_KEY } from "@/app/teams/team-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -13,6 +18,10 @@ import { useDocumentTitle } from "@/app/document-title";
 import { AutomationsNav } from "@/app/components/AutomationsNav";
 
 const PAGE_SIZE = 25;
+
+/** A schedule of the user's own or, with `team` its name, one of a team's own project, which runs on the models of the
+ * member it `worksFor`. */
+type Job = R5dctlSchedule & { team: string | null; worksFor?: { name: string } | null };
 
 function formatTime(value: string, timezone: string) {
   try {
@@ -92,7 +101,7 @@ function ScheduleModel({ job }: { job: R5dctlSchedule }) {
   </>;
 }
 
-function JobDetails({ job }: { job: R5dctlSchedule }) {
+function JobDetails({ job }: { job: Job }) {
   return <>
     <DialogHeader className="pr-6 text-left">
       <DialogTitle>Scheduled job</DialogTitle>
@@ -108,6 +117,8 @@ function JobDetails({ job }: { job: R5dctlSchedule }) {
         {job.nextRunAt ? <><ScheduleTime value={job.nextRunAt} timezone={job.timezone} /><span className="mt-1 block text-xs text-muted-foreground">{job.timezone}</span></> : "No future run"}
       </Detail>
       <Detail label="Project">{job.projectPath}</Detail>
+      {job.team ? <Detail label="Team">{job.team}</Detail> : null}
+      {job.team ? <Detail label="Runs for">{job.worksFor?.name ?? `Nobody: whoever set it up left ${job.team} or removed the model`}</Detail> : null}
       <Detail label="Worker">{job.worker}</Detail>
       <Detail label="Worktree"><code>{job.worktree}</code></Detail>
       <Detail label="Model"><ScheduleModel job={job} /></Detail>
@@ -157,12 +168,17 @@ function ScheduledJobs({ userId }: { userId: string }) {
   const [worker, setWorker] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
-  const schedulesQuery = api.r5dctlSchedulesList.useQuery({
-    queryKey: ["r5dctlSchedulesList", userId], queryData: { query: {} },
+  // The user's own, and those of their teams that have projects of their own, which the desktop app's window leaves to the browser.
+  const teamsQuery = api.listTeams.useQuery({ queryKey: [...TEAMS_QUERY_KEY], queryData: {} });
+  const teams = teamsQuery.data?.status === 200 ? teamsQuery.data.payload.teams.filter(team => team.accountId) : [];
+  const accounts = [accountOf(null), ...(inDesktop ? [] : teams.map(accountOf))];
+  const lists = useQueries({ queries: accounts.map(({ client, key }) => ({
+    queryKey: key(["r5dctlSchedulesList", userId]), queryFn: () => client.r5dctlSchedulesList({ query: {} }),
     refetchInterval: 5_000, staleTime: 0, refetchOnWindowFocus: true,
-  });
+  })) });
+  const refresh = () => { for (const list of lists) void list.refetch(); };
   // Filters come from persisted jobs, never from live workers: offline and removed targets remain inspectable.
-  const jobs = schedulesQuery.data?.status === 200 ? schedulesQuery.data.payload.schedules : [];
+  const jobs = lists.flatMap(({ data }, index): Job[] => data?.status === 200 ? data.payload.schedules.map(job => ({ ...job, team: accounts[index]?.team?.name ?? null })) : []);
   const projects = [...new Map(jobs.map(job => [job.projectId, job.projectPath])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
   const workers = [...new Set(jobs.map(job => job.worker))].sort();
   const filtered = jobs.filter(job => (!project || job.projectId === project) && (!worker || job.worker === worker))
@@ -172,7 +188,8 @@ function ScheduledJobs({ userId }: { userId: string }) {
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const selected = jobs.find(job => job.id === selectedId);
-  const failed = schedulesQuery.isError || (schedulesQuery.data && schedulesQuery.data.status !== 200);
+  const failed = lists.some(({ isError, data }) => isError || (data && data.status !== 200));
+  const fetching = lists.some(({ isFetching }) => isFetching);
   const clearFilters = () => { setProject(""); setWorker(""); setPage(0); };
   const selectClass = "h-9 min-w-0 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
@@ -185,8 +202,8 @@ function ScheduledJobs({ userId }: { userId: string }) {
             <h1 id="scheduled-jobs-heading" className="text-2xl font-semibold tracking-tight">Scheduled jobs</h1>
             <p className="mt-2 text-sm text-muted-foreground">Saved launches across your projects. Inspect here; create and remove with <code>otti</code>.</p>
           </div>
-          <Button variant="outline" size="sm" disabled={schedulesQuery.isFetching} onClick={() => { void schedulesQuery.refetch(); }}>
-            <RefreshCw className={cn("h-4 w-4", schedulesQuery.isFetching && "animate-spin")} />Refresh
+          <Button variant="outline" size="sm" disabled={fetching} onClick={refresh}>
+            <RefreshCw className={cn("h-4 w-4", fetching && "animate-spin")} />Refresh
           </Button>
         </div>
       </header>
@@ -214,7 +231,9 @@ function ScheduledJobs({ userId }: { userId: string }) {
         <div><p className="font-medium">Could not refresh scheduled jobs.</p><p className="mt-1 text-muted-foreground">{jobs.length ? "Showing the last loaded data; it may be out of date. " : ""}Check your connection and access, then use Refresh to retry.</p></div>
       </div>}
 
-      {schedulesQuery.isLoading ? <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading scheduled jobs…</div>
+      {inDesktop && teams.length > 0 && <BrowserOnlyNote>The scheduled jobs of {teams.length === 1 ? teams[0]!.name : "your teams"} open in your browser.</BrowserOnlyNote>}
+
+      {teamsQuery.isLoading || lists.some(({ isLoading }) => isLoading) ? <div role="status" className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading scheduled jobs…</div>
         : !failed && jobs.length === 0 ? <div className="rounded-lg border border-dashed px-6 py-16 text-center">
           <CalendarClock className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
           <h2 className="font-medium">No scheduled jobs yet</h2>
@@ -232,7 +251,7 @@ function ScheduledJobs({ userId }: { userId: string }) {
                 {filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(job => <li key={job.id}>
                   <button type="button" onClick={() => setSelectedId(job.id)} aria-label={`Inspect job: ${job.prompt.slice(0, 100)}`}
                     className="grid w-full grid-cols-1 items-center gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_6.5rem_1rem] lg:gap-4">
-                    <div className="min-w-0"><p className="line-clamp-2 break-words text-sm font-medium">{job.prompt}</p><p className="mt-2 break-all text-xs text-muted-foreground">{job.projectPath} / {job.worktree}</p><p className="mt-1 break-all text-xs text-muted-foreground">{job.worker} · {modelSummary(job)}</p></div>
+                    <div className="min-w-0"><p className="line-clamp-2 break-words text-sm font-medium">{job.prompt}</p><p className="mt-2 break-all text-xs text-muted-foreground">{job.projectPath} / {job.worktree}</p>{job.team ? <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><Users aria-hidden className="h-3 w-3 shrink-0" />{job.worksFor ? `${job.team}, for ${job.worksFor.name}` : job.team}</p> : null}<p className="mt-1 break-words text-xs text-muted-foreground">{job.worker} · {modelSummary(job)}</p></div>
                     <div className="min-w-0 break-words text-sm"><Timing job={job} /></div>
                     <div className="text-sm"><span className="mr-1 text-xs text-muted-foreground lg:hidden">Next run / retry: </span>{job.nextRunAt ? <ScheduleTime value={job.nextRunAt} timezone={job.timezone} /> : <span className="text-muted-foreground">No future run</span>}</div>
                     <div><StatusBadge job={job} /></div><ChevronRight className="hidden h-4 w-4 text-muted-foreground lg:block" />

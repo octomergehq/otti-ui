@@ -9,8 +9,9 @@ export const environmentNameSchema = z
   .max(128)
   .refine((name) => !/^OTTI_/i.test(name), "Names starting with OTTI_ are reserved for the platform");
 const environmentName = environmentNameSchema;
-/** What agents read of an entry: 1–2000 characters, trimmed. */
-export const environmentDescriptionSchema = z.string().trim().min(1).max(2000);
+export const ENVIRONMENT_DESCRIPTION_MAX_LENGTH = 2000;
+/** What agents read of an entry, trimmed. */
+export const environmentDescriptionSchema = z.string().trim().min(1).max(ENVIRONMENT_DESCRIPTION_MAX_LENGTH);
 /** An entry's value, or a secret file's contents, without NUL. The save itself refuses one over the limit of
  * `@ricsam/r5d-api/environment-limits`, and names the entry. */
 export const environmentValueSchema = z.string().refine((value) => !value.includes("\0"), "Values cannot contain NUL characters");
@@ -45,6 +46,13 @@ export const envLifetimeStateFields = {
   expired: z.boolean(),
 };
 
+/** Who entered an entry's current value, and when: a description or a lifetime saved since doesn't change it. Null for the
+ * account's own person, for an entry without a value and where nobody is known; in a team's account, the member. */
+export const environmentEnteredFields = {
+  enteredBy: z.object({ id: z.string(), name: z.string(), handle: z.string() }).nullable(),
+  enteredAt: z.string().nullable(),
+};
+
 export const accountEnvironmentUpdateSchema = z
   .object({
     id: z.string().optional(),
@@ -71,6 +79,7 @@ export const accountEnvironmentMetadataSchema = z.object({
   value: z.string().nullable().optional(),
   updatedAt: z.string(),
   ...envLifetimeStateFields,
+  ...environmentEnteredFields,
   /** An administrator set it: its person sees it read-only,
    * without its value, and only an administrator replaces or deletes it. */
   setByAdministrator: z.boolean(),

@@ -10,6 +10,8 @@ import { Link } from "@richie-router/react";
 import { Plus, Settings, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { AppLink } from "@/app/teams/team-ui";
+import { teamWorkersPath } from "../../../../shared/teams";
 
 /** A Settings page such a menu links to (no parameters), such as Settings → Workers. */
 export type SettingsPagePath = Extract<(typeof APP_ROUTE_PATHS)[keyof typeof APP_ROUTE_PATHS], `/settings/${string}`>;
@@ -71,6 +73,22 @@ export function MachineMenuFooter({
   );
 }
 
+/** The menu's last row in a team's own chats: the team's page, where its admins connect and set up its workers. */
+export function TeamWorkersMenuLink({ team, onNavigate, inSection = false }: { team: { slug: string; name: string }; onNavigate?: () => void; inSection?: boolean }) {
+  return (
+    <div className={inSection ? "flex items-center" : "-mx-1 -mb-1 mt-1 flex items-center border-t p-1"}>
+      <AppLink
+        href={teamWorkersPath(team.slug)}
+        onClick={onNavigate}
+        className={`flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap rounded-md px-2.5 py-[7px] text-left text-xs font-medium leading-4 text-foreground transition-colors hover:bg-muted ${FOCUS}`}
+      >
+        <Settings aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate">{team.name}'s workers</span>
+      </AppLink>
+    </div>
+  );
+}
+
 /** The menu with no machine yet: an icon, `title` ("No workers yet"), what one is for, and the action that connects one.
  * `children` go above the action, such as the desktop app's Start on this computer, which then makes the action
  * `actionVariant` "outline". `compact`: a short row instead, in a section of a menu that holds several, whose footer
@@ -88,8 +106,9 @@ export function MachineMenuEmpty({
   icon: LucideIcon;
   title: ReactNode;
   description: ReactNode;
-  actionLabel: string;
-  onAction: () => void;
+  /** Absent where the reader connects none. */
+  actionLabel?: string;
+  onAction?: () => void;
   children?: ReactNode;
   actionVariant?: "default" | "outline";
   compact?: boolean;
@@ -115,10 +134,12 @@ export function MachineMenuEmpty({
       <p className="text-[13.5px] font-semibold">{title}</p>
       <p className="max-w-[250px] text-xs leading-normal text-muted-foreground">{description}</p>
       {children}
-      <Button type="button" size="sm" variant={actionVariant} className="mt-2 h-[30px] w-full text-[12.5px]" onClick={onAction}>
-        <Plus aria-hidden />
-        {actionLabel}
-      </Button>
+      {actionLabel && onAction ? (
+        <Button type="button" size="sm" variant={actionVariant} className="mt-2 h-[30px] w-full text-[12.5px]" onClick={onAction}>
+          <Plus aria-hidden />
+          {actionLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }

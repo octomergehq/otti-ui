@@ -7,8 +7,9 @@
  *   over the window, the bar and one row per group, largest first, whose parts fold open to read; Compact now…, the
  *   menu's Compact context… (compact-context.tsx), sits beside its heading. No growth per step: the app has no
  *   request's size but the latest.
- * - **Cost**: the usage dialog's summary (`SessionUsageTotals`, `SessionUsageModels`): the total, this chat against its
- *   sub-agents, the token numbers and the cost by model. Details opens today's dialog with the tree of sub-agents.
+ * - **Cost**: the usage dialog's summary (`SessionUsageTotals`, `SessionUsagePeople`, `SessionUsageModels`): the total,
+ *   this chat against its sub-agents, the token numbers, in a team's own chat what each member paid, and the cost by
+ *   model. Details opens today's dialog with the tree of sub-agents.
  *
  * A teammate (`team`) reads both through the team: the context without Compact now…, which is its owner's, and the
  * cost priced with the teammate's own model cost parameters.
@@ -26,7 +27,7 @@ import { useReaderSessionInfo } from "@/app/teams/shared-session-info";
 import { useReaderSessionNavigation } from "@/app/teams/reader-navigation";
 import { formatUsd } from "@/app/usage/format";
 import { ModelCostParametersDialog } from "@/app/usage/ModelCostParametersDialog";
-import { SessionUsageDialog, SessionUsageModels, SessionUsageTotals, usageAllUnpriced, usagePriceNote, useSessionUsageQuery } from "@/app/usage/SessionUsageDialog";
+import { SessionUsageDialog, SessionUsageModels, SessionUsagePeople, SessionUsageTotals, usageAllUnpriced, usagePriceNote, useSessionUsageQuery } from "@/app/usage/SessionUsageDialog";
 import { formatTokenCount } from "../../../../shared/context-sections";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../../shared/model-catalog";
 import { chatSessionQueryOptions } from "../chat-session-registry";
@@ -124,6 +125,7 @@ export function UsageTab({ sessionId, displayName, team = null }: UsageTabProps)
           ) : data && data.total.steps > 0 ? (
             <>
               <SessionUsageTotals data={data} layout="panel" />
+              <SessionUsagePeople data={data} layout="panel" />
               <SessionUsageModels data={data} team={team} layout="panel" onSetPrice={(modelId) => setPrices({ open: true, initialSearch: modelId })} />
             </>
           ) : data ? (

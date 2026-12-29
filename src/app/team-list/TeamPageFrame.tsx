@@ -1,9 +1,9 @@
 /**
  * The team's page around its tabs: the team's name with its members' faces, the member's own In my sidebar (which of
- * the team's projects show in their sidebar) and, for an admin, Invite; then the tabs Active, Archive, Files, Members
- * and shares, and Integrations, each a page of its own (`/t/<team>`, `…/archive`, `…/files`, `…/members`,
- * `…/integrations`), and, where billing is on, Billing (`…/billing`, the team's Team plan). Active and Archive say how
- * much they hold. Files lists every file the team opens.
+ * the team's projects show in their sidebar) and, for an admin, Invite; then the tabs Active, Archive, Files, Workers,
+ * Members and shares, and Integrations, each a page of its own (`/t/<team>`, `…/archive`, `…/files`, `…/workers`,
+ * `…/members`, `…/integrations`), and, where billing is on, Billing (`…/billing`, the team's Team plan). Active and
+ * Archive say how much they hold. Files lists every file the team opens. Workers is what the team has of its own.
  */
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
@@ -14,15 +14,16 @@ import { AppLink, PersonAvatar } from "@/app/teams/team-ui";
 import { TeamSidebarProjectsButton } from "@/app/teams/sidebar-projects";
 import { useBillingOn } from "@/app/billing/billing-api";
 import { useDocumentTitle } from "@/app/document-title";
-import { teamArchivePath, teamBillingPath, teamFilesPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
+import { teamArchivePath, teamBillingPath, teamWorkersPath, teamFilesPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
 
-export type TeamTab = "active" | "archive" | "files" | "members" | "integrations" | "billing";
+export type TeamTab = "active" | "archive" | "files" | "workers" | "members" | "integrations" | "billing";
 
 /** Each tab's label, which names the browser tab on its page too; Active, the team's own page, is named by the team. */
 const TAB_LABELS: Readonly<Record<TeamTab, string>> = {
   active: "Active",
   archive: "Archive",
   files: "Files",
+  workers: "Workers",
   members: "Members and shares",
   integrations: "Integrations",
   billing: "Billing",
@@ -113,6 +114,9 @@ export function TeamPageFrame({
           </Tab>
           <Tab href={teamFilesPath(team.slug)} current={current === "files"}>
             {TAB_LABELS.files}
+          </Tab>
+          <Tab href={teamWorkersPath(team.slug)} current={current === "workers"}>
+            {TAB_LABELS.workers}
           </Tab>
           <Tab href={teamMembersPath(team.slug)} current={current === "members"}>
             {TAB_LABELS.members}

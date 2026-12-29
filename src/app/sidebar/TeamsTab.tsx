@@ -1,8 +1,8 @@
 /**
  * The user's teams: a tab of the phone's sidebar, and the page Teams on a wide window (SidebarPanelPage.tsx). Pending team
  * invitations (accept/decline in place), the teams with quick navigation to `/t/<slug>` and per-team row actions
- * (Active, Archive, Members, Integrations, Billing, and In my sidebar…: the member's own choice of the team's projects
- * in their sidebar), plus Create team in a modal dialog. Accepting an invitation asks which of the team's projects show
+ * (Active, Archive, Workers, Members, Integrations, Billing, and In my sidebar…: the member's own choice of the team's
+ * projects in their sidebar), plus Create team in a modal dialog. Accepting an invitation asks which of the team's projects show
  * in the sidebar (`JoinTeamProjectsDialog`), where the team has any yet.
  *
  * Uses `listTeams` without polling (refreshed by the `teams` change-feed family) and only reads billing while active,
@@ -10,7 +10,7 @@
  */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "@richie-router/react";
-import { Archive, Check, CreditCard, Loader2, MessagesSquare, MoreHorizontal, PanelLeft, Plus, Users, Webhook, X } from "lucide-react";
+import { Archive, Check, CreditCard, Loader2, MessagesSquare, Monitor, MoreHorizontal, PanelLeft, Plus, Users, Webhook, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshBilling, useBilling } from "@/app/billing/billing-api";
@@ -20,7 +20,7 @@ import { AppLink, PersonAvatar, TEAMS_QUERY_KEY } from "@/app/teams/team-ui";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { teamArchivePath, teamBillingPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
+import { teamArchivePath, teamBillingPath, teamIntegrationsPath, teamMembersPath, teamPath, teamWorkersPath } from "../../../shared/teams";
 import { FindField, upToField, useFindKey } from "./FindField";
 import { MenuButton, MenuItem, MenuSeparator, RowMenu, useRowMenu } from "./menu";
 import { HOVER_BUTTON, ListCaption, ROW_FRAME, ROW_HEIGHT } from "./row-parts";
@@ -222,7 +222,7 @@ export function TeamsTab({ active }: { active: boolean }) {
               <p className="text-xs text-muted-foreground">
                 {invitations.length > 0
                   ? "Create a team, or accept an invitation above."
-                  : "Share chats read-only with a team."}
+                  : "Share chats with a team, or work in the same ones."}
               </p>
             </div>
             <Button variant="outline" className="h-9 w-full justify-center gap-1.5" onClick={() => setCreateOpen(true)}>
@@ -446,6 +446,9 @@ function TeamRowMenu({
       </MenuItem>
       <MenuItem icon={<Archive />} href={teamArchivePath(team.slug)}>
         Archive
+      </MenuItem>
+      <MenuItem icon={<Monitor />} href={teamWorkersPath(team.slug)}>
+        Workers
       </MenuItem>
       <MenuItem icon={<Users />} href={teamMembersPath(team.slug)}>
         Members &amp; shares

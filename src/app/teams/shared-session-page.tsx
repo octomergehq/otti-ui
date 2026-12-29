@@ -25,7 +25,7 @@ import { ChatSidebarModal } from "@/app/chat/chat-sidebar/chat-sidebar-modal";
 import { ChatSidebarTabs } from "@/app/chat/chat-sidebar/chat-sidebar-tabs";
 import type { ChatSidebarTab } from "@/app/chat/chat-sidebar/types";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "@/app/chat/context-panel";
-import { PendingRequestsContext, queuedReplies, type PendingRequests } from "@/app/chat/pending-requests";
+import { PendingRequestsBanner, PendingRequestsContext, queuedReplies, useToolCallReveal, type PendingRequests } from "@/app/chat/pending-requests";
 import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "@/app/chat/open-questions";
 import { QueuedMessages, type QueuedMessagesReader } from "@/app/chat/queued-messages";
 import { DraftsBanner } from "@/app/chat/drafts-banner";
@@ -36,7 +36,7 @@ import { RunningProcessesBanner } from "@/app/chat/running-processes-banner";
 import { WorkerFileViewer } from "@/app/chat/worker-file-viewer";
 import { ChatPinsContext, useChatPinsValue, useReportedPins } from "@/app/chat/chat-pins";
 import { readerFileSource } from "@/lib/worker-file-cache";
-import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY } from "../../../shared/chat-window";
 import { cliHeadMoveRefusal } from "../../../shared/cli-binding";
 import { DEFAULT_CONTEXT_WINDOW } from "../../../shared/model-catalog";
 import { readerSessionPath } from "../../../shared/public-sessions";
@@ -52,11 +52,13 @@ import { GrantChips, GrantContextMeter, SharedSessionComposer, useGrantModel } f
 import { useReaderPromptAccess } from "./prompt-access";
 import type { ReaderPromptAccess } from "../../../contract";
 import { shownSelectionOf, type ContextSelection } from "../../../shared/model-selection";
+import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { AppLink } from "./team-ui";
 import { apiErrorMessage } from "@/api/api-error";
+import { useRouter } from "@richie-router/react";
 
 /** `/t/<team>/s/<session>`: a session shared with the team, read-only, or prompted with its owner's prompt
- * access. */
+ * access. One of the team's own chats opens on its own page, where every member writes. */
 export function SharedSessionPage({ team, sessionId }: { team: string; sessionId: string }) {
   const userQuery = api.getCurrentUser.useQuery({ queryKey: ["getCurrentUser"], queryData: {} });
   if (userQuery.isLoading) return <div role="status" className="p-8 text-sm text-muted-foreground">Loading…</div>;
@@ -70,6 +72,13 @@ const RECONNECTING_NOTICE_MS = 4_000;
 
 function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId: string; viewerId: string }) {
   const infoQuery = useReaderSessionInfo(team, sessionId);
+  const router = useRouter();
+  const teamChat = infoQuery.info?.session.teamChat ? infoQuery.info.session.path : null;
+  useEffect(() => {
+    if (!teamChat) return;
+    router.history.replace(`${teamChat}${window.location.search}${window.location.hash}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, [router, teamChat]);
   // The tab names the session as its header does, and says when its agent works.
   useReaderChatTitle(sessionId, infoQuery.info);
   // The reader's prompt access: never the owner's, who prompts in their own chat.
@@ -78,7 +87,7 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
   const promptAccess = !ownSession && promptQuery.data?.status === 200 ? promptQuery.data.payload : null;
   const sessionQuery = api.getTeamChatSession.useQuery({
     queryKey: [...teamChatSessionQueryKey(team, sessionId)],
-    queryData: { params: { team, sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } },
+    queryData: { params: { team, sessionId }, query: CHAT_WINDOW_QUERY },
     retry: false,
     // The chat's own transport keeps it current once it shows.
     staleTime: Number.POSITIVE_INFINITY,
@@ -101,7 +110,7 @@ function SharedSession({ team, sessionId, viewerId }: { team: string; sessionId:
   const failure = infoQuery.error ?? sessionQuery.error;
   if (failure) return <ChatNotLoaded error={failure} />;
   const info = infoQuery.info;
-  if (!info || sessionQuery.data?.status !== 200)
+  if (!info || teamChat || sessionQuery.data?.status !== 200)
     return <div role="status" className="flex flex-1 items-center justify-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Opening the shared chat…</div>;
   return (
     <SharedChat
@@ -289,14 +298,20 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
   // The open requests: the transcript's forms learn which are open (an open question's card shows it in the Questions
   // tab, a closed one says so), and the tab shows the open questions. The queue a reader gets (`sharedChatSession`) holds
   // the owner's replies not yet delivered: their questions leave the tab as soon as a reply is queued, as in the owner's
-  // chat.
+  // chat. With prompt access the reader replies too, on the model and worker of their grant.
+  const { answerQuestions, provideEnvironment, dismissRequest } = changes;
+  const replyChips = editing?.chips;
   const pendingRequests = useMemo(
     (): PendingRequests => ({
       open: chat.state.pendingRequests ? new Map(chat.state.pendingRequests.map((request) => [request.toolCallId, request])) : null,
       replied: queuedReplies(chat.state.queuedMessages),
+      ...(replyChips ? { dismiss: dismissRequest, replyChips } : {}),
     }),
-    [chat.state.pendingRequests, chat.state.queuedMessages],
+    [chat.state.pendingRequests, chat.state.queuedMessages, dismissRequest, replyChips],
   );
+  // Its environment requests show their form where the agent asked, which a banner above the composer leads to.
+  const environmentRequests = useMemo(() => (chat.state.pendingRequests ?? []).filter((request) => request.kind === "credentials"), [chat.state.pendingRequests]);
+  const { onRevealReady, revealToolCall } = useToolCallReveal();
   const questionRequests = useMemo(
     () => (chat.state.pendingRequests ?? []).filter((request) => request.kind === "question" && !pendingRequests.replied.has(request.toolCallId)),
     [pendingRequests.replied, chat.state.pendingRequests],
@@ -345,19 +360,21 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       sessionId={sessionId}
                       branchName={branchName}
                       target={target}
-                      handleSubmitEnvValues={async () => {}}
+                      handleSubmitEnvValues={provideEnvironment}
+                      onRevealReady={onRevealReady}
                       agentRunning={agentWorking}
                       status={chat.state.status}
-                      activePath={chat.activePath}
                       headNode={chat.headNode}
                       headMovedBy={chat.state.headMovedBy}
-                      historyRows={chat.historyRows}
+                      items={chat.items}
                       responses={chat.responses}
                       outline={chat.outline}
                       pathActive={chat.pathActive}
                       pathPinned={chat.pathPinned}
                       pathLeafId={chat.pathLeafId}
                       onLoadHistoryRange={chat.loadHistoryRange}
+                      onLoadHistorySection={chat.loadHistorySection}
+                      onWatchView={chat.watchView}
                       onLoadItemBodies={chat.loadItemBodies}
                       onSelectBranch={chat.selectBranch}
                       onKeepBranch={chat.keepBranch}
@@ -368,6 +385,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                       onFindNode={chat.findNodeItem}
                       link={link}
                       onMoveConversationHead={prompts ? changes.moveHead : undefined}
+                      onDeleteContent={prompts ? chat.deleteContent : undefined}
                       onEditUserMessage={prompts ? changes.editMessage : undefined}
                       onLoadEditChoices={prompts ? changes.loadEditChoices : undefined}
                       cliBinding={prompts ? chat.state.cliBinding : undefined}
@@ -400,9 +418,10 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                   {/* The driver bar is one line: it keeps less space under it than a composer does. A teammate's
                       composer keeps the owner's (chat.tsx). */}
                   <div className={cn("chat-column pointer-events-auto mx-auto space-y-2 px-4", promptGrant ? "pb-8 md:pb-10" : "pb-4 md:pb-6")}>
-                    {/* The agent's open questions, where the owner's chat has them: read-only, or answered by a teammate
+                    {/* The agent's requests, where the owner's chat has them: read-only, or answered by a teammate
                         with prompt access (as the owner, on the model and worker of their grant, which the reply's chips
-                        show locked). */}
+                        show locked). An MCP server's request stays the owner's. */}
+                    {promptGrant ? <PendingRequestsBanner requests={environmentRequests} replied={pendingRequests.replied} sessionId={sessionId} draftScope={sessionTargetScopeKey(target)} onShow={revealToolCall} /> : null}
                     {promptGrant ? (
                       <OpenQuestions
                         controller={openQuestions}
@@ -413,7 +432,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         team={team}
                         replyChips={editing}
                         onSubmit={(toolCallId, questions, reply) =>
-                          chat.handleSubmitAnswers({
+                          answerQuestions({
                             pendingQuestions: questions,
                             responses: reply.responses,
                             toolCallId,
@@ -425,7 +444,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                           })
                         }
                         onDismiss={(toolCallId, dismissal) =>
-                          chat.handleDismissRequest({
+                          dismissRequest({
                             toolCallId,
                             quiet: dismissal.mode === "quiet",
                             target: null,

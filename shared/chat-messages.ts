@@ -126,6 +126,13 @@ interface WorkspaceRemediationMessage extends SharedNodeProps {
   remediation: import("./workspace-remediation").WorkspaceRemediationNoticeRef;
 }
 
+/** What stands in the place of a message that a teammate deleted: who did, or null for a reader who isn't told. */
+interface DeletedMessage extends SharedNodeProps {
+  type: "deleted_message";
+  content: string;
+  deletedBy: MessageSentBy | null;
+}
+
 interface ToolResult extends SharedNodeProps {
   type: "tool_result";
   toolResults: ToolResultNode[];
@@ -184,6 +191,7 @@ export type RealNodes =
   | ProviderUnavailableMessage
   | ModelFailureMessage
   | WorkspaceRemediationMessage
+  | DeletedMessage
   | Questions
   | Answers
   | ToolResult
@@ -402,6 +410,8 @@ export function extractMessagesFromConversation(conversation: Conversation): {
         id: node.id,
         meta: node.context,
       });
+    } else if (node.type === "user_message" && node.deletedBy !== undefined) {
+      messages.push({ type: "deleted_message", content: node.content, deletedBy: node.deletedBy, timestamp: node.timestamp, id: node.id, meta: node.context });
     } else if (node.type === "user_message") {
       messages.push(
         node.freshContext

@@ -16,17 +16,17 @@ import { normalizeAgentMessageKind } from "@ricsam/r5d-api/message-kind";
 import type { ModelSpeed } from "@ricsam/r5d-api/model-options";
 
 /**
- * The teammate who wrote a person's message with the owner's prompt access: the message is the owner's, sent as the
- * owner, and `sentBy` says who wrote it. Server-derived from the teammate's sign-in like the rest of the origin; their
- * name and handle as they were when they sent it.
+ * Who wrote a person's message that isn't the chat's owner: a teammate with the owner's prompt access, whose message is
+ * the owner's, sent as the owner; or, in a team's own chat (`team`, its name), the member who wrote it. Server-derived
+ * from the writer's sign-in like the rest of the origin; their name and handle as they were when they sent it.
  */
-export type MessageSentBy = { userId: string; name: string; handle: string };
+export type MessageSentBy = { userId: string; name: string; handle: string; team?: string };
 
 export type MessageOrigin =
   /** A recovered assignment whose original author was not recorded. */
   | { kind: "unattributed" }
-  /** A person: browser session, device login, or API key. A teammate's message sent with the owner's prompt access
-   * names them (`sentBy`); without it the conversation's owner wrote it. `othersBehind`: it came with a sign-in or a key
+  /** A person: browser session, device login, or API key. A teammate's message sent with the owner's prompt access, and
+   * a member's in a team's own chat, names its writer (`sentBy`); without it the conversation's owner wrote it. `othersBehind`: it came with a sign-in or a key
    * that someone else could have copied, who had prompt access to a chat of the owner's since it was made. */
   | { kind: "user"; sentBy?: MessageSentBy; othersBehind?: true }
   /** An agent shell whose worker credential is bound to exactly one session's process runs. `workerLabel` is empty for a
@@ -113,7 +113,7 @@ function isNonEmptyString(value: unknown): value is string {
 function isMessageSentBy(value: unknown): value is MessageSentBy {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  return isNonEmptyString(record.userId) && typeof record.name === "string" && typeof record.handle === "string";
+  return isNonEmptyString(record.userId) && typeof record.name === "string" && typeof record.handle === "string" && (record.team === undefined || typeof record.team === "string");
 }
 
 /** The recognised fields of a persisted teammate: whoever saved a draft or moved the chat with the owner's prompt access;
@@ -189,7 +189,7 @@ export function normalizeMessageOrigin(value: unknown): MessageOrigin | undefine
       return { kind: "unattributed" };
     case "user":
       return value.sentBy
-        ? { kind: "user", sentBy: { userId: value.sentBy.userId, name: value.sentBy.name, handle: value.sentBy.handle } }
+        ? { kind: "user", sentBy: { userId: value.sentBy.userId, name: value.sentBy.name, handle: value.sentBy.handle, ...(value.sentBy.team === undefined ? {} : { team: value.sentBy.team }) } }
         : { kind: "user", ...(value.othersBehind === true ? { othersBehind: true } : {}) };
     case "agent":
       return {
@@ -265,8 +265,8 @@ export function isVerifiedAgentOrigin(origin: MessageOrigin | undefined): origin
   return origin?.kind === "agent";
 }
 
-/** The teammate who wrote a person's message with the owner's prompt access; none
- * for the owner's own messages and for every other sender. */
+/** Who wrote a person's message that isn't the chat's owner; none for the owner's
+ * own messages and for every other sender. */
 export function messageSentBy(input: { origin?: MessageOrigin }): MessageSentBy | undefined {
   return input.origin?.kind === "user" ? input.origin.sentBy : undefined;
 }
@@ -286,8 +286,10 @@ export function describeTeamMembers(team: { name: string }): string {
   return `anyone in team ${quoteTitle(team.name)}`;
 }
 
-/** Who wrote a message with prompt access, as the agent reads them: `teammate "Priya Shah" (@priya), who has prompt access to this chat`. */
+/** Who wrote a message that isn't the chat's owner, as the agent reads them: `teammate "Priya Shah" (@priya), who has
+ * prompt access to this chat`, or, in a team's own chat, `team member "Priya Shah" (@priya)`. */
 export function describeSentBy(sentBy: MessageSentBy): string {
+  if (sentBy.team !== undefined) return `team member ${quoteTitle(sentBy.name || sentBy.handle)} (@${sanitizeIdentifier(sentBy.handle)})`;
   return `${describeTeammate(sentBy)}, who has prompt access to this chat`;
 }
 
@@ -502,7 +504,7 @@ export function describeMessageSender(input: MessageAttributionInput, naming: Wo
       return "unattributed (original sender not recorded)";
     case "user": {
       // A teammate's message, sent as the user with the prompt access the user gave them: the user's message,
-      // which the agent can tell from the user's own words.
+      // which the agent can tell from the user's own words. In a team's own chat, every message names its writer.
       const writer = origin.sentBy ? `; written by ${describeSentBy(origin.sentBy)}` : "";
       return `user${writer}${title ? `; title ${quoteTitle(title)}` : ""}`;
     }
@@ -544,7 +546,7 @@ export type MessageOriginParts = {
   /** An agent's session by its name alone, or by the start of its ID when it has none. */
   name?: string;
   verified: boolean;
-  /** A person's message a teammate wrote with the owner's prompt access: their name, where the owner's reads "You". */
+  /** Who wrote a person's message that isn't the chat's owner: their name, where the owner's reads "You". */
   writer?: string;
 };
 

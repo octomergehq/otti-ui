@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import { Check } from "lucide-react";
 import { WORKER_DESCRIPTION_MAX_LENGTH } from "@ricsam/r5d-api/client-identity";
-import { api, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,7 @@ import { cn } from "@/lib/utils";
  */
 export function WorkerDescriptionField({ label, description, className }: { label: string; description: string | null; className?: string }) {
   const id = useId();
-  const update = api.updateUserWorkerDescription.useMutation();
+  const update = useAccount().api.updateUserWorkerDescription.useMutation();
   const [draft, setDraft] = useState(description ?? "");
   const [saved, setSaved] = useState(description ?? "");
   const [focused, setFocused] = useState(false);

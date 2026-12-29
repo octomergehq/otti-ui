@@ -183,6 +183,7 @@ function ArchivedSessions({ data, viewerId, onMore }: { data: TeamArchiveRespons
         row.id,
         teamItem(row, {
           team: data.team,
+          viewerId,
           readerProjectId: repositories.get(row.repositoryKey)?.readerProjectId ?? null,
           canManage: branch?.canManage ?? false,
           review: branch?.review ?? null,
@@ -192,7 +193,7 @@ function ArchivedSessions({ data, viewerId, onMore }: { data: TeamArchiveRespons
       );
     }
     return result;
-  }, [data]);
+  }, [data, viewerId]);
   const families = useMemo(() => buildSessionFamilies([...items.values()].map((item) => item.session)), [items]);
   // Sub-agents' groups (the sidebar's tree): the pages' own, remembered on the device.
   const groups = useSubagentGroups(PAGE_SUBAGENTS_KEY, NO_REVEAL, "");
@@ -273,7 +274,7 @@ export function TeamArchiveList({ team, viewerId, children }: { team: string; vi
         {empty ? (
           <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
             {view === "sessions"
-              ? `No chat is archived for ${data.team.name}. ${data.team.name}'s admins and a chat's owner archive it for ${data.team.name} from its menu on Active: it moves here and, by default, out of members' sidebars.`
+              ? `No chat is archived for ${data.team.name}. Archive one from its menu on Active.`
               : `No branch is archived for ${data.team.name}. Archive for ${data.team.name}… in a branch's menu puts it here, with its chats; members' own archives never do.`}
           </div>
         ) : view === "sessions" ? (

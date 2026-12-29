@@ -22,7 +22,7 @@ import { AGENT_LABELS, type AgentKind } from "./agent-hosts";
  * an agent the binding doesn't allow, and the head moves, which a bound
  * conversation refuses (its session can't go back).
  */
-export const CLI_UNAVAILABLE_REASONS = ["api_model", "forked", "rolled_back", "session_lost", "mixed"] as const;
+export const CLI_UNAVAILABLE_REASONS = ["api_model", "forked", "rolled_back", "session_lost", "mixed", "deleted"] as const;
 export type CliUnavailableReason = (typeof CLI_UNAVAILABLE_REASONS)[number];
 
 const agentKindSchema = z.enum(["claude-code", "codex", "antigravity"]);
@@ -71,6 +71,8 @@ function reasonClause(binding: Extract<CliBinding, { state: "none" }>): string {
       return `${labelOf(binding.agent)}'s session for it is gone${binding.host ? ` from ${binding.host}` : ""}`;
     case "mixed":
       return "more than one agent session worked in it";
+    case "deleted":
+      return `${labelOf(binding.agent)}'s session for it still holds what was deleted here`;
   }
 }
 
@@ -114,4 +116,12 @@ export function cliHeadMoveRefusal(binding: CliBinding | null | undefined, { for
   if (binding?.state !== "bound") return null;
   const refusal = `${AGENT_LABELS[binding.agent]} runs this chat in its own session, which can't go back to an earlier point.`;
   return forks ? `${refusal} Fork the chat from there instead: the fork continues on an API model.` : refusal;
+}
+
+/** Why nothing can be deleted from a bound conversation: its agent's own session holds it too, and only that session
+ * decides what the agent reads. Null when it can. */
+export function cliDeletionRefusal(binding: CliBinding | null | undefined): string | null {
+  if (binding?.state !== "bound") return null;
+  const label = AGENT_LABELS[binding.agent];
+  return `${label} runs this chat in its own session, which keeps what is deleted here.`;
 }

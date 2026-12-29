@@ -9,12 +9,13 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useBilling } from "./billing-api";
 
-/** The account's projects at its plan's limit, or null: below it, without a limit, or not known yet. */
+/** The person's own projects at their plan's limit, or null: below it, without a limit, or not known yet. A team's count
+ * for the team. */
 export function useProjectLimitReached(): { limit: number; count: number } | null {
   const { billing } = useBilling();
   const limit = billing?.access.reason === "free" ? (billing.freePlan?.limits.projects ?? null) : null;
   const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: limit !== null });
-  const count = projects.data?.payload.length ?? 0;
+  const count = projects.data?.payload.filter((project) => !project.team).length ?? 0;
   return limit !== null && count >= limit ? { limit, count } : null;
 }
 

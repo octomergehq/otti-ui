@@ -13,11 +13,11 @@
  */
 import { AGENT_KINDS, AGENT_LABELS, agentOfModel, type AgentKind } from "../../../shared/agent-hosts";
 import { cliBindingAllows, cliBindingNote, type CliBinding } from "../../../shared/cli-binding";
-import type { ChatOutline, ChatOutlineItemKind } from "../../../shared/chat-outline";
+import { blockDepth, type ChatOutline, type ChatOutlineItemKind } from "../../../shared/chat-outline";
 import { sameConnection, type ContextSelection } from "../../../shared/model-selection";
 import { listText } from "../settings/agents/agent-names";
 import { offeredModel, providerOf, type ModelProviderOption, type ModelProviders } from "./model-selection";
-import type { TranscriptItem } from "./transcript-model";
+import type { TranscriptItems } from "./transcript-model";
 
 /** Whether a provider is the connection Your agents, whose models are the CLI agents of the account's computers. */
 function isYourAgentsProvider(provider: ModelProviderOption): boolean {
@@ -149,9 +149,18 @@ export function scopeProvidersToBindings(providers: ModelProviders, bindings: Re
 /**
  * What a model menu says about the agents this binding leaves out of these
  * providers (`cliBindingNote`): null when it leaves none out, also when the
- * account offers no agent of Your agents at all.
+ * account offers no agent of Your agents at all. A team's own chat runs none of
+ * them, whoever writes: its menu says so to someone who has some, and to
+ * someone without another model what their messages run on there.
  */
 export function cliModelNote(providers: ModelProviders, binding: CliBinding | null | undefined): string | null {
+  if (providers.teamChat) {
+    const notes = [
+      providers.providers.length ? null : "In a team's chat your messages run on a model of yours.",
+      providers.teamChat.leavesOutAgents ? `${listText(AGENT_KINDS.map((kind) => AGENT_LABELS[kind]))} run only in your own chats.` : null,
+    ].filter(Boolean);
+    return notes.length ? notes.join(" ") : null;
+  }
   return scopeProvidersToBinding(providers, binding) === providers ? null : cliBindingNote(binding);
 }
 
@@ -215,14 +224,13 @@ const STEP_KINDS: ReadonlySet<ChatOutlineItemKind> = new Set<ChatOutlineItemKind
  * Whether the displayed path has agent work before `depth`: a model's step
  * (agent text, questions, an environment request, an MCP App, tool work) or
  * a context reset (only an API model's context is compacted). The outline
- * covers the whole path, loaded or not; a loaded item says so as well.
+ * covers the whole path, loaded or not; a loaded item says so as well. A
+ * section that is not loaded has agent work: only a long chat has one.
  */
-export function agentWorkBefore(items: readonly TranscriptItem[], outline: ChatOutline, depth: number): boolean {
-  for (const item of items.slice(0, Math.max(0, depth))) {
-    const node = item.node;
-    if (node?.type === "assistant_message" || (node?.type === "user_message" && node.freshContext)) return true;
+export function agentWorkBefore(items: TranscriptItems, outline: ChatOutline, depth: number): boolean {
+  for (const { depth: at, node } of items.loaded) {
+    if (at >= depth) break;
+    if (node.type === "assistant_message" || (node.type === "user_message" && node.freshContext)) return true;
   }
-  return outline.blocks.some((block) =>
-    block.type === "item" ? block.depth < depth && STEP_KINDS.has(block.kind) : block.first.depth < depth && Object.keys(block.calls).length > 0,
-  );
+  return outline.blocks.some((block) => blockDepth(block) < depth && (block.type === "item" ? STEP_KINDS.has(block.kind) : block.type === "gap" || Object.keys(block.calls).length > 0));
 }

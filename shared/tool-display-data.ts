@@ -62,8 +62,8 @@ export function requestAnswerer(value: unknown): RequestAnswerer | undefined {
   return { sessionId: value.sessionId, workerLabel: value.workerLabel, ...(typeof value.sessionName === "string" && value.sessionName ? { sessionName: value.sessionName } : {}) };
 }
 
-/** A reply's `sentBy`: the teammate who answered or dismissed the agent's questions with the user's prompt access;
- * anything else, absent or malformed, reads as the user's own reply. */
+/** A reply's `sentBy`: the teammate who answered or dismissed the agent's questions with the user's prompt access, or the
+ * member who replied in a team's own chat; anything else, absent or malformed, reads as the user's own reply. */
 export function replySentBy(value: unknown): MessageSentBy | undefined {
   return messageSentBy({ origin: normalizeMessageOrigin({ kind: "user", sentBy: value }) });
 }

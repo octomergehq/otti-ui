@@ -11,6 +11,7 @@ import { useState, type ReactNode } from "react";
 import { Archive, ArchiveRestore, EllipsisVertical, RotateCcw, Trash2 } from "lucide-react";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { archivedBranchTarget, type ArchivedBranchRow } from "@/app/archive/archive-model";
+import { useDeletesBranches, useProjectTeam } from "@/app/project/project-team";
 import { ShareDialog } from "@/app/teams/share-dialog";
 import { branchArchiveReason, branchDeletionReason, DeleteBranchDialog, useBranchMenu, type BranchMenuFacts, type BranchMenuTarget } from "@/app/sidebar/BranchMenu";
 import type { BranchRowState } from "@/app/sidebar/branch-state";
@@ -19,6 +20,7 @@ import { MenuItem, MenuSeparator, RowMenu } from "@/app/sidebar/menu";
 /** An archived branch's items: Unarchive… and Delete branch…, each unavailable while the branch is busy. */
 function ArchivedBranchItems({ project, archived }: { project: { id: string; slug: string }; archived: ArchivedBranchRow }) {
   const openArchiveDialog = useArchiveDialogs();
+  const deletes = useDeletesBranches(project.id);
   const reason = archived.restoring ? "It is being unarchived." : archived.deleting ? "It is being deleted." : null;
   const target = archivedBranchTarget(project, archived);
   return (
@@ -26,9 +28,11 @@ function ArchivedBranchItems({ project, archived }: { project: { id: string; slu
       <MenuItem icon={<ArchiveRestore />} reason={reason} onSelect={() => openArchiveDialog({ kind: "unarchive", branches: [target] })}>
         Unarchive…
       </MenuItem>
-      <MenuItem icon={<Trash2 />} reason={reason} destructive onSelect={() => openArchiveDialog({ kind: "delete", branches: [target] })}>
-        Delete branch…
-      </MenuItem>
+      {deletes ? (
+        <MenuItem icon={<Trash2 />} reason={reason} destructive onSelect={() => openArchiveDialog({ kind: "delete", branches: [target] })}>
+          Delete branch…
+        </MenuItem>
+      ) : null}
     </>
   );
 }
@@ -109,6 +113,9 @@ export function useBranchPageActions({
 }): { share: (() => void) | null; actions: BranchPageAction[]; dialogs: ReactNode } {
   const openArchiveDialog = useArchiveDialogs();
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
+  // A team's own branch is the whole team's already.
+  const team = useProjectTeam(target.projectId);
+  const deletes = useDeletesBranches(target.projectId);
   const actions: BranchPageAction[] = [];
   if (archived) {
     const busy = archived.restoring ? "It is being unarchived." : archived.deleting ? "It is being deleted." : null;
@@ -124,7 +131,7 @@ export function useBranchPageActions({
         key: "archive",
         label: "Archive branch…",
         icon: <Archive />,
-        reason: branchArchiveReason(state),
+        reason: branchArchiveReason(state, deletes),
         onSelect: () => state.branchId && openArchiveDialog({ kind: "archive", branches: [{ projectId: target.projectId, projectSlug: target.projectSlug, branchName: target.branchName, branchId: state.branchId }] }),
       },
       {
@@ -137,7 +144,7 @@ export function useBranchPageActions({
       },
     );
   }
-  const share = !archived && state.branchId !== null ? () => setDialog("share") : null;
+  const share = !archived && !team && state.branchId !== null ? () => setDialog("share") : null;
   const dialogs = (
     <>
       {dialog === "share" ? <ShareDialog target={{ kind: "branch", projectId: target.projectId, branchName: target.branchName }} open onOpenChange={(next) => !next && setDialog(null)} /> : null}
@@ -146,5 +153,5 @@ export function useBranchPageActions({
       ) : null}
     </>
   );
-  return { share, actions, dialogs };
+  return { share, actions: deletes ? actions : actions.filter((action) => action.key !== "delete"), dialogs };
 }

@@ -58,6 +58,9 @@ export const CATALOG_QUERY_FAMILIES = [
   "getAiProviderSettings",
   "getProjectAiProviderOverride",
   "getBranchAiProviderOverride",
+  // The secrets and variables of an account and of a project.
+  "getAccountWorkspaceSettings",
+  "getEnv",
   // The sidebar's folders, and the account's settings with its sections, pins and orders.
   "r5dctlFoldersList",
   "getSettings",

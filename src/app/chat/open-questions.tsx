@@ -40,7 +40,7 @@ import { markdownPlainText } from "../../../shared/markdown-text";
 import { isQuestionToolCall, toolEntries } from "../../../shared/tool-display-data";
 import type { UserRequestSummary } from "../../../shared/user-requests";
 import type { WorkerFileOrigin } from "../../../shared/worker-file-reference";
-import { readsQuestionsOnly, useChatAccess } from "./chat-access";
+import { readsRequestsOnly, useChatAccess } from "./chat-access";
 import { useChatSidebar, useOptionalChatSidePanel } from "./chat-side-panel";
 import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar/chat-sidebar-head";
 import type { QuestionsBadge } from "./chat-sidebar/types";
@@ -486,7 +486,7 @@ export function OpenQuestions(props: OpenQuestionsProps) {
 export function AskedQuestionsCard({ toolCallId, questions, replied }: { toolCallId: string; questions: AIQuestion[]; replied: false | "reply" | "quiet" }) {
   const open = useContext(OpenQuestionsContext);
   const access = useChatAccess();
-  const readOnly = readsQuestionsOnly(access);
+  const readOnly = readsRequestsOnly(access);
   const ownerName = access.readOnly ? access.ownerName : null;
   const count = questions.length;
   const progress = open?.progress.get(toolCallId);

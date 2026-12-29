@@ -38,6 +38,8 @@ import { workItemShortLabel, type WorkItem } from "../../../shared/work-items";
 import { capitalized, REVIEW_STATE_WORDS, type BranchReviewState, type BranchReviewView } from "./branch-review";
 import { plural, type GitException } from "./branch-git";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { AppLink } from "@/app/teams/team-ui";
+import { teamPath } from "../../../shared/teams";
 
 /** A header chip: 24 px, round, 11 px words on 16 px lines: a label that truncates clips to its line,
  * and an 11 px line would cut off its descenders (the g of a GitLab link). */
@@ -469,9 +471,22 @@ export function LinkChips({ items: given, folded = false, short = false }: { ite
   );
 }
 
-/** Who reads it: a neutral chip, people's grey, that opens the share dialog. */
-export function SharedChip({ summary, onManage, short = false }: { summary: string; onManage?: () => void; short?: boolean }) {
+/** Who reads it: `summary` in words, with `onManage` where the user shares it; `team`: it is that team's own, which every
+ * member works in. */
+export type HeaderSharing = { summary: string; onManage?: () => void; team?: { slug: string; name: string } };
+
+/** Who reads it: a neutral chip, people's grey, that opens the share dialog, or for a team's own names the team and opens
+ * its page. */
+export function SharedChip({ summary, onManage, team, short = false }: HeaderSharing & { short?: boolean }) {
   const label = onManage ? `${summary}. Manage sharing` : summary;
+  const className = cn(HEADER_CHIP, HEADER_CHIP_NEUTRAL, "h-7 cursor-pointer text-xs disabled:cursor-default", short ? "w-7 justify-center px-0" : "px-2.5");
+  if (team)
+    return (
+      <AppLink href={teamPath(team.slug)} aria-label={`${team.name}. ${label}`} title={label} className={className}>
+        <Users aria-hidden="true" />
+        {short ? null : <span className="max-w-32 truncate">{team.name}</span>}
+      </AppLink>
+    );
   return (
     <button
       type="button"
@@ -480,7 +495,7 @@ export function SharedChip({ summary, onManage, short = false }: { summary: stri
       aria-haspopup="dialog"
       aria-label={label}
       title={label}
-      className={cn(HEADER_CHIP, HEADER_CHIP_NEUTRAL, "h-7 cursor-pointer text-xs disabled:cursor-default", short ? "w-7 justify-center px-0" : "px-2.5")}
+      className={className}
     >
       <Users aria-hidden="true" />
       {short ? null : <span>Shared</span>}

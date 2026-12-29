@@ -39,7 +39,7 @@ function ArchivedBranchBannerContent({ projectId, branch }: { projectId: string;
     <div role="status" className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border bg-muted/40 px-4 py-2 text-sm">
       <Archive aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        Archived on <time dateTime={branch.archivedAt}>{formatDay(branch.archivedAt)}</time> by {archivedByLabel(branch.archivedBy, userId)}.{" "}
+        Archived on <time dateTime={branch.archivedAt}>{formatDay(branch.archivedAt)}</time> by {archivedByLabel(branch, userId)}.{" "}
         <span className="text-muted-foreground">Its files are kept on the server, on no worker.</span>
       </p>
       <Button size="xs" variant="outline" disabled={!!busy} title={busy} onClick={unarchive}>

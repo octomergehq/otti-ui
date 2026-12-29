@@ -33,7 +33,7 @@
  * Lock lets one tab work on an entry at a time, and the other tabs follow it
  * through storage events.
  */
-import { client, queryClient } from "@/api/client";
+import { client, queryClient, teamAccountApi } from "@/api/client";
 import { toast } from "@/components/ui/toast";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, operationGoesOn, requestOutcomeUnknown } from "@/api/request-outcome";
@@ -88,8 +88,9 @@ export type NewChatQueueEntry = {
   /** The files could not be kept in OPFS: they live only in the page that queued them. */
   filesInMemory?: boolean;
   /** The chat's project. Its id is "" until the `project` step has created it (an entry with `newProject`). Null for a
-   * workspace chat, which is in no project: its entry has no branch either (`branchName` ""). */
-  project: { id: string; slug: string } | null;
+   * workspace chat, which is in no project: its entry has no branch either (`branchName` ""). `team`: the slug of the
+   * team whose own project it is, on whose workers the chat runs. */
+  project: { id: string; slug: string; team?: string } | null;
   /** The branch the chat starts on; "" until the `project` step has created its new project, and for a workspace chat. */
   branchName: string;
   newBranch?: NewChatNewBranch;
@@ -139,7 +140,7 @@ export type NewChatSubmission = {
  * items and share for a launch's message, a new project of this name, which the entry creates first (or finishes, when
  * an earlier entry left it without its first commit), or no project at all: a workspace chat. */
 export type NewChatDestination =
-  | { project: { id: string; slug: string }; branchName: string; newBranch?: Omit<NewChatNewBranch, "requestId">; launch?: ChatLaunch }
+  | { project: { id: string; slug: string; team?: string }; branchName: string; newBranch?: Omit<NewChatNewBranch, "requestId">; launch?: ChatLaunch }
   | { project: { slug: string }; newProject: NewChatProjectCreation }
   | { workspace: true };
 
@@ -210,7 +211,7 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
     message: v.message,
     files: v.files as StoredDraftFileMeta[],
     ...(v.filesInMemory === true ? { filesInMemory: true } : {}),
-    project: project ? { id: project.id as string, slug: project.slug as string } : null,
+    project: project ? { id: project.id as string, slug: project.slug as string, ...(typeof project.team === "string" && project.team ? { team: project.team } : {}) } : null,
     branchName: v.branchName,
     ...(newProject ? { newProject } : {}),
     ...(newBranch && source && (source.type === "worktree" || source.type === "remote") && typeof source.branchName === "string" &&
@@ -402,7 +403,7 @@ async function createProject(entry: NewChatQueueEntry, signal: AbortSignal): Pro
   let kept = creation.projectId;
   try {
     created = await createProjectInBackground(job, {
-      ...projectCreationRequests,
+      ...projectCreationRequests(),
       createRepository: () => Promise.reject(new StepError("The task's project imports an existing repository.")),
       // Following an import stops once the entry is removed.
       pause: async (ms) => {
@@ -506,11 +507,13 @@ async function createSession(entry: NewChatQueueEntry): Promise<Partial<NewChatQ
 /** Wait until the worker is connected and ready: uploads and the agent need it. */
 async function waitForWorker(entry: NewChatQueueEntry, signal: AbortSignal): Promise<Partial<NewChatQueueEntry>> {
   const failures = { count: 0 };
+  const team = entry.project?.team;
+  const owner = team ? teamAccountApi(team).client : client;
   for (;;) {
-    const response = await poll(() => client.getUserWorkers({}), failures);
+    const response = await poll(() => owner.getUserWorkers({}), failures);
     if (response) {
       const worker = promptWorkers(response.payload, "now").find((candidate) => candidate.label === entry.workerLabel);
-      if (!worker) throw new StepError(`Worker '${entry.workerLabel}' is not enrolled in your account any more. Remove this message and send it again on another worker.`);
+      if (!worker) throw new StepError(`Worker '${entry.workerLabel}' is ${team ? "no longer one of the team's" : "not enrolled in your account any more"}. Remove this message and send it again on another worker.`);
       if (worker.live && worker.liveness !== "stale" && !worker.updateRequired && !worker.notTakingWork) break;
       setLive(entry.id, {
         running: true,
@@ -765,6 +768,12 @@ export function markNewChatsDeleted(deleted: { sessionIds?: Iterable<string>; pr
     entry.status === "done" && !entry.chatDeleted && (ids.has(entry.id) || (!!deleted.projectId && entry.project?.id === deleted.projectId));
   if (!current().some(marks)) return;
   write((list) => list.map((entry) => (marks(entry) ? { ...entry, chatDeleted: true as const } : entry)));
+}
+
+/** The first message of a chat was deleted from it: the sent entry that shows it goes. Its id is the message's. */
+export function forgetNewChatMessage(id: string) {
+  const shows = (entry: NewChatQueueEntry) => entry.id === id && entry.status === "done";
+  if (current().some(shows)) write((list) => list.filter((entry) => !shows(entry)));
 }
 
 /** Whether a failed entry can go back to New Chat's drafts: its project exists (or it is a workspace chat's, which has

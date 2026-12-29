@@ -40,6 +40,9 @@ export const ANCHOR_MAX_MS = 8000;
 /** Input that releases a held row: the reader scrolls, types or clicks. */
 export const ANCHOR_CANCEL_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/** What says that the scroll bar was let go. Its release can be missed outside of the window: then the pointer's next move says so. */
+const LET_GO_EVENTS = ["pointerup", "pointercancel", "pointermove", "wheel", "touchstart", "keydown"] as const;
+
 /**
  * Whether rendered rows (the view and the virtualizer's overscan) may still
  * change size: a row shows a placeholder for an item that is loading, or the
@@ -72,6 +75,71 @@ function precedesMeasuredRowInView(index: number, instance: Virtualizer<Window, 
     if (row.start >= offset && instance.itemSizeCache.has(row.key)) return true;
   }
   return false;
+}
+
+/** The top of the page's view that its header covers. */
+const COVERED_TOP = 96;
+
+/** What the rows stand for on the path, for the place of a reader whose rows are replaced. */
+export type RowPlaces = {
+  /** The gaps among the rows: another value when a section took one's place, or a gap a section's. */
+  gaps: string;
+  /** The depths of the path the row at an index stands for; null for one between items. */
+  depthsOf: (index: number) => readonly [from: number, to: number] | null;
+};
+const NO_PLACES: RowPlaces = { gaps: "", depthsOf: () => null };
+
+/** The depth a gap from `from` to `to` has at `fraction` of its height. */
+export function depthInGap(from: number, to: number, fraction: number): number {
+  return Math.min(to, from + Math.max(0, Math.floor(fraction * (to - from + 1))));
+}
+
+/** The place in a gap where a reader starts to read: its start when the page shows it, else what the header leaves free. */
+export function readingFraction(gap: { start: number; size: number }): number {
+  return gap.start >= window.scrollY ? 0 : Math.min(1, (window.scrollY + COVERED_TOP - gap.start) / gap.size);
+}
+
+/**
+ * How far the reader's place moves in the list as sections take the place of gaps, or gaps that of sections: the place
+ * is the held row, else the first row in view that is still there, else the depth of the path at the top of the view.
+ * `instance` still has the rows as they were; `sizeOf` and `after` say what they are now.
+ */
+function movedPlace(instance: Virtualizer<Window, Element>, held: number, before: RowPlaces, after: RowPlaces, keys: readonly string[], sizeOf: (index: number) => number): number {
+  instance.getTotalSize(); // Computes the places anew if a size changed.
+  const rows = instance.measurementsCache;
+  const margin = instance.options.scrollMargin;
+  const indexes = new Map(keys.map((key, index) => [key as string | number | bigint, index]));
+  const starts: number[] = [];
+  let end = instance.options.paddingStart;
+  for (let index = 0; index < keys.length; index++) {
+    starts.push(end);
+    end += sizeOf(index);
+  }
+  const moved = (row: { key: string | number | bigint; start: number } | undefined) => {
+    const index = row && indexes.get(row.key);
+    return index === undefined ? null : starts[index]! - (row!.start - margin);
+  };
+  const byHeld = held >= 0 ? moved(rows[held]) : null;
+  if (byHeld !== null) return byHeld;
+  const top = window.scrollY;
+  let first = rows.findIndex((row) => row.end > top);
+  if (first < 0) first = rows.length;
+  for (let index = first; index < rows.length && rows[index]!.start < top + window.innerHeight; index++) {
+    const kept = moved(rows[index]);
+    if (kept !== null) return kept;
+  }
+  for (let index = first; index < rows.length; index++) {
+    const depths = before.depthsOf(index);
+    if (!depths) continue;
+    const row = rows[index]!;
+    const fraction = depths[1] > depths[0] ? readingFraction(row) : 0;
+    const depth = depthInGap(depths[0], depths[1], fraction);
+    const at = keys.findLastIndex((_, candidate) => (after.depthsOf(candidate)?.[0] ?? Infinity) <= depth);
+    if (at < 0) return 0;
+    const [from, to] = after.depthsOf(at)!;
+    return starts[at]! + (Math.min(depth, to) - from) / (to - from + 1) * sizeOf(at) - (row.start - margin + fraction * row.size);
+  }
+  return 0;
 }
 
 /**
@@ -116,6 +184,17 @@ function precedesMeasuredRowInView(index: number, instance: Virtualizer<Window, 
  * change goes through the compensation above; content replacing a placeholder
  * counts as the row's first measurement.
  *
+ * A section of the chat that loads takes the place of a row as tall as its
+ * rows are estimated (`places`), above the reader or around them. What they
+ * see stays where it is then too: the difference goes into the list's origin
+ * (`movedPlace`), like a measurement above the view.
+ *
+ * `height` is the list's. It stays as it was while the reader drags the page's
+ * scroll bar, whatever the rows they pass measure: each time the page's height
+ * changes, Chromium skips a part of the pointer's way, and the drag would end
+ * far from where they let go. At the page's top the list begins with its first
+ * row then, and at the list's end it ends with its last.
+ *
  * The row with key `keep` stays rendered wherever the view is: it holds state
  * that must outlive scrolling away from it (the message being edited, whose
  * editor would start over from the message's text). `view` is the range of
@@ -129,6 +208,7 @@ export function useChatHistoryVirtualizer(
   isPlaceholder: (index: number) => boolean = () => false,
   keep: string | null = null,
   liveEnd: LiveEnd | null = null,
+  places: RowPlaces = NO_PLACES,
 ) {
   const origin = useRef(0);
   /** The chat opens: until its first paint, nothing it shows has to stay in place. */
@@ -145,17 +225,29 @@ export function useChatHistoryVirtualizer(
   /** Rows that came at the chat's end, until they are laid out. */
   const arrived = useRef(new Set<string | number | bigint>());
   const touching = useRef(false);
+  /** The reader went to the chat's beginning by a key, and nowhere else since: they want to see it. Rows measured above
+   * what is in view don't move it out of view. */
+  const toBeginning = useRef(false);
+  /** The reader drags the page's scroll bar. */
+  const dragging = useRef(false);
+  const height = useRef(0);
   const anchor = useRef<(() => number) | null>(null);
   /** Counts holds and navigations: a hold whose number is no longer current has been replaced. */
   const holds = useRef(0);
   /** Whether a `holdPlace` hold is running (its row may have disappeared, so the anchor is unset). */
   const holding = useRef(false);
   const keysRef = useRef(keys);
+  const placesRef = useRef(places);
+  const instance = useRef<Virtualizer<Window, Element> | null>(null);
   if (keysRef.current !== keys && keysRef.current.length > 0) {
     const known = new Set(keysRef.current);
     for (let index = keys.length - 1; index >= 0 && !known.has(keys[index]!); index--) arrived.current.add(keys[index]!);
+    const rows = instance.current;
+    if (rows && !opening.current && placesRef.current.gaps !== places.gaps)
+      origin.current -= movedPlace(rows, anchor.current?.() ?? -1, placesRef.current, places, keys, (index) => rows.itemSizeCache.get(keys[index]!) ?? estimate(index) + 0.5);
   }
   keysRef.current = keys;
+  placesRef.current = places;
   const placeholderRef = useRef(isPlaceholder);
   placeholderRef.current = isPlaceholder;
   /** Rows last measured while showing a placeholder. */
@@ -208,6 +300,15 @@ export function useChatHistoryVirtualizer(
       if (reporting.current) reporting.current.changed = true;
     },
   });
+  instance.current = virtualizer;
+  const setOrigin = (value: number) => {
+    virtualizer.options.paddingStart = origin.current = value;
+  };
+  const top = virtualizer.scrollOffset ?? 0;
+  if (top <= 0 && (toBeginning.current || dragging.current)) setOrigin(0);
+  const total = virtualizer.getTotalSize();
+  if (!dragging.current) height.current = total;
+  else if (top > 0 && top - scrollMargin + window.innerHeight >= Math.min(height.current, total)) setOrigin(origin.current + height.current - total);
   // The view's rows with the overscan: the rendered rows but a kept row outside them.
   const range = virtualizer.calculateRange();
   const view = range ? { first: Math.max(0, range.startIndex - OVERSCAN), last: Math.min(keys.length - 1, range.endIndex + OVERSCAN) } : null;
@@ -293,7 +394,7 @@ export function useChatHistoryVirtualizer(
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
       settleTimer.current = null;
-      if (touching.current || shouldSuspendAutoScroll()) return;
+      if (touching.current || dragging.current || shouldSuspendAutoScroll()) return;
       const correction = origin.current;
       if (correction === 0) return;
       const position = getDocumentScrollPosition();
@@ -328,11 +429,28 @@ export function useChatHistoryVirtualizer(
     window.addEventListener("touchcancel", end, { passive: true });
     window.addEventListener("scroll", settle, { passive: true });
     document.addEventListener("focusout", settle);
-    const forget = () => {
+    const forget = (event: Event) => {
       lost.current = null;
+      toBeginning.current = event instanceof KeyboardEvent && (event.key === "Home" || (event.key === "ArrowUp" && event.metaKey));
     };
     for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, forget, { passive: true });
+    const letGo = (event: Event) => {
+      if (event instanceof PointerEvent && event.type === "pointermove" && event.buttons !== 0) return;
+      for (const name of LET_GO_EVENTS) window.removeEventListener(name, letGo);
+      dragging.current = false;
+      render();
+      settle();
+    };
+    // A press on the page's own scroll bar is one on the document, beside its content.
+    const grab = (event: PointerEvent) => {
+      if (event.button !== 0 || event.target !== document.documentElement) return;
+      dragging.current = true;
+      for (const name of LET_GO_EVENTS) window.addEventListener(name, letGo, { passive: true });
+    };
+    window.addEventListener("pointerdown", grab, { passive: true });
     return () => {
+      window.removeEventListener("pointerdown", grab);
+      for (const name of LET_GO_EVENTS) window.removeEventListener(name, letGo);
       for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, forget);
       window.removeEventListener("touchstart", start);
       window.removeEventListener("touchend", end);
@@ -414,7 +532,7 @@ export function useChatHistoryVirtualizer(
     [renderHere],
   );
 
-  return { virtualizer, view, holdPlace, anchorTo, moveTo };
+  return { virtualizer, view, height: height.current, holdPlace, anchorTo, moveTo };
 }
 
 /** The transcript's rows, as a navigation to one of them uses them. */

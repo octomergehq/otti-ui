@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import type { WorkItem } from "../../../shared/work-items";
 import type { BranchReviewView } from "./branch-review";
 import { BranchViewMenuItems, BranchViews, type BranchViewsProps } from "./branch-views";
-import { HEADER_CHIP, HEADER_CHIP_NEUTRAL, LinkChips, LinkMenuItems, ReviewChip, ReviewMenuItem, SharedChip, type NoReview } from "./header-chips";
+import { HEADER_CHIP, HEADER_CHIP_NEUTRAL, LinkChips, LinkMenuItems, ReviewChip, ReviewMenuItem, SharedChip, type HeaderSharing, type NoReview } from "./header-chips";
 import { ParentSessionLink, ParentSessionMenuItem, SubagentsMenu, type HeaderSubagents } from "./header-subagents";
 import { HEADER_FOLD, useHeaderFold } from "./use-header-fold";
 
@@ -66,7 +66,7 @@ export type BranchHeaderProps = {
   /** The branch's views, with Git saying its git state; none on a teammate's session or a workspace chat. */
   views?: BranchViewsProps;
   newChat?: HeaderNewChat;
-  shared?: { summary: string; onManage?: () => void };
+  shared?: HeaderSharing;
   /** Before Shared or Read-only on wide screens. */
   actions?: ReactNode;
   menu?: (input: HeaderMenuInput) => ReactNode;
@@ -197,7 +197,7 @@ export function BranchHeader(props: BranchHeaderProps) {
           ]
         : null,
       !!newChat,
-      !!shared,
+      shared ? (shared.team?.name ?? true) : false,
       !!actions,
     ]),
   );
@@ -280,7 +280,7 @@ export function BranchHeader(props: BranchHeaderProps) {
               {views ? <BranchViews {...views} iconsOnly={level >= HEADER_FOLD.viewIcons} /> : null}
               {newChat ? <NewChatButton newChat={newChat} short={level >= HEADER_FOLD.wordsShort} /> : null}
               {actions}
-              {!chipsInMenu && shared ? <SharedChip summary={shared.summary} onManage={shared.onManage} short={level >= HEADER_FOLD.wordsShort} /> : null}
+              {!chipsInMenu && shared ? <SharedChip {...shared} short={level >= HEADER_FOLD.wordsShort} /> : null}
               <div className="-mr-1 flex shrink-0 items-center">{wideMenu}</div>
             </div>
           </>

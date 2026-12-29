@@ -1,5 +1,6 @@
 import { apiErrorMessage } from "@/api/api-error";
 import { client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { useEffect, useRef, useState } from "react";
 import { appendProcessOutput, createProcessOutputBuffer, type ProcessOutputBuffer, type ProcessOutputChunk } from "./process-output-buffer";
 import type { ProcessRunStatus } from "./running-processes-banner";
@@ -82,6 +83,7 @@ export function useProcessRunOutput(
   }: { start?: "beginning" | "end"; enabled?: boolean; paused?: boolean; pollMs?: number; quietPollMs?: number; reader?: ProcessReader | null } = {},
 ): ProcessOutputState {
   const [output, setOutput] = useState<RunOutput>(() => nothingRead(runId, listedStatus));
+  const { client: ownClient } = useAccount();
   const readerTeam = reader?.team ?? null;
   const readerSession = reader?.sessionId ?? null;
   // Pausing keeps the read where it is (its cursor), so it is not a dependency of the read: the read checks it before
@@ -148,7 +150,7 @@ export function useProcessRunOutput(
             ? isPublicReadTeam(readerTeam)
               ? await client.getPublicSessionProcessRunOutput({ params: { sessionId: readerSession, runId }, query })
               : await client.getTeamSessionProcessRunOutput({ params: { team: readerTeam, sessionId: readerSession, runId }, query })
-            : await client.getProcessRunOutput({ params: { runId }, query });
+            : await ownClient.getProcessRunOutput({ params: { runId }, query });
         if (disposed) return;
         if (response.status !== 200) {
           setOutput((current) => ({ ...ofThisRead(current), pollingError: response.payload.error, isLoading: false }));
@@ -207,7 +209,7 @@ export function useProcessRunOutput(
     // The status a run starts from matters only until its first answer (an ending is read below); another run, start,
     // reader or enabling reads anew.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId, start, enabled, pollMs, quietPollMs, readerTeam, readerSession]);
+  }, [runId, start, enabled, pollMs, quietPollMs, readerTeam, readerSession, ownClient]);
   const listedEnded = !isActiveProcessStatus(listedStatus);
   useEffect(() => {
     if (listedEnded) readNow.current();

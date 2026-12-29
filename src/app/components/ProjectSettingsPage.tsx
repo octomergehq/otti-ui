@@ -14,6 +14,7 @@ import { gitProviderDescriptor, useGitProviders } from "@/app/git-providers/git-
 import { ProjectGitSettings } from "./ProjectGitSettings";
 import { formatGitIdentity } from "./GitIdentitySettings";
 import { ProjectInstructionsPanel } from "./ProjectInstructionsPanel";
+import { useAccount } from "@/app/account-scope";
 
 type SectionId = "instructions" | "ai-provider" | "launch-links" | "general" | "repository" | "git-identity" | "environment";
 type Section = { id: SectionId; title: string; summary: string; description: string; icon: LucideIcon; docs?: DocsTarget };
@@ -53,7 +54,7 @@ const GROUPS: { title: string; pages: Section[] }[] = [
         id: "general",
         title: "General",
         summary: "Rename project and checkout path",
-        description: "Change this project's name and checkout folder across your workspace and workers.",
+        description: "Change this project's name, and its checkout folder on every worker.",
         icon: Pencil,
       },
       {
@@ -84,6 +85,10 @@ const GROUPS: { title: string; pages: Section[] }[] = [
   },
 ];
 const SECTIONS = GROUPS.flatMap((group) => group.pages);
+/** What a team's own project has of them, for its admins: whoever writes in its chats brings their own models and their
+ * own name on the commits. */
+const TEAM_SECTIONS: readonly SectionId[] = ["general", "repository", "environment"];
+const TEAM_GROUPS = GROUPS.map((group) => ({ ...group, pages: group.pages.filter((page) => TEAM_SECTIONS.includes(page.id)) })).filter((group) => group.pages.length);
 
 /**
  * The project's Settings: under the project's header, whose Settings view it is, the
@@ -92,7 +97,9 @@ const SECTIONS = GROUPS.flatMap((group) => group.pages);
  * its own scroller under the header.
  */
 export function ProjectSettingsPage({ projectId, section }: { projectId: string; section?: string }) {
-  const page = SECTIONS.find((item) => item.id === section);
+  const { team } = useAccount();
+  const groups = team ? TEAM_GROUPS : GROUPS;
+  const page = SECTIONS.find((item) => item.id === section && groups.some((group) => group.pages.includes(item)));
   const query = api.getProject.useQuery({
     queryKey: ["getProject", projectId],
     queryData: { params: { id: projectId } },
@@ -112,6 +119,7 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
           onRetry={() => void query.refetch()}
         />
       );
+    if (team && team.role !== "admin") return <p className="text-sm text-muted-foreground">An admin of {team.name} sets up this project.</p>;
     const summary = (item: Section) => {
       if (item.id === "general") return project.slug;
       if (item.id === "git-identity") return project.gitIdentity ? formatGitIdentity(project.gitIdentity) : item.summary;
@@ -129,7 +137,7 @@ export function ProjectSettingsPage({ projectId, section }: { projectId: string;
           <h1 id="project-settings-heading" className="sr-only">
             Project settings
           </h1>
-          {GROUPS.map((group) => (
+          {groups.map((group) => (
             <section key={group.title} aria-label={group.title} className="space-y-2">
               <h2 className="px-1 text-sm font-medium text-muted-foreground">{group.title}</h2>
               <ul className="divide-y overflow-hidden rounded-xl border bg-card">

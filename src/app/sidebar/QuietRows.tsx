@@ -328,7 +328,7 @@ function BranchHeadingMenu({
   onActiveChange: (active: boolean) => void;
 }) {
   const actions = useRowActions();
-  const processes = useProcessCounts();
+  const processes = useProcessCounts(projectId);
   const menu = useBranchMenu({
     target: { projectId, projectSlug: actions.projectSlug(projectId) ?? "", branchName },
     state: branch,

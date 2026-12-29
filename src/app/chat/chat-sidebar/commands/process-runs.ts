@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, client, queryClient } from "@/api/client";
+import { client, queryClient } from "@/api/client";
+import { useAccount, type Account } from "@/app/account-scope";
 import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { ActiveProcessRun } from "../../running-processes-banner";
@@ -27,15 +28,16 @@ const NO_RUNS: ProcessRun[] = [];
 export const teamProcessRunsKey = (team: string, sessionId: string, state: "running" | "ended") => ["getTeamSessionProcessRuns", team, sessionId, state] as const;
 
 /**
- * What reads the running commands of a chat and its sub-agents: the owner's, a teammate's through the team (its agent's
- * and its readable sub-agents', under a key of its own) or anyone's of a published conversation (`PUBLIC_READ_TEAM`).
- * The composer's banner, Commands and its badge read it under one key, so they share one cache and one poll.
+ * What reads the running commands of a chat and its sub-agents: the owner's, by the account the page works on (a team's
+ * in its own chats), a teammate's through the team (its agent's and its readable sub-agents', under a key of its own) or
+ * anyone's of a published conversation (`PUBLIC_READ_TEAM`). The composer's banner, Commands and its badge read it under
+ * one key, so they share one cache and one poll.
  */
-const runningCommands = (sessionId: string, team: string | null) => ({
-  queryKey: team === null ? ["getActiveProcessRuns", "chat", sessionId] : [...teamProcessRunsKey(team, sessionId, "running")],
+const runningCommands = (account: Account, sessionId: string, team: string | null) => ({
+  queryKey: team === null ? account.key(["getActiveProcessRuns", "chat", sessionId]) : [...teamProcessRunsKey(team, sessionId, "running")],
   queryFn: async (): Promise<ListedCommands> =>
     team === null
-      ? client.getActiveProcessRuns({ query: { sessionId, includeSubagents: "true" as const } })
+      ? account.client.getActiveProcessRuns({ query: { sessionId, includeSubagents: "true" as const } })
       : isPublicReadTeam(team)
         ? client.getPublicSessionProcessRuns({ params: { sessionId }, query: { state: "running" as const } })
         : client.getTeamSessionProcessRuns({ params: { team, sessionId }, query: { state: "running" as const } }),
@@ -47,7 +49,7 @@ type ListedCommands = { status: number; payload: { processes: ProcessRun[] } };
 
 /** The running commands of a chat and its sub-agents. `listed`: the list was read, so an empty one means nothing runs. */
 export function useChatProcessRuns(sessionId: string, { team = null, enabled = true }: { team?: string | null; enabled?: boolean } = {}) {
-  const query = useQuery({ ...runningCommands(sessionId, team), enabled });
+  const query = useQuery({ ...runningCommands(useAccount(), sessionId, team), enabled });
   const listed = query.data?.status === 200 ? query.data.payload : null;
   return { query, listed: listed !== null, processes: listed ? listed.processes : NO_RUNS };
 }
@@ -58,7 +60,7 @@ export function useChatProcessRuns(sessionId: string, { team = null, enabled = t
  */
 export function useChatProcessReading<T>(sessionId: string, team: string | null, read: (processes: ProcessRun[]) => T): T | undefined {
   const select = useCallback((response: ListedCommands) => (response.status === 200 ? read(response.payload.processes) : undefined), [read]);
-  return useQuery({ ...runningCommands(sessionId, team), select }).data;
+  return useQuery({ ...runningCommands(useAccount(), sessionId, team), select }).data;
 }
 
 /**
@@ -68,11 +70,12 @@ export function useChatProcessReading<T>(sessionId: string, team: string | null,
  * reach, follow the running list and the poll.
  */
 export function useRecentProcessRuns(sessionId: string, { team = null, enabled = true, running }: { team?: string | null; enabled?: boolean; running: readonly ProcessRun[] | null }) {
+  const account = useAccount();
   const query = useQuery({
-    queryKey: team === null ? ["getRecentProcessRuns", sessionId] : [...teamProcessRunsKey(team, sessionId, "ended")],
+    queryKey: team === null ? account.key(["getRecentProcessRuns", sessionId]) : [...teamProcessRunsKey(team, sessionId, "ended")],
     queryFn: async (): Promise<ListedCommands> =>
       team === null
-        ? client.getRecentProcessRuns({ query: { sessionId, includeSubagents: "true" as const, limit: FINISHED_COMMANDS } })
+        ? account.client.getRecentProcessRuns({ query: { sessionId, includeSubagents: "true" as const, limit: FINISHED_COMMANDS } })
         : isPublicReadTeam(team)
           ? client.getPublicSessionProcessRuns({ params: { sessionId }, query: { state: "ended" as const, limit: FINISHED_COMMANDS } })
           : client.getTeamSessionProcessRuns({ params: { team, sessionId }, query: { state: "ended" as const, limit: FINISHED_COMMANDS } }),
@@ -147,7 +150,7 @@ const currentStops = () => stoppingRunIds;
  */
 export function useProcessStops(listed: readonly ProcessRun[] | null) {
   const stopping = useSyncExternalStore(subscribeStops, currentStops, currentStops);
-  const { mutateAsync } = api.cancelActiveProcessRun.useMutation();
+  const { mutateAsync } = useAccount().api.cancelActiveProcessRun.useMutation();
   useEffect(() => {
     if (!listed) return;
     const ids = new Set(listed.map((run) => run.runId));

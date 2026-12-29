@@ -84,6 +84,7 @@ export function McpServersSettings() {
   const projects = useMemo<McpProjectOption[] | null>(() => {
     if (projectsQuery.data?.status !== 200) return null;
     return projectsQuery.data.payload
+      .filter((project) => !project.team)
       .map((project) => ({ id: project.id, label: project.slug }))
       .sort((first, second) => first.label.localeCompare(second.label));
   }, [projectsQuery.data]);

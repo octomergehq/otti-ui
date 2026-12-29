@@ -8,6 +8,9 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { AlertTriangle, CheckCircle2, KeyRound, Loader2, RefreshCw, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
+import { useAccount, type AccountTeam } from "@/app/account-scope";
+import { AppLink } from "@/app/teams/team-ui";
+import { teamWorkersPath } from "../../../shared/teams";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -211,13 +214,14 @@ export function useHttpsRemoteDraft(options: { remoteKept?: boolean } = {}): Htt
   const view = useGitProviders();
   const sshOffered = offersProvider(view, "ssh");
   const { remote, problem } = useMemo(() => parseHttpsRemoteInput(url, view.claimedHosts, sshOffered, remoteKept), [url, view.claimedHosts, sshOffered, remoteKept]);
-  const hostsQuery = api.listGitHttpsHosts.useQuery({ queryKey: ["listGitHttpsHosts"], queryData: {} });
+  const { api: accountApi, key: accountKey, team } = useAccount();
+  const hostsQuery = accountApi.listGitHttpsHosts.useQuery({ queryKey: accountKey(["listGitHttpsHosts"]), queryData: {} });
   const accountHost = remote && !problem ? (hostsQuery.data?.payload.hosts.find((host) => host.host === remote.host && host.port === remote.port) ?? null) : null;
   const choice: HttpsCredentialChoice = accountHost ? (picked ?? "account") : "project";
   // The project's own credential: optional without an account credential (a public repository), required to
   // choose it over the account's.
   const credentialProblem =
-    choice === "account" ? null : accountHost && !token ? "Enter the access token for this project, or use your account credential." : httpsCredentialProblem(username, token);
+    choice === "account" ? null : accountHost && !token ? `Enter the access token for this project, or use ${credentialWords(team).credential}.` : httpsCredentialProblem(username, token);
   return {
     url,
     setUrl,
@@ -242,17 +246,35 @@ export function useHttpsRemoteDraft(options: { remoteKept?: boolean } = {}): Htt
   };
 }
 
-function HttpsHostsLink({ children = "Settings → Git" }: { children?: ReactNode }) {
-  return (
-    <Link to={APP_ROUTE_PATHS.settingsGit} hash="https-hosts" className="text-primary underline-offset-4 hover:underline">
-      {children}
-    </Link>
+/** Where the account's access tokens are set up: Settings → Git, under HTTPS hosts, or a team's Workers page. */
+function HttpsHostsLink() {
+  const { team } = useAccount();
+  const className = "text-primary underline-offset-4 hover:underline";
+  return team ? (
+    <AppLink href={`${teamWorkersPath(team.slug)}#https-hosts`} className={className}>
+      {team.name}&apos;s access tokens
+    </AppLink>
+  ) : (
+    <>
+      <Link to={APP_ROUTE_PATHS.settingsGit} hash="https-hosts" className={className}>
+        Settings → Git
+      </Link>
+      , under HTTPS hosts
+    </>
   );
 }
+
+/** What a host's credential is called: the user's account credential, or that of the team whose project it is. */
+const credentialWords = (team: AccountTeam | null) =>
+  team
+    ? { credential: `${team.name}'s credential`, start: `${team.name}'s credential`, none: `${team.name} has no credential`, use: `Use ${team.name}'s credential instead`, actsAs: "the account the token is of" }
+    : { credential: "your account credential", start: "Your account credential", none: "You have no credential", use: "Use account credential instead", actsAs: "your account" };
 
 /** An HTTPS remote URL input with its parsed host and path. */
 export function HttpsRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { draft: HttpsRemoteDraft; idPrefix: string; disabled?: boolean; autoFocus?: boolean }) {
   const { remote, problem } = draft;
+  const { team } = useAccount();
+  const example = team ? "https://github.com/owner/repo.git" : HTTPS_URL_EXAMPLE;
   const host = remote ? httpsHostLabel(remote.host, remote.port) : null;
   return (
     <div className="grid min-w-0 gap-2">
@@ -263,7 +285,7 @@ export function HttpsRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { 
         id={`${idPrefix}-https-url`}
         value={draft.url}
         onChange={(event) => draft.setUrl(event.target.value)}
-        placeholder={HTTPS_URL_EXAMPLE}
+        placeholder={example}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
@@ -280,8 +302,8 @@ export function HttpsRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { 
             </>
           ) : (
             <>
-              The clone URL the host shows, such as <span className="font-mono">{HTTPS_URL_EXAMPLE}</span>, on GitLab, Gitea, Forgejo, Bitbucket or any
-              other git host.
+              The clone URL the host shows, such as <span className="font-mono">{example}</span>, on {team ? "GitHub, GitLab" : "GitLab, Gitea, Forgejo, Bitbucket"} or
+              any other git host.
             </>
           ))}
       </p>
@@ -291,6 +313,7 @@ export function HttpsRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { 
 
 /** The HTTPS remote URL input with its parsed host and path, and the credential it gets. */
 export function HttpsRemoteFields({ draft, idPrefix, disabled }: { draft: HttpsRemoteDraft; idPrefix: string; disabled?: boolean }) {
+  const words = credentialWords(useAccount().team);
   const { remote, problem, accountHost } = draft;
   const host = remote ? httpsHostLabel(remote.host, remote.port) : null;
   return (
@@ -308,10 +331,10 @@ export function HttpsRemoteFields({ draft, idPrefix, disabled }: { draft: HttpsR
                 <RadioGroupItem id={`${idPrefix}-https-account`} value="account" className="mt-0.5" />
                 <span className="min-w-0 space-y-0.5">
                   <span className="block text-sm">
-                    Use your account credential for {host} (<span className="break-all font-mono text-xs">{accountHost.username}</span>)
+                    Use {words.credential} for {host} (<span className="break-all font-mono text-xs">{accountHost.username}</span>)
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    Nothing to enter: it acts as your account on {host}. {PRODUCT_NAME} checks that it reads this repository.
+                    Nothing to enter: it acts as {words.actsAs} on {host}. {PRODUCT_NAME} checks that it reads this repository.
                   </span>
                 </span>
               </label>
@@ -353,7 +376,7 @@ export function HttpsRemoteFields({ draft, idPrefix, disabled }: { draft: HttpsR
               problem={draft.credentialProblem}
             />
             <p className="text-xs text-muted-foreground">
-              To use one token for every repository on {host}, add it in <HttpsHostsLink />, under HTTPS hosts, first.
+              To use one token for every repository on {host}, add it in <HttpsHostsLink /> first.
             </p>
           </div>
         )
@@ -380,6 +403,7 @@ function httpsUrlSavedNotice(next: ProjectRepositoryView): string {
  * when it failed or stopped before it finished. Until the import has started, its URL can be changed in place.
  */
 export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
+  const words = credentialWords(useAccount().team);
   const pollUntil = useRef(0);
   const [busy, setBusy] = useState<Busy>(null);
   const busyRef = useRef(false);
@@ -499,7 +523,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
         next.https?.credential?.source === "project"
           ? `${PRODUCT_NAME} uses this project's credentials from now on.`
           : next.https?.credential?.source === "account"
-            ? `${PRODUCT_NAME} uses your account credential for ${host} from now on.`
+            ? `${PRODUCT_NAME} uses ${words.credential} for ${host} from now on.`
             : `${PRODUCT_NAME} reads this repository without credentials from now on.`,
     );
     if (saved) cancelCredentials();
@@ -540,8 +564,8 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
   ) : (
     <p className="text-xs text-muted-foreground">
       {urlDraft.accountHost
-        ? `The remote uses your account credential for ${draftHost} (${urlDraft.accountHost.username}).`
-        : `You have no credential for ${draftHost}: ${PRODUCT_NAME} reads the repository without one, as a public repository allows. Add credentials for this project afterwards if it needs them.`}
+        ? `The remote uses ${words.credential} for ${draftHost} (${urlDraft.accountHost.username}).`
+        : `${words.none} for ${draftHost}: ${PRODUCT_NAME} reads the repository without one, as a public repository allows. Add credentials for this project afterwards if it needs them.`}
     </p>
   );
 
@@ -600,7 +624,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
                 "This project's own credential."
               ) : (
                 <>
-                  Your account credential for {host}, from <HttpsHostsLink>Settings → Git</HttpsHostsLink> (HTTPS hosts).
+                  {words.start} for {host}, from <HttpsHostsLink />.
                 </>
               )}
             </p>
@@ -616,8 +640,7 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
         ) : (
           <p className="text-xs text-muted-foreground">
             None: {PRODUCT_NAME} reads this repository without signing in, as a public repository allows. Pushing, from the Git page or your agents, needs an
-            access token: add one for this project, or one for every repository on {host} in <HttpsHostsLink>Settings → Git</HttpsHostsLink> (HTTPS
-            hosts).
+            access token: add one for this project, or one for every repository on {host} in <HttpsHostsLink />.
           </p>
         )}
         {replacing ? (
@@ -684,14 +707,14 @@ export function HttpsRemoteSetup({ projectId }: { projectId: string }) {
                 title={showUrlForm ? "Save or cancel the URL first" : undefined}
               >
                 {spinner("credential") ?? <KeyRound className="h-4 w-4" />}
-                Use account credential instead
+                {words.use}
               </Button>
             ) : null}
           </div>
         )}
         {own && account ? (
           <p className="text-xs text-muted-foreground">
-            Your account credential for {host} ({account.username}) can be used instead. Switching deletes this project's own token.
+            {words.start} for {host} ({account.username}) can be used instead. Switching deletes this project's own token.
           </p>
         ) : null}
       </section>

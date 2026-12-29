@@ -17,6 +17,7 @@ import { useCallback, useMemo, useRef, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import { Bot, CircleCheck, CornerLeftUp, ListTree, Loader2, MessageCircleQuestion, SquareTerminal } from "lucide-react";
 import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { FEED_BACKUP_MS } from "@/lib/feed-backup";
@@ -271,26 +272,29 @@ function PhaseCount({ icon, count, label }: { icon: ReactNode; count: number; la
  * 200 sessions the CLI lists as recent (read once a minute while the tab shows), the commands from the list of the
  * chat's and its sub-agents' commands that the composer reads (by its key). A teammate's (`team`; the sidebar names
  * workers for teammates too): the workers of the sessions the team reads (`getTeamSessionWorkers`), the commands from
- * the team's list. A command's worker is fresher than the lists'. Whoever reads a published chat is told no worker.
+ * the team's list. A team's own chat is in no list of the reader's sessions, so its workers come from the team's read too.
+ * A command's worker is fresher than the lists'. Whoever reads a published chat is told no worker.
  */
 function useSubagentActivity(sessionId: string, team: string | null, enabled: boolean, working: boolean) {
-  const recent = api.r5dctlSessionsRecent.useQuery({ queryKey: ["r5dctlSessionsRecent", 200], queryData: { query: { limit: 200 } }, enabled: enabled && team === null, staleTime: 60_000 });
+  const account = useAccount();
+  const readBy = team ?? account.team?.slug ?? null;
+  const recent = api.r5dctlSessionsRecent.useQuery({ queryKey: ["r5dctlSessionsRecent", 200], queryData: { query: { limit: 200 } }, enabled: enabled && readBy === null, staleTime: 60_000 });
   const teamWorkers = api.getTeamSessionWorkers.useQuery({
-    queryKey: ["getTeamSessionWorkers", team, sessionId],
-    queryData: { params: { team: team ?? "", sessionId } },
-    enabled: enabled && team !== null && !isPublicReadTeam(team),
+    queryKey: ["getTeamSessionWorkers", readBy, sessionId],
+    queryData: { params: { team: readBy ?? "", sessionId } },
+    enabled: enabled && readBy !== null && !isPublicReadTeam(readBy),
     staleTime: 60_000,
     retry: false,
   });
-  const ownProcesses = api.getActiveProcessRuns.useQuery({
-    queryKey: ["getActiveProcessRuns", "chat", sessionId],
+  const ownProcesses = account.api.getActiveProcessRuns.useQuery({
+    queryKey: account.key(["getActiveProcessRuns", "chat", sessionId]),
     queryData: { query: { sessionId, includeSubagents: "true" as const } },
     enabled: enabled && working && team === null,
     refetchInterval: FEED_BACKUP_MS,
   });
   const teamProcesses = useChatProcessRuns(sessionId, { team, enabled: enabled && working && team !== null });
-  const recentRows = enabled && team === null && recent.data?.status === 200 ? recent.data.payload : null;
-  const sharedWorkers = enabled && team !== null && teamWorkers.data?.status === 200 ? teamWorkers.data.payload.workers : null;
+  const recentRows = enabled && readBy === null && recent.data?.status === 200 ? recent.data.payload : null;
+  const sharedWorkers = enabled && readBy !== null && teamWorkers.data?.status === 200 ? teamWorkers.data.payload.workers : null;
   const runs = !enabled || !working ? null : team === null ? (ownProcesses.data?.status === 200 ? ownProcesses.data.payload.processes : null) : teamProcesses.listed ? teamProcesses.processes : null;
   return useMemo(() => {
     const workers = new Map<string, string>();

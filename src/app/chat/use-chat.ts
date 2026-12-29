@@ -6,6 +6,7 @@ import type { ChatRecoveryRequest } from "../../../shared/chat-recovery";
 import type { ChatResumeTarget } from "../../../shared/session-resume";
 import type { ChatStopOptions } from "../../../shared/session-stop";
 import type { ContinueChoices, ContinueInput } from "../../../shared/session-choices";
+import type { ChatDeletion } from "../../../shared/chat-deletion";
 import { choiceRefusalOf, isBlockedRefusal } from "../../../shared/chat-session-client";
 import type { WebResearchProgress } from "../../../shared/agent-tool-results";
 import {
@@ -29,25 +30,17 @@ import { sessionTargetEquals, sessionTargetScopeKey, type SessionTarget } from "
 import { createLatestFrameCoalescer } from "./frame-coalescer";
 import { followChatTabState } from "./chat-tab-title";
 import { buildEditedUserMessagePayload, type MessageEdit } from "./edited-message";
+import { forgetNewChatMessage } from "./new-chat-queue";
+import { forgetSentPrompt } from "./prompt-history";
 import { promptTargetFields, type PromptTarget } from "./prompt-target";
 import { acquireChatSessionClient, chatSessionQueryKey, teamChatSessionQueryKey } from "./chat-session-registry";
 import { isChatGone } from "./deleted-chats";
 import { isBlockedStatus, useBlockedFailureEnds } from "./chat-blocked";
 import { apiErrorMessage } from "@/api/api-error";
-import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth, type ChatWindowItemMeta } from "../../../shared/chat-window";
+import { PRODUCT_NAME } from "@/app/product-name";
+import { CHAT_WINDOW_QUERY } from "../../../shared/chat-window";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
-
-/** One row of the history virtualizer: a loaded path item, or a placeholder for one not loaded yet. */
-export type ChatHistoryRow = {
-  /** Stable virtualizer key: the item id, or the depth of a placeholder. */
-  key: string;
-  depth: number;
-  /** The item at this depth; undefined while it is not loaded. */
-  id?: string;
-  /** Its rendered messages; undefined for placeholders and for items with nothing to show. */
-  group?: MessageGroup;
-  meta?: ChatWindowItemMeta;
-};
+import { transcriptItems } from "./transcript-model";
 
 type NestedPartial<T> = {
   [K in keyof T]?: T[K] extends Record<string, unknown> ? NestedPartial<T[K]> : T[K];
@@ -259,12 +252,18 @@ export function useChat({
       } catch (sendError) {
         // A continuation that left a choice open: the control that sent it asks.
         if (choiceRefusalOf(sendError)) throw sendError;
-        // A message r5d has not answered is sent again by the connection (the
-        // one just sent, or the earlier one this send waits for): the banner
-        // ends when r5d accepts it. A refused message is no longer pending.
-        setError(apiErrorMessage(sendError, "Failed to send message"), client.getUnansweredMessageId(), isBlockedRefusal(sendError));
         setErrorEventCount((count) => count + 1);
-        throw sendError;
+        if (!payload.reply) {
+          // A message r5d has not answered is sent again by the connection (the
+          // one just sent, or the earlier one this send waits for): the banner
+          // ends when r5d accepts it. A refused message is no longer pending.
+          setError(apiErrorMessage(sendError, "Failed to send message"), client.getUnansweredMessageId(), isBlockedRefusal(sendError));
+          throw sendError;
+        }
+        // The form that replies to a request of the agent's shows its failure itself. Without the network it would be the
+        // browser's own words for it ("Failed to fetch").
+        const unsent = sendError instanceof TypeError && client.getUnansweredMessageId() !== undefined;
+        throw unsent ? new Error(`Can't reach ${PRODUCT_NAME}. This goes out by itself as soon as it can.`, { cause: sendError }) : sendError;
       }
     },
     [client, setError],
@@ -297,6 +296,20 @@ export function useChat({
     [client, setError],
   );
 
+  const goBack = useCallback((work: () => Promise<boolean>) => client.goBack(work), [client]);
+
+  /** Erase something of the chat for good, a message also from what this browser remembers of what it sent. Rejects with
+   * why it wasn't, which the confirmation that asked for it shows. */
+  const deleteContent = useCallback(
+    async (deletion: ChatDeletion): Promise<void> => {
+      await client.deleteContent(deletion);
+      if (deletion.kind !== "item") return;
+      forgetSentPrompt(deletion.itemId);
+      forgetNewChatMessage(deletion.itemId);
+    },
+    [client],
+  );
+
   /** Copy the branch ending at a node into a new session, leaving this one untouched.
    * When `branchName` is given, binds the fork to that branch of the same project. */
   const forkConversation = useCallback(
@@ -306,7 +319,7 @@ export function useChat({
       try {
         const response = await apiClient.forkChatSession({
           params: { sessionId },
-          query: { window: DEFAULT_CHAT_WINDOW_SIZE },
+          query: CHAT_WINDOW_QUERY,
           body: { nodeId, ...(branchName ? { branchName } : {}) },
         });
         if (response.status !== 201) {
@@ -415,6 +428,7 @@ export function useChat({
         // The edit runs on the model, worker and files chosen in the editor, with what it decides where
         // continuing the chat is a choice.
         await submitChatMessage(buildEditedUserMessagePayload(node, edit, crypto.randomUUID(), choices));
+        client.leaveSearchResult();
         return true;
       } catch (editError) {
         if (choiceRefusalOf(editError)) throw editError;
@@ -423,7 +437,7 @@ export function useChat({
         setBranchActionPending(false);
       }
     },
-    [setError, state.conversation.responses, submitChatMessage],
+    [client, setError, state.conversation.responses, submitChatMessage],
   );
 
   const reportError = useCallback(
@@ -574,14 +588,6 @@ export function useChat({
   // The displayed path is chosen by the server: branch alternatives come
   // with each item, and the leading `active` items are on the head's branch.
   const windowView = state.conversation.window;
-  const pathIds = useMemo(() => pathIdsByDepth(state.conversation), [state.conversation]);
-
-  // Loaded items on the head's branch; deeper path items are a detached branch.
-  const activePath = useMemo(() => {
-    const path = new Set<string>();
-    for (const id of pathIds.slice(0, windowView.path.active)) if (id) path.add(id);
-    return path;
-  }, [pathIds, windowView.path.active]);
 
   // Group messages by nodeId for timeline display (each node = one group)
   const messageGroups = useMemo(() => {
@@ -630,19 +636,15 @@ export function useChat({
     return groups;
   }, [messages, state.conversation.responses]);
 
-  // One virtualizer row per path depth: loaded groups, and placeholders that
-  // reserve space for items loaded when they scroll into view.
-  const historyRows = useMemo((): ChatHistoryRow[] => {
-    const groupsById = new Map(messageGroups.map((group) => [group.nodeId, group]));
-    return pathIds.map((id, depth) =>
-      id ? { key: id, depth, id, group: groupsById.get(id), meta: windowView.items[id] } : { key: `depth:${depth}`, depth },
-    );
-  }, [messageGroups, pathIds, windowView.items]);
+  // The loaded items of the displayed path; the others load as the reader comes near them.
+  const items = useMemo(() => transcriptItems(state.conversation, new Map(messageGroups.map((group) => [group.nodeId, group]))), [messageGroups, state.conversation]);
 
   const showSearchResult = useCallback((itemId: string, signal: AbortSignal) => client.showSearchResult(itemId, signal), [client]);
   const selectBranch = useCallback((itemId: string) => client.selectBranch(itemId), [client]);
   const keepBranch = useCallback((itemId: string | null) => client.keepBranch(itemId), [client]);
   const loadHistoryRange = useCallback((from: number, to: number) => void client.loadRange(from, to), [client]);
+  const loadHistorySection = useCallback((depth: number) => void client.loadSection(depth), [client]);
+  const watchView = useCallback((inView: (() => string[]) | null) => client.watchView(inView), [client]);
   const loadItemBodies = useCallback((ids: string[]) => client.loadItemBodies(ids), [client]);
   const findToolCallItem = useCallback((toolCallId: string) => client.findToolCallItem(toolCallId), [client]);
   const findNodeItem = useCallback((nodeId: string) => client.findNodeItem(nodeId), [client]);
@@ -701,7 +703,7 @@ export function useChat({
     isConnecting,
     headNode: resolvedHeadNode,
     // Windowed history
-    historyRows,
+    items,
     pathLeafId: windowView.path.leaf,
     pathPinned: windowView.path.through !== null,
     pathActive: windowView.path.active,
@@ -712,6 +714,8 @@ export function useChat({
     outline: windowView.outline,
     responses: state.conversation.responses,
     loadHistoryRange,
+    loadHistorySection,
+    watchView,
     loadItemBodies,
     findToolCallItem,
     findNodeItem,
@@ -721,8 +725,9 @@ export function useChat({
     showSearchResult,
     followHead,
     // Branch navigation
-    activePath,
     moveConversationHead,
+    goBack,
+    deleteContent,
     forkConversation,
     editUserMessage,
     branchActionPending,

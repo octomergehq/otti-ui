@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, Minus, Plus } from "lucide-react";
 import { MAX_COMMAND_SLOTS, MIN_COMMAND_SLOTS, parseCommandSlots } from "@ricsam/r5d-api/worker-capacity";
-import { api, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { cn } from "@/lib/utils";
 import { LEGACY_COMMAND_SLOTS, pendingCommandSlotsText } from "@/app/chat/worker-capacity-text";
@@ -27,7 +28,7 @@ export function WorkerCommandSlotsField({ label, capacity, connected = false }: 
   const [dirty, setDirty] = useState(false);
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
-  const update = api.updateUserWorkerCommandSlots.useMutation();
+  const update = useAccount().api.updateUserWorkerCommandSlots.useMutation();
   const timer = useRef<number | null>(null);
   // Another tab or otti may change it while the dialog shows it.
   useEffect(() => {

@@ -42,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { useLasting } from "@/platform-hooks/use-lasting";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatFolder, chooseNewChatSelection } from "@/app/chat/new-chat-selection";
-import { useChatGone } from "@/app/chat/deleted-chats";
+import { chatsListed, useChatGone } from "@/app/chat/deleted-chats";
 import { toast } from "@/components/ui/toast";
 import { countChats } from "@/app/chat-counts";
 import { isArchivedProject } from "@/app/archive/archive-model";
@@ -239,8 +239,9 @@ export function SessionList({
           : "all";
   /** How many of View's filters are on. */
   const filtersOn = filterCount(head.statuses, appliedWritten) + (chosenWhose === "all" ? 0 : 1);
-  // Only the user's own sessions need them, so Needs you lists those whatever Whose says.
-  const whose = head.needsYou ? "mine" : chosenWhose;
+  // What needs the user are chats of theirs and those of a team's own that work for them: Needs you lists both, whatever
+  // Whose says.
+  const whose = head.needsYou ? "all" : chosenWhose;
   // A team in Whose narrows the list as a filter does: its other members' sessions, nothing of the user's.
   const whoseTeam = whose.startsWith("team:") ? whose.slice("team:".length) : null;
   const narrowed = filtered || searching || whoseTeam !== null;
@@ -400,6 +401,11 @@ export function SessionList({
   });
   const data: ListAnswer | undefined = query.data?.status === 200 ? query.data.payload : undefined;
   if (data) teamsSeen.current = data.teams;
+  // A chat it names is there, also one that wasn't for this user a while ago: a team's own, before they were back in the team.
+  const listedAt = query.dataUpdatedAt;
+  useEffect(() => {
+    if (data) chatsListed(data.sessions.map((session) => session.id), listedAt);
+  }, [data, listedAt]);
 
   // When a project was last active, which places it, comes with the rows: an archive that takes both away changes the list
   // once. A project the list's answer doesn't have yet goes by its own.
@@ -430,10 +436,12 @@ export function SessionList({
     const names = teamProjectNames(liveProjects.map((project) => projectLabel(project.id)), listed);
     return listed.map((group): OrderedTeamProject => ({ kind: "team-project", id: group.key, repositoryKey: group.repositoryKey, label: names.get(group.repositoryKey)!, activeAt: group.activeAt }));
   }, [stableGroups, liveProjects, projectLabel]);
+  // A team's own project that the user hid from their sidebar has no group in the list.
+  const listedProjects = useMemo(() => liveProjects.filter((project) => !project.team || !data || stableGroups.some((group) => group.key === project.id)), [liveProjects, data, stableGroups]);
   // The user's projects and the team projects, by the folder they are in ("" for none), each folder's in one order: manual
   // positions, else the latest activity, the user's own for a project and their teammates' for a team project.
   const placedProjects = new Map<string, Array<ProjectSummary | OrderedTeamProject>>([["", []]]);
-  for (const project of [...liveProjects.filter((project) => !pinnedProjectIds.has(project.id)), ...teamProjects]) {
+  for (const project of [...listedProjects.filter((project) => !pinnedProjectIds.has(project.id)), ...teamProjects]) {
     const folderId = folders.folderOfProject(project.id) ?? "";
     placedProjects.set(folderId, [...(placedProjects.get(folderId) ?? []), project]);
   }

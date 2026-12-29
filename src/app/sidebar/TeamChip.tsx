@@ -60,6 +60,9 @@ export function useProjectTeams(
   }, [shares, projectId, teammateTeams, hiddenTeams, teams]);
 }
 
+/** The team whose own project it is, as its chip's one entry. */
+export const ownTeamEntry = ({ slug, name }: { slug: string; name: string }): ProjectTeam => ({ slug, name, project: false, branches: new Set(), sessions: 0, teammates: true, hidden: false });
+
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 const chipLabel = (entries: readonly ProjectTeam[]) => (entries.length > 1 ? `${entries[0]!.name} +${entries.length - 1}` : (entries[0]?.name ?? ""));
@@ -83,9 +86,12 @@ export function TeamChip({
   repositoryKey,
   label,
   entries,
+  own,
   className,
   onOpenChange,
 }: {
+  /** The project is this team's own, on its workers: every member works in it, and there is nothing to share. */
+  own?: { slug: string; name: string };
   /** The user's project, whose sharing the popover manages; null for a team project. */
   projectId: string | null;
   projectSlug: string | null;
@@ -141,14 +147,16 @@ export function TeamChip({
                     <div className="min-w-0 flex-1">
                       <div className="truncate font-medium text-foreground">{entry.name}</div>
                       <div className="text-muted-foreground">
-                        {workspace
+                        {own
+                          ? `${own.name}'s own: everyone in the team works in its chats.`
+                          : workspace
                           ? `Chats shared with ${entry.name} from ${label}`
                           : projectId === null
                             ? `A project of ${entry.name}'s members`
                             : reads.length
                               ? `Reads ${reads.join(", ")} of yours`
                               : "Reads nothing of yours here"}
-                        {teammateWords(entry, workspace)}
+                        {own ? null : teammateWords(entry, workspace)}
                       </div>
                     </div>
                     <AppLink href={teamPath(entry.slug)} onClick={() => setOpen(false)} className="flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground">
@@ -158,13 +166,13 @@ export function TeamChip({
                   </div>
                   {/* The member's own choice of this project for the team, where its members have sessions on the repository. */}
                   {(entry.teammates || entry.hidden) && repositoryKey ? (
-                    <TeamProjectSwitchCard team={entry} repositoryKey={repositoryKey} label={label} hidden={entry.hidden} className="mt-1.5" />
+                    <TeamProjectSwitchCard team={entry} repositoryKey={repositoryKey} label={label} hidden={entry.hidden} own={!!own} className="mt-1.5" />
                   ) : null}
                 </div>
               </div>
             );
           })}
-          {projectId !== null && projectSlug !== null ? (
+          {projectId !== null && projectSlug !== null && !own ? (
             <>
               <div className="my-1 h-px bg-border" />
               <button

@@ -16,7 +16,8 @@
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, Code2, GitCompareArrows, MessagesSquare, Settings, Terminal, type LucideIcon } from "lucide-react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { BRANCH_PANEL_VIEWS, CHAT_SIDE_PANEL_ID, getChatSidePanelTriggerId, type BranchPanelView, type ChatSidePanel, type PanelPlace } from "@/app/chat/chat-side-panel";
+import { useAccount } from "@/app/account-scope";
+import { BRANCH_PANEL_VIEWS, CHAT_SIDE_PANEL_ID, getChatSidePanelTriggerId, TEAM_BRANCH_VIEWS, type BranchPanelView, type ChatSidePanel, type PanelPlace } from "@/app/chat/chat-side-panel";
 import { readableQuery } from "@/app/replace-address";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { AppLink } from "@/app/teams/team-ui";
@@ -98,8 +99,15 @@ export type BranchViewsProps = {
 
 type ViewItem = { id: BranchPage; label: string; count?: number; icon: LucideIcon; href: string };
 
-function viewItems({ projectId, branchName, chat, page, reader }: BranchViewsProps): ViewItem[] {
-  const views: ViewItem[] = (reader?.views ?? BRANCH_PANEL_VIEWS).map((view) => ({
+/** The branch's views a page offers: a teammate's (`reader`), or all of them, without Settings on a team's own project,
+ * whose branches have none of one member's. */
+function useOfferedViews(reader: BranchViewsProps["reader"]): readonly BranchPanelView[] {
+  const { team } = useAccount();
+  return reader?.views ?? (team ? TEAM_BRANCH_VIEWS : BRANCH_PANEL_VIEWS);
+}
+
+function viewItems({ projectId, branchName, chat, page }: BranchViewsProps, offered: readonly BranchPanelView[]): ViewItem[] {
+  const views: ViewItem[] = offered.map((view) => ({
     id: view,
     label: BRANCH_VIEW_NAMES[view],
     icon: BRANCH_VIEW_ICONS[view],
@@ -203,12 +211,13 @@ export function SteadyWidth({ children }: { children: ReactNode }) {
  */
 export function BranchViews({ iconsOnly = false, className, ...props }: BranchViewsProps & { iconsOnly?: boolean; className?: string }) {
   const panel = props.chat?.panel ?? null;
+  const offered = useOfferedViews(props.reader);
   // A teammate's views have no pages: without a way to open them (beside the chat or over it) there are none.
   if (props.reader && !panel) return null;
   return (
     <nav aria-label="Branch views" className={cn("shrink-0", className)}>
       <ul className="flex h-7 items-stretch overflow-hidden rounded-lg border border-border">
-        {viewItems(props).map((item) => {
+        {viewItems(props, offered).map((item) => {
           const Icon = item.icon;
           const view = item.id === "sessions" ? null : item.id;
           const marked = panel && view ? panel.active === view : props.page?.current === item.id;
@@ -258,6 +267,7 @@ export function BranchViews({ iconsOnly = false, className, ...props }: BranchVi
  * item says the git state in words. A teammate's have no pages: each opens its view (beside the chat, or over it where
  * the page has no room), or closes it when it shows, checked. */
 export function BranchViewMenuItems(props: BranchViewsProps) {
+  const offered = useOfferedViews(props.reader);
   if (props.reader) {
     const panel = props.chat?.panel ?? null;
     if (!panel) return null;
@@ -277,7 +287,7 @@ export function BranchViewMenuItems(props: BranchViewsProps) {
       );
     });
   }
-  return viewItems(props).map((item) => {
+  return viewItems(props, offered).map((item) => {
     const Icon = item.icon;
     const current = props.page?.current === item.id;
     const detail = item.id === "git" ? gitDetailWords(props.git) : null;

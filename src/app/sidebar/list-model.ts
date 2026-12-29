@@ -47,7 +47,7 @@ import { isTeamWorkspaceKey, teamProjectFilterNames, teamProjectOfGroup } from "
 import type { SessionFamilies } from "@/app/components/session-family";
 import { branchReviewOf } from "./branch-state";
 import type { ListGrouping, ListOrder } from "./head-state";
-import { sessionActiveAt, type ListSession, type OwnListSession, type SessionListGroup, type SessionListResponse, type TeammateListSession } from "./list-data";
+import { isYours, sessionActiveAt, type ListSession, type OwnListSession, type SessionListGroup, type SessionListResponse, type TeammateListSession } from "./list-data";
 import { folderRowKey } from "@/app/folders/folder-keys";
 import type { Hidden, ListProject, ListTeamProject } from "./ProjectRow";
 import type { RowProject } from "./SessionRow";
@@ -212,12 +212,13 @@ export type ListFilterFacts = {
 };
 
 /** What the filter knows of a conversation's main session, whose row has the whole conversation's activity: a teammate's has
- * no unseen or draft. */
+ * no unseen or draft. A team's own that works for somebody else is unseen where the viewer marked it unread, and its drafts
+ * are every member's. */
 export function conversationFilterFacts(root: ListSession, list: ListFilterFacts): ChatFilterFacts {
   const own = root.kind === "own";
   return {
     name: root.name,
-    needsYou: own && (list.isUnseen(root.id) || executionNeedsOwner(sessionExecutionOf(root))),
+    needsYou: own && (list.isUnseen(root.id) || (isYours(root) && executionNeedsOwner(sessionExecutionOf(root)))),
     unseen: own && list.isUnseen(root.id),
     draft: own && !!sessionExecutionOf(root).draft,
     statuses: statusesOf(root, true),
@@ -241,9 +242,8 @@ export function matchedThroughSubagents(filter: ChatFilter | null, root: ListSes
   const facts = conversationFilterFacts(root, list);
   if (chatFilterMatches(filter, facts, clock)) return shown;
   for (const session of families.descendantsOf(root.id)) {
-    const own = session.kind === "own";
     const execution = sessionExecutionOf(session);
-    const subFacts: ChatFilterFacts = { ...facts, needsYou: own && executionNeedsOwner(execution), draft: facts.draft || (own && !!execution.draft), statuses: statusesOf(session, false) };
+    const subFacts: ChatFilterFacts = { ...facts, needsYou: isYours(session) && executionNeedsOwner(execution), draft: facts.draft || (session.kind === "own" && !!execution.draft), statuses: statusesOf(session, false) };
     if (!chatFilterMatches(filter, subFacts, clock)) continue;
     shown.add(session.id);
     for (const ancestor of families.ancestorsOf(session.id)) if (ancestor.id !== root.id) shown.add(ancestor.id);
@@ -252,9 +252,9 @@ export function matchedThroughSubagents(filter: ChatFilter | null, root: ListSes
 }
 
 /** Whether a conversation needs its owner, the user: it is unseen, or any of its sessions asks them something or waits for
- * them to resume it. */
+ * them to resume it. A team's own needs whom it works for. */
 export const conversationNeedsOwner = (root: ListSession, sessions: readonly ListSession[], isUnseen: (sessionId: string) => boolean): boolean =>
-  root.kind === "own" && (isUnseen(root.id) || [root, ...sessions].some((session) => executionNeedsOwner(sessionExecutionOf(session))));
+  root.kind === "own" && (isUnseen(root.id) || (isYours(root) && [root, ...sessions].some((session) => executionNeedsOwner(sessionExecutionOf(session)))));
 
 /** What a conversation's agents do, as the statuses in View: any of its sessions'. */
 export const conversationStatuses = (root: ListSession, sessions: readonly ListSession[]): string => [...new Set([root, ...sessions].flatMap((session) => [...statusesOf(session, session === root)]))].sort().join();

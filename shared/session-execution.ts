@@ -195,7 +195,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     label: "Waiting for your answer, agent working",
     description: "The agent asked for your input and goes on with work that doesn't need it. Open the chat to answer.",
   },
-  draft: { kind: "draft", icon: "draft", tone: "draft", animated: false, label: "Draft saved", description: "A draft waits here, saved by you or by an agent. Open the chat to read and send it." },
+  draft: { kind: "draft", icon: "draft", tone: "draft", animated: false, label: "Draft saved", description: "A draft waits here. Open the chat to read and send it." },
   draftRunning: {
     kind: "draftRunning",
     icon: "draft",
@@ -203,7 +203,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     animated: false,
     badge: "working",
     label: "Draft saved, agent working",
-    description: "A draft waits here, saved by you or by an agent, and the agent is working. Open the chat to read and send it.",
+    description: "A draft waits here, and the agent is working. Open the chat to read and send it.",
   },
   stopped: { kind: "stopped", icon: "stop", tone: "muted", animated: false, label: "Stopped", description: "The agent stopped before finishing. Open the chat to resume." },
   done: { kind: "done", icon: "done", tone: "done", animated: false, label: "Done", description: "The agent finished its task." },
@@ -220,10 +220,13 @@ type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReaso
  *   instead: "Waiting for Priya", never "Waiting for your answer", and
  *   nothing tells the reader to open the chat to answer or resume it. That
  *   a draft waits in it is its owner's alone to be told, so it never shows.
+ * - `member`: the session is a team's own and the reader is in that team.
+ *   Every member answers its questions, resumes it and has its drafts, also
+ *   while the agent works for somebody else (`ownerName`).
  * - `done`: a finished task shows the done check. Without it, a finished
  *   task looks idle, as the owner's chat page shows it.
  */
-export type IndicatorOptions = { ownerName?: string; done?: boolean };
+export type IndicatorOptions = { ownerName?: string; member?: boolean; done?: boolean };
 
 /** The name a status calls someone by: their first name ("Priya" of "Priya Shah"). */
 export function personFirstName(name: string): string {
@@ -251,20 +254,43 @@ function readerIndicator(kind: SessionIndicatorKind, ownerName: string): Session
   }
 }
 
+/** An indicator of a team's own session as a member reads it, whoever the agent works for (`ownerName`, unless that is the
+ * reader). */
+function memberIndicator(kind: SessionIndicatorKind, ownerName: string | undefined): SessionStatusIndicator {
+  const indicator = indicators[kind];
+  switch (kind) {
+    case "question":
+      return ownerName ? { ...indicator, label: `Waiting for ${personFirstName(ownerName)}`, description: `The agent asked ${ownerName} for input. Anyone in the team can answer.` } : indicator;
+    case "questionRunning":
+      return ownerName
+        ? { ...indicator, label: `Waiting for ${personFirstName(ownerName)}, agent working`, description: `The agent asked ${ownerName} for input and goes on with work that doesn't need it. Anyone in the team can answer.` }
+        : indicator;
+    case "paused":
+      return { ...indicator, label: "Paused until someone acts", description: "Automatic recovery stopped. Anyone in the team can reconcile and resume it in the chat." };
+    case "heldForUser":
+      return { ...indicator, label: "Paused: its worker's repair needs an answer", description: "The repair of the chat's worker waits for an answer. The task continues automatically once it is done." };
+    default:
+      return indicator;
+  }
+}
+
 /** The kinds of work in progress: an agent with open requests that is in one
  * of them shows `questionRunning`, otherwise `question`; with the owner's
  * draft, `draftRunning`, otherwise `draft`. */
 const WORKING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["running", "pausing", "maintenancePausing", "starting", "recovering", "stopping"]);
 
+/** Whether the session's drafts are the reader's too. */
+const readsDrafts = (options: IndicatorOptions) => !options.ownerName || !!options.member;
+
 /** The indicator of a session: open requests to the user show the
  * question icon whatever the agent does; otherwise the owner's draft
  * shows the draft icon whatever the agent does, unless someone else reads it
- * (`ownerName`); otherwise its execution decides. */
+ * (`ownerName`, but for a `member`); otherwise its execution decides. */
 export function sessionIndicatorKind(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionIndicatorKind {
   const kind = executionIndicatorKind(execution, options);
   if (kind === "question") return kind;
   if (execution.requests) return WORKING_KINDS.has(kind) ? "questionRunning" : "question";
-  if (execution.draft && !options.ownerName) return WORKING_KINDS.has(kind) ? "draftRunning" : "draft";
+  if (execution.draft && readsDrafts(options)) return WORKING_KINDS.has(kind) ? "draftRunning" : "draft";
   return kind;
 }
 
@@ -299,7 +325,7 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
 
 export function sessionStatusIndicator(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionStatusIndicator {
   const kind = sessionIndicatorKind(execution, options);
-  const indicator = options.ownerName ? readerIndicator(kind, options.ownerName) : indicators[kind];
+  const indicator = options.member ? memberIndicator(kind, options.ownerName) : options.ownerName ? readerIndicator(kind, options.ownerName) : indicators[kind];
   const asking = kind === "question" || kind === "questionRunning";
   if (!asking && kind !== "draft" && kind !== "draftRunning") return indicator;
   // The tooltip of an asking session or of a draft also says what its agent
@@ -307,7 +333,7 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
   // badge shows; an asking session's also that its owner saved a draft.
   const underlying = executionIndicatorKind(execution, options);
   const status = underlying === "question" || underlying === "idle" || underlying === "done" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
-  const draft = asking && execution.draft && !options.ownerName ? " A draft waits here too." : "";
+  const draft = asking && execution.draft && readsDrafts(options) ? " A draft waits here too." : "";
   // An asking session that is stopped (a Stop or a model failure holds it) says so in its label too, as its words do
   // (`sessionStatusWords`): "Stopped, waiting for your answer". A list row's link covers its icon, so the row reads
   // the label and the words, never the tooltip.

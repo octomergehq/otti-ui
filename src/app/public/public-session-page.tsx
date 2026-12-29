@@ -15,7 +15,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { usePublishedChatOpening } from "./published-chat-opening";
 import { reportPageHref } from "./report-page";
 import { useSignedInUserId } from "./signed-in-user";
-import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY } from "../../../shared/chat-window";
 import { PUBLIC_READ_TEAM } from "../../../shared/public-sessions";
 import type { ContextSelection } from "../../../shared/model-selection";
 import { runOptionLabels } from "@ricsam/r5d-api/model-options";
@@ -40,7 +40,7 @@ export function PublicSessionPage({ sessionId }: { sessionId: string }) {
   useReaderChatTitle(sessionId, infoQuery.info);
   const sessionQuery = api.getPublicChatSession.useQuery({
     queryKey: [...teamChatSessionQueryKey(PUBLIC_READ_TEAM, sessionId)],
-    queryData: { params: { sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } },
+    queryData: { params: { sessionId }, query: CHAT_WINDOW_QUERY },
     retry: false,
     // The chat's own transport keeps it current once it shows.
     staleTime: Number.POSITIVE_INFINITY,

@@ -32,7 +32,7 @@ import type { TeamArchiveRef } from "../../../contract";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { sessionFamilyHref } from "@/app/sessions/table-link";
 import { branchGitLines, branchGitMark, branchReviewOf, listedBranchRow, useBranchRowState, type GitLine } from "./branch-state";
-import { namesInWords, sessionActiveAt, sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type TeammateListSession } from "./list-data";
+import { namesInWords, sessionActiveAt, sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "./list-data";
 import { useProcessCounts } from "./processes";
 import { GitMarkView, REVIEW_MARK_ICON, REVIEW_MARK_TONE } from "./row-parts";
 import { useRows } from "./rows-context";
@@ -249,13 +249,16 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
   const listed = own && facts && branchName ? listedBranchRow(branchName, facts) : null;
   const queried = useBranchRowState(own ? projectId : null, own ? branchName : null, { archiving: facts?.archiving, enabled: !listed, listed: facts?.state });
   const branch = listed ?? queried;
-  const processCounts = useProcessCounts(own);
+  const processCounts = useProcessCounts(projectId, own);
   const families = own ? rows.ownFamilies : rows.teammateFamilies;
   const descendants = families.descendantsOf(session.id);
   const reader = session.kind === "teammate" ? teamStatusPresentation(session, viewerId) : null;
   const execution = sessionExecutionOf(session);
-  const indicator = reader ? reader.indicator : sessionStatusIndicator(execution, { done: true });
-  const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped" });
+  // One of a team's own chats: whom it works for, who is named where it waits for them.
+  const teamChat = session.kind === "own" ? session.teamChat : undefined;
+  const other = session.kind === "own" ? worksForOther(session) : null;
+  const indicator = reader ? reader.indicator : sessionStatusIndicator(execution, { done: true, ...(session.kind === "own" ? statusReader(session) : {}) });
+  const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: other?.name });
   const at = sessionActiveAt(session);
   // Who reads the user's own session: teams, through a share of it, of a session above it, of its branch or of its
   // project, and the members it, or a session above it, is shared with.
@@ -299,6 +302,11 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
           <Line icon={<Users className={cn("size-3", TONE.dim)} aria-hidden="true" />}>
             {session.owner.name}'s {session.parentSessionId ? "sub-agent" : "chat"}, {readingWords(session.teams.length ? session.teams : [session.team])}
           </Line>
+        ) : teamChat ? (
+          <Line icon={<Users className={cn("size-3", TONE.dim)} aria-hidden="true" />}>
+            {teamChat.team.name}'s {session.parentSessionId ? "sub-agent" : "chat"}
+            {other ? `, works for ${other.name}` : teamChat.yours ? ", works for you" : ""}
+          </Line>
         ) : null}
         {branchName ? (
           <Line icon={<GitBranch className={cn("size-3", TONE.dim)} aria-hidden="true" />}>
@@ -309,7 +317,7 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
           // No branch: a workspace chat, the user's own or a teammate's.
           <Line icon={<MessagesSquare className={cn("size-3", TONE.dim)} aria-hidden="true" />}>No project</Line>
         )}
-        {sharedWith.length ? <Line icon={<Users className={cn("size-3", TONE.dim)} aria-hidden="true" />}>Shared with {namesInWords(sharedWith)}</Line> : null}
+        {sharedWith.length && !teamChat ? <Line icon={<Users className={cn("size-3", TONE.dim)} aria-hidden="true" />}>Shared with {namesInWords(sharedWith)}</Line> : null}
       </div>
       {review ? <ReviewItem review={review} /> : null}
       <div id={`${id}-state`}>

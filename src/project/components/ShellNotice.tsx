@@ -7,8 +7,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { Loader2, Monitor, MonitorOff, ServerOff, SquareTerminal, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useAccount } from "@/app/account-scope";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { AppLink } from "@/app/teams/team-ui";
 import { cn } from "@/lib/utils";
+import { teamWorkersPath } from "../../../shared/teams";
 import type { ShellAction, ShellStatus } from "./shell-status";
 
 /** The terminal's background: the notice, and what loads before it, stand on the same surface. */
@@ -27,11 +30,12 @@ const ACTION_LABELS: Record<ShellAction, string> = {
 };
 
 function ActionButton({ action, onAction, className }: { action: ShellAction; onAction?: (action: ShellAction) => void; className?: string }) {
-  // A page of its own: how a worker is connected, and updated.
+  const { team } = useAccount();
+  // A page of its own: how a worker is connected, and updated. A team's own workers have theirs in the team.
   if (action === "settings")
     return (
       <Button asChild variant="outline" size="sm" className={className}>
-        <Link to={APP_ROUTE_PATHS.settingsWorkers}>{ACTION_LABELS[action]}</Link>
+        {team ? <AppLink href={teamWorkersPath(team.slug)}>Open {team.name}'s workers</AppLink> : <Link to={APP_ROUTE_PATHS.settingsWorkers}>{ACTION_LABELS[action]}</Link>}
       </Button>
     );
   return (

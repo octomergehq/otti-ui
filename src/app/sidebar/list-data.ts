@@ -22,7 +22,7 @@ import type { ReaderPlace, SessionListGroup, SessionListOwnRow, SessionListRespo
 import { getDisplayChatSessionName } from "../../../shared/chat-session-display";
 import type { SessionTarget } from "../../../shared/session-target";
 import type { WorkItem } from "../../../shared/work-items";
-import type { SessionExecutionWire } from "../../../shared/session-execution";
+import type { IndicatorOptions, SessionExecutionWire } from "../../../shared/session-execution";
 
 export type { ReaderPlace, SessionListGroup, SessionListResponse };
 
@@ -166,7 +166,7 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
 
 /** A row's session: the user's own, or a teammate's shared one. */
 export type ListSession = OwnListSession | TeammateListSession;
-/** One of the user's sessions. `activeAt` is optional for callers that list sessions from elsewhere (the branch page). */
+/** One of the user's sessions, or of a team's own workers (`teamChat`). `activeAt` is optional for callers that list sessions from elsewhere (the branch page). */
 export type OwnListSession = { kind: "own" } & Omit<SessionListOwnRow, "activeAt"> & { activeAt?: string; branchId?: string | null };
 /** A teammate's shared session, with where it is for the reader (`place`: live, kept against a team archive, or
  * archived for them) and the teams the reader may archive its conversation for
@@ -184,6 +184,18 @@ export type TeammateListSession = { kind: "teammate" } & Omit<SessionListTeammat
   /** Its branch's review, as the list carries it: the row's git mark. Absent outside the list. */
   review?: SessionListTeammateRow["review"];
 };
+
+/** Whether what a session asks is the user's to answer, and its news theirs to see: their own chats', and of a team's own
+ * those that work for them. */
+export const isYours = (session: ListSession): boolean => session.kind === "own" && session.teamChat?.yours !== false;
+/** Whom one of a team's own chats works for, where that isn't the user: a list names them. */
+export const worksForOther = (session: Pick<OwnListSession, "teamChat">) => (session.teamChat?.yours === false ? session.teamChat.worksFor : null);
+/** Who reads the status of a row: the user or, of a team's own chat, a member of that team, who reads whom it works for
+ * where that isn't them. */
+export function statusReader(session: Pick<OwnListSession, "teamChat">): Pick<IndicatorOptions, "ownerName" | "member"> {
+  const other = worksForOther(session);
+  return session.teamChat ? { member: true, ...(other ? { ownerName: other.name } : {}) } : {};
+}
 
 /** A place that says nothing: live in the reader's lists, by no choice of theirs, no team's archive covering it. */
 export const LIVE_PLACE: ReaderPlace = { archived: false, reason: null, choice: null, kept: false, teamArchives: [] };

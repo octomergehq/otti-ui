@@ -74,8 +74,8 @@ export function draftAgentName(author: SessionDraftAuthor): string {
  * it through a team), and their own account, whose drafts read "You". */
 export type DraftsReader = { ownerName: string | null; viewerId: string | null };
 
-/** Whose name a chip shows: the agent's or the teammate's whose draft it is, "You" for a reader's own. Null for the
- * drafts of the chat's owner. */
+/** Whose name a chip shows: the agent's, or the teammate's or other member's whose draft it is, "You" for a reader's own.
+ * Null for the drafts of the chat's owner. */
 function draftName(draft: SessionDraft, reader: DraftsReader | undefined): { kind: "agent" | "teammate" | "you"; name: string } | null {
   const writer = sessionDraftWriter(draft);
   if (writer.kind === "agent") return { kind: "agent", name: draftAgentName(writer.agent) };
@@ -124,7 +124,8 @@ export function DraftsBanner({
   sessionId,
   sessionWorkerLabel = null,
   actions,
-  reader,
+  reader: teammate,
+  member,
 }: {
   drafts: readonly SessionDraft[];
   /** The draft open in the composer's place. */
@@ -139,7 +140,10 @@ export function DraftsBanner({
   actions?: DraftActions;
   /** The chat isn't the viewer's own. */
   reader?: DraftsReader;
+  /** It is their team's own, and they are this member (null until known): every member has all of its drafts. */
+  member?: string | null;
 }) {
+  const reader = teammate ?? (member === undefined ? undefined : { ownerName: null, viewerId: member });
   const now = useMinuteClock();
   const [reading, setReading] = useState<SessionDraft | null>(null);
   const [discarding, setDiscarding] = useState<SessionDraft | null>(null);
@@ -186,8 +190,9 @@ export function DraftsBanner({
         <ChipStrip>
           {drafts.map((draft) => {
             const open = draft.id === openId;
-            // What a teammate took out of the queue only the chat's owner discards: they are to see it.
-            const discards = !!actions && !(reader && draft.takenOutBy);
+            // What somebody else took out of the queue only the chat's owner discards, or whoever wrote it in a team's own
+            // chat: they are to see it.
+            const discards = !!actions && !(reader && draft.takenOutBy && !(member && draft.savedBy?.userId === member));
             const name = draftName(draft, reader);
             const read = asRead(draft);
             const title = titleOf(read);
@@ -269,7 +274,7 @@ export function DraftsBanner({
             </AlertDialogDescription>
           </AlertDialogHeader>
           {/* The files are the owner's to delete: a teammate's discarded draft leaves them in the chat's folder. */}
-          {discarding && discarding.attachments.length > 0 && !reader ? (
+          {discarding && discarding.attachments.length > 0 && !teammate ? (
             <label className="flex cursor-pointer items-start gap-2 text-sm">
               <Checkbox checked={deleteFiles} onCheckedChange={(checked) => setDeleteFiles(checked === true)} className="mt-0.5" />
               <span>
@@ -350,6 +355,7 @@ export function OpenDraft({
   cliBinding,
   actions,
   teammate,
+  member,
   onClose,
 }: {
   /** The draft as it was opened. */
@@ -367,6 +373,8 @@ export function OpenDraft({
   actions: DraftActions;
   /** The teammate with prompt access who edits it, and how their own composer sends while the agent works. */
   teammate?: { editing: TeammateEditing; viewerId: string | null; ownerName: string; delivery: MessageDelivery };
+  /** In a team's own chat, the member who edits it, on a model of theirs. */
+  member?: string | null;
   onClose: () => void;
 }) {
   // The revision this editor started from or saved last: a save names it.
@@ -402,7 +410,7 @@ export function OpenDraft({
   const conflict = !changedElsewhere
     ? refusal
     : current
-      ? `${sessionDraftChange(current, teammate ? { userId: teammate.viewerId ?? "", ownerName: teammate.ownerName } : null)} Saving won't overwrite it: copy your text, then cancel to see its latest version.`
+      ? `${sessionDraftChange(current, teammate ? { userId: teammate.viewerId ?? "", ownerName: teammate.ownerName } : member === undefined ? null : { userId: member ?? "", ownerName: "Somebody" })} Saving won't overwrite it: copy your text, then cancel to see its latest version.`
       : "This draft was sent or discarded since you opened it. Copy your text before you cancel.";
 
   return (

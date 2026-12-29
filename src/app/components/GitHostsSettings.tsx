@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { KeyRound, Loader2, Plus, RefreshCw, ShieldAlert, Trash2, X } from "lucide-react";
-import { api, client, isErrorResponse, queryClient } from "@/api/client";
+import { isErrorResponse, queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -65,8 +66,19 @@ function parseHostInput(hostValue: string, portValue: string, claimedHosts: Read
   return { host, port };
 }
 
-/** The amber warning of the add flow and each host's details. */
+/** The amber warning of the add flow and each host's details. Everyone in a team has its keys on its workers. */
 function AccountKeyWarning() {
+  const { team } = useAccount();
+  if (team)
+    return (
+      <Alert role="note" className="border-amber-600/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+        <ShieldAlert />
+        <AlertTitle>Everyone in {team.name} can use this key</AlertTitle>
+        <AlertDescription className="text-amber-900/90 dark:text-amber-200/90">
+          It reaches every repository of the account you add it to. Add it to an account of the team&apos;s there, not to your own.
+        </AlertDescription>
+      </Alert>
+    );
   return (
     <Alert role="note" className="border-amber-600/40 bg-amber-500/10 text-amber-900 dark:text-amber-200">
       <ShieldAlert />
@@ -94,6 +106,7 @@ function LastUsed({ value }: { value: string | null }) {
 }
 
 function AddHostSheet({ open, onOpenChange, onAdded }: { open: boolean; onOpenChange: (open: boolean) => void; onAdded: (host: GitHostView) => void }) {
+  const { client } = useAccount();
   const [hostValue, setHostValue] = useState("");
   const [portValue, setPortValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -413,7 +426,8 @@ function announceCheck(label: string, check: GitHostCheck) {
 
 /** Settings → Git → Git hosts. */
 export function GitHostsSettings() {
-  const hostsQuery = api.listGitHosts.useQuery({ queryKey: GIT_HOSTS_QUERY_KEY, queryData: {} });
+  const { api, client, key, team } = useAccount();
+  const hostsQuery = api.listGitHosts.useQuery({ queryKey: key(GIT_HOSTS_QUERY_KEY), queryData: {} });
   // A host reached through a provider connection (github.com with the GitHub grant) takes no account key.
   const claimed = [...useGitProviders().claimedHosts].map(([host, provider]) => ({ host, provider }));
   const hosts = hostsQuery.data?.payload.hosts ?? [];
@@ -585,9 +599,11 @@ export function GitHostsSettings() {
   return (
     <SettingsSection
       id="git-hosts"
-      title="Git hosts"
+      title={team ? "SSH keys" : "Git hosts"}
       description={
-        claimed.length
+        team
+          ? `For ${team.name}'s repositories on GitHub, GitLab or any other git host.`
+          : claimed.length
           ? `Account SSH keys for git hosts other than ${claimed.map((entry) => entry.host).join(" and ")}, such as GitLab, Gitea or Forgejo.`
           : "Account SSH keys for git hosts, such as GitLab, Gitea or Forgejo."
       }
@@ -599,13 +615,13 @@ export function GitHostsSettings() {
         </Button>
       }
     >
-      <MoreDetails summary="How account keys work">
+      {team ? null : <MoreDetails summary="How account keys work">
         <p>
           {claimed.map((entry) => `${entry.host} uses your ${entry.provider.name} connection instead. `).join("")}{PRODUCT_NAME} generates one key per host; you add its public key to your
           user account there. Projects from that host then need no key step, and agents' git commands use the key anywhere, for example{" "}
           <code>git clone</code> in a chat without a project. {PRODUCT_NAME} keeps the private key encrypted and never shows it.
         </p>
-      </MoreDetails>
+      </MoreDetails>}
 
       {removed.map((item) => (
         <div key={item.id} role="status" className="flex items-start gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 py-1 pl-3 pr-1 text-xs">
@@ -642,7 +658,7 @@ export function GitHostsSettings() {
           label="Git hosts"
           getKey={labelOf}
           search={{ placeholder: "Search hosts", text: labelOf }}
-          empty={<EmptyState>No git hosts yet. Add a host to use one key for all your repositories there.</EmptyState>}
+          empty={<EmptyState>{team ? "No SSH keys yet." : "No git hosts yet. Add a host to use one key for all your repositories there."}</EmptyState>}
           renderItem={(host) => {
             const label = labelOf(host);
             const status = hostKeyStatus(host.hostKey);

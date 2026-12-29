@@ -1,13 +1,15 @@
 /**
  * The composer's side of the run gate: where the account's workspace and conversations fill the storage they share, the
  * composer says so with a way to Settings → Workspace & limits and, where the account can choose a plan with more, to
- * the plans, and Send waits. The server refuses such input anyway (402 `storage_full`, its message naming
+ * the plans, and Send waits. In a team's own chats it is the team's storage, whose larger plan its admins get. The server refuses such input anyway (402 `storage_full`, its message naming
  * `<origin>/settings/usage#storage`, and `<origin>/plans` where a plan has more room); when a refusal shows, its
  * addresses are links, and the app reads the account's storage again so the notice follows.
  */
 import { useEffect, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { api, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
+import { AppLink } from "@/app/teams/team-ui";
 import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ChatBanner } from "@/app/chat/chat-banner";
@@ -15,16 +17,18 @@ import type { StorageView } from "../../../contract";
 import { USAGE_SETTINGS_PATH } from "../../../shared/account-storage";
 import { BILLING_PLANS_PATH, BILLING_SETTINGS_PATH } from "../../../shared/billing";
 import { formatWorkspaceBytes } from "../../../shared/billing-plans";
+import { teamBillingPath } from "../../../shared/teams";
 import { refreshBilling, useBilling } from "./billing-api";
 
 /** The account's storage, read for the composer and the plan pages (`getStorage`), and again every 15 seconds while it
  * is full, so that space freed elsewhere lets Send go within seconds. */
 export const STORAGE_QUERY_KEY = ["getStorage"] as const;
 
-/** The account's storage; null while it is read, or can't be. */
+/** The storage of the account around it; null while it is read, or can't be. */
 export function useAccountStorage(enabled = true): StorageView | null {
+  const { api, key } = useAccount();
   const query = api.getStorage.useQuery({
-    queryKey: [...STORAGE_QUERY_KEY],
+    queryKey: key(STORAGE_QUERY_KEY),
     queryData: {},
     enabled,
     staleTime: 15_000,
@@ -57,6 +61,31 @@ export function StorageLink({ className }: { className?: string }) {
 
 export function ComposerStorageNotice({ storage }: { storage: StorageView }) {
   const { billing } = useBilling();
+  const { team } = useAccount();
+  if (team)
+    return (
+      <ChatBanner
+        type="warning"
+        message={
+          <span className="block min-w-48">
+            {team.name}&apos;s {formatWorkspaceBytes(storage.limitBytes)} of storage is full, so agents take no new work here. Delete chats or files nobody needs, or archive branches, to run them again.
+          </span>
+        }
+        action={
+          billing && team.role === "admin"
+            ? {
+                label: "See the plan",
+                onClick: () => undefined,
+                reactNode: (
+                  <Button asChild size="sm" variant="outline" className="h-6 px-2 text-xs">
+                    <AppLink href={teamBillingPath(team.slug)}>See {team.name}&apos;s plan</AppLink>
+                  </Button>
+                ),
+              }
+            : undefined
+        }
+      />
+    );
   return (
     <ChatBanner
       type="warning"
@@ -93,9 +122,27 @@ const usageAddress = () => `${window.location.origin}${USAGE_SETTINGS_PATH}#stor
 /** Whether a message names Settings → Workspace & limits, as the run gate's refusal of a full storage does. */
 const mentionsUsagePage = (text: string | null | undefined) => !!text && text.includes(usageAddress());
 
-/** A message with this installation's plan page, Settings → Billing and Settings → Workspace & limits as links, such as
- * a refusal at one of a plan's limits; other text as it is. */
+/** Where `text` has the address of a team's Billing page, as the refusals about its chats and shares do. */
+function teamBillingAddress(text: string): { team: string; from: number; to: number } | null {
+  const teams = `${window.location.origin}/t/`, from = text.indexOf(teams);
+  const path = from < 0 ? null : /^([a-z0-9-]+)\/billing/.exec(text.slice(from + teams.length));
+  return path ? { team: path[1]!, from, to: from + teams.length + path[0].length } : null;
+}
+
+/** A message with this installation's plan page, Settings → Billing, a team's Billing page and Settings → Workspace &
+ * limits as links, such as a refusal at one of a plan's limits; other text as it is. */
 export function PlanLinkText({ text }: { text: string }) {
+  const team = teamBillingAddress(text);
+  if (team)
+    return (
+      <>
+        {text.slice(0, team.from)}
+        <AppLink href={teamBillingPath(team.team)} className="font-medium underline underline-offset-4">
+          Billing
+        </AppLink>
+        {text.slice(team.to)}
+      </>
+    );
   const links = [
     { address: plansAddress(), to: APP_ROUTE_PATHS.plans, hash: undefined },
     { address: billingAddress(), to: APP_ROUTE_PATHS.settingsBilling, hash: undefined },

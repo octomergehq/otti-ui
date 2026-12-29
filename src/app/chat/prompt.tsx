@@ -70,7 +70,7 @@ import type { MessageDelivery, UserMessagePayload } from "../../../shared/user-m
 import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type SendAction } from "./delivery-selector";
 import { useRememberDelivery, useRememberedDelivery } from "./delivery-preference";
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
-import type { ChatSession } from "../../../shared/chat-session";
+import { messageContinues, type ChatSession } from "../../../shared/chat-session";
 import { contextSelectionOf, sameSelection, type ModelSelection } from "../../../shared/model-selection";
 import { excessMessageLength, messageTooLong } from "@ricsam/r5d-api/message-length";
 import { settledRunOptions } from "@ricsam/r5d-api/model-options";
@@ -88,6 +88,7 @@ import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
 import { cliBindingAgent } from "../../../shared/cli-binding";
 import { QueuedMessages } from "./queued-messages";
 import { api, queryClient } from "@/api/client";
+import { useAccount, type AccountTeam } from "@/app/account-scope";
 import type { SessionTarget } from "../../../shared/session-target";
 import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { isWorkspaceRemediationMode } from "../../../shared/workspace-remediation";
@@ -139,7 +140,7 @@ import { isRecoveringStatus } from "./agent-start-status";
 import { RemediationChatLink, useWorkspaceRemediations } from "@/app/workspace-remediation";
 import { RunningProcessesBanner } from "./running-processes-banner";
 import { TransfersBanner } from "./transfer-banner";
-import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY, isWindowedConversation } from "../../../shared/chat-window";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { useComposerTools } from "../webmcp/composer-tools";
 import { StopAgentControl } from "./stop-agent-control";
@@ -158,6 +159,8 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
+import { AppLink, useViewerId } from "@/app/teams/team-ui";
+import { teamWorkersPath } from "../../../shared/teams";
 import { NoComputerNotice } from "@/app/desktop/no-computer-notice";
 
 /** The composer's notice while the account has no worker that can take a message: Settings → Workers is a link,
@@ -176,6 +179,19 @@ function NoWorkerNotice() {
         Settings → Workers
       </Link>{" "}
       for setup commands.
+    </>
+  );
+}
+/** The same in a team's own chat, whose workers an admin connects on the team's page. */
+const noTeamWorkerNotice = (team: AccountTeam) =>
+  team.role === "admin" ? `None of ${team.name}'s workers is connected. Connect one before sending.` : `None of ${team.name}'s workers is connected. An admin of ${team.name} connects one.`;
+function NoTeamWorkerNotice({ team }: { team: AccountTeam }) {
+  return (
+    <>
+      {noTeamWorkerNotice(team)}{" "}
+      <AppLink href={teamWorkersPath(team.slug)} className="font-medium underline underline-offset-4">
+        {team.name}&apos;s workers
+      </AppLink>
     </>
   );
 }
@@ -363,6 +379,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   ref,
 ) {
   const { incidents } = useWorkspaceRemediations();
+  // In a team's own chat, its team: the workers and the storage are the team's, and what is one person's (a default
+  // worker, a browser) isn't there.
+  const { team } = useAccount();
+  const viewerId = useViewerId();
   // On a large desktop the chat's sidebar shows the plan and the commands (its Plan and Commands tabs),
   // folded or not: their banners leave the composer, and what needs an answer here, or passes quickly, stays.
   const besideSidebar = useChatSidebar() !== null;
@@ -529,8 +549,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const settingsQuery = api.getSettings.useQuery({
     queryKey: ["getSettings"],
     queryData: {},
-    enabled: !!newConversation || !state.workerLabel,
+    enabled: !team && (!!newConversation || !state.workerLabel),
   });
+  const defaultWorkerPending = !team && settingsQuery.isPending;
   const setChatSessionWorkerMutation = api.setChatSessionWorker.useMutation();
   // The providers this project and branch offer, with their models. Another project's or branch's load
   // in the background (New Chat's selection, which also changes once its branches have loaded): the composer keeps
@@ -971,7 +992,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     const response = await setChatSessionWorkerMutation.mutateAsync({
       params: { sessionId },
       // A window, not the complete transcript; the chat's poll keeps the history current.
-      query: { window: DEFAULT_CHAT_WINDOW_SIZE },
+      query: CHAT_WINDOW_QUERY,
       body: { workerLabel, expectedWorkerLabel: null },
     });
     if (response.status !== 200) throw new Error("Failed to select the worker. Retry the original message.");
@@ -1304,10 +1325,14 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const continuePlan = cascadeQueryEnabled ? (continueQuery.data ?? null) : null;
   const refetchContinuePlan = continueQuery.refetch;
   const showResumeBanner = showSingleResume || showCascadeResume;
+  // Taken back to a message that was answered (Continue from here): nothing went wrong with it, and Resume answers it again.
+  const path = isWindowedConversation(state.conversation) ? state.conversation.window.path : null;
+  const rewound = !!path && path.active < path.length;
+  const answersAgain = rewound && !showCascadeResume && state.resumeState.resumable && state.resumeState.reason === "unprocessed_input";
   const resumeBannerMessage =
     showCascadeResume && cascadePlan
       ? getCascadeResumeBannerMessage(cascadePlan, showSingleResume, state.resumeState)
-      : getResumeBannerMessage(state.resumeState, state.status);
+      : getResumeBannerMessage(state.resumeState, state.status, rewound);
   const recoveryTarget = state.resumeState.resumable ? state.resumeState.recovery : undefined;
   // Resuming runs tool calls without a result again: review them first,
   // unless every one is wait or switch_worker.
@@ -1321,7 +1346,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     // This is the next message's target, not a command to move the active run.
     // Once chosen it stays stable across inventory polls and queued deliveries.
     newConversation ? newConversation.workerLabel : ((moveLock ? null : wantedWorkerLabel) ?? state.workerLabel),
-    settingsQuery.data?.payload.defaultWorkerLabel ?? null,
+    (team ? null : settingsQuery.data?.payload.defaultWorkerLabel) ?? null,
   );
   // Whether the chat runs: a message that names another worker moves a
   // chat that isn't running there first, and a running one when the agent
@@ -1337,7 +1362,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // created with: it waits for the workers and, while none is chosen here, for
   // the account's default one.
   const composerWorkerLabel = workerSelection.label;
-  const composerChoiceKnown = !newConversation || (workersQuery.loaded && (!!composerWorkerLabel || !settingsQuery.isPending));
+  const composerChoiceKnown = !newConversation || (workersQuery.loaded && (!!composerWorkerLabel || !defaultWorkerPending));
   useEffect(() => {
     onComposerChoiceChange?.(composerChoiceKnown ? { providers: modelProviders, selection, workerLabel: composerWorkerLabel, note: modelNote, moveLock } : null);
   }, [composerChoiceKnown, composerWorkerLabel, modelNote, modelProviders, moveLock, onComposerChoiceChange, selection]);
@@ -1520,12 +1545,12 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   };
   // The server queues a message whenever a generation runs or the turn is unfinished; offer the delivery
   // choice exactly then. An idle turn with only queued messages starts a new send directly instead, and so does one
-  // the model provider's safety check stopped: the message continues it. A remediation's chat takes none without its
-  // worker.
+  // that a message continues, such as one the model provider's safety check stopped. A remediation's chat takes none
+  // without its worker.
   const deliverySelectable =
     agentRunning ||
     state.status.status === "waiting" ||
-    (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !state.resumeState.safetyRefusal && !remediationOver && !remediationAway);
+    (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !messageContinues(state.resumeState) && !remediationOver && !remediationAway);
   const deliveryInfo = getMessageDeliveryInfo(delivery);
   // Send shows, alone or beside Stop, unless the chat is stopping, or it runs or is blocked and the box holds nothing
   // it can send: Stop is alone then.
@@ -1576,13 +1601,17 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // The worker shown here can't take the next message: why, and what works.
   const unusableWorkerAdvice = (label: string, worker: PromptWorker | null): string => {
     if (worker?.socketConnected) return `Worker '${label}' is ${worker.activity?.phase ?? "starting"}. ${worker.activity?.detail ?? "Wait for workspace preparation to finish."}`;
-    const what = worker ? `Worker '${label}' is disconnected${worker.lastSeen ? ` (${worker.lastSeen})` : ""}.` : removedWorkerText(label);
+    const what = worker
+      ? `Worker '${label}' is disconnected${worker.lastSeen ? ` (${worker.lastSeen})` : ""}.`
+      : team
+        ? `Worker '${label}' is no longer one of ${team.name}'s.`
+        : removedWorkerText(label);
     if (newConversation) return `${what} Select a connected worker to continue.`;
     // A remediation's chat repairs that worker and never moves to another one.
     if (remediationOver) return `${what} This repair is over.`;
     if (remediationChat)
       return incidents.some((incident) => incident.remediationSessionId === sessionId)
-        ? `${what} ${state.resumeState.resumable ? "You can resume the remediation" : "The remediation continues"} once it reconnects. If it won't come back, remove it in Settings → Workers, which ends the remediation.`
+        ? `${what} ${state.resumeState.resumable ? "You can resume the remediation" : "The remediation continues"} once it reconnects. If it won't come back, ${team ? `an admin removes it on ${team.name}'s page` : "remove it in Settings → Workers"}, which ends the remediation.`
         : `${what} This chat runs only there, so it takes messages once it reconnects.`;
     // A worker chosen here for the next message that went away since.
     if (label !== state.workerLabel) return `${what} Choose a connected worker for your next message.`;
@@ -1592,9 +1621,9 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   };
   const workerAvailabilityMessage = workersQuery.isError
     ? "Unable to check worker status. Retrying…"
-    : !workerSelection.label && settingsQuery.isPending
+    : !workerSelection.label && defaultWorkerPending
       ? "Loading default worker… You can also choose a worker."
-      : !workerSelection.label && settingsQuery.isError
+      : !workerSelection.label && !team && settingsQuery.isError
         ? "Could not load your default worker. Choose a worker before sending a message."
         : workerSelection.requiresExplicitSelection
           ? "Choose a worker before sending a message."
@@ -1605,7 +1634,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
               ? workerSelection.label === state.workerLabel && state.status.status === "stopped" && state.status.cause && state.status.message
                 ? null
                 : unusableWorkerAdvice(workerSelection.label, workerSelection.worker)
-              : NO_WORKER_NOTICE
+              : team ? noTeamWorkerNotice(team) : NO_WORKER_NOTICE
             : updateRequiredWorkerNotice(workerSelection.worker) ?? notTakingWorkWorkerNotice(workerSelection.worker) ?? staleWorkerNotice(workerSelection.worker);
   // The worker the message goes to is being repaired: what sending does then. The remediation's own chat is what
   // repairs it, and a chat that waits for it already says so where its agent's status shows.
@@ -1669,7 +1698,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         // Without a model the model chip says so, and its menu offers what gets one (no-model-selector.tsx); a
         // conversation that can't run on any model the account has says why.
         !hasConfiguredProvider ? (modelNote ?? NO_MODEL_TEXT) : null,
-        fullStorage ? "Your storage is full" : null,
+        fullStorage ? `${team ? `${team.name}'s` : "Your"} storage is full` : null,
       ].filter(Boolean),
     },
     text: messageInput,
@@ -1699,7 +1728,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           )}
           {fullStorage && <ComposerStorageNotice storage={fullStorage} />}
           {!connectionError && workerAvailabilityMessage && (
-            workerAvailabilityMessage !== NO_WORKER_NOTICE ? <ChatBanner type="warning" message={workerAvailabilityMessage} />
+            workerAvailabilityMessage !== NO_WORKER_NOTICE ? <ChatBanner type="warning" message={team && workerAvailabilityMessage === noTeamWorkerNotice(team) ? <NoTeamWorkerNotice team={team} /> : workerAvailabilityMessage} />
               : newConversation?.saysNoComputer ? null
                 : <NoComputerNotice elsewhere={<ChatBanner type="warning" message={<NoWorkerNotice />} />} />
           )}
@@ -1740,7 +1769,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           <SessionTransferBanner transfer={state.pendingWorker} />
           {showResumeBanner && resumeBannerMessage && (
             <ChatBanner
-              type="warning"
+              type={answersAgain ? "info" : "warning"}
               message={
                 <>
                   {showCascadeResume && cascadePlan?.kind ? (
@@ -1891,6 +1920,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
             releaseQueuedMessage={releaseQueuedMessage}
             moveQueuedMessage={moveQueuedMessage}
             movingQueuedMessage={movingQueuedMessage}
+            viewerId={team ? viewerId : undefined}
             editing={
               sessionId && saveDraft
                 ? {
@@ -1904,9 +1934,11 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 : undefined
             }
           />
-          {/* The chat's drafts, saved by you or by an agent with otti: chips that open in the box's place. */}
+          {/* The chat's drafts, saved by you or by an agent with otti, and in a team's own chat by any member: chips that
+              open in the box's place. */}
           {sessionId && draftActions ? (
             <DraftsBanner
+              member={team ? viewerId : undefined}
               drafts={drafts}
               openId={draftInBox?.id ?? null}
               disabled={composerBusy}
@@ -1933,6 +1965,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 artifacts={availableArtifacts}
                 cliBinding={state.cliBinding}
                 actions={draftActions}
+                member={team ? viewerId : undefined}
                 onClose={() => setDraftInBox(null)}
               />
               {state.status?.status === "stopping" || agentRunning || agentBlocked ? (

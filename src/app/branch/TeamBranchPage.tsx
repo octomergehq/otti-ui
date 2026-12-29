@@ -101,6 +101,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
         row.id,
         teamItem(row, {
           team: view.team,
+          viewerId,
           readerProjectId: row.repositoryKey === view.repository.key ? view.repository.readerProjectId : null,
           canManage: onBranch && view.canManage,
           review: onBranch ? view.review : null,
@@ -114,7 +115,7 @@ function TeamBranch({ team, path }: { team: string; path: string }) {
       );
     }
     return result;
-  }, [view]);
+  }, [view, viewerId]);
   const families = useMemo(() => buildSessionFamilies([...items.values()].map((item) => item.session)), [items]);
   // Sub-agents' groups (the sidebar's tree): the pages' own, remembered on the device.
   const groups = useSubagentGroups(PAGE_SUBAGENTS_KEY, NO_REVEAL, "");

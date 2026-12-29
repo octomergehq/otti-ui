@@ -80,14 +80,17 @@ export function offeredModelMaker(provider: ModelProviderOption, model: Pick<Off
 
 /**
  * The provider and model these providers offer for a recorded model: on its
- * connection when it names one, else wherever the ID is offered (IDs are
- * unique across an account's connections).
+ * connection when it names one of theirs, else wherever the ID is offered (IDs
+ * are unique across an account's connections). A connection that isn't theirs
+ * was removed since, or is another member's in a team's own chat: the model has
+ * the same name there.
  */
 function offeredRecordedModel(providers: ModelProviders | null | undefined, modelId: string, connection: ModelConnectionRef | undefined): { provider: ModelProviderOption; model: OfferedModel } | undefined {
   if (!providers) return undefined;
-  for (const provider of connection ? [providerOf(providers, connection)] : providers.providers) {
+  const own = providerOf(providers, connection);
+  for (const provider of own ? [own] : providers.providers) {
     const model = offeredModel(provider, modelId);
-    if (provider && model) return { provider, model };
+    if (model) return { provider, model };
   }
   return undefined;
 }
@@ -189,6 +192,16 @@ export function resolveModelSelection(providers: ModelProviders, wanted: WantedM
     const model = provider && providerDefaultModel(provider);
     if (provider && model) return selectionOn(provider, model, wanted);
   }
+  // In a team's own chat the last message may have run on another member's connection: the same model on one's own goes
+  // on with it, else what a new chat of one's own starts with, as the server chooses for a message that names none.
+  if (providers.teamChat && wanted?.connection && !providerOf(providers, wanted.connection)) {
+    for (const provider of providers.providers) {
+      const model = offeredModel(provider, wanted.model);
+      if (model) return selectionOn(provider, model, wanted);
+    }
+    const initial = providers.initial ? offeredSelection(providers, providers.initial) : null;
+    if (initial) return initial;
+  }
   // Options named alone keep the default model with them.
   const optionsAlone = wanted && !wanted.model ? runOptionsOf(wanted) : {};
   const scopeDefault = providers.defaultSelection;
@@ -237,7 +250,8 @@ export function recordedSelectionLabel(providers: ModelProviders | null | undefi
   const selection = shownSelectionOf(recorded);
   const provider = providers ? providerOf(providers, selection.connection) : undefined;
   const providerName = selection.connection
-    ? (provider?.name ?? (providers ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
+    // In a team's own chat it may be another member's, whose name nobody else reads.
+    ? (provider?.name ?? (providers && !providers.teamChat ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
     : selection.model ? null : "Default provider";
   if (!selection.model) return { provider: providerName, model: modelWithEffort("Default model", selection.effort, selection), maker: null };
   const named = recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) });

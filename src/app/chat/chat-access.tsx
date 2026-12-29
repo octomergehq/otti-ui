@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { describeMessageOriginParts, sentByName, type MessageAttributionInput, type MessageSentBy } from "../../../shared/message-origin";
 import { readerSessionPath } from "../../../shared/public-sessions";
+import { replySentBy } from "../../../shared/tool-display-data";
 
 /**
  * How the transcript on screen may be used. Its owner acts in it; a team
@@ -14,10 +15,21 @@ import { readerSessionPath } from "../../../shared/public-sessions";
  * (`archived`) is read-only for its owner too until the branch is unarchived:
  * no composer, edit, rewind or fork, and its questions and requests say to
  * unarchive it. So is an archived conversation (`archivedSession`), whose
- * questions and requests say to unarchive it.
+ * questions and requests say to unarchive it. In a team's own chat (`viewerId`)
+ * every member acts as in one of theirs, and each message names who wrote it.
  */
 export type ChatAccess =
-  | { readOnly: false; preview?: boolean; archived?: boolean; archivedSession?: boolean }
+  | {
+      readOnly: false;
+      preview?: boolean;
+      archived?: boolean;
+      archivedSession?: boolean;
+      /** In a team's own chat, the member at the transcript: the messages they wrote read "You". */
+      viewerId?: string | null;
+      /** There, for a member who neither started the chat nor is an admin of the team: they can't remove a line that names
+       * who deleted a message. */
+      deletedLinesStay?: boolean;
+    }
   | {
       readOnly: true;
       /** The team it is read through; `PUBLIC_READ_TEAM` for a published conversation, which anyone reads. */
@@ -29,25 +41,21 @@ export type ChatAccess =
       ownerName: string | null;
       /** The signed-in reader: the messages they wrote with the owner's prompt access read "You". */
       viewerId?: string | null;
-      /** The reader has the owner's prompt access: they answer the agent's questions, though not its requests for
-       * environment values, pin messages, edit them and go back to an earlier point. */
+      /** The reader has the owner's prompt access: they answer the agent's questions and its requests for environment
+       * values, pin messages, edit them and go back to an earlier point. */
       prompts?: boolean;
     };
 
 const OWNER: ChatAccess = { readOnly: false };
-/** The owner's chat on an archived branch. */
-export const ARCHIVED_OWNER: ChatAccess = { readOnly: false, archived: true };
-/** The owner's archived conversation. */
-export const ARCHIVED_SESSION_OWNER: ChatAccess = { readOnly: false, archived: true, archivedSession: true };
 export const ChatAccessContext = createContext<ChatAccess>(OWNER);
 
 export function useChatAccess(): ChatAccess {
   return useContext(ChatAccessContext);
 }
 
-/** Whether the person at the transcript on screen reads the agent's questions without answering them: a team member
+/** Whether the person at the transcript on screen reads the agent's requests without answering them: a team member
  * without the owner's prompt access, and anyone reading a published conversation. */
-export function readsQuestionsOnly(access: ChatAccess): boolean {
+export function readsRequestsOnly(access: ChatAccess): boolean {
   return access.readOnly && !access.prompts;
 }
 
@@ -99,17 +107,24 @@ export function ownerMessageLabel(ownerName: string, message: MessageAttribution
 }
 
 /** Who gave a reply to the agent's questions, by name, as the chat on screen says it: the teammate who gave it with the
- * owner's prompt access (`sentBy`), or in a teammate's read the owner; null for the reader's own. */
+ * owner's prompt access or in the team's own chat (`sentBy`), or in a teammate's read the owner; null for the reader's own. */
 export function replierName(sentBy: MessageSentBy | undefined, access: ChatAccess): string | null {
-  if (sentBy) return access.readOnly && access.viewerId === sentBy.userId ? null : sentByName(sentBy);
+  if (sentBy) return access.viewerId === sentBy.userId ? null : sentByName(sentBy);
   return access.readOnly ? access.ownerName : null;
 }
 
-/** Who wrote a message a teammate sent with the owner's prompt access: their name,
- * in the owner's chat and for every other reader, or "You" for the teammate reading their own; with the message's
- * title when it has one. */
+/** Who else gave a recorded reply to the agent's environment request, by name: another member in a team's own chat, a
+ * teammate with the owner's prompt access, or in a teammate's read the owner. Null for the reader's own, and for another
+ * agent's, which the record names itself. */
+export function replierOf(result: { sentBy?: unknown; answeredBy?: unknown } | undefined, access: ChatAccess): string | null {
+  return result && !result.answeredBy ? replierName(replySentBy(result.sentBy), access) : null;
+}
+
+/** Who wrote a message that names its writer, a teammate with the owner's prompt access or a member in the team's own
+ * chat: their name for every other reader, or "You" for the one reading their own; with the message's title when it has
+ * one. */
 export function teammateMessageLabel(sentBy: MessageSentBy, access: ChatAccess, message: MessageAttributionInput): string {
-  const who = access.readOnly && access.viewerId && access.viewerId === sentBy.userId ? "You" : sentByName(sentBy);
+  const who = access.viewerId && access.viewerId === sentBy.userId ? "You" : sentByName(sentBy);
   const parts = describeMessageOriginParts(message);
   return parts.kind === "user" && parts.subject ? `${who} · ${parts.subject}` : who;
 }

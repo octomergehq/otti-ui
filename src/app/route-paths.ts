@@ -65,11 +65,14 @@ export const APP_ROUTE_PATHS = {
   usage: "/usage" as const,
   launch: "/launch" as const,
   teams: "/teams" as const,
-  // The team page's tabs: Active is /t/$team (the splat route), then Archive, Files, Members and shares,
+  // The team page's tabs: Active is /t/$team (the splat route), then Archive, Files, Workers, Members and shares,
   // Integrations, and, where billing is on, Billing.
   teamArchive: "/t/$team/archive" as const,
   // Every file the team opens.
   teamFiles: "/t/$team/files" as const,
+  // The team's own workers, projects, secrets and Git access, and adding a project of the team's.
+  teamWorkers: "/t/$team/workers" as const,
+  teamNewProject: "/t/$team/workers/new-project" as const,
   teamMembers: "/t/$team/members" as const,
   teamIntegrations: "/t/$team/integrations" as const,
   teamBilling: "/t/$team/billing" as const,

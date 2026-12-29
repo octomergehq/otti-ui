@@ -1,6 +1,6 @@
 import { HTTPError, isErrorResponse } from "@richie-rpc/client";
 import { ChatSessionClient } from "../../../shared/chat-session-client";
-import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY, DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import { HISTORY_MISSING_MESSAGE, HISTORY_UNAVAILABLE_CODE } from "../../../shared/history-archive";
 import type { ChatSession } from "../../../shared/chat-session";
 import { isPublicReadTeam, PUBLIC_SESSIONS_BASE_PATH } from "../../../shared/public-sessions";
@@ -38,7 +38,7 @@ export function acquireChatSessionClient(options: {
   // The owner's poll answered that the chat doesn't exist: it was deleted elsewhere, and its page says so. A team
   // member's read answered so only says that the team no longer reads it; its page says that itself.
   // Its transport asks no more: shared or published again, the chat opens with a new one.
-  client.onGone(team ? () => void (clients.get(key) === client && clients.delete(key)) : () => markChatGone(options.sessionId));
+  client.onGone(team ? () => void (clients.get(key) === client && clients.delete(key)) : () => markChatGone(options.sessionId, { answered: true }));
   clients.set(key, client);
   for (const [retainedKey, retained] of clients) {
     if (clients.size <= MAX_RETAINED_CLIENTS) break;
@@ -137,7 +137,7 @@ function historyErrorBody(error: unknown) {
 export function chatSessionQueryOptions(sessionId: string, { enabled = true }: { enabled?: boolean } = {}) {
   return {
     queryKey: [...chatSessionQueryKey(sessionId)],
-    queryData: { params: { sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } },
+    queryData: { params: { sessionId }, query: CHAT_WINDOW_QUERY },
     // Asking again does not make a missing chat appear.
     retry: (failureCount: number, error: unknown) => !isChatNotFoundError(error) && failureCount < 1,
     // Read whenever the query would ask, so that a deletion holds at once, before what shows the chat renders again

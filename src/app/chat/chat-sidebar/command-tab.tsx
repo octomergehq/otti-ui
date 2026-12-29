@@ -5,6 +5,7 @@
  * did. The terminal follows the output's end while it runs. A teammate (`team`) reads it through the team, without Stop.
  */
 import { api, isErrorResponse } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { TONE } from "@/app/sidebar/tones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -38,8 +39,9 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
   useEffect(() => {
     if (listed) setKnown(listed);
   }, [listed]);
-  const ownLookup = api.getProcessRun.useQuery({
-    queryKey: ["getProcessRun", runId],
+  const account = useAccount();
+  const ownLookup = account.api.getProcessRun.useQuery({
+    queryKey: account.key(["getProcessRun", runId]),
     queryData: { params: { runId } },
     enabled: team === null && (runs.listed || runs.query.isError) && !listed,
     retry: false,

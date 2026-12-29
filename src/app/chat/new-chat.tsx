@@ -10,7 +10,7 @@ import { TOUCH_SWITCH } from "@/app/settings/settings-ui";
 import { NewBranchDialog, type NewBranchChoice } from "@/app/components/new-branch-dialog";
 import { LoadingLine, NewChatTargetPicker, type LeadingTargetChoice, type TargetChoice, type TargetChoiceGroup } from "./new-chat-target-picker";
 import { draftBranchName } from "../branch-name";
-import { APP_ROUTE_PATHS } from "../route-paths";
+import { APP_ROUTE_PATHS, resolveRoutePath } from "../route-paths";
 import { NewConversationPrompt } from "./prompt";
 import { rememberModelSelection } from "./last-model-selection";
 import type { ComposerChoice } from "./prompt-target";
@@ -27,6 +27,9 @@ import { folderColor, holdsChatOf } from "../../../shared/sidebar-folders";
 import { enqueueNewChat, newChatQueueSnapshot, subscribeNewChatQueue, type NewChatBranchSource, type NewChatSubmission } from "./new-chat-queue";
 import { NewChatQueueList } from "./new-chat-queue-view";
 import { ProjectHistoryNotice } from "@/app/components/ProjectHistoryNotice";
+import { ProjectAccount } from "@/app/project/ProjectAccount";
+import { inDesktop } from "@/app/desktop/bridge";
+import { BrowserOnlyNote } from "@/app/desktop/browser-only-pages";
 import { repositoryViewQueryKey } from "@/app/components/SshRemoteSetup";
 import { setOpenChatWhenSent, useOpenChatWhenSent } from "./new-chat-open-when-sent";
 import "./composer.css";
@@ -86,6 +89,10 @@ const continuesRemote = (choice: ChosenNewBranch) => choice.source.type === "rem
  * composer keep their place on the page: the drafts and the queue hang below
  * them, so a chip that comes or goes never moves the composer, and dismissing
  * a sent message brings the next one's × under the pointer.
+ *
+ * The projects of the user's teams are in the project menu too. A chat started
+ * in one belongs to the team: it runs on the team's workers, and a line under
+ * the menus says that everyone in the team writes in it.
  */
 export function NewChatPage() {
   useDocumentTitle("New chat");
@@ -116,17 +123,19 @@ export function NewChatPage() {
     return target && !target.workspace && target.launch && target.projectId === selectedProjectId ? { projectId: target.projectId, launch: target.launch } : null;
   });
   // The account's default worker until another one is chosen here. The tab remembers the choice, so leaving New Chat
-  // (for a worker's shell, say) and coming back keeps it; a new tab starts with the default.
+  // (for a worker's shell, say) and coming back keeps it; a new tab starts with the default. A team's project has the
+  // team's workers, so each account has its own choice: the user's own under "", a team's under its slug.
   const [restoredWorker] = useState(loadTabNewChatWorker);
-  const [workerLabel, setWorkerLabel] = useState(restoredWorker);
-  useEffect(() => saveTabNewChatWorker(workerLabel), [workerLabel]);
+  const [chosenWorkers, setChosenWorkers] = useState<Readonly<Record<string, string | null>>>({ "": restoredWorker });
+  const ownWorker = chosenWorkers[""] ?? null;
+  useEffect(() => saveTabNewChatWorker(ownWorker), [ownWorker]);
   // A remembered worker that was removed meanwhile gives way to the default. Only the remembered one: a worker just
   // added here may not be listed yet.
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: restoredWorker !== null });
   const restoredWorkerGone =
     restoredWorker !== null && !workersQuery.isFetching && workersQuery.data?.status === 200 && !promptWorkers(workersQuery.data.payload, workersQuery).some((worker) => worker.label === restoredWorker);
   useEffect(() => {
-    if (restoredWorkerGone) setWorkerLabel((current) => (current === restoredWorker ? null : current));
+    if (restoredWorkerGone) setChosenWorkers((current) => (current[""] === restoredWorker ? { ...current, "": null } : current));
   }, [restoredWorker, restoredWorkerGone]);
   // A draft opened from its chip, or started with New draft, takes the focus.
   const [focusedDraft, setFocusedDraft] = useState<string | null>(null);
@@ -165,12 +174,19 @@ export function NewChatPage() {
   // Project updatedAt already reflects its latest visible session, rather than
   // repository metadata. Sort here without changing other catalog consumers.
   // An archived project takes no new conversation.
-  const availableProjects = useMemo(() => (projects.data?.payload ?? []).filter((project) => !isArchivedProject(project)).sort(
+  // A team's own chats start in the browser alone (browser-only-pages.tsx).
+  const availableProjects = useMemo(() => (projects.data?.payload ?? []).filter((project) => !isArchivedProject(project) && !(inDesktop && project.team)).sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug),
   ), [projects.data]);
   const icons = useMemo(() => projectIcons(projects.data?.payload ?? []), [projects.data]);
-  const projectId = workspace ? "" : availableProjects.some((project) => project.id === selectedProjectId) ? selectedProjectId : availableProjects[0]?.id ?? "";
+  // A team's project chosen elsewhere, such as in its row's menu: none of one's own takes its place.
+  const inBrowserOnly = (inDesktop && !workspace && projects.data?.payload.find((project) => project.id === selectedProjectId)?.team) || null;
+  const projectId = workspace || inBrowserOnly ? "" : availableProjects.some((project) => project.id === selectedProjectId) ? selectedProjectId : availableProjects[0]?.id ?? "";
   const project = availableProjects.find((candidate) => candidate.id === projectId);
+  const team = project?.team ?? null;
+  const account = team?.slug ?? "";
+  const workerLabel = chosenWorkers[account] ?? null;
+  const setWorkerLabel = useCallback((label: string) => setChosenWorkers((current) => ({ ...current, [account]: label })), [account]);
   const branches = api.getProjectBranches.useQuery({
     queryKey: ["getProjectBranches", projectId],
     queryData: { params: { projectId } },
@@ -323,8 +339,8 @@ export function NewChatPage() {
   // project; the draft that was in the composer stays a chip, with its own. New draft keeps it too and starts another,
   // without the new branch chosen for it. Where a draft goes as another tab with it open left it is selected the same
   // way, as the composer takes that tab's version.
-  const latest = useRef({ workspace, projectId, selectedBranch, draftId });
-  latest.current = { workspace, projectId, selectedBranch, draftId };
+  const latest = useRef({ workspace, projectId, selectedBranch, draftId, availableProjects });
+  latest.current = { workspace, projectId, selectedBranch, draftId, availableProjects };
   const selectDraftTarget = useCallback((target: ChatDraftTarget | null | undefined) => {
     const selected = latest.current;
     if (target?.workspace) {
@@ -367,8 +383,10 @@ export function NewChatPage() {
     (moved: MovedNewChatDraft) => {
       setDraftId(moved.id);
       setFocusedDraft(moved.id);
-      selectDraftTarget(newChatDraftTarget(moved.id));
-      setWorkerLabel(moved.workerLabel);
+      const target = newChatDraftTarget(moved.id);
+      selectDraftTarget(target);
+      const owner = target && !target.workspace ? latest.current.availableProjects.find((candidate) => candidate.id === target.projectId)?.team : null;
+      setChosenWorkers((current) => ({ ...current, [owner?.slug ?? ""]: moved.workerLabel }));
       setBrowserId(moved.browserId ?? null);
       setMovedDraft({ id: moved.id, message: moved.message });
     },
@@ -454,18 +472,20 @@ export function NewChatPage() {
       if (!project) throw new Error("Select a project before sending.");
       // A launch's work items and share go with its message, which an empty chat leaves in the composer.
       const launch = submission.kind === "empty" ? null : chosenLaunch;
+      const place = { id: project.id, slug: project.slug, ...(project.team ? { team: project.team.slug } : {}) };
       const destination = chosenNewBranch
         ? {
-            project: { id: project.id, slug: project.slug },
+            project: place,
             branchName: chosenNewBranch.branchName,
             newBranch: { source: chosenNewBranch.source, workingTree: chosenNewBranch.workingTree, ...(chosenNewBranch.trust ? { trust: chosenNewBranch.trust } : {}) },
             ...(launch ? { launch } : {}),
           }
         : selectedBranch
-          ? { project: { id: project.id, slug: project.slug }, branchName: selectedBranch, ...(launch ? { launch } : {}) }
+          ? { project: place, branchName: selectedBranch, ...(launch ? { launch } : {}) }
           : null;
       if (!destination) throw new Error("Select a branch before sending.");
-      const id = await enqueueNewChat({ ...submission, browserId, folderId: folder?.id }, destination);
+      // A team's agents use no browser.
+      const id = await enqueueNewChat({ ...submission, browserId: project.team ? null : browserId, folderId: folder?.id }, destination);
       sentHere.current.add(id);
       leaveFolder();
       // The new branch is taken now: the next chat starts on the branch selected before it. A launch's work items and
@@ -529,7 +549,12 @@ export function NewChatPage() {
                 value={workspace ? NO_PROJECT_VALUE : projectId}
                 placeholder={projects.isLoading ? "Loading projects…" : "Select a project"}
                 leading={[NO_PROJECT_CHOICE]}
-                choices={availableProjects.map((candidate) => ({ value: candidate.id, label: candidate.slug, glyph: <ProjectTile icon={icons.get(candidate.id)!} /> }))}
+                choices={availableProjects.map((candidate) => ({
+                  value: candidate.id,
+                  label: candidate.slug,
+                  glyph: <ProjectTile icon={icons.get(candidate.id)!} />,
+                  ...(candidate.team ? { detail: candidate.team.name, keywords: candidate.team.name } : {}),
+                }))}
                 disabled={selectionDisabled || projects.isLoading || projects.isError}
                 onSelect={(value) => select(value === NO_PROJECT_VALUE ? { workspace: true } : { projectId: value, branchName: "" })}
                 onNewProject={() => void navigate({ to: APP_ROUTE_PATHS.newProject })}
@@ -601,6 +626,10 @@ export function NewChatPage() {
             <p className="px-2 text-xs text-muted-foreground">
               The agent works in your account&apos;s workspace instead of a project&apos;s branch.
             </p>
+          ) : inBrowserOnly ? (
+            <BrowserOnlyNote path={resolveRoutePath(APP_ROUTE_PATHS.projectBranches, { projectId: selectedProjectId }) ?? undefined}>{inBrowserOnly.name}&apos;s chats and projects open in your browser.</BrowserOnlyNote>
+          ) : team ? (
+            <p className="px-2 text-xs text-muted-foreground">Everyone in {team.name} can read this chat and write in it.</p>
           ) : null}
           {projects.isError && (
             <p role="alert" className="text-sm text-destructive">
@@ -676,24 +705,26 @@ export function NewChatPage() {
           ) : null}
           {/* The chat composer itself, with this tab's draft, which follows the other tabs with it open; the
               drafts in this browser are under it, and its messages go to the queue under them. */}
-          <NewConversationPrompt
-            target={composerTarget}
-            composer={{
-              ready: targetReady,
-              draftOwner: newChatDraftOwner(draftId),
-              draftTarget: composerDraftTarget,
-              onDraftTargetChange: selectDraftTarget,
-              autoFocus: focusedDraft === draftId,
-              workerLabel,
-              onWorkerChange: setWorkerLabel,
-              browserId,
-              onBrowserChange: setBrowserId,
-              onSendingChange: setSending,
-              onDraftChange,
-              onChoiceChange: setComposerChoice,
-              enqueue,
-            }}
-          />
+          <ProjectAccount projectId={projectId || null}>
+            <NewConversationPrompt
+              target={composerTarget}
+              composer={{
+                ready: targetReady,
+                draftOwner: newChatDraftOwner(draftId),
+                draftTarget: composerDraftTarget,
+                onDraftTargetChange: selectDraftTarget,
+                autoFocus: focusedDraft === draftId,
+                workerLabel,
+                onWorkerChange: setWorkerLabel,
+                browserId,
+                onBrowserChange: setBrowserId,
+                onSendingChange: setSending,
+                onDraftChange,
+                onChoiceChange: setComposerChoice,
+                enqueue,
+              }}
+            />
+          </ProjectAccount>
         </div>
         <ForkTrustDialog
           fork={forkPick ? { author: forkPick.author, repository: forkPick.repository, branchName: forkPick.choice.branchName } : null}

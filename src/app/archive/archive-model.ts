@@ -97,10 +97,11 @@ export function formatDay(value: string | null | undefined): string {
   return date.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(thisYear ? {} : { year: "numeric" }) });
 }
 
-/** Who archived it, as its banner and the Archived view say: you, or an agent (`archivedBy` names its session). */
-export function archivedByLabel(archivedBy: string, userId: string | null | undefined): string {
+/** Who archived it, as its banner and the Archived view say: you, a member of your team (in a team's own project), or an
+ * agent (`archivedBy` names its session). */
+export function archivedByLabel({ archivedBy, archivedByName }: { archivedBy: string; archivedByName?: string }, userId: string | null | undefined): string {
   if (userId && archivedBy === `user:${userId}`) return "you";
-  return archivedBy.startsWith("user:") ? "a person" : "an agent";
+  return archivedBy.startsWith("user:") ? (archivedByName ?? "a person") : "an agent";
 }
 
 /** A team's archive of a session, or of its branch: which team, when, and who

@@ -116,13 +116,13 @@ export function ArchiveFacts({
   const its = several ? "their" : "its";
   const oneOffline = offlineWorkers?.length === 1;
   let freed: string;
-  if (frees) freed = `${frees.atLeast ? "At least " : ""}${countFiles(frees.files)} (${formatSize(frees.bytes)}) of your workspace limits: ${archivedOwnPhrase(several)}.`;
+  if (frees) freed = `${frees.atLeast ? "At least " : ""}${countFiles(frees.files)} (${formatSize(frees.bytes)}) of the workspace limits: ${archivedOwnPhrase(several)}.`;
   else if (files == null || bytes == null) freed = `${several ? "Their" : "Its"} size is unknown right now.`;
   // Counted once each, but not measured for these branches: what they free is not known, at most their checkouts.
   else if (distinct) {
     const phrase = archivedOwnPhrase(several);
-    freed = `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}, of your workspace limits. ${several ? "Their checkouts hold" : "Its checkout holds"} ${countFiles(files)} (${formatSize(bytes)}).`;
-  } else freed = `${countFiles(files)} (${formatSize(bytes)}) of your workspace limits.`;
+    freed = `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}, of the workspace limits. ${several ? "Their checkouts hold" : "Its checkout holds"} ${countFiles(files)} (${formatSize(bytes)}).`;
+  } else freed = `${countFiles(files)} (${formatSize(bytes)}) of the workspace limits.`;
   return (
     <ul className="min-w-0 space-y-1.5 rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
       <ArchiveFact icon={MonitorX} title="Leaves every worker">

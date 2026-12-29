@@ -28,6 +28,7 @@ import {
   wrappedStatsSchema,
 } from "./shared/wrapped";
 import { TransferProgress } from "./shared/artifact-transfer-progress";
+import { chatDeletionSchema } from "./shared/chat-deletion";
 import { messageAttachmentsSchema } from "./shared/message-attachments";
 import { ICON_COLORS } from "./shared/project-icon";
 import { FOLDER_MOVE_MAX } from "./shared/sidebar-folders";
@@ -94,7 +95,7 @@ import { pushDeviceSchema, pushDeviceSettingsSchema } from "./shared/push-device
 import { AGENT_KINDS, type AgentKind } from "./shared/agent-hosts";
 import type { Conversation, ResponseError, ResponseNode } from "./shared/conversation";
 import { PROJECT_WORKTREE_WORKING_TREE_MODES } from "./shared/project-worktree";
-import { accountWorkspaceSettingsSchema, accountEnvironmentUpdateSchema, envLifetimeStateFields, envLifetimeUpdateFields, oneLifetime, ONE_LIFETIME } from "./shared/account-settings";
+import { accountWorkspaceSettingsSchema, accountEnvironmentUpdateSchema, environmentEnteredFields, envLifetimeStateFields, envLifetimeUpdateFields, oneLifetime, ONE_LIFETIME } from "./shared/account-settings";
 import { gitIdentityInputSchema } from "./shared/git-attribution";
 import { accountDeletionViewSchema } from "./shared/account-deletion";
 import { onboardingSettingsSchema, onboardingUpdateSchema } from "./shared/onboarding";
@@ -263,6 +264,8 @@ const r5dctlScheduleSchema = z.object({
   timing: r5dctlScheduleTimingSchema, timezone: z.string(), status: z.enum(["active", "paused", "completed", "failed", "removed"]),
   nextRunAt: z.string().nullable(), lastRunAt: z.string().nullable(), lastResult: z.string().nullable(),
   lastSessionId: z.string().nullable(), createdAt: z.string(),
+  // In a team's own project: the member whose models its chats run on; null once they left the team or removed the model.
+  worksFor: z.object({ name: z.string(), handle: z.string() }).nullable().optional(),
 });
 
 // Work queues (`otti queue`): an account's named queues of jobs. A job is a turn that wakes a session with an
@@ -631,8 +634,9 @@ const archivedBranchSchema = z.object({
   sourceBranchName: z.string().nullable(),
   createdAt: z.string(),
   archivedAt: z.string(),
-  // The person (`user:<id>`) or agent session that archived it.
+  // The person (`user:<id>`) or agent session that archived it, and the person's name.
   archivedBy: z.string(),
+  archivedByName: z.string().optional(),
   // Archived with its project: unarchiving the project restores it.
   withProject: z.boolean(),
   files: z.number(),
@@ -2673,7 +2677,11 @@ const conversationSchema = z.any().transform((data) => data as Conversation);
 const conversationNodeSchema = z.any().transform((data) => data as ResponseNode);
 /** A conversation its owner archived: its main session, when, and who archived it: the
  * person (`user:<id>`) or the agent's session (`session:<id>`). Every session of the conversation carries it. */
-const sessionArchiveViewSchema = z.object({ sessionId: z.string(), archivedAt: z.string(), archivedBy: z.string() });
+const sessionArchiveViewSchema = z.object({
+  sessionId: z.string(), archivedAt: z.string(), archivedBy: z.string(),
+  // The person's name, where a person archived it: in a team's own chat, any of its members.
+  archivedByName: z.string().optional(),
+});
 export type SessionArchiveView = z.infer<typeof sessionArchiveViewSchema>;
 const chatSessionSummarySchema = z.object({
   id: z.string(),
@@ -2972,12 +2980,15 @@ const offeredModelSchema = z.object({
 // Chat session schema (full session state)
 
 /**
- * Windowed conversation request. With `window`, `conversation.responses`
- * holds only that many items of the displayed path and `conversation.window`
- * describes them; without it the response is the complete snapshot.
+ * Windowed conversation request. `conversation.responses` holds the last
+ * `window` items of the displayed path (40 by default), or those around an
+ * item, and `conversation.window` describes them and the rest of the path.
+ * With `sections`, that description has gaps for the parts of a long path it
+ * doesn't show (`shared/chat-window.ts`).
  */
 const chatWindowQuerySchema = z.object({
   window: z.coerce.number().int().min(1).max(200).optional(),
+  sections: z.coerce.number().int().min(0).max(1).optional(),
   through: z.string().optional(),
   around: z.string().optional(),
 });
@@ -3003,6 +3014,9 @@ const chatSessionSchema = z.object({
       requiresConfirmation: z.boolean(),
       pendingToolNames: z.array(z.string()).optional(),
       recovery: z.object({ runId: z.string(), revision: z.number().int().nonnegative(), epoch: z.number().int().positive() }).optional(),
+      // A model failure that a message ends by itself, without a Resume.
+      safetyRefusal: z.literal(true).optional(),
+      teamModelGone: z.literal(true).optional(),
     }),
   ]),
   // Requests to the user open on the selected path.
@@ -3199,6 +3213,9 @@ const conversationSearchHitSchema = z.object({
   kind: z.enum(CONVERSATION_SEARCH_KINDS),
   author: z.string().nullable(),
   authorSessionId: z.string().nullable(),
+  // Who wrote a person's message where that isn't surely the conversation's owner: a teammate with prompt access, or a
+  // member in a chat of their team's own. `you`: the caller.
+  writer: z.object({ name: z.string(), you: z.boolean() }).nullable(),
   toolName: z.string().nullable(),
   createdAt: z.string(),
   snippet: z.string(),
@@ -3268,6 +3285,8 @@ const sessionSearchPageSchema = z.object({
       teamSlug: z.string(),
       teamName: z.string(),
       owner: z.object({ id: z.string(), name: z.string(), handle: z.string(), avatarUrl: z.string().nullable() }),
+      // One of the team's own chats, on its workers: nobody shares it, and its owner is the team.
+      teamChat: z.boolean(),
       path: z.string(),
     }).nullable(),
     archived: z.boolean(),
@@ -3333,6 +3352,7 @@ const projectEnvValueSchema = z.object({
   // the list, and shows one with `revealProjectEnvValue`.
   hidden: z.boolean().optional(),
   ...envLifetimeStateFields,
+  ...environmentEnteredFields,
 });
 
 // Naming none of expiresAt, deleteAfter and ttl keeps the variable's lifetime; naming any sets it.
@@ -3344,6 +3364,14 @@ const projectEnvUpdateSchema = z
     ...envLifetimeUpdateFields,
   })
   .refine(oneLifetime, ONE_LIFETIME);
+
+const r5dctlConversationQuerySchema = z.object({
+  format: z.enum(["human", "raw"]).optional(),
+  tools: z.enum(["include", "exclude"]).optional(),
+  system: z.enum(["include", "exclude"]).optional(),
+  // The items the answer holds beside the text: all of them, those of a long conversation's end, or none.
+  items: z.enum(["all", "end", "none"]).optional(),
+});
 
 const r5dctlConversationResponseSchema = z.object({
   session: r5dctlSessionDescriptionSchema,
@@ -3699,6 +3727,8 @@ const teamRoleSchema = z.enum(["admin", "member"]);
 const shareScopeSchema = z.enum(["session", "branch", "project"]);
 // A person by their name and handle.
 const teamPersonSchema = z.object({ id: z.string(), name: z.string(), handle: z.string(), avatarUrl: z.string().nullable() });
+/** The team that has a project of its own, with the reader's role in it. */
+const owningTeamSchema = z.object({ slug: z.string(), name: z.string(), role: teamRoleSchema });
 /** A branch archived for the whole team: when, and who archived it
  * (null once their account is gone). */
 const teamBranchArchiveSchema = z.object({ archivedAt: z.string(), archivedBy: teamPersonSchema.nullable() });
@@ -3706,7 +3736,13 @@ const teamBranchArchiveSchema = z.object({ archivedAt: z.string(), archivedBy: t
  * in their projects for the repository (the identifying remote, or
  * ~<owner>/<project> without one). */
 const teamBranchRefSchema = z.object({ repositoryKey: z.string().min(1).max(2048), branchName: z.string().min(1).max(256) });
-const teamSchema = z.object({ id: z.string(), slug: z.string(), name: z.string(), role: teamRoleSchema, memberCount: z.number().int().nonnegative(), createdAt: z.string() });
+const teamSchema = z.object({
+  id: z.string(), slug: z.string(), name: z.string(), role: teamRoleSchema, memberCount: z.number().int().nonnegative(), createdAt: z.string(),
+  // The account that the team's own workers, projects, secrets and chats belong to; null until an admin sets it up. The
+  // routes under `/teams/:team/account` answer for it what the same routes answer for one's own account, and it owns
+  // (`ownerUserId`) the team's chats without a project.
+  accountId: z.string().nullable(),
+});
 // Its invitee, exactly one of: an account by its handle, someone without
 // an account by email, or a GitHub username (an invitation made before handles).
 // For its team's admins also the account it names (`invitee`, with name and
@@ -3793,8 +3829,12 @@ const teamSessionSchema = z.object({
   archived: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  // /t/<team>/s/<session>
+  // Where it opens: /t/<team>/s/<session>, or a team's own chat's page.
   path: z.string(),
+  // A chat on the team's own workers: its owner is the team, and every member works in it, on the page of its
+  // project. `worksFor`: the member who wrote last, on whose API key its agent runs; null once their account is gone.
+  // `startedBy`: the account of the member who started it, who may delete it, as the team's admins may.
+  teamChat: z.object({ projectId: z.string(), worksFor: teamPersonSchema.nullable(), startedBy: z.string().nullable() }).nullable(),
 });
 // A branch's pull request. `status` is null for one named only by a work item.
 const teamRepositoryViewSchema = z.object({ key: z.string(), label: z.string(), webUrl: z.string().nullable(), remote: z.boolean() });
@@ -3837,6 +3877,13 @@ const readerTeamSessionSchema = projectTeamSessionSchema.extend({ place: readerP
 export type ReaderPlace = z.infer<typeof readerPlaceSchema>;
 export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
 
+/** What a row says of a chat on a team's own workers, in which every member works as in one of theirs: its team, and the
+ * member it works for, who wrote last (null once their account is gone). It asks the user, and is unseen, only when that is
+ * them (`yours`). `deletable`: whether the user may delete it, as who started it or as one of the team's admins. */
+const teamChatRowSchema = z.object({
+  team: z.object({ slug: z.string(), name: z.string() }), worksFor: teamPersonSchema.nullable(), yours: z.boolean(), deletable: z.boolean(),
+});
+
 /*
  * The sidebar's list:
  * the user's conversations and their teammates' shared ones, by project.
@@ -3856,6 +3903,7 @@ export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
  * no rule fits are one list; absent in none. */
 const sessionListOwnRowSchema = chatSessionSummarySchema.extend({
   activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional(), sectionId: z.string().optional(),
+  teamChat: teamChatRowSchema.optional(),
 });
 /** A teammate's shared session, with the list's group its conversation
  * is in (`group`): the reader's project for its main session's repository
@@ -3971,7 +4019,8 @@ const sessionListBranchSchema = z.object({
 });
 const sessionListSchema = z.object({
   /** The user's listed conversations (each main session followed by its
-   * subagents in launch order), the kept one's and the included ones'. */
+   * subagents in launch order), the kept one's and the included ones', and
+   * those of their teams' own workers (`teamChat`). */
   sessions: z.array(sessionListOwnRowSchema),
   /** Teammates' listed conversations, each root followed by its readable subagents. */
   teammates: z.array(sessionListTeammateRowSchema),
@@ -4044,12 +4093,14 @@ const sessionArchivePreviewSchema = z.object({
    * project), and whether each archived it for the team already: archiving it is the owner's alone, so
    * the dialog offers "Also archive it for <team>", unticked, for the others. */
   teams: z.array(readingTeamSchema.extend({ archived: z.boolean() })),
+  /** The team whose own chat it is: its archive takes it from every member's list, to the team's Archive tab. */
+  ofTeam: readingTeamSchema.optional(),
 });
 /** An archive's outcome for one session asked about: archived (with what "Stop and archive" stopped; `unreachable`
  * counts processes on workers it couldn't reach; `branch`: its main session's live branch, with its state and how many
  * of its sessions are still live, which the toast's Archive branch… decides on; `teams`: the user's teams that read
- * it, which still list it, frozen: the toast says "Archived for you" and offers "Also archive for <team>"), at work
- * (its preview: nothing changed without `stop`), or refused. */
+ * it, which still list it, frozen: the toast says "Archived for you" and offers "Also archive for <team>"; `ofTeam`:
+ * the team whose own chat it is), at work (its preview: nothing changed without `stop`), or refused. */
 const sessionArchiveResultSchema = z.discriminatedUnion("status", [
   z.object({
     sessionId: z.string(), conversationId: z.string(), status: z.literal("archived"), archive: sessionArchiveViewSchema,
@@ -4059,14 +4110,15 @@ const sessionArchiveResultSchema = z.discriminatedUnion("status", [
       projectId: z.string(), projectSlug: z.string(), branchName: z.string(), branchId: z.string(), state: branchStateSchema, liveSessions: z.number().int().nonnegative(),
     }).nullable(),
     teams: z.array(readingTeamSchema.extend({ archived: z.boolean() })),
+    ofTeam: readingTeamSchema.optional(),
   }),
   z.object({ sessionId: z.string(), conversationId: z.string(), status: z.literal("at_work"), preview: sessionArchivePreviewSchema }),
   z.object({ sessionId: z.string(), conversationId: z.string(), status: z.literal("refused"), error: z.string(), code: z.string() }),
 ]);
 /** An unarchive's outcome: refused while its branch is archived too (`branch_archived`, naming the branch to
- * unarchive first), or its project. */
+ * unarchive first), or its project. `ofTeam`: the team whose own chat it is, back in every member's list. */
 const sessionUnarchiveResultSchema = z.discriminatedUnion("status", [
-  z.object({ sessionId: z.string(), conversationId: z.string(), status: z.literal("unarchived"), name: z.string().nullable() }),
+  z.object({ sessionId: z.string(), conversationId: z.string(), status: z.literal("unarchived"), name: z.string().nullable(), ofTeam: readingTeamSchema.optional() }),
   z.object({
     sessionId: z.string(), conversationId: z.string(), status: z.literal("refused"), error: z.string(), code: z.string(), name: z.string().nullable().optional(),
     branch: z.object({ projectId: z.string(), projectSlug: z.string(), branchName: z.string(), archivedBranchId: z.string() }).nullable().optional(),
@@ -4326,6 +4378,9 @@ const sessionTableRunEventSchema = z.object({
   /** Who sent a message or an answer: the session's owner (`user`), another
    * agent (`session`), a worker credential, or the platform. */
   from: z.enum(["user", "agent", "worker", "platform"]).nullable(),
+  /** Who wrote a person's message or answer that isn't the session's owner's: a teammate with prompt access, or in a
+   * team's own chat the member. */
+  sentBy: z.object({ id: z.string(), name: z.string() }).optional(),
   /** The session of an agent's message, the sub-agent a notice is about, or
    * the session whose Stop stopped this one. */
   session: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
@@ -4448,7 +4503,8 @@ const teamUnreadableSubagentsSchema = z.record(z.string(), z.number().int().posi
  * it opens as their own chat; null on another member's. */
 const teamListRowSchema = teamSessionSchema.extend({
   activeAt: z.string(),
-  // The caller's own session: its row opens their chat (a project's, by `projectId`, or their workspace's).
+  // The caller's own session: its row opens their chat (a project's, by `projectId`, or their workspace's). One of the
+  // team's own (`teamChat`) names its project too: every member works in it.
   own: z.boolean(),
   projectId: z.string().nullable(),
   // The caller's own session's archive, so its menu offers Unarchive chat; null on another
@@ -4583,6 +4639,8 @@ const teamShareLimitSchema = z.object({
     wholeTeam: z.boolean(),
     /** The shares the caller can end so that it isn't shared any more: their own, and an admin any with the whole team. */
     shareIds: z.array(z.string()),
+    /** One of the team's own chats (its owner is the team): archiving it makes room. */
+    ownedByTeam: z.boolean(),
   })),
   /** Who can get the Team plan for it. */
   admins: z.array(teamPersonSchema),
@@ -4933,8 +4991,30 @@ export const contract = defineContract({
   getTeam: {
     type: "standard", method: "GET", path: "/teams/:team",
     params: teamParamsSchema,
-    // Pending invitations are listed for admins only.
-    responses: { [Status.OK]: z.object({ team: teamSchema, members: z.array(teamMemberSchema), invitations: z.array(teamInvitationSchema) }) },
+    // Pending invitations are listed for admins only, and so is who left since the team has workers of its own, until an
+    // admin has seen to what they could use there (`person`: null once their account is gone; `disabled`: still a member,
+    // whose account was disabled).
+    responses: {
+      [Status.OK]: z.object({
+        team: teamSchema, invitations: z.array(teamInvitationSchema),
+        // `disabled`: still a member, whose account was disabled, so that nobody signs in to it.
+        members: z.array(teamMemberSchema.extend({ disabled: z.boolean() })),
+        formerMembers: z.array(z.object({
+          userId: z.string(), person: teamPersonSchema.nullable(), leftAt: z.string(), disabled: z.boolean(),
+          // What of it is still as it was when they left: a secret by its name, an SSH key or an access token by its git
+          // host, a worker by its name, and so a sign-in that no worker connected with yet; `project`, by its slug, where
+          // it is that project's alone. And what they entered or made themselves: a variable by its name, an API key of
+          // the team by its name, a webhook by its host, an open invitation by whom it is for.
+          kept: z.array(z.object({ kind: z.enum(["secret", "variable", "ssh_key", "access_token", "worker", "sign_in", "api_key", "webhook", "invitation"]), name: z.string(), project: z.string().nullable() })),
+        })),
+      }),
+    },
+    errorResponses: teamErrorResponses,
+  },
+  dismissFormerTeamMember: {
+    type: "standard", method: "DELETE", path: "/teams/:team/former-members/:userId",
+    params: teamParamsSchema.extend({ userId: z.string() }),
+    responses: { [Status.OK]: z.object({ dismissed: z.boolean() }) },
     errorResponses: teamErrorResponses,
   },
   updateTeam: {
@@ -4948,6 +5028,13 @@ export const contract = defineContract({
     type: "standard", method: "DELETE", path: "/teams/:team",
     params: teamParamsSchema,
     responses: { [Status.OK]: z.object({ deleted: z.boolean() }) },
+    errorResponses: teamErrorResponses,
+  },
+  // An admin gives the team workers, projects and secrets of its own. Asked again, it changes nothing.
+  setUpTeamWorkers: {
+    type: "standard", method: "POST", path: "/teams/:team/account",
+    params: teamParamsSchema,
+    responses: { [Status.OK]: teamSchema },
     errorResponses: teamErrorResponses,
   },
   // By handle, or by email: an address an account signs in with names that
@@ -5228,8 +5315,8 @@ export const contract = defineContract({
     },
     errorResponses: teamErrorResponses,
   },
-  // A shared session, read-only, with the owner's conversation: a window or
-  // the whole of it, like getChatSession. Also: /history, /items/:itemId,
+  // A shared session, read-only, with a window of the owner's conversation,
+  // like getChatSession. Also: /history, /items/:itemId,
   // /calls/:toolCallId, /search and /events (SSE), which the server answers
   // like the owner's chat routes.
   getTeamChatSession: {
@@ -5350,11 +5437,7 @@ export const contract = defineContract({
   getTeamSessionConversation: {
     type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/conversation",
     params: teamSessionParamsSchema,
-    query: z.object({
-      format: z.enum(["human", "raw"]).optional(),
-      tools: z.enum(["include", "exclude"]).optional(),
-      system: z.enum(["include", "exclude"]).optional(),
-    }),
+    query: r5dctlConversationQuerySchema,
     responses: { [Status.OK]: r5dctlConversationResponseSchema },
     errorResponses: teamErrorResponses,
   },
@@ -5629,13 +5712,16 @@ export const contract = defineContract({
   // sessions the caller reads, their own and those teammates share with
   // them, whose name holds every word of `q` (or whose ID starts with it),
   // most recently active first, without `exclude` (the session the message is
-  // written in). Without `q`, the most recently active ones.
+  // written in). Without `q`, the most recently active ones. `team`: only those
+  // on this team's own workers, for a message in one of them, whose agent
+  // reads no other.
   searchSessionMentions: {
     type: "standard", method: "GET", path: "/session-mentions",
     query: z.object({
       q: z.string().max(200).optional(),
       exclude: z.string().min(1).max(200).optional(),
       limit: z.coerce.number().int().min(1).max(20).optional(),
+      team: z.string().min(1).max(200).optional(),
     }),
     responses: { [Status.OK]: z.object({ sessions: z.array(sessionMentionSchema) }) },
     errorResponses: teamErrorResponses,
@@ -5973,6 +6059,18 @@ export const contract = defineContract({
     },
     errorResponses: teamErrorResponses,
   },
+  // Which of the names an environment request asks for (`names`, comma-separated) have a value already, which one that a
+  // member with a grant gives takes the place of: in the conversation's project, or its owner's account without one. Who
+  // entered it, unless its owner did, and never a value. 403 without a grant.
+  getTeamSessionEnvironment: {
+    type: "standard", method: "GET", path: "/teams/:team/sessions/:sessionId/environment",
+    params: teamSessionParamsSchema,
+    query: z.object({ names: z.string().max(8_000) }),
+    responses: {
+      [Status.OK]: z.object({ saved: z.array(z.object({ name: z.string(), ...environmentEnteredFields })) }),
+    },
+    errorResponses: teamErrorResponses,
+  },
   requestTeamSessionPromptAccess: {
     type: "standard", method: "POST", path: "/teams/:team/sessions/:sessionId/prompt-access/request",
     params: teamSessionParamsSchema,
@@ -6057,11 +6155,7 @@ export const contract = defineContract({
   getPublicSessionConversation: {
     type: "standard", method: "GET", path: "/public/sessions/:sessionId/conversation",
     params: publicSessionParamsSchema,
-    query: z.object({
-      format: z.enum(["human", "raw"]).optional(),
-      tools: z.enum(["include", "exclude"]).optional(),
-      system: z.enum(["include", "exclude"]).optional(),
-    }),
+    query: r5dctlConversationQuerySchema,
     responses: { [Status.OK]: r5dctlConversationResponseSchema },
     errorResponses: teamErrorResponses,
   },
@@ -6712,8 +6806,9 @@ export const contract = defineContract({
     type: "standard",
     method: "GET",
     path: "/projects",
+    // The user's own and, each naming its team, those on the workers of their teams, where every member works.
     responses: {
-      [Status.OK]: z.array(projectSchema),
+      [Status.OK]: z.array(projectSchema.extend({ team: owningTeamSchema.nullable() })),
     },
     errorResponses: {
       [Status.Unauthorized]: z.object({ error: z.string() }),
@@ -8662,6 +8757,24 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
+  // Erases a message, a tool call or a fold of tool calls from the chat. It can't be undone.
+  deleteFromChatSession: {
+    type: "standard",
+    method: "POST",
+    path: "/sessions/:sessionId/conversation/delete",
+    params: z.object({ sessionId: z.string() }),
+    query: chatWindowQuerySchema,
+    body: chatDeletionSchema,
+    responses: {
+      [Status.OK]: chatSessionSchema,
+    },
+    errorResponses: {
+      [Status.NotFound]: z.object({ error: z.string() }),
+      [Status.Forbidden]: z.object({ error: z.string() }),
+      [Status.Conflict]: z.object({ error: z.string() }),
+      [Status.BadRequest]: z.object({ error: z.string() }),
+    },
+  },
   forkChatSession: {
     type: "standard",
     method: "POST",
@@ -8759,7 +8872,7 @@ export const contract = defineContract({
     path: "/sessions/:sessionId/job",
     params: z.object({ sessionId: z.string() }),
     responses: {
-      [Status.OK]: z.object({ rootSessionId: z.string(), sessions: z.array(chatSessionSummarySchema.extend({ activeAt: z.string() })) }),
+      [Status.OK]: z.object({ rootSessionId: z.string(), sessions: z.array(chatSessionSummarySchema.extend({ activeAt: z.string(), teamChat: teamChatRowSchema.optional() })) }),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),
@@ -9460,7 +9573,7 @@ export const contract = defineContract({
     path: "/projects/:id/chats",
     params: z.object({ id: z.string() }),
     responses: {
-      [Status.OK]: z.array(chatSessionSummarySchema.extend({ branchId: z.string().nullable(), activeAt: z.string() })),
+      [Status.OK]: z.array(chatSessionSummarySchema.extend({ branchId: z.string().nullable(), activeAt: z.string(), teamChat: teamChatRowSchema.optional() })),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),
@@ -11250,11 +11363,7 @@ export const contract = defineContract({
     method: "GET",
     path: "/otti/sessions/:sessionId/conversation",
     params: z.object({ sessionId: z.string() }),
-    query: z.object({
-      format: z.enum(["human", "raw"]).optional(),
-      tools: z.enum(["include", "exclude"]).optional(),
-      system: z.enum(["include", "exclude"]).optional(),
-    }),
+    query: r5dctlConversationQuerySchema,
     responses: {
       [Status.OK]: r5dctlConversationResponseSchema,
     },
@@ -12539,6 +12648,9 @@ export const contract = defineContract({
             agentHosts: z.array(z.object({ label: z.string(), connector: z.string() })).optional(),
           }),
         ),
+        // For the project of a team's own workers, where each message runs on its writer's models: these are the
+        // user's own, without those of Your agents, which run only in their own chats (`leavesOutAgents`: they have some).
+        teamChat: z.object({ leavesOutAgents: z.boolean() }).optional(),
       }),
     },
     errorResponses: {

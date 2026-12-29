@@ -33,6 +33,7 @@
  */
 import { useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { apiErrorMessage } from "@/api/api-error";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -61,6 +62,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
 import { cn } from "@/lib/utils";
 import { OWNER_FILE_SOURCE, type ChatFileSource } from "@/lib/worker-file-cache";
+import { useAccount } from "@/app/account-scope";
 import { useTargetShares, type ShareTarget } from "@/app/teams/share-dialog";
 import {
   canonicalConversationPath,
@@ -343,12 +345,14 @@ function useConversationFiles(sessionId: string, reader: FilesReader) {
   });
   // Who reads the conversation: teams, through a share of it, of a session above it, of its branch or its project, or
   // the members it (or a session above it) is shared with. Its files are shared with them, with nothing to choose. Where
-  // no team reads it, each file has Share, which shares it with one on its own. Nothing while it isn't known.
-  const sharesQuery = useTargetShares(owner ? reader.share : null);
+  // no team reads it, each file has Share, which shares it with one on its own. Nothing while it isn't known, nor in a
+  // team's own chat, whose files everyone in the team opens.
+  const { team } = useAccount();
+  const sharesQuery = useTargetShares(owner && !team ? reader.share : null);
   const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
   const teams = shares ? shares.shares.length > 0 : false;
   const members = shares ? shares.members.length > 0 : false;
-  const known = owner && (reader.share === null || shares !== null);
+  const known = owner && !team && (reader.share === null || shares !== null);
   const sharing = useMemo((): RowSharing | null => (known ? { teams, members } : null), [known, teams, members]);
   const files = useMemo(() => fileEntries(query.data?.pages.flatMap((page) => page.files) ?? [], sessionId), [query.data, sessionId]);
   return { query, files, sharing, sessionId };
@@ -387,7 +391,7 @@ function FilesList({ files: state, reader, layout }: { files: ConversationFilesS
       )}
       {query.isError ? (
         <div className="my-4 flex flex-col items-center gap-2 text-center" role="alert">
-          <p className="text-sm text-destructive">Could not load {files.length ? "more " : ""}files. Please try again.</p>
+          <p className="text-sm text-destructive">{apiErrorMessage(query.error, `Could not load ${files.length ? "more " : ""}files. Please try again.`)}</p>
           <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>Retry</Button>
         </div>
       ) : null}

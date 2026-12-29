@@ -69,6 +69,7 @@ import { SessionOwnerLine } from "@/app/components/TeammateSessions";
 import { teamStatusPresentation } from "@/app/teams/team-ui";
 import { ArtifactReferenceChipContext, ArtifactReferenceChipStore, ArtifactReferenceNode } from "./artifact-reference-node";
 import { insertTextIntoValueAtCursor } from "./composer-handle";
+import { ofAccount, useAccount } from "@/app/account-scope";
 import { useMentionListPlacement } from "./mention-list-placement";
 import { focusPromptEditor } from "./prompt-editor-focus";
 import { projectMentionAtCursor, replaceProjectMention, sessionMatchesMentionQuery } from "./project-mentions";
@@ -774,9 +775,13 @@ function PromptEditorBody({
 
   // `@`: sessions to mention, then @project/branch references as the
   // composer offered them before.
+  // What the agent can open: in a team's own chat the team's projects and
+  // chats, else the person's own and what is shared with them.
   const mention = mentions && offered?.trigger === "@" ? offered : null;
+  const { team } = useAccount();
   const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: !!mention });
-  const project = projects.data?.payload.find((p) => mention?.query.startsWith(`${p.slug}/`));
+  const referable = (projects.data?.payload ?? []).filter((p) => ofAccount(p, team));
+  const project = referable.find((p) => mention?.query.startsWith(`${p.slug}/`));
   const branches = api.getProjectBranches.useQuery({
     queryKey: ["getProjectBranches", project?.id],
     queryData: { params: { projectId: project?.id ?? "" } },
@@ -787,7 +792,7 @@ function PromptEditorBody({
       ? (branches.data?.payload.branches ?? [])
           .filter((b) => !b.deletion)
           .map((b) => ({ reference: `${project.slug}/${b.branchName}`, complete: true }))
-      : (projects.data?.payload ?? []).map((p) => ({ reference: `${p.slug}/`, complete: false }))
+      : referable.map((p) => ({ reference: `${p.slug}/`, complete: false }))
   )
     .filter((option) => option.reference.toLowerCase().includes(mention?.query.toLowerCase() ?? ""))
     .slice(0, 12)
@@ -801,8 +806,8 @@ function PromptEditorBody({
   const sessionQuery = mention && !project ? mention.query : null;
   const settledSessionQuery = useSettledValue(sessionQuery, SESSION_SEARCH_DELAY_MS);
   const sessionSearch = api.searchSessionMentions.useQuery({
-    queryKey: ["searchSessionMentions", settledSessionQuery, sessionId],
-    queryData: { query: { q: settledSessionQuery ?? "", ...(sessionId ? { exclude: sessionId } : {}), limit: settledSessionQuery ? MATCHING_SESSIONS : RECENT_SESSIONS } },
+    queryKey: ["searchSessionMentions", settledSessionQuery, sessionId, team?.slug ?? null],
+    queryData: { query: { q: settledSessionQuery ?? "", ...(sessionId ? { exclude: sessionId } : {}), ...(team ? { team: team.slug } : {}), limit: settledSessionQuery ? MATCHING_SESSIONS : RECENT_SESSIONS } },
     enabled: sessionQuery !== null && settledSessionQuery !== null,
     placeholderData: keepPreviousData,
     staleTime: 15_000,

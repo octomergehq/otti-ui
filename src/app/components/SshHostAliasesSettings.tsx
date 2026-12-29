@@ -5,7 +5,8 @@
  */
 import { useState } from "react";
 import { ArrowRight, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
-import { api, client, queryClient } from "@/api/client";
+import { queryClient, type client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,6 +72,7 @@ function parseConnect(value: string): { host: string; port: number } | { problem
 
 /** The add and edit sheet; the list mounts one per alias it edits (`key`), so its fields start from that alias. */
 function AliasSheet({ editing, open, onOpenChange }: { editing: AliasView | null; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { client } = useAccount();
   const [hostValue, setHostValue] = useState(() => (editing ? hostLabel(editing.host, editing.port) : ""));
   const [connectValue, setConnectValue] = useState(() => (editing ? connectLabel({ host: editing.hostName, port: editing.hostPort }) : ""));
   const [busy, setBusy] = useState(false);
@@ -206,7 +208,8 @@ function AliasSheet({ editing, open, onOpenChange }: { editing: AliasView | null
 
 /** Settings → Git → SSH host aliases. */
 export function SshHostAliasesSettings() {
-  const query = api.listGitHostAliases.useQuery({ queryKey: SSH_HOST_ALIASES_QUERY_KEY, queryData: {} });
+  const { api, client, key } = useAccount();
+  const query = api.listGitHostAliases.useQuery({ queryKey: key(SSH_HOST_ALIASES_QUERY_KEY), queryData: {} });
   const aliases = query.data?.payload.aliases ?? [];
   const loaded = Boolean(query.data);
   const [sheet, setSheet] = useState<{ open: boolean; editing: AliasView | null }>({ open: false, editing: null });

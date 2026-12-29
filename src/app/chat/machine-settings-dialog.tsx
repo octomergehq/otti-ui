@@ -28,7 +28,8 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { Info, Loader2, Monitor, Server } from "lucide-react";
-import { api, client } from "@/api/client";
+import { client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ConnectDialogBody, ConnectDialogContent, ConnectDialogFooter } from "@/app/components/connect-machine/ConnectDialog";
@@ -72,7 +73,8 @@ function hostLine(worker: UserWorker): string {
 }
 
 function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "menu" | "settings"; onRemove: () => void }) {
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
+  const { api, key, team } = useAccount();
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: key(["getUserWorkers"]), queryData: {}, refetchInterval: 3000 });
   const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
   const shown = promptWorkers(payload ?? undefined, workersQuery, { remotes: true }).find((candidate) => candidate.label === label) ?? null;
@@ -92,7 +94,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
           <DialogTitle className="pr-7 text-[17px] font-semibold [overflow-wrap:anywhere]">{label}</DialogTitle>
           <DialogDescription className="flex items-center gap-2 text-[13px] [overflow-wrap:anywhere]">
             {payload ? (
-              `${label} isn't one of your workers or remotes any more.`
+              `${label} isn't one of ${team ? `${team.name}'s` : "your"} workers or remotes any more.`
             ) : workersQuery.error ? (
               "Could not load your workers."
             ) : (
@@ -186,7 +188,8 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
             <ClientKeepAwakeField kind="worker" id={label} keepAwake={worker.keepAwake} />
           </MachineSection>
         ) : null}
-        <MachineSection label="Access" className="mt-4">
+        {/* A team's workers all sign in the same way, with an enrollment, which has one access for good. */}
+        {team ? null : <MachineSection label="Access" className="mt-4">
           {lowering && signIn.signIn ? (
             <LowerAccessPanel
               use={use}
@@ -200,7 +203,7 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
           ) : (
             <MachineAccessCard use={use} signIn={signIn.signIn} loading={signIn.loading} error={signIn.error} onLower={() => setLowering(true)} raise={raise} />
           )}
-        </MachineSection>
+        </MachineSection>}
         <div className="mt-5">
           <DangerZoneActions>
             {removing ? (
@@ -217,10 +220,10 @@ function MachineSettingsBody({ label, from, onRemove }: { label: string; from: "
             ) : (
               <DangerAction title={live ? `Shut down or remove ${label}` : `Remove ${label}`} actionLabel={live ? "Shut down or remove…" : "Remove…"} onAction={onRemove}>
                 {live
-                  ? `Stop it now and keep it on your lists, or remove it from your account. You choose what happens to its sign-in${
+                  ? `Stop it now and keep it on ${team ? "the" : "your"} lists, or remove it from ${team ? team.name : "your account"}. You choose what happens to its sign-in${
                       worker.filesDeletable ? `, and to its ${keptBy(remote)} when you remove it` : ""
                     }.`
-                  : `Takes it off your lists, and you choose what happens to its sign-in; its ${keptBy(remote)} stay on the machine. Chats keep the history of what ran there.`}
+                  : `Takes it off ${team ? "the" : "your"} lists, and you choose what happens to its sign-in; its ${keptBy(remote)} stay on the machine. Chats keep the history of what ran there.`}
                 {failed ? (
                   <span role="status" className="mt-1 block text-destructive [overflow-wrap:anywhere]">
                     Its last {isShutdown(failed) ? "shutdown" : "removal"} failed: {failed.error?.message ?? failed.message}

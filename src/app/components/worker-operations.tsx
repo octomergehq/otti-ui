@@ -1,4 +1,4 @@
-import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,12 +35,13 @@ function operationsOf(data: WorkerOperationsResponse | undefined): WorkerOperati
 }
 
 /**
- * The per-user worker operations read model. Polls every 1.5 s while an operation is
+ * The account's worker operations read model. Polls every 1.5 s while an operation is
  * moving and every 15 s otherwise; invalidating WORKER_OPERATIONS_QUERY_KEY refreshes it sooner.
  */
 export function useWorkerOperations(isVisible: boolean) {
+  const { api, key } = useAccount();
   const query = api.getUserWorkerOperations.useQuery({
-    queryKey: [...WORKER_OPERATIONS_QUERY_KEY],
+    queryKey: key(WORKER_OPERATIONS_QUERY_KEY),
     queryData: { query: {} },
     enabled: isVisible,
     staleTime: 0,
@@ -60,13 +61,15 @@ type StartMutation = (input: { params: { label: string }; body: { requestId: str
 // failure); the operation it starts lives on the server and is read back above.
 function useWorkerOperationStarter(mutateAsync: StartMutation, family: "workspace" | "cli-update", fallbackError: string) {
   const queryClient = useQueryClient();
+  const { key } = useAccount();
+  const queryKey = useMemo(() => key(WORKER_OPERATIONS_QUERY_KEY), [key]);
   const inFlight = useRef(new Set<string>());
   const [startingLabels, setStartingLabels] = useState<ReadonlySet<string>>(() => new Set());
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const cachedOperations = useCallback(
-    () => operationsOf(queryClient.getQueryData<WorkerOperationsResponse>([...WORKER_OPERATIONS_QUERY_KEY])) ?? EMPTY_OPERATIONS,
-    [queryClient],
+    () => operationsOf(queryClient.getQueryData<WorkerOperationsResponse>(queryKey)) ?? EMPTY_OPERATIONS,
+    [queryClient, queryKey],
   );
 
   /** True while a start for this worker is in flight or the latest read model shows active work. */
@@ -89,14 +92,14 @@ function useWorkerOperationStarter(mutateAsync: StartMutation, family: "workspac
       try {
         const response = await mutateAsync({ params: { label: workerLabel }, body: { requestId: crypto.randomUUID() } });
         const operation = response.payload.operation;
-        queryClient.setQueryData<WorkerOperationsResponse>([...WORKER_OPERATIONS_QUERY_KEY], (data) =>
+        queryClient.setQueryData<WorkerOperationsResponse>(queryKey, (data) =>
           mergeWorkerOperationIntoResponse(data, operation),
         );
-        void queryClient.invalidateQueries({ queryKey: [...WORKER_OPERATIONS_QUERY_KEY] });
+        void queryClient.invalidateQueries({ queryKey });
         return operation;
       } catch (error) {
         setErrors((current) => ({ ...current, [workerLabel]: apiErrorMessage(error, fallbackError) }));
-        void queryClient.invalidateQueries({ queryKey: [...WORKER_OPERATIONS_QUERY_KEY] });
+        void queryClient.invalidateQueries({ queryKey });
         return null;
       } finally {
         inFlight.current.delete(workerLabel);
@@ -118,12 +121,14 @@ function useWorkerOperationStarter(mutateAsync: StartMutation, family: "workspac
 
 /** Start (or join) a workspace sync on a worker: `startUserWorkerSync`. */
 export function useStartWorkerSync() {
+  const { api } = useAccount();
   const mutation = api.startUserWorkerSync.useMutation();
   return useWorkerOperationStarter(mutation.mutateAsync as StartMutation, "workspace", "Failed to start the workspace sync.");
 }
 
 /** Start (or join) a CLI update on a worker: `startUserWorkerCliUpdate`. */
 export function useStartWorkerCliUpdate() {
+  const { api } = useAccount();
   const mutation = api.startUserWorkerCliUpdate.useMutation();
   return useWorkerOperationStarter(mutation.mutateAsync as StartMutation, "cli-update", "Failed to start the CLI update.");
 }

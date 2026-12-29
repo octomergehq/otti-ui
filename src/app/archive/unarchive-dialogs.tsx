@@ -59,8 +59,8 @@ function returnsLine(branches: ReadonlyArray<Pick<ArchivedBranchTarget, "files" 
   const their = several ? "Their" : "Its";
   const again = chats + subagents ? `, and you can write in ${their.toLowerCase()} ${chats + subagents === 1 ? "chat" : "chats"} again` : "";
   if (once)
-    return `${several ? "Their checkouts" : "Its checkout"} (${countFiles(files)}, ${formatSize(bytes)}) ${several ? "return" : "returns"} to the workspace and every worker${again}. What no live branch holds counts toward your workspace limits again, each file once.`;
-  return `${their} ${countFiles(files)} (${formatSize(bytes)}) return to the workspace and every worker${again}. ${several ? "They count" : "It counts"} toward your workspace limits again.`;
+    return `${several ? "Their checkouts" : "Its checkout"} (${countFiles(files)}, ${formatSize(bytes)}) ${several ? "return" : "returns"} to the workspace and every worker${again}. What no live branch holds counts toward the workspace limits again, each file once.`;
+  return `${their} ${countFiles(files)} (${formatSize(bytes)}) return to the workspace and every worker${again}. ${several ? "They count" : "It counts"} toward the workspace limits again.`;
 }
 
 /**

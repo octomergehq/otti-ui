@@ -333,5 +333,18 @@ export const sessionUsageResponseSchema = z.object({
   }),
   tree: z.array(sessionUsageTreeNodeSchema),
   byModel: z.array(sessionUsageModelSummarySchema),
+  /** In a team's own chat, what each member's own API key paid, the most first, at the prices they set. Absent in
+   * everyone's own chats, which nobody else pays for. */
+  byPerson: z
+    .array(
+      z.object({
+        person: z.object({ id: z.string(), name: z.string(), handle: z.string(), avatarUrl: z.string().nullable() }),
+        costUsd: z.number(),
+        processedTokens: z.number(),
+        steps: z.number().int().nonnegative(),
+        hasUnpriced: z.boolean(),
+      }),
+    )
+    .optional(),
 });
 export type SessionUsageResponse = z.infer<typeof sessionUsageResponseSchema>;

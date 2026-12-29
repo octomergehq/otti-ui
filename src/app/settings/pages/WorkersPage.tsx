@@ -18,9 +18,10 @@
  * message, and a removal that paused (the worker has changes it couldn't
  * publish) or one that failed lately says so; each opens the dialog again.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Copy, Download, Info, Loader2, Monitor, Plus, Power, RefreshCw, Settings, Trash2 } from "lucide-react";
-import { api, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -95,8 +96,11 @@ function WorkerRow({
   onSettings,
   onRemove,
   runningAgents,
+  readOnly,
 }: {
   worker: UserWorker;
+  /** A team's, for a member who isn't an admin of it: its details, and nothing to change. */
+  readOnly: boolean;
   /** The account's agents running on it; null while unknown. */
   runningAgents: number | null;
   now: number;
@@ -142,9 +146,10 @@ function WorkerRow({
     if (await cliUpdateStart.start(worker.label)) toast(`Updating the CLIs on ${worker.label}`);
   };
 
-  const menu: RowMenuItem[] = [
+  const details: RowMenuItem = { label: "Details", icon: Info, onSelect: onOpen, separated: true };
+  const menu: RowMenuItem[] = readOnly ? [details] : [
     { label: "Settings", icon: Settings, onSelect: onSettings },
-    ...(worker.remote
+    ...(worker.remote || readOnly
       ? []
       : [
           {
@@ -165,7 +170,7 @@ function WorkerRow({
         ]
       : []),
     { label: "Copy reconnect command", icon: Copy, onSelect: () => void copyWithToast(reconnectCommand, "reconnect command") },
-    { label: "Details", icon: Info, onSelect: onOpen, separated: true },
+    details,
     { label: worker.live ? "Shut down or remove…" : "Remove…", icon: worker.live ? Power : Trash2, destructive: true, separated: true, onSelect: onRemove },
   ];
 
@@ -182,7 +187,7 @@ function WorkerRow({
   // Its removal, going on, paused or failed lately.
   const removal = worker.removal && worker.removal.status !== "succeeded" ? <WorkerRemovalLine removal={worker.removal} onOpen={onRemove} /> : null;
 
-  const sheetActions: ReactNode = (
+  const sheetActions: ReactNode = readOnly ? null : (
     <>
       <Button type="button" variant="outline" className={TOUCH_BUTTON} onClick={() => void copyWithToast(reconnectCommand, "reconnect command")}>
         <Copy aria-hidden className="size-4" />
@@ -239,10 +244,10 @@ function WorkerRow({
         menu={<RowMenu label={`Actions for ${worker.label}`} items={menu} />}
         trailing={
           <>
-            <WorkerScreenButton worker={worker} />
-            <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-foreground" aria-label={`Settings of ${worker.label}`} title={`Settings of ${worker.label}`} onClick={onSettings}>
+            {readOnly ? null : <WorkerScreenButton worker={worker} />}
+            {readOnly ? null : <Button type="button" variant="ghost" size="icon" className="size-9 text-muted-foreground hover:text-foreground" aria-label={`Settings of ${worker.label}`} title={`Settings of ${worker.label}`} onClick={onSettings}>
               <Settings aria-hidden className="size-4" />
-            </Button>
+            </Button>}
           </>
         }
       >
@@ -260,7 +265,7 @@ function WorkerRow({
         worker={worker}
         open={open}
         onOpenChange={onOpenChange}
-        onSettings={() => {
+        onSettings={readOnly ? undefined : () => {
           onOpenChange(false);
           onSettings();
         }}
@@ -316,11 +321,38 @@ function showEnrollmentTokens() {
   section.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus({ preventScroll: true });
 }
 
-export function WorkersPage() {
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 2000 });
-  // The account's agents per worker.
-  const agentCapacityQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, refetchInterval: 5000 });
-  const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
+/** The workers and remotes of the account around this: its own payload, its workers with those connected first, and the
+ * server's clock. Everything that reads them on a page shares the one query. */
+export function useWorkersList() {
+  const { api, key } = useAccount();
+  const query = api.getUserWorkers.useQuery({ queryKey: key(["getUserWorkers"]), queryData: {}, refetchInterval: 2000 });
+  const payload = query.data?.status === 200 ? query.data.payload : null;
+  const workers = useMemo(
+    () => [...(payload?.workers ?? [])].sort((first, second) => Number(second.live) - Number(first.live) || first.label.localeCompare(second.label)),
+    [payload],
+  );
+  return {
+    query,
+    payload,
+    workers,
+    error: query.error ? apiErrorMessage(query.error, "Failed to load workers") : null,
+    // Ages use the estimated server clock, as of the last read; the page re-renders with every poll.
+    now: machineReadNow(payload?.serverTime, query),
+  };
+}
+
+/**
+ * The account's workers and remotes, one row each, with their settings, details, synchronization, updates and removal.
+ * A team's are the same (`useAccount`), which only its admins change. `add` connects one: the button over the list, and in
+ * its place while there is none (`empty`).
+ */
+export function WorkersSection({ title, description, docs, add, empty, note }: Pick<ComponentProps<typeof SettingsSection>, "title" | "description" | "docs"> & { add: ReactNode; empty: ReactNode; note?: ReactNode }) {
+  const { api, team } = useAccount();
+  const readOnly = !!team && team.role !== "admin";
+  const { query: workersQuery, workers, error: workersError, now } = useWorkersList();
+  // The account's agents per worker. A team's chats run as their members' agents.
+  const agentCapacityQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, refetchInterval: 5000, enabled: !team });
+  const agentCapacity = !team && agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
   // Worker sync and CLI updates are durable server operations; only the
   // start request's own errors are local.
   const operations = useWorkerOperations(true);
@@ -330,37 +362,19 @@ export function WorkersPage() {
   const [openLabel, setOpenLabel] = useState<string | null>(null);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [removeLabel, setRemoveLabel] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-
-  const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
-  // The commands this environment's install gives a machine: Octomerge's front doors when its release has them.
-  const installNames = installCommandNames(payload);
-  const workers = useMemo(
-    () => [...(payload?.workers ?? [])].sort((first, second) => Number(second.live) - Number(first.live) || first.label.localeCompare(second.label)),
-    [payload],
-  );
-  const workersError = workersQuery.error ? apiErrorMessage(workersQuery.error, "Failed to load workers") : null;
-  // No worker yet: the list's place says so and offers the dialog, which the section's actions then don't repeat.
+  // No worker yet: the list's place says so and offers to connect one, which the section's actions then don't repeat.
   const noWorkers = !workersError && !workersQuery.isLoading && workers.length === 0;
-  // Ages use the estimated server clock, as of the last read; the page re-renders with every poll.
-  const now = machineReadNow(payload?.serverTime, workersQuery);
-  // The worker menu's Add dialog links to #enrollment (in a new tab): scroll there once the list above it has loaded.
-  const listLoaded = !workersQuery.isLoading;
-  useEffect(() => {
-    if (!listLoaded || typeof window === "undefined" || window.location.hash !== "#enrollment") return;
-    const frame = window.requestAnimationFrame(() => document.getElementById("enrollment")?.scrollIntoView({ block: "start" }));
-    return () => window.cancelAnimationFrame(frame);
-  }, [listLoaded]);
 
   const handleSync = async (worker: UserWorker) => {
     // A second request while the start is in flight or the sync runs joins nothing new.
     if (syncStart.isBlocked(worker.label)) return;
+    const others = team ? "the other workers" : "your other workers";
     const confirmed = await confirm({
       title: `Sync the workspace on ${worker.label}?`,
       description: (
         <p>
-          This publishes the changes {worker.label} holds now, and takes in those of your other workers. If another worker changed the same lines, the
-          chats on {worker.label} pause while an agent there reconciles both versions; your other workers go on as usual.
+          This publishes the changes {worker.label} holds now, and takes in those of {others}. If another worker changed the same lines, the
+          chats on {worker.label} pause while an agent there reconciles both versions; {others} go on as usual.
         </p>
       ),
       confirmLabel: "Sync workspace",
@@ -372,11 +386,7 @@ export function WorkersPage() {
   };
 
   return (
-    <SettingsPage
-      title="Workers"
-      description="Machines you control, where agents run commands and keep your workspace."
-      docs={{ page: "get-started/add-worker" }}
-    >
+    <>
       {dialog}
       <MachineSettingsDialog
         label={settingsLabel}
@@ -396,26 +406,20 @@ export function WorkersPage() {
           setSettingsLabel((current) => (current === removed ? null : current));
         }}
       />
-      <AddWorkerDialog open={adding} onOpenChange={setAdding} onEnrollment={showEnrollmentTokens} />
-      <DefaultWorkerSetting workers={workers.filter((worker) => !worker.remote)} workersLoading={workersQuery.isLoading} workersError={!!workersError} />
-
       <SettingsSection
         id="workers"
-        title="Your workers"
-        description="A worker's cog opens its settings: what it is for (agents read it when they choose one), its command slots and its access."
-        docs={{ page: "get-started/add-worker", anchor: "describe-a-worker" }}
+        title={title}
+        description={description}
+        docs={docs}
         actions={
           <>
-            <RefreshButton
-              label="Refresh workers"
-              onRefresh={() => Promise.all([workersQuery.refetch(), queryClient.invalidateQueries({ queryKey: [...WORKER_OPERATIONS_QUERY_KEY] })])}
-            />
-            {noWorkers ? null : (
-              <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => setAdding(true)}>
-                <Plus aria-hidden className="size-4" />
-                Add worker or remote
-              </Button>
+            {team ? null : (
+              <RefreshButton
+                label="Refresh workers"
+                onRefresh={() => Promise.all([workersQuery.refetch(), queryClient.invalidateQueries({ queryKey: [...WORKER_OPERATIONS_QUERY_KEY] })])}
+              />
             )}
+            {noWorkers ? null : add}
           </>
         }
       >
@@ -424,7 +428,7 @@ export function WorkersPage() {
         ) : workersQuery.isLoading ? (
           <LoadingState label="Loading workers…" />
         ) : noWorkers ? (
-          <NoWorkers onAdd={() => setAdding(true)} />
+          empty
         ) : (
           <CompactList
             items={workers}
@@ -445,15 +449,57 @@ export function WorkersPage() {
                 onSettings={() => setSettingsLabel(worker.label)}
                 onRemove={() => setRemoveLabel(worker.label)}
                 runningAgents={agentCapacity ? runningAgentsOn(agentCapacity, worker.label) : null}
+                readOnly={readOnly}
               />
             )}
           />
         )}
         {operations.error ? <p className="text-xs text-destructive">{operations.error}</p> : null}
-        <p className="text-xs text-muted-foreground">
-          Chats keep their worker. A new chat starts on your default worker, or on the only one connected; choose another in the chat's worker menu.
-        </p>
+        {note}
       </SettingsSection>
+    </>
+  );
+}
+
+export function WorkersPage() {
+  const { query: workersQuery, payload, workers, error: workersError } = useWorkersList();
+  const [adding, setAdding] = useState(false);
+  // The commands this environment's install gives a machine: Octomerge's front doors when its release has them.
+  const installNames = installCommandNames(payload);
+  // The worker menu's Add dialog links to #enrollment (in a new tab): scroll there once the list above it has loaded.
+  const listLoaded = !workersQuery.isLoading;
+  useEffect(() => {
+    if (!listLoaded || typeof window === "undefined" || window.location.hash !== "#enrollment") return;
+    const frame = window.requestAnimationFrame(() => document.getElementById("enrollment")?.scrollIntoView({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [listLoaded]);
+
+  return (
+    <SettingsPage
+      title="Workers"
+      description="Machines you control, where agents run commands and keep your workspace."
+      docs={{ page: "get-started/add-worker" }}
+    >
+      <AddWorkerDialog open={adding} onOpenChange={setAdding} onEnrollment={showEnrollmentTokens} />
+      <DefaultWorkerSetting workers={workers.filter((worker) => !worker.remote)} workersLoading={workersQuery.isLoading} workersError={!!workersError} />
+
+      <WorkersSection
+        title="Your workers"
+        description="A worker's cog opens its settings: what it is for (agents read it when they choose one), its command slots and its access."
+        docs={{ page: "get-started/add-worker", anchor: "describe-a-worker" }}
+        add={
+          <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => setAdding(true)}>
+            <Plus aria-hidden className="size-4" />
+            Add worker or remote
+          </Button>
+        }
+        empty={<NoWorkers onAdd={() => setAdding(true)} />}
+        note={
+          <p className="text-xs text-muted-foreground">
+            Chats keep their worker. A new chat starts on your default worker, or on the only one connected; choose another in the chat's worker menu.
+          </p>
+        }
+      />
 
       <SettingsSection
         id="enrollment"

@@ -26,33 +26,68 @@
  * row also needs the results of the calls that show with it, wherever they
  * are on the path, and an answers row the step that asked its questions,
  * which it shows again.
+ *
+ * A long chat's outline has gaps for the sections that are not loaded. A gap
+ * is one row, about as tall as the rows it stands for: the page keeps its
+ * height as a section takes its place.
  */
 import type { ResponseNode } from "../../../shared/conversation";
-import type { ChatWindowItemMeta } from "../../../shared/chat-window";
+import { loadedIdsByDepth, type ChatWindowItemMeta, type WindowedConversation } from "../../../shared/chat-window";
 import { shownSelectionOf, type ContextSelection } from "../../../shared/model-selection";
 import { namesRunOption } from "@ricsam/r5d-api/model-options";
 import {
+  blockDepth,
   blockSpan,
   buildChatOutline,
   compareOutlineParts,
+  NO_OUTLINE_ROWS,
   outlineFacts,
   outlineStepCallRoles,
+  shiftBlock,
   type ChatOutline,
   type ChatOutlineBlock,
+  type ChatOutlineCounts,
   type ChatOutlineFacts,
+  type ChatOutlineGap,
   type ChatOutlineItem,
   type ChatOutlineWork,
 } from "../../../shared/chat-outline";
+import { toolEntries } from "../../../shared/tool-display-data";
 import type { MessageGroup } from "./chat-state";
 
+/** A loaded item of the displayed path. */
 export type TranscriptItem = {
   depth: number;
-  /** The item at this depth; undefined while it is not loaded (and unknown). */
-  id?: string;
-  node?: ResponseNode;
+  id: string;
+  node: ResponseNode;
+  /** Its rendered messages; undefined for an item with nothing to show. */
   group?: MessageGroup;
   meta?: ChatWindowItemMeta;
 };
+
+/** The items of the displayed path, of which only some are loaded. */
+export type TranscriptItems = {
+  /** Items on the path, loaded or not. */
+  length: number;
+  /** The loaded ones, in path order. */
+  loaded: readonly TranscriptItem[];
+  /** The loaded item at this depth. */
+  at: (depth: number) => TranscriptItem | undefined;
+  /** The loaded item with this ID. */
+  find: (id: string) => TranscriptItem | undefined;
+};
+
+export function transcriptItems(conversation: WindowedConversation, groups: ReadonlyMap<string, MessageGroup>): TranscriptItems {
+  const { path, items } = conversation.window;
+  const byDepth = new Map<number, TranscriptItem>();
+  const byId = new Map<string, TranscriptItem>();
+  for (const [depth, id] of [...loadedIdsByDepth(conversation)].sort(([left], [right]) => left - right)) {
+    const item = { depth, id, node: conversation.responses[id]!, group: groups.get(id), meta: items[id] };
+    byDepth.set(depth, item);
+    byId.set(id, item);
+  }
+  return { length: path.length, loaded: [...byDepth.values()], at: (depth) => byDepth.get(depth), find: (id) => byId.get(id) };
+}
 
 export type TranscriptPartKind = "call" | "notice" | "orphan";
 
@@ -84,20 +119,23 @@ export type TranscriptRow =
   /**
    * One item of a work block: its parts there (tool calls, a notice, results
    * without their call), and its thinking before its first call. One row per
-   * depth, loaded or not, so loading changes row sizes, never the rows: the
-   * history virtualizer keeps what the reader sees in place only when rows
-   * change size, not when rows appear above them. `itemBlock` as on a part.
+   * depth, loaded or not, so loading an item changes row sizes, never the
+   * rows: the history virtualizer keeps what the reader sees in place when
+   * rows change size, and when a section takes a gap's place, but not when
+   * other rows appear above it. `itemBlock` as on a part.
    */
   | { type: "work"; key: string; depth: number; block: ChatOutlineWork; itemBlock?: ChatOutlineItem; nested: boolean; live: boolean; detached: boolean }
   /** A part of the folded live segment's last rows. */
   | TranscriptPartRow
   | { type: "live"; key: string; openKey: string; calls: number; start: string; open: boolean }
   | { type: "earlier"; key: string; openKey: string; count: number }
+  /** A section of the chat that is not loaded, about as tall as its rows. */
+  | { type: "gap"; key: string; block: ChatOutlineGap; height: number }
   /**
-   * Closes a turn: when it ended and started, and what it ran on (`run`, as
-   * far as its loaded items say). `needs` is the depth of the item it reads
-   * next, which is not loaded yet. `head`: the chat continues from here, and
-   * leaves the later part of the path behind.
+   * Closes a turn: when it ended and started (unless it did in a gap), and
+   * what it ran on (`run`, as far as its loaded items say). `needs` is the
+   * depth of the item it reads next, which is not loaded yet. `head`: the chat
+   * continues from here, and leaves the later part of the path behind.
    */
   | { type: "divider"; key: string; time: string; start?: string; head: boolean; detached: boolean; run?: TurnRun; needs?: number };
 
@@ -110,6 +148,20 @@ export type TranscriptRow =
  * steps recorded before r5d recorded their worker name none either.
  */
 export type TurnRun = { selection: ContextSelection; worker?: string };
+
+/** The heights rows have about, before they are measured. */
+export const ROW_HEIGHT = { user: 84, item: 96, divider: 60, line: 28 } as const;
+/** The gaps of a chat together are no taller: a browser cuts a page off somewhere past 17 million pixels. */
+const MAX_GAPS_HEIGHT = 8_000_000;
+
+/** The height the rows between two places of the path have about (each half a pixel more, as the virtualizer takes them). */
+function rowsHeight(from: ChatOutlineCounts, to: ChatOutlineCounts): number {
+  return (
+    (to.user - from.user) * (ROW_HEIGHT.user + ROW_HEIGHT.divider + 1) +
+    (to.item - from.item) * (ROW_HEIGHT.item + 0.5) +
+    (to.segment + to.work - from.segment - from.work) * (ROW_HEIGHT.line + 0.5)
+  );
+}
 
 /** How many of a turn's last items its divider reads, at most, for the worker. */
 const TURN_RUN_ITEMS = 4;
@@ -143,16 +195,16 @@ function isTurnStarterNode(node: ResponseNode): boolean {
 }
 
 /**
- * The worker the conversation ran on at `items[depth]`: the item's own
+ * The worker the conversation ran on at `depth`: the item's own
  * recorded `fileOrigin` worker (steps and tool results), an explicit move on
  * the message, the server-resolved `meta.worker` (which sees folded work and
  * model requests), or—for unwindowed snapshots without `meta.worker`—the
  * nearest recorded worker in the same loaded turn.
  */
-export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number): string | undefined {
-  const item = items[depth];
-  const node = item?.node;
-  if (!node) return undefined;
+export function itemWorkerLabel(items: TranscriptItems, depth: number): string | undefined {
+  const item = items.at(depth);
+  if (!item) return undefined;
+  const node = item.node;
   const direct = recordedWorkerLabel(node);
   if (direct) return direct;
   const moved = movedWorkerLabel(node);
@@ -162,7 +214,7 @@ export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number)
 
   const forward = (): string | undefined => {
     for (let i = depth + 1; i < items.length; i++) {
-      const candidate = items[i]?.node;
+      const candidate = items.at(i)?.node;
       if (!candidate) return undefined;
       if (isTurnStarterNode(candidate)) return undefined;
       const worker = recordedWorkerLabel(candidate);
@@ -173,7 +225,7 @@ export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number)
 
   if (isTurnStarterNode(node)) return forward();
   for (let i = depth - 1; i >= 0; i--) {
-    const candidate = items[i]?.node;
+    const candidate = items.at(i)?.node;
     if (!candidate) break;
     const worker = recordedWorkerLabel(candidate) ?? movedWorkerLabel(candidate);
     if (worker) return worker;
@@ -190,37 +242,31 @@ export function itemWorkerLabel(items: readonly TranscriptItem[], depth: number)
  * `TURN_RUN_ITEMS` items, so a turn whose items record no worker never loads
  * more than those.
  */
-export function turnRun(items: readonly TranscriptItem[], first: number, last: number): { run?: TurnRun; needs?: number } {
+export function turnRun(items: TranscriptItems, first: number, last: number): { run?: TurnRun; needs?: number } {
   let selection: ContextSelection | undefined;
   const known = (): { run?: TurnRun } => (selection && (selection.model || namesRunOption(selection)) ? { run: { selection } } : {});
   for (let depth = last; depth >= Math.max(first, last - TURN_RUN_ITEMS + 1); depth--) {
-    const node = items[depth]?.node;
-    if (!node) return { ...known(), needs: depth };
+    const item = items.at(depth);
+    if (!item) return { ...known(), needs: depth };
+    const node = item.node;
     selection ??= shownSelectionOf(node.context);
-    const metaWorker = items[depth]?.meta?.worker;
+    const metaWorker = item.meta?.worker;
     const worker = recordedWorkerLabel(node) ?? (typeof metaWorker === "string" && metaWorker.trim() ? metaWorker : undefined);
     if (worker) return { run: { selection, worker } };
   }
   return known();
 }
 
-/** The outline items' facts. An unloaded item stands in as a step of unknown text: shown, never a turn's start. */
 function itemFacts(item: TranscriptItem): ChatOutlineFacts {
-  if (!item.node) return { id: item.id ?? `depth:${item.depth}`, time: "", siblings: 1, type: "step", text: null, calls: [] };
   return outlineFacts(item.node, item.meta?.siblings?.length ?? 1);
 }
 
-function shiftBlock(block: ChatOutlineBlock, by: number): ChatOutlineBlock {
-  if (block.type === "item")
-    return { ...block, depth: block.depth + by, ...(block.results ? { results: block.results.map(([index, depth]) => [index, depth + by] as [number, number]) } : {}) };
-  return {
-    ...block,
-    first: { ...block.first, depth: block.first.depth + by },
-    last: { ...block.last, depth: block.last.depth + by },
-    from: block.from + by,
-    to: block.to + by,
-    ...(block.orphans ? { orphans: block.orphans.map(([depth, index]) => [depth + by, index] as [number, number]) } : {}),
-  };
+/** The facts of the items from depth `from` on. An unloaded one stands in as a step of unknown text: shown, never a turn's start. */
+function pathFacts(items: TranscriptItems, from: number): ChatOutlineFacts[] {
+  return Array.from({ length: items.length - from }, (_, index) => {
+    const item = items.at(from + index);
+    return item ? itemFacts(item) : { id: `depth:${from + index}`, time: "", siblings: 1, type: "step", text: null, calls: [] };
+  });
 }
 
 /**
@@ -228,25 +274,25 @@ function shiftBlock(block: ChatOutlineBlock, by: number): ChatOutlineBlock {
  * cover yet (an accepted message shown before the next poll), or one built
  * from the items themselves when there is none (a complete snapshot).
  */
-export function resolveTranscriptOutline(items: TranscriptItem[], outline: ChatOutline | undefined, path: { active: number; headOnPath: boolean }): ChatOutline {
+export function resolveTranscriptOutline(items: TranscriptItems, outline: ChatOutline | undefined, path: { active: number; headOnPath: boolean }): ChatOutline {
   const length = items.length;
-  if (!outline) return buildChatOutline(items.map(itemFacts), path).outline;
+  if (!outline) return buildChatOutline(pathFacts(items, 0), path).outline;
   if (outline.length >= length) {
     return outline.length === length ? outline : { length, blocks: outline.blocks.filter((block) => blockSpan(block)[1] < length) };
   }
   const covered = outline.length;
-  const tail = buildChatOutline(items.slice(covered).map(itemFacts), {
+  const tail = buildChatOutline(pathFacts(items, covered), {
     active: Math.max(0, path.active - covered),
     headOnPath: path.headOnPath && path.active > covered,
   }).outline;
-  return { length, blocks: [...outline.blocks, ...tail.blocks.map((block) => shiftBlock(block, covered))] };
+  return { length, blocks: [...outline.blocks, ...tail.blocks.flatMap((block) => (block.type === "gap" ? [] : [shiftBlock(block, covered)]))] };
 }
 
-export function blockStartTime(block: ChatOutlineBlock): string {
+export function blockStartTime(block: ChatOutlineItem | ChatOutlineWork): string {
   return block.type === "item" ? block.time : block.start;
 }
 
-export function blockEndTime(block: ChatOutlineBlock): string {
+export function blockEndTime(block: ChatOutlineItem | ChatOutlineWork): string {
   return block.type === "item" ? block.time : block.end;
 }
 
@@ -269,7 +315,6 @@ function firstWorkCall(node: ResponseNode, itemBlock: ChatOutlineItem | undefine
 /** A loaded item's parts in a work block, in order; `itemBlock` is its step's item block. */
 export function blockParts(item: TranscriptItem, block: ChatOutlineWork, itemBlock: ChatOutlineItem | undefined): Array<{ index: number; kind: TranscriptPartKind }> {
   const node = item.node;
-  if (!node) return [];
   let parts: Array<{ index: number; kind: TranscriptPartKind }>;
   if (node.type === "assistant_message") {
     parts = outlineStepCallRoles(node.toolCalls, itemBlock).flatMap((role, index) => (role === "work" ? [{ index, kind: "call" as const }] : []));
@@ -295,6 +340,8 @@ export function singlePart(block: ChatOutlineWork): boolean {
   return compareOutlineParts(block.first, block.last) === 0;
 }
 
+const gapRowKey = (gap: ChatOutlineGap) => `g:${gap.from}:${gap.to}`;
+
 /** The row of an item in a work block. */
 export function workRowKey(block: ChatOutlineWork, depth: number): string {
   return `w:${block.first.id}:${block.first.index}:${depth}`;
@@ -302,13 +349,19 @@ export function workRowKey(block: ChatOutlineWork, depth: number): string {
 
 /** The work after the last visible item: what the live segment shows while the agent works. */
 export function trailingWork(outline: ChatOutline): ChatOutlineWork[] {
-  const lastItem = outline.blocks.findLastIndex((block) => block.type === "item");
-  return outline.blocks.slice(lastItem + 1) as ChatOutlineWork[];
+  const last = outline.blocks.findLastIndex((block) => block.type !== "work");
+  return outline.blocks.slice(last + 1) as ChatOutlineWork[];
 }
 
-/** Depth of the current turn's first item: the user's last message or answers, else 0. */
+/** Depth of the current turn's first item: the user's last message or answers, else 0. A turn that started in a gap has the
+ * items after it. */
 export function currentTurnDepth(outline: ChatOutline): number {
-  return outline.blocks.findLast((block): block is ChatOutlineItem => block.type === "item" && (block.kind === "user" || block.kind === "answers"))?.depth ?? 0;
+  for (let index = outline.blocks.length - 1; index >= 0; index--) {
+    const block = outline.blocks[index]!;
+    if (block.type === "item" && (block.kind === "user" || block.kind === "answers")) return block.depth;
+    if (block.type === "gap" && block.end.user > block.start.user) return block.to + 1;
+  }
+  return 0;
 }
 
 /** The live segment's disclosure key (its earlier rows), for the trailing work. */
@@ -326,7 +379,7 @@ export function workRowContent(
   const parts = blockParts(item, block, itemBlock);
   const node = item.node;
   const thinking =
-    !!node && !hasStepText(node) && !!stepThinking(node) && parts.some((part) => part.kind === "call" && part.index === firstWorkCall(node, itemBlock));
+    !hasStepText(node) && !!stepThinking(node) && parts.some((part) => part.kind === "call" && part.index === firstWorkCall(node, itemBlock));
   return { parts, thinking };
 }
 
@@ -339,7 +392,7 @@ export type TranscriptLayout = {
 };
 
 export function buildTranscriptRows(input: {
-  items: TranscriptItem[];
+  items: TranscriptItems;
   outline: ChatOutline;
   active: number;
   /** Depth of the head on the path, or -1. */
@@ -360,7 +413,7 @@ export function buildTranscriptRows(input: {
   const itemBlocks = new Map<number, ChatOutlineItem>();
   for (const block of blocks) if (block.type === "item") itemBlocks.set(block.depth, block);
   // The step that asked the questions of each answers item: the reverse of
-  // the question item's `results`.
+  // the question item's `results`. One in an earlier section the answers name (`asked`).
   const askedAt = new Map<number, number>();
   for (const block of blocks) {
     if (block.type !== "item" || block.kind !== "question") continue;
@@ -371,7 +424,7 @@ export function buildTranscriptRows(input: {
     type: "part",
     key: `r:${item.id}:${part.index}`,
     depth: item.depth,
-    id: item.id!,
+    id: item.id,
     index: part.index,
     kind: part.kind,
     block,
@@ -396,8 +449,8 @@ export function buildTranscriptRows(input: {
     for (let b = live.length - 1; b >= 0; b--) {
       const block = live[b]!;
       for (let depth = block.last.depth; depth >= block.first.depth; depth--) {
-        const item = items[depth];
-        if (!item?.node || !item.id) return out;
+        const item = items.at(depth);
+        if (!item) return out;
         const parts = blockParts(item, block, itemBlocks.get(depth));
         for (let p = parts.length - 1; p >= 0; p--) {
           out.unshift(partRow(item, parts[p]!, block, true, true));
@@ -408,10 +461,11 @@ export function buildTranscriptRows(input: {
     return out;
   };
 
-  const lastItem = blocks.findLastIndex((block) => block.type === "item");
   const trailing = trailingWork(outline);
   const live = running && !streamingText && trailing.length > 0;
-  const end = live ? lastItem + 1 : blocks.length;
+  const end = live ? blocks.length - trailing.length : blocks.length;
+  const lastGap = blocks.findLast((block): block is ChatOutlineGap => block.type === "gap");
+  const gapScale = lastGap ? Math.min(1, MAX_GAPS_HEIGHT / rowsHeight(NO_OUTLINE_ROWS, lastGap.end)) : 1;
 
   // A turn starts at a user message; a divider follows its last block. Where
   // the head's part of the path ends and a later part shows below it, faded
@@ -419,21 +473,24 @@ export function buildTranscriptRows(input: {
   // chat continues from there, whatever the head is: a message, a call or a
   // result. At the end of the path the chat continues from there anyway.
   let turnStart = 0;
-  const firstDepth = (block: ChatOutlineBlock) => (block.type === "item" ? block.depth : block.first.depth);
+  // The turn started in the gap before: when is not known.
+  let startedInGap = false;
   const leavesBehind = headDepth >= 0 && active < items.length;
+  // From `turnStart` on there is no gap.
   const divider = (from: number, to: number, key: string, head: boolean): TranscriptRow => {
-    const last = blocks[to]!;
+    const first = blocks[from] as ChatOutlineItem | ChatOutlineWork;
+    const last = blocks[to] as ChatOutlineItem | ChatOutlineWork;
     // The turn's last item: an item block's, or the item of a work block's
     // last part (a call's step, a notice, a result without its call).
     const lastDepth = last.type === "item" ? last.depth : last.last.depth;
-    const { run, needs } = turnRun(items, firstDepth(blocks[from]!), lastDepth);
+    const { run, needs } = turnRun(items, blockDepth(first), lastDepth);
     // A call the chat went back to has its old result below: its part ends with the head, not with that result.
-    const headTime = head ? items[headDepth]?.node?.timestamp : undefined;
+    const headTime = head ? items.at(headDepth)?.node.timestamp : undefined;
     return {
       type: "divider",
       key,
       time: headTime ? String(headTime) : blockEndTime(last),
-      start: blockStartTime(blocks[from]!),
+      ...(startedInGap ? {} : { start: blockStartTime(first) }),
       head,
       detached: detachedAt(lastDepth),
       ...(run ? { run } : {}),
@@ -443,10 +500,18 @@ export function buildTranscriptRows(input: {
 
   for (let index = 0; index < end; index++) {
     const block = blocks[index]!;
+    if (block.type === "gap") {
+      const height = Math.max(1, Math.round(rowsHeight(block.start, block.end) * gapScale));
+      rows.push({ type: "gap", key: gapRowKey(block), block, height });
+      turnStart = index + 1;
+      startedInGap = true;
+      continue;
+    }
     const previous = blocks[index - 1];
-    if (leavesBehind && previous && detachedAt(firstDepth(block)) && !detachedAt(firstDepth(previous))) {
-      rows.push(divider(turnStart, index - 1, `d:head:${items[headDepth]?.id ?? headDepth}`, true));
+    if (leavesBehind && previous && index > turnStart && detachedAt(blockDepth(block)) && !detachedAt(blockDepth(previous))) {
+      rows.push(divider(turnStart, index - 1, `d:head:${items.at(headDepth)?.id ?? headDepth}`, true));
       turnStart = index;
+      startedInGap = false;
     }
     // The user's message, or their answers to the agent's questions, starts a turn.
     const userItem = block.type === "item" && (block.kind === "user" || block.kind === "answers");
@@ -454,9 +519,10 @@ export function buildTranscriptRows(input: {
       if (userItem) {
         if (index > turnStart) rows.push(divider(turnStart, index - 1, `d:${block.id}`, false));
         turnStart = index;
+        startedInGap = false;
       }
       rowOfItem.set(block.id, rows.length);
-      const asked = block.kind === "answers" ? askedAt.get(block.depth) : undefined;
+      const asked = block.kind === "answers" ? (block.asked ?? askedAt.get(block.depth)) : undefined;
       rows.push({ type: "item", key: `i:${block.id}`, depth: block.depth, id: block.id, block, detached: detachedAt(block.depth), ...(asked !== undefined ? { asked } : {}) });
       continue;
     }
@@ -486,7 +552,7 @@ export function buildTranscriptRows(input: {
     }
   } else if (!running && end > 0 && blocks.length > 0 && end > turnStart) {
     // What the chat left behind can be a call's old result alone, which its row shows: no block below marks it.
-    rows.push(divider(turnStart, end - 1, "d:end", leavesBehind && !detachedAt(firstDepth(blocks[end - 1]!))));
+    rows.push(divider(turnStart, end - 1, "d:end", leavesBehind && !detachedAt(blockDepth(blocks[end - 1]!))));
   }
   return { rows, live, rowOfItem };
 }
@@ -519,15 +585,56 @@ export function rowNeeds(row: TranscriptRow): Array<[number, number]> {
 }
 
 /** The depths of `rows`' needs that are not loaded, by `rowNeeds`, within the path. */
-export function missingDepths(rows: Iterable<TranscriptRow>, items: readonly TranscriptItem[]): Set<number> {
+export function missingDepths(rows: Iterable<TranscriptRow>, items: TranscriptItems): Set<number> {
   const missing = new Set<number>();
   for (const row of rows)
     for (const [from, to] of rowNeeds(row))
-      for (let depth = Math.max(0, from); depth <= to && depth < items.length; depth++) if (!items[depth]?.node) missing.add(depth);
+      for (let depth = Math.max(0, from); depth <= to && depth < items.length; depth++) if (!items.at(depth)) missing.add(depth);
   return missing;
+}
+
+/** The loaded items that rows in view show, in their order. A fold shows none of its own: at either end of the view its
+ * first one says where the reader is. */
+export function itemsInView(rows: readonly TranscriptRow[], items: TranscriptItems): string[] {
+  const placed = rows.filter((row) => rowDepths(row) !== null && row.type !== "gap");
+  const at = (depth: number): string[] => { const item = items.at(depth); return item ? [item.id] : []; };
+  return [...new Set(placed.flatMap((row, index) => {
+    switch (row.type) {
+      case "item":
+        return rowNeeds(row).flatMap(([depth]) => at(depth));
+      case "work":
+      case "part": {
+        // A step's results follow it.
+        const node = items.at(row.depth)?.node;
+        const results = node?.type === "assistant_message" ? toolEntries(node.toolCalls).length : 0;
+        return Array.from({ length: results + 1 }, (_, offset) => at(row.depth + offset)).flat();
+      }
+      case "segment":
+        return index === 0 || index === placed.length - 1 ? [row.block.first.id] : [];
+      default:
+        return [];
+    }
+  }))];
 }
 
 /** The item a row shows, when it shows one item (for search matches and loading states). */
 export function rowDepth(row: TranscriptRow): number | null {
   return row.type === "item" || row.type === "work" || row.type === "part" ? row.depth : null;
+}
+
+/** The depths a row stands for, by which its place is found again when other rows have taken it; null for one between
+ * items. */
+export function rowDepths(row: TranscriptRow): [from: number, to: number] | null {
+  switch (row.type) {
+    case "item":
+    case "work":
+    case "part":
+      return [row.depth, row.depth];
+    case "segment":
+      return [row.block.first.depth, row.block.last.depth];
+    case "gap":
+      return [row.block.from, row.block.to];
+    default:
+      return null;
+  }
 }

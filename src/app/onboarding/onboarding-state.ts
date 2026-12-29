@@ -8,13 +8,16 @@
  * The checklist opens after sign-in (`useOnboardingLanding`) while a required
  * setup step (Models or Worker) isn't done and it hasn't been closed; an
  * account with a model connection and a workspace worker lands directly in the
- * app even before its first chat exists. More in the sidebar reopens the
- * checklist any time.
+ * app even before its first chat exists, and so does somebody with an API model
+ * in a team with projects of its own, whose chats run on the team's workers.
+ * More in the sidebar reopens the checklist any time.
  */
 import type { GitProviderDescriptor } from "../../../shared/git-providers";
 import { api, client, queryClient } from "@/api/client";
+import { isArchivedProject } from "@/app/archive/archive-model";
 import { BILLING_QUERY_KEY } from "@/app/billing/billing-api";
-import { connectionModels, listConnections, type AiProviderSettings, type ConnectionEntry } from "@/app/settings/models/connections";
+import { inDesktop } from "@/app/desktop/bridge";
+import { connectionModels, isYourAgents, listConnections, type AiProviderSettings, type ConnectionEntry } from "@/app/settings/models/connections";
 import type { BillingView } from "../../../shared/billing";
 import type { MachineRead } from "../../../shared/external-freshness";
 import { ONBOARDING_STEPS, type OnboardingProgress, type OnboardingStep, type OnboardingUpdate } from "../../../shared/onboarding";
@@ -148,7 +151,8 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
  * while a required setup step (models or workspace worker) isn't done and it
  * hasn't been closed, else the app. Accounts set up
  * via a coding harness (`setup.md`) land directly in the app even before their
- * first chat exists. Unreadable state never keeps anyone out of the app.
+ * first chat exists. Somebody in a team with projects of its own needs no worker
+ * for them, only an API model. Unreadable state never keeps anyone out of the app.
  */
 export function useOnboardingLanding(enabled: boolean): "pending" | "onboarding" | "app" {
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {}, enabled });
@@ -156,6 +160,8 @@ export function useOnboardingLanding(enabled: boolean): "pending" | "onboarding"
   const wanted = enabled && !!onboarding?.enabled && !onboarding.dismissedAt;
   const providers = api.getAiProviderSettings.useQuery({ queryKey: ["getAiProviderSettings"], queryData: {}, enabled: wanted });
   const workers = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: wanted });
+  // The desktop app's window leaves a team's own projects to the browser: what is missing there is this person's own.
+  const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: wanted && !inDesktop });
   if (!enabled) return "pending";
   if (settings.isError) return "app";
   if (!onboarding) return "pending";
@@ -164,7 +170,12 @@ export function useOnboardingLanding(enabled: boolean): "pending" | "onboarding"
   if (providers.data?.status !== 200 || workers.data?.status !== 200) return "pending";
   // A default model connection and a workspace worker are enough. The connection may offer no model just now: whoever's
   // agents are signed out again finds what to do in the chat, not a setup.
-  return chosenConnection(providers.data.payload) && workspaceWorkers(workers.data.payload).length > 0 ? "app" : "onboarding";
+  if (chosenConnection(providers.data.payload) && workspaceWorkers(workers.data.payload).length > 0) return "app";
+  // The agents on somebody's own computer don't run a team's chats.
+  if (inDesktop || !listConnections(providers.data.payload).some((entry) => (entry.connection.isDefault || entry.connection.enabled) && !isYourAgents(entry))) return "onboarding";
+  if (projects.isError) return "app";
+  if (projects.data?.status !== 200) return "pending";
+  return projects.data.payload.some((project) => project.team && !isArchivedProject(project)) ? "app" : "onboarding";
 }
 
 /** Whether this installation offers the checklist: More shows its entry only then. */

@@ -6,14 +6,17 @@
  * with a source of its own shows that (SSH's URL and key), and a project can
  * always start without a remote. The first source is chosen until the user
  * picks one. At the plan's limit on projects the page says so instead.
+ *
+ * On a team's page (`useAccount`) it adds a project of the team's own, whose admins reach its repository with a key or a
+ * token of the team's: a provider's list of repositories is a person's, so it isn't offered there.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "@richie-router/react";
 import { FolderPlus, Loader2 } from "lucide-react";
 import { api } from "@/api/client";
+import { ofAccount, useAccount } from "@/app/account-scope";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ProjectLimitNotice, useProjectLimitReached } from "@/app/billing/ProjectLimitNotice";
 import { ProjectCreationStatus, useProjectCreation } from "@/app/project-creation";
 import { isValidProjectSlug } from "@/app/project-creation-workflow";
@@ -75,6 +78,7 @@ function NoRemoteProjectStarter({
   busy: boolean;
   onCreate: (slug: string) => void;
 }) {
+  const { team } = useAccount();
   const [slug, setSlug] = useState("");
   const addedHere = added(slug);
   const problem = slug.trim() && !addedHere ? slugProblem(slug) : null;
@@ -100,7 +104,7 @@ function NoRemoteProjectStarter({
         />
         {slug.trim() ? (
           <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/main. It must be unique among your projects.`}
+            {problem ?? `How you refer to this project in ${PRODUCT_NAME}: @${slug.trim()}/main. It must be unique among ${team ? `${team.name}'s` : "your"} projects.`}
           </p>
         ) : null}
       </fieldset>
@@ -117,23 +121,27 @@ function NoRemoteProjectStarter({
 }
 
 export function NewProjectPage() {
-  useDocumentTitle("New project");
+  const { team } = useAccount();
+  useDocumentTitle(team ? `New project for ${team.name}` : "New project");
   const { providers, connected } = useGitProviders();
   const sources = useMemo<Source[] | undefined>(
     () =>
       providers && [
         ...surfaceOrder(providers)
           .filter((provider) => showsPiece(provider, "source") && (provider.repositories || gitProviderPieces(provider.id).NewProjectSource))
-          .map((provider) => ({ id: provider.id, provider, ...gitProviderPieces(provider.id).source })),
+          .map((provider) => {
+            const { teamBody, ...source } = gitProviderPieces(provider.id).source;
+            return { id: provider.id, provider, ...source, ...(team && teamBody ? { body: teamBody } : {}) };
+          }),
         { id: "none", provider: null, title: "No remote", body: `Starts from an initial commit in ${PRODUCT_NAME}. You can add a remote later in the project's settings.` },
       ],
-    [providers],
+    [providers, team],
   );
   const [chosenSource, setSource] = useState<string | null>(null);
   const source = sources?.find((entry) => entry.id === chosenSource) ?? sources?.[0];
   const { jobs, start } = useProjectCreation();
   const location = useLocation();
-  const creationPage = useRef({ active: true, pathname: location.pathname });
+  const creationPage = useRef({ active: true, opened: location.pathname, pathname: location.pathname });
   creationPage.current.pathname = location.pathname;
   useEffect(() => {
     const page = creationPage.current;
@@ -142,15 +150,15 @@ export function NewProjectPage() {
       page.active = false;
     };
   }, []);
-  const shouldOpenCreatedProject = () => creationPage.current.active && creationPage.current.pathname === APP_ROUTE_PATHS.newProject;
+  const shouldOpenCreatedProject = () => creationPage.current.active && creationPage.current.pathname === creationPage.current.opened;
   const pendingJob = jobs.find((job) => job.status === "creating");
 
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
   // The project being created under a name isn't another one that takes it: the list may show it before it opens.
   const creatingSlug = pendingJob?.input.slug.toLowerCase() ?? null;
   const takenSlugs = useMemo(
-    () => (projectsQuery.data?.payload ?? []).map((project) => project.slug).filter((slug) => slug.toLowerCase() !== creatingSlug),
-    [projectsQuery.data, creatingSlug],
+    () => (projectsQuery.data?.payload ?? []).filter((project) => ofAccount(project, team)).map((project) => project.slug).filter((slug) => slug.toLowerCase() !== creatingSlug),
+    [projectsQuery.data, creatingSlug, team],
   );
   const slugTaken = (slug: string) => takenSlugs.some((taken) => taken.toLowerCase() === slug.trim().toLowerCase());
   const slugProblem: SlugProblem = (slug) =>
@@ -159,14 +167,14 @@ export function NewProjectPage() {
       : !isValidProjectSlug(slug.trim())
         ? "Letters, digits, dots, hyphens and underscores only, starting with a letter or digit."
         : slugTaken(slug)
-          ? "You already have a project with this name."
+          ? `${team ? `${team.name} already has` : "You already have"} a project with this name.`
           : null;
 
   const busy = Boolean(pendingJob);
   // At the plan's limit the page says so in place of its form. Not while a project is being made: the list may hold
   // that one already.
   const limitReached = useProjectLimitReached();
-  const full = busy ? null : limitReached;
+  const full = busy || team ? null : limitReached;
 
   // A project without a remote that was added from here took the name itself: the notice below says whether its first
   // commit was refused or it is ready, so the form doesn't call the name taken, and doesn't create it again.
@@ -175,13 +183,13 @@ export function NewProjectPage() {
 
   const handleCreateWithoutRemote = (slug: string) => {
     if (busy || slugProblem(slug)) return;
-    start({ source: "none", name: slug, slug }, shouldOpenCreatedProject);
+    start({ source: "none", name: slug, slug, team }, shouldOpenCreatedProject);
   };
 
   return (
     <section className="mx-auto w-full max-w-3xl px-4 py-8 text-left sm:px-8 sm:py-12">
       <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Open a project and start an agent</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{team ? `New project for ${team.name}` : "Open a project and start an agent"}</h1>
         {full ? null : <p className="mt-2 text-sm text-muted-foreground">Choose where the project's code comes from.</p>}
       </header>
       {full ? (

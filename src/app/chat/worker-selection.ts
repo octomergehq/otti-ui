@@ -124,10 +124,11 @@ export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWo
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the chats on it wait and continue by themselves once it takes work again.`;
 }
 
-/** What a connected worker does after its start until it synchronizes everything, and what that means for its owner. */
-export function notSyncingYetText({ since, firstCopy, branches }: WorkerNotSyncingYet, now = Date.now()): { text: string; meaning: string } {
+/** What a connected worker does after its start until it synchronizes everything, and what that means for its owner. `whose`
+ * workspace it has, where it isn't the reader's own: "Acme's". */
+export function notSyncingYetText({ since, firstCopy, branches }: WorkerNotSyncingYet, now = Date.now(), whose = "your"): { text: string; meaning: string } {
   const start = since ? startTime(since, now) : "", from = start ? ` since ${start}` : "";
-  if (firstCopy) return { text: `Copying your workspace${from}. Commands on it wait until that is done.`, meaning: "A new worker copies your workspace before it runs anything." };
+  if (firstCopy) return { text: `Copying ${whose} workspace${from}. Commands on it wait until that is done.`, meaning: `A new worker copies ${whose} workspace before it runs anything.` };
   const meaning = "After each start, a worker compares all its files with what it knew before.";
   return branches
     ? { text: `Checking its files${from}: ${branches.checked} of ${branches.total} branches. The others don't sync yet.`, meaning }

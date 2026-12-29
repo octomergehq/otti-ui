@@ -6,8 +6,9 @@
  * - **By repository** (the default): a section per repository, its conversations by the list's order, "n more".
  * - **By branch**: the same sections, with a repository's page of conversations under a heading for each of their
  *   branches, in the order of each branch's first conversation; "n more" ends the repository.
- * - **By member**: a section per member.
- * - **By status**: one page of conversations under Waiting for their owner, Working, and Done and idle; "Show more".
+ * - **By member**: a section per member, the team's own chats under the member each works for (under the team's name
+ *   where that member left).
+ * - **By status**: one page of conversations under Waiting for an answer, Working, and Done and idle; "Show more".
  * - **The Archive tab's Sessions** (`buildTeamArchiveSections`): the conversations archived for the team, by
  *   repository, each one's row saying who archived it and when instead of its status in words.
  *
@@ -39,7 +40,7 @@ export type TeamMember = TeamWorkResponse["members"][number];
 
 export type TeamSectionHeader =
   | { kind: "repository"; repository: TeamRepository }
-  | { kind: "member"; member: TeamMember; you: boolean }
+  | { kind: "member"; member: Pick<TeamMember, "id" | "name" | "avatarUrl">; you: boolean }
   | { kind: "status"; bucket: StatusBucket; count: number };
 
 export type TeamRowEntry =
@@ -87,7 +88,7 @@ export type TeamListModel = {
 /** The grouping by status: 1 waits for its owner (asks, or a recovery waits for them), 2 works, 3 the rest.
  * Nothing on a team page is unseen, so the reader's own sessions that wait for them are in the first too. */
 export type StatusBucket = 1 | 2 | 3;
-export const STATUS_CAPTIONS: Record<StatusBucket, string> = { 1: "Waiting for their owner", 2: "Working", 3: "Done and idle" };
+export const STATUS_CAPTIONS: Record<StatusBucket, string> = { 1: "Waiting for an answer", 2: "Working", 3: "Done and idle" };
 
 export function teamStatusBucket(sessions: readonly ListSession[]): StatusBucket {
   let waits = false, works = false;
@@ -277,6 +278,11 @@ export function buildTeamListModel(input: TeamListModelInput): TeamListModel {
     branchOf: (item) => branches.get(`${item.row.repositoryKey}\u0000${item.row.branchName}`),
   });
 
+  /** Whose section a group is, by member: a member's, or the team's own. */
+  const personOf = (group: (typeof data.groups)[number]) => {
+    const owner = items.get(group.roots[0] ?? "")?.row.owner;
+    return members.get(group.key) ?? (owner?.id === group.key ? owner : undefined);
+  };
   const moreRow = (entries: TeamRowEntry[], group: (typeof data.groups)[number], key: string, depth: number) => {
     const remaining = Math.max(0, group.total - group.roots.length);
     if (remaining > 0) entries.push({ kind: "more", key: `${key}/more`, parentKey: key, depth, group: group.key, count: Math.min(TEAM_GROUP_PAGE, remaining), remaining, flat: false });
@@ -305,8 +311,8 @@ export function buildTeamListModel(input: TeamListModelInput): TeamListModel {
       const key = `${grouping === "member" ? "m" : "r"}:${group.key}`;
       const header: TeamSectionHeader | null =
         grouping === "member"
-          ? members.has(group.key)
-            ? { kind: "member", member: members.get(group.key)!, you: group.key === input.viewerId }
+          ? personOf(group)
+            ? { kind: "member", member: personOf(group)!, you: group.key === input.viewerId }
             : null
           : repositories.has(group.key)
             ? { kind: "repository", repository: repositories.get(group.key)! }

@@ -17,6 +17,7 @@ import { Link } from "@richie-router/react";
 import { BookOpen, ChevronLeft, ChevronRight, GitBranch, LayoutGrid, Sparkles, type LucideIcon } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { useAccount } from "@/app/account-scope";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { branchViewHref } from "@/app/branch/branch-views";
 import { useBackLeadsTo } from "@/app/navigation/use-app-history";
@@ -126,6 +127,7 @@ export function BranchSettingsPage({
     queryData: { params: { id: projectId } },
   });
   const project = query.data?.status === 200 ? query.data.payload : null;
+  const { team } = useAccount();
 
   // The page names the tab; a panel leaves the chat's name.
   useDocumentTitle(page?.title ?? "Branch settings", { enabled: !inPanel });
@@ -142,6 +144,9 @@ export function BranchSettingsPage({
             message={apiErrorMessage(query.error, "Project not found or you do not have access to it.")}
             onRetry={() => void query.refetch()}
           />
+        ) : team ? (
+          // No view offers it there: whoever writes in a team's chats brings their own models.
+          <p className="text-sm text-muted-foreground">Branches of {team.name}'s projects have no settings.</p>
         ) : (
           <div className="mx-auto flex w-full min-w-0 max-w-6xl gap-8 [overflow-wrap:anywhere] @min-[48rem]/settings:py-2">
             <nav aria-label="Branch settings" className="sticky top-6 hidden w-48 shrink-0 self-start @min-[48rem]/settings:block @min-[64rem]/settings:w-52">

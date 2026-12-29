@@ -21,15 +21,18 @@ import { useTranscriptLink } from "./transcript-link";
 import { AgentNotificationDialog, useAgentNotificationLink } from "./agent-notification-dialog";
 import { useComposerKeyboardInset } from "./use-composer-keyboard-inset";
 import { chatSessionQueryOptions } from "./chat-session-registry";
-import { PendingRequestsBanner, PendingRequestsContext, queuedReplies, type PendingRequests, type RevealOutcome } from "./pending-requests";
+import { PendingRequestsBanner, PendingRequestsContext, queuedReplies, useToolCallReveal, type PendingRequests } from "./pending-requests";
 import { OpenQuestions, OpenQuestionsContext, useOpenQuestions } from "./open-questions";
 import { sessionTargetScopeKey } from "../../../shared/session-target";
 import { chatIsSettled, PromptTargetContext, promptTargetFields, type ComposerChoice, type PromptTarget, type PromptTargetDefaults } from "./prompt-target";
 import { SessionContextMeterProvider, type SessionContextMeterState } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
 import { WorkerFileLinkContext } from "@/components/ui/worker-file-link-context";
-import { ARCHIVED_OWNER, ARCHIVED_SESSION_OWNER, ChatAccessContext } from "./chat-access";
+import { ChatAccessContext, type ChatAccess } from "./chat-access";
+import { useOwnChatRows } from "./own-chat-rows";
 import { ChatBlockedContext, isBlockedStatus } from "./chat-blocked";
+import { useAccount } from "@/app/account-scope";
+import { useViewerId } from "@/app/teams/team-ui";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
 import { ArchivedSessionNotice } from "@/app/archive/session-archive";
 import { useArchivedBranch } from "@/app/archive/use-archive";
@@ -74,9 +77,6 @@ export function Chat({
     state,
     streamingToolCalls,
     toolProgressByCallId,
-    handleSubmitAnswers,
-    handleSubmitEnvValues,
-    handleDismissRequest,
     dispatch,
     isConnecting,
     editQueuedMessage,
@@ -93,7 +93,7 @@ export function Chat({
     handleResume,
     headNode,
     // Windowed history
-    historyRows,
+    items,
     pathLeafId,
     pathActive,
     pathPinned,
@@ -101,6 +101,8 @@ export function Chat({
     outline,
     responses,
     loadHistoryRange,
+    loadHistorySection,
+    watchView,
     loadItemBodies,
     findToolCallItem,
     findNodeItem,
@@ -108,9 +110,9 @@ export function Chat({
     selectBranch,
     keepBranch,
     showSearchResult,
+    deleteContent,
     followHead,
     // Branch navigation
-    activePath,
     forkConversation,
     branchActionPending,
     // The conversation's drafts
@@ -141,6 +143,23 @@ export function Chat({
   // Unarchive, which brings the composer back with its draft.
   const sessionArchive = sessionData.data.status === 200 ? (sessionData.data.payload.archive ?? null) : null;
   const readOnly = archived || !!sessionArchive;
+  // In a team's own chat every member writes, and each message names its writer. Whoever may delete the chat may also
+  // remove a line that names who deleted a message in it.
+  const { team } = useAccount();
+  const viewerId = useViewerId();
+  const ownRows = useOwnChatRows(sessionId);
+  const deletedLinesStay = !!team && !(ownRows.find((row) => row.id === sessionId)?.teamChat?.deletable ?? team.role === "admin");
+  const archivedSession = !archived && !!sessionArchive;
+  const access = useMemo<ChatAccess>(
+    () => ({
+      readOnly: false,
+      ...(readOnly ? { archived: true } : {}),
+      ...(archivedSession ? { archivedSession: true } : {}),
+      ...(team ? { viewerId } : {}),
+      ...(deletedLinesStay ? { deletedLinesStay } : {}),
+    }),
+    [archivedSession, deletedLinesStay, readOnly, team, viewerId],
+  );
   // Its pinned messages, which the transcript marks and the Pinned list leads to. Archived, it keeps them as they are.
   const pins = useChatPinsValue(state.pins, readOnly ? undefined : setMessagePinned);
   useReportedPins(state.pins);
@@ -184,18 +203,11 @@ export function Chat({
     [target],
   );
   // The drafts, going back to an earlier point and editing an earlier message, with what each decides asked first.
-  const { sentWithChoices, draftActions, moveHead, editMessage, loadEditChoices, dialog: continueChoiceDialog } = useChatChanges({ sessionId, chat, headMoveRefusal, onBranchSwitched: handleBranchSwitched });
+  const { sentWithChoices, draftActions, moveHead, editMessage, loadEditChoices, answerQuestions, provideEnvironment, dismissRequest, dialog: continueChoiceDialog } = useChatChanges({ sessionId, chat, headMoveRefusal, onBranchSwitched: handleBranchSwitched });
   // The transfer banner above the composer scrolls to the call that started a
   // transfer, and the requests banner's Answer to a request's form,
   // learning whether the transcript could show it.
-  const revealToolCall = useRef<((toolCallId: string, pulse?: boolean) => Promise<RevealOutcome>) | null>(null);
-  const handleRevealReady = useCallback((reveal: ((toolCallId: string, pulse?: boolean) => Promise<RevealOutcome>) | null) => {
-    revealToolCall.current = reveal;
-  }, []);
-  const handleRevealToolCall = useCallback(
-    (toolCallId: string, pulse?: boolean): Promise<RevealOutcome> => revealToolCall.current?.(toolCallId, pulse) ?? Promise.resolve("unavailable"),
-    [],
-  );
+  const { onRevealReady: handleRevealReady, revealToolCall: handleRevealToolCall } = useToolCallReveal();
   const handleShowNotificationInChat = useCallback(
     (toolCallId: string) => {
       void handleRevealToolCall(toolCallId, true);
@@ -207,11 +219,6 @@ export function Chat({
   // sidebar's on a large desktop, a dialog below it), with a banner above the
   // composer (open-questions.tsx); its other requests are answered in the
   // transcript and listed above the composer.
-  const dismissRequest = useCallback(
-    (options: Parameters<typeof handleDismissRequest>[0]) =>
-      options.quiet ? handleDismissRequest(options) : sentWithChoices((choices) => handleDismissRequest({ ...options, ...(choices ? { choices } : {}) }), { trigger: "reply", confirmLabel: "Dismiss" }),
-    [handleDismissRequest, sentWithChoices],
-  );
   const pendingRequests = useMemo((): PendingRequests => ({
     open: state.pendingRequests ? new Map(state.pendingRequests.map((request) => [request.toolCallId, request])) : null,
     replied: queuedReplies(state.queuedMessages),
@@ -266,11 +273,6 @@ export function Chat({
       );
     },
     [agentExecutionActive, handleSendMessage, sentWithChoices],
-  );
-  const submitEnvValues = useCallback(
-    (options: Parameters<typeof handleSubmitEnvValues>[0]) =>
-      sentWithChoices((choices) => handleSubmitEnvValues({ ...options, ...(choices ? { choices } : {}) }), { trigger: "reply", confirmLabel: "Save" }),
-    [handleSubmitEnvValues, sentWithChoices],
   );
   // What prompts sent outside the composer start from, and whether a
   // prompt naming another worker moves the chat first (it isn't running) or
@@ -348,19 +350,20 @@ export function Chat({
       sessionId={sessionId}
       branchName={branchName}
       target={target}
-      handleSubmitEnvValues={submitEnvValues}
+      handleSubmitEnvValues={provideEnvironment}
       agentRunning={agentWorking}
       status={state.status}
-      activePath={activePath}
       headNode={headNode}
       headMovedBy={state.headMovedBy}
-      historyRows={historyRows}
+      items={items}
       responses={responses}
       outline={outline}
       pathActive={pathActive}
       pathPinned={pathPinned}
       pathLeafId={pathLeafId}
       onLoadHistoryRange={loadHistoryRange}
+      onLoadHistorySection={loadHistorySection}
+      onWatchView={watchView}
       onLoadItemBodies={loadItemBodies}
       onSelectBranch={selectBranch}
       onKeepBranch={keepBranch}
@@ -374,6 +377,7 @@ export function Chat({
       // The same functions from render to render, as every one here is: the transcript's rows render again with them.
       onMoveConversationHead={readOnly ? undefined : moveHead}
       onForkConversation={archived ? undefined : handleForkConversation}
+      onDeleteContent={readOnly ? undefined : deleteContent}
       onEditUserMessage={readOnly ? undefined : editMessage}
       onLoadEditChoices={readOnly ? undefined : loadEditChoices}
       cliBinding={state.cliBinding}
@@ -407,13 +411,7 @@ export function Chat({
           >
               <PendingRequestsContext.Provider value={pendingRequests}>
               <ChatPinsContext.Provider value={pins}>
-              {archived ? (
-                <ChatAccessContext.Provider value={ARCHIVED_OWNER}>{transcript}</ChatAccessContext.Provider>
-              ) : sessionArchive ? (
-                <ChatAccessContext.Provider value={ARCHIVED_SESSION_OWNER}>{transcript}</ChatAccessContext.Provider>
-              ) : (
-                transcript
-              )}
+              <ChatAccessContext.Provider value={access}>{transcript}</ChatAccessContext.Provider>
               </ChatPinsContext.Provider>
               </PendingRequestsContext.Provider>
           </Suspense>
@@ -450,11 +448,12 @@ export function Chat({
                 ) : (
                 <>
                 {/* Readers' requests for prompt access, and who may prompt this chat. */}
-                <PromptAccessBanner sessionId={sessionId} target={target} />
+                {team ? null : <PromptAccessBanner sessionId={sessionId} target={target} />}
                 <PendingRequestsBanner
                   requests={otherRequests}
                   replied={pendingRequests.replied}
                   sessionId={sessionId}
+                  draftScope={sessionTargetScopeKey(target)}
                   onShow={handleRevealToolCall}
                 />
                 {/* The agent's questions: a banner here, and the Questions tab in the sidebar or a dialog (open-questions.tsx). */}
@@ -466,19 +465,15 @@ export function Chat({
                   sessionId={sessionId}
                   artifacts={availableArtifacts}
                   onSubmit={(toolCallId, questions, reply) =>
-                    sentWithChoices(
-                      (choices) => handleSubmitAnswers({
-                        pendingQuestions: questions,
-                        responses: reply.responses,
-                        toolCallId,
-                        additionalNotes: reply.notes,
-                        attachments: reply.attachments,
-                        target: reply.target,
-                        optimisticResponseId: reply.optimisticResponseId,
-                        ...(choices ? { choices } : {}),
-                      }),
-                      { trigger: "reply", confirmLabel: "Continue" },
-                    )
+                    answerQuestions({
+                      pendingQuestions: questions,
+                      responses: reply.responses,
+                      toolCallId,
+                      additionalNotes: reply.notes,
+                      attachments: reply.attachments,
+                      target: reply.target,
+                      optimisticResponseId: reply.optimisticResponseId,
+                    })
                   }
                   onDismiss={(toolCallId, dismissal) =>
                     // Nothing the panel holds goes along: only that the questions were dismissed.

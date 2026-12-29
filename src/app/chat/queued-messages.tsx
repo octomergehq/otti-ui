@@ -35,7 +35,7 @@ import {
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/api/client";
 import type { QueuedMessages as QueuedMessageEntries } from "../../../shared/chat-queue";
-import type { ChatSession } from "../../../shared/chat-session";
+import { messageContinues, type ChatSession } from "../../../shared/chat-session";
 import type { QueuedMessageUpdate, SaveSessionDraft } from "../../../shared/session-draft";
 import { QUEUED_EDIT_IDLE_MS, type QueuedMessageHold } from "../../../shared/queued-message-hold";
 import type { SessionTarget } from "../../../shared/session-target";
@@ -117,6 +117,8 @@ type QueuedMessagesProps = { state: Pick<ChatSession, "queuedMessages" | "status
       editing?: QueuedMessageEditing;
       /** A move is in flight: the drag handles and Move up / Move down wait for it. */
       movingQueuedMessage?: boolean;
+      /** In a team's own chat, the member at the page: they change every message, whoever wrote it. */
+      viewerId?: string | null;
       reader?: undefined;
     })
   | { reader: QueuedMessagesReader }
@@ -277,14 +279,15 @@ const SENDER_ICONS: Record<MessageOriginParts["kind"], LucideIcon> = {
  * (`reader`) names the owner over the owner's messages and no worker, as the
  * shared transcript does (`ownerMessageLabel`, `useNamesWorkers`).
  */
-export function getQueuedSender(entry: QueuedMessageEntry, reader?: { ownerName: string | null; viewerId?: string | null }): { kind: MessageOriginParts["kind"]; label: string; title: string } | null {
+export function getQueuedSender(entry: QueuedMessageEntry, reader?: { ownerName: string | null; viewerId?: string | null }, viewer = reader?.viewerId): { kind: MessageOriginParts["kind"]; label: string; title: string } | null {
   const { sender, origin } = entry.value;
   const naming = reader ? { workers: false } : {};
   const ownerName = reader?.ownerName ?? null;
-  // A teammate's message with the owner's prompt access names them, "You" for themselves.
+  // A teammate's message with the owner's prompt access, or a member's in the team's own chat, names them, "You" for
+  // themselves.
   const sentBy = messageSentBy({ origin });
   if (sentBy) {
-    const who = reader?.viewerId && reader.viewerId === sentBy.userId ? "You" : sentByName(sentBy);
+    const who = viewer && viewer === sentBy.userId ? "You" : sentByName(sentBy);
     const parts = describeMessageOriginParts({ origin, sender }, naming);
     return { kind: "user", label: parts.subject ? `${who} · ${parts.subject}` : who, title: formatMessageAttribution({ origin, sender }, naming) };
   }
@@ -296,9 +299,12 @@ export function getQueuedSender(entry: QueuedMessageEntry, reader?: { ownerName:
   return { kind: parts.kind, label, title: formatMessageAttribution({ origin, sender }, naming) };
 }
 
-/** Per-item callbacks; kept separate from the list so the wiring can be tested without a renderer. */
-export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMessageActions): QueuedMessageItemActions {
+/** Per-item callbacks; kept separate from the list so the wiring can be tested without a renderer. `viewerId`: the viewer
+ * of a chat that isn't theirs, or that is their team's, for whom another person's message stays as a draft. */
+export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMessageActions, viewerId?: string | null): QueuedMessageItemActions {
+  const { origin, reply } = entry.value;
   return {
+    keepsAsDraft: viewerId !== undefined && origin?.kind === "user" && !reply && messageSentBy({ origin })?.userId !== viewerId,
     onSetDelivery: (delivery) => {
       if (getPendingDelivery(entry) === delivery) return;
       // Do not resend text from this render: another client may have edited it.
@@ -309,12 +315,12 @@ export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMes
   };
 }
 
-/** What the owner, and a teammate with prompt access, can do to one queued item. */
+/** What the owner, a teammate with prompt access, and every member in a team's own chat, can do to one queued item. */
 export type QueuedMessageItemActions = {
   onSetDelivery: (delivery: PendingDelivery) => void;
   onForceNow: () => void;
   onRemove: () => void;
-  /** Taken out of the queue, it stays as one of the chat's drafts: a person's message that a teammate takes out, whose
+  /** Taken out of the queue, it stays as one of the chat's drafts: a person's message that somebody else takes out, whose
    * writer thinks it is on its way. */
   keepsAsDraft?: boolean;
 };
@@ -350,6 +356,8 @@ export interface QueuedMessageItemProps {
   actions?: QueuedMessageItemActions;
   /** A teammate reads it through the team: the owner's name over the owner's messages, no worker in its sender line. */
   reader?: { ownerName: string | null; viewerId?: string | null };
+  /** In a team's own chat, the member at the page: their messages read "You". */
+  viewer?: string | null;
   /** How a hold shows on it (`queuedHoldStates`): held by an editor elsewhere, or waiting for one above it. */
   hold?: QueuedHoldState;
   /** Absent: it doesn't move (a read-only queue, a queue of one). */
@@ -392,13 +400,14 @@ export function QueuedMessageItem({
   editWaits = false,
   actions,
   reader,
+  viewer,
   hold = null,
   reorder,
 }: QueuedMessageItemProps) {
-  const sender = getQueuedSender(entry, reader);
+  const sender = getQueuedSender(entry, reader, viewer);
   const SenderIcon = sender ? SENDER_ICONS[sender.kind] : null;
   const response = getQueuedInteractiveResponse(entry);
-  const whose = !reader || sender?.label === "You" ? "Your" : sender ? `${sender.label}'s` : "Its owner's";
+  const whose = !(reader || viewer) || sender?.label === "You" ? "Your" : sender ? `${sender.label}'s` : "Its owner's";
   // A quiet dismissal runs nowhere and must never be forced: it would be delivered.
   const quiet = response?.kind === "dismissal" && response.quiet === true;
   const delivery = getPendingDelivery(entry);
@@ -857,7 +866,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                 <span aria-hidden="true"> · </span>
                 {gate === "replay"
                   ? "Waiting for Review and resume, which runs the interrupted action first."
-                  : state.resumeState.resumable && state.resumeState.safetyRefusal
+                  : messageContinues(state.resumeState)
                     ? "Chat stopped. A message or Resume continues it."
                     : state.resumeState.resumable && state.resumeState.reason === "queued_messages"
                       ? "Chat stopped. Resume delivers them."
@@ -907,7 +916,6 @@ export function QueuedMessages(props: QueuedMessagesProps) {
             if (props.reader) {
               const reader = props.reader;
               const { changes } = reader;
-              const own = !!reader.viewerId && messageSentBy({ origin: entry.value.origin })?.userId === reader.viewerId;
               return (
                 <QueuedMessageItem
                   key={key}
@@ -917,7 +925,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                   editor={changes && edited ? editorOf(entry, changes.editing, changes) : null}
                   onStartEdit={changes && !quietDismissal ? () => startEditing(entry) : undefined}
                   editWaits={gone}
-                  actions={changes ? { ...queuedItemHandlers(entry, changes), keepsAsDraft: !own && entry.value.origin?.kind === "user" && !entry.value.reply } : undefined}
+                  actions={changes ? queuedItemHandlers(entry, changes, reader.viewerId ?? null) : undefined}
                   reader={{ ownerName: reader.ownerName, viewerId: reader.viewerId ?? null }}
                   hold={hold}
                   reorder={cardReorder}
@@ -942,7 +950,8 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                 editor={editing && edited ? editorOf(entry, editing, props, state.cliBinding) : null}
                 onStartEdit={editable ? () => startEditing(entry) : undefined}
                 editWaits={gone}
-                actions={queuedItemHandlers(entry, props)}
+                actions={queuedItemHandlers(entry, props, props.viewerId)}
+                viewer={props.viewerId}
                 hold={hold}
                 reorder={cardReorder}
               />

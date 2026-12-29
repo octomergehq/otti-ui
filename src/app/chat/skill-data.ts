@@ -3,10 +3,11 @@
  * goes to, its account's and its project branch's. A chat asks by its session,
  * so the list follows it to another branch; New Chat by the project and branch
  * chosen there; a teammate with prompt access through the team, for the
- * owner's skills.
+ * owner's skills. In a team's own chat the account is the team's.
  */
 import { useEffect, useMemo } from "react";
 import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { skillReferenceOf, type SkillReference } from "../../../shared/skill-references";
 
 /** Whose skills a composer offers. */
@@ -50,8 +51,9 @@ export function useChatSkills(source: SkillSource | null, { visited, named, open
   const enabled = visited || named || open;
   const teammate = source?.kind === "teammate" ? source : null;
   const own = source && source.kind !== "teammate" && source.kind !== "pending" ? source : null;
-  const ownQuery = api.r5dctlSkillsList.useQuery({
-    queryKey: ["r5dctlSkillsList", own],
+  const account = useAccount();
+  const ownQuery = account.api.r5dctlSkillsList.useQuery({
+    queryKey: account.key(["r5dctlSkillsList", own]),
     queryData: { query: own?.kind === "chat" ? { session: own.sessionId } : own?.kind === "branch" ? { project: own.projectId, branch: own.branchName } : {} },
     enabled: enabled && !!own,
     ...READ,

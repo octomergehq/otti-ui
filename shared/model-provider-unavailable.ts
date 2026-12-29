@@ -139,8 +139,23 @@ export function unansweredText(notice: Pick<ModelProviderFailureNotice, "unanswe
   return UNANSWERED[notice.unanswered ?? "empty"];
 }
 
-export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason" | "unanswered"> & { compaction?: unknown }): string {
-  return notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE
+/** The code of a team's own chat that works for nobody any more: the member who wrote last left the team, removed the
+ * connection or the model it ran on, or had their account disabled. Nothing was sent. */
+export const TEAM_MODEL_GONE = "team_model_gone";
+const TEAM_MODEL_GONE_TITLE = "This chat needs a model of yours";
+const TEAM_MODEL_GONE_DETAIL = "Whoever it worked for left the team, removed the model, or had their account disabled.";
+/** Such a chat, as its status line and its Resume say it. */
+export const TEAM_MODEL_GONE_STATUS = "Send a message or resume, and the chat goes on with a model of yours.";
+export const isTeamModelGoneNotice = (value: unknown): boolean => isModelProviderFailureNotice(value) && value.code === TEAM_MODEL_GONE;
+
+/** Whether a message continues a chat that this failure stopped, without a Resume. A safety refusal is the model's answer,
+ * and in a team's own chat that works for nobody any more the message brings a model of its writer's. After any other
+ * failure messages wait until someone resumes. */
+export const endsWithMessage = (notice: unknown): boolean => isSafetyRefusalNotice(notice) || isTeamModelGoneNotice(notice);
+
+export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason" | "unanswered" | "code"> & { compaction?: unknown }): string {
+  return notice.code === TEAM_MODEL_GONE ? TEAM_MODEL_GONE_TITLE
+    : notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE
     : notice.reason === "no_answer" ? unansweredText(notice).title
     : modelProviderUnavailableTitle(notice);
 }
@@ -263,6 +278,7 @@ function failureOutcome(notice: ModelProviderFailureNotice): string {
  * the provider's error when it says more than the title, otherwise only the
  * HTTP status or provider token, then what happens next. */
 export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): string {
+  if (notice.code === TEAM_MODEL_GONE) return TEAM_MODEL_GONE_DETAIL;
   if (notice.compaction) return contextSummaryDetail(notice, notice.compaction);
   if (notice.reason === "safety_refusal") return `${safetyRefusalSummary(notice.safetyRefusal ?? {})} ${safetyRefusalAction(notice.safetyRefusal ?? {})}`;
   const status = modelProviderStatus(notice);
@@ -272,6 +288,7 @@ export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): 
 
 /** The transcript text: the title once, then the detail. */
 export function modelProviderFailureText(notice: ModelProviderFailureNotice): string {
+  if (notice.code === TEAM_MODEL_GONE) return `${TEAM_MODEL_GONE_TITLE}. ${TEAM_MODEL_GONE_DETAIL}`;
   if (notice.compaction) return `${CONTEXT_SUMMARY_FAILURE_TITLE}: ${contextSummaryDetail(notice, notice.compaction)}`;
   if (notice.reason === "safety_refusal") return modelProviderFailureDetail(notice);
   const cause = modelProviderUnavailableDetail(notice);

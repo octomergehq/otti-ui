@@ -6,6 +6,7 @@ import { contract } from "../../contract";
 import { MACHINE_READ_AGING_MS } from "../../shared/external-freshness";
 import { readJsonResponse, rejectMalformedJsonErrorResponse } from "../../shared/http-response";
 import { isPublicSessionPagePath } from "../../shared/public-sessions";
+import { teamAccountPath } from "../../shared/team-account";
 import { isWrappedSharePagePath } from "../../shared/wrapped";
 import { desktop } from "@/app/desktop/bridge";
 import { desktopUnauthorized, noticeBrowserOnly } from "@/app/desktop/browser-only";
@@ -63,10 +64,9 @@ function logOutUnauthorizedUser() {
   return unauthorizedSignOutPromise;
 }
 
-// Create RPC client
 // Header values are captured before the client yields while constructing a request.
-const rpcClient = createClient(withRefusals(contract), {
-  baseUrl: "/api",
+const createRpcClient = (baseUrl: string) => createClient(withRefusals(contract), {
+  baseUrl,
   headers: () => ({
     // A read goes out at once. Chrome sends the requests for one address one after the other otherwise, across all of the
     // app's tabs, as the first answer may do for the others. The API's answers are `no-store`, so none ever does, and each
@@ -89,13 +89,14 @@ const rpcClient = createClient(withRefusals(contract), {
     await rejectMalformedJsonErrorResponse(response);
   },
 });
+const rpcClient = createRpcClient("/api");
 
 // Bind workspace selection to this call, including explicit per-chat headers.
 // Inventory and settings requests do not inherit whichever chat is open.
 // A read that names a chat (its `sessionId`) waits while this tab deletes the chat, and never goes out once the chat
 // is gone for this tab: it fails as the server's not found would (src/app/chat/deleted-chats.ts).
-function scopedRpcClient(sessionId?: string, fixed = false): typeof rpcClient {
-  return Object.fromEntries(Object.entries(rpcClient).map(([name, method]) => [name, (options: any = {}) => {
+function scopedRpcClient(sessionId?: string, fixed = false, rpc = rpcClient): typeof rpcClient {
+  return Object.fromEntries(Object.entries(rpc).map(([name, method]) => [name, (options: any = {}) => {
     const endpoint = contract[name as keyof typeof contract];
     const context = fixed
       ? endpoint.path.startsWith("/projects/:projectId/branches/:branchName/") ? workspaceSessionHeaders(sessionId ?? "") : {}
@@ -122,6 +123,19 @@ export function workspaceApiForSession(sessionId: string | undefined) {
 
 // Create React Query hooks
 export const api = createQueryApi(client, contract);
+
+export type AccountApi = { client: typeof client; api: typeof api };
+const teamAccountApis = new Map<string, AccountApi>();
+/** The routes of a team's own account (`teamAccountPath`): what the same routes answer for one's own. The parts of the app
+ * that work on either take them from `useAccount` (src/app/account-scope.tsx). */
+export function teamAccountApi(slug: string): AccountApi {
+  const known = teamAccountApis.get(slug);
+  if (known) return known;
+  const teamClient = scopedRpcClient(undefined, false, createRpcClient(teamAccountPath(slug)));
+  const made = { client: teamClient, api: createQueryApi(teamClient, contract) };
+  teamAccountApis.set(slug, made);
+  return made;
+}
 
 // Create Query Client instance
 export const queryClient = new QueryClient({

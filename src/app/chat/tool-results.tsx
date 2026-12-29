@@ -35,7 +35,7 @@ import {
   Terminal,
   X,
 } from "lucide-react";
-import { useChatAccess, useNamesWorkers, useRecordedWorkers, useSessionHref } from "./chat-access";
+import { replierOf, useChatAccess, useNamesWorkers, useRecordedWorkers, useSessionHref } from "./chat-access";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -1510,9 +1510,10 @@ function formatPollableShellResultSummary(result: PollableShellResult, hasOutput
 function EnvRequestResultView({ result, toolCallId, sessionId }: { result: RequestEnvVariablesResult; toolCallId: string; sessionId?: string }) {
   // A teammate's read names no worker.
   const workers = useNamesWorkers();
-  // Another agent may answer with r5dctl: the note names it.
+  // Another agent may answer with r5dctl, and in a team's own chat any of its members: the note names them.
   const answeredBy = requestAnswerer(result.answeredBy);
-  const by = answeredBy ? ` by ${describeRequestAnswerer(answeredBy, { workers })} on the command line` : "";
+  const member = replierOf(result, useChatAccess());
+  const by = answeredBy ? ` by ${describeRequestAnswerer(answeredBy, { workers })} on the command line` : member ? ` by ${member}` : "";
   // The agent that asked may dismiss its request itself, with a reason.
   const agentDismissal = result.dismissed === true ? userRequestAgentDismissal(result) : undefined;
   // A quiet dismissal: the agent was not told.
@@ -1534,8 +1535,8 @@ function EnvRequestResultView({ result, toolCallId, sessionId }: { result: Reque
         {agentDismissal
           ? "The agent dismissed its environment request"
           : result.dismissed === true
-            ? `${answeredBy ? `Environment request dismissed${by}` : "You dismissed the environment request"}${quiet ? " without telling the agent" : ""}`
-            : `Project env response saved${by}`}
+            ? `${by ? `Environment request dismissed${by}` : "You dismissed the environment request"}${quiet ? " without telling the agent" : ""}`
+            : `Environment values saved${by}`}
       </PartNote>
       {agentDismissal?.reason ? <PartNote>Reason: {agentDismissal.reason}</PartNote> : null}
       <DetailList
@@ -1548,7 +1549,7 @@ function EnvRequestResultView({ result, toolCallId, sessionId }: { result: Reque
         <EnvReplyContext
           text={result.additionalContext}
           // Who answered or dismissed, when it wasn't the user.
-          description={answeredBy ? `${result.dismissed === true ? "Dismissed" : "Answered"}${by}, not by you.` : undefined}
+          description={by ? `${result.dismissed === true ? "Dismissed" : "Answered"}${by}, not by you.` : undefined}
           sessionId={sessionId}
           expansionKey={`env-context:${toolCallId}`}
         />

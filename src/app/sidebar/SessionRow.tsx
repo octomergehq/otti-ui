@@ -37,7 +37,7 @@ import { Chevron, Highlighted, TreeLines } from "@/app/sessions/table-row-parts"
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
 import { sessionExecutionOf, sessionStatusIndicator, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
 import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, type BranchRowState } from "./branch-state";
-import { namesInWords, sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
+import { namesInWords, sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
 import { ChosenMenu } from "./list-selection";
 import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
@@ -310,7 +310,9 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
   // dimmed, with the archive icon and "Archived" where its git mark would be.
   const archived = !!session.archive;
   const execution = sessionExecutionOf(session);
-  const indicator = sessionStatusIndicator(execution, { done: true });
+  // A team's own chat that works for another member: what it asks is theirs to answer, and the row carries their initial.
+  const other = worksForOther(session);
+  const indicator = sessionStatusIndicator(execution, { done: true, ...statusReader(session) });
   const calm = !unseen && CALM_KINDS.has(indicator.kind);
   // A main session's git mark, but under its branch's heading; a sub-agent's only where it works on another branch than
   // its parent.
@@ -324,7 +326,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
     if (actions.archiveChosen(session.id)) return;
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
-  const marks = places({ age, project: !!project, initial: false, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
+  const marks = places({ age, project: !!project, initial: !nested && !!other, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
   const destination =
     session.target.type === "project"
       ? { to: APP_ROUTE_PATHS.branchChat, params: { projectId: session.target.projectId, branchName: session.target.branchName, sessionId: session.id } }
@@ -344,7 +346,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       aria-level={ariaLevel ?? level + 1}
       aria-selected={chosen > 0 || active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
+      aria-label={[name, other ? `works for ${other.name}` : null, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark, other ? `${other.name}'s answer` : undefined) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={archivable ? "E" : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
@@ -400,6 +402,11 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       <RowName className={archived ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1}>
         <Highlighted text={name} words={marked} />
       </RowName>
+      {other && !nested ? (
+        <Mark place={marks.people}>
+          <OwnerInitial name={other.name} />
+        </Mark>
+      ) : null}
       {archived && marks.git ? (
         <Mark place={marks.git} align="end" last={marks.gitLast}>
           <span className={cn("min-w-0 truncate text-[10.5px]", QUIET_TEXT)}>Archived</span>
@@ -468,8 +475,8 @@ function OwnSessionMenu({
   onRename: () => void;
 }) {
   const rows = useRows();
-  const processes = useProcessCounts();
   const { projectId, branchName } = sessionPlace(session);
+  const processes = useProcessCounts(projectId);
   const family = rows.ownFamilies;
   // All of them, at any depth, each under the one that started it, with where each works: the menu's Sub-agents (n).
   const subagents: ChatMenuSubagent[] = subagentTree(family, session.id).map(({ session: child, depth }) => ({

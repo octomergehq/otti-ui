@@ -36,9 +36,10 @@ import { ChevronDown, ChevronRight, Loader2, Monitor, Server, TriangleAlert, typ
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { MachineMenuEmpty, MachineMenuFooter, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
+import { MachineMenuEmpty, MachineMenuFooter, TeamWorkersMenuLink, type MachineMenuLayout } from "@/app/components/connect-machine/MachineMenu";
 import type { PromptWorker } from "./worker-selection";
 import { promptWorkers, refusedText, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
@@ -251,16 +252,19 @@ export function useWorkerMenu(
   open: boolean,
   close: () => void,
 ): WorkerMenu {
+  // A team's own chats run on the team's workers, which its admins connect and set up on the team's page.
+  const { api: accountApi, key, team } = useAccount();
   const [adding, setAdding] = useState(false);
   const [settingsLabel, setSettingsLabel] = useState<string | null>(null);
   const [remotesOpen, setRemotesOpen] = useRemotesOpen(remotes);
   // Inside the desktop app: the app's own worker and remote, which have rows of their own above the list, with Start or
-  // Stop, and the account's other workers on this computer, marked in the list (src/app/desktop/menus).
-  const own = useOwnWorkers(open);
+  // Stop, and the account's other workers on this computer, marked in the list (src/app/desktop/menus). Neither is a team's.
+  const onThisComputer = useOwnWorkers(open && !team);
+  const own = team ? [] : onThisComputer;
   const ownStop = useOwnStop<OwnKind>((kind) => void stopClient(kind), open);
   const thisComputer = useThisComputer("worker");
   // And this Mac's macOS VMs: the rows of their workers start one that doesn't run.
-  const macosVms = useMenuMacosVms(open);
+  const macosVms = useMenuMacosVms(open && !team);
   // The account's agents per worker and near a limit the notice: read
   // when the menu mounts, so they are there as it opens, then again on
   // opening and every 5 s while it is open. A server without it shows
@@ -276,7 +280,7 @@ export function useWorkerMenu(
   // What the rows say of a machine changes all the time (its host's load, its slots in use): the menu reads it while it
   // is open, from the list its caller polls, whose workers may come without it (use-prompt-workers.ts). So it reads the
   // remotes where it only shows them.
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, subscribed: open });
+  const workersQuery = accountApi.getUserWorkers.useQuery({ queryKey: key(["getUserWorkers"]), queryData: {}, subscribed: open });
   const agentCapacity = agentCapacityQuery.data?.status === 200 ? agentCapacityQuery.data.payload : null;
   const summary = slots === "commands" && agentCapacity ? agentCapacitySummary(agentCapacity) : null;
   const notice = summary && summary.tone !== "normal" ? summary : null;
@@ -361,7 +365,7 @@ export function useWorkerMenu(
         worker={worker}
         slots={slots}
         // Your agents run on a worker, never on a remote, and a shell starts none: only where a conversation picks its worker.
-        agents={slots === "terminals" || worker.remote || !agentCapacity ? null : runningAgentsOn(agentCapacity, worker.label)}
+        agents={slots === "terminals" || worker.remote || !agentCapacity || team ? null : runningAgentsOn(agentCapacity, worker.label)}
         selected={worker.label === selectedLabel}
         onSelect={
           pickable
@@ -372,7 +376,7 @@ export function useWorkerMenu(
             : undefined
         }
         note={!worker.remote || remotes ? undefined : remoteNote(worker.label)}
-        labelNote={ownRow ? ownNote : vm ? MACOS_VM_NOTE : thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
+        labelNote={ownRow ? ownNote : vm ? MACOS_VM_NOTE : !team && thisComputer.marked(worker.label) ? THIS_COMPUTER_NOTE : undefined}
         own={ownRow}
         screenLinked={!!screen}
         statusText={rowVmStatus(vm, worker)}
@@ -386,7 +390,7 @@ export function useWorkerMenu(
                 ...(screen ? [<MachineScreenLink key="screen" computer={screen} onNavigate={close} />] : []),
                 // Only where a shell would open: not while it is disconnected, takes no work or needs an update.
                 ...(shellBranch && workerSelectable(worker) ? [<MachineShellLink key="shell" label={worker.label} branch={shellBranch} onNavigate={close} />] : []),
-                <MachineSettingsButton key="settings" label={worker.label} onClick={() => openSettings(worker.label)} />,
+                ...(team && team.role !== "admin" ? [] : [<MachineSettingsButton key="settings" label={worker.label} onClick={() => openSettings(worker.label)} />]),
               ]
         }
       />
@@ -395,7 +399,9 @@ export function useWorkerMenu(
 
   const content = (layout: MachineMenuLayout, { readOnly = false }: { readOnly?: boolean } = {}) => {
     const section = layout === "section";
-    const footer = (
+    const footer = team ? (
+      <TeamWorkersMenuLink team={team} onNavigate={close} inSection={section} />
+    ) : (
       <MachineMenuFooter
         actionLabel="Add worker or remote"
         onAction={openAdd}
@@ -431,6 +437,11 @@ export function useWorkerMenu(
               <Loader2 aria-hidden className="size-3.5 animate-spin" />
               Loading workers…
             </p>
+          ) : team ? (
+            <>
+              <MachineMenuEmpty icon={Monitor} title={`${team.name} has no worker yet`} description={team.role === "admin" ? "Connect one on the team's page." : `An admin of ${team.name} connects one on the team's page.`} compact={section} />
+              {footer}
+            </>
           ) : ownRows.length ? (
             <>
               {noWorkersNote}

@@ -9,6 +9,7 @@
  */
 import { useState } from "react";
 import { client, queryClient } from "@/api/client";
+import { ofAccount, useAccount, type Account } from "@/app/account-scope";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, requestOutcomeUnknown } from "@/api/request-outcome";
 import { remoteLocationOf } from "../../../shared/git-remote-identity";
@@ -48,14 +49,15 @@ export function sameRemote(left: string, right: string): boolean {
 const sameAttempt = (left: Attempt, right: Attempt) => left.slug.toLowerCase() === right.slug.toLowerCase() && sameRemote(left.url, right.url);
 
 /** The account's project named `slug` (in any case) whose remote is `url`, or null. */
-export async function findAddedProject({ slug, url }: Attempt): Promise<AddedProject | null> {
-  const project = (await client.getProjects({})).payload.find((entry) => entry.slug.toLowerCase() === slug.toLowerCase());
+async function findAddedProject({ slug, url }: Attempt, account: Account): Promise<AddedProject | null> {
+  const project = (await client.getProjects({})).payload.find((entry) => ofAccount(entry, account.team) && entry.slug.toLowerCase() === slug.toLowerCase());
   if (!project) return null;
   const { connection } = (await client.getProjectRepoConnection({ params: { projectId: project.id } })).payload;
   return connection && sameRemote(connection.url, url) ? { id: project.id, slug: project.slug } : null;
 }
 
 export function useAddRemoteProject(onAdded: (project: AddedProject) => void) {
+  const account = useAccount();
   const [pending, setPending] = useState<Attempt | null>(null);
   const [lost, setLost] = useState<Attempt | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,11 +75,11 @@ export function useAddRemoteProject(onAdded: (project: AddedProject) => void) {
     setPending(attempt);
     setError(null);
     try {
-      const found = repeat ? await findAddedProject(attempt) : null;
-      added(found ?? (await client.createProject({ body: { slug: attempt.slug, remote: { ...remote, url: attempt.url } } })).payload);
+      const found = repeat ? await findAddedProject(attempt, account) : null;
+      added(found ?? (await account.client.createProject({ body: { slug: attempt.slug, remote: { ...remote, url: attempt.url } } })).payload);
     } catch (cause) {
       const unknown = requestOutcomeUnknown(cause);
-      const found = unknown || EXISTS.has(apiErrorCode(cause) ?? "") ? await findAddedProject(attempt).catch(() => null) : null;
+      const found = unknown || EXISTS.has(apiErrorCode(cause) ?? "") ? await findAddedProject(attempt, account).catch(() => null) : null;
       if (found) return added(found);
       // Only a lost answer may have made a project; any other answer says what happened.
       setLost(unknown ? attempt : null);

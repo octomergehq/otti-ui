@@ -58,12 +58,14 @@ export function projectViewHref(projectId: string, view: ProjectView = "sessions
 
 type ViewItem = { id: ProjectView; label: string; count?: number; icon: LucideIcon; href: string };
 
-function viewItems(projectId: string, branchCount: number | undefined): ViewItem[] {
-  return [
+/** `settings`: whether the user sets the project up: on a team's own, only its admins do. */
+function viewItems(projectId: string, branchCount: number | undefined, settings: boolean): ViewItem[] {
+  const items: ViewItem[] = [
     { id: "sessions", label: "Chats", icon: MessagesSquare, href: projectViewHref(projectId, "sessions") },
     { id: "branches", label: "Branches", count: branchCount, icon: GitBranch, href: projectViewHref(projectId, "branches") },
     { id: "settings", label: "Settings", icon: Settings, href: projectViewHref(projectId, "settings") },
   ];
+  return settings ? items : items.filter((item) => item.id !== "settings");
 }
 
 const itemName = (item: ViewItem) => (item.count !== undefined ? `${item.label} (${item.count})` : item.label);
@@ -72,11 +74,11 @@ const itemName = (item: ViewItem) => (item.count !== undefined ? `${item.label} 
  * The views as the branch header's segmented control (`BranchViews`), each going to its page and the one shown marked.
  * `iconsOnly` where the header is narrow: each keeps its name as its tooltip and accessible name, Branches its count.
  */
-function ProjectViews({ projectId, current, branchCount, iconsOnly }: { projectId: string; current: ProjectView; branchCount: number | undefined; iconsOnly: boolean }) {
+function ProjectViews({ projectId, current, branchCount, settings, iconsOnly }: { projectId: string; current: ProjectView; branchCount: number | undefined; settings: boolean; iconsOnly: boolean }) {
   return (
     <nav aria-label="Project views" className="shrink-0">
       <ul className="flex h-7 items-stretch overflow-hidden rounded-lg border border-border">
-        {viewItems(projectId, branchCount).map((item) => {
+        {viewItems(projectId, branchCount, settings).map((item) => {
           const Icon = item.icon;
           const marked = current === item.id;
           return (
@@ -99,8 +101,8 @@ function ProjectViews({ projectId, current, branchCount, iconsOnly }: { projectI
 }
 
 /** The views as the menu's items where the header has no room for them (the phone's shape): the one shown checked. */
-function ProjectViewMenuItems({ projectId, current, branchCount }: { projectId: string; current: ProjectView; branchCount: number | undefined }) {
-  return viewItems(projectId, branchCount).map((item) => {
+function ProjectViewMenuItems({ projectId, current, branchCount, settings }: { projectId: string; current: ProjectView; branchCount: number | undefined; settings: boolean }) {
+  return viewItems(projectId, branchCount, settings).map((item) => {
     const Icon = item.icon;
     const shown = current === item.id;
     return (
@@ -263,7 +265,11 @@ export function ProjectPageHeader({ projectId, leading }: { projectId: string; l
   const view = useProjectView(projectId);
   const project = useProject(projectId);
   const remote = useProjectRemote(projectId);
-  const readers = projectReadersWords(useProjectReaders(projectId));
+  // A team's own project is the whole team's: its line names the team, and nobody else reads it.
+  const team = project?.project.team ?? null;
+  const shared = projectReadersWords(useProjectReaders(projectId));
+  const readers = team ? { short: `${team.name}'s own`, long: `Everyone in ${team.name} works in its chats.` } : shared;
+  const settings = !team || team.role === "admin";
   const branchesQuery = useProjectBranches(projectId);
   const name = project?.name ?? "Project";
   const archived = !!project && isArchivedProject(project.project);
@@ -281,10 +287,10 @@ export function ProjectPageHeader({ projectId, leading }: { projectId: string; l
   const context = <ContextLine remote={remote} readers={readers} />;
   // The phone's shape says who reads the project under Share… in its menu, not on the line.
   const compactContext = <ContextLine remote={remote} readers={null} />;
-  const fold = useHeaderFold(JSON.stringify([name, contextText, branchCount ?? null, view, archived]));
+  const fold = useHeaderFold(JSON.stringify([name, contextText, branchCount ?? null, view, archived, settings]));
   const level = fold.level;
-  const target: ProjectMenuTarget | null = project ? { id: projectId, slug: project.project.slug, archive: project.project.archive } : null;
-  const views = <ProjectViewMenuItems projectId={projectId} current={view} branchCount={branchCount} />;
+  const target: ProjectMenuTarget | null = project ? { id: projectId, slug: project.project.slug, archive: project.project.archive, team } : null;
+  const views = <ProjectViewMenuItems projectId={projectId} current={view} branchCount={branchCount} settings={settings} />;
   const menu = (compact: boolean) =>
     target ? <ProjectHeaderMenu project={target} label={name} compact={compact} views={views} newChat={newChat} sharing={readers?.long} /> : <div className="size-9 shrink-0" aria-hidden="true" />;
 
@@ -315,7 +321,7 @@ export function ProjectPageHeader({ projectId, leading }: { projectId: string; l
               <TitleBlock name={name} context={context} tooltip={tooltip} compact={false} />
             </div>
             <div data-header-part="fixed" className="ml-auto flex shrink-0 items-center gap-2">
-              <ProjectViews projectId={projectId} current={view} branchCount={branchCount} iconsOnly={level >= HEADER_FOLD.viewIcons} />
+              <ProjectViews projectId={projectId} current={view} branchCount={branchCount} settings={settings} iconsOnly={level >= HEADER_FOLD.viewIcons} />
               <NewChatButton newChat={newChat} short={level >= HEADER_FOLD.wordsShort} projectName={name} />
               <div className="-mr-1 flex shrink-0 items-center">{menu(false)}</div>
             </div>

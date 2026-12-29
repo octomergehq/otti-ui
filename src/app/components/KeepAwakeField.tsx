@@ -9,7 +9,8 @@
  */
 import { useId, useState } from "react";
 import { Coffee } from "lucide-react";
-import { client, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,7 @@ export function KeepAwakeField({ keepAwake, save, labelClassName = "text-[13px] 
 
 /** The field for a connected worker or remote (`id` its label) or a browser (`id` its ID). */
 export function ClientKeepAwakeField({ kind, id, keepAwake }: { kind: "worker" | "browser"; id: string; keepAwake: KeepAwakeView }) {
+  const { client } = useAccount();
   return (
     <KeepAwakeField
       keepAwake={keepAwake}

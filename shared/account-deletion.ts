@@ -37,6 +37,10 @@ export const accountDeletionViewSchema = z.object({
       /** A team only this account is in, whose Team plan renews: the team goes with the account, so its plan is
        * cancelled first, on the team's Billing tab. */
       z.object({ code: z.literal("team_plan_renews"), message: z.string(), team: z.object({ slug: z.string(), name: z.string() }), renewsAt: z.string().nullable() }),
+      /** A team only this account is in, with projects of its own: the team goes with the account, so they are deleted
+       * first, on the team's Workers page. */
+      z.object({ code: z.literal("team_projects"), message: z.string(), team: z.object({ slug: z.string(), name: z.string() }) }),
+      z.object({ code: z.literal("team_repair"), message: z.string(), team: z.object({ slug: z.string(), name: z.string() }) }),
       z.object({ code: z.literal("last_administrator"), message: z.string() }),
     ]),
   ),

@@ -7,7 +7,8 @@
 import { useState } from "react";
 import { Link } from "@richie-router/react";
 import { Globe, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { api, client, isErrorResponse, queryClient } from "@/api/client";
+import { isErrorResponse, queryClient, type client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,6 +69,7 @@ function LastUsed({ value }: { value: string | null }) {
 
 /** Adding a host, or replacing a host's credential (`host` given). */
 function CredentialSheet({ host, open, onOpenChange }: { host: HostView | null; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { client } = useAccount();
   const [hostValue, setHostValue] = useState(() => (host ? labelOf(host) : ""));
   const [username, setUsername] = useState("");
   const [token, setToken] = useState("");
@@ -178,6 +180,7 @@ function CredentialSheet({ host, open, onOpenChange }: { host: HostView | null; 
 
 /** A host's details: its credential, Check access on a repository, and its projects. */
 function HostDetails({ host, onReplace, onRemove }: { host: HostView; onReplace: () => void; onRemove: () => void }) {
+  const { client } = useAccount();
   const label = labelOf(host);
   const [repository, setRepository] = useState("");
   const [busy, setBusy] = useState(false);
@@ -292,7 +295,8 @@ function HostDetails({ host, onReplace, onRemove }: { host: HostView; onReplace:
 
 /** Settings → Git → HTTPS hosts. */
 export function HttpsHostsSettings() {
-  const query = api.listGitHttpsHosts.useQuery({ queryKey: HTTPS_HOSTS_QUERY_KEY, queryData: {} });
+  const { api, client, key, team } = useAccount();
+  const query = api.listGitHttpsHosts.useQuery({ queryKey: key(HTTPS_HOSTS_QUERY_KEY), queryData: {} });
   const hosts = query.data?.payload.hosts ?? [];
   const loaded = Boolean(query.data);
   const [sheet, setSheet] = useState<{ open: boolean; host: HostView | null }>({ open: false, host: null });
@@ -349,8 +353,8 @@ export function HttpsHostsSettings() {
   return (
     <SettingsSection
       id="https-hosts"
-      title="HTTPS hosts"
-      description="Account credentials for git hosts you reach over HTTPS: a username and access token per host."
+      title={team ? "Access tokens" : "HTTPS hosts"}
+      description={team ? `For ${team.name}'s repositories reached over HTTPS.` : "Account credentials for git hosts you reach over HTTPS: a username and access token per host."}
       docs={{ page: "platform/git-remotes", anchor: "https-hosts-account-credentials" }}
       actions={
         <Button type="button" size="sm" className={TOUCH_BUTTON} disabled={!loaded} onClick={() => setSheet({ open: true, host: null })}>
@@ -359,13 +363,13 @@ export function HttpsHostsSettings() {
         </Button>
       }
     >
-      <MoreDetails summary="How HTTPS hosts work">
+      {team ? null : <MoreDetails summary="How HTTPS hosts work">
         <p>
           A project's HTTPS remote uses its own credential when you give it one, else your credential for its host here, else none (a public
           repository). Your agents' git commands use these credentials anywhere, for example <code>git clone</code> in a chat without a project. {PRODUCT_NAME}
           keeps tokens encrypted and never shows them; a token acts as you on its host, so give it only the access {PRODUCT_NAME} needs.
         </p>
-      </MoreDetails>
+      </MoreDetails>}
       {query.isLoading ? (
         <LoadingState label="Loading HTTPS hosts…" />
       ) : query.isError && !loaded ? (
@@ -376,7 +380,7 @@ export function HttpsHostsSettings() {
           label="HTTPS hosts"
           getKey={labelOf}
           search={{ placeholder: "Search hosts", text: labelOf }}
-          empty={<EmptyState>No HTTPS hosts yet. Add one to use one access token for all your repositories there.</EmptyState>}
+          empty={<EmptyState>{team ? "No access tokens yet." : "No HTTPS hosts yet. Add one to use one access token for all your repositories there."}</EmptyState>}
           renderItem={(host) => {
             const label = labelOf(host);
             return (

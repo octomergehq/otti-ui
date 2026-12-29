@@ -19,7 +19,8 @@ import { useConversationFacts } from "@/app/sidebar/subagent-tree";
 import { filterCount, statusFilter, writtenFilter } from "@/app/sidebar/head-state";
 import { AppLink } from "@/app/teams/team-ui";
 import { allOfChatFilters, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
-import { teamArchivePath } from "../../../shared/teams";
+import { teamArchivePath, teamWorkersPath } from "../../../shared/teams";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useTeamHeadState } from "./team-head-state";
 import { conversationRoots, teamItem, TEAM_FILTERED_PAGE, TEAM_FLAT_PAGE, TEAM_GROUP_PAGE, useTeamWorkQuery, type TeamItem, type TeamWorkResponse } from "./team-list-data";
 import { buildTeamListModel, type TeamMember } from "./team-list-model";
@@ -89,6 +90,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
         row.id,
         teamItem(row, {
           team: data.team,
+          viewerId,
           readerProjectId: repositories.get(row.repositoryKey)?.readerProjectId ?? null,
           canManage: branch?.canManage ?? false,
           review: branch?.review ?? null,
@@ -97,7 +99,7 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
       );
     }
     return result;
-  }, [data]);
+  }, [data, viewerId]);
   const families = useMemo(() => buildSessionFamilies([...items.values()].map((item) => item.session)), [items]);
   // Sub-agents' groups (the sidebar's tree): the pages' own, remembered on the device; under a filter, the way to its
   // matches is open until closed for it.
@@ -138,8 +140,28 @@ export function TeamList({ team, viewerId, children }: { team: string; viewerId:
             </>
           ) : (
             <>
-              Nothing is shared with {data.team.name} yet. Share a chat from its menu (<span className="font-medium">Share…</span>) or from a
-              launch link's dialog.
+              {data.team.accountId ? (
+                <>
+                  No chats yet.{" "}
+                  <AppLink href={APP_ROUTE_PATHS.newChat} className="font-medium text-foreground underline-offset-4 hover:underline">
+                    Start one
+                  </AppLink>{" "}
+                  in a project of {data.team.name}&apos;s, or share
+                </>
+              ) : (
+                <>Nothing is shared with {data.team.name} yet. Share</>
+              )}{" "}
+              a chat of yours from its menu (<span className="font-medium">Share…</span>).
+              {data.team.role === "admin" && !data.team.accountId ? (
+                <>
+                  {" "}
+                  To work in the same chats,{" "}
+                  <AppLink href={teamWorkersPath(data.team.slug)} className="font-medium text-foreground underline-offset-4 hover:underline">
+                    set up {data.team.name}&apos;s workers
+                  </AppLink>
+                  .
+                </>
+              ) : null}
             </>
           )}
         </div>

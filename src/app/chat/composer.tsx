@@ -36,6 +36,7 @@
  */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ClipboardPaste, FolderOpen, Paperclip, Upload } from "lucide-react";
+import { useAccount } from "@/app/account-scope";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { MESSAGE_MAX_CHARACTERS, messageLength } from "@ricsam/r5d-api/message-length";
@@ -200,7 +201,7 @@ export interface ComposerProps {
   /** Null: no worker chip (a remediation chat's messages can't choose one). */
   worker: ComposerWorker | null;
   /** The chat's browser chip, after the worker's: in a narrow box the two are one chip with one menu. Its menu offers
-   * to connect a browser when there is none. */
+   * to connect a browser when there is none. A team's own chat shows none: its agents have no browser. */
   browser?: ComposerBrowser | null;
   /** More chips after the worker and the browser: a locked model or worker, which share the row as `NAME_CHIP_CLASS` says. */
   chips?: ReactNode;
@@ -317,11 +318,12 @@ export function Composer({
   artifacts,
   model,
   worker,
-  browser,
+  browser: chatBrowser,
   chips,
   context,
   actions,
 }: ComposerProps) {
+  const browser = useAccount().team ? null : chatBrowser;
   const [isDragOver, setIsDragOver] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);

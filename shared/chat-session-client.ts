@@ -5,6 +5,7 @@ import type { SendChatSessionMessageAck } from "./chat-send";
 import { DRAFT_CHANGED, type QueuedMessageUpdate, type SaveSessionDraft, type SendSessionDraft, type SessionDraft } from "./session-draft";
 import type { QueuedMessageHold } from "./queued-message-hold";
 import { isPinned, type ChatPin, type ChatPins } from "./chat-pins";
+import type { ChatDeletion } from "./chat-deletion";
 import { chatReducer, initialState, type HeroChatAction } from "./chat-state";
 import { runtimeJson } from "@ricsam/r5d-api/runtime";
 import { readJsonResponse } from "./http-response";
@@ -23,13 +24,15 @@ import {
 } from "./session-choices";
 import { OptimisticPreference, type PreferenceView } from "./optimistic-preference";
 import { sessionTargetScopeKey } from "./session-target";
+import { outlineGapAt } from "./chat-outline";
 import {
   DEFAULT_CHAT_WINDOW_SIZE,
   isWindowedConversation,
+  loadedIdsByDepth,
+  MAX_KEPT_ITEMS,
   mergeConversationWindow,
   mergeHistoryPage,
   mergeItemBody,
-  pathIdsByDepth,
   windowFromFullConversation,
   type ChatHistoryPage,
   type ChatItemBody,
@@ -46,6 +49,11 @@ class ChatSessionHttpError extends Error {
     readonly data?: unknown,
   ) { super(message); }
 }
+
+/** Until a part of the path that didn't come is asked for again. */
+const LOAD_RETRY_MS = 5_000;
+/** The chat has no such message: it was deleted from it, or never was in it. */
+export class MissingMessageError extends Error {}
 
 /** A read the transport's `readGate` held back for good: the session is gone, and the server would answer 404. */
 class ChatGoneError extends ChatSessionHttpError {
@@ -96,6 +104,9 @@ function isRefusal(error: unknown): boolean {
 
 export type WindowedChatSession = ChatSession & { conversation: WindowedConversation };
 
+/** What an outline describes of a path that has a message since: its leading items, as they were under their head. */
+type HeldOutline = { length: number; head: string };
+
 /** The view a request was made against. Its response patches the view only while the view is unchanged. */
 type Basis = {
   version: number;
@@ -105,8 +116,8 @@ type Basis = {
   through: string | null;
   focus?: string;
   reset: boolean;
-  /** The request asked for the complete outline. */
-  outline: boolean;
+  /** The view's outline describes its whole path, or a part of it; or the request asks for the complete one. */
+  outline: "current" | HeldOutline | "missing";
 };
 
 /** Add an accepted user message at the end of the displayed path when it extends the path. */
@@ -278,11 +289,17 @@ export class ChatSessionClient {
   private focus?: string;
   /** The next poll requests a fresh window instead of a delta. */
   private resetView = false;
-  /**
-   * The view's outline no longer describes its path: an accepted message was
-   * added to the path locally. The next delta carries the complete outline.
-   */
-  private outlineStale = false;
+  /** What the view's outline describes while the path has an accepted message that was added to it here: the next
+   * delta's outline goes on from there. */
+  private heldOutline: HeldOutline | null = null;
+  /** The view's outline has a gap the server no longer fills: the next delta carries the complete one. */
+  private outlineOutdated = false;
+  /** A section of the path is loading, and until when no other is asked for, after one the server didn't have. */
+  private loadingSection = false;
+  private sectionsAfter = 0;
+  /** The last page of the path that was asked for didn't come; and the timer after which the view looks for it again. */
+  private loadFailed = false;
+  private lookingAgain?: ReturnType<typeof setTimeout>;
   /**
    * The last complete conversation from a server without the window protocol
    * (blue-green overlap), or from a complete snapshot this client started from.
@@ -303,8 +320,8 @@ export class ChatSessionClient {
   private readonly onOnline = () => this.repoll();
   /** Path depths requested by history pages in flight, so overlapping scroll loads request each depth once. */
   private loadingDepths = new Map<number, symbol>();
-  /** History pages that got no answer: asked for again once a poll gets through. */
-  private missedPages: Array<[number, number]> = [];
+  /** A history page got no answer: the view looks for what its reader needs then once a poll gets through. */
+  private missedPage = false;
   /** How often a read (a history page, an item's body) has gone without an answer (`readAgain`). */
   private unanswered = new Map<string, number>();
   private fullItems = new Set<string>();
@@ -312,6 +329,10 @@ export class ChatSessionClient {
   /** Only the latest explicit navigation may replace the displayed path. */
   private navigationVersion = 0;
   private searchPinned = false;
+  /** The items the reader has in view (`watchView`). */
+  private inView: () => readonly string[] = () => [];
+  /** The reader goes to the latest messages: what they have in view stays behind. */
+  private leavesView = false;
   /** The message that is being edited here (`keepBranch`), with the branch the reader had chosen and the head as the edit started. */
   private edited?: { itemId: string; chosen: string | null; head: string };
   /** This transport owns the session's unacknowledged message (see `observeOnly`). */
@@ -389,7 +410,7 @@ export class ChatSessionClient {
     for (const node of Object.values(conversation.responses)) {
       if (!view.window.items[node.id] && node.parent === null && view.window.path.length === 0) {
         view = appendAccepted(view, node, node.id);
-        this.outlineStale = true;
+        this.heldOutline = { length: 0, head: "" };
       }
     }
     return view;
@@ -425,19 +446,39 @@ export class ChatSessionClient {
     return this.connected;
   }
   private basis(): Basis {
+    const { head, window } = this.state.conversation;
+    // A state kept from before may have an outline of only a part of its path, too.
+    const describes = window.outline && !this.outlineOutdated ? (this.heldOutline ?? (window.outline.length === window.path.length ? "current" : "missing")) : "missing";
     return {
       version: this.viewVersion,
       since: this.syncRevision,
-      leaf: this.state.conversation.window.path.leaf,
-      head: this.state.conversation.head,
+      leaf: window.path.leaf,
+      head,
       through: this.through,
       focus: this.focus,
       reset: this.resetView,
-      outline: this.outlineStale || !this.state.conversation.window.outline,
+      outline: describes,
     };
   }
-  private windowQuery(basis: Basis) {
-    const query = new URLSearchParams({ window: String(this.windowSize) });
+  /** What the view can't do without: the message that is edited, and what the reader has in view. */
+  private kept(): string[] {
+    const kept = [...new Set([...(this.edited ? [this.edited.itemId] : []), ...(this.leavesView ? [] : this.inView())])];
+    return kept.length > MAX_KEPT_ITEMS ? [...kept.slice(0, MAX_KEPT_ITEMS - 1), kept.at(-1)!] : kept;
+  }
+  /** Whether an answer takes some of that away: a window, or a whole outline with gaps, takes the place of what the view
+   * holds. */
+  private takesAway(answer: ChatSession["conversation"]): boolean {
+    if (!isWindowedConversation(answer)) return false;
+    const { kind, items, outline } = answer.window;
+    if (kind === "delta" && (!outline || outline.from !== undefined)) return false;
+    const held = kind === "delta" ? this.state.conversation.window.items : items;
+    return this.kept().some((id) => {
+      const item = items[id] ?? held[id];
+      return !item || !!outlineGapAt(outline, item.depth);
+    });
+  }
+  private windowQuery(basis: Basis, keep: readonly string[] = this.kept()) {
+    const query = new URLSearchParams({ window: String(this.windowSize), sections: "1" });
     if (!basis.reset && (this.synced || basis.since > 0)) {
       query.set("since", String(basis.since));
       if (basis.leaf) query.set("leaf", basis.leaf);
@@ -445,10 +486,15 @@ export class ChatSessionClient {
       // appends a message, nor a message being edited when somebody else moves the
       // head; the outline still needs the head the view was made under.
       query.set(this.searchPinned || this.edited ? "viewHead" : "head", basis.head);
-      if (basis.outline) query.set("outline", "full");
+      if (basis.outline !== "current") query.set("outline", "full");
+      if (typeof basis.outline === "object") {
+        query.set("held", String(basis.outline.length));
+        query.set("viewHead", basis.outline.head);
+      }
     }
     if (basis.through) query.set("through", basis.through);
     if (basis.focus) query.set("around", basis.focus);
+    for (const itemId of keep) query.append("keep", itemId);
     // A server without the window protocol pages raw nodes after this cursor;
     // the complete snapshot it also returns is all this client needs.
     query.set("after", String(basis.since));
@@ -477,8 +523,9 @@ export class ChatSessionClient {
         view = mergeConversationWindow(patch ? this.state.conversation : undefined, incoming);
         kept = patch ? (incoming.window.retain ?? 0) : 0;
         outlineLost = !!patch && !!incoming.window.outline && !view.window.outline;
-        // A complete outline describes the path it came with.
-        if (incoming.window.outline && incoming.window.outline.from === undefined) this.outlineStale = false;
+        // The view is the server's now, and so is its outline: a delta goes on from what the request said of it.
+        this.heldOutline = null;
+        if (incoming.window.outline && incoming.window.outline.from === undefined) this.outlineOutdated = false;
         this.protocol = "window";
         this.legacy = undefined;
       }
@@ -492,16 +539,20 @@ export class ChatSessionClient {
       if (incoming.head !== this.state.conversation.head) this.through = null;
       this.legacy = incoming;
       view = windowFromFullConversation(incoming, this.through);
-      this.outlineStale = false;
+      this.heldOutline = null;
+      this.outlineOutdated = false;
     }
-    const next = chatReducer(this.state, { type: "SYNC_SERVER", payload: { ...data, conversation: view ?? this.state.conversation } });
+    // Without a view to take, the session counts by its own revision: what an older one says never takes a newer one's
+    // place, such as a question that was answered since.
+    const current = this.state.conversation;
+    const next = chatReducer(this.state, { type: "SYNC_SERVER", payload: { ...data, conversation: view ?? { ...current, revision: Math.min(incoming.revision, current.revision) } } });
     if (!view) return { next: { ...next, conversation: this.state.conversation }, applied: false };
     this.syncRevision = incoming.revision;
     this.viewVersion += 1;
     this.synced = true;
     this.through = view.window.path.through;
     if (basis?.focus === this.focus) this.focus = undefined;
-    if (basis?.reset) this.resetView = false;
+    if (basis?.reset) this.resetView = this.leavesView = false;
     if (outlineLost) {
       this.resetView = true;
       this.repoll();
@@ -629,6 +680,7 @@ export class ChatSessionClient {
     ++this.epoch;
     this.connected = false;
     clearTimeout(this.timer);
+    clearTimeout(this.lookingAgain);
     connectedClients.delete(this);
     if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onVisibility);
     if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
@@ -684,7 +736,11 @@ export class ChatSessionClient {
       const before = this.changeMark();
       const draftChanges = this.draftChanges;
       const pinChanges = this.pinChanges;
-      const data = await this.request(this.windowQuery(basis));
+      // The readers of a published chat make the same poll, which the server answers once for all of them: it doesn't say what
+      // this one has in view. Only when its answer would take that away it is made again with it.
+      const answer = await this.request(this.windowQuery(basis, []));
+      if (epoch !== this.epoch) return;
+      const data = this.takesAway(answer.conversation) ? await this.request(this.windowQuery(basis)).catch(() => answer) : answer;
       if (epoch !== this.epoch) return;
       received = true;
       if (data.conversation?.id !== this.sessionId) throw new Error("The chat's identity changed");
@@ -697,7 +753,8 @@ export class ChatSessionClient {
       }, data);
       this.quietPolls = this.changeMark() === before ? this.quietPolls + 1 : 0;
       for (const listener of this.pollingErrors) listener(null);
-      for (const [start, end] of this.missedPages.splice(0)) void this.loadRange(start, end);
+      if (this.missedPage) this.lookAgain(0);
+      this.missedPage = false;
       // A message without r5d's answer goes again, unless a send of it still
       // waits for one; one r5d refused is no longer pending.
       if (this.pending && this.sending === 0) {
@@ -772,14 +829,29 @@ export class ChatSessionClient {
     this.viewVersion += 1;
     this.repoll();
   }
+  /** `inView`: the items the reader has in view, in their order, which stay there while the chat changes elsewhere. Null
+   * once nothing shows them. */
+  watchView(inView: (() => readonly string[]) | null) {
+    this.inView = inView ?? (() => []);
+  }
+  /**
+   * The edit of a message was sent from here: the view goes on with the branch it starts, also where a search, a link or a
+   * pin had led to the message. A branch chosen with ‹ 1/2 › lets go by itself, since the edit moves the head.
+   */
+  leaveSearchResult() {
+    if (!this.searchPinned) return;
+    this.searchPinned = false;
+    this.viewVersion += 1;
+    this.repoll();
+  }
   /** Load a search hit and its surrounding branch without moving the conversation head. */
   async showSearchResult(itemId: string, signal?: AbortSignal): Promise<boolean> {
     const navigation = ++this.navigationVersion;
-    const query = new URLSearchParams({ window: String(this.windowSize), around: itemId });
+    const query = new URLSearchParams({ window: String(this.windowSize), around: itemId, sections: "1", ...(this.edited ? { keep: this.edited.itemId } : {}) });
     const data = await this.request(`?${query}`, "GET", undefined, signal) as ChatSession;
     if (signal?.aborted || navigation !== this.navigationVersion) return false;
     if (data.conversation.id !== this.sessionId || !data.conversation.responses[itemId]) {
-      throw new Error("This message is no longer available. Search again to refresh the results.");
+      throw new MissingMessageError("This message is no longer available. Search again to refresh the results.");
     }
     if (data.conversation.revision < this.syncRevision) {
       throw new Error("The chat changed while loading this message. Select the result again.");
@@ -792,12 +864,13 @@ export class ChatSessionClient {
   /** Whether the view follows the head with the head's latest items loaded. */
   atLiveEnd(): boolean {
     const view = this.state.conversation;
-    if (view.window.path.through) return false;
-    const ids = pathIdsByDepth(view);
+    const { through, active, length } = view.window.path;
+    if (through) return false;
+    const ids = loadedIdsByDepth(view);
     // After a rewind the displayed path continues below the head; its window ends at the head.
-    const headDepth = view.window.path.active - 1;
-    const end = headDepth >= 0 && headDepth < ids.length - 1 ? headDepth + 1 : ids.length;
-    return ids.slice(Math.max(0, end - this.windowSize), end).every((id) => id !== undefined);
+    const end = active > 0 ? active : length;
+    for (let depth = Math.max(0, end - this.windowSize); depth < end; depth++) if (!ids.has(depth)) return false;
+    return true;
   }
   /** Return to the live branch at the head with its latest items. */
   followHead() {
@@ -811,22 +884,45 @@ export class ChatSessionClient {
       this.set({ ...this.state, conversation: windowFromFullConversation(this.legacy, null) });
       return;
     }
-    this.resetView = true;
+    this.resetView = this.leavesView = true;
     this.repoll();
   }
   /** Load the path items at depths [from, to) that the view neither holds nor is loading. */
   async loadRange(from: number, to: number) {
-    const leaf = this.state.conversation.window.path.leaf;
+    const { leaf, length } = this.state.conversation.window.path;
     if (!leaf || this.legacy) return;
-    const ids = pathIdsByDepth(this.state.conversation);
+    const ids = loadedIdsByDepth(this.state.conversation);
     const pages: Array<[number, number]> = [];
-    for (let depth = Math.max(0, from); depth < Math.min(to, ids.length); depth++) {
-      if (ids[depth] !== undefined || this.loadingDepths.has(depth)) continue;
+    for (let depth = Math.max(0, from); depth < Math.min(to, length); depth++) {
+      if (ids.has(depth) || this.loadingDepths.has(depth)) continue;
       const last = pages.at(-1);
       if (last && last[1] === depth && depth - last[0] < this.windowSize) last[1] = depth + 1;
       else pages.push([depth, depth + 1]);
     }
     await Promise.all(pages.map(([start, end]) => this.loadPage(leaf, start, end)));
+  }
+  /**
+   * Load the section of the path that holds `depth`, in a gap of the outline:
+   * its blocks, and its items from `depth` on. One at a time, as a reader who
+   * has moved on meanwhile needs another one.
+   */
+  async loadSection(depth: number) {
+    const view = this.state.conversation;
+    const leaf = view.window.path.leaf;
+    const gap = outlineGapAt(view.window.outline, depth);
+    if (!leaf || !gap || this.loadingSection) return;
+    if (Date.now() < this.sectionsAfter) return this.lookAgain(this.sectionsAfter - Date.now());
+    this.loadingSection = true;
+    try {
+      const applied = await this.loadPage(leaf, depth, Math.min(gap.to + 1, depth + this.windowSize), true);
+      if (!applied || !outlineGapAt(this.state.conversation.window.outline, depth)) return;
+      // The server divides the chat otherwise by now, or takes no request for a section: a release came or went.
+      this.sectionsAfter = Date.now() + LOAD_RETRY_MS;
+      this.outlineOutdated = true;
+      this.repoll();
+    } finally {
+      this.loadingSection = false;
+    }
   }
   /**
    * Whether a read that failed is made again with the next poll that gets
@@ -843,28 +939,45 @@ export class ChatSessionClient {
     this.unanswered.delete(read);
     return false;
   }
-  private async loadPage(leaf: string, start: number, end: number) {
+  /** Loads one page of the path, with the outline of its section for `section`. Returns whether the view took it. */
+  private async loadPage(leaf: string, start: number, end: number, section = false): Promise<boolean> {
     const read = `history ${start}-${end}`;
     const token = Symbol("history page");
+    const epoch = this.epoch;
     for (let depth = start; depth < end; depth++) this.loadingDepths.set(depth, token);
     try {
-      const query = new URLSearchParams({ leaf, from: String(start), limit: String(end - start) });
+      const query = new URLSearchParams({ leaf, from: String(start), limit: String(end - start), ...(section ? { outline: "1" } : {}) });
       const page = (await this.request(`/history?${query}`)) as ChatHistoryPage;
       this.unanswered.delete(read);
-      if (page.id !== this.sessionId) return;
+      if (page.id !== this.sessionId) return false;
+      this.loadFailed = false;
       // Applies only while the page's leaf is still on the displayed path.
       const merged = mergeHistoryPage(this.state.conversation, page);
-      if (merged) {
-        this.set({ ...this.state, conversation: merged });
-        this.refreshFullItems(merged);
-      }
+      if (!merged) return false;
+      this.set({ ...this.state, conversation: merged });
+      this.refreshFullItems(merged);
+      return true;
     } catch (error) {
-      if (this.readAgain(read, error)) this.missedPages.push([start, end]);
-      // A path that changed while the page loaded is shown by the next poll.
-      else if (!(error instanceof ChatSessionHttpError && error.status === 409)) this.fail(error);
+      if (this.readAgain(read, error)) {
+        this.missedPage = true;
+        return false;
+      }
+      // A path that changed while the page loaded is shown by the next poll. Of failures in a row the first is told.
+      if (!(error instanceof ChatSessionHttpError && error.status === 409)) {
+        if (!this.loadFailed) this.fail(error);
+        this.loadFailed = true;
+      }
+      if (epoch === this.epoch) this.lookAgain(LOAD_RETRY_MS);
+      return false;
     } finally {
       for (let depth = start; depth < end; depth++) if (this.loadingDepths.get(depth) === token) this.loadingDepths.delete(depth);
     }
+  }
+  /** A part of the path didn't come, and nothing the view shows changed, so nothing would ask for it again: in a moment
+   * the view looks once more for what its reader needs then. */
+  private lookAgain(after: number) {
+    clearTimeout(this.lookingAgain);
+    this.lookingAgain = setTimeout(() => this.set({ ...this.state, conversation: { ...this.state.conversation } }), after);
   }
   /** Replace summarized items with their full bodies (expanded tool panels, reasoning). */
   loadItemBodies(ids: string[]) {
@@ -942,6 +1055,7 @@ export class ChatSessionClient {
    * the send or by a later resend, it is reported to `onMessageAccepted`.
    */
   async sendMessage(payload: UserMessagePayload): Promise<SendChatSessionMessageAck> {
+    await this.wentBack();
     // Product DTOs contain ordinary optional properties (e.g. no active plan).
     // Freeze the same JSON wire shape that fetch sends before canonical hashing;
     // the strict native serializer continues rejecting non-JSON runtime inputs.
@@ -995,7 +1109,8 @@ export class ChatSessionClient {
     // basis stays the same, so the next delta still covers everything after it.
     const conversation = accepted ? appendAccepted(this.state.conversation, accepted.node, accepted.conversationHead) : this.state.conversation;
     // The held outline describes the path without the accepted message.
-    if (conversation.window.path !== this.state.conversation.window.path) this.outlineStale = true;
+    const before = this.state.conversation;
+    if (conversation.window.path !== before.window.path) this.heldOutline ??= { length: before.window.path.length, head: before.head };
     this.set({
       ...this.state,
       conversation,
@@ -1182,6 +1297,7 @@ export class ChatSessionClient {
   }
   /** Send exactly the draft revision shown as an ordinary message; it is a message from then on. */
   async sendDraft(request: SendSessionDraft): Promise<SendChatSessionMessageAck> {
+    await this.wentBack();
     this.draftChanges += 1;
     try {
       const ack = (await this.request("/draft/send", "POST", request)) as SendChatSessionMessageAck;
@@ -1244,6 +1360,22 @@ export class ChatSessionClient {
    * was on there, where those are choices.
    * Rejects with the server error; the caller reports it.
    */
+  /**
+   * Runs what takes the chat back to an older message (Continue from here), from its first question to the server on. It
+   * says whether the chat continues from there. A message sent meanwhile belongs there, and waits for it.
+   */
+  goBack(work: () => Promise<boolean>): Promise<boolean> {
+    this.headRefusal = "";
+    const going = work().finally(() => { if (this.goingBack === going) this.goingBack = null; });
+    this.goingBack = going;
+    return going;
+  }
+  private goingBack: Promise<boolean> | null = null;
+  /** Why the server refused the last way back. */
+  private headRefusal = "";
+  private async wentBack(): Promise<void> {
+    if (this.goingBack && !(await this.goingBack.catch(() => false))) throw new Error(`Not sent: the chat didn't go back to that message. ${this.headRefusal}`.trimEnd());
+  }
   moveHead(nodeId: string, choices?: Pick<ContinueChoices, "subagents" | "subagentSessionIds" | "branch" | "confirmPendingToolReplay">) {
     ++this.navigationVersion;
     this.searchPinned = false;
@@ -1251,7 +1383,26 @@ export class ChatSessionClient {
     this.focus = undefined;
     // A poll in flight was computed for the previous head and selection.
     this.viewVersion += 1;
-    return this.mutate("/conversation/head", "POST", { nodeId, ...(choices && Object.keys(choices).length ? { choices } : {}) }, { report: false });
+    return this.mutate("/conversation/head", "POST", { nodeId, ...(choices && Object.keys(choices).length ? { choices } : {}) }, { report: false }).catch((error: unknown) => {
+      this.headRefusal = error instanceof Error ? error.message : "";
+      throw error;
+    });
+  }
+  /**
+   * Erase a message, a tool call or a fold of tool calls from the chat, for good. The view stays on the branch it
+   * shows. Rejects with why it wasn't, which the caller reports.
+   */
+  async deleteContent(deletion: ChatDeletion): Promise<void> {
+    // A poll in flight was computed with what goes.
+    this.viewVersion += 1;
+    try {
+      await this.mutate("/conversation/delete", "POST", deletion, { report: false });
+    } catch (error) {
+      if (error instanceof ChatSessionHttpError && error.fromServer) throw error;
+      // It may be gone all the same: the next poll shows it.
+      this.repoll();
+      throw new Error("The server didn't answer. Check your connection and try again.");
+    }
   }
   /** Stop this chat, with its working subagents unless `subagents` is
    * `continue`, and the user's optional reason for the agent that started it

@@ -248,6 +248,8 @@ export type RequestEnvVariablesResult = {
   quiet?: boolean;
   /** The agent that answered with r5dctl instead of the user. */
   answeredBy?: RequestAnswerer;
+  /** In a team's own chat, the member who gave the reply. Persisted display data: read through `replySentBy`. */
+  sentBy?: unknown;
   /** The agent that asked dismissed it itself, with this reason; `dismissed` is set too. Persisted display data: read through `userRequestAgentDismissal`. */
   agentDismissal?: unknown;
   /** The reply moved the chat to another worker first. Persisted display data: read through `normalizeMessageWorkerMove`. */

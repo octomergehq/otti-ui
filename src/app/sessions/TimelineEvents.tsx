@@ -45,6 +45,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { TONE } from "@/app/sidebar/tones";
+import { useViewerId } from "@/app/teams/team-ui";
 import { AGENT_MESSAGE_KIND_LABELS } from "@ricsam/r5d-api/message-kind";
 import type { SessionTableRunEvent } from "../../../contract";
 import { useRunEvents, useWait, type SessionTableRunEventsResponse } from "./table-data";
@@ -144,9 +145,14 @@ const NOTICE_VIEWS: Record<NonNullable<SessionTableRunEvent["notice"]>, { icon: 
   approval_decided: { icon: ShieldCheck, title: "Your decision on its request" },
 };
 
-/** An event as the card says it. `owner` is whose the session is: "You", or the teammate. */
-function eventView(event: SessionTableRunEvent, owner: string): EventView {
+/** Whose a session is, as its cards name who writes in it, and who reads them. */
+type Reader = { owner: string; viewerId: string | null };
+
+/** An event as the card says it. A person's message is the owner's ("You", or the teammate) unless it names its writer:
+ * a teammate with prompt access, or a member in a team's own chat. */
+function eventView(event: SessionTableRunEvent, { owner, viewerId }: Reader): EventView {
   const named = (fallback: string) => event.session?.name ?? fallback;
+  const writer = event.sentBy ? (event.sentBy.id === viewerId ? "You" : event.sentBy.name) : owner;
   const attached = event.attachments ? `${event.attachments === 1 ? "A file" : `${event.attachments} files`} attached` : "";
   switch (event.kind) {
     case "notice": {
@@ -156,7 +162,7 @@ function eventView(event: SessionTableRunEvent, owner: string): EventView {
       return { icon: view.icon, tone, title, subject: event.session ? named("a sub-agent") : null, text: event.text };
     }
     case "answer":
-      return { icon: ListChecks, title: `${event.from === "agent" ? named("Another agent") : event.from === "user" ? owner : PRODUCT_NAME} answered`, text: event.text };
+      return { icon: ListChecks, title: `${event.from === "agent" ? named("Another agent") : event.from === "user" ? writer : PRODUCT_NAME} answered`, text: event.text };
     case "resume":
       return { icon: Play, title: "Continued", text: event.text };
     case "stop":
@@ -167,7 +173,7 @@ function eventView(event: SessionTableRunEvent, owner: string): EventView {
       if (event.from === "agent") return { icon: Bot, title: named("Another agent"), subject: event.messageKind ? AGENT_MESSAGE_KIND_LABELS[event.messageKind] : null, text };
       if (event.from === "worker") return { icon: Server, title: "A worker", text };
       if (event.from === "platform") return { icon: MessageSquare, title: PRODUCT_NAME, text };
-      return { icon: MessageSquare, title: owner, subject: event.delivery === "force" ? "interrupted it" : null, text };
+      return { icon: MessageSquare, title: writer, subject: event.delivery === "force" ? "interrupted it" : null, text };
     }
   }
 }
@@ -201,7 +207,7 @@ function startView(run: RunView): EventView | null {
 }
 
 /** One run: what started it, then what reached it while it ran. */
-function RunDetails({ run, owner }: { run: RunView; owner: string }) {
+function RunDetails({ run, reader }: { run: RunView; reader: Reader }) {
   const start = startView(run);
   const started = run.events.filter((event) => !event.during);
   const during = run.events.filter((event) => event.during);
@@ -209,11 +215,11 @@ function RunDetails({ run, owner }: { run: RunView; owner: string }) {
     <div className="space-y-2">
       {start ? <EventLine view={start} lines={4} /> : null}
       {started.map((event, index) => (
-        <EventLine key={`start-${index}`} view={eventView(event, owner)} lines={4} />
+        <EventLine key={`start-${index}`} view={eventView(event, reader)} lines={4} />
       ))}
       {during.length ? <div className={cn("border-t border-border pt-1.5 text-[10.5px] font-medium tracking-[0.02em] uppercase", TONE.t3)}>While it ran</div> : null}
       {during.map((event, index) => (
-        <EventLine key={`during-${index}`} view={eventView(event, owner)} lines={2} aside={new Date(event.at).toLocaleTimeString(undefined, TIME)} />
+        <EventLine key={`during-${index}`} view={eventView(event, reader)} lines={2} aside={new Date(event.at).toLocaleTimeString(undefined, TIME)} />
       ))}
       {run.moreEvents ? <div className={TONE.t3}>{run.moreEvents.toLocaleString()} more while it ran</div> : null}
     </div>
@@ -221,19 +227,19 @@ function RunDetails({ run, owner }: { run: RunView; owner: string }) {
 }
 
 /** What started a run in one line: its first input, else how it went on by itself. */
-function firstView(run: RunView, owner: string): EventView {
+function firstView(run: RunView, reader: Reader): EventView {
   const first = run.events.find((event) => !event.during);
-  return startView(run) ?? (first ? eventView(first, owner) : { icon: RotateCw, title: "Continued by itself", text: "" });
+  return startView(run) ?? (first ? eventView(first, reader) : { icon: RotateCw, title: "Continued by itself", text: "" });
 }
 
 /** Each run of a merged segment, with its time and what started it. */
-function RunsList({ data, owner }: { data: SessionTableRunEventsResponse; owner: string }) {
+function RunsList({ data, reader }: { data: SessionTableRunEventsResponse; reader: Reader }) {
   return (
     <div className="space-y-2">
       {data.runs.map((run, index) => {
         const first = run.events.find((event) => !event.during);
         const more = run.events.filter((event) => event !== first).length + run.moreEvents;
-        return <EventLine key={`${run.startedAt}:${index}`} view={firstView(run, owner)} lines={2} aside={`${new Date(run.startedAt).toLocaleTimeString(undefined, TIME)}${more ? ` · +${more}` : ""}`} />;
+        return <EventLine key={`${run.startedAt}:${index}`} view={firstView(run, reader)} lines={2} aside={`${new Date(run.startedAt).toLocaleTimeString(undefined, TIME)}${more ? ` · +${more}` : ""}`} />;
       })}
       {data.moreRuns ? <div className={TONE.t3}>{data.moreRuns.toLocaleString()} more {data.moreRuns === 1 ? "run" : "runs"}</div> : null}
     </div>
@@ -277,8 +283,11 @@ function Loading() {
 /** What a click on an event does, once known: show it in the chat (`linked`), else open the chat. */
 const clickWords = (linked: boolean) => (linked ? "Click to show it in the chat" : "Click to open the chat");
 
-/** Whose a session is, as its cards say it: "You", or the teammate. */
-const ownerOf = (row: TableRow) => (row.session.kind === "teammate" ? row.session.owner.name : "You");
+/** Whose a session is, as its cards say it: "You", or the teammate; a team's own chat is the team's. */
+function useReader({ session }: TableRow): Reader {
+  const viewerId = useViewerId();
+  return { owner: session.kind === "teammate" ? session.owner.name : (session.teamChat?.team.name ?? "You"), viewerId };
+}
 
 /**
  * A run's card (the run `point` names, of the row `row`, at `now`). Its head says when the stretch ran and for how
@@ -289,7 +298,7 @@ function RunCard({ row, point, segment, now }: { row: TableRow; point: TimelineP
   const [start, stop, busy] = segment;
   const query = useRunEvents(row.key, start, stop);
   const data = query.data;
-  const owner = ownerOf(row);
+  const reader = useReader(row);
   const single = data && data.runs.length === 1 && !data.moreRuns ? data.runs[0]! : null;
   const count = data ? data.runs.length + data.moreRuns : 0;
   const state = single ? STATE_WORDS[single.state] : stop === null ? STATE_WORDS.running : undefined;
@@ -310,18 +319,18 @@ function RunCard({ row, point, segment, now }: { row: TableRow; point: TimelineP
       ) : !data.runs.length ? (
         <p className={TONE.t3}>Nothing was recorded for this run.</p>
       ) : single ? (
-        <RunDetails run={single} owner={owner} />
+        <RunDetails run={single} reader={reader} />
       ) : (
-        <RunsList data={data} owner={owner} />
+        <RunsList data={data} reader={reader} />
       )}
     </EventCard>
   );
 }
 
 /** What ended a wait: what started the run after it, its timer running out where nothing did. */
-function endView(run: RunView, owner: string): EventView {
+function endView(run: RunView, reader: Reader): EventView {
   if (run.start === "wait") return { icon: Timer, title: "Its timer ran out", text: "" };
-  return firstView(run, owner);
+  return firstView(run, reader);
 }
 
 /**
@@ -331,6 +340,7 @@ function endView(run: RunView, owner: string): EventView {
 function WaitCard({ row, point, start, end, now }: { row: TableRow; point: TimelinePoint; start: number; end: number | null; now: number }) {
   const query = useWait(row.key, start);
   const wait = query.data?.wait;
+  const reader = useReader(row);
   const head = (
     <>
       <span>{stretchWords(start, end)}</span>
@@ -354,7 +364,7 @@ function WaitCard({ row, point, start, end, now }: { row: TableRow; point: Timel
           />
           {wait?.next ? (
             <div className="border-t border-border pt-2">
-              <EventLine view={endView(wait.next, ownerOf(row))} lines={2} aside={timeWords(wait.next.startedAt, start)} />
+              <EventLine view={endView(wait.next, reader)} lines={2} aside={timeWords(wait.next.startedAt, start)} />
             </div>
           ) : null}
         </div>

@@ -4,9 +4,9 @@
  * Workers. One form asks what happens:
  *
  * - **To the machine**, while it is connected: shut it down (it publishes what
- *   it can and stops, and stays on your lists, disconnected, until it starts
+ *   it can and stops, and stays on the lists, disconnected, until it starts
  *   again on its machine) or remove it (it stops too, and leaves every list).
- *   One that is offline can only be removed: it leaves your lists.
+ *   One that is offline can only be removed: it leaves the lists.
  * - **To its files**, when removing a connected worker whose release takes the
  *   removal (`filesDeletable`): **Also delete its files** (checked), its data
  *   directory on its machine. Otherwise they stay, and may include the secrets
@@ -39,7 +39,8 @@ import { Check, Circle, CircleAlert, CircleCheck, CirclePause, HardDrive, Info, 
 import { describeCredentialScopes, isCredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { LOSS_TEXT, type MachineUse } from "@ricsam/r5d-api/credential-uses";
 import type { WorkerRemoval } from "../../../contract";
-import { api, client, queryClient } from "@/api/client";
+import { queryClient, type client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import {
   AlertDialog,
@@ -113,23 +114,23 @@ function Path({ children }: { children: string }) {
 }
 
 /** What a service manager does with a machine that was shut down or removed: started again, it is refused, or with a
- * kept sign-in it connects (and is back on your lists). On Windows what starts it again is a shortcut or a task. */
+ * kept sign-in it connects (and is back on the lists). On Windows what starts it again is a shortcut or a task. */
 function serviceNote(action: MachineAction, keptSignIn: boolean, windows: boolean) {
   if (windows)
     return `If a shortcut in the Startup folder or a scheduled task starts it on that machine, remove that too: otherwise it ${
-      !keptSignIn ? "is refused at every start" : action === "shutdown" ? "connects again" : "connects again and is back on your lists"
+      !keptSignIn ? "is refused at every start" : action === "shutdown" ? "connects again" : "connects again and is back on the lists"
     }.`;
   return action === "shutdown"
     ? `If a service keeps it running on that machine (launchd, a container's restart policy), it starts again and ${
         keptSignIn ? "connects" : "is refused, again and again"
       }: stop that service too. A systemd unit set up as documented stays stopped.`
     : `If a service starts it on that machine (systemd, launchd, a container's restart policy), remove that too: otherwise it ${
-        keptSignIn ? "connects again and is back on your lists" : "keeps trying to start and is refused"
+        keptSignIn ? "connects again and is back on the lists" : "keeps trying to start and is refused"
       }.`;
 }
 
 /** Said after where the files of a removed machine stay; a restricted remote never got a secret. */
-const secretsNote = (facts: MachineFacts | null) => (facts?.secrets === false ? "" : " They may include your secrets.");
+const secretsNote = (facts: MachineFacts | null) => (facts?.secrets === false ? "" : " They may include secrets.");
 
 /** One line for a toast: what became of the files of a removal or shutdown that ended while the dialog was closed; none
  * for a remote's shutdown, which changes nothing there. */
@@ -151,6 +152,7 @@ function filesSummary(removal: WorkerRemoval, facts: MachineFacts | null): strin
  * while the dialog is closed, such as to close the machine's settings.
  */
 export function WorkerRemoveDialog({ label, onOpenChange, onRemoved }: { label: string | null; onOpenChange: (open: boolean) => void; onRemoved?: (label: string) => void }) {
+  const { api, client } = useAccount();
   // Opened again by a toast's Review, for a removal that paused while the dialog was closed.
   const [reviewing, setReviewing] = useState<string | null>(null);
   const requested = label ?? reviewing;
@@ -280,7 +282,8 @@ function RemoveBody({
   onFollow: (removal: WorkerRemoval, facts: MachineFacts | null) => void;
   onStart: (input: RemovalInput, facts: MachineFacts | null) => Promise<string | null>;
 }) {
-  const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, refetchInterval: 3000 });
+  const { api, key } = useAccount();
+  const workersQuery = api.getUserWorkers.useQuery({ queryKey: key(["getUserWorkers"]), queryData: {}, refetchInterval: 3000 });
   const payload = workersQuery.data?.status === 200 ? workersQuery.data.payload : null;
   const worker = payload?.workers.find((candidate) => candidate.label === label) ?? null;
   const row = promptWorkers(payload ?? undefined, workersQuery, { remotes: true }).find((candidate) => candidate.label === label) ?? null;
@@ -332,9 +335,9 @@ function RemoveBody({
         <AlertDialogTitle className="text-[16.5px] [overflow-wrap:anywhere]">Shut down or remove {label}</AlertDialogTitle>
         <AlertDialogDescription className="flex items-center gap-2 text-[13px] [overflow-wrap:anywhere]">
           {payload ? (
-            `${label} isn't one of your workers or remotes any more.`
+            `${label} isn't among the workers and remotes any more.`
           ) : workersQuery.error ? (
-            "Could not load your workers."
+            "Could not load the workers."
           ) : (
             <>
               <Loader2 aria-hidden className="size-3.5 animate-spin" />
@@ -388,6 +391,7 @@ function ConfirmView({
   starting: boolean;
   onStart: (input: RemovalInput, facts: MachineFacts) => Promise<string | null>;
 }) {
+  const { api, team } = useAccount();
   const use: MachineUse = { kind: facts.remote ? "remote" : "worker", label };
   const [chosenAction, setAction] = useState<MachineAction>(keepFiles ? "remove" : "shutdown");
   // One that is offline has nothing to shut down.
@@ -399,8 +403,8 @@ function ConfirmView({
   // sign-in no longer lets it connect.
   const keepable = !live || facts.takesRemoval;
   const choice = useSignInChoice({ use, signIn: signIn.signIn, keep: keepable, active: true, preferKeep: shutdown });
-  // Your agents running on it, which stop with it; a remote runs none.
-  const agentsQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, enabled: live && !facts.remote, refetchInterval: 5000 });
+  // Your agents running on it, which stop with it; a remote runs none. A team's are its members' own.
+  const agentsQuery = api.getAgentCapacity.useQuery({ queryKey: ["getAgentCapacity"], queryData: {}, enabled: live && !facts.remote && !team, refetchInterval: 5000 });
   const agents = live && !facts.remote && agentsQuery.data?.status === 200 ? runningAgentsOn(agentsQuery.data.payload, label) : 0;
   const deletable = !shutdown && live && facts.takesRemoval;
   const [deleteChecked, setDeleteChecked] = useState(!keepFiles);
@@ -432,7 +436,7 @@ function ConfirmView({
       Its commands and terminals end now
       {agents > 0 ? (
         <>
-          , and <b>{agents === 1 ? "your agent" : `your ${agents} agents`}</b> running there {agents === 1 ? "stops" : "stop"}
+          , and <b>{agents === 1 ? "the agent" : `the ${agents} agents`}</b> running there {agents === 1 ? "stops" : "stop"}
         </>
       ) : null}
       .
@@ -440,7 +444,7 @@ function ConfirmView({
   );
   const leavesLists = (
     <>
-      It leaves your lists: the worker menus, Settings → Workers and agents&apos; lists. Chats keep the history of what ran there
+      {team ? `It leaves ${team.name}'s lists.` : <>It leaves your lists: the worker menus, Settings → Workers and agents&apos; lists.</>} Chats keep the history of what ran there
       {facts.remote ? "." : ", and those that ran there pick another worker with their next prompt."}
     </>
   );
@@ -462,8 +466,8 @@ function ConfirmView({
             disabled={starting}
             shutdown={{
               body: facts.remote
-                ? "It stops now. It stays on your lists, disconnected, until it starts again on its machine."
-                : "It publishes what it can and stops now. It stays on your lists, disconnected, until it starts again on its machine; its chats wait for it or move to another worker.",
+                ? "It stops now. It stays on the lists, disconnected, until it starts again on its machine."
+                : "It publishes what it can and stops now. It stays on the lists, disconnected, until it starts again on its machine; its chats wait for it or move to another worker.",
             }}
             remove={{ body: leavesLists }}
           />
@@ -522,7 +526,7 @@ function ConfirmView({
             disabled={starting}
           />
         ) : (
-          <p className="text-[13px] text-muted-foreground">Its sign-in isn&apos;t listed: it may have been revoked already. Settings → CLI &amp; API lists your sign-ins.</p>
+          <p className="text-[13px] text-muted-foreground">Its sign-in isn&apos;t listed: it may have been revoked already.{team ? null : <> Settings → CLI &amp; API lists your sign-ins.</>}</p>
         )}
         {live && !facts.takesRemoval && listed ? (
           <ul className="flex flex-col gap-1.5">
@@ -535,7 +539,7 @@ function ConfirmView({
         ) : null}
         {shutdown && revokes ? (
           <ul className="flex flex-col gap-1.5">
-            <Consequence icon={ListX}>A revoked sign-in takes {label} off your lists too, until it signs in again.</Consequence>
+            <Consequence icon={ListX}>A revoked sign-in takes {label} off the lists too, until it signs in again.</Consequence>
           </ul>
         ) : null}
       </div>
@@ -647,7 +651,7 @@ function FilesPart({
               <>Deletes its data directory{where}.</>
             ) : (
               <>
-                Deletes its data directory{where}: its copy of your workspace, project repositories, logs and downloaded updates. It publishes what it can
+                Deletes its data directory{where}: its copy of the workspace, project repositories, logs and downloaded updates. It publishes what it can
                 first. What exists only on that machine is lost: files the sync ignores (such as .env and node_modules), chats&apos; artifacts saved there,
                 and anything it can&apos;t publish (it then pauses and asks you).
               </>
@@ -669,7 +673,7 @@ function FilesPart({
       </ul>
     );
   // A remote's are named right above.
-  const what = facts.remote ? "They" : "Its copy of your workspace, chats' artifacts saved there and its logs";
+  const what = facts.remote ? "They" : "Its copy of the workspace, chats' artifacts saved there and its logs";
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <ul className="flex flex-col gap-1.5">
@@ -714,7 +718,7 @@ function removalSteps(removal: WorkerRemoval, facts: MachineFacts | null): Step[
     steps.push({ key: "stop", title: removal.deleteFiles ? `Stop it and delete its ${keptBy(remote)}` : "Stop it", phases: remote ? ["publishing", "stopping", "deleting"] : ["stopping", "deleting"] });
   if (isShutdown(removal)) {
     if (removal.signIn !== "keep") steps.push({ key: "sign-out", title: itself ? "Sign it out" : "Sign it out, which stops it", phases: ["signing-out"] });
-  } else steps.push({ key: "sign-out", title: removal.signIn === "keep" ? "Take it off your lists" : "Sign it out and take it off your lists", phases: ["signing-out"] });
+  } else steps.push({ key: "sign-out", title: removal.signIn === "keep" ? "Take it off the lists" : "Sign it out and take it off the lists", phases: ["signing-out"] });
   return steps;
 }
 
@@ -962,7 +966,7 @@ function FilesOutcome({
       {left && files.state !== "deleted" ? <CopyCommand command={deleteDirectoryCommand(left, windows)} label={`command that deletes its ${kept}`} /> : null}
       {files.state === "kept" && !connected && facts?.secrets !== false ? (
         <ul className="flex flex-col gap-1.5">
-          <Consequence icon={KeyRound}>If the machine is lost or someone else has it, replace your secrets with new ones.</Consequence>
+          <Consequence icon={KeyRound}>If the machine is lost or someone else has it, replace the secrets it had with new ones.</Consequence>
         </ul>
       ) : null}
     </div>
@@ -987,11 +991,11 @@ function RemovedView({ label, removal, facts }: { label: string; removal: Worker
     <>
       <Header title={`${shutdown ? "Shut down" : "Removed"} ${label}`} icon={<Check aria-hidden className="mt-1 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />}>
         {!shutdown
-          ? `${removal.wentOffline ? `It went offline before it answered${removal.kind === "remote" ? "" : ", so what it hadn't published yet is only in its files"}. ` : ""}It is off your lists. Chats keep the history of what ran there.`
+          ? `${removal.wentOffline ? `It went offline before it answered${removal.kind === "remote" ? "" : ", so what it hadn't published yet is only in its files"}. ` : ""}It is off the lists. Chats keep the history of what ran there.`
           : `${removal.wentOffline ? "It went offline before it answered." : "It stopped."} ${
               change?.change === "revoked"
-                ? "Its sign-in is revoked, so it is off your lists until it signs in again on its machine and starts."
-                : "It stays on your lists, disconnected. Its settings show the command that starts it again on its machine."
+                ? "Its sign-in is revoked, so it is off the lists until it signs in again on its machine and starts."
+                : "It stays on the lists, disconnected. Its settings show the command that starts it again on its machine."
             }`}
       </Header>
 

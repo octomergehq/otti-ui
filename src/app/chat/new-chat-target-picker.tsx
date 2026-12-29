@@ -6,14 +6,15 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 
 /** One choice of a picker: its value, its label, what stands before it in the picker's icon's place, here and in the
  * trigger while it is chosen (`glyph`: a project's own icon), and what it shows on the right (`detail`: a branch's review
- * and when it was last active). `reason` makes it one that can't be chosen, and says why. */
-export type TargetChoice = { value: string; label: string; glyph?: ReactNode; detail?: ReactNode; description?: ReactNode; reason?: string | null };
+ * and when it was last active, a team's project's team). `reason` makes it one that can't be chosen, and says why. The
+ * query finds it by its label or `keywords`. */
+export type TargetChoice = { value: string; label: string; glyph?: ReactNode; detail?: ReactNode; description?: ReactNode; reason?: string | null; keywords?: string };
 /** A group after the picker's own choices, which its owner filters (the remote's branches, found on the server as
  * the query changes), with a line in place of its choices while they load or can't be read (`status`). */
 export type TargetChoiceGroup = { heading: string; choices: TargetChoice[]; status?: ReactNode; icon?: LucideIcon };
 /** A choice before the picker's own, without their heading (the project menu's No project), with an icon of its own,
- * which the trigger shows too while it is selected. The query finds it by its label or `keywords`. */
-export type LeadingTargetChoice = TargetChoice & { icon: LucideIcon; keywords?: string };
+ * which the trigger shows too while it is selected. */
+export type LeadingTargetChoice = TargetChoice & { icon: LucideIcon };
 
 /** Search filters the activity-ordered inventory without cmdk re-ranking it. `groups` follow it, as their owner found
  * them for the query (`onQueryChange`): typing searches them too; `leading` choices come before it. Under the list, an
@@ -57,8 +58,9 @@ export function NewChatTargetPicker({
   const noun = label.toLowerCase();
   const plural = label === "Branch" ? "branches" : "projects";
   const needle = query.trim().toLowerCase();
-  const filtered = choices.filter((choice) => choice.label.toLowerCase().includes(needle));
-  const shownLeading = (leading ?? []).filter((choice) => `${choice.label} ${choice.keywords ?? ""}`.toLowerCase().includes(needle));
+  const matches = (choice: TargetChoice) => `${choice.label} ${choice.keywords ?? ""}`.toLowerCase().includes(needle);
+  const filtered = choices.filter(matches);
+  const shownLeading = (leading ?? []).filter(matches);
   const shownGroups = (groups ?? []).filter((group) => group.choices.length || group.status);
 
   useEffect(() => { if (disabled) { setOpen(false); onOpenChange?.(false); } }, [disabled, onOpenChange]);

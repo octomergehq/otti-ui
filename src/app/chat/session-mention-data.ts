@@ -72,5 +72,5 @@ export function refreshSessionMention(sessionId: string): void {
 /** A chip's tooltip: whose session it is, in which team it is shared, and its name. */
 export function sessionMentionTitle(session: SessionMention): string {
   const name = getMobileChatHeaderSessionName(session);
-  return session.own ? `Your chat: ${name}` : `${session.owner.name}'s chat, shared in ${session.team?.name ?? "your team"}: ${name}`;
+  return session.own ? `Your chat: ${name}` : session.teamChat ? `${session.owner.name}'s chat: ${name}` : `${session.owner.name}'s chat, shared in ${session.team?.name ?? "your team"}: ${name}`;
 }

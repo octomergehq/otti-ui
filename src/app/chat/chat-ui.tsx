@@ -13,6 +13,7 @@
 import { AnswersPanel } from "@/bin-components/answers-panel";
 import { AskedQuestionsCard, OpenQuestionsContext } from "@/app/chat/open-questions";
 import { RequestMarkdown } from "@/app/chat/request-markdown";
+import { useAccount } from "@/app/account-scope";
 import { EnvInputPanel } from "@/app/chat/env-input-panel";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -20,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, CirclePause, CornerUpLeft, Loader2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { LiveEnd } from "./use-chat-auto-scroll";
-import { rowTop, useChatHistoryVirtualizer } from "./use-chat-history-virtualizer";
+import { depthInGap, readingFraction, rowTop, useChatHistoryVirtualizer, type RowPlaces } from "./use-chat-history-virtualizer";
 import { PagePlace } from "./page-place";
 import { ChatSearch, SearchSnippet, type ChatSearchSelection } from "./chat-search";
 import { useChatSearchNavigation } from "./use-chat-search-navigation";
@@ -50,20 +51,22 @@ import { WorkspaceRemediationCard } from "./workspace-remediation-card";
 import { RemediationChatLink } from "@/app/workspace-remediation";
 import { remediationNeedText, type RemediationNeedingUser } from "../../../shared/workspace-remediation";
 import { ModelFailureCard, ProviderUnavailableCard } from "./provider-unavailable-card";
-import type { ChatHistoryRow, StreamingToolCall } from "./use-chat";
+import type { StreamingToolCall } from "./use-chat";
 import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
 import type { ChatOutline, ChatOutlineItem, ChatOutlineWork } from "../../../shared/chat-outline";
-import { NO_REPLY_NOTE, outlineStepCallRoles } from "../../../shared/chat-outline";
+import { freshContextAfter, NO_REPLY_NOTE, outlineGapAt, outlineMark, outlineStepCallRoles } from "../../../shared/chat-outline";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { toast } from "@/components/ui/toast";
 import type { Message } from "../../../shared/chat-messages";
-import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, withoutWorkerNames, type MessageOrigin, type MessageSentBy } from "../../../shared/message-origin";
+import { MissingMessageError } from "../../../shared/chat-session-client";
+import { describeMessageOrigin, describeMessageWorkerMove, formatMessageAttribution, isHumanMessageOrigin, messageSentBy, sentByName, withoutWorkerNames, type MessageOrigin, type MessageSentBy } from "../../../shared/message-origin";
 import { withSkillNames } from "../../../shared/skill-references";
 import { AgentMessageRow } from "./agent-message-row";
 import { PinnedMark } from "./chat-pins";
 import { SessionMentionMarkdown, UserMessageContent } from "./user-message-content";
 import { McpAppsProvider, type McpAppsToolState } from "./mcp-apps/context";
 import { McpAppsLayer } from "./mcp-apps/layer";
-import { mayRewind, ownerMessageLabel, readsQuestionsOnly, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
+import { mayRewind, ownerMessageLabel, readsRequestsOnly, RecordedWorkersContext, teammateMessageLabel, useChatAccess, useNamesWorkers, useRecordedWorkers } from "./chat-access";
 import { autoMountToolCallId, isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
 import {
   getAgentCompactionStatusLabel,
@@ -83,15 +86,20 @@ import { TransferCallsContext, transferCallsOf } from "./saved-file-preview";
 import {
   buildTranscriptRows,
   currentTurnDepth,
+  hasStepText,
+  itemsInView,
   liveOpenKey,
   missingDepths,
   resolveTranscriptOutline,
+  ROW_HEIGHT,
   rowDepth,
+  rowDepths,
   segmentOpenKey,
   trailingWork,
   workRowContent,
   workRowKey,
   type TranscriptItem,
+  type TranscriptItems,
   type TranscriptRow,
 } from "./transcript-model";
 import {
@@ -114,13 +122,15 @@ import {
 } from "./chat-transcript";
 import { useTranscriptJump, type TranscriptJump } from "./use-transcript-jump";
 import type { TranscriptLinkRequest } from "./transcript-link";
-import { ChatRail, type RailMark } from "./chat-rail";
+import { ChatRail, type RailMarks } from "./chat-rail";
 import { useRailNavigation } from "./use-rail-navigation";
 import { requestState, usePendingRequests, useReopenedRequest, type RevealOutcome } from "./pending-requests";
 import { inDesktop } from "@/app/desktop/bridge";
 import { userRequestAgentDismissal, type UserRequestAgentDismissal } from "../../../shared/user-requests";
 import type { PromptTarget } from "./prompt-target";
-import { cliHeadMoveRefusal, type CliBinding } from "../../../shared/cli-binding";
+import { cliDeletionRefusal, cliHeadMoveRefusal, type CliBinding } from "../../../shared/cli-binding";
+import type { ChatDeletion } from "../../../shared/chat-deletion";
+import { DeleteFromChatDialog, type TranscriptDeletion } from "./delete-from-chat";
 import { agentWorkBefore, editCliBinding } from "./cli-availability";
 import type { DismissMode } from "./dismiss-request-button";
 import type { MessageAttachment } from "../../../shared/message-attachments";
@@ -151,7 +161,6 @@ interface ChatUIProps {
   }) => Promise<void>;
   containerRef?: React.RefObject<HTMLDivElement | null>;
   // Branch navigation
-  activePath?: Set<string>;
   headNode?: ResponseNode;
   /** The teammate who took the chat back to its head, which the transcript's marker there names. */
   headMovedBy?: MessageSentBy | null;
@@ -159,6 +168,8 @@ interface ChatUIProps {
   onMoveConversationHead?: (nodeId: string) => void;
   /** Copy the branch ending at a node into a new session. */
   onForkConversation?: (nodeId: string) => void;
+  /** Erase something of the chat for good, once the reader confirmed it. Rejects with why it wasn't. */
+  onDeleteContent?: (deletion: ChatDeletion) => Promise<void>;
   /** Resend an edited user prompt from the original prompt's parent node, as the embedded composer left it. */
   onEditUserMessage?: (nodeId: string, edit: MessageEdit) => Promise<"sent" | "cancelled" | "failed">;
   /** What sending an edit of the message `nodeId` asks. */
@@ -179,11 +190,11 @@ interface ChatUIProps {
   /** The conversation's artifacts folder: new uploads never replace its files, and the composers' Select artifact offers them. */
   artifacts?: readonly AvailableArtifact[];
   /**
-   * The displayed path: one row per depth. Rows without an item are
-   * not loaded yet; they load with `onLoadHistoryRange` as they come near.
-   * Without rows, `messageGroups` are shown as they are (onboarding).
+   * The displayed path, of which only some items are loaded: the others load
+   * with `onLoadHistoryRange` as their rows come near. Without it,
+   * `messageGroups` are shown as they are (onboarding).
    */
-  historyRows?: ChatHistoryRow[];
+  items?: TranscriptItems;
   /** The loaded items by id, as recorded. */
   responses?: Record<string, ResponseNode>;
   /** The server's outline of the displayed path. */
@@ -196,6 +207,10 @@ interface ChatUIProps {
   pathLeafId?: string | null;
   /** Load the path items at depths [from, to). */
   onLoadHistoryRange?: (from: number, to: number) => void;
+  /** Load the section of the path that holds a depth, where the outline has a gap. */
+  onLoadHistorySection?: (depth: number) => void;
+  /** What reads the items in view; null once this is gone. */
+  onWatchView?: (inView: (() => string[]) | null) => void;
   /** Load complete bodies of summarized items (an opened row). */
   onLoadItemBodies?: (ids: string[]) => void;
   /** Display the branch through a branch alternative in a windowed history. */
@@ -228,41 +243,47 @@ interface ChatUIProps {
 
 /** Rows this far beyond the rendered rows load ahead of scrolling. */
 const HISTORY_PREFETCH_ROWS = 10;
+/** A section of the chat this many views away from the reader loads ahead of them. */
+const SECTION_PREFETCH_VIEWS = 3;
 const HISTORY_LOAD_THROTTLE_MS = 120;
 /** How long a reveal waits for its call to show once the window around the call's item has loaded. */
 const REVEAL_LOAD_MS = 5_000;
 
 /** What a reveal shows: a tool call's row (the transfer banner, a request's Answer, a link), or an item's (a link). */
 type RevealTarget = { kind: "call" | "item"; id: string };
+/** What a reveal did; `gone`: the chat has no such call or item, which can have been deleted. */
+type Revealed = RevealOutcome | "gone";
 /** A reveal waiting for its item to load. `pulse`: its row pulses once shown, as the rail's marks do. */
-type PendingReveal = { target: RevealTarget; pulse: boolean; resolve: (outcome: RevealOutcome) => void; timer?: ReturnType<typeof setTimeout> };
+type PendingReveal = { target: RevealTarget; pulse: boolean; resolve: (outcome: Revealed) => void; timer?: ReturnType<typeof setTimeout> };
 
 /** Unmeasured row heights, by row type. A loaded item's work row is a line per part (and its thinking); a results item's is empty. */
-function estimateRow(row: TranscriptRow | undefined, items: TranscriptItem[]): number {
+function estimateRow(row: TranscriptRow | undefined, items: TranscriptItems): number {
   switch (row?.type) {
     case "item":
-      return row.block.kind === "user" ? 84 : 96;
+      return row.block.kind === "user" || row.block.kind === "answers" ? ROW_HEIGHT.user : ROW_HEIGHT.item;
     case "divider":
-      return 60;
+      return ROW_HEIGHT.divider;
     case "work": {
-      const item = items[row.depth];
-      if (!item?.node) return 28;
+      const item = items.at(row.depth);
+      if (!item) return ROW_HEIGHT.line;
       const content = workRowContent(item, row.block, row.itemBlock);
-      return (content.parts.length + (content.thinking ? 1 : 0)) * 28;
+      return (content.parts.length + (content.thinking ? 1 : 0)) * ROW_HEIGHT.line;
     }
     case "segment":
     case "live":
     case "earlier":
     case "part":
-      return 28;
+      return ROW_HEIGHT.line;
+    case "gap":
+      return row.height;
     default:
       return 40;
   }
 }
 
 export function ChatUI(props: ChatUIProps) {
-  if (!props.historyRows) return <PlainChat {...props} />;
-  return <WindowedChat {...props} historyRows={props.historyRows} />;
+  if (!props.items) return <PlainChat {...props} />;
+  return <WindowedChat {...props} items={props.items} />;
 }
 
 function WindowedChat({
@@ -282,6 +303,7 @@ function WindowedChat({
   headMovedBy,
   onMoveConversationHead,
   onForkConversation,
+  onDeleteContent,
   onEditUserMessage,
   onLoadEditChoices,
   cliBinding,
@@ -290,13 +312,15 @@ function WindowedChat({
   workerFixed = false,
   teammate,
   artifacts,
-  historyRows,
+  items,
   responses = {},
   outline,
   pathActive,
   pathPinned = false,
   pathLeafId,
   onLoadHistoryRange,
+  onLoadHistorySection,
+  onWatchView,
   onLoadItemBodies,
   onSelectBranch,
   onKeepBranch,
@@ -308,7 +332,7 @@ function WindowedChat({
   onRevealReady,
   link,
   onAppMessage,
-}: ChatUIProps & { historyRows: ChatHistoryRow[] }) {
+}: ChatUIProps & { items: TranscriptItems }) {
   const access = useChatAccess();
   const internalContainerRef = useRef<HTMLDivElement>(null);
   const resolvedContainerRef = containerRef ?? internalContainerRef;
@@ -331,19 +355,9 @@ function WindowedChat({
   const headMoveRefusal = cliHeadMoveRefusal(cliBinding, { forks: !access.readOnly });
   const rewinds = mayRewind(access);
 
-  // The items of the displayed path, by depth, with their recorded form.
-  const items = useMemo(
-    (): TranscriptItem[] => historyRows.map((row) => ({ depth: row.depth, id: row.id, node: row.id ? responses[row.id] : undefined, group: row.group, meta: row.meta })),
-    [historyRows, responses],
-  );
-
-  const active = pathActive ?? historyRows.length;
+  const active = pathActive ?? items.length;
   const headId = headNode?.id ?? null;
-  const headDepth = useMemo(() => {
-    if (!headId) return -1;
-    const depth = items.findIndex((item) => item.id === headId);
-    return depth >= 0 ? depth : !pathPinned && active > 0 ? active - 1 : -1;
-  }, [active, headId, items, pathPinned]);
+  const headDepth = headId ? (items.find(headId)?.depth ?? (!pathPinned && active > 0 ? active - 1 : -1)) : -1;
   const headOnPath = headDepth >= 0 && headDepth === active - 1;
   const resolvedOutline = useMemo(() => resolveTranscriptOutline(items, outline, { active, headOnPath }), [active, headOnPath, items, outline]);
 
@@ -373,6 +387,7 @@ function WindowedChat({
               if (outcome === "cancelled") return false;
               if (outcome === "failed") throw new Error("The edited message was not sent. Try again.");
               closeEditor(nodeId);
+              liveEnd?.followOnceInSight();
               return true;
             },
             unsent: unsentEdits.current,
@@ -381,7 +396,7 @@ function WindowedChat({
             ...(onLoadEditChoices ? { loadSendChoices: onLoadEditChoices } : {}),
           }
         : null,
-    [agentRunning, artifacts, branchActionPending, closeEditor, editBinding, onEditUserMessage, onLoadEditChoices, rewinds, sessionId, sessionWorkerLabel, target, teammate, workerFixed],
+    [agentRunning, artifacts, branchActionPending, closeEditor, editBinding, liveEnd, onEditUserMessage, onLoadEditChoices, rewinds, sessionId, sessionWorkerLabel, target, teammate, workerFixed],
   );
 
   // Every recorded result on the path, for the rows of their calls, and the
@@ -391,12 +406,12 @@ function WindowedChat({
     const outputs: Record<string, import("../../../shared/agent-tool-results").ToolResult> = {};
     const errors: Record<string, string> = {};
     const mcpInputs = new Map<string, unknown>();
-    for (const item of items) {
+    for (const item of items.loaded) {
       const node = item.node;
-      if (node?.type === "assistant_message") {
+      if (node.type === "assistant_message") {
         for (const call of toolEntries(node.toolCalls)) if (isToolRecord(call) && typeof call.id === "string" && isMcpCallName(call.name)) mcpInputs.set(call.id, call.input);
       }
-      if (node?.type !== "tool_result" || !item.id) continue;
+      if (node.type !== "tool_result") continue;
       for (const entry of toolEntries(node.toolResults)) {
         if (!isToolRecord(entry) || typeof entry.toolCallId !== "string") continue;
         const list = byCall.get(entry.toolCallId) ?? [];
@@ -417,8 +432,8 @@ function WindowedChat({
     return { results: byCall, allToolResults: outputs, allToolErrors: errors, mcpCalls: mcpInputs };
   }, [items]);
   // The calls that started transfers, for their polls' and notices' files (an upload's are in its call).
-  const transferCalls = useMemo(() => transferCallsOf(items.map((item) => item.node)), [items]);
-  // The workers the loaded records name (one array per items array).
+  const transferCalls = useMemo(() => transferCallsOf(items.loaded.map((item) => item.node)), [items]);
+  // The workers the loaded records name (one array for the same items).
   const recordedWorkers = recordedWorkerLabels(items);
   const hasMcpToolCalls = mcpCalls.size > 0;
   const mcpToolStates = useMemo(() => {
@@ -429,11 +444,11 @@ function WindowedChat({
   }, [allToolErrors, allToolResults]);
   const mcpAutoMount = useMemo(() => {
     if (!hasMcpToolCalls) return null;
-    const toolCallId = autoMountToolCallId(historyRows.map((row) => row.group), allToolResults, allToolErrors, agentRunning);
+    const toolCallId = autoMountToolCallId(items, allToolResults, allToolErrors, agentRunning);
     if (!toolCallId) return null;
     const output: unknown = allToolResults[toolCallId];
     return { toolCallId, label: mcpCallLabel(mcpCalls.get(toolCallId), output), output };
-  }, [agentRunning, allToolErrors, allToolResults, hasMcpToolCalls, historyRows, mcpCalls]);
+  }, [agentRunning, allToolErrors, allToolResults, hasMcpToolCalls, items, mcpCalls]);
 
   const visibleStreamingToolCalls = useMemo(
     () => toolEntries(streamingToolCalls).filter((toolCall) => isToolCallVisible(toolCall, "streaming")),
@@ -468,21 +483,23 @@ function WindowedChat({
   const modelProviders = useTranscriptModelProviders(projectId, branchName);
 
   const historyKeys = useMemo(() => rows.map((row) => row.key), [rows]);
+  // Where the rows are on the path, for the reader's place as sections of a long chat load.
+  const places = useMemo(
+    (): RowPlaces => ({ gaps: rows.flatMap((row) => (row.type === "gap" ? [row.key] : [])).join(" "), depthsOf: (index) => (rows[index] ? rowDepths(rows[index]) : null) }),
+    [rows],
+  );
   const estimate = useCallback((index: number) => estimateRow(rows[index], items), [items, rows]);
   // The item an item row shows: the loaded one. While the edited message isn't loaded (a search or a link loaded
   // another part of the conversation in its place), its row shows it as the edit started, so the editor stays as it is.
   const itemOfRow = useCallback(
-    (row: { depth: number; id: string }) => {
-      const item = items[row.depth];
-      return !item?.node && editing?.id === row.id ? editing.item : item;
-    },
+    (row: { depth: number; id: string }) => items.at(row.depth) ?? (editing?.id === row.id ? editing.item : undefined),
     [editing, items],
   );
   // Rows showing a placeholder for an item that is not loaded yet.
   const isPlaceholder = useCallback((index: number) => {
     const row = rows[index];
-    if (row?.type === "item") return !itemOfRow(row)?.node;
-    return row?.type === "work" && !items[row.depth]?.node;
+    if (row?.type === "item") return !itemOfRow(row);
+    return row?.type === "work" && !items.at(row.depth);
   }, [itemOfRow, items, rows]);
   // The edited message's row stays rendered while the reader scrolls away from it: unmounted, its editor would start
   // over from the message's text, files and model.
@@ -495,8 +512,8 @@ function WindowedChat({
     onKeepBranch?.(openEdit);
     return () => onKeepBranch?.(null);
   }, [onKeepBranch, openEdit]);
-  const transcriptRows = useChatHistoryVirtualizer(historyKeys, historyScrollMargin, estimate, isPlaceholder, keepRow, liveEnd);
-  const { virtualizer: historyVirtualizer, view: historyView, holdPlace } = transcriptRows;
+  const transcriptRows = useChatHistoryVirtualizer(historyKeys, historyScrollMargin, estimate, isPlaceholder, keepRow, liveEnd, places);
+  const { virtualizer: historyVirtualizer, view: historyView, height: historyHeight, holdPlace } = transcriptRows;
   const virtualItems = historyVirtualizer.getVirtualItems();
   // The rows rendered for the view; the edited message's row is rendered wherever the view is.
   const firstVirtualIndex = historyView?.first ?? -1;
@@ -506,15 +523,15 @@ function WindowedChat({
     if (!searchSelection) return -1;
     const itemRow = layout.rowOfItem.get(searchSelection.id);
     if (itemRow !== undefined) return itemRow;
-    const depth = items.findIndex((item) => item.id === searchSelection.id);
-    return depth < 0 ? -1 : rows.findIndex((row) => (row.type === "work" || row.type === "part") && row.depth === depth);
+    const depth = items.find(searchSelection.id)?.depth;
+    return depth === undefined ? -1 : rows.findIndex((row) => (row.type === "work" || row.type === "part") && row.depth === depth);
   }, [items, layout, rows, searchSelection]);
   useChatSearchNavigation(searchSelection, searchRowIndex, transcriptRows, resolvedContainerRef);
   // A match inside folded work opens the segments that cover it (and the live segment's earlier rows).
   useEffect(() => {
     if (!searchSelection || layout.rowOfItem.has(searchSelection.id)) return;
-    const depth = items.findIndex((item) => item.id === searchSelection.id);
-    if (depth < 0) return;
+    const depth = items.find(searchSelection.id)?.depth;
+    if (depth === undefined) return;
     const trailing = trailingWork(resolvedOutline);
     for (const block of resolvedOutline.blocks) {
       if (block.type !== "work" || depth < block.from || depth > block.to) continue;
@@ -527,12 +544,53 @@ function WindowedChat({
   }, [searchSelection?.navigation, searchSelection?.id]);
   useTranscriptJump(jump, historyKeys, transcriptRows, resolvedContainerRef, onSearchStart);
 
+  // The chat can change elsewhere so that all rows are asked for anew: those in view come with the answer.
+  const inView = useRef<() => string[]>(() => []);
+  inView.current = () => {
+    const [top, bottom] = [window.scrollY, window.scrollY + window.innerHeight];
+    return itemsInView(virtualItems.flatMap(({ index, start, end }) => (rows[index] && end > top && start < bottom ? [rows[index]] : [])), items);
+  };
+  useEffect(() => {
+    onWatchView?.(() => inView.current());
+    return () => onWatchView?.(null);
+  }, [onWatchView]);
+
   // Load the items of rows near the rendered ones, and the results
   // their calls show. Folded segments need none. Loads are throttled and read
   // the latest range when they run: a fling passes rows it need not load.
+  // A section of a long chat loads as the reader comes near it: its end or its
+  // start, which they reach first, or where they are in it (the scroll bar, Home)
+  // once they are there: what they pass on the way loads nothing.
+  const scheduledLoad = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduledTop = useRef(0);
+  const scheduleLoad = useCallback(() => {
+    if (scheduledLoad.current !== null) return;
+    scheduledTop.current = window.scrollY;
+    scheduledLoad.current = setTimeout(() => {
+      scheduledLoad.current = null;
+      loadVisibleRanges.current();
+    }, HISTORY_LOAD_THROTTLE_MS);
+  }, []);
   const loadVisibleRanges = useRef(() => {});
   loadVisibleRanges.current = () => {
     if (!onLoadHistoryRange || firstVirtualIndex < 0) return;
+    const top = window.scrollY;
+    const bottom = top + window.innerHeight;
+    let near = SECTION_PREFETCH_VIEWS * window.innerHeight;
+    let section = -1;
+    let within = false;
+    rows.forEach((row, index) => {
+      const place = row.type === "gap" ? historyVirtualizer.measurementsCache[index] : undefined;
+      if (row.type !== "gap" || !place) return;
+      const distance = Math.max(0, top - place.end, place.start - bottom);
+      if (distance >= near) return;
+      near = distance;
+      const { from: first, to: last } = row.block;
+      within = place.start < top && place.end > bottom;
+      section = within ? depthInGap(first, last, readingFraction(place)) : place.end <= bottom ? Math.max(first, last - DEFAULT_CHAT_WINDOW_SIZE + 1) : first;
+    });
+    if (within && Math.abs(top - scheduledTop.current) > window.innerHeight) scheduleLoad();
+    else if (section >= 0) onLoadHistorySection?.(section);
     const from = Math.max(0, firstVirtualIndex - HISTORY_PREFETCH_ROWS);
     const to = Math.min(rows.length - 1, lastVirtualIndex + HISTORY_PREFETCH_ROWS);
     const depths = [...missingDepths(rows.slice(from, to + 1), items)].sort((a, b) => a - b);
@@ -548,14 +606,16 @@ function WindowedChat({
       previous = depth;
     }
   };
-  const scheduledLoad = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (!onLoadHistoryRange || firstVirtualIndex < 0 || scheduledLoad.current !== null) return;
-    scheduledLoad.current = setTimeout(() => {
-      scheduledLoad.current = null;
-      loadVisibleRanges.current();
-    }, HISTORY_LOAD_THROTTLE_MS);
-  }, [firstVirtualIndex, lastVirtualIndex, rows, onLoadHistoryRange]);
+    if (onLoadHistoryRange && firstVirtualIndex >= 0) scheduleLoad();
+  }, [firstVirtualIndex, lastVirtualIndex, rows, onLoadHistoryRange, scheduleLoad]);
+  // A reader who scrolls within a section that isn't loaded has the same rows in view all along.
+  const inGap = firstVirtualIndex >= 0 && rows.slice(firstVirtualIndex, lastVirtualIndex + 1).some((row) => row.type === "gap");
+  useEffect(() => {
+    if (!inGap) return;
+    window.addEventListener("scroll", scheduleLoad, { passive: true });
+    return () => window.removeEventListener("scroll", scheduleLoad);
+  }, [inGap, scheduleLoad]);
   useEffect(
     () => () => {
       if (scheduledLoad.current !== null) clearTimeout(scheduledLoad.current);
@@ -639,9 +699,10 @@ function WindowedChat({
         setJump({ key: rows[row]!.key, navigation: Date.now(), ...(pulse ? { pulse } : {}) });
         return "shown";
       }
-      // Else it shows in tool work (a step's calls, a notice): an item of the path whose ID is known.
-      const depth = items.findIndex((item) => item.id === itemId);
-      if (depth < 0) return "not_loaded";
+      // Else it shows in tool work (a step's calls, a notice): an item of the path whose ID is known. One in a section
+      // that isn't loaded has no row yet.
+      const depth = items.find(itemId)?.depth;
+      if (depth === undefined || outlineGapAt(resolvedOutline, depth)) return "not_loaded";
       const block = resolvedOutline.blocks.find(
         (candidate): candidate is ChatOutlineWork => candidate.type === "work" && candidate.first.depth <= depth && depth <= candidate.last.depth,
       );
@@ -656,9 +717,9 @@ function WindowedChat({
     (target: RevealTarget, pulse: boolean): RevealOutcome | "not_loaded" => {
       if (target.kind === "item") return revealItemLoaded(target.id, pulse);
       const toolCallId = target.id;
-      for (const item of items) {
+      for (const item of items.loaded) {
         const node = item.node;
-        if (node?.type !== "assistant_message" || !item.id) continue;
+        if (node.type !== "assistant_message") continue;
         const calls = toolEntries(node.toolCalls);
         const index = calls.findIndex((call) => isToolRecord(call) && call.id === toolCallId);
         if (index < 0) continue;
@@ -696,30 +757,30 @@ function WindowedChat({
     },
     [items, layout, onSearchStart, openRequests, resolvedOutline, revealItemLoaded, rows, scope, showWorkRow],
   );
-  const settleReveal = useCallback((reveal: PendingReveal, outcome: RevealOutcome) => {
+  const settleReveal = useCallback((reveal: PendingReveal, outcome: Revealed) => {
     if (pendingReveal.current !== reveal) return;
     pendingReveal.current = null;
     clearTimeout(reveal.timer);
     reveal.resolve(outcome);
   }, []);
   const reveal = useCallback(
-    (target: RevealTarget, pulse = false): Promise<RevealOutcome> => {
+    (target: RevealTarget, pulse = false): Promise<Revealed> => {
       // A newer reveal replaces one still loading.
       if (pendingReveal.current) settleReveal(pendingReveal.current, "superseded");
       const loaded = revealLoaded(target, pulse);
       if (loaded !== "not_loaded") return Promise.resolve(loaded);
       if ((target.kind === "call" && !onFindToolCall) || !onShowSearchResult) return Promise.resolve("unavailable");
-      return new Promise<RevealOutcome>((resolve) => {
+      return new Promise<Revealed>((resolve) => {
         const pending: PendingReveal = { target, pulse, resolve };
         pendingReveal.current = pending;
         void (async () => {
           const itemId = target.kind === "item" ? target.id : await onFindToolCall!(target.id);
           if (pendingReveal.current !== pending) return;
-          if (!itemId) return settleReveal(pending, "unavailable");
+          if (!itemId) return settleReveal(pending, "gone");
           await onShowSearchResult(itemId, new AbortController().signal);
           // The loaded items render, and the effect below shows the call, by then.
           if (pendingReveal.current === pending) pending.timer = setTimeout(() => settleReveal(pending, "unavailable"), REVEAL_LOAD_MS);
-        })().catch(() => settleReveal(pending, "unavailable"));
+        })().catch((error) => settleReveal(pending, error instanceof MissingMessageError ? "gone" : "unavailable"));
       });
     },
     [onFindToolCall, onShowSearchResult, revealLoaded, settleReveal],
@@ -735,26 +796,33 @@ function WindowedChat({
   }, [settleReveal]);
   useEffect(() => {
     if (!onRevealReady) return;
-    onRevealReady((toolCallId, pulse = false) => reveal({ kind: "call", id: toolCallId }, pulse));
+    onRevealReady(async (toolCallId, pulse = false) => {
+      const outcome = await reveal({ kind: "call", id: toolCallId }, pulse);
+      return outcome === "gone" ? "unavailable" : outcome;
+    });
     return () => onRevealReady(null);
   }, [onRevealReady, reveal]);
   // A link shows what it names once the history is there (the path's outline, or its rows): each link once. A match
   // (a search's, by its node) is the item that shows its node, looked up first. An item's own words show unfolded: a
-  // peer agent's message opened, a long message's start expanded.
+  // peer agent's message opened, a long message's start expanded. One that was deleted since says so.
   const revealRef = useRef(reveal);
   revealRef.current = reveal;
   const findNodeRef = useRef(onFindNode);
   findNodeRef.current = onFindNode;
-  const historyShown = !!outline || historyRows.length > 0;
+  const historyShown = !!outline || items.length > 0;
   useEffect(() => {
     if (!link || !historyShown) return;
+    const gone = (what: string) => toast.info(`This ${what} is no longer in the chat`);
+    const show = async (target: RevealTarget) => {
+      if ((await revealRef.current(target, true)) === "gone") gone(target.kind === "call" ? "tool call" : "message");
+    };
     if (link.kind === "call") {
-      void revealRef.current({ kind: "call", id: link.id }, true);
+      void show({ kind: "call", id: link.id });
       return;
     }
     const showItem = (itemId: string) => {
       openItemDisclosures(itemId);
-      void revealRef.current({ kind: "item", id: itemId }, true);
+      void show({ kind: "item", id: itemId });
     };
     if (link.kind === "item") {
       showItem(link.id);
@@ -763,7 +831,9 @@ function WindowedChat({
     let current = true;
     void findNodeRef.current?.(link.id)
       .then((itemId) => {
-        if (current && itemId) showItem(itemId);
+        if (!current) return;
+        if (itemId) showItem(itemId);
+        else gone("message");
       })
       .catch(() => {});
     return () => {
@@ -774,16 +844,27 @@ function WindowedChat({
   }, [link?.navigation, historyShown]);
 
   // The rail's marks and Alt+arrow keys: the user's messages, final answers and questions.
-  const marks = useMemo((): RailMark[] => {
-    const list: RailMark[] = [];
+  // They are numbered through the sections that are not loaded, whose outline gaps say how many they have.
+  const marks = useMemo((): RailMarks => {
+    const loaded: RailMarks["loaded"] = [];
+    const gaps: RailMarks["gaps"] = [];
+    let at = 0;
     rows.forEach((row, index) => {
-      if (row.type !== "item") return;
-      const kind = row.block.kind === "user" ? "user" : row.block.kind === "answer" ? "answer" : row.block.kind === "question" ? "question" : null;
-      if (kind) list.push({ index, key: row.key, id: row.id, kind, time: row.block.time, sender: row.block.sender, origin: row.block.origin });
+      if (row.type === "gap") {
+        const { from, to, start, end } = row.block;
+        if (end.mark > start.mark) gaps.push({ index, at: start.mark, count: end.mark - start.mark, from, to });
+        at = end.mark;
+      }
+      const kind = row.type === "item" ? outlineMark(row.block.kind) : null;
+      if (row.type === "item" && kind) loaded.push({ index, at: at++, key: row.key, id: row.id, kind, time: row.block.time, sender: row.block.sender, origin: row.block.origin });
     });
-    return list;
+    return { count: at, loaded, gaps };
   }, [rows]);
-  const { jumpToMark, selectedKey } = useRailNavigation(marks, historyVirtualizer, resolvedContainerRef, setJump, onSearchStart);
+  const { jumpToMark, loadMark, selectedKey } = useRailNavigation(marks, historyVirtualizer, resolvedContainerRef, setJump, onSearchStart, onLoadHistorySection);
+
+  // What the reader is asked whether to delete. A CLI agent's own session keeps what would go, so nothing goes there.
+  const [deletion, setDeletion] = useState<TranscriptDeletion | null>(null);
+  const deletes = rewinds && !!onDeleteContent && !cliDeletionRefusal(cliBinding);
 
   const readOnly = access.readOnly;
   const visibleBranchTipNodeId = pathLeafId ?? undefined;
@@ -844,6 +925,7 @@ function WindowedChat({
       branchActionPending,
       onMoveHead: rewinds ? onMoveConversationHead : undefined,
       onFork: readOnly ? undefined : onForkConversation,
+      onDelete: deletes ? setDeletion : undefined,
       headMoveRefusal,
       onSelectBranch,
       onLoadBodies: onLoadItemBodies,
@@ -852,7 +934,7 @@ function WindowedChat({
       branchName,
       sessionId,
     }),
-    [active, agentRunning, branchActionPending, branchName, headId, headMovedBy, headMoveRefusal, headOnPath, items, onForkConversation, onLoadItemBodies, onMoveConversationHead, onSelectBranch, projectId, readOnly, renderItem, results, rewinds, sessionId, turnDepth],
+    [active, agentRunning, branchActionPending, branchName, deletes, headId, headMovedBy, headMoveRefusal, headOnPath, items, onForkConversation, onLoadItemBodies, onMoveConversationHead, onSelectBranch, projectId, readOnly, renderItem, results, rewinds, sessionId, turnDepth],
   );
 
   const streamingStart = (status as { startedAt?: string }).startedAt;
@@ -864,7 +946,7 @@ function WindowedChat({
   const streamed = !!streaming?.thinking || !!streamingText || visibleStreamingToolCalls.length > 0;
   const liveModelStatus = layout.live && !streamed && isModelRequestStatus(status) ? status : null;
   // The agent works on the head's branch: a view of another one shows nothing of it.
-  const showsHead = !pathPinned || active >= historyRows.length;
+  const showsHead = !pathPinned || active >= items.length;
 
   return (
     <McpAppsProvider
@@ -908,11 +990,12 @@ function WindowedChat({
                   basePath={readOnly ? access.basePath : "/api/sessions"}
                   responses={responses}
                   onJump={jumpToMark}
+                  onNeed={loadMark}
                 />
                 {/* Rows not measured yet sit at their estimated places, and a taller one reaches past the list's estimated
                     end until it is measured (before the paint). Clipped, it doesn't lengthen the page meanwhile, which
                     would follow the chat's end into it, past its own end. */}
-                <div ref={historyStartRef} className="relative w-full overflow-y-clip" style={{ height: historyVirtualizer.getTotalSize() }}>
+                <div ref={historyStartRef} className="relative w-full overflow-y-clip" style={{ height: historyHeight }}>
                   {virtualItems.map((virtualRow) => {
                     const row = rows[virtualRow.index]!;
                     const match = virtualRow.index === searchRowIndex && !!searchSelection;
@@ -922,7 +1005,7 @@ function WindowedChat({
                         key={row.key}
                         data-index={virtualRow.index}
                         data-row-key={row.key}
-                        data-item-id={depth === null ? undefined : items[depth]?.id}
+                        data-item-id={depth === null ? undefined : items.at(depth)?.id}
                         data-search-match={match ? "true" : undefined}
                         ref={historyVirtualizer.measureElement}
                         // Each row paints over the rows before it. One whose message editor shows its `@` list
@@ -977,6 +1060,14 @@ function WindowedChat({
               </div>
             </div>
           </div>
+          {onDeleteContent ? (
+            <DeleteFromChatDialog
+              target={deletion}
+              summarized={!!deletion && freshContextAfter(resolvedOutline, deletion.depth)}
+              onDelete={onDeleteContent}
+              onClose={() => setDeletion(null)}
+            />
+          ) : null}
           </TranscriptModelProvidersContext.Provider>
           </LiveModelStatusContext.Provider>
           </TransferCallsContext.Provider>
@@ -1163,7 +1254,8 @@ export function VisibleItem({
 }) {
   const group = item?.group;
   const node = item?.node;
-  const loadBodies = useMemo(() => (item?.meta?.summary && item.id && onLoadItemBodies ? () => onLoadItemBodies([item.id!]) : null), [item?.id, item?.meta?.summary, onLoadItemBodies]);
+  const loadId = item?.meta?.summary ? item.id : undefined;
+  const loadBodies = useMemo(() => (loadId && onLoadItemBodies ? () => onLoadItemBodies([loadId]) : null), [loadId, onLoadItemBodies]);
   if (!group || !node) {
     // Not loaded yet (or nothing to show): keep the row's space until it loads.
     return node ? null : <ItemPlaceholder />;
@@ -1188,7 +1280,6 @@ export function VisibleItem({
           key={index}
           message={message}
           node={node}
-          depth={row.depth}
           time={time}
           kind={row.block.kind}
           results={row.block.results}
@@ -1227,7 +1318,6 @@ function ItemPlaceholder() {
 function ItemMessage({
   message,
   node,
-  depth,
   time,
   kind,
   results,
@@ -1244,7 +1334,6 @@ function ItemMessage({
 }: {
   message: Message;
   node: ResponseNode;
-  depth: number;
   time: string;
   kind: string;
   /** Where the results of the calls that show with the item are on the path (the outline's). */
@@ -1272,7 +1361,7 @@ function ItemMessage({
             <PinnedMark itemId={message.id} className="pt-2" />
             <div className="relative pr-7">
               <AgentMessageRow content={message.content} origin={message.origin} sender={message.sender} workerMove={message.workerMove} messageKind={message.messageKind} />
-              <MessageActions itemId={message.id} depth={depth} time={time} text={message.content} className="right-0 top-1" />
+              <MessageActions itemId={message.id} time={time} text={message.content} className="right-0 top-1" />
             </div>
           </>
         );
@@ -1318,7 +1407,6 @@ function ItemMessage({
               actions={
                 <MessageActions
                   itemId={message.id}
-                  depth={depth}
                   time={time}
                   text={withSkillNames(message.content)}
                   className="-left-8 top-1.5"
@@ -1338,10 +1426,13 @@ function ItemMessage({
                 {/* Sessions it names read as chips, as in the person's messages. */}
                 <SessionMentionMarkdown content={message.content} className="prose prose-sm max-w-none dark:prose-invert [&_p]:mb-2 [&_p:last-child]:mb-0 word-break-break-all" />
               </div>
-              <MessageActions itemId={message.id} depth={depth} time={time} text={message.content} className="right-0 top-3" />
+              <MessageActions itemId={message.id} time={time} text={message.content} className="right-0 top-3" />
             </div>
           ) : message.noReply ? (
-            <p className="py-2.5 text-sm italic text-muted-foreground">{NO_REPLY_NOTE}</p>
+            <div className="relative py-2.5 pr-8">
+              <p className="text-sm italic text-muted-foreground">{NO_REPLY_NOTE}</p>
+              <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />
+            </div>
           ) : null}
           {/* Environment requests and MCP calls that involve the user show with their item; other calls fold into tool work. */}
           <VisibleCalls node={node} results={results} detached={detached} />
@@ -1354,31 +1445,37 @@ function ItemMessage({
       return <FreshContextDivider content={message.content} />;
     case "provider_unavailable":
       return (
-        <div className="py-1.5">
+        <div className="relative py-1.5 pr-8">
           <ProviderUnavailableCard notice={message.notice} content={message.content} />
+          <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />
         </div>
       );
     case "model_failure":
       return (
-        <div className="py-1.5">
+        <div className="relative py-1.5 pr-8">
           <ModelFailureCard notice={message.notice} />
+          <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />
         </div>
       );
     case "subagent_finished":
       return (
-        <div className="py-1.5">
+        <div className="relative py-1.5 pr-8">
           <SubagentFinishedCard subagent={message.subagent} ordinal={message.ordinal} content={message.content} projectId={projectId} />
+          <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />
         </div>
       );
     case "workspace_remediation":
       return (
-        <div className="py-1.5">
+        <div className="relative py-1.5 pr-8">
           <WorkspaceRemediationCard remediation={message.remediation} content={message.content} />
+          <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />
         </div>
       );
+    case "deleted_message":
+      return <DeletedMessageLine message={message} time={time} />;
     case "answers":
       return (
-        <div className="py-2.5">
+        <div className="relative py-2.5 pr-8">
           {/* The files the questions link are the step's that asked them. */}
           <WorkerFileOriginContext.Provider value={message.askedFrom ?? null}>
             <AnswersPanel
@@ -1395,6 +1492,7 @@ function ItemMessage({
               expansionKey={message.id}
             />
           </WorkerFileOriginContext.Provider>
+          <MessageActions itemId={message.id} time={time} kind="answer" className="right-0 top-2" />
         </div>
       );
     case "tool_result":
@@ -1407,16 +1505,34 @@ function ItemMessage({
     case "questions":
     case "env_input":
       return sessionId && target ? (
-        <div className="py-2.5">
+        // Beside a step's text, the text's menu is theirs too.
+        <div className={cn("relative py-2.5", !hasStepText(node) && "pr-8")}>
           <ToolResultsPanels
             target={target}
             sessionId={sessionId}
             msg={message}
             handleSubmitEnvValues={handleSubmitEnvValues}
           />
+          {hasStepText(node) ? null : (
+            <MessageActions itemId={message.id} time={time} kind={message.type === "questions" ? "question" : "request"} className="right-0 top-3" />
+          )}
         </div>
       ) : null;
   }
+}
+
+/** In the place of a message that a teammate with prompt access deleted, or anyone in a team's own chat: who did, where the
+ * reader is told. The chat's owner can remove the line; in a team's own chat, who started it and the team's admins. */
+function DeletedMessageLine({ message, time }: { message: Extract<Message, { type: "deleted_message" }>; time: string }) {
+  const access = useChatAccess();
+  const { deletedBy } = message;
+  const who = deletedBy && (access.viewerId === deletedBy.userId ? "You" : sentByName(deletedBy));
+  return (
+    <div className="relative py-2.5 pr-8">
+      <p className="text-sm italic text-muted-foreground">{who ? `${who} deleted a message` : "A message was deleted"}</p>
+      {access.readOnly || access.deletedLinesStay ? null : <MessageActions itemId={message.id} time={time} kind="notice" className="right-0 top-2" />}
+    </div>
+  );
 }
 
 /** A step's calls that show with it: environment requests and MCP calls that involve the user (their views stay visible). */
@@ -1446,7 +1562,7 @@ function useVisibleCallView(node: ResponseNode & { type: "assistant_message" }, 
     const call = toolEntries(node.toolCalls)[index];
     if (!call || !isToolRecord(call)) return null;
     const callId = typeof call.id === "string" ? call.id : null;
-    const depth = transcript.items.findIndex((item) => item.id === node.id);
+    const depth = transcript.items.find(node.id)?.depth ?? -1;
     const { active, headOnPath } = transcript;
     // A call on the head's branch shows its result there, as `useCallView` does.
     // An MCP call shows its latest: a result after the user answered its
@@ -1462,14 +1578,17 @@ function useVisibleCallView(node: ResponseNode & { type: "assistant_message" }, 
     // not be loaded yet. The row loads it and says so, never "Running".
     const recorded = shown((results ?? []).flatMap(([callIndex, at]) => (callIndex === index && at < transcript.items.length ? [at] : [])), (at) => at);
     const below = callId ? (transcript.results.get(callId) ?? []).filter((candidate) => candidate.depth > depth) : [];
-    const result = recorded !== undefined ? below.find((candidate) => candidate.depth === recorded) : shown(below, (candidate) => candidate.depth);
+    const loaded = shown(below, (candidate) => candidate.depth);
+    // A section that loaded before an MCP server's later answer came doesn't say where that is.
+    const later = latest && recorded !== undefined && loaded !== undefined && loaded.depth > recorded;
+    const result = recorded !== undefined && !later ? below.find((candidate) => candidate.depth === recorded) : loaded;
     const running = transcript.agentRunning && !result && depth >= transcript.turnDepth && !detached;
     return {
       openKey: `row:${node.id}:${index}`,
       call,
       callItem: { id: node.id, depth, time: String(node.timestamp ?? ""), fileOrigin: node.fileOrigin },
       state: result ? "done" : recorded !== undefined ? "loading" : running ? "running" : "no-result",
-      result: result ? { ...result, siblings: transcript.items[result.depth]?.meta?.siblings } : undefined,
+      result: result ? { ...result, siblings: transcript.items.at(result.depth)?.meta?.siblings } : undefined,
       defaultOpen: false,
     } satisfies CallView;
   }, [detached, index, node, results, transcript]);
@@ -1750,8 +1869,8 @@ function ToolResultsPanels({
   msg: Message;
   handleSubmitEnvValues: ChatUIProps["handleSubmitEnvValues"];
 }) {
-  // A team member reads questions and requests; the owner answers them, and a teammate with the owner's prompt access
-  // answers the questions. The owner's preview from Latest answers nothing either: the chat does.
+  // A team member reads questions and requests; the owner answers them, and so does a teammate with the owner's prompt
+  // access. The owner's preview from Latest answers nothing either: the chat does.
   // An archived branch's chat answers once the branch is unarchived, an archived conversation once it is.
   const access = useChatAccess();
   const readOnly = access.readOnly;
@@ -1763,7 +1882,8 @@ function ToolResultsPanels({
   // itself. A closed one shows what was asked.
   const requests = usePendingRequests();
   const state = msg.type === "questions" || msg.type === "env_input" ? requestState(requests, msg.toolCallId) : "closed";
-  const reads = msg.type === "questions" ? readsQuestionsOnly(access) : readOnly;
+  const { team } = useAccount();
+  const reads = readsRequestsOnly(access);
   const answerable = !reads && !preview && !archived && state !== "closed";
   // A team member's page has the open questions too, read-only (shared-session-page.tsx): here, the card that shows
   // them, as in the owner's chat.
@@ -1800,14 +1920,14 @@ function ToolResultsPanels({
               </li>
             ))}
           </ul>
-          <p className="mt-1">{closedNote("Only the chat's owner answers.", msg.questions.length === 1 ? "this question" : "these questions")}</p>
+          <p className="mt-1">{closedNote("The chat's owner answers.", msg.questions.length === 1 ? "this question" : "these questions")}</p>
         </div>
       )}
 
       {!answerable && msg.type === "env_input" && msg.envVars.length > 0 && (
         <div role="note" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
           The agent asked for environment variables: <span className="font-mono">{msg.envVars.map((variable) => variable.name).join(", ")}</span>.{" "}
-          {closedNote("Only the chat's owner provides them.", "this request")}
+          {closedNote("The chat's owner provides them.", "this request")}
         </div>
       )}
 
@@ -1819,12 +1939,18 @@ function ToolResultsPanels({
       )}
 
       {/* Every chat answers its environment requests: a project chat saves the values in the
-          project's environment variables, a workspace chat in the account's (Settings → Secrets). */}
+          project's environment variables, a workspace chat in the account's (Settings → Secrets), and a team's own chat,
+          where every member may, in the team's. A teammate's with prompt access go where the owner's do. */}
       {answerable && msg.type === "env_input" && msg.envVars.length > 0 && (
         <EnvInputPanel
           key={`${msg.toolCallId}:${reopened}`}
           envVars={msg.envVars}
-          destination={target.type === "project" ? "project" : "account"}
+          destination={
+            access.readOnly && access.ownerName
+              ? { owner: access.ownerName, through: access.team, project: target.type === "project" }
+              : team ? { team: team.name, projectId: target.type === "project" ? target.projectId : undefined } : target.type === "project" ? "project" : "account"
+          }
+          replyChips={requests.replyChips}
           draftScope={sessionTargetScopeKey(target)}
           sessionId={sessionId}
           toolCallId={msg.toolCallId}

@@ -41,6 +41,7 @@ export function shellStatus({
   label,
   worker,
   remote,
+  whose = "your",
   inputLost,
 }: {
   shell: Shell;
@@ -51,6 +52,8 @@ export function shellStatus({
   worker: PromptWorker | null | undefined;
   /** It is a remote, or was one while it was in the list. */
   remote: boolean;
+  /** Whose workers they are, where they aren't the reader's own: "Acme's". */
+  whose?: string;
   /** Something typed while the worker was away is lost. */
   inputLost: boolean;
 }): ShellStatus | null {
@@ -62,7 +65,7 @@ export function shellStatus({
   // Without the server's answer, what the list says of the worker is old.
   if (!connected && link.wait === "server") return { tone: "working", title: `Reconnecting to ${PRODUCT_NAME}…` };
   const notSent = inputLost && "What you typed wasn't sent";
-  if (worker === null) return { tone: "away", title: `${name} is no longer one of your ${remote ? "remotes" : "workers"}`, detail: sentences(notSent) };
+  if (worker === null) return { tone: "away", title: `${name} is no longer one of ${whose} ${remote ? "remotes" : "workers"}`, detail: sentences(notSent) };
   if (away && worker.socketConnected && !(running && link.keysWait)) return { tone: "working", title: `${name} is starting…`, detail: sentences(notSent) };
   // The list decides where it knows the worker: one that is back has only not answered yet.
   if (!link.keysWait && (away || (worker === undefined && !connected && link.wait === "worker")))
@@ -91,7 +94,7 @@ export function shellStatus({
         : waitsFor === "maintenance"
           ? "Waiting for maintenance to end…"
           : waitsFor === "copy" && !running
-            ? `${name} is copying your workspace…`
+            ? `${name} is copying ${whose} workspace…`
             : `${running ? "Reconnecting" : "Connecting"} to ${name}…`,
     detail: sentences(notSent),
     // The branch's files come before its first shell on a worker; a remote has none.

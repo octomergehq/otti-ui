@@ -61,6 +61,9 @@ export type LiveEnd = {
   isShown: () => boolean;
   /** Brings the page to its end if the reader follows it and nothing else holds the page. Returns whether it moved. */
   follow: () => boolean;
+  /** The reader did what goes on at the chat's end: they sent an edit, whose branch ends with it. They follow that end
+   * once it is in sight, also if they had scrolled up before, to the message. */
+  followOnceInSight: () => void;
   /** Set by the transcript: renders the rows where the page is now, at once, after a jump to the end. */
   render: (() => void) | null;
 };
@@ -103,6 +106,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     opensAtStart,
     isShown: () => false,
     follow: () => (opensAtStart ? movePage(0, { opening: true }) : toPageEnd({ opening: true })),
+    followOnceInSight: () => {},
     render: null,
   }));
   const jumpToLatest = useCallback(() => jumpRef.current(), []);
@@ -398,6 +402,13 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       return follow && maxScrollTop(now) > 1 && isAtEnd(now);
     };
     liveEnd.follow = followNow;
+    // As for a field that is gone, whatever paused them before.
+    liveEnd.followOnceInSight = () => {
+      if (follow) return;
+      pausedBy = "field";
+      field = null;
+      stayWithField();
+    };
     setDetached(false);
     setComposerCollapsed(false);
     onGeometry();
@@ -438,6 +449,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       pauseRef.current = () => {};
       liveEnd.isShown = () => false;
       liveEnd.follow = () => false;
+      liveEnd.followOnceInSight = () => {};
       // The chat scrolled the page, and a shorter one may take its place. Safari
       // can stay where the chat was scrolled to then, past that page's end: it
       // shows nothing there, or a page that takes no clicks. Put back once the

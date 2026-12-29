@@ -271,6 +271,13 @@ export function saveEnvDraft(projectId: string, sessionId: string, toolCallId: s
   }
 }
 
+/** Drops what this tab's form for a request that closed still held. Whether it held anything. */
+export function dropEnvDraft(projectId: string, sessionId: string, toolCallId: string): boolean {
+  const draft = loadEnvDraft(projectId, sessionId, toolCallId);
+  saveEnvDraft(projectId, sessionId, toolCallId, null);
+  return !!draft && [...Object.values(draft.values), draft.additionalContext].some((text) => text.trim());
+}
+
 export function reconcileAcceptedInteractiveDrafts(
   projectId: string,
   sessionId: string,

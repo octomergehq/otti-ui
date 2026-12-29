@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo } from "react";
 import { api, client, queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { resolveChatHeaderRepositoryState } from "@/app/chat/chat-header-repository-state";
 import { useTeammateSessions, type ReadingTeam, type TeammateSession } from "@/app/components/TeammateSessions";
@@ -132,7 +133,8 @@ export function useProjectWithoutHistory(projectId: string): RepositoryView | nu
 
 /** Processes running on a branch (a deletion is refused while one runs), from the query the sidebar's open menus and cards read too (processes.ts); the change feed's `processRuns` family refreshes it while it is read. */
 export function useBranchProcessRuns(projectId: string | undefined, branchName: string | undefined) {
-  const query = api.getActiveProcessRuns.useQuery({ queryKey: ["getActiveProcessRuns", "sidebar"], queryData: { query: {} }, enabled: !!projectId && !!branchName });
+  const account = useAccount();
+  const query = account.api.getActiveProcessRuns.useQuery({ queryKey: account.key(["getActiveProcessRuns", "sidebar"]), queryData: { query: {} }, enabled: !!projectId && !!branchName });
   const processes = query.data?.status === 200 ? query.data.payload.processes : undefined;
   return useMemo(
     () => (processes ?? []).filter((process) => process.target.type === "project" && process.target.projectId === projectId && process.target.branchName === branchName),
@@ -147,7 +149,8 @@ export function useBranchProcesses(projectId: string | undefined, branchName: st
 
 /** How many processes run on each branch of a project, by branch name. */
 export function useProjectProcessCounts(projectId: string | undefined): ReadonlyMap<string, number> {
-  const query = api.getActiveProcessRuns.useQuery({ queryKey: ["getActiveProcessRuns", "sidebar"], queryData: { query: {} }, enabled: !!projectId });
+  const account = useAccount();
+  const query = account.api.getActiveProcessRuns.useQuery({ queryKey: account.key(["getActiveProcessRuns", "sidebar"]), queryData: { query: {} }, enabled: !!projectId });
   const processes = query.data?.status === 200 ? query.data.payload.processes : undefined;
   return useMemo(() => {
     const counts = new Map<string, number>();

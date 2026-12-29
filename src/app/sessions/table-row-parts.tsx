@@ -20,7 +20,7 @@ import { ChatActionsMenu } from "@/app/components/ChatActionsMenu";
 import { SessionStatusIcon, WorkingBadge } from "@/app/components/SessionExecutionIndicator";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, listedBranchRow, teammateGitMark, UNKNOWN_BRANCH_ROW, type BranchGitMark, type BranchRowState } from "@/app/sidebar/branch-state";
-import { sessionDisplayName, sessionPlace, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
+import { sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
 import { MenuButton, useRowMenu } from "@/app/sidebar/menu";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import type { Icon } from "@/app/sidebar/project-icons";
@@ -34,7 +34,8 @@ import { teamBranchPath } from "../../../shared/teams";
 import { transcriptLinkSearch, type TranscriptLink } from "../../../shared/transcript-link";
 import type { TableFamily, TableParent, TableRow } from "./table-tree";
 
-/** A session's status as the row says it: its icon and words; a teammate's for the reader, naming its owner. */
+/** A session's status as the row says it: its icon and words; a teammate's for the reader, naming its owner, and a
+ * team's own naming the member it works for. */
 export function useRowStatus(session: ListSession) {
   const viewerId = useViewerId();
   if (session.kind === "teammate") {
@@ -42,8 +43,9 @@ export function useRowStatus(session: ListSession) {
     return { indicator: presentation.indicator, words: presentation.words };
   }
   const execution = sessionExecutionOf(session);
-  const indicator = sessionStatusIndicator(execution, { done: true });
-  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped" }) };
+  const reader = statusReader(session);
+  const indicator = sessionStatusIndicator(execution, { done: true, ...reader });
+  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: reader.ownerName }) };
 }
 
 /** What the timeline colours: work going on, a wait it ends by itself, a question to the user; else nothing live. */
@@ -75,7 +77,8 @@ export function liveStateOf(kind: SessionIndicatorKind): LiveState {
 }
 
 /** The facts a row of any view reads of its session: its name, where it works, its branch's state and git mark, whose
- * it is, and whether it is unseen. */
+ * it is, and whether it is unseen. `person`: who is named beside it, a teammate or the member one of a team's own chats
+ * works for; null where that is the user. `whose` says it in words, for assistive technology. */
 export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
   const rows = useRows();
   const { session } = row;
@@ -85,6 +88,8 @@ export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
   const branch: BranchRowState = (facts && place.branchName ? listedBranchRow(place.branchName, facts) : null) ?? UNKNOWN_BRANCH_ROW;
   const git: BranchGitMark | null = own ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : teammateGitMark((session as TeammateListSession).review);
   const sub = !!session.parentSessionId;
+  const person = session.kind === "teammate" ? session.owner.name : (worksForOther(session)?.name ?? null);
+  const whose = session.kind === "teammate" ? `${person}'s ${sub ? "sub-agent" : "chat"}` : [sub ? "sub-agent" : null, person ? `works for ${person}` : null].filter(Boolean).join(", ") || null;
   return {
     own,
     sub,
@@ -93,10 +98,11 @@ export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
     facts,
     branch,
     git,
-    owner: session.kind === "teammate" ? session.owner.name : null,
+    person,
+    whose,
     projectName: rows.projectLabel(place.projectId),
     projectIcon: place.projectId ? rows.projectIcon?.(place.projectId) : null,
-    // Unseen is a main session's, and the owner's.
+    // Unseen is a main session's, and its owner's, or in a team's own the member's it works for.
     unseen: own && !sub && isUnseen(session.id),
   };
 }
@@ -481,8 +487,8 @@ function OwnSessionMenu({
   facts: BranchFacts | null;
 }) {
   const rows = useRows();
-  const processes = useProcessCounts(open);
   const target = session.target.type === "project" ? session.target : null;
+  const processes = useProcessCounts(target?.projectId ?? null, open);
   return (
     <ChatActionsMenu
       chat={parentName ? { ...session, parentName } : session}

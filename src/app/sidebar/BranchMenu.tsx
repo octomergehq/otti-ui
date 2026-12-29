@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useHeld } from "@/hooks/use-held";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
+import { useDeletesBranches, useProjectTeam } from "@/app/project/project-team";
 import { ShareDialog, type ShareTarget } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
@@ -59,10 +60,11 @@ export function branchDeletionReason(state: BranchRowState, facts: BranchMenuFac
   return null;
 }
 
-/** Why the branch can't be archived now; null when it can. The archive dialog explains anything else in the way. */
-export function branchArchiveReason(state: BranchRowState): string | null {
+/** Why the branch can't be archived now; null when it can. The archive dialog explains anything else in the way.
+ * `withProject`: whether the user may archive its project, as they may their own. */
+export function branchArchiveReason(state: BranchRowState, withProject = true): string | null {
   if (!state.known) return "Loading the branch…";
-  if (state.primary) return "The primary branch is archived only with its project: Archive project… in the project's menu.";
+  if (state.primary) return `The primary branch is archived only with its project${withProject ? ": Archive project… in the project's menu" : ""}.`;
   if (state.branchId === null) return `This branch no longer exists on ${PRODUCT_NAME}.`;
   if (state.lifecycle === "deleting") return "The branch is being deleted.";
   if (state.lifecycle === "deletion-failed") return "Its deletion failed: retry it first.";
@@ -107,10 +109,14 @@ export function useBranchMenu({
 }): { items: ReactNode; dialogs: ReactNode; active: boolean } {
   const navigate = useNavigate();
   const openArchiveDialog = useArchiveDialogs();
+  // On a team's own project everyone in the team reads the branch already, and its admins delete it, since its chats go
+  // with it.
+  const team = useProjectTeam(target.projectId);
+  const deletes = useDeletesBranches(target.projectId);
   const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const params = { projectId: target.projectId, branchName: target.branchName };
   const openView = (to: typeof APP_ROUTE_PATHS.branchCode | typeof APP_ROUTE_PATHS.branchGit | typeof APP_ROUTE_PATHS.branchShell | typeof APP_ROUTE_PATHS.branchSettings) => void navigate({ to, params });
-  const archiveReason = branchArchiveReason(state);
+  const archiveReason = branchArchiveReason(state, deletes);
   const deleteReason = state.lifecycle === "deletion-failed" ? null : branchDeletionReason(state, facts);
   const shareTarget: ShareTarget = share ?? { kind: "branch", projectId: target.projectId, branchName: target.branchName };
   // The branch's review (Open pull request), on its host: the stored record's noun and label, with its title.
@@ -135,9 +141,11 @@ export function useBranchMenu({
               Shell
             </MenuTile>
           </MenuRow>
-          <MenuItem icon={<Settings />} onSelect={() => openView(APP_ROUTE_PATHS.branchSettings)}>
-            Branch settings
-          </MenuItem>
+          {team ? null : (
+            <MenuItem icon={<Settings />} onSelect={() => openView(APP_ROUTE_PATHS.branchSettings)}>
+              Branch settings
+            </MenuItem>
+          )}
         </>
       ) : null}
       {/* The desktop app: the branch's checkout on this computer (Open in VS Code, Reveal in Finder, Copy path). */}
@@ -153,9 +161,11 @@ export function useBranchMenu({
           Open {review.noun} {review.label}
         </MenuItem>
       ) : null}
-      <MenuItem icon={<Share2 />} reason={state.branchId === null && share?.kind !== "session" ? `This branch no longer exists on ${PRODUCT_NAME}.` : null} hint={shareHint} onSelect={() => setDialog("share")}>
-        Share…
-      </MenuItem>
+      {team ? null : (
+        <MenuItem icon={<Share2 />} reason={state.branchId === null && share?.kind !== "session" ? `This branch no longer exists on ${PRODUCT_NAME}.` : null} hint={shareHint} onSelect={() => setDialog("share")}>
+          Share…
+        </MenuItem>
+      )}
       <MenuItem
         icon={<Archive />}
         reason={archiveReason}
@@ -163,7 +173,7 @@ export function useBranchMenu({
       >
         Archive branch…
       </MenuItem>
-      {state.lifecycle === "deletion-failed" ? (
+      {!deletes ? null : state.lifecycle === "deletion-failed" ? (
         <MenuItem icon={<RotateCcw />} reason={deleteReason} destructive hint={state.deletionError ? `Last attempt: ${state.deletionError}` : undefined} onSelect={() => setDialog("delete")}>
           Retry deletion…
         </MenuItem>

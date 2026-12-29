@@ -22,6 +22,8 @@ export type BranchPanelView = "git" | "shell" | "code" | "settings";
 export type ChatSidePanel = BranchPanelView | "file";
 
 export const BRANCH_PANEL_VIEWS: readonly BranchPanelView[] = ["git", "shell", "code", "settings"];
+/** Those of a branch of a team's own project: a branch's settings are one person's. */
+export const TEAM_BRANCH_VIEWS: readonly BranchPanelView[] = ["git", "shell", "code"];
 
 export const CHAT_SIDE_PANEL_ID = "chat-side-panel";
 
@@ -119,13 +121,14 @@ type PanelOpenOptions = {
 };
 
 /** Which chat's page shows the sidebar on a large desktop: an owner's project chat, with its branch's tabs, an owner's
- * workspace chat, which has no branch, or a teammate's shared session or a published chat,
- * read-only, with its branch's Git and Code: Shell and Settings are its owner's. */
-export type ChatSidebarPage = "branch" | "workspace" | "shared" | "published";
+ * workspace chat, which has no branch, a team's own chat, whose branch has no settings, or a teammate's shared session or
+ * a published chat, read-only, with its branch's Git and Code: Shell and Settings are its owner's. */
+export type ChatSidebarPage = "branch" | "team" | "workspace" | "shared" | "published";
 
 /** The branch's tabs each page's sidebar has. */
 const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
   branch: BRANCH_PANEL_VIEWS,
+  team: TEAM_BRANCH_VIEWS,
   workspace: [],
   shared: ["git", "code"],
   published: ["git", "code"],

@@ -237,7 +237,8 @@ export function BranchPage({ projectId, branchName }: { projectId: string; branc
               </ul>
             ),
           },
-          {
+          // On a team's own project everyone in the team does, as the header's team says.
+          !project?.project.team && {
             id: "branch-readers",
             title: "Who reads it",
             action:

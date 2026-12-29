@@ -18,6 +18,7 @@ import { SessionContextSection, useSessionMeter } from "@/app/chat/context-panel
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MenuItem } from "@/app/sidebar/menu";
+import { PersonAvatar, useViewerId } from "@/app/teams/team-ui";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -347,9 +348,42 @@ export function SessionUsageTotals({ data, layout }: { data: SessionUsageRespons
 }
 
 /**
+ * What each member's own API key paid in a team's own chat, the most first, at the prices each of them set: the panel's
+ * rows under its totals, and the dialog's under its numbers. Everyone else's chat is paid by its owner alone and has none.
+ */
+export function SessionUsagePeople({ data, layout }: { data: SessionUsageResponse; layout: "dialog" | "panel" }) {
+  const viewerId = useViewerId();
+  if (!data.byPerson?.length) return null;
+  const rows = (
+    <ul className={layout === "panel" ? "flex flex-col" : "divide-y divide-border rounded-lg border border-border"} aria-label="Cost by person">
+      {data.byPerson.map(({ person, costUsd, processedTokens, steps: count, hasUnpriced }) => (
+        <li key={person.id} className={cn("grid grid-cols-[1rem_minmax(0,1fr)_auto_auto] items-center gap-2 text-xs", layout === "panel" ? "min-h-7" : "min-h-10 px-3")}>
+          <PersonAvatar person={person} className="size-4 text-[9px]" />
+          <span className="min-w-0 truncate" title={`@${person.handle}`}>
+            {person.id === viewerId ? "You" : person.name}
+          </span>
+          <span className="text-[11px] tabular-nums text-muted-foreground" title={`${formatTokens(processedTokens)} tokens · ${steps(count)}`}>
+            {formatTokens(processedTokens)}
+          </span>
+          <span className="flex min-w-11 justify-end font-semibold tabular-nums">{hasUnpriced && costUsd === 0 ? "Unpriced" : formatUsd(costUsd)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+  if (layout === "panel") return rows;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-xs font-semibold text-muted-foreground">Cost by person</h3>
+      {rows}
+    </div>
+  );
+}
+
+/**
  * The models the session and its sub-agents used, each with its tokens and cost: the dialog's strip of cards under
  * its tree, and the panel's rows under its totals. A model without a price offers its owner Set price (`onSetPrice`,
- * the model cost parameters); a teammate (`team`) reads Unpriced.
+ * the model cost parameters); a teammate (`team`) reads Unpriced, and so does a member in a team's own chat whose own
+ * use of it all has a price, since each member's is priced as they set it.
  */
 export function SessionUsageModels({
   data,
@@ -362,10 +396,12 @@ export function SessionUsageModels({
   layout: "dialog" | "panel";
   onSetPrice: (modelId: string) => void;
 }) {
+  const viewerId = useViewerId();
   if (data.byModel.length === 0) return null;
+  const sets = !team && (!data.byPerson || data.byPerson.some(({ person, hasUnpriced }) => person.id === viewerId && hasUnpriced));
   const price = (m: SessionUsageResponse["byModel"][number], className: string) =>
     m.hasUnpriced && m.rate === null ? (
-      team ? (
+      !sets ? (
         <span className="shrink-0 rounded border border-amber-500/35 bg-amber-500/12 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">Unpriced</span>
       ) : (
         <button
@@ -772,6 +808,7 @@ export function SessionUsageDialog({
                     </div>
                   </div>
 
+                  <SessionUsagePeople data={data} layout="dialog" />
                   <SessionUsageModels data={data} team={team} layout="dialog" onSetPrice={(modelId) => setPriceModal({ open: true, initialSearch: modelId })} />
                 </>
               ) : null}
@@ -780,7 +817,7 @@ export function SessionUsageDialog({
             {/* Footer */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-muted/20 px-5 py-3.5 md:px-6">
               <span className="text-xs text-muted-foreground">
-                Rates recalculate dynamically from your model cost parameters.
+                {data?.byPerson ? "Each person's share is at the model prices they set." : "Rates recalculate dynamically from your model cost parameters."}
               </span>
               <div className="flex items-center gap-2">
                 <Button

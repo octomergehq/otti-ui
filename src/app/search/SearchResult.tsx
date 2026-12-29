@@ -63,8 +63,8 @@ export function whenText(value: string, now = Date.now()): string {
 
 const fullTime = (value: string) => new Date(value).toLocaleString();
 
-/** Who or what a match is: the session's person (\"You\" in the user's own), another agent's or a worker's message, the
- * agent's reply, a tool call by its tool, an error. */
+/** Who or what a match is: who wrote it, else the session's person (\"You\" in the user's own), another agent's or a
+ * worker's message, the agent's reply, a tool call by its tool, an error. */
 function matchAuthor(hit: ConversationSearchHitView, owner: string | null): { icon: ReactNode; label: string } {
   const icon = (Icon: typeof UserRound, className?: string) => <Icon className={cn("size-3.5 shrink-0", className)} aria-hidden="true" />;
   if (hit.kind === "tool") return { icon: icon(Wrench), label: hit.toolName ?? "Tool call" };
@@ -72,7 +72,7 @@ function matchAuthor(hit: ConversationSearchHitView, owner: string | null): { ic
   if (hit.author === "assistant") return { icon: icon(MessageSquareText), label: "Agent" };
   if (hit.author === "agent") return { icon: icon(Bot), label: "Another agent" };
   if (hit.author === "worker") return { icon: icon(Server), label: "A worker" };
-  return { icon: icon(UserRound), label: owner ?? "You" };
+  return { icon: icon(UserRound), label: hit.writer ? (hit.writer.you ? "You" : hit.writer.name) : (owner ?? "You") };
 }
 
 /** A match's snippet as a line shows it: without the tool's name a tool call's text starts with (its line names the
@@ -251,7 +251,7 @@ export function SessionResult({
 }) {
   const [showAll, setShowAll] = useState(false);
   const place: SearchSessionPlace = { id: result.id, projectId: result.projectId, branchName: result.branchName, shared: result.shared };
-  const owner = result.shared?.owner.name ?? null;
+  const owner = result.shared ? (result.shared.teamChat ? `Someone in ${result.shared.teamName}` : result.shared.owner.name) : null;
   const [best, ...more] = result.hits;
   const titleId = `search-result-${position}`;
   const shown = result.hits.length;
@@ -286,8 +286,14 @@ export function SessionResult({
           {result.shared ? (
             <span className="inline-flex min-w-0 items-center gap-1">
               {result.shared.owner.avatarUrl ? <img src={result.shared.owner.avatarUrl} alt="" className="size-3.5 shrink-0 rounded-full" /> : null}
-              Shared by <span className="font-medium text-foreground/80">{result.shared.owner.name}</span> in{" "}
-              <span className="font-medium text-foreground/80">{result.shared.teamName}</span>
+              {result.shared.teamChat ? (
+                <span className="font-medium text-foreground/80">{result.shared.teamName}&apos;s own</span>
+              ) : (
+                <>
+                  Shared by <span className="font-medium text-foreground/80">{result.shared.owner.name}</span> in{" "}
+                  <span className="font-medium text-foreground/80">{result.shared.teamName}</span>
+                </>
+              )}
             </span>
           ) : null}
         </p>

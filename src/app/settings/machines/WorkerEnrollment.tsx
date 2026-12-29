@@ -15,12 +15,16 @@
  * open, so a used token moves out of it. Inside the desktop app tokens are a
  * browser session's: the part says so and opens Settings → Workers in the
  * browser, and reads nothing.
+ *
+ * A team's workers connect this way alone (`useAccount`), as workers: its admins make the token on the team's
+ * Workers page, and the words are those of that page.
  */
 import { useEffect, useId, useState } from "react";
 import { KeyRound, Loader2, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { OTTI_COMMANDS, type CommandNames } from "@ricsam/r5d-api/command-names";
 import { enrollsRemote } from "@ricsam/r5d-api/credential-scopes";
-import { api, client, queryClient } from "@/api/client";
+import { queryClient, type client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { Button } from "@/components/ui/button";
@@ -108,9 +112,10 @@ function ShownOnce({
   const start = workerStartCommand(names.worker, created.workerLabel, remote);
   const enrollAndStart = `${enroll} && ${start}`;
   const until = new Date(created.expiresAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const { team } = useAccount();
   return (
     <section
-      aria-label={`Enrollment token for ${created.workerLabel}`}
+      aria-label={team ? `Connect ${created.workerLabel}` : `Enrollment token for ${created.workerLabel}`}
       className="min-w-0 space-y-4 rounded-lg border border-amber-500/50 bg-amber-500/[0.04] p-3 sm:p-4"
     >
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
@@ -118,28 +123,30 @@ function ShownOnce({
           <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-foreground">
             <KeyRound aria-hidden className="size-4 shrink-0 text-amber-700 dark:text-amber-300" />
             <span className="min-w-0 truncate">
-              Enrollment token for <code className="font-mono">{created.workerLabel}</code>
+              {team ? "Connect" : "Enrollment token for"} <code className="font-mono">{created.workerLabel}</code>
             </span>
           </p>
           <p role="status" className="text-xs text-amber-800 dark:text-amber-300">
-            Shown only now. It works once, until {until}: copy the commands before you leave this page.
+            {team ? `Run both on the machine. The second is shown only now, and connects it once, until ${until}.` : `Shown only now. It works once, until ${until}: copy the commands before you leave this page.`}
           </p>
         </div>
-        <StatusBadge tone="warn">{accessWord(created.access)}</StatusBadge>
+        {team ? null : <StatusBadge tone="warn">{accessWord(created.access)}</StatusBadge>}
       </div>
       <ol className="min-w-0 space-y-3">
         <li className="min-w-0 space-y-1.5">
-          <p className="text-sm font-medium text-foreground">1. Install CLIs</p>
+          <p className="text-sm font-medium text-foreground">1. Install{team ? "" : " CLIs"}</p>
           {installCommand ? <CopyCommand command={installCommand} label="install command" /> : <LoadingState label="Loading this environment’s CLI version…" />}
           <BunPathNote command={names.worker} worker />
         </li>
         <li className="min-w-0 space-y-1.5">
-          <p className="text-sm font-medium text-foreground">2. Enroll and start</p>
+          <p className="text-sm font-medium text-foreground">2. {team ? "Connect and start" : "Enroll and start"}</p>
           <CopyCommand command={enrollAndStart} label="enroll and start command" />
-          <p className="text-xs text-muted-foreground">
-            No approval and no browser: the machine signs in as {created.workerLabel} only. In a boot script or container, re-running both commands changes
-            nothing once enrolled; keep <code className="font-mono">~/.config/otti</code> on a persistent volume.
-          </p>
+          {team ? null : (
+            <p className="text-xs text-muted-foreground">
+              No approval and no browser: the machine signs in as {created.workerLabel} only. In a boot script or container, re-running both commands changes
+              nothing once enrolled; keep <code className="font-mono">~/.config/otti</code> on a persistent volume.
+            </p>
+          )}
         </li>
       </ol>
       <div className="flex justify-end">
@@ -197,6 +204,7 @@ export function WorkerEnrollment({
   defaultLabel = "",
   compact = false,
   workerOnly = false,
+  onDone,
 }: {
   installCommand: string | null;
   names: CommandNames;
@@ -204,6 +212,8 @@ export function WorkerEnrollment({
   defaultLabel?: string;
   compact?: boolean;
   workerOnly?: boolean;
+  /** Done with the commands of a token: the form closes with them where a button opened it. */
+  onDone?: () => void;
 }) {
   const fieldId = useId();
   const [label, setLabel] = useState(defaultLabel);
@@ -219,11 +229,12 @@ export function WorkerEnrollment({
   const [revoking, setRevoking] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const { confirm, dialog } = useConfirm();
+  const { api, client, key, team } = useAccount();
   const create = api.authDeviceEnrollmentCreate.useMutation();
   const guard = useRecentSignInGuard();
 
   const query = api.authDeviceEnrollmentList.useQuery({
-    queryKey: ENROLLMENTS_QUERY_KEY,
+    queryKey: key(ENROLLMENTS_QUERY_KEY),
     queryData: {},
     staleTime: 0,
     // A browser session's: inside the desktop app the part opens in the browser instead.
@@ -314,7 +325,7 @@ export function WorkerEnrollment({
     <div className="min-w-0 space-y-4">
       {dialog}
       {created ? (
-        <ShownOnce created={created} installCommand={installCommand} names={names} onDone={() => setCreated(null)} />
+        <ShownOnce created={created} installCommand={installCommand} names={names} onDone={onDone ?? (() => setCreated(null))} />
       ) : (
         <form
           className="min-w-0 space-y-4"
@@ -325,7 +336,7 @@ export function WorkerEnrollment({
           }}
         >
           <div className="min-w-0 space-y-1.5">
-            <Label htmlFor={`${fieldId}-label`}>Worker label</Label>
+            <Label htmlFor={`${fieldId}-label`}>{team ? "Name" : "Worker label"}</Label>
             <Input
               id={`${fieldId}-label`}
               value={label}
@@ -347,12 +358,16 @@ export function WorkerEnrollment({
                 : blocked
                   ? `${trimmed} is a worker with a workspace: a remote can't take its label over. Choose another label for the remote.`
                   : taken
-                    ? `${trimmed} is one of your ${taken.remote ? "remotes" : "workers"} already: the enrolled machine takes the label over once that one is offline.`
-                    : "The token connects only this label."}
+                    ? `${trimmed} is one of ${team ? `${team.name}'s` : "your"} ${taken.remote ? "remotes" : "workers"} already: the enrolled machine takes the label over once that one is offline.`
+                    : team
+                      ? null
+                      : "The token connects only this label."}
             </p>
           </div>
           {workerOnly ? (
-            <p className="text-xs text-muted-foreground">{WORKER_ACCESS_DESCRIPTION}</p>
+            <p className="text-xs text-muted-foreground">
+              {team ? `Everyone in ${team.name} can do on this machine what its user account can, so use one that holds nothing of your own. They could also run up each other's model costs, or commit in each other's name.` : WORKER_ACCESS_DESCRIPTION}
+            </p>
           ) : (
             <fieldset className="min-w-0 space-y-2">
               <legend className="mb-1.5 text-sm font-medium">The machine connects as</legend>
@@ -405,9 +420,9 @@ export function WorkerEnrollment({
           <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" className={TOUCH_BUTTON} disabled={busy}>
               {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Plus aria-hidden className="size-4" />}
-              Create token
+              {team ? "Get the commands" : "Create token"}
             </Button>
-            <p className="text-xs text-muted-foreground">It works once, for one hour, and is shown only once.</p>
+            {team ? null : <p className="text-xs text-muted-foreground">It works once, for one hour, and is shown only once.</p>}
           </div>
         </form>
       )}
@@ -418,7 +433,7 @@ export function WorkerEnrollment({
         <LoadingState label="Loading enrollment tokens…" />
       ) : open.length ? (
         <div className="min-w-0 space-y-2">
-          <p className="text-sm font-medium">Open tokens</p>
+          <p className="text-sm font-medium">{team ? "Waiting to connect" : "Open tokens"}</p>
           <ul aria-label="Open enrollment tokens" className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">
             {open.map((enrollment) => (
               <OpenEnrollment key={enrollment.id} enrollment={enrollment} now={now} busy={revoking === enrollment.id} onRevoke={() => void revoke(enrollment)} />
@@ -427,7 +442,7 @@ export function WorkerEnrollment({
         </div>
       ) : null}
 
-      {!compact && used.length ? (
+      {!compact && !team && used.length ? (
         <div className="min-w-0 space-y-2">
           <p className="text-sm font-medium">Used in the last day</p>
           <ul aria-label="Enrollment tokens used in the last day" className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">

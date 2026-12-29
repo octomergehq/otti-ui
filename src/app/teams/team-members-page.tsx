@@ -36,7 +36,8 @@ function Members({ team, userId }: { team: string; userId: string }) {
   const { limitOf } = useTeamShareLimits(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirm, setConfirm] = useState<null | "leave" | "delete">(null);
+  // What a dialog asks about first: leaving, deleting the team, or removing the member it names.
+  const [confirm, setConfirm] = useState<null | "leave" | "delete" | { id: string; name: string }>(null);
   if (teamQuery.isLoading) return <div role="status" className="flex items-center gap-2 p-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading…</div>;
   if (teamQuery.error || teamQuery.data?.status !== 200) return <TeamNotFound />;
   const { team: view, members, invitations } = teamQuery.data.payload;
@@ -70,6 +71,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
     }
   };
   const goToTeams = () => sidebar?.openTeams({ leave: true });
+  const removing = confirm !== null && typeof confirm === "object" ? confirm : null;
 
   return (
     <TeamPageFrame team={view} members={members} tabs={tabs} current="members">
@@ -95,6 +97,9 @@ function Members({ team, userId }: { team: string; userId: string }) {
                   <span className="block truncate text-sm font-medium">{member.name}{member.id === userId ? " (you)" : ""}</span>
                   <span className="block truncate text-xs text-muted-foreground">@{member.handle} · joined {relativeTime(member.joinedAt)}</span>
                 </span>
+                {member.disabled ? (
+                  <span className="inline-flex h-5 shrink-0 items-center rounded-md border border-border bg-muted/60 px-1.5 text-[11px] font-medium leading-none text-muted-foreground">Account disabled</span>
+                ) : null}
                 {admin && member.id !== userId ? (
                   <select
                     aria-label={`Role of ${member.name}`}
@@ -115,7 +120,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
                     size="sm"
                     aria-label={`Remove ${member.name}`}
                     disabled={pending !== null}
-                    onClick={() => void run(`remove:${member.id}`, () => client.removeTeamMember({ params: { team, userId: member.id } }))}
+                    onClick={() => setConfirm({ id: member.id, name: member.name })}
                   >
                     {pending === `remove:${member.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <X className="h-4 w-4" />}
                     Remove
@@ -135,7 +140,7 @@ function Members({ team, userId }: { team: string; userId: string }) {
           <h2 id="shares-heading" className="text-sm font-medium">Shared with {view.name}</h2>
           {shareLimit ? <TeamShareUse limit={shareLimit} /> : null}
           {shares.length === 0 ? (
-            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Nothing is shared with the team yet.</p>
+            <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{view.accountId ? "No member shares a chat of theirs yet." : "Nothing is shared with the team yet."}</p>
           ) : (
             <ul className="divide-y rounded-lg border">
               {shares.map((share) => (
@@ -169,11 +174,13 @@ function Members({ team, userId }: { team: string; userId: string }) {
       <Dialog open={confirm !== null} onOpenChange={(open) => !open && setConfirm(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{confirm === "delete" ? `Delete ${view.name}?` : `Leave ${view.name}?`}</DialogTitle>
+            <DialogTitle>{removing ? `Remove ${removing.name} from ${view.name}?` : confirm === "delete" ? `Delete ${view.name}?` : `Leave ${view.name}?`}</DialogTitle>
             <DialogDescription>
-              {confirm === "delete"
-                ? `Members lose access to everything shared with the team, or with them in it, its shares and invitations are removed, and its links stop working. This can't be undone.${seatPrice ? " A team whose Team plan still renews can't be deleted: cancel the plan on the Billing tab first." : ""}`
-                : `You lose access to what the team's members shared, and what you shared with the team, or with members of it, stops being shared.${seatPrice ? " The team's Team plan stops covering you: you go on with Free, unless you have a plan of your own." : ""}`}
+              {removing
+                ? `${removing.name} can no longer open ${view.accountId ? `${view.name}'s projects and chats, or what its members shared` : `what ${view.name}'s members shared`}. What they shared with the team, or with members of it, stops being shared.${view.accountId ? " Agents that work for them stop, and their waiting messages are removed." : ""}${seatPrice ? ` Their seat (${seatPrice}) comes off the Team plan's bill, prorated.` : ""}`
+                : confirm === "delete"
+                ? `Members lose access to everything shared with the team, or with them in it, its shares and invitations are removed, and its links stop working.${view.accountId ? " Its workers are disconnected and its secrets deleted. If it still has projects of its own, delete them on its Workers page first." : ""} This can't be undone.${seatPrice ? " A team whose Team plan still renews can't be deleted: cancel the plan on the Billing tab first." : ""}`
+                : `You lose access to ${view.accountId ? `${view.name}'s projects and chats, and to ` : ""}what the team's members shared, and what you shared with the team, or with members of it, stops being shared.${view.accountId ? " Agents that work for you in its chats stop, and your waiting messages are removed." : ""}${seatPrice ? " The team's Team plan stops covering you: you go on with Free, unless you have a plan of your own." : ""}`}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
@@ -182,12 +189,13 @@ function Members({ team, userId }: { team: string; userId: string }) {
               variant="destructive"
               disabled={pending !== null}
               onClick={() => {
-                const action = confirm === "delete" ? () => client.deleteTeam({ params: { team } }) : () => client.removeTeamMember({ params: { team, userId } });
                 setConfirm(null);
-                void run(confirm ?? "leave", action, goToTeams);
+                if (removing) void run(`remove:${removing.id}`, () => client.removeTeamMember({ params: { team, userId: removing.id } }));
+                else if (confirm === "delete") void run("delete", () => client.deleteTeam({ params: { team } }), goToTeams);
+                else void run("leave", () => client.removeTeamMember({ params: { team, userId } }), goToTeams);
               }}
             >
-              {confirm === "delete" ? "Delete team" : "Leave team"}
+              {removing ? "Remove" : confirm === "delete" ? "Delete team" : "Leave team"}
             </Button>
           </div>
         </DialogContent>

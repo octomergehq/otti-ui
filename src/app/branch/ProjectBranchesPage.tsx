@@ -62,6 +62,7 @@ import {
   type YourTeam,
 } from "@/app/components/TeammateSessions";
 import { buildSessionFamilies } from "@/app/components/session-family";
+import { useDeletesBranches, useProjectTeam } from "@/app/project/project-team";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useBranchMenu } from "@/app/sidebar/BranchMenu";
 import { BranchName } from "@/app/sidebar/BranchName";
@@ -176,6 +177,7 @@ function ProjectBranches({ projectId }: { projectId: string }) {
   const branchesQuery = useProjectBranches(projectId);
   const chatsQuery = api.getProjectChats.useQuery({ queryKey: ["getProjectChats", projectId], queryData: { params: { id: projectId } } });
   const teammates = useTeammateSessions(projectId, true);
+  const deletes = useDeletesBranches(projectId);
   const processCounts = useProjectProcessCounts(projectId);
   const payload = branchesQuery.data?.status === 200 ? branchesQuery.data.payload : undefined;
   const chats = useMemo(() => (chatsQuery.data?.status === 200 ? chatsQuery.data.payload : []), [chatsQuery.data]);
@@ -686,16 +688,18 @@ function ProjectBranches({ projectId }: { projectId: string }) {
                           <Archive />
                           Archive{archivable.length > 1 ? ` ${archivable.length}` : ""}
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          disabled={!selectedRows.length}
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
-                          onClick={() => setDeleting(selectedRows.map(deletionTarget))}
-                        >
-                          <Trash2 />
-                          Delete{selectedRows.length > 1 ? ` ${selectedRows.length}` : ""}…
-                        </Button>
+                        {deletes ? (
+                          <Button
+                            variant="ghost"
+                            size="xs"
+                            disabled={!selectedRows.length}
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
+                            onClick={() => setDeleting(selectedRows.map(deletionTarget))}
+                          >
+                            <Trash2 />
+                            Delete{selectedRows.length > 1 ? ` ${selectedRows.length}` : ""}…
+                          </Button>
+                        ) : null}
                       </>
                     );
                   }}
@@ -878,6 +882,7 @@ function BranchRowMenu({
   onDeleteSessions: () => void;
 }) {
   const navigate = useNavigate();
+  const deletes = useDeletesBranches(projectId);
   const [open, setOpen] = useState(false);
   const branchMenu = useBranchMenu({ target: { projectId, projectSlug, branchName: row.branchName }, state, facts: { sessions: row.sessions.length, busy, processes } });
   const [teamDialog, setTeamDialog] = useState<TeamBranchDialog | null>(null);
@@ -910,11 +915,11 @@ function BranchRowMenu({
         <MenuSeparator />
         {row.live ? (
           branchMenu.items
-        ) : (
+        ) : deletes ? (
           <MenuItem icon={<Trash2 />} destructive hint="The branch is gone; its chats remain." onSelect={onDeleteSessions}>
             Delete its chats…
           </MenuItem>
-        )}
+        ) : null}
         {manageable.map(({ team, archive }) => {
           const target = { team, repositoryKey: repositoryKey!, branchName: row.branchName };
           return (
@@ -959,6 +964,8 @@ function PutAwayHeading({ title, description }: { title: string; description: st
 function ArchivedBranches({ project, branches, projectArchived }: { project: { id: string; slug: string }; branches: readonly ArchivedBranchRow[]; projectArchived: boolean }) {
   const openDialog = useArchiveDialogs();
   const userId = useCurrentUserId();
+  const team = useProjectTeam(project.id);
+  const deletes = useDeletesBranches(project.id);
 
   const columns = useMemo<readonly DataTableColumn<ArchivedBranchRow>[]>(
     () => [
@@ -977,7 +984,7 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
                 <BranchName name={branch.branchName} className="flex-1 text-[12.5px] font-medium" />
               </AppLink>
               <span className={cn("mt-0.5 text-[11px] @min-[44rem]/table:hidden", DATA_TABLE_QUIET_TEXT_CLASS)}>
-                {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch.archivedBy, userId)}`}
+                {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch, userId)}`}
                 {branch.sessionCount !== undefined ? ` · ${heldWords(heldBy([branch]))}` : ""}
               </span>
             </>
@@ -1020,7 +1027,7 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
           const busy = branch.restoring ? "Unarchiving…" : branch.deleting ? "Deleting…" : null;
           return (
             <span className={cn("truncate text-[11px] tabular-nums", DATA_TABLE_QUIET_TEXT_CLASS)}>
-              {busy ?? `${formatDay(branch.archivedAt)} · ${archivedByLabel(branch.archivedBy, userId)}`}
+              {busy ?? `${formatDay(branch.archivedAt)} · ${archivedByLabel(branch, userId)}`}
             </span>
           );
         },
@@ -1043,24 +1050,26 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
                       <ArchiveRestore />
                       Unarchive
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Delete archived branch ${branch.branchName}`}
-                      title={busy ?? `Delete archived branch ${branch.branchName}`}
-                      disabled={!!busy}
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                      onClick={() => openDialog({ kind: "delete", branches: [target] })}
-                    >
-                      <Trash2 />
-                    </Button>
+                    {deletes ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Delete archived branch ${branch.branchName}`}
+                        title={busy ?? `Delete archived branch ${branch.branchName}`}
+                        disabled={!!busy}
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => openDialog({ kind: "delete", branches: [target] })}
+                      >
+                        <Trash2 />
+                      </Button>
+                    ) : null}
                   </>
                 );
               },
             },
           ]),
     ],
-    [project, projectArchived, userId, openDialog],
+    [project, projectArchived, userId, openDialog, deletes],
   );
 
   const filters = useMemo<readonly DataTableFilterField<ArchivedBranchRow>[]>(
@@ -1087,24 +1096,24 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
   return (
     <div className="space-y-2">
       <PutAwayHeading
-        title="Yours"
+        title={team ? team.name : "Yours"}
         description={
           projectArchived
             ? "The project's branches: no checkout on any worker; their files, commits and chats stay readable. They come back with the project."
-            : "Branches you archived: no checkout on any worker; their files, commits and chats stay readable."
+            : `Branches ${team ? "your team" : "you"} archived: no checkout on any worker; their files, commits and chats stay readable.`
         }
       />
       <DataTable
         rows={branches}
         getRowKey={(branch) => branch.id}
         columns={columns}
-        ariaLabel="Your archived branches"
+        ariaLabel={team ? `${team.name}'s archived branches` : "Your archived branches"}
         maxHeight="compact"
         defaultSort={{ column: "archivedAt", direction: "desc" }}
         itemNoun={["branch", "branches"]}
         searchPlaceholder="Search branches"
         searchAriaLabel="Search archived branches"
-        searchText={(branch) => `${branch.branchName} ${archivedByLabel(branch.archivedBy, userId)}`}
+        searchText={(branch) => `${branch.branchName} ${archivedByLabel(branch, userId)}`}
         filters={filters}
         selectable={!projectArchived ? (branch) => !branch.restoring && !branch.deleting : false}
         getRowSelectLabel={(branch) => `Select ${branch.branchName}`}
@@ -1120,15 +1129,17 @@ function ArchivedBranches({ project, branches, projectArchived }: { project: { i
                       <ArchiveRestore />
                       Unarchive{targets.length > 1 ? ` ${targets.length}` : ""}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
-                      onClick={() => openDialog({ kind: "delete", branches: targets })}
-                    >
-                      <Trash2 />
-                      Delete{targets.length > 1 ? ` ${targets.length}` : ""}…
-                    </Button>
+                    {deletes ? (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10"
+                        onClick={() => openDialog({ kind: "delete", branches: targets })}
+                      >
+                        <Trash2 />
+                        Delete{targets.length > 1 ? ` ${targets.length}` : ""}…
+                      </Button>
+                    ) : null}
                   </>
                 );
               }

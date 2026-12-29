@@ -141,7 +141,7 @@ export function ProjectLine({
       role="treeitem"
       aria-level={1}
       aria-selected={selected}
-      aria-label={[label, pinned ? "pinned" : null, projectAgeWords(project.updatedAt, now), mark ? MARK_WORDS[mark] : null].filter(Boolean).join(", ")}
+      aria-label={[label, project.team ? `of ${project.team.name}` : null, pinned ? "pinned" : null, projectAgeWords(project.updatedAt, now), mark ? MARK_WORDS[mark] : null].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -181,6 +181,7 @@ export function ProjectLine({
       </RowIcon>
       <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
         {found ? <FoundName label={label} found={found} /> : label}
+        {project.team ? <span className={cn("ml-2 font-normal", QUIET_TEXT)}>{project.team.name}</span> : null}
       </RowName>
       {age ? (
         <Mark place={WHEN} align="end" last>

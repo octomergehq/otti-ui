@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { useNavigate } from "@richie-router/react";
 import { Check, Loader2, AlertCircle, X } from "lucide-react";
 import { client, queryClient } from "@/api/client";
+import { accountOf, ofAccount, type AccountTeam } from "@/app/account-scope";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { requestOutcomeUnknown } from "@/api/request-outcome";
 import { Button } from "@/components/ui/button";
@@ -28,9 +29,10 @@ export function useProjectCreation() {
 }
 
 /** The requests a project creation makes (createProjectInBackground): each
- * runs its step in the request and answers its outcome. */
-export const projectCreationRequests = {
-  createProject: async (body: ProjectCreationBody) => (await client.createProject({ body })).payload,
+ * runs its step in the request and answers its outcome. `team`: the project is
+ * a team's own, not the person's. */
+export const projectCreationRequests = (team: AccountTeam | null = null) => ({
+  createProject: async (body: ProjectCreationBody) => (await accountOf(team).client.createProject({ body })).payload,
   importRepository: async (projectId: string, provider: GitProviderId, repositoryId: string) =>
     (await client.connectProjectRepository({ params: { projectId }, body: { remote: { type: "repository", provider, repositoryId } } })).payload,
   retryImport: async (projectId: string) => {
@@ -44,7 +46,7 @@ export const projectCreationRequests = {
     void queryClient.invalidateQueries({ queryKey: ["getProjectRepoConnection", projectId] }).catch(console.error);
   },
   findProject: async (slug: string) =>
-    (await client.getProjects({})).payload.find((project) => project.slug.toLowerCase() === slug.toLowerCase()) ?? null,
+    (await client.getProjects({})).payload.find((project) => ofAccount(project, team) && project.slug.toLowerCase() === slug.toLowerCase()) ?? null,
   repository: async (projectId: string) => {
     const { initialized, importRunning, connection } = (await client.getProjectRepoConnection({ params: { projectId } })).payload;
     return { initialized, importRunning, connection };
@@ -52,7 +54,7 @@ export const projectCreationRequests = {
   pause: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   outcomeUnknown: requestOutcomeUnknown,
   errorCode: apiErrorCode,
-};
+});
 
 export function ProjectCreationProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
@@ -78,7 +80,7 @@ export function ProjectCreationProvider({ children }: { children: ReactNode }) {
     update();
     try {
       const project = await createProjectInBackground(job, {
-        ...projectCreationRequests,
+        ...projectCreationRequests(job.input.team),
         createRepository: async (provider, input) => {
           const { repository } = (await client.createProviderRepository({ params: { provider }, body: input })).payload;
           // Only a newly created repository changes the provider's repository picker.

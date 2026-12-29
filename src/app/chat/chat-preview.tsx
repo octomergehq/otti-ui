@@ -12,6 +12,8 @@
  *   opens here only; Expand all applies as in the chat.
  * - Bounded: the last turns show, earlier ones a few turns at a time (Show
  *   earlier), and only the items of the rows shown load, in history pages.
+ *   The rows shown end at a section of a long chat that isn't loaded, which
+ *   loads when Show earlier gets there.
  * - It answers nothing: questions and requests say to open the chat
  *   (`ChatAccess.preview`), and no composer, edit, rewind or fork shows.
  */
@@ -20,7 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { parse as parsePartialJson } from "partial-json";
 import { ChevronUp, CloudOff, Loader2, MessageCircleQuestion, RefreshCw } from "lucide-react";
 import { client as apiClient, queryClient } from "@/api/client";
-import { apiErrorMessage } from "@/api/api-error";
+import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Streamdown } from "@/components/ui/streamdown";
 import { ChatLinksContext } from "@/components/ui/chat-links-context";
@@ -30,7 +32,8 @@ import { cn } from "@/lib/utils";
 import { ChatSessionClient, extractMessagesFromConversation, type MessageGroup, type RealNodes, type WindowedChatSession } from "../../../shared";
 import type { ChatSession } from "../../../shared/chat-session";
 import type { UserRequestSummary } from "../../../shared/user-requests";
-import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth, type WindowedConversation } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY, DEFAULT_CHAT_WINDOW_SIZE, type WindowedConversation } from "../../../shared/chat-window";
+import { TEAM_IN_BROWSER } from "../../../shared/team-account";
 import { ChatAccessContext, type ChatAccess } from "./chat-access";
 import { ChatExpansionScope, TranscriptScope, isTranscriptOpen, setTranscriptOpen, useTranscriptDisclosureVersion } from "./chat-expansion-state";
 import { ChatPinsContext, useChatPinsValue } from "./chat-pins";
@@ -56,7 +59,7 @@ import { isToolRecord, toolEntries } from "./invalid-tool";
 import { TransferCallsContext, transferCallsOf } from "./saved-file-preview";
 import { PendingRequestsContext, queuedReplies, requestQuestions, type PendingRequests } from "./pending-requests";
 import { isToolCallVisible } from "./tool-call-display";
-import { buildTranscriptRows, currentTurnDepth, missingDepths, resolveTranscriptOutline, segmentOpenKey, liveOpenKey, trailingWork, type TranscriptItem, type TranscriptRow } from "./transcript-model";
+import { buildTranscriptRows, currentTurnDepth, missingDepths, resolveTranscriptOutline, segmentOpenKey, liveOpenKey, trailingWork, transcriptItems, type TranscriptRow } from "./transcript-model";
 import type { StreamingToolCall } from "./use-chat";
 import { WorkerFileViewer } from "./worker-file-viewer";
 import { getChatSessionHref } from "./session-navigation";
@@ -82,7 +85,7 @@ export function chatPreviewQueryOptions(sessionId: string) {
   return {
     queryKey: ["chatPreview", sessionId] as const,
     queryFn: async (): Promise<ChatSession> => {
-      const response = await apiClient.getChatSession({ params: { sessionId }, query: { window: DEFAULT_CHAT_WINDOW_SIZE } });
+      const response = await apiClient.getChatSession({ params: { sessionId }, query: CHAT_WINDOW_QUERY });
       if (response.status !== 200) throw new Error("This chat could not be loaded.");
       return response.payload as ChatSession;
     },
@@ -106,6 +109,9 @@ export function ChatPreview({ sessionId, onReady, onOpenChat }: { sessionId: str
   const query = useQuery(chatPreviewQueryOptions(sessionId));
   if (query.data) return <PreviewTranscript sessionId={sessionId} session={query.data} onReady={onReady} onOpenChat={onOpenChat} />;
   if (query.isError) {
+    // In the desktop app's window: Go to chat leads to where the browser opens it.
+    if (apiErrorCode(query.error) === TEAM_IN_BROWSER)
+      return <p className="flex min-h-0 flex-1 items-center justify-center px-6 text-center text-sm text-muted-foreground">{apiErrorMessage(query.error, "")}</p>;
     const gone = isChatNotFoundError(query.error);
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center" role="alert">
@@ -159,12 +165,14 @@ function messageGroupsOf(conversation: WindowedConversation): MessageGroup[] {
   return groups;
 }
 
-/** Where the rows shown start: the last `turns` turns, at most `PREVIEW_ITEMS_PER_TURN` visible items each. */
+/** Where the rows shown start: the last `turns` turns, at most `PREVIEW_ITEMS_PER_TURN` visible items each, as far back as
+ * the chat is loaded. */
 function firstShownRow(rows: readonly TranscriptRow[], turns: number): number {
   let turnStarts = 0;
   let visibleItems = 0;
   for (let index = rows.length - 1; index >= 0; index--) {
     const row = rows[index]!;
+    if (row.type === "gap") return index + 1;
     if (row.type !== "item") continue;
     visibleItems++;
     if (row.block.kind === "user" || row.block.kind === "answers") turnStarts++;
@@ -187,7 +195,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
   // deletes the chat and stop once it is gone, which its poll's not found tells the whole tab (deleted-chats.ts).
   const [client] = useState(() => {
     const client = new ChatSessionClient({ sessionId, session, windowSize: DEFAULT_CHAT_WINDOW_SIZE, observeOnly: true, readGate: chatReadable });
-    client.onGone(() => markChatGone(sessionId));
+    client.onGone(() => markChatGone(sessionId, { answered: true }));
     return client;
   });
   const [state, setState] = useState<WindowedChatSession>(() => client.getState());
@@ -240,33 +248,20 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
   // As the chat page counts it: starting, waiting, continuing after an interruption and running are all work in progress.
   const agentRunning = state.agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting" || isRecoveringStatus(state.status);
 
-  const items = useMemo((): TranscriptItem[] => {
-    const groups = new Map(messageGroupsOf(conversation).map((group) => [group.nodeId, group]));
-    return pathIdsByDepth(conversation).map((id, depth) => ({
-      depth,
-      id,
-      node: id ? conversation.responses[id] : undefined,
-      group: id ? groups.get(id) : undefined,
-      meta: id ? windowView.items[id] : undefined,
-    }));
-  }, [conversation, windowView.items]);
+  const items = useMemo(() => transcriptItems(conversation, new Map(messageGroupsOf(conversation).map((group) => [group.nodeId, group]))), [conversation]);
   const active = windowView.path.active;
   const pathPinned = windowView.path.through !== null;
   const headId = conversation.head || null;
-  const headDepth = useMemo(() => {
-    if (!headId) return -1;
-    const depth = items.findIndex((item) => item.id === headId);
-    return depth >= 0 ? depth : !pathPinned && active > 0 ? active - 1 : -1;
-  }, [active, headId, items, pathPinned]);
+  const headDepth = headId ? (items.find(headId)?.depth ?? (!pathPinned && active > 0 ? active - 1 : -1)) : -1;
   const headOnPath = headDepth >= 0 && headDepth === active - 1;
   const outline = useMemo(() => resolveTranscriptOutline(items, windowView.outline, { active, headOnPath }), [active, headOnPath, items, windowView.outline]);
 
   // Every recorded result on the path, for the rows of their calls.
   const results = useMemo(() => {
     const byCall = new Map<string, TranscriptResult[]>();
-    for (const item of items) {
+    for (const item of items.loaded) {
       const node = item.node;
-      if (node?.type !== "tool_result" || !item.id) continue;
+      if (node.type !== "tool_result") continue;
       for (const entry of toolEntries(node.toolResults)) {
         if (!isToolRecord(entry) || typeof entry.toolCallId !== "string") continue;
         const list = byCall.get(entry.toolCallId) ?? [];
@@ -277,7 +272,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
     return byCall;
   }, [items]);
   // The calls that started transfers, for their polls' and notices' files (an upload's are in its call).
-  const transferCalls = useMemo(() => transferCallsOf(items.map((item) => item.node)), [items]);
+  const transferCalls = useMemo(() => transferCallsOf(items.loaded.map((item) => item.node)), [items]);
 
   const streaming = state.streaming;
   const streamingText = streaming?.text ?? "";
@@ -329,18 +324,30 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
   const [turns, setTurns] = useState(PREVIEW_TURNS);
   const [rowLimit, setRowLimit] = useState(PREVIEW_ROW_PAGE);
   const searchRow = searchSelection ? layout.rowOfItem.get(searchSelection.id) ?? rows.findIndex((row) =>
-    (row.type === "work" || row.type === "part") && items[row.depth]?.id === searchSelection.id,
+    (row.type === "work" || row.type === "part") && items.at(row.depth)?.id === searchSelection.id,
   ) : -1;
   const searching = searchRow >= 0;
-  const start = searching ? Math.max(0, searchRow - SEARCH_ROWS_AROUND) : Math.max(firstShownRow(rows, turns), rows.length - rowLimit);
-  const end = searching ? Math.min(rows.length, searchRow + SEARCH_ROWS_AROUND + 1) : rows.length;
+  const gapBefore = searching ? rows.findLastIndex((row, index) => index < searchRow && row.type === "gap") : -1;
+  const gapAfter = searching ? rows.findIndex((row, index) => index > searchRow && row.type === "gap") : -1;
+  const start = searching ? Math.max(gapBefore + 1, searchRow - SEARCH_ROWS_AROUND) : Math.max(firstShownRow(rows, turns), rows.length - rowLimit);
+  const end = searching ? Math.min(gapAfter < 0 ? rows.length : gapAfter, searchRow + SEARCH_ROWS_AROUND + 1) : rows.length;
   const shownRows = useMemo(() => rows.slice(start, end), [rows, start, end]);
-  const earlierMessages = useMemo(() => rows.slice(0, start).filter((row) => row.type === "item").length, [rows, start]);
+  const earlierMessages = useMemo(
+    () => rows.slice(0, start).reduce((count, row) => count + (row.type === "item" ? 1 : row.type === "gap" ? row.block.end.user + row.block.end.item - row.block.start.user - row.block.start.item : 0), 0),
+    [rows, start],
+  );
+  // The rows shown start at a section that isn't loaded, with fewer turns than there should be.
+  const before = rows[start - 1];
+  const section = !searching && before?.type === "gap" ? before.block : null;
+  useEffect(() => {
+    if (section) void client.loadSection(Math.max(section.from, section.to - DEFAULT_CHAT_WINDOW_SIZE + 1));
+    // The same section again when the rows are new: it can have failed to load.
+  }, [client, section, rows]);
   // A match inside folded work reveals that segment only in this preview.
   useEffect(() => {
     if (!searchSelection || layout.rowOfItem.has(searchSelection.id)) return;
-    const depth = items.findIndex((item) => item.id === searchSelection.id);
-    if (depth < 0) return;
+    const depth = items.find(searchSelection.id)?.depth;
+    if (depth === undefined) return;
     const trailing = trailingWork(outline);
     for (const block of outline.blocks) {
       if (block.type !== "work" || depth < block.from || depth > block.to) continue;
@@ -380,7 +387,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
     (row: Extract<TranscriptRow, { type: "item" }>) => (
       <VisibleItem
         row={row}
-        item={items[row.depth]}
+        item={items.at(row.depth)}
         editingId={null}
         editor={null}
         onEditCancel={ignore}

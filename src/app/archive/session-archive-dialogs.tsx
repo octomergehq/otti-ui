@@ -241,6 +241,8 @@ export function StopAndArchiveDialog({
   const several = previews.length > 1;
   const first = previews[0];
   const total = previews.length + others.length;
+  // A team's own chats leave every member's list.
+  const forEveryone = first?.ofTeam && [...previews, ...others].every((preview) => preview.ofTeam?.slug === first.ofTeam!.slug) ? ` for everyone in ${first.ofTeam.name}` : "";
   const teams = useMemo(() => teamsToOffer([...previews, ...others]), [previews, others]);
 
   const stopAndArchive = async () => {
@@ -287,10 +289,10 @@ export function StopAndArchiveDialog({
           </DialogTitle>
           <DialogDescription>
             {total === 1
-              ? "Archiving stops its work and makes it read-only. Nothing is deleted: unarchive it to continue."
+              ? `Archiving stops its work and makes it read-only${forEveryone}. Nothing is deleted: unarchive it to continue.`
               : `${others.length ? `${several ? `${previews.length} of them are` : `${quoted(first?.name)} is`} still at work. ` : ""}Archiving stops ${
                   others.length ? "that" : "their"
-                } work and makes ${total === 2 ? "both" : `all ${total}`} read-only. Nothing is deleted: unarchive them to continue.`}
+                } work and makes ${total === 2 ? "both" : `all ${total}`} read-only${forEveryone}. Nothing is deleted: unarchive them to continue.`}
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-4 text-sm">

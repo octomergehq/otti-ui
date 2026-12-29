@@ -12,6 +12,9 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
 import { AlertTriangle, Check, CheckCircle2, CircleDashed, Download, KeyRound, Link2, Loader2, Pencil, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, X, XCircle } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
+import { useAccount, type AccountTeam } from "@/app/account-scope";
+import { AppLink } from "@/app/teams/team-ui";
+import { teamWorkersPath } from "../../../shared/teams";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Input } from "@/components/ui/input";
@@ -127,6 +130,7 @@ function useHostKind(label: string): GitHostKind | null {
 
 /** Where to add a project's deploy key: the steps of the host's kind, or what holds on any host. */
 export function DeployKeyInstructions({ host }: { host: string }) {
+  const { team } = useAccount();
   const steps = DEPLOY_KEY_STEPS[useHostKind(host) ?? "other"];
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
@@ -136,7 +140,7 @@ export function DeployKeyInstructions({ host }: { host: string }) {
       ) : (
         <p>
           It goes in the repository's deploy keys, with write access. Where deploy keys are read-only, add it to a user account's SSH keys
-          instead: the key then has that account's access. Once {host}'s kind is set in <GitHostsLink />, its exact steps show here.
+          instead: the key then has that account's access.{team ? null : <> Once {host}'s kind is set in <GitHostsLink />, its exact steps show here.</>}
         </p>
       )}
     </div>
@@ -178,6 +182,7 @@ export function AccessRow({ label, result, notTested }: { label: string; result:
 
 /** The host key r5d pins for a host, and the confirmation of a key the host presented. */
 export function HostKeyPanel({ hostKey, onChanged }: { hostKey: GitSshHostKeyView; onChanged: () => Promise<unknown> | void }) {
+  const { client } = useAccount();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const label = hostLabel(hostKey.host, hostKey.port);
@@ -537,13 +542,31 @@ export function ImportRepositoryPanel({ projectId, view }: { projectId: string; 
   );
 }
 
-function GitHostsLink({ children = "Settings → Git", anchor = "git-hosts" }: { children?: ReactNode; anchor?: string }) {
+/** Where the account's keys are set up: Settings → Git, or a team's Workers page, which has keys but no host aliases or
+ * pinned host keys: those are only named there. */
+function GitHostsLink({ children, anchor = "git-hosts" }: { children?: ReactNode; anchor?: string }) {
+  const { team } = useAccount();
+  const className = "text-primary underline-offset-4 hover:underline";
+  if (team)
+    return anchor === "git-hosts" ? (
+      <AppLink href={`${teamWorkersPath(team.slug)}#${anchor}`} className={className}>
+        {children ?? `${team.name}'s SSH keys`}
+      </AppLink>
+    ) : (
+      <>{children}</>
+    );
   return (
-    <Link to={APP_ROUTE_PATHS.settingsGit} hash={anchor} className="text-primary underline-offset-4 hover:underline">
-      {children}
+    <Link to={APP_ROUTE_PATHS.settingsGit} hash={anchor} className={className}>
+      {children ?? "Settings → Git"}
     </Link>
   );
 }
+
+/** What a host's key is called: the user's account key, or the key of the team whose project it is. */
+const keyWords = (team: AccountTeam | null) =>
+  team
+    ? { key: `${team.name}'s key`, start: `${team.name}'s key`, none: `${team.name} has no key`, use: `Use ${team.name}'s key`, actsAs: "the account that has it" }
+    : { key: "your account key", start: "Your account key", none: "You have no account key", use: "Use account key", actsAs: "your account" };
 
 /** How an address r5d connects to reads: `host`, `host:port`, or `[IPv6]:port`. */
 export const sshConnectLabel = (connect: { host: string; port: number }) => {
@@ -630,14 +653,14 @@ export function RemoteUrlForm({ children, canSave, saving, saveLabel, savingLabe
 
 /** What a saved URL of an SSH remote being set up leaves to do: confirm the new host's key, add the deploy key
  * generated for a host without an account key, then Check access. */
-function sshUrlSavedNotice(next: ProjectRepositoryView, keyBefore: SshKeyKind | null): string {
+function sshUrlSavedNotice(next: ProjectRepositoryView, keyBefore: SshKeyKind | null, words: ReturnType<typeof keyWords>): string {
   const ssh = next.ssh;
   if (!ssh) return "The URL is saved.";
   const host = hostLabel(ssh.host, ssh.port);
   const pinned = ssh.hostKey.source !== null && ssh.hostKey.fingerprints.length > 0;
   const confirm = !pinned && ssh.hostKey.observed ? "confirm its host key, " : "";
   if (keyBefore === "account" && ssh.keyKind === "deploy")
-    return `The URL is saved. You have no account key for ${host}, so ${PRODUCT_NAME} generated a deploy key for this project: add its public key to the repository on ${host}, ${confirm}then Check access.`;
+    return `The URL is saved. ${words.none} for ${host}, so ${PRODUCT_NAME} generated a deploy key for this project: add its public key to the repository on ${host}, ${confirm}then Check access.`;
   return confirm ? `The URL is saved: ${confirm}then Check access.` : "The URL is saved: Check access to try it.";
 }
 
@@ -653,6 +676,8 @@ type Busy = "check" | "import" | "deploy" | "account" | "cancel" | "retry" | "ur
  * has started, its URL can be changed in place.
  */
 export function SshRemoteSetup({ projectId }: { projectId: string }) {
+  const { team } = useAccount();
+  const words = keyWords(team);
   const pollUntil = useRef(0);
   const [busy, setBusy] = useState<Busy>(null);
   const busyRef = useRef(false);
@@ -773,7 +798,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
     run("import", async () => (await client.importProjectRepository({ params: { projectId }, body: {} })).payload, (next) => importOutcome(next, view.initialized));
   const setKey = (kind: SshKeyKind) =>
     run(kind, async () => (await client.setProjectRepositorySshKey({ params: { projectId }, body: { kind } })).payload, (next) => {
-      if (kind === "account") return `This remote now uses your account key for ${host}.`;
+      if (kind === "account") return `This remote now uses ${words.key} for ${host}.`;
       if (next.ssh?.pendingDeployKey) return `Add the new public key to the repository on ${host}, then Check access. ${PRODUCT_NAME} switches to it once Check access succeeds with it.`;
       return `${PRODUCT_NAME} generated a deploy key for this project. Add its public key to the repository on ${host}, then Check access.`;
     });
@@ -800,7 +825,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
   };
   const saveUrl = async () => {
     const url = urlDraft.url.trim(), keyBefore = ssh.keyKind;
-    if (await run("url", async () => (await client.setProjectRepositoryUrl({ params: { projectId }, body: { url } })).payload, (next) => sshUrlSavedNotice(next, keyBefore)))
+    if (await run("url", async () => (await client.setProjectRepositoryUrl({ params: { projectId }, body: { url } })).payload, (next) => sshUrlSavedNotice(next, keyBefore, words)))
       setEditingUrl(false);
   };
   const draftRemote = showUrlForm && urlDraft.ready ? urlDraft.remote : null;
@@ -813,8 +838,8 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
         ? `The deploy key stays the same: if it isn't on the repository at ${draftHost} yet, add it there.`
         : ssh.keyKind === "account"
           ? urlDraft.accountHost
-            ? `The remote uses your account key for ${draftHost}.`
-            : `You have no account key for ${draftHost}, so ${PRODUCT_NAME} generates a deploy key for this project, for you to add to the repository there.`
+            ? `The remote uses ${words.key} for ${draftHost}.`
+            : `${words.none} for ${draftHost}, so ${PRODUCT_NAME} generates a deploy key for this project, for you to add to the repository there.`
           : null;
 
   const spinner = (action: Busy) => (busy === action ? <Loader2 className="h-4 w-4 animate-spin" /> : null);
@@ -871,8 +896,14 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
         <HostKeyPanel hostKey={ssh.hostKey} onChanged={() => refetch()} />
         {ssh.hostKey.source === "confirmed" ? (
           <p className="text-xs text-muted-foreground">
-            Your account pins this key for every remote on {host}. You can remove it in{" "}
-            <GitHostsLink anchor="ssh-host-keys">Settings → Git, under SSH host keys</GitHostsLink>.
+            {team ? (
+              <>{team.name} pins this key for every remote on {host}.</>
+            ) : (
+              <>
+                Your account pins this key for every remote on {host}. You can remove it in{" "}
+                <GitHostsLink anchor="ssh-host-keys">Settings → Git, under SSH host keys</GitHostsLink>.
+              </>
+            )}
           </p>
         ) : null}
       </section>
@@ -905,14 +936,14 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
             <p>
               {accountKey ? (
                 <>
-                  Uses your account key for {host} (<span className="break-all font-mono">{accountKey.fingerprint}</span>).
+                  Uses {words.key} for {host} (<span className="break-all font-mono">{accountKey.fingerprint}</span>).
                 </>
               ) : (
-                <>Uses your account key for {host}, which no longer exists.</>
+                <>Uses {words.key} for {host}, which no longer exists.</>
               )}
             </p>
             <p className="text-muted-foreground">
-              It acts as your account on {host}. Manage it in <GitHostsLink />.
+              It acts as {words.actsAs} on {host}. Manage it in <GitHostsLink />.
             </p>
           </div>
         ) : (
@@ -926,13 +957,13 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
               {accountKey ? (
                 <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled}>
                   {spinner("account")}
-                  Use account key
+                  {words.use}
                 </Button>
               ) : null}
             </div>
             {!accountKey ? (
               <p className="text-muted-foreground">
-                To use one key for every repository on {host}, add an account key in <GitHostsLink />.
+                To use one key for every repository on {host}, add {team ? "the host" : "an account key"} in <GitHostsLink />.
               </p>
             ) : null}
           </div>
@@ -963,7 +994,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
             {accountKey && ssh.keyKind !== "account" ? (
               <Button type="button" size="sm" variant="outline" onClick={() => void setKey("account")} disabled={actionsDisabled}>
                 {spinner("account") ?? <KeyRound className="h-4 w-4" />}
-                Use account key
+                {words.use}
               </Button>
             ) : null}
             {ssh.keyKind === "account" && !ssh.pendingDeployKey ? (
@@ -976,7 +1007,7 @@ export function SshRemoteSetup({ projectId }: { projectId: string }) {
         ) : null}
         {accountKey && ssh.keyKind === "deploy" ? (
           <p className="text-xs text-muted-foreground">
-            Your account key for {host} ({accountKey.fingerprint}) can be used instead; it acts as your account there. Switching deletes this project's
+            {words.start} for {host} ({accountKey.fingerprint}) can be used instead; it acts as {words.actsAs} there. Switching deletes this project's
             deploy key.
           </p>
         ) : null}
@@ -1080,10 +1111,11 @@ export function useSshRemoteDraft(options: { remoteKept?: boolean } = {}): SshRe
   const { claimedHosts } = providers;
   const httpsOffered = offersProvider(providers, "https");
   const { remote, problem } = useMemo(() => parseSshRemoteInput(url, claimedHosts, httpsOffered, remoteKept), [url, claimedHosts, httpsOffered, remoteKept]);
-  const hostsQuery = api.listGitHosts.useQuery({ queryKey: ["listGitHosts"], queryData: {} });
+  const { api: accountApi, key: accountKey } = useAccount();
+  const hostsQuery = accountApi.listGitHosts.useQuery({ queryKey: accountKey(["listGitHosts"]), queryData: {} });
   const accountHost =
     remote && !problem ? (hostsQuery.data?.payload.hosts.find((host) => host.host === remote.host && host.port === remote.port) ?? null) : null;
-  const aliasesQuery = api.listGitHostAliases.useQuery({ queryKey: ["listGitHostAliases"], queryData: {} });
+  const aliasesQuery = accountApi.listGitHostAliases.useQuery({ queryKey: accountKey(["listGitHostAliases"]), queryData: {} });
   const alias = remote && !problem ? aliasesQuery.data?.payload.aliases.find((entry) => entry.host === remote.host && entry.port === remote.port) : undefined;
   const connect = alias ? { host: alias.hostName, port: alias.hostPort } : null;
   const key: SshKeyKind = accountHost ? (choice ?? "account") : "deploy";
@@ -1093,6 +1125,8 @@ export function useSshRemoteDraft(options: { remoteKept?: boolean } = {}): SshRe
 /** An SSH remote URL input with its parsed host, path and user, and where r5d connects for the host. */
 export function SshRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { draft: SshRemoteDraft; idPrefix: string; disabled?: boolean; autoFocus?: boolean }) {
   const { problem } = draft;
+  // A team's own project reaches github.com this way too: no person's connection is offered there.
+  const { team } = useAccount();
   const remote = problem ? null : draft.remote;
   const host = remote ? hostLabel(remote.host, remote.port) : "";
   return (
@@ -1104,7 +1138,7 @@ export function SshRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { dr
         id={`${idPrefix}-ssh-url`}
         value={draft.url}
         onChange={(event) => draft.setUrl(event.target.value)}
-        placeholder={SSH_URL_EXAMPLE}
+        placeholder={team ? "git@github.com:owner/repo.git" : SSH_URL_EXAMPLE}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
@@ -1127,8 +1161,8 @@ export function SshRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { dr
             </>
           ) : (
             <>
-              <span className="font-mono">git@host:group/repo.git</span> or <span className="font-mono">ssh://git@host:port/group/repo.git</span>, on GitLab,
-              Gitea, Forgejo or any other git host.
+              <span className="font-mono">git@host:group/repo.git</span> or <span className="font-mono">ssh://git@host:port/group/repo.git</span>, on{" "}
+              {team ? "GitHub, GitLab" : "GitLab, Gitea, Forgejo"} or any other git host.
             </>
           ))}
       </p>
@@ -1139,7 +1173,7 @@ export function SshRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { dr
               {PRODUCT_NAME} connects to <span className="font-mono text-foreground">{sshConnectLabel(draft.connect)}</span> for {host}: its{" "}
               <GitHostsLink anchor="ssh-host-aliases">host alias</GitHostsLink>.
             </>
-          ) : (
+          ) : team ? null : (
             <>
               If {host} is reached at another address or port than its name (HostName and Port in ~/.ssh/config), add an{" "}
               <GitHostsLink anchor="ssh-host-aliases">SSH host alias</GitHostsLink> for it first.
@@ -1153,6 +1187,8 @@ export function SshRemoteUrlField({ draft, idPrefix, disabled, autoFocus }: { dr
 
 /** The SSH remote URL input with its parsed host and path, and the key choice. */
 export function SshRemoteFields({ draft, idPrefix, disabled }: { draft: SshRemoteDraft; idPrefix: string; disabled?: boolean }) {
+  const { team } = useAccount();
+  const words = keyWords(team);
   const { remote, problem, accountHost } = draft;
   const host = remote ? hostLabel(remote.host, remote.port) : "";
   return (
@@ -1171,10 +1207,10 @@ export function SshRemoteFields({ draft, idPrefix, disabled }: { draft: SshRemot
                 <RadioGroupItem id={`${idPrefix}-key-account`} value="account" className="mt-0.5" />
                 <span className="min-w-0 space-y-0.5">
                   <span className="block text-sm">
-                    Use your account key for {host} (<span className="break-all font-mono text-xs">{accountHost.key.fingerprint}</span>)
+                    Use {words.key} for {host} (<span className="break-all font-mono text-xs">{accountHost.key.fingerprint}</span>)
                   </span>
                   <span className="block text-xs text-muted-foreground">
-                    No key step: it acts as your account on {host}, with access to every repository you can reach there. Check access confirms it reads
+                    No key step: it acts as {words.actsAs} on {host}, with access to every repository {team ? "that account" : "you"} can reach there. Check access confirms it reads
                     this one.
                   </span>
                 </span>
@@ -1199,7 +1235,7 @@ export function SshRemoteFields({ draft, idPrefix, disabled }: { draft: SshRemot
                 you to add to the repository on {host}. It reaches only this repository.
               </p>
               <p>
-                To use one key for every repository on {host}, add an account key in <GitHostsLink /> first.
+                To use one key for every repository on {host}, add {team ? "the host" : "an account key"} in <GitHostsLink /> first.
               </p>
             </div>
           )}

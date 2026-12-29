@@ -1,6 +1,6 @@
 /** Pure product conversation types. Execution and persistence live in the server. */
 import type { SessionTarget } from "./session-target";
-import type { MessageModelChange, MessageOrigin, MessageWorkerMove } from "./message-origin";
+import type { MessageModelChange, MessageOrigin, MessageSentBy, MessageWorkerMove } from "./message-origin";
 import type { AgentMessageKind } from "@ricsam/r5d-api/message-kind";
 import type { ModelProviderFailureNotice, ModelProviderUnavailableNotice } from "./model-provider-unavailable";
 import type { ToolResultNode } from "./agent-tool-results";
@@ -577,6 +577,9 @@ export type UserResponseNodeData =
       /** Set on a message that changed the model, effort or provider its
        * conversation runs on when it was delivered; its header says so. */
       modelChange?: MessageModelChange;
+      /** In the place of a message that a teammate deleted: who did. Null for a reader who isn't told, as anyone who
+       * reads a published chat. */
+      deletedBy?: MessageSentBy | null;
       /** Set on the platform notice that a file transfer ended; absent on older notices. */
       artifactTransferFinished?: ArtifactTransferFinishedSignal;
       /** Set on the platform notice that a shell run ended. Only full
@@ -661,7 +664,14 @@ export function getConversationState(conversation:Conversation):{type:'pending_u
  const thread=getThread(conversation),head=thread.findLast(node=>!isQuietDismissalNode(node));if(!head)return {type:'idle'};
  if(isUserInputNode(head))return {type:'pending_user_message',node:head};
  const resolved=new Set(thread.flatMap(node=>node.type==='tool_result'?node.toolResults.map(result=>result.toolCallId):[]));
- for(const node of [...thread].reverse())if(node.type==='assistant_message'){const calls=node.toolCalls.filter(call=>!resolved.has(call.id));if(calls.length)return {type:'pending_tools',node:{...node,toolCalls:calls}};}
+ // The agent went on from every step but its last one, also where the conversation went back into the middle of a step: of
+ // those, only what they ask the user is still open.
+ let last=true;
+ for(const node of [...thread].reverse())if(node.type==='assistant_message'){
+  const calls=node.toolCalls.filter(call=>!resolved.has(call.id)&&(last||call.name==='ask_user_questions'||call.name==='request_env_variables'));
+  if(calls.length)return {type:'pending_tools',node:{...node,toolCalls:calls}};
+  last=false;
+ }
  return head.type==='tool_result'?{type:'pending_tool_results',node:head}:{type:'idle'};
 }
 

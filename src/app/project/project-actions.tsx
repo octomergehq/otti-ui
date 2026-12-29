@@ -9,6 +9,9 @@
  * project… (the archive dialogs). Inside the desktop app a live project also has its folder on this computer (`local`:
  * Reveal in Finder and Copy path), which each menu places itself. What can't be done now is disabled with its reason
  * in the menu.
+ *
+ * A team's own project (`team`) is the whole team's already, so it has no Share…, and only its admins change its icon,
+ * archive or delete it.
  */
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "@richie-router/react";
@@ -32,7 +35,8 @@ import { LocalFolderItems } from "@/app/desktop/menus/local-folder";
 import { ProjectIconDialog } from "./ProjectIconDialog";
 
 /** The project a menu acts on: its slug names it in the dialogs; `archive` says whether it is archived or being archived. */
-export type ProjectMenuTarget = { id: string; slug: string; archive?: { status: "pending" | "archived" } | null };
+/** `team`: the team whose own it is, with the user's role in it. */
+export type ProjectMenuTarget = { id: string; slug: string; archive?: { status: "pending" | "archived" } | null; team?: { slug: string; role: "admin" | "member" } | null };
 
 export type ProjectMenu = {
   /** Mark all as seen (while one of its sessions is unseen), Pin or Unpin, Change icon… and Share…: a live project's; null
@@ -70,6 +74,7 @@ export function useProjectMenu({
   const target = { id: project.id, slug: project.slug };
   const archived = isArchivedProject(project);
   const pinned = pins?.isProjectPinned(project.id) ?? false;
+  const managed = !project.team || project.team.role === "admin";
   const live = archived ? null : (
     <>
       {attention.hasUnseenIn(project.id) ? (
@@ -82,15 +87,19 @@ export function useProjectMenu({
           {pinned ? "Unpin" : "Pin"}
         </MenuItem>
       ) : null}
-      <MenuItem icon={<Palette />} onSelect={() => setDialog("icon")}>
-        Change icon…
-      </MenuItem>
-      <MenuItem icon={<Share2 />} hint={shareHint} onSelect={() => setDialog("share")}>
-        Share…
-      </MenuItem>
+      {managed ? (
+        <MenuItem icon={<Palette />} onSelect={() => setDialog("icon")}>
+          Change icon…
+        </MenuItem>
+      ) : null}
+      {project.team ? null : (
+        <MenuItem icon={<Share2 />} hint={shareHint} onSelect={() => setDialog("share")}>
+          Share…
+        </MenuItem>
+      )}
     </>
   );
-  const archiveDelete = archived ? (
+  const archiveDelete = !managed ? null : archived ? (
     <>
       <MenuItem icon={<ArchiveRestore />} onSelect={() => openArchiveDialog({ kind: "unarchive-project", project: target })}>
         Unarchive project…
@@ -116,7 +125,7 @@ export function useProjectMenu({
   const items = (
     <>
       {live}
-      {live ? <MenuSeparator /> : null}
+      {live && archiveDelete ? <MenuSeparator /> : null}
       {archiveDelete}
     </>
   );

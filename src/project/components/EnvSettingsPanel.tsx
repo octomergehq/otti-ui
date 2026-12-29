@@ -49,10 +49,12 @@ async function projectEntries(projectId: string): Promise<EnvironmentEntry[]> {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
+/** A project's own secrets and variables. Agents and otti change them too, so what shows them reads them each time it opens. */
+export const projectEnvironmentQuery = (projectId: string) => ({ queryKey: queryKey(projectId), queryFn: () => projectEntries(projectId), staleTime: 0 });
+
 /** A project's Settings → Environment variables: the same list and sheet as Settings → Secrets & variables. */
 export function EnvSettingsPanel({ projectId }: { projectId: string }) {
-  // Agents and otti change them too, so the page reads them each time it opens.
-  const query = useQuery({ queryKey: queryKey(projectId), queryFn: () => projectEntries(projectId), staleTime: 0 });
+  const query = useQuery(projectEnvironmentQuery(projectId));
   return (
     <EnvironmentEntries
       place="project"

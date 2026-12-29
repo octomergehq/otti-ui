@@ -100,7 +100,8 @@ function TeamProjectDialog({ request, open, onClose }: { request: TeamProjectDia
   });
   const resolved = resolve.data?.status === 200 ? resolve.data.payload : null;
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
-  const projects = useMemo(() => (projectsQuery.data?.status === 200 ? projectsQuery.data.payload : []), [projectsQuery.data]);
+  // The user's own: a team's own projects have names of their own.
+  const projects = useMemo(() => (projectsQuery.data?.status === 200 ? projectsQuery.data.payload.filter((project) => !project.team) : []), [projectsQuery.data]);
   const takenSlugs = useMemo(() => projects.map((project) => project.slug), [projects]);
   const existing = resolved?.project ?? null;
   const archived = Boolean(existing && projects.find((project) => project.id === existing.id)?.archive);

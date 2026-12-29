@@ -6,7 +6,7 @@
  * | --- | --- |
  * | Select | its checkbox: the user's own sessions that match; a teammate's can't be marked by the reader, and a context row (the way to matches) has none |
  * | Name | its chevron (its group open or closed; an empty column for a row without one, so that icons align), its status icon (the unseen dot before it, or on its corner beside a chevron), its name and its sub-agents' count, which opens and closes its group too; under it, only for a top-level sub-agent, "↳" and the session that started it, and where the table is narrow its branch (and project) |
- * | Status | its status in words; a teammate's with whose it is |
+ * | Status | its status in words; a teammate's with whose it is, and a team's own with the member it works for |
  * | Project | All chats only: the project it works in, or No project |
  * | Branch | its branch, which opens the branch's page (a teammate's in their team) |
  * | Review | its branch's git mark: the review, what isn't pushed, the merge (a teammate's: the review alone) |
@@ -112,11 +112,11 @@ export const SessionTableRow = memo(function SessionTableRow({
   const { session, subagents, parent, key } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, place, git, owner, projectName, projectIcon, unseen } = facts;
+  const { own, name, place, git, person, projectName, projectIcon, unseen } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
-  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
+  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, person ? `${person}'s answer` : undefined) : null;
   // What a sub-agent shares with the row it is under is quiet.
   const above = parentRow ? sessionPlace(parentRow.session) : null;
   const sameProject = !!above && above.projectId === place.projectId;
@@ -124,7 +124,7 @@ export const SessionTableRow = memo(function SessionTableRow({
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
   const label = [
     name,
-    owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null,
+    facts.whose,
     context ? "shown as the way to matches under it" : null,
     status.words,
     unseen ? "unseen" : null,
@@ -177,7 +177,7 @@ export const SessionTableRow = memo(function SessionTableRow({
             tabIndex={-1}
             checked={selected}
             disabled={!own}
-            ariaLabel={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
+            ariaLabel={own ? `Select ${name}` : `${name} is ${person}'s: only its owner can mark it`}
             title={own ? undefined : "Only its owner can mark it"}
             onToggle={(range) => onToggle(key, range)}
           />
@@ -218,9 +218,9 @@ export const SessionTableRow = memo(function SessionTableRow({
                   <BranchCell session={session} tone={sameBranch ? QUIET_TEXT : undefined} />
                 </span>
               ) : null}
-              {owner ? (
+              {person ? (
                 <span className="flex shrink-0 items-center gap-1 @min-[40rem]/table:hidden">
-                  <OwnerInitial name={owner} />
+                  <OwnerInitial name={person} />
                 </span>
               ) : null}
             </span>
@@ -228,8 +228,8 @@ export const SessionTableRow = memo(function SessionTableRow({
         </span>
       </div>
       <div role="gridcell" className={cn(COLUMN.status, "text-[11px] text-slate-600 dark:text-slate-300", quietCell)}>
-        {owner ? <OwnerInitial name={owner} /> : null}
-        <span className="list-caps min-w-0 truncate">{owner ? `${owner} · ${status.words}` : status.words}</span>
+        {person ? <OwnerInitial name={person} /> : null}
+        <span className="list-caps min-w-0 truncate">{person ? `${person} · ${status.words}` : status.words}</span>
       </div>
       {showProject ? (
         <div role="gridcell" className={cn(COLUMN.project, "text-[11px]", sameProject ? QUIET_TEXT : "text-slate-600 dark:text-slate-300", quietCell)}>

@@ -122,12 +122,12 @@ export const TreeRowView = memo(function TreeRowView({
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, owner, unseen, git, projectName, projectIcon } = facts;
+  const { own, name, person, unseen, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
   const top = depth === 0;
-  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
+  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, person ? `${person}'s answer` : undefined) : null;
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -143,7 +143,7 @@ export const TreeRowView = memo(function TreeRowView({
       menu.onOpenChange(true);
     }
   };
-  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const at = time === "created" && session.createdAt ? session.createdAt : null;
@@ -179,7 +179,7 @@ export const TreeRowView = memo(function TreeRowView({
             tabIndex={-1}
             checked={selected}
             disabled={!own}
-            aria-label={own ? `Select ${name}` : `${name} is ${owner}'s: only its owner can mark it`}
+            aria-label={own ? `Select ${name}` : `${name} is ${person}'s: only its owner can mark it`}
             title={own ? undefined : "Only its owner can mark it"}
             onMouseDown={(event) => event.shiftKey && event.preventDefault()}
             onClick={(event) => {
@@ -263,13 +263,13 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, owner, unseen, git, projectName, projectIcon } = facts;
+  const { own, name, person, unseen, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
   const top = depth === 0;
   const [stuck, setStuck] = useState(false);
-  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
+  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, person ? `${person}'s answer` : undefined) : null;
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
   // What is at work in it now: its own agent, or one under it.
   const live = liveStateOf(status.indicator.kind) === "running" || (subagents?.running ?? 0) > 0;
@@ -303,7 +303,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
       onToggle(key, false);
     }
   };
-  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const fresh = (

@@ -39,20 +39,20 @@ export type { McpToolOutput };
  * The one MCP call whose view mounts without the user asking: the latest
  * view-capable MCP call of the run in progress. Transcript reload therefore
  * never restarts a finished run's views, and within a run only the newest
- * view starts on its own. `groups` is the displayed path, oldest first;
- * unloaded rows are `undefined`, and the scan stops there because the run's
- * first message may be among them.
+ * view starts on its own. `items` is the displayed path, whose items may not
+ * be loaded: the scan stops at one, because the run's first message may be
+ * there.
  */
 export function autoMountToolCallId(
-  groups: ReadonlyArray<MessageGroup | undefined>,
+  items: { length: number; at: (depth: number) => { group?: MessageGroup } | undefined },
   outputs: Readonly<Record<string, unknown>>,
   errors: Readonly<Record<string, string>>,
   agentRunning: boolean,
 ): string | null {
   if (!agentRunning) return null;
   const calls: string[] = [];
-  for (let index = groups.length - 1; index >= 0; index--) {
-    const group = groups[index];
+  for (let depth = items.length - 1; depth >= 0; depth--) {
+    const group = items.at(depth)?.group;
     if (!group) break;
     const ids: string[] = [];
     let runStart = false;

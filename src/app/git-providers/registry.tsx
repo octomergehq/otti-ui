@@ -42,8 +42,9 @@ export type AddRemoteProps = {
 export type ReadySourceProps = { takenSlugs: readonly string[]; projectId: string | null; busy: boolean; onCreated: (projectId: string) => void; onReady: (projectId: string) => void };
 
 export type GitProviderPieces = {
-  /** Its source's words on the new-project page and in the setup checklist. */
-  source: { title: string; body: string; short: string };
+  /** Its source's words on the new-project page and in the setup checklist. `teamBody`: for a project of a team's own,
+   * where no person's GitHub connection is offered, so that github.com is one of its hosts. */
+  source: { title: string; body: string; teamBody?: string; short: string };
   /** Connects the account to it (GitHub's repository grant): a form that leaves for the provider and comes back. */
   Connect?: ComponentType<{ returnTo?: string; again?: boolean; quiet?: boolean }>;
   /** Its section of Settings → Git. */
@@ -64,6 +65,7 @@ const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
     source: {
       title: "SSH remote (any git host)",
       body: `GitLab, Gitea, Forgejo or any other git host, with a key ${PRODUCT_NAME} generates.`,
+      teamBody: `GitHub, GitLab or any other git host, with a key ${PRODUCT_NAME} generates.`,
       short: "SSH remote",
     },
     SettingsSection: () => (
@@ -91,6 +93,7 @@ const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
     source: {
       title: "HTTPS remote (any git host)",
       body: "GitLab, Gitea, Forgejo, Bitbucket or any other git host over HTTPS, with an access token you enter.",
+      teamBody: "GitHub, GitLab or any other git host over HTTPS, with an access token you enter.",
       short: "HTTPS remote",
     },
     SettingsSection: () => <HttpsHostsSettings />,

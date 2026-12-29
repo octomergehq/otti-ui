@@ -120,7 +120,8 @@ function ArchivedView({ userId }: { userId: string }) {
 
   const sessionsQuery = useArchivedSessionsQuery();
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
-  const projects = useMemo(() => projectsQuery.data?.payload ?? [], [projectsQuery.data]);
+  // The user's own: what a team archived is on its page's Archive tab.
+  const projects = useMemo(() => (projectsQuery.data?.payload ?? []).filter((project) => !project.team), [projectsQuery.data]);
   const branchQueries = useQueries({
     queries: projects.map((project) => ({
       queryKey: ["getProjectBranches", project.id],
@@ -235,7 +236,7 @@ function ArchivedView({ userId }: { userId: string }) {
               </span>
               <span className={cn("mt-0.5 truncate text-[11px] @min-[56rem]/table:hidden", DATA_TABLE_QUIET_TEXT_CLASS)}>
                 <span className="@min-[42rem]/table:hidden">{project.slug} · </span>
-                {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch.archivedBy, userId)}`}
+                {busy ?? `Archived ${formatDay(branch.archivedAt)} by ${archivedByLabel(branch, userId)}`}
                 <span className="@min-[48rem]/table:hidden"> · {formatSize(branch.bytes)}</span>
                 <span className="@min-[44rem]/table:hidden"> · {heldWords(heldBy([branch]))}</span>
               </span>
@@ -304,7 +305,7 @@ function ArchivedView({ userId }: { userId: string }) {
         sortValue: (entry) => parseTime(entry.branch.archivedAt),
         render: ({ branch }) => {
           const busy = branch.restoring ? "Unarchiving…" : branch.deleting ? "Deleting…" : null;
-          const by = archivedByLabel(branch.archivedBy, userId);
+          const by = archivedByLabel(branch, userId);
           return (
             <span
               className={cn("truncate text-[11px] tabular-nums", DATA_TABLE_QUIET_TEXT_CLASS)}
@@ -358,7 +359,7 @@ function ArchivedView({ userId }: { userId: string }) {
     const projectOpts = [...new Map(archivedBranches.map((e) => [e.project.id, e.project.slug])).entries()]
       .sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true, sensitivity: "base" }))
       .map(([value, label]) => ({ value, label }));
-    const byOpts = [...new Set(archivedBranches.map((e) => archivedByLabel(e.branch.archivedBy, userId)))]
+    const byOpts = [...new Set(archivedBranches.map((e) => archivedByLabel(e.branch, userId)))]
       .sort((a, b) => a.localeCompare(b))
       .map((label) => ({ value: label, label }));
     const fields: DataTableFilterField<ArchivedEntry>[] = [];
@@ -379,7 +380,7 @@ function ArchivedView({ userId }: { userId: string }) {
         icon: UserRound,
         type: "select",
         options: byOpts,
-        getValue: (entry) => archivedByLabel(entry.branch.archivedBy, userId),
+        getValue: (entry) => archivedByLabel(entry.branch, userId),
       });
     }
     fields.push(
@@ -611,7 +612,7 @@ function ArchivedView({ userId }: { userId: string }) {
               </span>
               <span className={cn("mt-0.5 text-[11px] @min-[48rem]/table:hidden", DATA_TABLE_QUIET_TEXT_CLASS)}>
                 Archived {formatDay(project.archive?.archivedAt)}
-                {openBranch ? ` by ${archivedByLabel(openBranch.archivedBy, userId)}` : ""} · {countBranches(branches.length)} · {countFiles(files)} · {formatSize(bytes)}
+                {openBranch ? ` by ${archivedByLabel(openBranch, userId)}` : ""} · {countBranches(branches.length)} · {countFiles(files)} · {formatSize(bytes)}
               </span>
             </>
           );
@@ -661,7 +662,7 @@ function ArchivedView({ userId }: { userId: string }) {
           return (
             <span className={cn("truncate text-[11px] tabular-nums", DATA_TABLE_QUIET_TEXT_CLASS)}>
               {formatDay(project.archive?.archivedAt)}
-              {openBranch ? ` · ${archivedByLabel(openBranch.archivedBy, userId)}` : ""}
+              {openBranch ? ` · ${archivedByLabel(openBranch, userId)}` : ""}
             </span>
           );
         },
@@ -848,7 +849,7 @@ function ArchivedView({ userId }: { userId: string }) {
                       itemNoun={["branch", "branches"]}
                       searchPlaceholder="Search branches"
                       searchAriaLabel="Search archived branches and projects"
-                      searchText={(entry) => `${entry.project.slug} ${entry.branch.branchName} ${archivedByLabel(entry.branch.archivedBy, userId)}`}
+                      searchText={(entry) => `${entry.project.slug} ${entry.branch.branchName} ${archivedByLabel(entry.branch, userId)}`}
                       filters={archivedBranchFilters}
                       selectable={(entry) => !entry.branch.restoring && !entry.branch.deleting}
                       getRowSelectLabel={(entry) => `Select ${entry.branch.branchName} of ${entry.project.slug}`}

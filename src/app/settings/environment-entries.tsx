@@ -19,6 +19,7 @@ import { Eye, EyeOff, FileKey, FileText, KeyRound, Pencil, Plus, ShieldCheck, Sh
 import { environmentSize, environmentSizeProblem, environmentValueBytes, environmentValueProblem } from "@ricsam/r5d-api/environment-limits";
 import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
+import { EnteredBy } from "@/app/components/EnteredBy";
 import { SecretValueField } from "@/app/components/SecretValueField";
 import { LifetimeChip, LifetimeField, lifetimeChoiceFields, lifetimeChoiceOf, lifetimeChoiceProblem, lifetimeEnded, NO_LIFETIME, sameLifetimeChoice, useLifetimeDeadline, type LifetimeChoice } from "@/app/components/EnvLifetime";
 import { Button } from "@/components/ui/button";
@@ -333,8 +334,8 @@ function EntryForm({
         </div>
         <p className="text-xs text-muted-foreground">
           {isSecret
-            ? "Hidden in Settings and on the command line, and masked as [redacted] in shell output and search."
-            : "Visible in Settings, on the command line and in shell output (not masked)."}
+            ? "Hidden in the app and on the command line, and masked as [redacted] in shell output and search."
+            : "Visible in the app, on the command line and in shell output (not masked)."}
         </p>
       </div>
       {place === "account" ? (
@@ -475,17 +476,26 @@ function EntryForm({
 
 /**
  * The list with its buttons, its sheet and its questions. `entries` null while they load, or with `error`.
- * `resumeKey`: what "Confirm it's you" comes back to, for the entry whose Show asked for it.
+ * `resumeKey`: what "Confirm it's you" comes back to, for the entry whose Show asked for it. `readOnly`: the names alone,
+ * for a team's members who don't set them up.
  */
 export function EnvironmentEntries({
+  id,
   place,
+  description,
+  empty = PLACES[place].empty,
+  readOnly = false,
   entries: listed,
   error,
   store,
   resumeKey,
   children,
 }: {
+  id?: string;
   place: Place;
+  description?: ReactNode;
+  empty?: string;
+  readOnly?: boolean;
   entries: readonly EnvironmentEntry[] | null;
   error?: string;
   store: EnvironmentStore;
@@ -642,8 +652,10 @@ export function EnvironmentEntries({
 
   return (
     <SettingsSection
+      id={id}
       title="Secrets and variables"
-      actions={
+      description={description}
+      actions={readOnly ? undefined : (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" className={TOUCH_BUTTON} disabled={!entries} onClick={() => openDraft(emptyDraft(false))}>
             <Plus className="size-4" />
@@ -654,7 +666,7 @@ export function EnvironmentEntries({
             Add secret
           </Button>
         </div>
-      }
+      )}
     >
       {error && !entries ? (
         <ErrorState message={error} onRetry={() => void store.refresh()} />
@@ -666,7 +678,7 @@ export function EnvironmentEntries({
           label={PLACES[place].list}
           getKey={(entry) => entry.id}
           search={{ placeholder: PLACES[place].search, text: (entry) => `${entry.name} ${entry.description}` }}
-          empty={<EmptyState>{PLACES[place].empty}</EmptyState>}
+          empty={<EmptyState>{empty}</EmptyState>}
           renderItem={(entry) => {
             const leading =
               entry.kind === "file"
@@ -685,14 +697,20 @@ export function EnvironmentEntries({
               </>
             );
             const plainInlineValue = !entry.secret && entry.kind === "env" && typeof entry.value === "string" && entry.value.length > 0 ? entry.value : null;
-            const entrySubtitle = plainInlineValue ? (
-              <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <span className="truncate font-mono text-foreground">{plainInlineValue}</span>
-                <span className="truncate">{entry.description}</span>
-              </span>
-            ) : (
-              entry.description
+            const entrySubtitle = (
+              <>
+                {plainInlineValue ? (
+                  <span className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span className="truncate font-mono text-foreground">{plainInlineValue}</span>
+                    <span className="truncate">{entry.description}</span>
+                  </span>
+                ) : (
+                  entry.description
+                )}
+                <EnteredBy {...entry} />
+              </>
             );
+            if (readOnly) return <ListRow title={<span className="font-mono">{entry.name}</span>} leading={leading} badges={badges} subtitle={entrySubtitle} />;
             if (entry.setByAdministrator) {
               // An administrator's entry: read-only, its value hidden; only an administrator replaces or deletes it.
               return (

@@ -1,17 +1,19 @@
 import type { GitProviderId } from "../../shared/git-providers";
+import type { AccountTeam } from "./account-scope";
 
 /**
  * `slug` is the project's name within the account: one path segment, unique per owner.
  * A project starts from a git provider's repository (an existing one of the
  * account's list, or one created there first: GitHub's) or from no remote at
  * all. SSH remotes wait for Check access, then Import repository, on the
- * creation page instead of running as a background job.
+ * creation page instead of running as a background job. `team`: whose project
+ * it becomes, when not the person's own.
  */
-export type ProjectCreationInput =
+export type ProjectCreationInput = { team?: AccountTeam | null } & (
   | { source: "repository"; provider: GitProviderId; repositoryId: string; name: string; slug: string; projectId?: string }
   | { source: "new-repository"; provider: GitProviderId; name: string; slug: string; description?: string; visibility: "private" | "public" }
   /** `projectId` once an attempt is known to have created the project, so a retry only makes the first commit it lacks. */
-  | { source: "none"; name: string; slug: string; projectId?: string };
+  | { source: "none"; name: string; slug: string; projectId?: string });
 
 export type ProjectCreationBody = { slug: string; remote: { type: "repository"; provider: GitProviderId; repositoryId: string } | { type: "none" } };
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import { useAccount } from "@/app/account-scope";
 import { MachineSettingsDialog } from "@/app/chat/machine-settings-dialog";
 import { useAccountMachine } from "@/app/chat/use-prompt-workers";
 import { followShellRedraws } from "@/lib/shell-redraw";
@@ -155,6 +156,7 @@ function ShellTerminal({ projectId, branchName, workerLabel, sessionId }: ShellV
   const sendRef = useRef<ReturnType<typeof useProductTerminal>["send"]>(() => {});
 
   const { machine: worker, pending: workerPending } = useAccountMachine(workerLabel);
+  const { team } = useAccount();
   // What it is stays known once it was removed.
   const [remote, setRemote] = useState(false);
   if (worker && !!worker.remote !== remote) setRemote(!!worker.remote);
@@ -493,7 +495,7 @@ function ShellTerminal({ projectId, branchName, workerLabel, sessionId }: ShellV
     setPrinted(true);
   }, [silent]);
 
-  const status = shellStatus({ shell: running && !printed ? { state: "opening" } : shell, link, label: workerLabel, worker, remote, inputLost });
+  const status = shellStatus({ shell: running && !printed ? { state: "opening" } : shell, link, label: workerLabel, worker, remote, whose: team ? `${team.name}'s` : undefined, inputLost });
   const slow = useLasting(!printed && status?.tone === "working", SLOW_OPENING_MS);
   const outOfReach = running && printed && !isConnected;
   const noticeable = useLasting(outOfReach, RECONNECT_NOTICE_MS);

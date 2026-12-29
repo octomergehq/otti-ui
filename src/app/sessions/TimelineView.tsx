@@ -519,12 +519,12 @@ export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, la
   const { key, session, subagents } = row;
   const { element, link, menu } = useRowElement();
   const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, owner, unseen } = facts;
+  const { own, name, person, unseen } = facts;
   const status = useRowStatus(session);
   const live = liveStateOf(status.indicator.kind);
   const context = !row.match;
   const selectable = own && !context;
-  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, owner ? `${owner}'s answer` : undefined) : null;
+  const familyLabel = subagents && subagents.total > 0 ? familyWords(subagents, person ? `${person}'s answer` : undefined) : null;
   const toggleGroup = (deep: boolean) => onToggleGroup(key, !open, deep);
 
   const created = session.createdAt ? Date.parse(session.createdAt) : Date.parse(row.spanStart);
@@ -532,7 +532,7 @@ export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, la
   const familyEnd = Date.parse(session.activeAt ?? row.ownActiveAt);
   const family = expandable && !open && subagents ? { left: Math.max(0, at(Date.parse(row.spanStart), from, to)), right: Math.min(100, at(familyEnd, from, to)) } : null;
   const summary = runs ? `${runs.count.toLocaleString()} ${runs.count === 1 ? "run" : "runs"}, ${workWords(runs.workMs)} at work` : null;
-  const label = [name, owner ? `${owner}'s ${session.parentSessionId ? "sub-agent" : "chat"}` : session.parentSessionId ? "sub-agent" : null, context ? "shown as the way to matches under it" : null, status.words, `created ${new Date(created).toLocaleString()}`, summary, familyLabel]
+  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, `created ${new Date(created).toLocaleString()}`, summary, familyLabel]
     .filter(Boolean)
     .join(", ");
 

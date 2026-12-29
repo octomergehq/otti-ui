@@ -15,7 +15,7 @@
  * the transcript may have scrolled them away. The agent's questions wait in
  * the Questions tab instead, with a banner of their own there (open-questions.tsx).
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronRight, KeyRound, Layers, MessageCircleQuestion } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,6 +25,9 @@ import { TONE } from "@/app/sidebar/tones";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { requestQuestionTexts, type UserRequestSummary } from "../../../shared/user-requests";
 import type { ChatSession } from "../../../shared/chat-session";
+import { useChatAccess } from "./chat-access";
+import { ChatBanner } from "./chat-banner";
+import { dropEnvDraft } from "./interactive-draft-storage";
 import { fetchMcpElicitations } from "./mcp-apps/api";
 import type { PromptTarget } from "./prompt-target";
 import { RequestMarkdown } from "./request-markdown";
@@ -38,6 +41,9 @@ export type PendingRequests = {
   /** Dismiss a request without answering it: quietly, or telling the agent on
    * the model and worker its panel shows. */
   dismiss?: (options: { toolCallId: string; quiet: boolean; note?: string; target: PromptTarget | null; optimisticResponseId: string }) => Promise<void>;
+  /** A teammate's with the owner's prompt access: the model and worker the owner chose for them, locked, which their
+   * reply runs on. Absent: the panel offers the choice. */
+  replyChips?: ReactNode;
 };
 
 /** What a queued reply to a request is. */
@@ -202,6 +208,33 @@ export function requestQuestions(request: Pick<UserRequestSummary, "summary" | "
  * item without the request's form; `superseded`: a newer one replaced it.
  */
 export type RevealOutcome = "shown" | "unavailable" | "superseded";
+type RevealToolCall = (toolCallId: string, pulse?: boolean) => Promise<RevealOutcome>;
+
+/** Shows a call in the page's transcript, which gives the way to (`onRevealReady`) while it is mounted. */
+export function useToolCallReveal(): { onRevealReady: (reveal: RevealToolCall | null) => void; revealToolCall: RevealToolCall } {
+  const current = useRef<RevealToolCall | null>(null);
+  const onRevealReady = useCallback((reveal: RevealToolCall | null) => {
+    current.current = reveal;
+  }, []);
+  const revealToolCall = useCallback<RevealToolCall>((toolCallId, pulse) => current.current?.(toolCallId, pulse) ?? Promise.resolve("unavailable"), []);
+  return { onRevealReady, revealToolCall };
+}
+
+/** Whether an environment request closed while the reader was entering values here: somebody else answered it first, or
+ * the agent took it back. */
+function useUnsentValues(requests: readonly UserRequestSummary[], draftScope: string, sessionId: string): [boolean, (unsent: boolean) => void] {
+  const [unsent, setUnsent] = useState(false);
+  const open = useRef<readonly string[]>([]);
+  useEffect(() => {
+    const closed = open.current.filter((id) => !requests.some((request) => request.toolCallId === id));
+    open.current = requests.flatMap((request) => (request.kind === "credentials" ? [request.toolCallId] : []));
+    // After the reply this tab gave itself, if that is what closed it, has left its drafts (use-chat.ts).
+    queueMicrotask(() => {
+      if (closed.filter((id) => dropEnvDraft(draftScope, sessionId, id)).length) setUnsent(true);
+    });
+  }, [draftScope, requests, sessionId]);
+  return [unsent, setUnsent];
+}
 
 /**
  * The open requests above the composer. Keeps the banner compact by showing
@@ -214,11 +247,14 @@ export function PendingRequestsBanner({
   requests,
   replied,
   sessionId,
+  draftScope,
   onShow,
 }: {
   requests: readonly UserRequestSummary[];
   replied: ReadonlyMap<string, QueuedReplyKind>;
   sessionId: string;
+  /** Where this tab keeps what is entered in the requests' forms (`sessionTargetScopeKey`). */
+  draftScope: string;
   onShow?: (toolCallId: string) => Promise<RevealOutcome>;
 }) {
   // The requests whose form the last Answer could not show.
@@ -231,6 +267,7 @@ export function PendingRequestsBanner({
   latestIdRef.current = latest?.toolCallId ?? null;
   const onShowRef = useRef(onShow);
   onShowRef.current = onShow;
+  const [unsent, setUnsent] = useUnsentValues(requests, draftScope, sessionId);
 
   const answer = useCallback(async (show: (toolCallId: string) => Promise<RevealOutcome>, toolCallId: string): Promise<RevealOutcome> => {
     const outcome = await show(toolCallId);
@@ -248,8 +285,9 @@ export function PendingRequestsBanner({
   useEffect(() => {
     setModalOpen(false);
     setUnshown(new Set());
+    setUnsent(false);
     pendingReveal.current = null;
-  }, [sessionId]);
+  }, [sessionId, setUnsent]);
 
   useEffect(() => {
     if (waiting.length === 0) {
@@ -289,7 +327,12 @@ export function PendingRequestsBanner({
     return () => window.cancelAnimationFrame(frame);
   }, [modalOpen, answer]);
 
-  if (!latest) return null;
+  const unsentNote = unsent ? (
+    <div className="mb-2">
+      <ChatBanner type="info" role="status" message="The agent's request is closed. What you entered wasn't saved." onDismiss={() => setUnsent(false)} />
+    </div>
+  ) : null;
+  if (!latest) return unsentNote;
 
   const heading = pendingRequestsHeading(waiting);
   const { label, extraQuestions, title } = requestPreview(latest);
@@ -304,6 +347,7 @@ export function PendingRequestsBanner({
 
   return (
     <>
+      {unsentNote}
       {/* Like the composer's other banners: the page's background and a grey border, so it follows the theme; the icon
           has the colour of a question to the user, as the questions banner's has. */}
       <div role="region" aria-label="Open requests" className="mb-2 rounded-lg border border-border bg-background px-3 py-2 text-xs text-foreground">
@@ -535,9 +579,10 @@ function McpRequestText({ toolCallId, sessionId }: { toolCallId: string; session
 /**
  * What to do when the transcript can't show a request's form: reload
  * the page, or answer it with r5dctl, which answers the newest open request
- * of its kind. An MCP server's request is answered only in its card.
+ * of its kind, for the chat's owner. An MCP server's request is answered only in its card.
  */
 function UnshownRequestNote({ request, newest, sessionId }: { request: UserRequestSummary; newest: boolean; sessionId: string }) {
+  const { readOnly } = useChatAccess();
   if (request.kind === "mcp_elicitation")
     return <p role="status" className="text-muted-foreground">Its card can't be shown here. Reload the page and select Answer again: an MCP server's request is answered only in its card.</p>;
   const answers = Math.max(1, requestQuestionTexts(request).length);
@@ -548,8 +593,8 @@ function UnshownRequestNote({ request, newest, sessionId }: { request: UserReque
       : `otti -s ${sessionId} answer-env-request ${names.map((name) => `-e ${name}=<value>`).join(" ")}`;
   return (
     <div role="status" className="space-y-1 text-muted-foreground">
-      <p>Its form can't be shown here. Reload the page and select Answer again{newest ? ", or answer it from a terminal:" : "."}</p>
-      {newest ? (
+      <p>Its form can't be shown here. Reload the page and select Answer again{newest && !readOnly ? ", or answer it from a terminal:" : "."}</p>
+      {newest && !readOnly ? (
         // On a line of its own, selected whole with one click, and wrapped between its words first.
         <code className="block select-all rounded bg-background/70 px-1.5 py-1 font-mono text-foreground [overflow-wrap:anywhere]">{command}</code>
       ) : null}

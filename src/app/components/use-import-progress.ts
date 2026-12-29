@@ -8,6 +8,7 @@
  * polls either.
  */
 import { api } from "@/api/client";
+import { ofAccount, useAccount } from "@/app/account-scope";
 import { sameRemote } from "@/app/git-providers/add-remote-project";
 import { repositoryViewQueryKey } from "./SshRemoteSetup";
 import { importProgressText } from "./ssh-remote-helpers";
@@ -23,10 +24,11 @@ export function useImportProgressText(input: {
   remoteUrl?: string | null;
   enabled: boolean;
 }): string | null {
+  const { team } = useAccount();
   const lookup = input.enabled && !input.projectId && Boolean(input.slug);
   const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled: lookup });
   const slug = input.slug?.toLowerCase();
-  const found = lookup && projects.data?.status === 200 ? projects.data.payload.find((project) => project.slug.toLowerCase() === slug) : undefined;
+  const found = lookup && projects.data?.status === 200 ? projects.data.payload.find((project) => ofAccount(project, team) && project.slug.toLowerCase() === slug) : undefined;
   const projectId = input.projectId || found?.id || "";
   const view = api.getProjectRepoConnection.useQuery({
     queryKey: repositoryViewQueryKey(projectId),

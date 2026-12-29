@@ -103,6 +103,8 @@ export type TeamItem = { row: TeamListRow; session: ListSession };
 /** What the page knows of a row beyond the row itself. */
 export type TeamItemContext = {
   team: { slug: string; name: string; role: "admin" | "member" };
+  /** The reader's account. */
+  viewerId: string | null;
   /** The reader's own project for the row's repository, where Unarchive my branch… looks; null without one. */
   readerProjectId: string | null;
   /** Whether the reader may archive the row's branch for the team: an admin, or a member whose work on it the team reads. */
@@ -138,18 +140,25 @@ function teamPagePlace(context: TeamItemContext): ReaderPlace {
  * The list's session of a row. The reader's own (`own`) is theirs: its target is their project's branch, or their
  * account workspace (a workspace chat they shared with the team), its `archive` their own archive of it (frozen), which
  * their menu offers to unarchive, and `teamArchives` the team's that covers it, which its Details says (it never takes the
- * reader's own work out of their lists). Another member's is a teammate's, read through this team: `readerProjectId` is
+ * reader's own work out of their lists). One of the team's own workers is listed the same way, since every member works
+ * in it (`teamChat`). Another member's is a teammate's, read through this team: `readerProjectId` is
  * the reader's own project for its repository (where Unarchive my branch… acts), `place` where it is for the reader,
  * `manage` names the team when the reader may archive its branch for the team, `manageSession` when they may archive or
  * remove the conversation for it (the team's admins; its owner is the other who may), and `review` is its branch's
  * review, which its Details says.
  */
 export function teamItem(row: TeamListRow, context: TeamItemContext): TeamItem {
-  if (row.own) {
-    const { projectId, path: _path, owner, status: _status, archived: _archived, repositoryKey: _repositoryKey, projectSlug: _projectSlug, branchName, workspace: _workspace, own: _own, ...rest } = row;
+  if (row.own || row.teamChat) {
+    const { projectId, teamChat, path: _path, owner, status: _status, archived: _archived, repositoryKey: _repositoryKey, projectSlug: _projectSlug, branchName, workspace: _workspace, own: _own, ...rest } = row;
     const teamArchives = teamArchivesOf(context);
     const target: SessionTarget = projectId && branchName ? { type: "project", projectId, branchName } : { type: "workspace", ownerUserId: owner.id, rootProfile: "visible_projects" };
-    return { row, session: ownSession({ ...rest, target, ...(teamArchives.length ? { teamArchives } : {}) }) };
+    const ofTeam = teamChat && {
+      team: { slug: context.team.slug, name: context.team.name },
+      worksFor: teamChat.worksFor,
+      yours: !!teamChat.worksFor && teamChat.worksFor.id === context.viewerId,
+      deletable: context.team.role === "admin" || (!!teamChat.startedBy && teamChat.startedBy === context.viewerId),
+    };
+    return { row, session: ownSession({ ...rest, target, ...(teamArchives.length ? { teamArchives } : {}), ...(ofTeam ? { teamChat: ofTeam } : {}) }) };
   }
   const { projectId: _projectId, archive: _archive, own: _own, ...rest } = row;
   // Everything on the team's page is the whole team's.

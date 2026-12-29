@@ -18,6 +18,9 @@
  * Detach from parent…, Share…, its notifications and its branch's group. Fork chat stays: a fork is a
  * conversation of its own.
  *
+ * A chat on a team's own workers has it for every member, without Share… and the notifications, which are one
+ * person's; Delete chat… is its starter's and the team's admins'.
+ *
  * On a phone the top bar shows only the way back, the chat's name, project and branch, the button that opens the chat's
  * modal and this menu: its menu (`phone`) also holds the bar's details and says under Share… who can read the chat, and
  * leaves out what the modal's tabs hold (`modal`: Commands…, Usage & cost…, Files…, Sub-agents (n)).
@@ -57,6 +60,7 @@ import {
   ScanEye,
   Search,
   Share2,
+  Users,
   Trash2,
   Unlink,
   X,
@@ -73,6 +77,8 @@ import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { chatSessionQueryKey } from "@/app/chat/chat-session-registry";
 import { deleteChat } from "@/app/chat/deleted-chats";
 import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
+import { useChatTeam } from "@/app/project/project-team";
+import { accountOf, AccountScope, useAccount, type AccountTeam } from "@/app/account-scope";
 import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
 import { copySessionLink } from "@/app/teams/team-session-actions";
 import { ConversationFilesDialog } from "@/app/chat/conversation-files";
@@ -81,7 +87,7 @@ import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
 import { ChatCommandsDialog, CommandsMenuItem } from "@/app/chat/running-processes-dialog";
 import { PinnedDialog, PinnedMenuItem, type PinnedTabProps } from "@/app/chat/chat-sidebar/pinned-tab";
 import { showTranscriptItem } from "@/app/chat/transcript-link";
-import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { CHAT_WINDOW_QUERY } from "../../../shared/chat-window";
 import type { SessionTarget } from "../../../shared/session-target";
 import { useChatAttention } from "./chat-attention";
 import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
@@ -109,6 +115,7 @@ import { folderOfChatNow } from "@/app/folders/folders";
 import { ChatFolderMenu } from "@/app/folders/MoveToFolder";
 import { coarsePointer } from "@/app/takeover/device";
 import type { SessionArchiveView } from "@/app/archive/session-archive-model";
+import { teamPath } from "../../../shared/teams";
 
 export type ChatMenuChat = {
   id: string;
@@ -120,6 +127,8 @@ export type ChatMenuChat = {
   parentName?: string | null;
   /** Its conversation's archive: the menu offers Unarchive chat instead of Archive. */
   archive?: SessionArchiveView | null;
+  /** One of a team's own: whether the user may delete it, as the one who started it or an admin of the team. */
+  teamChat?: { deletable: boolean } | null;
 };
 
 /** The phone's top bar menu; MobileChatHeader builds it. */
@@ -142,10 +151,12 @@ export type ChatMenuBranch = { target: BranchMenuTarget; state: BranchRowState; 
 
 /** The running processes a chat's deletion stops with it, listed in
  * its confirmation. Its worker not answering hides nothing: the deletion
- * itself is refused while a process cannot be stopped, and says why. */
-export function DeleteChatProcesses({ sessionId }: { sessionId: string }) {
-  const query = api.getActiveProcessRuns.useQuery({
-    queryKey: ["getActiveProcessRuns", "delete", sessionId],
+ * itself is refused while a process cannot be stopped, and says why.
+ * `team`: the team whose own chat it is. */
+export function DeleteChatProcesses({ sessionId, team = null }: { sessionId: string; team?: AccountTeam | null }) {
+  const account = accountOf(team);
+  const query = account.api.getActiveProcessRuns.useQuery({
+    queryKey: account.key(["getActiveProcessRuns", "delete", sessionId]),
     queryData: { query: { sessionId } },
     staleTime: 0,
   });
@@ -294,13 +305,16 @@ export function ChatActionsMenu({
   const repairs = incidents.find((incident) => incident.remediationSessionId === chat.id);
 
   const projectTarget = chat.target.type === "project" ? chat.target : null;
+  const team = useChatTeam(chat.target);
   const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
   const allPinned = pinTargets.length > 0 && pinTargets.every((item) => pins?.isSessionPinned(item.sessionId));
   const isMain = !chat.parentSessionId;
   // A sub-agent is deleted alone: the chat that started it stays.
   const deleteWords = isMain ? "Delete chat" : "Delete sub-agent";
+  // The chat that repairs a team's worker has no project, and no list has it: nothing to file, to mark or to archive.
+  const listed = isMain && !(team && !projectTarget);
   // What Mark as read acts on: a main chat. Subagents are never unseen.
-  const mainTargets = isMain ? [chat.id] : [];
+  const mainTargets = listed ? [chat.id] : [];
   const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
   const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
   // A workspace chat is shared by session alone, with no code or Git.
@@ -349,7 +363,7 @@ export function ChatActionsMenu({
 
   const fork = async () => {
     try {
-      const response = await forkMutation.mutateAsync({ params: { sessionId: chat.id }, query: { window: DEFAULT_CHAT_WINDOW_SIZE }, body: {} });
+      const response = await forkMutation.mutateAsync({ params: { sessionId: chat.id }, query: CHAT_WINDOW_QUERY, body: {} });
       queryClient.setQueryData(chatSessionQueryKey(response.payload.sessionId), { status: 200, payload: response.payload.session });
       await refreshChatLists(response.payload.session.target);
       openSession(response.payload.session.target, response.payload.sessionId);
@@ -421,9 +435,13 @@ export function ChatActionsMenu({
   );
   // Without the branch's group, Share… is the session's own (the header, Latest's preview), a workspace chat's too.
   const shareItem =
-    !withBranchGroup && !archived ? (
+    !withBranchGroup && !archived && !team ? (
       <MenuItem icon={<Share2 />} hint={phone?.sharing} onSelect={() => setDialog("share")}>
         Share…
+      </MenuItem>
+    ) : team && phone ? (
+      <MenuItem icon={<Users />} href={teamPath(team.slug)} hint="Everyone in the team writes in this chat.">
+        {team.name}
       </MenuItem>
     ) : null;
   const viewTextItem = (
@@ -501,14 +519,14 @@ export function ChatActionsMenu({
         </MenuItem>
       ) : null}
       {/* A chat goes into a folder with its sub-agents, as it is archived. */}
-      {isMain && !archived ? <ChatFolderMenu chat={{ id: chat.id, name: displayName, projectId: projectTarget?.projectId ?? null }} /> : null}
+      {listed && !archived ? <ChatFolderMenu chat={{ id: chat.id, name: displayName, projectId: projectTarget?.projectId ?? null }} /> : null}
       {mainTargets.length && !archived ? (
         <MenuItem icon={anyUnseen ? <MailOpen /> : <Mail />} onSelect={() => (anyUnseen ? attention.markSeen(mainTargets) : attention.markUnseen(mainTargets))}>
           {anyUnseen ? "Mark as read" : "Mark as unread"}
         </MenuItem>
       ) : null}
       {/* A main session archives with its sub-agents; a sub-agent has no Archive of its own. */}
-      {isMain ? (
+      {listed ? (
         archived ? (
           <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void sessionArchive.unarchive([chat.id])}>
             Unarchive chat
@@ -559,7 +577,7 @@ export function ChatActionsMenu({
           {shareItem}
           {/* Notify me on completion, on a large desktop too: a group of its own (it brings its separator; nothing where
               the installation sends no email, and an archived session sends none). */}
-          {archived ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          {archived || team ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
           <MenuSeparator />
           {compactItem}
           {forkItem}
@@ -591,7 +609,7 @@ export function ChatActionsMenu({
           )}
           {/* It brings its own separator, and nothing at all where the installation sends no email. An archived session
               sends none. */}
-          {archived ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          {archived || team ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
           {!row ? (
             <>
               <MenuSeparator />
@@ -612,18 +630,22 @@ export function ChatActionsMenu({
           {extraItems}
         </>
       ) : null}
-      <MenuSeparator />
-      <MenuItem
-        icon={<Trash2 />}
-        reason={repairs ? remediationChatDeletionRefusal(repairs.originWorkerLabel) : undefined}
-        destructive
-        onSelect={() => {
-          setError(null);
-          setDialog("delete");
-        }}
-      >
-        {deleteWords}…
-      </MenuItem>
+      {team && !(chat.teamChat?.deletable ?? team.role === "admin") ? null : (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            icon={<Trash2 />}
+            reason={repairs ? remediationChatDeletionRefusal(repairs.originWorkerLabel) : undefined}
+            destructive
+            onSelect={() => {
+              setError(null);
+              setDialog("delete");
+            }}
+          >
+            {deleteWords}…
+          </MenuItem>
+        </>
+      )}
     </>
   );
 
@@ -648,8 +670,9 @@ export function ChatActionsMenu({
     </button>
   );
 
+  // The dialogs work on the chat's account: a team's in its own chat, also from a row of the sidebar.
   return (
-    <>
+    <AccountScope team={team}>
       {/* The preview already owns the modal lock. A second modal menu can leave
           body pointer-events locked when navigation unmounts the dialog during
           the menu's exit animation (its lock entry outlives its open state). */}
@@ -729,11 +752,11 @@ export function ChatActionsMenu({
           <DialogHeader>
             <DialogTitle>{deleteWords}?</DialogTitle>
             <DialogDescription>
-              This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes, and your workers delete its
+              This permanently deletes “{displayName}”: {PRODUCT_NAME} erases its messages, tool results, images and files within minutes, and {team ? `${team.name}'s` : "your"} workers delete its
               artifacts folder. Its branch stays as it is. This can't be undone.{archived ? "" : " To keep its files, archive it instead."}
             </DialogDescription>
           </DialogHeader>
-          {dialog === "delete" ? <DeleteChatProcesses sessionId={chat.id} /> : null}
+          {dialog === "delete" ? <DeleteChatProcesses sessionId={chat.id} team={team} /> : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setDialog(null)} disabled={deleteMutation.isPending}>
@@ -757,7 +780,7 @@ export function ChatActionsMenu({
           </div>
         </DialogContent>
       </Dialog>
-    </>
+    </AccountScope>
   );
 }
 
@@ -777,7 +800,8 @@ function DetachChatDialog({ chat, displayName, onClose }: { chat: ChatMenuChat; 
   const shareTarget = chat.target.type === "project"
     ? { kind: "session" as const, sessionId: chat.id, projectId: chat.target.projectId, branchName: chat.target.branchName, name: chat.name }
     : { kind: "session" as const, sessionId: chat.id, projectId: null, branchName: null, name: chat.name };
-  const sharesQuery = useTargetShares(shareTarget);
+  const { team } = useAccount();
+  const sharesQuery = useTargetShares(team ? null : shareTarget);
   const listed = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
   // Everyone it is shared with, by ID and name, and through which session.
   const readers = [

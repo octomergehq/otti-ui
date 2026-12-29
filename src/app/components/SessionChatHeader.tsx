@@ -15,7 +15,8 @@ import { AgentsDialog } from "@/app/chat/chat-sidebar/agents-tab";
 import { ChatModalButton } from "@/app/chat/chat-sidebar/chat-modal-button";
 import { publicationSummary, ShareDialog, sharingSummary, teamArchivesSummary, useSessionPublication, useTargetShares, type ShareTarget } from "@/app/teams/share-dialog";
 import { promptAccessSummary, useSessionPromptAccess } from "@/app/teams/prompt-access";
-import { AppLink } from "@/app/teams/team-ui";
+import { AppLink, useViewerId } from "@/app/teams/team-ui";
+import { useChatTeam } from "@/app/project/project-team";
 import { BranchHeader } from "@/app/branch/BranchHeader";
 import { branchPageHref } from "@/app/branch/branch-views";
 import { headerLinks } from "@/app/branch/branch-review";
@@ -25,6 +26,7 @@ import { BranchName } from "@/app/sidebar/BranchName";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import { projectDisplayName } from "@/app/sidebar/project-names";
 import type { SessionTarget } from "../../../shared/session-target";
+import type { OwnListSession } from "@/app/sidebar/list-data";
 import type { WorkItem } from "../../../shared/work-items";
 import { ChatActionsMenu, type ChatMenuChat, type ChatMenuSubagent } from "./ChatActionsMenu";
 import { ArchivedChip } from "@/app/archive/session-archive";
@@ -35,7 +37,7 @@ import { buildSessionFamilies, subagentActivity, subagentLocation, type SessionF
 import { subagentTree } from "@/app/sidebar/subagent-tree";
 import { sessionFamilyHref } from "@/app/sessions/table-link";
 
-type HeaderSummary = ChatMenuChat & SessionFamilyRow & SessionExecutionRow & { workItems?: WorkItem[] };
+type HeaderSummary = ChatMenuChat & SessionFamilyRow & SessionExecutionRow & { workItems?: WorkItem[]; teamChat?: Partial<NonNullable<OwnListSession["teamChat"]>> | null };
 
 type SessionChatHeaderProps = {
   sessionId: string;
@@ -86,7 +88,8 @@ function DeletedChatHeader({ projectId, branchName, leading }: { projectId?: str
     <BranchHeader
       placement="page"
       leading={leading}
-      title="Deleted chat"
+      // With its project gone too, it may be a team's own that the user left.
+      title={projectId && projectsQuery.data && !project ? "Chat" : "Deleted chat"}
       context={
         projectId && branchName ? (
           <HeaderPlaces
@@ -135,20 +138,29 @@ function OwnChatHeader({
   const familyRows = useMemo(() => [...ownRows, ...(preview?.family ?? [])], [ownRows, preview?.family]);
   const families = useMemo(() => buildSessionFamilies(familyRows), [familyRows]);
   const chat = familyRows.find((row) => row.id === sessionId) ?? preview?.chat;
+  // Whom a team's own chat works for, on whose models: whoever wrote last.
+  const worksFor = chat?.teamChat?.yours ? "you" : chat?.teamChat?.worksFor?.name;
   const target = session?.target ?? chat?.target;
   const projects = useMemo(() => projectsQuery.data?.payload ?? [], [projectsQuery.data]);
   const project = projects.find((candidate) => candidate.id === (target?.type === "project" ? target.projectId : projectId));
   const projectNames = useMemo(() => new Map(projects.map((candidate) => [candidate.id, candidate.slug])), [projects]);
   const name = getMobileChatHeaderSessionName(chat);
-  const navigation = resolveChatHeaderBranchNavigation({
+  // A chat that isn't there, in a project the user doesn't have (any more): its address leads nowhere, nor do the branch's views.
+  const nowhere = !session && !!projectsQuery.data && !project;
+  const navigation = nowhere ? null : resolveChatHeaderBranchNavigation({
     // A preview always supplies its own target, including before its window loads.
     routeProjectId: preview ? undefined : routeProjectId,
     routeBranchName: preview ? undefined : routeBranchName,
     sessionTarget: target,
   });
+  // A team's own chat is the whole team's already: nothing to share or publish. Whose it is, the projects say, and a chat
+  // without one itself.
+  const team = useChatTeam(target);
+  const viewerId = useViewerId();
+  const known = target?.type === "workspace" ? target.ownerUserId === viewerId : projectsQuery.isError || !!project;
   // A workspace chat is shared by session alone; either is published
   // to the web from the same dialog.
-  const shareTarget: Extract<ShareTarget, { kind: "session" }> | null = target?.type === "project"
+  const shareTarget: Extract<ShareTarget, { kind: "session" }> | null = team || !known ? null : target?.type === "project"
     ? { kind: "session", sessionId, projectId: target.projectId, branchName: target.branchName, name: chat?.name }
     : target?.type === "workspace" ? { kind: "session", sessionId, projectId: null, branchName: null, name: chat?.name } : null;
   const sharesQuery = useTargetShares(shareTarget);
@@ -234,6 +246,7 @@ function OwnChatHeader({
     parentSessionId: parent?.id ?? chat?.parentSessionId,
     parentName: parent ? getMobileChatHeaderSessionName(parent) : undefined,
     archive: session?.archive ?? null,
+    teamChat: chat && "teamChat" in chat ? chat.teamChat : undefined,
   } : null;
   // An archived conversation: the Archived chip beside its name.
   const sessionArchive = session?.archive ?? null;
@@ -312,7 +325,7 @@ function OwnChatHeader({
         }
         besideSidebar={besideSidebar}
         panel={hasModal ? <ChatModalButton /> : undefined}
-        shared={sharing ? { summary: sharing, onManage: shareTarget ? () => setShareOpen(true) : undefined } : undefined}
+        shared={team ? { summary: `Everyone in ${team.name} writes in this chat${worksFor ? `. It works for ${worksFor}` : ""}`, team } : sharing ? { summary: sharing, onManage: shareTarget ? () => setShareOpen(true) : undefined } : undefined}
         menu={
           menuChat
             ? ({ details, compact, sharing: phoneSharing }) => (
@@ -366,7 +379,7 @@ function OwnChatHeader({
  * it: the list of everything that runs changes all the time, and the header shows none of it. */
 function HeaderChatMenu({ branch, ...props }: Omit<ComponentProps<typeof ChatActionsMenu>, "onActiveChange">) {
   const [active, setActive] = useState(false);
-  const processes = useProcessCounts(active && !!branch);
+  const processes = useProcessCounts(branch?.target.projectId ?? null, active && !!branch);
   const running = branch ? (processes.byBranch[branchProcessKey(branch.target.projectId, branch.target.branchName)] ?? 0) : 0;
   return <ChatActionsMenu {...props} branch={branch ? { ...branch, facts: { ...branch.facts, processes: running } } : undefined} onActiveChange={setActive} />;
 }

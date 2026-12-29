@@ -327,8 +327,8 @@ export function ArchiveBranchesDialog({ branches, open, onOpenChange }: DialogPr
                   : "It left the sidebar's list and is under Archived; its pages stay readable."
                 : "Nothing was archived: the branches stay as they were."
               : several
-                ? `Archived branches leave every worker and stop counting toward your workspace limits. Their files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive them.`
-                : `An archived branch leaves every worker and stops counting toward your workspace limits. Its files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
+                ? `Archived branches leave every worker and stop counting toward the workspace limits. Their files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive them.`
+                : `An archived branch leaves every worker and stops counting toward the workspace limits. Its files, commits and chats stay on ${PRODUCT_NAME}, read-only, until you unarchive it.`}
           </DialogDescription>
         </DialogHeader>
         {outcomes ? (

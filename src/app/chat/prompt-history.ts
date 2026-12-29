@@ -65,6 +65,13 @@ export function recordSentPrompt(key: PromptHistoryKey, prompt: { id: string; me
   writeStoredPrompts(entries);
 }
 
+/** Forget a message that was deleted from its chat, by its item's id: no composer of this browser recalls it again. */
+export function forgetSentPrompt(id: string): void {
+  const entries = readStoredPrompts();
+  const kept = entries.filter((entry) => entry.id !== id);
+  if (kept.length < entries.length) writeStoredPrompts(kept);
+}
+
 /** A message the user wrote: not a platform notice, another agent's prompt or an attachment-only message. */
 function isUserPrompt(node: ResponseNode): node is Extract<ResponseNode, { type: "user_message" }> {
   return (

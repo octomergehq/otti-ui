@@ -51,7 +51,7 @@ import { runOptionsOf, settledRunOptions } from "@ricsam/r5d-api/model-options";
 import { modelWithEffort } from "./model-selection";
 import { useStartedTransfer, useTransfers } from "./transfer-progress";
 import { useTransferCallOf } from "./saved-file-preview";
-import { useNamesWorkers } from "./chat-access";
+import { replierOf, useChatAccess, useNamesWorkers, type ChatAccess } from "./chat-access";
 import { COMPUTER_TOOL, computerHits, computerStepPhrase, computerStepWords, ComputerToolResult, readComputerCall } from "../../../shared/computer-tool";
 import {
   downloadFilename,
@@ -182,9 +182,10 @@ export function useToolRowSummary({ call, result, state, lineStats }: ToolRowInp
   const polled = useTransferCallOf(operationId).call;
   // A teammate's read names no worker.
   const namesWorkers = useNamesWorkers();
+  const access = useChatAccess();
   return useMemo(
-    () => toolRowSummary({ call, result, state, lineStats }, transfer, operationName, polled, { namesWorkers }),
-    [call, result, state, lineStats, transfer, operationName, polled, namesWorkers],
+    () => toolRowSummary({ call, result, state, lineStats }, transfer, operationName, polled, { namesWorkers, access }),
+    [call, result, state, lineStats, transfer, operationName, polled, namesWorkers, access],
   );
 }
 
@@ -193,14 +194,15 @@ export function useToolRowSummary({ call, result, state, lineStats }: ToolRowInp
  * of the transfer the call started, `operationName` the file of the transfer
  * a poll or cancel names, and `polled` the call that started it. Without
  * `namesWorkers` (a teammate's read) no worker is named: a shell run's
- * remote, a copy's source and destination, a worker switch's workers.
+ * remote, a copy's source and destination, a worker switch's workers. With the
+ * reader's `access`, a reply another member gave in a team's own chat names them.
  */
 export function toolRowSummary(
   { call, result, state, lineStats }: ToolRowInput,
   transfer?: TransferProgress,
   operationName?: string,
   polled?: TransferCall,
-  options: { namesWorkers?: boolean } = {},
+  options: { namesWorkers?: boolean; access?: ChatAccess } = {},
 ): ToolRowSummary {
   const namesWorkers = options.namesWorkers !== false;
   const record = isToolRecord(call) ? call : undefined;
@@ -228,7 +230,7 @@ export function toolRowSummary(
   const icon = TOOL_ICONS[meta.icon] ?? Terminal;
   const described = name === COMPUTER_TOOL
     ? describeComputerCall(input, output, { live, refused: typeof entry?.toolError === "string" }, namesWorkers)
-    : describeCall(name, input, output, tense, transfer, operationName, polled, namesWorkers);
+    : describeCall(name, input, output, tense, transfer, operationName, polled, namesWorkers, options.access);
   let outcome: ToolRowOutcome[] = [];
   let failed = false;
   let files: TransferFile[] = [];
@@ -438,6 +440,7 @@ function describeCall(
   operationName?: string,
   polled?: TransferCall,
   namesWorkers = true,
+  access?: ChatAccess,
 ): Described {
   const path = str(input.path);
   const out = isToolRecord(output) ? output : undefined;
@@ -663,12 +666,13 @@ function describeCall(
     case "request_env_variables": {
       const names = Array.isArray(input.envs) ? input.envs.flatMap((env) => (isToolRecord(env) && str(env.name) ? [env.name as string] : [])) : [];
       const configured = Array.isArray(out?.configured) ? out.configured.length : undefined;
+      const member = access ? replierOf(out, access) : null, by = member ? ` by ${member}` : "";
       return {
         verb: tense("Requested env vars", "Requesting env vars"),
         argument: names.join(", ") || undefined,
         // The user may close the request without values, quietly too,
         // and so may the agent that asked, itself.
-        outcome: out?.dismissed === true ? [muted(userRequestAgentDismissal(out) ? "dismissed by the agent" : out.quiet === true ? "dismissed quietly" : "dismissed")] : configured !== undefined ? [muted(`${configured} configured`)] : [],
+        outcome: out?.dismissed === true ? [muted(userRequestAgentDismissal(out) ? "dismissed by the agent" : `${out.quiet === true ? "dismissed quietly" : "dismissed"}${by}`)] : configured !== undefined ? [muted(`${configured} configured${by}`)] : [],
       };
     }
     case "dismiss_user_requests": {
@@ -908,7 +912,8 @@ function waitOutcome(out: Record<string, unknown> | undefined): ToolRowOutcome[]
     case "timer":
       return elapsed !== undefined ? [muted(`resumed after ${formatElapsed(elapsed)}`)] : [muted("resumed")];
     default: {
-      const reason = out.wake_reason === "user_message" ? "your message" : out.wake_reason === "user_reply" ? "your reply" : out.wake_reason.replaceAll("_", " ");
+      // Whose it was stands beside the message or the answer itself: others write in a shared chat too.
+      const reason = out.wake_reason === "user_message" ? "message received" : out.wake_reason === "user_reply" ? "reply received" : out.wake_reason.replaceAll("_", " ");
       return [muted(elapsed !== undefined ? `resumed after ${formatElapsed(elapsed)}` : "resumed"), muted(reason)];
     }
   }

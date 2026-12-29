@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { Archive, ArchiveRestore, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useAccount } from "@/app/account-scope";
 import { useArchiveDialogs } from "./archive-dialogs";
 import { archivedWhen, archiveSessionsFlow, unarchiveSessionsFlow, useOpenHref, type SessionArchiveView } from "./session-archive-model";
 import { useCurrentUserId } from "./use-archive";
@@ -46,6 +47,7 @@ export function useSessionArchive(): SessionArchiveActions {
  */
 export function ArchivedSessionNotice({ sessionId, archive, className }: { sessionId: string; archive: SessionArchiveView; className?: string }) {
   const userId = useCurrentUserId();
+  const { team } = useAccount();
   const { unarchive } = useSessionArchive();
   const [pending, setPending] = useState(false);
   return (
@@ -55,7 +57,7 @@ export function ArchivedSessionNotice({ sessionId, archive, className }: { sessi
     >
       <Archive aria-hidden className="size-4 shrink-0 text-muted-foreground" />
       <p className="min-w-0 flex-1">
-        {archivedWhen(archive, userId)}. <span className="text-muted-foreground">It's read-only and off your list; everything in it is kept.</span>
+        {archivedWhen(archive, userId)}. <span className="text-muted-foreground">It's read-only and off {team ? "everyone's" : "your"} list; everything in it is kept.</span>
       </p>
       <Button
         size="sm"
@@ -76,9 +78,10 @@ export function ArchivedSessionNotice({ sessionId, archive, className }: { sessi
  * by whom; on a teammate's view of a session its owner archived (frozen), `title` says it. */
 export function ArchivedChip({ archive, title, className }: { archive?: SessionArchiveView; title?: string; className?: string }) {
   const userId = useCurrentUserId();
+  const { team } = useAccount();
   return (
     <span
-      title={title ?? (archive ? `${archivedWhen(archive, userId)}: read-only and off your list` : undefined)}
+      title={title ?? (archive ? `${archivedWhen(archive, userId)}: read-only and off ${team ? "everyone's" : "your"} list` : undefined)}
       className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 text-[11px] font-medium leading-none text-muted-foreground", className)}
     >
       <Archive aria-hidden className="size-3" />

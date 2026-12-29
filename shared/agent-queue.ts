@@ -12,6 +12,8 @@ export type QueuedFor = {
   limit: number;
   /** Its account is on Free, so a plan would let it start sooner. */
   free: boolean;
+  /** In a team's own chat, the member it works for: the limits are theirs. */
+  person?: string;
 };
 
 const agents = (count: number) => `${count.toLocaleString("en-US")} ${count === 1 ? "agent" : "agents"}`;
@@ -23,7 +25,9 @@ export function queuedForText(queued: QueuedFor): { label: string; detail: strin
       ? { label: "Waiting", detail: "An administrator stopped this account's agents. This one starts once they run again." }
       : {
           label: "Waiting for another agent to finish",
-          detail: `${queued.free ? FREE_PLAN.name : "This account"} runs ${agents(queued.limit)} at once. This one starts by itself.`,
+          detail: queued.person
+            ? `It works for ${queued.person}, whose plan runs ${agents(queued.limit)} at once. This one starts by itself.`
+            : `${queued.free ? FREE_PLAN.name : "This account"} runs ${agents(queued.limit)} at once. This one starts by itself.`,
         };
   if (queued.reason === "free_places")
     return {

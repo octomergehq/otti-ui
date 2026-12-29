@@ -1,26 +1,53 @@
 /**
  * Settings → Secrets & variables: the account's environment variables, secrets and protected files, which every agent
- * command on the user's workers gets (src/app/settings/environment-entries.tsx).
+ * command on the user's workers gets (src/app/settings/environment-entries.tsx). A team's own are the same, on its Workers
+ * page (`SecretsSection`).
  */
+import { useMemo, type ReactNode } from "react";
 import { Terminal } from "lucide-react";
 import { OTTI_COMMANDS } from "@ricsam/r5d-api/command-names";
-import { api, client, queryClient } from "@/api/client";
+import { queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { useAccount } from "@/app/account-scope";
 import { CopyButton } from "@/components/ui/copy-button";
 import { EnvironmentEntries, type EnvironmentStore } from "../environment-entries";
 import { SettingsPage } from "../settings-ui";
 
 const QUERY_KEY = ["getAccountWorkspaceSettings"];
-const store: EnvironmentStore = {
-  save: (change) => client.saveAccountEnvironmentEntry({ body: change }),
-  revoke: ({ id }) => client.revokeAccountEnvironmentEntry({ params: { id } }),
-  remove: ({ id }) => client.deleteAccountEnvironmentEntry({ params: { id } }),
-  reveal: async (id, abortSignal) => (await client.revealAccountEnvironmentValue({ params: { id }, abortSignal })).payload.value,
-  refresh: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
-};
+
+/** The entries of the account around this (`useAccount`): the person's own, or a team's, which its members read by name and
+ * only its admins change. */
+export function SecretsSection({ id, description, empty, children }: { id?: string; description?: ReactNode; empty?: string; children?: ReactNode }) {
+  const { api, client, key, team } = useAccount();
+  const query = api.getAccountWorkspaceSettings.useQuery({ queryKey: key(QUERY_KEY), queryData: {} });
+  const store = useMemo<EnvironmentStore>(
+    () => ({
+      save: (change) => client.saveAccountEnvironmentEntry({ body: change }),
+      revoke: ({ id }) => client.revokeAccountEnvironmentEntry({ params: { id } }),
+      remove: ({ id }) => client.deleteAccountEnvironmentEntry({ params: { id } }),
+      reveal: async (id, abortSignal) => (await client.revealAccountEnvironmentValue({ params: { id }, abortSignal })).payload.value,
+      refresh: () => queryClient.invalidateQueries({ queryKey: QUERY_KEY }),
+    }),
+    [client],
+  );
+  return (
+    <EnvironmentEntries
+      id={id}
+      place="account"
+      description={description}
+      empty={empty}
+      readOnly={!!team && team.role !== "admin"}
+      entries={query.data?.status === 200 ? query.data.payload.entries : null}
+      error={query.isError ? apiErrorMessage(query.error, `Could not load ${team ? `${team.name}'s` : "your"} secrets.`) : undefined}
+      store={store}
+      resumeKey="secrets:reveal"
+    >
+      {children}
+    </EnvironmentEntries>
+  );
+}
 
 export function SecretsPage() {
-  const query = api.getAccountWorkspaceSettings.useQuery({ queryKey: QUERY_KEY, queryData: {} });
   const envListCmd = `${OTTI_COMMANDS.cli} account env list`;
   const secretsListCmd = `${OTTI_COMMANDS.cli} account secrets list`;
 
@@ -30,13 +57,7 @@ export function SecretsPage() {
       description="Secrets, environment variables, and files that every agent command on your workers receives. Secrets are hidden and masked in shell output; plain environment variables stay visible."
       docs={{ page: "platform/shell-environment", anchor: "secrets" }}
     >
-      <EnvironmentEntries
-        place="account"
-        entries={query.data?.status === 200 ? query.data.payload.entries : null}
-        error={query.isError ? apiErrorMessage(query.error, "Could not load your secrets.") : undefined}
-        store={store}
-        resumeKey="secrets:reveal"
-      >
+      <SecretsSection>
         <div className="mt-4 min-w-0 space-y-2.5 rounded-lg border bg-muted/40 p-3.5 sm:p-4">
           <div className="space-y-1">
             <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -62,7 +83,7 @@ export function SecretsPage() {
             ))}
           </div>
         </div>
-      </EnvironmentEntries>
+      </SecretsSection>
     </SettingsPage>
   );
 }

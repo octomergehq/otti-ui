@@ -1,4 +1,4 @@
-import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { WorkerSelector } from "@/app/chat/worker-selector";
 import { promptWorkers, repairStatusText, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
@@ -64,7 +64,8 @@ export function ShellPageFrame({ note, menu, children }: { note?: WorkerNote | n
 }
 
 /**
- * The worker a branch's Shell page uses. It opens a shell by itself only when
+ * The worker a branch's Shell page uses, one of the account's that has the project: the user's own or, for a team's own
+ * project, the team's. It opens a shell by itself only when
  * the choice is clear (`initialShellWorker`): the worker a link names, the
  * tab's earlier choice for the branch, or the only worker. Otherwise it waits
  * for the person to choose. Render one per branch (key it by the
@@ -91,8 +92,10 @@ export function BranchWorkerGate({
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   // Read once, as the page opens: a link's worker chooses for this visit.
   const [linkedLabel] = useState(() => linkedWorker ?? readLinkedWorker());
+  const { api, key, team } = useAccount();
+  const whose = team ? `${team.name}'s` : "your";
   const workersQuery = api.getUserWorkers.useQuery({
-    queryKey: ["getUserWorkers"],
+    queryKey: key(["getUserWorkers"]),
     queryData: {},
     refetchInterval: FEED_BACKUP_MS,
   });
@@ -150,10 +153,10 @@ export function BranchWorkerGate({
           <ShellNotice
             status={
               !loaded
-                ? { tone: "problem", title: "Couldn't load your workers", action: "retry" }
+                ? { tone: "problem", title: `Couldn't load ${whose} workers`, action: "retry" }
                 : choiceNeeded
                   ? { tone: "choose", title: "Choose a worker in the menu above" }
-                  : { tone: "away", title: workers.length === 0 ? "You have no workers yet" : "None of your workers is connected", action: "settings" }
+                  : { tone: "away", title: workers.length ? `None of ${whose} workers is connected` : team ? `${team.name} has no workers yet` : "You have no workers yet", action: "settings" }
             }
             onAction={() => void workersQuery.refetch()}
           />

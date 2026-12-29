@@ -277,7 +277,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   // The account's projects, newest activity first, and the chosen one's branch (its main, else its first).
   const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, refetchOnWindowFocus: "always" });
   const projects = useMemo(
-    () => [...(projectsQuery.data?.status === 200 ? projectsQuery.data.payload : [])].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug)),
+    () => (projectsQuery.data?.status === 200 ? projectsQuery.data.payload.filter((project) => !project.team) : []).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug)),
     [projectsQuery.data],
   );
   const icons = useMemo(() => projectIcons(projects), [projects]);

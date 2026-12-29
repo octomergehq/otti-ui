@@ -108,14 +108,19 @@ export const teamProjectGroupKey = (repositoryKey: string) => `${TEAM_PROJECT_GR
 export const teamProjectOfGroup = (groupKey: string): string | null =>
   groupKey.startsWith(TEAM_PROJECT_GROUP_PREFIX) && groupKey.length > TEAM_PROJECT_GROUP_PREFIX.length ? groupKey.slice(TEAM_PROJECT_GROUP_PREFIX.length) : null;
 
-/** How a repository key reads: the identity, `owner / project` for a project without a remote, or `owner's chats`
- * for an owner's account workspace. */
+/** The handle of a team's own account, which no person's can be: theirs have no dot. It stands in the address of a
+ * project without a remote, never on a page. */
+const TEAM_ACCOUNT_ENDING = ".team";
+export const teamAccountHandle = (slug: string) => `${slug}${TEAM_ACCOUNT_ENDING}`;
+
+/** How a repository key reads: the identity, `owner / project` for a project without a remote (the project alone for
+ * one of a team's own), or `owner's chats` for an owner's account workspace. */
 export function teamRepositoryLabel(key: string): string {
   if (!key.startsWith("~")) return key;
   // A member's chats without a project.
   if (isTeamWorkspaceKey(key)) return `${key.slice(1)}'s chats`;
-  const [owner, ...project] = key.slice(1).split("/");
-  return `${owner} / ${project.join("/")}`;
+  const [owner = "", ...project] = key.slice(1).split("/");
+  return owner.endsWith(TEAM_ACCOUNT_ENDING) ? project.join("/") : `${owner} / ${project.join("/")}`;
 }
 
 /** A remote URL of a team project's repository, what the user's projects and git providers are searched with when the
@@ -142,7 +147,7 @@ export function teamRepositoryWebUrl(key: string): string | null {
 export function teamRepositoryNames(key: string): string[] {
   const label = teamRepositoryLabel(key);
   if (isTeamWorkspaceKey(key)) return [...new Set(["workspace", `${key.slice(1)}/workspace`, label])];
-  const parts = (key.startsWith("~") ? key.slice(1) : key).split("/").map((part) => part.trim()).filter(Boolean);
+  const parts = (key.startsWith("~") ? key.slice(1).replace(`${TEAM_ACCOUNT_ENDING}/`, "/") : key).split("/").map((part) => part.trim()).filter(Boolean);
   const names = [parts.at(-1) ?? label, parts.length > 1 ? parts.slice(-2).join("/") : label, label];
   return [...new Set(names)];
 }
@@ -187,6 +192,16 @@ export function teamPath(teamSlug: string): string {
 
 export function teamMembersPath(teamSlug: string): string {
   return `${teamPath(teamSlug)}/members`;
+}
+
+/** The team page's Workers: the team's own workers, projects, secrets and Git access. */
+export function teamWorkersPath(teamSlug: string): string {
+  return `${teamPath(teamSlug)}/workers`;
+}
+
+/** Adding a project of the team's own. */
+export function teamNewProjectPath(teamSlug: string): string {
+  return `${teamWorkersPath(teamSlug)}/new-project`;
 }
 
 /** The team page's Archive: branches archived for the team, and those their owners archived. */

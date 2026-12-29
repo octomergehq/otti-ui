@@ -15,7 +15,8 @@
 import { useState } from "react";
 import { normalizeCredentialScopes, type CredentialScope } from "@ricsam/r5d-api/credential-scopes";
 import { sameUse, type CredentialUse, type CredentialUseKind, type MachineUse, type SignInAccess } from "@ricsam/r5d-api/credential-uses";
-import { api, client, queryClient } from "@/api/client";
+import { client, queryClient } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 
 /** What the texts call the clients of a sign-in, by kind and label; the label when it returns nothing. */
@@ -48,14 +49,16 @@ export function displayName(use: MachineUse, nameOf?: MachineNamer) {
  * that both have been read since then, so that what they say about the machine (no sign-in naming it) is current. */
 export function useMachineSignIn(use: MachineUse | null, { refetchInterval }: { refetchInterval?: number } = {}) {
   const [since] = useState(() => Date.now());
-  const devices = api.authDeviceList.useQuery({ queryKey: DEVICES_QUERY_KEY, queryData: {}, enabled: !!use, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
-  const keys = api.r5dctlAuthApiKeyList.useQuery({ queryKey: API_KEYS_QUERY_KEY, queryData: {}, enabled: !!use, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
+  const { api, key, team } = useAccount();
+  const devices = api.authDeviceList.useQuery({ queryKey: key(DEVICES_QUERY_KEY), queryData: {}, enabled: !!use, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
+  // A team's workers sign in with enrollments alone: it has no API keys.
+  const keys = api.r5dctlAuthApiKeyList.useQuery({ queryKey: key(API_KEYS_QUERY_KEY), queryData: {}, enabled: !!use && !team, refetchOnMount: "always", refetchInterval: use ? refetchInterval : undefined });
   const deviceList = devices.data?.status === 200 ? devices.data.payload.devices : null;
   const keyList = keys.data?.status === 200 ? keys.data.payload : null;
   let signIn: MachineSignIn | null = null;
   if (use) {
     const device = deviceList?.find((entry) => entry.usedBy.some((other) => sameUse(other, use)));
-    const key = device ? undefined : keyList?.find((entry) => entry.usedBy.some((other) => sameUse(other, use)));
+    const apiKey = device ? undefined : keyList?.find((entry) => entry.usedBy.some((other) => sameUse(other, use)));
     if (device)
       signIn = {
         id: device.id,
@@ -67,16 +70,16 @@ export function useMachineSignIn(use: MachineUse | null, { refetchInterval }: { 
         lastUsedAt: device.lastUsedAt,
         workerLabel: device.workerLabel,
       };
-    else if (key)
-      signIn = { id: key.id, type: "api_key", name: key.name, scopes: normalizeCredentialScopes(key.scopes), usedBy: key.usedBy, createdAt: key.createdAt, lastUsedAt: key.lastUsedAt, workerLabel: null };
+    else if (apiKey)
+      signIn = { id: apiKey.id, type: "api_key", name: apiKey.name, scopes: normalizeCredentialScopes(apiKey.scopes), usedBy: apiKey.usedBy, createdAt: apiKey.createdAt, lastUsedAt: apiKey.lastUsedAt, workerLabel: null };
   }
   const failed = devices.error ?? keys.error;
   return {
     signIn,
-    loading: !!use && (devices.isPending || keys.isPending),
+    loading: !!use && (devices.isPending || (!team && keys.isPending)),
     error: failed ? apiErrorMessage(failed, "Could not load your sign-ins.") : null,
-    fresh: !!use && devices.dataUpdatedAt >= since && keys.dataUpdatedAt >= since,
-    refetch: () => Promise.all([devices.refetch(), keys.refetch()]),
+    fresh: !!use && devices.dataUpdatedAt >= since && (!!team || keys.dataUpdatedAt >= since),
+    refetch: () => Promise.all([devices.refetch(), ...(team ? [] : [keys.refetch()])]),
   };
 }
 

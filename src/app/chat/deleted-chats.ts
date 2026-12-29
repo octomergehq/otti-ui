@@ -6,19 +6,34 @@
  * the tab asks for a gone chat again. The API client and the chat's transports hold back every read that names it
  * (`chatReadable`), and what showed it says so instead: its page (`ChatSessionBoundary`) and its header. While this tab
  * deletes a chat (`deleteChat`, or its branch: `holdChatReads`), the reads of it wait for the outcome: they go out once
- * the deletion failed, and never once it succeeded. A gone chat never comes back, so the record only grows, by a chat
- * ID per deletion.
+ * the deletion failed, and never once it succeeded.
+ *
+ * A chat that this tab deleted never comes back. One that the server only said isn't there can: a team's own chat isn't
+ * for whoever left the team, until they are in it again. A list read since then that names it brings it back
+ * (`chatsListed`).
  */
 import { useSyncExternalStore } from "react";
 import { ErrorResponse, isErrorResponse } from "@richie-rpc/client";
 
-const gone = new Set<string>();
+/** When each gone chat was answered for as not there, or null for one this tab deleted. */
+const gone = new Map<string, number | null>();
 /** The chats whose reads wait, for work in flight that may delete them: each settles once the gone record holds what
  * the work deleted. */
 const holds = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
 
-/** Told whenever a chat becomes gone. */
+/** Told of the chats that a newly read list names. */
+type ListedListener = (sessionIds: readonly string[]) => void;
+const listedListeners = new Set<ListedListener>();
+
+export function subscribeListedChats(listener: ListedListener): () => void {
+  listedListeners.add(listener);
+  return () => {
+    listedListeners.delete(listener);
+  };
+}
+
+/** Told whenever a chat becomes gone, or is back. */
 export function subscribeGoneChats(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -31,7 +46,7 @@ export function isChatGone(sessionId: string): boolean {
   return gone.has(sessionId);
 }
 
-/** Whether this tab knows the chat is gone, as a component reads it: it renders again when the chat goes. */
+/** Whether this tab knows the chat is gone, as a component reads it: it renders again when the chat goes or is back. */
 export function useChatGone(sessionId: string): boolean {
   return useSyncExternalStore(
     subscribeGoneChats,
@@ -40,11 +55,21 @@ export function useChatGone(sessionId: string): boolean {
   );
 }
 
-/** The chat is gone: nothing in this tab asks for it again, and what shows it says so. */
-export function markChatGone(sessionId: string) {
+/** The chat is gone: nothing in this tab asks for it again, and what shows it says so. `answered`: the server said that it
+ * isn't there; this tab didn't delete it. */
+export function markChatGone(sessionId: string, { answered = false }: { answered?: boolean } = {}) {
   if (gone.has(sessionId)) return;
-  gone.add(sessionId);
+  gone.set(sessionId, answered ? Date.now() : null);
   for (const listener of [...listeners]) listener();
+}
+
+/** A list read at `at` names these chats: one that the server said before then isn't there is back. */
+export function chatsListed(sessionIds: readonly string[], at: number) {
+  for (const listener of [...listedListeners]) listener(sessionIds);
+  if (!gone.size) return;
+  const back = sessionIds.filter((sessionId) => (gone.get(sessionId) ?? Infinity) < at);
+  for (const sessionId of back) gone.delete(sessionId);
+  if (back.length) for (const listener of [...listeners]) listener();
 }
 
 /**
@@ -78,7 +103,7 @@ export function deleteChat<T>(sessionId: string, send: () => Promise<T>): Promis
       markChatGone(sessionId);
       return result;
     } catch (error) {
-      if (isErrorResponse(error) && error.status === 404) markChatGone(sessionId);
+      if (isErrorResponse(error) && error.status === 404) markChatGone(sessionId, { answered: true });
       throw error;
     }
   });

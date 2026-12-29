@@ -17,9 +17,10 @@ export type TableFamily = NonNullable<SessionTableResponse["rows"][number]["suba
 /** The session that started a top-level sub-agent of the page. */
 export type TableParent = SessionTableResponse["parents"][number];
 
-/** A row: the user's own session or a teammate's, where it is in the tree, and what its cells read. */
+/** A row: the user's own session (or one of a team's own chats) or a teammate's, where it is in the tree, and what its
+ * cells read. */
 export type TableRow = {
-  /** `own:<id>` or `teammate:<id>`. */
+  /** `own:<id>`, or `teammate:<id>` for a teammate's and a team's own. */
   key: string;
   session: OwnListSession | TeammateListSession;
   /** The row it is under, or null for a top-level row. */
@@ -68,12 +69,13 @@ export function tableStore(page: SessionTableResponse | undefined, pageAt: numbe
   const branches = new Map<string, BranchFacts>();
   const primaryBranches = new Map<string, string>();
   for (const answer of answers) {
+    // A team's own chats have a teammate's place in the tree and a session of one's own: every member works in them.
     const own = new Map(answer.sessions.map((row) => [row.id, ownSession(row)]));
     const mates = new Map(answer.teammates.map((row) => [row.id, teammateSession(row)]));
     const lists = new Map<string, string[]>();
     if (answer.group) lists.set(answer.group, []);
     for (const entry of answer.rows) {
-      const session = entry.kind === "own" ? own.get(entry.id) : mates.get(entry.id);
+      const session = (entry.kind === "own" ? undefined : mates.get(entry.id)) ?? own.get(entry.id);
       if (!session) continue;
       const key = rowKeyOf(entry.kind, entry.id);
       // A group's answer reads only the group's subtree, so it knows nothing above the group: its row keeps the parent

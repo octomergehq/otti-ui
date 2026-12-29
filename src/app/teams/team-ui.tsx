@@ -45,6 +45,8 @@ export type TeamSession = {
   createdAt: string;
   updatedAt: string;
   path: string;
+  /** A chat on the team's own workers: every member works in it, at `path`, and it works for whoever wrote last. */
+  teamChat: { projectId: string; worksFor: TeamPerson | null; startedBy: string | null } | null;
 };
 
 /** The signed-in user's ID, to word a session's status for its reader. */
@@ -54,16 +56,21 @@ export function useViewerId(): string | null {
   return query.data?.status === 200 ? String(query.data.payload.id) : null;
 }
 
+/** The person a session is named with: its owner or, for one of a team's own chats, the member it works for (the team,
+ * once that member's account is gone). */
+export const personOfSession = (session: { owner: TeamPerson; teamChat?: { worksFor: TeamPerson | null } | null }): TeamPerson => session.teamChat?.worksFor ?? session.owner;
+
 /** A shared session's status as its reader reads it: its indicator
- * (with the done check) and its status in words, both naming the owner unless
- * the reader is the owner (`viewerId`). The team status tells a session that
+ * (with the done check) and its status in words, both naming its person (`personOfSession`) unless
+ * that is the reader (`viewerId`). The team status tells a session that
  * never ran ("not started") from one that stopped or failed. A frozen
  * conversation (its owner archived it or its branch) reads "archived" whatever it did, and its rows show the
  * archive's icon in its status's place. */
 export type TeamStatusPresentation = { indicator: SessionStatusIndicator; words: string; ownerName: string | undefined };
-export function teamStatusPresentation(session: Pick<TeamSession, "execution" | "agentRunning" | "agentWaiting" | "status" | "owner" | "archived">, viewerId: string | null): TeamStatusPresentation {
-  const ownerName = viewerId !== null && session.owner.id === viewerId ? undefined : session.owner.name;
-  const options = { ownerName, done: true };
+export function teamStatusPresentation(session: Pick<TeamSession, "execution" | "agentRunning" | "agentWaiting" | "status" | "owner" | "archived"> & Partial<Pick<TeamSession, "teamChat">>, viewerId: string | null): TeamStatusPresentation {
+  const person = personOfSession(session);
+  const ownerName = viewerId !== null && person.id === viewerId ? undefined : person.name;
+  const options = { ownerName, member: !!session.teamChat, done: true };
   const execution = sessionExecutionOf(session);
   const shown = sessionStatusIndicator(execution, options);
   const indicator = shown.kind === "idle" && session.status === "completed" ? sessionStatusIndicator({ status: "completed" }, options) : shown;

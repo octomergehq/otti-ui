@@ -13,10 +13,12 @@
  * sidebar's E does: the reader's own (Archive chat, read-only), another member's for the reader alone (Archive for
  * me). Neither leaves the page: it shows the team's place, the same for every member.
  *
+ * The team's own chats are rows as the reader's own are, named with the member each works for.
+ *
  * On the Archive tab a conversation's row says its owner by first name and who archived it for the team and
  * when ("Archived by Alex · Nov 18") instead of its status in words, marks new work since (Active again), and has the
  * archive's menu (`TeamArchiveSessionMenu`): Open, Unarchive for me, and the team's Unarchive for <team> and Remove from
- * <team>….
+ * <team>…. The team's own keep their menu, with Unarchive chat.
  *
  * Columns give way as the page narrows: the branch first, then the owner's name and status words (the initial stays);
  * on the Archive tab, who archived it gives way to when. The branch's column is 190 px, 240 px where no
@@ -28,6 +30,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import { Link } from "@richie-router/react";
 import { Archive, ArchiveRestore, ArrowUpRight, Bot, CircleCheck, ExternalLink, FolderGit2, GitBranch, LoaderCircle, MessageCircleQuestion, MessageSquare, MessagesSquare, MoreHorizontal } from "lucide-react";
 import { api } from "@/api/client";
+import { accountOf } from "@/app/account-scope";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSessionArchive } from "@/app/archive/session-archive";
@@ -52,7 +55,7 @@ import { archiveForMe, unarchiveForMe } from "@/app/teams/reader-choices";
 import { OwnSharesProvider } from "@/app/teams/share-indicators";
 import { TeamBranchActionsMenu } from "@/app/teams/team-branch-actions";
 import { TeamMenuDialogs, TeamSessionMenuGroup, teamArchivedByWords, type TeamMenuDialog, type TeamSessionTarget } from "@/app/teams/team-session-actions";
-import { AppLink, PersonAvatar, shortRelativeTime, teamStatusPresentation } from "@/app/teams/team-ui";
+import { AppLink, PersonAvatar, personOfSession, shortRelativeTime, teamStatusPresentation } from "@/app/teams/team-ui";
 import { personFirstName, sessionExecutionOf } from "../../../shared/session-execution";
 import { isTeamWorkspaceKey, teamBranchPath, teamSessionPath } from "../../../shared/teams";
 import { repositoryShortName, STATUS_CAPTIONS, type TeamBranchInfo, type TeamRowEntry, type TeamSection, type TeamSectionHeader } from "./team-list-model";
@@ -228,7 +231,10 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
   const teammate = session.kind === "teammate" ? session : null;
   const name = sessionDisplayName(session);
   const status = teamStatusPresentation(row, rows.viewerId);
-  const who = own ? "You" : row.owner.name;
+  // Whose it is: the reader's, a member's or, of the team's own chats, whom it works for.
+  const person = personOfSession(row);
+  const yours = own && (!session.teamChat || session.teamChat.yours);
+  const whose = session.kind === "own" && session.teamChat ? `${nested ? "sub-agent" : "chat"} that works for ${yours ? "you" : person.name}` : `${own ? "your" : `${person.name}'s`} ${nested ? "sub-agent" : "chat"}`;
   // The Archive tab says whose it is by first name, and who archived it for the team and when.
   const archived = columns.owner === "archive";
   const archivedBy = archive && !nested ? teamArchivedByWords(archive, rows.viewerId, rows.now) : null;
@@ -242,7 +248,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
   const gitMark = useRowGitMark(session, branch, columns.review && !nested);
   // The mark of a closed group: what it hides of the sub-agents at work below it.
   const mark = !tree.open && work ? work : undefined;
-  const subagentWords = mark ? subagentsWords(mark, own ? "your answer" : `${row.owner.name}'s answer`) : "";
+  const subagentWords = mark ? subagentsWords(mark, yours ? "your answer" : `${person.name}'s answer`) : "";
   const toggle = (deep: boolean) => rows.toggleGroup(session, tree.open, deep);
   // E, the sidebar's key: on Active a conversation's row archives it, the reader's
   // own (read-only: Archive chat, a main session's) or another member's for the reader alone (Archive for me), and
@@ -265,7 +271,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
       aria-expanded={tree.children > 0 ? tree.open : undefined}
       aria-label={[
         name,
-        `${own ? "your" : `${row.owner.name}'s`} ${nested ? "sub-agent" : "chat"}`,
+        whose,
         status.words,
         archive?.activeAgain && !nested ? "active again" : null,
         archivedBy,
@@ -364,10 +370,10 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           {/* Whose it is, by first name, then who archived it for the team and when; narrower, the initial alone, and
               when it was archived at the row's end. A sub-agent's row says its status. */}
           <span className="ml-2.5 hidden w-[110px] min-w-0 shrink-0 items-center gap-1.5 text-[11px] text-slate-600 @min-[36rem]/team:flex dark:text-slate-300">
-            {nested ? null : <OwnerInitial name={row.owner.name} />}
-            <span className="list-caps min-w-0 truncate">{nested ? status.words : own ? "You" : personFirstName(row.owner.name)}</span>
+            {nested ? null : <OwnerInitial name={person.name} />}
+            <span className="list-caps min-w-0 truncate">{nested ? status.words : yours ? "You" : personFirstName(person.name)}</span>
           </span>
-          <span className="ml-2.5 flex w-3.5 shrink-0 @min-[36rem]/team:hidden">{nested ? null : <OwnerInitial name={row.owner.name} />}</span>
+          <span className="ml-2.5 flex w-3.5 shrink-0 @min-[36rem]/team:hidden">{nested ? null : <OwnerInitial name={person.name} />}</span>
           <span className="list-caps ml-2.5 hidden w-[190px] min-w-0 shrink-0 truncate text-[11px] text-slate-600 @min-[44rem]/team:block dark:text-slate-300" title={archivedBy ?? undefined}>
             {archivedBy}
           </span>
@@ -376,10 +382,10 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
         <>
           {/* Whose it is and how it does, in words where the page is wide; the initial alone where it is narrow. */}
           <span className={cn("ml-2.5 hidden min-w-0 shrink-0 items-center gap-1.5 text-[11px] text-slate-600 @min-[36rem]/team:flex dark:text-slate-300", columns.owner === "person" ? "w-[200px]" : "w-[150px]")}>
-            {columns.owner === "person" && !nested ? <OwnerInitial name={row.owner.name} /> : null}
-            <span className="list-caps min-w-0 truncate">{columns.owner === "person" && !nested ? `${who} · ${status.words}` : status.words}</span>
+            {columns.owner === "person" && !nested ? <OwnerInitial name={person.name} /> : null}
+            <span className="list-caps min-w-0 truncate">{columns.owner === "person" && !nested ? `${yours ? "You" : person.name} · ${status.words}` : status.words}</span>
           </span>
-          {columns.owner === "person" ? <span className="ml-2.5 flex w-3.5 shrink-0 @min-[36rem]/team:hidden">{nested ? null : <OwnerInitial name={row.owner.name} />}</span> : null}
+          {columns.owner === "person" ? <span className="ml-2.5 flex w-3.5 shrink-0 @min-[36rem]/team:hidden">{nested ? null : <OwnerInitial name={person.name} />}</span> : null}
         </>
       )}
       {columns.where !== "none" ? (
@@ -405,7 +411,7 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
           {shortRelativeTime(at, rows.now)}
         </time>
       )}
-      {archive ? (
+      {archive && !(session.kind === "own" && session.teamChat) ? (
         <TeamArchiveSessionMenu
           session={session}
           owner={row.owner}
@@ -442,7 +448,8 @@ function TeamSessionRow({ entry }: { entry: Extract<TeamRowEntry, { kind: "sessi
 /**
  * The reader's own session's menu: the sidebar's (`ChatActionsMenu`, with its branch's group), and, on a conversation's
  * row, "For everyone in <team>": Archive for <team>… and Remove from <team>…, which its owner may, and
- * where they may (a team admin, or a member whose work on it the team reads), Archive branch for <team>….
+ * where they may (a team admin, or a member whose work on it the team reads), Archive branch for <team>…. One of the
+ * team's own chats has no such group: whatever its menu does is for everyone.
  */
 function OwnSessionMenu({
   session,
@@ -504,7 +511,7 @@ function OwnSessionMenu({
           : undefined
       }
       extraItems={
-        nested ? undefined : (
+        nested || session.teamChat ? undefined : (
           <TeamSessionMenuGroup
             team={team}
             session={{ team, sessionId: session.id, name, owner, own: true, frozen }}
@@ -800,14 +807,17 @@ export function TeamTree({
   onMore: (group: string) => void;
   now: number;
 }) {
-  const ownListed = useMemo(() => [...items.values()].some(({ session }) => session.kind === "own"), [items]);
-  // The processes of the reader's own sessions, for their branch's menu: the sidebar's query (processes.ts,
-  // use-branch-data.ts), whose answer the same key shares and the change feed refreshes. Details reads it itself.
+  const ownListed = useMemo(() => [...items.values()].some(({ session }) => session.kind === "own" && !session.teamChat), [items]);
+  const teamsListed = useMemo(() => [...items.values()].some(({ session }) => session.kind === "own" && !!session.teamChat), [items]);
+  // The processes of the reader's own sessions and of the team's, for their branch's menu: the sidebar's queries
+  // (processes.ts, use-branch-data.ts), whose answers the same keys share and the change feed refreshes. Details reads them itself.
   const processesQuery = api.getActiveProcessRuns.useQuery({ queryKey: ["getActiveProcessRuns", "sidebar"], queryData: { query: {} }, enabled: ownListed });
+  const account = accountOf(team);
+  const teamProcessesQuery = account.api.getActiveProcessRuns.useQuery({ queryKey: account.key(["getActiveProcessRuns", "sidebar"]), queryData: { query: {} }, enabled: teamsListed });
   const processes = useMemo(() => {
     const bySession = new Map<string, number>();
     const byBranch = new Map<string, number>();
-    for (const process of processesQuery.data?.status === 200 ? processesQuery.data.payload.processes : []) {
+    for (const process of [processesQuery, teamProcessesQuery].flatMap(({ data }) => (data?.status === 200 ? data.payload.processes : []))) {
       bySession.set(process.sessionId, (bySession.get(process.sessionId) ?? 0) + 1);
       if (process.target.type === "project") {
         const key = `${process.target.projectId}\u0000${process.target.branchName}`;
@@ -815,7 +825,7 @@ export function TeamTree({
       }
     }
     return { bySession, byBranch };
-  }, [processesQuery.data]);
+  }, [processesQuery.data, teamProcessesQuery.data]);
   const ownBusy = useCallback(
     (projectId: string, branchName: string) =>
       [...items.values()].filter(({ session }) => session.kind === "own" && session.target.type === "project" && session.target.projectId === projectId && session.target.branchName === branchName && sessionExecutionOf(session).busy).length,

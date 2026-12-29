@@ -70,8 +70,9 @@ export async function setTeamProjects(team: TeamRef, changes: readonly ProjectCh
 }
 
 /** Shows or hides projects for one or more teams (a team project's Hide from my sidebar names every team that lists it),
- * with one toast that says so and offers Undo. False where the server refused, which an error toast says. */
-export async function changeTeamProjects(teams: readonly TeamRef[], changes: readonly ProjectChange[], label: string): Promise<boolean> {
+ * with one toast that says so and offers Undo; `hint` says where a hidden one is found. False where the server refused,
+ * which an error toast says. */
+export async function changeTeamProjects(teams: readonly TeamRef[], changes: readonly ProjectChange[], label: string, hint = HIDDEN_PROJECT_HINT): Promise<boolean> {
   const refused = (cause: unknown) => toast.error(`Could not change ${teams.map((team) => team.name).join(" and ")}'s projects in your sidebar`, apiErrorMessage(cause, "Please try again."));
   const done: TeamRef[] = [];
   try {
@@ -86,7 +87,7 @@ export async function changeTeamProjects(teams: readonly TeamRef[], changes: rea
   const shown = changes.every((change) => change.shown);
   const undo = changes.map((change) => ({ key: change.key, shown: !change.shown }));
   toast(shown ? `${label} shows in your sidebar` : `${label} is out of your sidebar`, {
-    description: shown ? undefined : HIDDEN_PROJECT_HINT,
+    description: shown ? undefined : hint,
     actions: [{ label: "Undo", onClick: () => void Promise.all(done.map((team) => setTeamProjects(team, undo))).catch(refused) }],
   });
   return true;
@@ -112,7 +113,8 @@ export function shownSummary(projects: readonly Pick<TeamSidebarProject, "shown"
   return shown === projects.length ? (projects.length === 1 ? "Shown" : `All ${projects.length}`) : shown === 0 ? `None of ${projects.length}` : `${shown} of ${projects.length}`;
 }
 
-/** Who works on a project and how much, in one line: "Priya Shah and Alex Kim · 4 chats · 2 h ago". */
+/** Who shares chats on a project and how many there are, in one line: "Priya Shah and Alex Kim · 4 chats · 2 h ago". One of
+ * the team's own, where everyone works, names nobody. */
 function projectDetails(project: TeamSidebarProject): string {
   const people = project.members.length > 2 ? `${project.members[0]!.name} and ${project.members.length - 1} others` : project.members.map((member) => member.name).join(" and ");
   return [
@@ -241,8 +243,7 @@ export function TeamSidebarProjectsButton({ team, className, align = "end" }: { 
       <PopoverContent align={align} className="w-[26rem] max-w-[calc(100vw-1rem)] p-3 text-sm">
         <p className="font-medium text-foreground">{team.name}'s projects in your sidebar</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Your sidebar lists your teammates' chats on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
-          them. {HIDDEN_PROJECT_HINT}
+          Your sidebar lists {team.name}'s chats on the projects you check. Projects added later show too, until you hide them. {HIDDEN_PROJECT_HINT}
         </p>
         <TeamSidebarBody team={team} sidebar={sidebar} className="mt-3">
           {(projects) => <ProjectChecklist team={team} projects={projects} isShown={(project) => project.shown} onChange={(changes) => void change(changes)} disabled={pending} />}
@@ -298,8 +299,7 @@ export function TeamSidebarProjectsDialog({ team, open, onOpenChange }: { team: 
         <DialogHeader>
           <DialogTitle>{team.name}'s projects in your sidebar</DialogTitle>
           <DialogDescription>
-            Your sidebar lists your teammates' chats on the projects you check, read-only. Projects shared with {team.name} later show too, until you hide
-            them.
+            Your sidebar lists {team.name}'s chats on the projects you check. Projects added later show too, until you hide them.
           </DialogDescription>
         </DialogHeader>
         <TeamSidebarBody team={team} sidebar={sidebar}>
@@ -384,8 +384,7 @@ export function JoinTeamProjectsDialog({ team, projects, open, onOpenChange }: {
         <DialogHeader>
           <DialogTitle>You joined {team.name}</DialogTitle>
           <DialogDescription>
-            Which of {team.name}'s projects should show in your sidebar? Your sidebar lists your teammates' chats on them, read-only. Projects shared later
-            show too, until you hide them.
+            Which of {team.name}'s projects should show in your sidebar, with their chats? Projects added later show too, until you hide them.
           </DialogDescription>
         </DialogHeader>
         <ProjectChecklist
@@ -414,36 +413,40 @@ export function JoinTeamProjectsDialog({ team, projects, open, onOpenChange }: {
 
 /**
  * A team's choice for one project, as a project's team chip in the sidebar offers it: Show <team>'s sessions here,
- * with what hidden means under it.
+ * with what hidden means under it. `own`: the project is the team's own, so the whole project shows or not.
  */
 export function TeamProjectSwitchCard({
   team,
   repositoryKey,
   label,
   hidden,
+  own = false,
   className,
 }: {
   team: TeamRef;
   repositoryKey: string;
   label: string;
   hidden: boolean;
+  own?: boolean;
   className?: string;
 }) {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const toggle = async (shown: boolean) => {
     setBusy(true);
-    await changeTeamProjects([team], [{ key: repositoryKey, shown }], label);
+    await changeTeamProjects([team], [{ key: repositoryKey, shown }], label, own ? `It stays on ${team.name}'s page.` : undefined);
     setBusy(false);
   };
   return (
     <div className={cn("flex items-start gap-3 rounded-md border border-border p-2", className)}>
       <div className="min-w-0 flex-1">
         <label htmlFor={id} className="block cursor-pointer font-medium text-foreground">
-          Show {team.name}'s chats on {label} in my sidebar
+          {own ? `Show ${label} in my sidebar` : `Show ${team.name}'s chats on ${label} in my sidebar`}
         </label>
         <p id={`${id}-hint`} className="mt-0.5 text-muted-foreground">
-          {hidden ? `Hidden: your sidebar leaves them out. ${HIDDEN_PROJECT_HINT}` : `Off hides them from your sidebar. ${HIDDEN_PROJECT_HINT}`}
+          {own
+            ? `Hidden, it stays on ${team.name}'s page.`
+            : `${hidden ? "Hidden: your sidebar leaves them out." : "Off hides them from your sidebar."} ${HIDDEN_PROJECT_HINT}`}
         </p>
       </div>
       <Switch

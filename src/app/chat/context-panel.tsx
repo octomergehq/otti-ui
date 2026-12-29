@@ -28,6 +28,7 @@
  */
 
 import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -749,8 +750,9 @@ function DraftContextPanel({ draft, contextWindow, children }: { draft: DraftCon
   // A workspace chat's preview names no project or branch.
   const target = useMemo<ContextPreviewQuery>(() => (projectId && branchName ? { projectId, branchName } : {}), [projectId, branchName]);
   // Keyed by the project and branch (none: a workspace chat): another target's parts are never shown for this one.
-  const query = api.getContextPreview.useQuery({
-    queryKey: ["getContextPreview", projectId ?? null, branchName ?? null],
+  const account = useAccount();
+  const query = account.api.getContextPreview.useQuery({
+    queryKey: account.key(["getContextPreview", projectId ?? null, branchName ?? null]),
     queryData: { query: target },
     enabled: state.open,
     staleTime: 30_000,
@@ -815,8 +817,9 @@ function SessionPartDialog({ sessionId, team, target, part, onClose }: { session
 
 /** One part's text or tool definitions, as a new conversation would start with it. */
 function PreviewPartDialog({ target, part, onClose }: { target: ContextPreviewQuery; part: Part; onClose: () => void }) {
-  const query = api.getContextPreviewPart.useQuery({
-    queryKey: ["getContextPreviewPart", target.projectId ?? null, target.branchName ?? null, part.id],
+  const account = useAccount();
+  const query = account.api.getContextPreviewPart.useQuery({
+    queryKey: account.key(["getContextPreviewPart", target.projectId ?? null, target.branchName ?? null, part.id]),
     queryData: { params: { partId: part.id! }, query: target },
     staleTime: 30_000,
   });

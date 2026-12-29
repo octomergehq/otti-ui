@@ -6,6 +6,8 @@
  * outlines scroll within the rail. From 1280 px wide; phones have no rail.
  * A long chat has thousands of marks, each with a card of its own: only those in
  * and near the rail's view are drawn, and none while there is no room for it.
+ * The marks of a section that isn't loaded are there too, as the outline counts
+ * them; what they mark is known once the section loads, as the pointer gets there.
  */
 import { memo, useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
@@ -25,6 +27,8 @@ import { transcriptTopInset } from "./use-transcript-jump";
 export type RailMark = {
   /** The mark's transcript row. */
   index: number;
+  /** Its number among all of the chat's marks. */
+  at: number;
   key: string;
   /** The item it previews. */
   id: string;
@@ -33,6 +37,17 @@ export type RailMark = {
   sender?: string;
   origin?: MessageOrigin;
 };
+
+/** The marks of a section that isn't loaded: the first one's number and how many there are, and where the section is. */
+export type RailGap = { index: number; at: number; count: number; from: number; to: number };
+
+/** The chat's marks: how many, and those that are known, in order. */
+export type RailMarks = { count: number; loaded: RailMark[]; gaps: RailGap[] };
+
+/** The number of the mark a reader is at who is at `top` in a section that isn't loaded, whose row is `row`. */
+export function markInGap(gap: RailGap, row: { start: number; size: number }, top: number): number {
+  return gap.at + Math.max(0, Math.min(gap.count - 1, Math.floor(((top - row.start) / row.size) * gap.count)));
+}
 
 const KIND_LABEL: Record<RailMark["kind"], string> = { user: "Message", answer: "Final answer", question: "Question" };
 
@@ -72,19 +87,15 @@ function RailPreview({ mark, node, sessionId, stamp }: { mark: RailMark; node: R
 
 const bodies = new Map<string, Promise<ResponseNode | null>>();
 
-function useItemPreview(mark: RailMark, open: boolean, loaded: ResponseNode | undefined, sessionId: string | undefined, basePath: string) {
-  const [node, setNode] = useState<ResponseNode | undefined>(loaded);
+function useItemPreview(id: string | undefined, open: boolean, loaded: ResponseNode | undefined, sessionId: string | undefined, basePath: string) {
+  const [fetched, setFetched] = useState<{ id: string; node: ResponseNode } | null>(null);
   useEffect(() => {
-    if (loaded) {
-      setNode(loaded);
-      return;
-    }
-    if (!open || !sessionId) return;
+    if (loaded || !open || !sessionId || !id) return;
     // Loaded on demand: the window holds only part of the path.
-    const key = `${basePath}:${sessionId}:${mark.id}`;
+    const key = `${basePath}:${sessionId}:${id}`;
     let request = bodies.get(key);
     if (!request) {
-      request = fetch(`${basePath}/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(mark.id)}`, { credentials: "same-origin" })
+      request = fetch(`${basePath}/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(id)}`, { credentials: "same-origin" })
         .then((response) => (response.ok ? readJsonResponse<ChatItemBody>(response) : null))
         .then((body) => body?.item ?? null)
         .catch(() => null);
@@ -92,13 +103,13 @@ function useItemPreview(mark: RailMark, open: boolean, loaded: ResponseNode | un
     }
     let cancelled = false;
     void request.then((item) => {
-      if (!cancelled && item) setNode(item);
+      if (!cancelled && item) setFetched({ id, node: item });
     });
     return () => {
       cancelled = true;
     };
-  }, [basePath, loaded, mark.id, open, sessionId]);
-  return node;
+  }, [basePath, id, loaded, open, sessionId]);
+  return loaded ?? (fetched?.id === id ? fetched?.node : undefined);
 }
 
 /** A mark's height (`h-2.5`), and the rail's padding above the first one (`py-2`). */
@@ -113,8 +124,9 @@ const MARKS_BEYOND = 20;
 /** The first mark drawn for a rail scrolled to `top`. It moves ten marks at a time: a scroll draws anew only then. */
 const firstDrawn = (top: number) => Math.max(0, Math.floor((top - RAIL_PADDING) / MARK_HEIGHT / 10) * 10 - MARKS_BEYOND);
 
-/** A mark changes only when its active state or preview changes. */
+/** A mark changes only when its active state or preview changes. `mark` is null while its section isn't loaded. */
 const RailMarkLink = memo(function RailMarkLink({
+  at,
   mark,
   active,
   visible,
@@ -125,43 +137,44 @@ const RailMarkLink = memo(function RailMarkLink({
   basePath,
   onJump,
 }: {
-  mark: RailMark;
+  at: number;
+  mark: RailMark | null;
   active: boolean;
   visible: boolean;
   proximity: number;
-  onHover: Dispatch<SetStateAction<string | null>>;
+  onHover: Dispatch<SetStateAction<number | null>>;
   loaded: ResponseNode | undefined;
   sessionId?: string;
   basePath: string;
-  onJump: (mark: RailMark) => void;
+  onJump: (at: number) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const node = useItemPreview(mark, open, loaded, sessionId, basePath);
-  const stamp = formatConversationTimestamp(mark.time);
+  const node = useItemPreview(mark?.id, open, loaded, sessionId, basePath);
+  const stamp = mark ? formatConversationTimestamp(mark.time) : null;
   const width = proximity === 0 ? 24 : proximity === 1 ? 18 : proximity === 2 ? 12 : proximity === 3 ? 8 : active ? 14 : 6;
   return (
     <HoverCard open={open} onOpenChange={setOpen} openDelay={80} closeDelay={80}>
       <HoverCardTrigger asChild>
         <a
-          href={`#${mark.id}`}
-          aria-label={`${KIND_LABEL[mark.kind]}${stamp ? `, ${stamp}` : ""}`}
+          href={`#${mark?.id ?? ""}`}
+          aria-label={`${mark ? KIND_LABEL[mark.kind] : "Earlier message"}${stamp ? `, ${stamp}` : ""}`}
           aria-current={active ? "location" : undefined}
           data-in-view={visible ? "true" : undefined}
           onClick={(event) => {
             event.preventDefault();
             setOpen(false);
-            onJump(mark);
+            onJump(at);
           }}
-          onPointerEnter={() => onHover(mark.key)}
+          onPointerEnter={() => onHover(at)}
           onFocus={(event) => {
             if (event.currentTarget.matches(":focus-visible")) {
-              onHover(mark.key);
+              onHover(at);
               setOpen(true);
             }
           }}
           onBlur={() => {
             // Another mark pressed takes the focus from this one: the pointer is still on that one, so the rail keeps still.
-            onHover((current) => (current === mark.key ? null : current));
+            onHover((current) => (current === at ? null : current));
             setOpen(false);
           }}
           className="group/mark relative flex h-2.5 w-8 shrink-0 items-center pl-1 outline-none focus-visible:rounded-sm focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring/40"
@@ -171,7 +184,7 @@ const RailMarkLink = memo(function RailMarkLink({
             className={cn(
               "rounded-full transition-[width,height,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
               active ? "h-[3px]" : "h-[1.5px]",
-              visible || active ? "bg-foreground/65" : mark.kind === "question" ? "bg-amber-600/45 dark:bg-amber-400/45" : "bg-muted-foreground/30",
+              visible || active ? "bg-foreground/65" : mark?.kind === "question" ? "bg-amber-600/45 dark:bg-amber-400/45" : "bg-muted-foreground/30",
               (proximity === 0 || open) && "bg-foreground",
             )}
             style={{ width }}
@@ -185,7 +198,7 @@ const RailMarkLink = memo(function RailMarkLink({
         collisionPadding={16}
         className="w-80 rounded-xl border-border/60 bg-popover/95 px-3.5 py-3 shadow-[0_4px_20px_-4px_rgb(0_0_0/0.14)] backdrop-blur-sm duration-150 motion-reduce:animate-none"
       >
-        <RailPreview mark={mark} node={node} sessionId={sessionId} stamp={stamp} />
+        {mark ? <RailPreview mark={mark} node={node} sessionId={sessionId} stamp={stamp} /> : <p className="text-[13px] leading-[21px] text-foreground/90">Loading…</p>}
       </HoverCardContent>
     </HoverCard>
   );
@@ -200,21 +213,28 @@ export function ChatRail({
   basePath,
   responses,
   onJump,
+  onNeed,
 }: {
-  marks: RailMark[];
+  marks: RailMarks;
   virtualizer: Virtualizer<Window, Element>;
   container: RefObject<HTMLDivElement | null>;
   selectedKey: string | null;
   sessionId?: string;
   basePath: string;
   responses: Record<string, ResponseNode>;
-  onJump: (mark: RailMark) => void;
+  /** Go to the mark with this number. */
+  onJump: (at: number) => void;
+  /** Load the section of the mark with this number. */
+  onNeed: (at: number) => void;
 }) {
   const railRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const [view, setView] = useState({ left: 0, fits: false, active: -1, firstVisible: -1, lastVisible: -1 });
-  const [hovered, setHovered] = useState<string | null>(null);
-  const hoveredIndex = marks.findIndex((mark) => mark.key === hovered);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const byNumber = useMemo(() => new Map(marks.loaded.map((mark) => [mark.at, mark])), [marks]);
+  useEffect(() => {
+    if (hovered !== null && !byNumber.has(hovered)) onNeed(hovered);
+  }, [byNumber, hovered, onNeed]);
   const [drawnFrom, setDrawnFrom] = useState(0);
   // Whether the rail has shown: it first draws the marks around the active one, which it then scrolls to.
   const shown = useRef(false);
@@ -236,16 +256,20 @@ export function ChatRail({
       let firstVisible = -1;
       let lastVisible = -1;
       let reading = -1;
-      for (const [index, mark] of marks.entries()) {
+      for (const mark of marks.loaded) {
         const row = virtualizer.measurementsCache[mark.index];
         if (!row) continue;
-        if (row.start <= readingTop + 8) reading = index;
+        if (row.start <= readingTop + 8) reading = mark.at;
         if (row.end > top && row.start < bottom) {
-          if (firstVisible < 0) firstVisible = index;
-          lastVisible = index;
+          if (firstVisible < 0) firstVisible = mark.at;
+          lastVisible = mark.at;
         }
       }
-      const selected = marks.findIndex((mark) => mark.key === selectedKey);
+      for (const gap of marks.gaps) {
+        const row = virtualizer.measurementsCache[gap.index];
+        if (row && row.start <= readingTop + 8 && gap.at > reading) reading = markInGap(gap, row, readingTop);
+      }
+      const selected = marks.loaded.find((mark) => mark.key === selectedKey)?.at ?? -1;
       const inView = (index: number) => firstVisible >= 0 && index >= firstVisible && index <= lastVisible;
       const active = inView(selected) ? selected : inView(reading) ? reading : firstVisible >= 0 ? firstVisible : Math.max(0, reading);
       if (fits && !shown.current) {
@@ -286,10 +310,10 @@ export function ChatRail({
     if (top < nav.scrollTop || top + MARK_HEIGHT > nav.scrollTop + nav.clientHeight) nav.scrollTo({ top: Math.max(0, top - nav.clientHeight / 2), behavior: "instant" });
     setDrawnFrom(firstDrawn(nav.scrollTop));
   }, [hovered, view.active, view.fits]);
-  if (marks.length === 0) return <div ref={railRef} hidden />;
+  if (marks.count === 0) return <div ref={railRef} hidden />;
 
-  const from = Math.min(drawnFrom, Math.max(0, marks.length - MARKS_DRAWN));
-  const drawn = view.fits ? marks.slice(from, from + MARKS_DRAWN) : [];
+  const from = Math.min(drawnFrom, Math.max(0, marks.count - MARKS_DRAWN));
+  const drawn = view.fits ? Math.min(MARKS_DRAWN, marks.count - from) : 0;
   return (
     <div ref={railRef} className={cn("pointer-events-none absolute inset-y-0 hidden w-8", view.fits && "xl:block")}>
       <nav
@@ -298,29 +322,32 @@ export function ChatRail({
         aria-description="Hover to preview a message. Click to jump. Alt+Up and Alt+Down move between marks."
         onPointerLeave={() => setHovered(null)}
         onScroll={(event) => setDrawnFrom(firstDrawn(event.currentTarget.scrollTop))}
-        className="pointer-events-auto fixed top-1/2 z-20 flex w-8 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // The browser must not follow the spacers, which change as other marks are drawn.
+        className="pointer-events-auto fixed top-1/2 z-20 flex w-8 -translate-y-1/2 flex-col overflow-y-auto overscroll-contain py-2 [overflow-anchor:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         // Centered, it keeps clear of the header and of a notice stuck under it (index.css) at both ends.
         style={{ left: view.left, maxHeight: `min(${RAIL_HEIGHT}px, calc(100dvh - 128px - 2 * var(--sticky-notice-height)))` }}
       >
         <span aria-hidden="true" className="shrink-0" style={{ height: from * MARK_HEIGHT }} />
-        {drawn.map((mark, at) => {
-          const index = from + at;
+        {Array.from({ length: drawn }, (_, offset) => {
+          const at = from + offset;
+          const mark = byNumber.get(at) ?? null;
           return (
             <RailMarkLink
-              key={mark.key}
+              key={at}
+              at={at}
               mark={mark}
-              active={index === view.active}
-              visible={view.firstVisible >= 0 && index >= view.firstVisible && index <= view.lastVisible}
-              proximity={hoveredIndex < 0 ? Infinity : Math.abs(index - hoveredIndex)}
+              active={at === view.active}
+              visible={view.firstVisible >= 0 && at >= view.firstVisible && at <= view.lastVisible}
+              proximity={hovered === null ? Infinity : Math.abs(at - hovered)}
               onHover={setHovered}
-              loaded={responses[mark.id]}
+              loaded={mark ? responses[mark.id] : undefined}
               sessionId={sessionId}
               basePath={basePath}
               onJump={onJump}
             />
           );
         })}
-        <span aria-hidden="true" className="shrink-0" style={{ height: (marks.length - from - drawn.length) * MARK_HEIGHT }} />
+        <span aria-hidden="true" className="shrink-0" style={{ height: (marks.count - from - drawn) * MARK_HEIGHT }} />
       </nav>
     </div>
   );

@@ -8,6 +8,7 @@
 import type { ReactNode } from "react";
 import { Loader2, MousePointerClick, Settings } from "lucide-react";
 import type { client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -202,8 +203,9 @@ function WorkspaceOperationLine({ operation, now }: { operation: WorkerOperation
 
 /** What a worker does after its start until it synchronizes everything. `explained`: with what that means, else on hover. */
 function NotSyncingYet({ worker, now, explained = false }: { worker: UserWorker; now: number; explained?: boolean }) {
+  const { team } = useAccount();
   if (!worker.live || !worker.notSyncingYet) return null;
-  const { text, meaning } = notSyncingYetText(worker.notSyncingYet, now);
+  const { text, meaning } = notSyncingYetText(worker.notSyncingYet, now, team ? `${team.name}'s` : undefined);
   return (
     <div role="status" title={explained ? undefined : meaning} className={cn("flex min-w-0 items-start gap-2 text-muted-foreground", explained ? "text-sm" : "text-xs")}>
       <Loader2 aria-hidden className={cn("size-3.5 shrink-0 animate-spin", explained ? "mt-[3px]" : "mt-px")} />
@@ -424,7 +426,8 @@ export function WorkerDetailsSheet({
   worker: UserWorker;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSettings: () => void;
+  /** Absent for a reader who changes nothing. */
+  onSettings?: () => void;
   liveness: ResourceLiveness;
   now: number;
   workspaceOperation: WorkerOperation | null;
@@ -452,10 +455,12 @@ export function WorkerDetailsSheet({
           <p className={cn("min-w-0 flex-1 text-sm [overflow-wrap:anywhere]", !worker.description && "text-muted-foreground")}>
             {worker.description ?? "No description yet: its settings say what it is for, which agents read when they choose where to run something."}
           </p>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onSettings}>
-            <Settings aria-hidden className="size-4" />
-            Settings
-          </Button>
+          {onSettings ? (
+            <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={onSettings}>
+              <Settings aria-hidden className="size-4" />
+              Settings
+            </Button>
+          ) : null}
         </div>
         {worker.capacity || worker.load ? <WorkerCapacity worker={worker} liveness={liveness} now={now} /> : null}
         <dl className="divide-y">

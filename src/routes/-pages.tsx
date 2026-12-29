@@ -28,6 +28,8 @@ import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
 import { FolderDialogHost } from "@/app/folders/folder-dialogs";
 import { ChatAttentionProvider, usePageVisible } from "@/app/components/chat-attention";
 import { ProjectSettingsPage as ProjectSettingsView } from "@/app/components/ProjectSettingsPage";
+import { ProjectAccount } from "@/app/project/ProjectAccount";
+import { useProjectTeam } from "@/app/project/project-team";
 import { Toaster } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
@@ -63,6 +65,7 @@ import { SessionMentionPreviewProvider } from "@/app/components/session-mention-
 import { PRODUCT_NAME } from "@/app/product-name";
 import { OwnChatTitle } from "@/app/chat/chat-tab-title";
 import { inDesktop } from "@/app/desktop/bridge";
+import { TeamInBrowser } from "@/app/desktop/browser-only-pages";
 import { DesktopIntegration } from "@/app/desktop/integration";
 import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
@@ -135,6 +138,9 @@ export function RootLayout() {
   const { params, pathname } = useActiveRoute<{ projectId?: string; sessionId?: string; branchName?: string; team?: string; requestId?: string }>();
   const projectId = params.projectId;
   const sessionId = params.sessionId;
+  const projectTeam = useProjectTeam(isLoggedIn ? projectId : null);
+  // The desktop app's window shows nothing of a team's own project: it opens in the browser.
+  const inBrowserOnly = inDesktop ? projectTeam : null;
 
   const isWorkspaceChatRoute = isRoutePathActive(pathname, APP_ROUTE_PATHS.workspaceChat, {
     sessionId,
@@ -316,7 +322,7 @@ export function RootLayout() {
       {/* A chat's side panel, kept in its address (`?view=`), and the room the page beside the sidebar has for it; on a
           large desktop an owner's chat and a teammate's shared session have its sidebar instead. */}
       {/* A published chat's page is a teammate's shared session's, read through its public routes. */}
-      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? "branch" : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute ? "shared" : isPublicChatRoute ? "published" : null}>
+      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? (projectTeam ? "team" : "branch") : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute ? "shared" : isPublicChatRoute ? "published" : null}>
       <SidebarPinsProvider enabled={isLoggedIn}>
       {/* Who reads what of the user's: the sidebar's rows and chips and the branch pages read one query. */}
       <OwnSharesProvider enabled={isLoggedIn}>
@@ -345,21 +351,23 @@ export function RootLayout() {
           {/* Top Navigation - lifted to root level for proper fixed positioning. Out of reach, as the page is, while the
               phone's sidebar covers it. */}
           <div inert={sidebarScreen} className="contents">
-            <ProductNavbar
-              isLoggedIn={isLoggedIn}
-              isLoading={session.isPending}
-              projectId={projectId}
-              branchName={params.branchName}
-              sessionId={isChatRoute ? sessionId : undefined}
-              sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
-              publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
-              showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
-              onBack={goBack}
-              // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
-              // page (/signin, and / signed out) is where the button leads, so it has none either. Choosing a handle
-              // comes right after a sign-in, and offers the way to an account the person already has itself.
-              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.welcome && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
-            />
+            <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
+              <ProductNavbar
+                isLoggedIn={isLoggedIn}
+                isLoading={session.isPending}
+                projectId={inBrowserOnly ? undefined : projectId}
+                branchName={params.branchName}
+                sessionId={isChatRoute && !inBrowserOnly ? sessionId : undefined}
+                sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
+                publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
+                showAppContextHeader={(Boolean(projectId) && !inBrowserOnly) || isWorkspaceChatRoute}
+                onBack={goBack}
+                // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
+                // page (/signin, and / signed out) is where the button leads, so it has none either. Choosing a handle
+                // comes right after a sign-in, and offers the way to an account the person already has itself.
+                showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.welcome && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
+              />
+            </ProjectAccount>
           </div>
 
           {/* Sidebar for logged-in users - persistent */}
@@ -398,7 +406,9 @@ export function RootLayout() {
             ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.projects || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
               /* Most branch routes use a fixed viewport; chat keeps body scrolling for mobile. */
               <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
-                <Outlet />
+                <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
+                  {inBrowserOnly ? <TeamInBrowser name={inBrowserOnly.name} /> : <Outlet />}
+                </ProjectAccount>
               </div>
             ) : (
               <>

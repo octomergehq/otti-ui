@@ -1,12 +1,14 @@
 /**
- * The processes running on the user's workers, counted by session and by project branch, for what shows them: a row's
- * menu while it is open (a branch whose process runs isn't deleted) and its Details. The list itself doesn't read them,
+ * The processes running on the user's workers or, for a team's own project, on the team's, counted by session and by
+ * project branch, for what shows them: a row's menu while it is open (a branch whose process runs isn't deleted) and its Details. The list itself doesn't read them,
  * so the change feed's `processRuns` family, which moves whenever a worker's snapshot does, refreshes nothing while
  * neither shows. The counts are plain objects in a `select`, so a snapshot that moved without changing them keeps
  * their reference and re-renders nothing (structural sharing).
  */
 import { useQuery } from "@tanstack/react-query";
-import { client } from "@/api/client";
+import type { client } from "@/api/client";
+import { accountOf } from "@/app/account-scope";
+import { useProjectTeam } from "@/app/project/project-team";
 
 type ProcessRuns = Awaited<ReturnType<typeof client.getActiveProcessRuns>>;
 type ActiveProcess = { sessionId: string; stale?: boolean; target: { type: "project"; projectId: string; branchName: string } | { type: "workspace" } };
@@ -35,10 +37,12 @@ function countProcesses(data: ProcessRuns): ProcessCounts {
   return { bySession, staleBySession, byBranch };
 }
 
-/** The counts, while the caller is mounted: the query the branch page and the team page read too. */
-export function useProcessCounts(enabled = true): ProcessCounts {
+/** The counts of the account that has the project, while the caller is mounted: the query the branch page and the team page
+ * read too. Null: a chat without a project, which is the user's own. */
+export function useProcessCounts(projectId: string | null, enabled = true): ProcessCounts {
+  const { client, key } = accountOf(useProjectTeam(projectId));
   const query = useQuery({
-    queryKey: ["getActiveProcessRuns", "sidebar"],
+    queryKey: key(["getActiveProcessRuns", "sidebar"]),
     queryFn: () => client.getActiveProcessRuns({ query: {} }),
     select: countProcesses,
     enabled,

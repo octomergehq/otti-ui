@@ -4,7 +4,7 @@
  * about, never by the account. The provider reads them for every page, and the banner names them. One that no agent
  * works on needs you (`needsUser`): every place that names it says so, and leads to its chat.
  */
-import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { cn } from "@/lib/utils";
 import { Link } from "@richie-router/react";
 import { AlertTriangle, ArrowRight } from "lucide-react";
@@ -60,9 +60,11 @@ export function RemediationChatLink({ remediation, className }: { remediation: O
   );
 }
 
+/** The remediations of the account around it: the person's own over every page, and a team's on its pages and chats. */
 export function WorkspaceRemediationProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
+  const { api, key } = useAccount();
   const statusQuery = api.getWorkspaceRemediationStatus.useQuery({
-    queryKey: [...WORKSPACE_REMEDIATION_STATUS_QUERY_KEY],
+    queryKey: key(WORKSPACE_REMEDIATION_STATUS_QUERY_KEY),
     queryData: {},
     enabled,
     retry: false,

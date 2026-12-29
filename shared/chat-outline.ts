@@ -18,7 +18,11 @@
  *   one line. The head, a branch point and a call without a result stand
  *   alone as a pinned block of one part, so a folded segment never hides a
  *   rewind, a branch alternative or a pending call. An MCP call's results
- *   decide where it shows, so until one arrives it is such a pending call.
+ *   decide where it shows, so until one arrives it is such a pending call;
+ * - gap blocks: a section of a long path whose blocks are not here. A server
+ *   sends the blocks of a long conversation's end and a gap for what comes
+ *   before, and a client asks for a section when its reader gets there
+ *   (`ChatOutlineSection`). A gap says how many rows it stands for, by height.
  *
  * A work block's parts are tool calls (held by the step that made them, whose
  * row also shows the call's result), platform notices, and results whose
@@ -48,7 +52,7 @@ export type ChatOutlinePart = { depth: number; index: number; id: string };
  * - `question`: a step that asks the user questions;
  * - `answers`: the user's answers to them; they start a turn, as a message does;
  * - `form`: a step that requests environment variables;
- * - `card`: sub-agent finished, model failure, provider unavailable or fresh context;
+ * - `card`: sub-agent finished, model failure, provider unavailable or fresh context, or who deleted a message;
  * - `app`: a step with MCP calls that involve the user and no text, or such
  *   a result whose call is not on the path.
  */
@@ -78,6 +82,13 @@ export type ChatOutlineItem = {
    * (`outlineStepCallRoles`).
    */
   results?: Array<[index: number, depth: number]>;
+  /**
+   * On `answers` whose question is in an earlier section of the path: the
+   * depth of the step that asked it, which their row shows again.
+   */
+  asked?: number;
+  /** On a `card` block: a fresh context started here, from a summary of what is above it. */
+  freshContext?: true;
 };
 
 /** Why a work block stands alone. */
@@ -108,7 +119,38 @@ export type ChatOutlineWork = {
   pending?: true;
 };
 
-export type ChatOutlineBlock = ChatOutlineItem | ChatOutlineWork;
+/**
+ * How many rows a path has up to a place, by what makes their height: the
+ * user's messages (each closes the turn before it, too), other visible items,
+ * folded segments, and single rows of tool work; and how many of the items
+ * the chat's rail marks (`outlineMark`), and of the fresh contexts. A section
+ * of the path has the difference of the counts at its ends.
+ */
+export type ChatOutlineCounts = { user: number; item: number; segment: number; work: number; mark: number; fresh: number };
+export const NO_OUTLINE_ROWS: ChatOutlineCounts = { user: 0, item: 0, segment: 0, work: 0, mark: 0, fresh: 0 };
+
+/** The visible items the chat's rail marks: the user's messages, final answers and questions. */
+export type ChatOutlineMark = Extract<ChatOutlineItemKind, "user" | "answer" | "question">;
+export function outlineMark(kind: ChatOutlineItemKind): ChatOutlineMark | null {
+  return kind === "user" || kind === "answer" || kind === "question" ? kind : null;
+}
+
+/** A section of the path whose blocks are not here. */
+export type ChatOutlineGap = {
+  type: "gap";
+  /** Its first and its last depth. */
+  from: number;
+  to: number;
+  /** The rows of the path before it, and through its end. */
+  start: ChatOutlineCounts;
+  end: ChatOutlineCounts;
+};
+
+export type ChatOutlineBlock = ChatOutlineItem | ChatOutlineWork | ChatOutlineGap;
+
+/** The blocks of one section of the path, for a client that holds a gap there: `from` and `to` are its first and last
+ * depth, `start` and `end` the rows of the path before it and through its end. */
+export type ChatOutlineSection = Omit<ChatOutlineGap, "type"> & { blocks: Array<ChatOutlineItem | ChatOutlineWork> };
 
 export type ChatOutline = {
   /** Length of the displayed path the blocks describe. */
@@ -135,6 +177,7 @@ export type ChatOutlineFacts = {
       role: "message" | "card" | "notice";
       sender?: string;
       origin?: MessageOrigin;
+      freshContext?: true;
     }
   | {
       type: "step";
@@ -238,8 +281,9 @@ export function outlineFacts(node: ResponseNode, siblings: number, text?: boolea
     case "user_message": {
       // A workspace remediation's pause and outcome are cards: shown in the
       // conversation, not folded into the tool work around them.
-      const role = node.subagentFinished || node.modelFailure || node.providerUnavailable || node.freshContext || node.workspaceRemediation ? "card" : node.origin?.kind === "platform" ? "notice" : "message";
-      return { ...base, type: "user", role, origin: recordedMessageOrigin(node), ...(typeof node.sender === "string" && node.sender.trim() ? { sender: node.sender } : {}) };
+      const card = node.subagentFinished || node.modelFailure || node.providerUnavailable || node.freshContext || node.workspaceRemediation || node.deletedBy !== undefined;
+      const role = card ? "card" : node.origin?.kind === "platform" ? "notice" : "message";
+      return { ...base, type: "user", role, origin: recordedMessageOrigin(node), ...(typeof node.sender === "string" && node.sender.trim() ? { sender: node.sender } : {}), ...(node.freshContext ? { freshContext: true } : {}) };
     }
     case "injected_context":
       return { ...base, type: "user", role: "notice" };
@@ -292,6 +336,51 @@ export function blockSpan(block: ChatOutlineBlock): [number, number] {
   return block.type === "item" ? [block.depth, block.depth] : [block.from, block.to];
 }
 
+/** The depth a block starts at: its item's, a work block's first part's, a gap's first. */
+export function blockDepth(block: ChatOutlineBlock): number {
+  return block.type === "item" ? block.depth : block.type === "gap" ? block.from : block.first.depth;
+}
+
+/** A block `by` depths further down the path. */
+export function shiftBlock<T extends ChatOutlineItem | ChatOutlineWork>(block: T, by: number): T {
+  if (!by) return block;
+  if (block.type === "item")
+    return {
+      ...block,
+      depth: block.depth + by,
+      ...(block.results ? { results: block.results.map(([index, depth]) => [index, depth + by] as [number, number]) } : {}),
+      ...(block.asked === undefined ? {} : { asked: block.asked + by }),
+    };
+  return {
+    ...block,
+    first: { ...block.first, depth: block.first.depth + by },
+    last: { ...block.last, depth: block.last.depth + by },
+    from: block.from + by,
+    to: block.to + by,
+    ...(block.orphans ? { orphans: block.orphans.map(([depth, index]) => [depth + by, index] as [number, number]) } : {}),
+  };
+}
+
+/** The rows of the path through these blocks, which follow the ones already counted (`before`). */
+export function outlineCounts(blocks: Iterable<ChatOutlineItem | ChatOutlineWork>, before: ChatOutlineCounts = NO_OUTLINE_ROWS): ChatOutlineCounts {
+  const counts = { ...before };
+  for (const block of blocks) {
+    if (block.type === "item") {
+      counts[block.kind === "user" || block.kind === "answers" ? "user" : "item"]++;
+      if (outlineMark(block.kind)) counts.mark++;
+      if (block.freshContext) counts.fresh++;
+    } else if (block.pin || compareOutlineParts(block.first, block.last) === 0) {
+      // A pinned block and one of a single part are rows of their own; the rest folds into one line.
+      counts.work += block.last.depth - block.first.depth + 1;
+    } else counts.segment++;
+  }
+  return counts;
+}
+
+/** Whether a fresh context started after a depth: the agent went on from a summary of what is above it. */
+export const freshContextAfter = (outline: ChatOutline, depth: number): boolean =>
+  outline.blocks.some((block) => (block.type === "gap" ? block.from > depth && block.end.fresh > block.start.fresh : block.type === "item" && !!block.freshContext && block.depth > depth));
+
 /** Compare two parts by their position on the path. */
 export function compareOutlineParts(left: Pick<ChatOutlinePart, "depth" | "index">, right: Pick<ChatOutlinePart, "depth" | "index">): number {
   return left.depth - right.depth || left.index - right.index;
@@ -299,7 +388,7 @@ export function compareOutlineParts(left: Pick<ChatOutlinePart, "depth" | "index
 
 /** Blocks in path order. An item block shows before the parts of its own item. */
 export function compareOutlineBlocks(left: ChatOutlineBlock, right: ChatOutlineBlock): number {
-  const position = (block: ChatOutlineBlock): [number, number] => (block.type === "item" ? [block.depth, -1] : [block.first.depth, block.first.index]);
+  const position = (block: ChatOutlineBlock): [number, number] => (block.type === "work" ? [block.first.depth, block.first.index] : [blockDepth(block), -1]);
   const a = position(left);
   const b = position(right);
   return a[0] - b[0] || a[1] - b[1];
@@ -323,12 +412,21 @@ type Unit = { type: "item"; block: ChatOutlineItem } | PartUnit;
 /** When an item has several visible roles, the one its block is named by. */
 const ITEM_KIND_ORDER: ChatOutlineItemKind[] = ["question", "answers", "form", "answer", "text", "app", "card", "user"];
 
+/** A result in a later section of the path than its call. */
+export type LaterResult = { callId: string; depth: number; interactive: boolean; failed: boolean; time: string };
+
+/** What the builder needs of the rest of a path when `items` are a section of it: the calls before it whose results it
+ * may hold, by ID, with the depth of the step that made them; and the results after it. All depths are from the
+ * section's first item, so those of earlier steps are negative. */
+export type ChatOutlineSurroundings = { earlier?: ReadonlyMap<string, { name: string; depth: number }>; later?: readonly LaterResult[] };
+
 /**
- * Classify a displayed path. `active` is the number of leading items on the
- * head's branch; `headOnPath` says whether the item at `active - 1` is the
- * head, rather than the fork point of a selected branch alternative.
+ * Classify a displayed path, or one section of it. `active` is the number of
+ * leading items on the head's branch; `headOnPath` says whether the item at
+ * `active - 1` is the head, rather than the fork point of a selected branch
+ * alternative (or the end of a section above the head).
  */
-export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: { active: number; headOnPath: boolean }): ChatOutlineIndex {
+export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: { active: number; headOnPath: boolean }, around: ChatOutlineSurroundings = {}): ChatOutlineIndex {
   const { active } = path;
   const headDepth = path.headOnPath && active > 0 ? active - 1 : -1;
   const callDepths = new Map<string, number>();
@@ -352,6 +450,12 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
         resultDepths.set(result.callId, depths);
       }
   });
+  const later = new Map<string, LaterResult>();
+  for (const result of around.later ?? []) {
+    if (!callDepths.has(result.callId)) continue;
+    resultDepths.set(result.callId, [...(resultDepths.get(result.callId) ?? []), result.depth]);
+    later.set(`${result.callId}\u0000${result.depth}`, result);
+  }
   /**
    * The result a call's row shows as its own: on the head's branch for an
    * active call, else the first below it. Where the head's branch visibly
@@ -399,6 +503,7 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
     if (callId === null) return "work";
     const involvesUser = ownResults(callId, callDepth).some((depth) => {
       const item = items[depth];
+      if (!item) return !!later.get(`${callId}\u0000${depth}`)?.interactive;
       return item?.type === "results" && item.results.some((entry) => entry.callId === callId && entry.interactive);
     });
     return involvesUser ? "app" : "work";
@@ -417,6 +522,7 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
         time: facts.time,
         ...(kind === "user" && facts.type === "user" ? { origin: facts.origin, ...(facts.sender ? { sender: facts.sender } : {}) } : {}),
         ...(results.length ? { results } : {}),
+        ...(facts.type === "user" && facts.freshContext ? { freshContext: true as const } : {}),
       },
     });
     // The head pins its first part; a branch point without an item block pins its first part.
@@ -460,16 +566,17 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
         if (roles[index] !== "work") return;
         const result = call.id === null ? null : resultOf(call.id, depth);
         const resultItem = result ? items[result.depth] : undefined;
+        const laterResult = result && !resultItem ? later.get(`${call.id}\u0000${result.depth}`) : undefined;
         const pending = !result || result.pending;
         const pin = (headStep ? "head" : undefined) ?? pinFirst() ?? (result?.depth === headDepth ? "head" : undefined) ?? ((resultItem?.siblings ?? 1) > 1 ? "branch" : undefined) ?? (pending ? "pending" : undefined);
-        const failed = !pending && call.id !== null && resultItem?.type === "results" && resultItem.results.some((entry) => entry.callId === call.id && entry.failed);
+        const failed = !pending && (laterResult?.failed || (call.id !== null && resultItem?.type === "results" && resultItem.results.some((entry) => entry.callId === call.id && entry.failed)));
         units.push({
           type: "part",
           part: { depth, index, id: facts.id },
           kind: "call",
           name: call.name,
           failed,
-          times: [facts.time, ...(resultItem ? [resultItem.time] : [])],
+          times: [facts.time, ...(resultItem ? [resultItem.time] : laterResult ? [laterResult.time] : [])],
           to: result ? result.depth : depth,
           pin,
           pending,
@@ -481,6 +588,7 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
 
     const kinds = new Set<ChatOutlineItemKind>();
     const orphans: PartUnit[] = [];
+    let asked: number | undefined;
     facts.results.forEach((result, index) => {
       // The agent's own dismissal of a request shows with the request
       // (its row loads it from the item's `results`) and with the call that
@@ -488,10 +596,14 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
       if (result.agentDismissal) return;
       const callDepth = result.callId === null ? undefined : callDepths.get(result.callId);
       const call = callDepth !== undefined && callDepth < depth ? items[callDepth] : undefined;
-      const callName = call?.type === "step" ? call.calls.find((candidate) => candidate.id === result.callId)?.name : undefined;
+      const earlier = callDepth === undefined && result.callId !== null ? around.earlier?.get(result.callId) : undefined;
+      const callName = earlier?.name ?? (call?.type === "step" ? call.calls.find((candidate) => candidate.id === result.callId)?.name : undefined);
       if (callName !== undefined) {
         // The call's row shows the result; a question's answers show on their own.
-        if (outlineCallKind(callName) === "question") kinds.add("answers");
+        if (outlineCallKind(callName) === "question") {
+          kinds.add("answers");
+          asked ??= earlier?.depth;
+        }
         return;
       }
       const role = outlineResultRole(result);
@@ -502,7 +614,8 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
     });
     const kind = ITEM_KIND_ORDER.find((candidate) => kinds.has(candidate));
     if (kind) {
-      units.push(itemBlock(kind));
+      const unit = itemBlock(kind);
+      units.push(asked === undefined || unit.type !== "item" ? unit : { ...unit, block: { ...unit.block, asked } });
       if (pinNext === "branch") pinNext = undefined;
     }
     for (const orphan of orphans) units.push({ ...orphan, pin: pinFirst() });
@@ -583,9 +696,11 @@ export function outlineDelta(outline: ChatOutline, changed: number): ChatOutline
   let from = Math.min(changed, outline.length);
   let open: ChatOutlineBlock | undefined;
   for (const block of outline.blocks) {
+    // What a gap stands for is settled: a change is in the blocks after it.
+    if (block.type === "gap") continue;
     const [start, end] = blockSpan(block);
     if (start <= changed && changed <= end) from = Math.min(from, start);
-    const first = block.type === "item" ? block.depth : block.first.depth;
+    const first = blockDepth(block);
     if (first < changed && (!open || compareOutlineBlocks(open, block) < 0)) open = block;
   }
   if (open?.type === "work" && !open.pin) from = Math.min(from, open.from);
@@ -594,11 +709,36 @@ export function outlineDelta(outline: ChatOutline, changed: number): ChatOutline
   return { length: outline.length, from, blocks: outline.blocks.filter((block) => blockSpan(block)[1] >= from) };
 }
 
-/** Apply a complete outline or a delta. Null when a delta arrives without an outline to apply it to. */
+/**
+ * An outline with one section's blocks in the place of the gap that stood for
+ * them. What is left of the gap before and after the section stays one.
+ * Unchanged when no gap covers the section any more.
+ */
+export function fillOutlineGap(outline: ChatOutline, section: ChatOutlineSection): ChatOutline {
+  const index = outline.blocks.findIndex((block) => block.type === "gap" && block.from <= section.from && section.to <= block.to);
+  const gap = outline.blocks[index];
+  if (gap?.type !== "gap") return outline;
+  const blocks: ChatOutlineBlock[] = [
+    ...outline.blocks.slice(0, index),
+    ...(gap.from < section.from ? [{ ...gap, to: section.from - 1, end: section.start }] : []),
+    ...section.blocks,
+    ...(section.to < gap.to ? [{ ...gap, from: section.to + 1, start: section.end }] : []),
+    ...outline.blocks.slice(index + 1),
+  ];
+  return { ...outline, blocks };
+}
+
+/** The gap a depth of the path is in, or null where the outline has blocks. */
+export function outlineGapAt(outline: ChatOutline | undefined, depth: number): ChatOutlineGap | null {
+  return outline?.blocks.find((block): block is ChatOutlineGap => block.type === "gap" && block.from <= depth && depth <= block.to) ?? null;
+}
+
+/** Apply a complete outline or a delta. Null when a delta arrives without an outline to apply it to, or starts in a gap
+ * of it. */
 export function mergeChatOutline(current: ChatOutline | undefined, incoming: ChatOutline): ChatOutline | null {
   if (incoming.from === undefined) return incoming;
-  if (!current) return null;
   const from = incoming.from;
+  if (!current || (outlineGapAt(current, from)?.from ?? from) < from) return null;
   const kept = current.blocks.filter((block) => blockSpan(block)[1] < from && blockSpan(block)[1] < incoming.length);
   return { length: incoming.length, blocks: [...kept, ...incoming.blocks].sort(compareOutlineBlocks) };
 }

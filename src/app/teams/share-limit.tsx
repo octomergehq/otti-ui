@@ -48,9 +48,12 @@ export function TeamShareCount({ limit }: { limit: TeamShareLimit }) {
  * list leaves out, and for an admin the plan that has no limit. */
 export function TeamShareUse({ limit }: { limit: TeamShareLimit }) {
   const withMembers = limit.sessions.filter((session) => !session.wholeTeam).length;
+  // The team's own chats count with those that its members share.
+  const own = limit.sessions.filter((session) => session.ownedByTeam).length;
   return (
     <p className="text-sm text-muted-foreground">
       {teamSharesText(limit.team.name, limit.shared, limit.limit)}.{" "}
+      {own ? `${own === limit.shared && own > 1 ? "All" : own} of them ${own === 1 ? "is" : "are"} ${limit.team.name}'s own. ` : ""}
       {withMembers ? `${withMembers} of them ${withMembers === 1 ? "is" : "are"} shared with specific members. ` : ""}
       {limit.role === "admin" ? (
         <>
@@ -129,7 +132,7 @@ export function TeamShareLimitNotice({ limit, scope, onChanged, onClose }: {
                       <span className="block text-foreground">{session.owner.name}'s chat</span>
                     )}
                     <span className="block truncate text-xs text-muted-foreground">
-                      {session.wholeTeam ? session.owner.name : session.id ? `${session.owner.name}, with specific members` : "With specific members"}
+                      {session.ownedByTeam ? `On ${team.name}'s workers` : session.wholeTeam ? session.owner.name : session.id ? `${session.owner.name}, with specific members` : "With specific members"}
                     </span>
                   </span>
                   {session.shareIds.length ? (
@@ -146,6 +149,7 @@ export function TeamShareLimitNotice({ limit, scope, onChanged, onClose }: {
           {shared > sessions.length ? <p>And {shared - sessions.length} more.</p> : null}
           {error ? <p role="alert" className="text-destructive">{error}</p> : null}
           <p>
+            {sessions.some((session) => session.ownedByTeam) ? `Archiving a chat on ${team.name}'s workers makes room too. ` : ""}
             {admin
               ? `Stop sharing ${stop === 1 ? "one" : stop}, or get the ${TEAM_PLAN.name} plan to share any number of chats.`
               : canStop

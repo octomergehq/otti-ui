@@ -352,7 +352,8 @@ export function SessionTable({
     });
   }, [tree, placeholder, scopeKey, lines, missing, pageNeeds]);
 
-  // The rows shown, and the user's own matches among them: what can be checked, in the order shown.
+  // The rows shown, and the user's own matches among them (and those of their teams' own): what can be checked, in the
+  // order shown.
   const rowLines = useMemo(() => lines.flatMap((line) => (line.type === "row" ? [line] : [])), [lines]);
   const ownKeys = useMemo(() => rowLines.flatMap((line) => (line.row.session.kind === "own" && line.row.match ? [line.key] : [])), [rowLines]);
 
@@ -380,6 +381,9 @@ export function SessionTable({
     : unarchiveSelection
       ? `Unarchive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`}`
       : `Archive ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length - selectedArchived.length} chats`} with ${selectedMains.length === 1 ? "its" : "their"} sub-agents`;
+  // Of a team's own chats the user deletes those they started, and all as one of its admins.
+  const undeletable = selectedRows.filter((row) => row.session.kind === "own" && row.session.teamChat?.deletable === false);
+  const deleteRefusal = undeletable.length ? "Only an admin of the team, or who started a chat, can delete it" : undefined;
   const allChecked = selection.allSelected;
   const someChecked = selection.someSelected;
 
@@ -637,11 +641,12 @@ export function SessionTable({
 
   // The checkbox over the rows: teammates' rows have none.
   const onlyOwn = ownKeys.length === 1 ? rowsByKey.get(ownKeys[0]!) : undefined;
+  const others = rowLines.some((line) => line.row.session.kind === "teammate");
   const selectAllWords = allChecked
     ? "Deselect all"
     : onlyOwn
-      ? `Select your ${narrowed ? "matching " : ""}${onlyOwn.session.parentSessionId ? "sub-agent" : "chat"}`
-      : `Select all ${ownKeys.length} of yours shown${narrowed ? " that match" : ""}`;
+      ? `Select ${others ? "your" : "the"} ${narrowed ? "matching " : ""}${onlyOwn.session.parentSessionId ? "sub-agent" : "chat"}`
+      : `Select all ${ownKeys.length} ${others ? "of yours " : ""}shown${narrowed ? " that match" : ""}`;
 
   const tableView = () => (
     <DataTableFrame>
@@ -996,7 +1001,7 @@ export function SessionTable({
               }
             />
           )}
-          <Button variant="ghost" size="xs" onClick={openDelete} className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10">
+          <Button variant="ghost" size="xs" disabled={!!deleteRefusal} title={deleteRefusal} onClick={openDelete} className="text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/10">
             <Trash2 />
             Delete…
           </Button>
@@ -1018,7 +1023,7 @@ export function SessionTable({
               unarchiveSelection
                 ? { label: "Unarchive", icon: <ArchiveRestore />, title: archiveTitle, disabled: false, onClick: unarchiveSelected }
                 : { label: "Archive", icon: <Archive />, title: archiveTitle, disabled: !selectedMains.length, onClick: archiveSelected },
-              { label: "Delete", icon: <Trash2 />, title: "Delete…", disabled: !selectedRows.length, onClick: openDelete, danger: true },
+              { label: "Delete", icon: <Trash2 />, title: deleteRefusal ?? "Delete…", disabled: !selectedRows.length || !!deleteRefusal, onClick: openDelete, danger: true },
             ] as const
           ).map((action) => (
             <button

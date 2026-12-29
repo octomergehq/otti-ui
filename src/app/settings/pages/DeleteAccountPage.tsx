@@ -31,7 +31,7 @@ import { clearStoredThemePreference } from "@/platform-lib/theme";
 import { cn } from "@/lib/utils";
 import { useHeld } from "@/hooks/use-held";
 import { ACCOUNT_DELETED_PATH, ACCOUNT_DELETED_STORAGE_KEY, type AccountDeletionResult, type AccountDeletionView } from "../../../../shared/account-deletion";
-import { teamBillingPath } from "../../../../shared/teams";
+import { teamBillingPath, teamWorkersPath } from "../../../../shared/teams";
 import { EmptyState, ErrorState, LoadingState, SettingsCard, SettingsPage, SettingsSection, TOUCH_BUTTON, useReturnFocus } from "../settings-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
 
@@ -207,6 +207,14 @@ function Blockers({ blockers }: { blockers: AccountDeletionView["blockers"] }) {
                 Billing tab
               </AppLink>{" "}
               first: deleting your account doesn't cancel it.
+            </li>
+          ) : blocker.code === "team_projects" ? (
+            <li key={`${blocker.code}:${blocker.team.slug}`}>
+              {blocker.team.name} has projects of its own, and the team goes with your account. Delete them on the team's{" "}
+              <AppLink href={teamWorkersPath(blocker.team.slug)} className="font-medium text-foreground underline underline-offset-4">
+                Workers tab
+              </AppLink>{" "}
+              first.
             </li>
           ) : (
             <li key={blocker.code}>{blocker.message}</li>

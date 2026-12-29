@@ -7,7 +7,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2, Trash2 } from "lucide-react";
-import { api, client, isErrorResponse, queryClient } from "@/api/client";
+import { isErrorResponse, queryClient, type client } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -147,7 +148,8 @@ function HostKeyDetails({ entry, busy, onRemove }: { entry: HostKeyEntry; busy: 
 
 /** Settings → Git → SSH host keys. */
 export function SshHostKeysSettings() {
-  const query = api.listGitSshHostKeys.useQuery({ queryKey: SSH_HOST_KEYS_QUERY_KEY, queryData: {} });
+  const { api, client, key } = useAccount();
+  const query = api.listGitSshHostKeys.useQuery({ queryKey: key(SSH_HOST_KEYS_QUERY_KEY), queryData: {} });
   const entries = query.data?.payload.hostKeys ?? [];
   const loaded = Boolean(query.data);
   const [openLabel, setOpenLabel] = useState<string | null>(null);

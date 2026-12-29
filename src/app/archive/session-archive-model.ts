@@ -20,6 +20,7 @@ import { countChats } from "@/app/chat-counts";
 import { mergedBranch } from "@/app/sidebar/branch-state";
 import type { SessionArchivePreview, SessionArchiveResult, SessionArchiveView, SessionUnarchiveResult } from "../../../contract";
 import type { ArchiveDialogRequest } from "./archive-dialogs";
+import { teamArchivePath } from "../../../shared/teams";
 import { archiveErrorMessage, archivedByLabel, formatDay, sendArchiveRequest } from "./archive-model";
 
 export type { SessionArchivePreview, SessionArchiveResult, SessionArchiveView, SessionUnarchiveResult };
@@ -53,18 +54,19 @@ export function useOpenHref() {
 }
 
 /** "Archived on Nov 24 by you": when and by whom, as the chat's notice and the Archived page say it. */
-export function archivedWhen(archive: Pick<SessionArchiveView, "archivedAt" | "archivedBy">, userId: string | null): string {
-  return `Archived on ${formatDay(archive.archivedAt)} by ${archivedByLabel(archive.archivedBy, userId)}`;
+export function archivedWhen(archive: Pick<SessionArchiveView, "archivedAt" | "archivedBy" | "archivedByName">, userId: string | null): string {
+  return `Archived on ${formatDay(archive.archivedAt)} by ${archivedByLabel(archive, userId)}`;
 }
 
 /**
  * Refreshes what an archive or unarchive changes: every list of sessions (the sidebar's list and the session table
  * share `getRecentChats`), the unseen chats, the projects' counts, the chats' pages (their notice and header), the
- * Archived page, and the pins (archiving unpins). The change feed refreshes them too, a moment later.
+ * Archived page, the pins (archiving unpins), and the teams' pages, which list their own chats. The change feed refreshes
+ * them too, a moment later.
  */
 export function refreshAfterSessionArchive() {
   return Promise.all(
-    [["getRecentChats"], ["getUnseenChats"], ["getProjects"], ["getProject"], ["getProjectChats"], ["getWorkspaceSessions"], ["getArchivedSessions"], ["getChatSession"], ["getSettings"]].map(
+    [["getRecentChats"], ["getUnseenChats"], ["getProjects"], ["getProject"], ["getProjectChats"], ["getWorkspaceSessions"], ["getArchivedSessions"], ["getChatSession"], ["getSettings"], ["getTeamWork"], ["getTeamArchive"]].map(
       (queryKey) => queryClient.invalidateQueries({ queryKey }),
     ),
   );
@@ -270,10 +272,12 @@ export async function unarchiveSessionsFlow(sessionIds: readonly string[], deps:
   const withBranch = refused.find((result) => result.code === "branch_archived" && result.branch);
   if (withBranch?.branch) deps.openDialog({ kind: "unarchive-session-branch", session: { id: withBranch.conversationId, name: withBranch.name ?? null }, branch: withBranch.branch });
   const others = refused.filter((result) => result !== withBranch);
-  if (restored.length)
+  if (restored.length) {
+    const list = restored.every((result) => result.ofTeam) ? "everyone's list" : "your list";
     toast(restored.length === 1 ? "Chat unarchived" : `${countChats(restored.length)} unarchived`, {
-      description: restored.length === 1 ? `${quoted(restored[0]!.name)} is back in your list, by its last activity.` : "They're back in your list, by their last activity.",
+      description: restored.length === 1 ? `${quoted(restored[0]!.name)} is back in ${list}, by its last activity.` : `They're back in ${list}, by their last activity.`,
     });
+  }
   if (others.length) toast.error(others.length === 1 ? "A chat was not unarchived" : `${countChats(others.length)} were not unarchived`, others[0]!.error);
 }
 
@@ -337,8 +341,8 @@ export async function archiveSessionsFlow(sessionIds: readonly string[], deps: S
  *
  * Conversations the user's teams read are archived for the user alone: the toast says "Archived for you",
  * that the teams still list them, frozen, and offers "Also archive for <team>" for each team that does, in place of
- * Show in Archived. `made`: the team archives made with this archive (the dialogs' checkboxes), which Undo takes back
- * with it.
+ * Show in Archived. A team's own chats are archived for the whole team: Show in Archived opens its Archive tab. `made`:
+ * the team archives made with this archive (the dialogs' checkboxes), which Undo takes back with it.
  */
 export function archivedToast(archived: readonly ArchivedResult[], deps: SessionArchiveDeps & { stopped?: string; made?: TeamArchivesMade }) {
   const one = archived.length === 1;
@@ -347,9 +351,12 @@ export function archivedToast(archived: readonly ArchivedResult[], deps: Session
   const teams = teamsReaching(archived);
   const listing = teams.filter((team) => team.listing.length);
   const branchWords = branch ? `Its branch ${branch.branchName} is merged and has no other live chat.` : null;
+  // The team whose own chats they are, when all of them are one's: they left every member's list, for its Archive tab.
+  const ofTeam = archived[0]!.ofTeam && archived.every((result) => result.ofTeam?.slug === archived[0]!.ofTeam!.slug) ? archived[0]!.ofTeam : null;
+  const list = ofTeam ? "everyone's list" : "your list";
   const description = teams.length
     ? [teamsWords(archived, teams), branchWords].filter(Boolean).join(" ")
-    : (branchWords ?? (one ? `${quoted(archived[0]!.name)} left your list. It's read-only until you unarchive it.` : "They left your list. They're read-only until you unarchive them."));
+    : (branchWords ?? (one ? `${quoted(archived[0]!.name)} left ${list}. It's read-only until you unarchive it.` : `They left ${list}. They're read-only until you unarchive them.`));
   const made = (deps.made ?? []).filter((entry) => entry.created.length);
   // Undo takes back the team archives made with it first, then the user's own.
   const undo = async () => {
@@ -375,7 +382,7 @@ export function archivedToast(archived: readonly ArchivedResult[], deps: Session
       primary: true,
       onClick: () => deps.openDialog({ kind: "archive", branches: [{ projectId: branch.projectId, projectSlug: branch.projectSlug, branchName: branch.branchName, branchId: branch.branchId }] }),
     });
-  else if (!alsoForTeams.length) actions.push({ label: "Show in Archived", onClick: () => deps.openHref(archivedSessionsHref()) });
+  else if (!alsoForTeams.length) actions.push({ label: "Show in Archived", onClick: () => deps.openHref(ofTeam ? teamArchivePath(ofTeam.slug) : archivedSessionsHref()) });
   const title = teams.length ? (one ? "Archived for you" : `${countChats(archived.length)} archived for you`) : one ? "Chat archived" : `${countChats(archived.length)} archived`;
   toast(title, { description: deps.stopped ? `${description} ${deps.stopped}` : description, actions });
 }

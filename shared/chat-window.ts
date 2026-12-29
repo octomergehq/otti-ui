@@ -15,19 +15,32 @@
  *   selected) while the conversation head is still H;
  * - `viewHead=H`: instead of `head`, the head the view was made under, when
  *   the client keeps its branch while the head moves (a search destination);
- * - `outline=full`: the client holds no current outline;
- * - `around=X`: display the path through X with the window centered on it.
+ * - `outline=full`: the client holds no current outline; with `held=D`, one
+ *   that describes the leading D items as they were under the head `viewHead`;
+ * - `around=X`: display the path through X with the window centered on it;
+ * - `keep=X`, up to `MAX_KEPT_ITEMS` times, in the order of the path after one
+ *   that is edited: items the client can't do without, because its reader has
+ *   them in view or edits them: a response that takes the place of what the
+ *   client holds has them, too, with the path around the first two and the last;
+ * - `sections=1`: the client takes a long path in sections: its outline can
+ *   have gaps (`ChatOutlineGap`), which the client fills section by section.
  * `GET .../history?leaf=L&from=D&limit=N` returns the path items at depths
- * [D, D+N) above leaf L, `GET .../items/:itemId` one full item body, and
- * `GET .../calls/:toolCallId` the id of the item holding a tool call.
+ * [D, D+N) above leaf L, fewer where a section ends, and with `outline=1` the
+ * outline of the section that holds them; `GET .../items/:itemId` one full
+ * item body, and `GET .../calls/:toolCallId` the id of the item holding a
+ * tool call.
  */
 import type { Conversation, MessageContext, ResponseNode } from "./conversation";
-import { buildChatOutline, mergeChatOutline, outlineFacts, type ChatOutline } from "./chat-outline";
+import { buildChatOutline, fillOutlineGap, mergeChatOutline, outlineFacts, type ChatOutline, type ChatOutlineSection } from "./chat-outline";
 
 export const CHAT_WINDOW_VERSION = 1;
 /** Items a client requests per window or history page. */
 export const DEFAULT_CHAT_WINDOW_SIZE = 40;
 export const MAX_CHAT_WINDOW_SIZE = 200;
+/** How many items a client can name to keep. */
+export const MAX_KEPT_ITEMS = 48;
+/** What a page that shows a chat asks for with it. */
+export const CHAT_WINDOW_QUERY = { window: DEFAULT_CHAT_WINDOW_SIZE, sections: 1 } as const;
 
 export type ChatWindowItemMeta = {
   /** 0-based position on the displayed path. */
@@ -80,8 +93,9 @@ export type ChatWindow = {
   /**
    * The outline of the whole displayed path: which items stay visible
    * and how tool work folds (`shared/chat-outline.ts`). A `window` carries it
-   * whole; a `delta` carries it from the first changed depth (`outline.from`),
-   * or not at all when it did not change. A client's merged view holds it whole.
+   * whole, with a gap for the sections of a long path that are not loaded; a
+   * `delta` carries it from the first changed depth (`outline.from`), or not at
+   * all when it did not change. A client's merged view holds it whole.
    */
   outline?: ChatOutline;
 };
@@ -96,6 +110,8 @@ export type ChatHistoryPage = {
   leafDepth: number;
   responses: Record<string, ResponseNode>;
   items: Record<string, ChatWindowItemMeta>;
+  /** The outline of the section of the path that holds the page, for a client that holds a gap there. */
+  outline?: ChatOutlineSection;
 };
 
 /** One full (unsummarized) item. */
@@ -355,9 +371,10 @@ export function mergeConversationWindow(current: Conversation | undefined, incom
 }
 
 /**
- * Add a history page to the view. The page applies only while its leaf is
- * still on the displayed path at the same depth; otherwise the path changed
- * while it loaded and the rows request it again.
+ * Add a history page to the view, and the outline of its section where the
+ * view has a gap. The page applies only while its leaf is still on the
+ * displayed path at the same depth; otherwise the path changed while it
+ * loaded and the rows request it again.
  */
 export function mergeHistoryPage(current: WindowedConversation, page: ChatHistoryPage): WindowedConversation | null {
   const leafMeta = current.window.items[page.leaf];
@@ -376,7 +393,9 @@ export function mergeHistoryPage(current: WindowedConversation, page: ChatHistor
     items[id] = meta;
     idByDepth.set(meta.depth, id);
   }
-  return { ...current, responses, window: { ...current.window, items } };
+  const held = current.window.outline;
+  const outline = held && page.outline ? fillOutlineGap(held, page.outline) : held;
+  return { ...current, responses, window: { ...current.window, items, ...(outline ? { outline } : {}) } };
 }
 
 /** Replace one item with its full body, keeping its window metadata. Its
@@ -400,59 +419,11 @@ export function loadedPathItems(conversation: WindowedConversation): ResponseNod
     .map(([id]) => conversation.responses[id]!);
 }
 
-/** Item ids by depth for the whole path; undefined where an item is not loaded. */
-export function pathIdsByDepth(conversation: WindowedConversation): Array<string | undefined> {
-  const ids: Array<string | undefined> = new Array(conversation.window.path.length).fill(undefined);
+/** The loaded items of the path, by depth. */
+export function loadedIdsByDepth(conversation: WindowedConversation): Map<number, string> {
+  const ids = new Map<number, string>();
   for (const [id, meta] of Object.entries(conversation.window.items)) {
-    if (meta.depth < ids.length && conversation.responses[id]) ids[meta.depth] = id;
+    if (meta.depth < conversation.window.path.length && conversation.responses[id]) ids.set(meta.depth, id);
   }
   return ids;
-}
-
-/** Contiguous depth ranges [from, to) that are not loaded, within [start, end). */
-export function missingDepthRanges(ids: ReadonlyArray<string | undefined>, start: number, end: number): Array<[number, number]> {
-  const ranges: Array<[number, number]> = [];
-  let from: number | null = null;
-  for (let depth = Math.max(0, start); depth < Math.min(end, ids.length); depth++) {
-    if (ids[depth] === undefined) from ??= depth;
-    else if (from !== null) {
-      ranges.push([from, depth]);
-      from = null;
-    }
-  }
-  if (from !== null) ranges.push([from, Math.min(end, ids.length)]);
-  return ranges;
-}
-
-/**
- * History pages to request around the rendered rows [first, last]: the
- * missing rows within `prefetch` rows of them, nearest first. A page extends
- * through further missing rows up to `pageSize`, so scrolling loads full
- * pages rather than one request per few rows.
- */
-export function historyPagesToLoad(
-  ids: ReadonlyArray<string | undefined>,
-  first: number,
-  last: number,
-  prefetch: number,
-  pageSize: number,
-): Array<[number, number]> {
-  const pages: Array<[number, number]> = [];
-  for (const [from, to] of missingDepthRanges(ids, first - prefetch, last + 1 + prefetch)) {
-    if (from < first) {
-      // Above the rendered rows: the page ending nearest to them.
-      const end = Math.min(to, first);
-      let start = end - 1;
-      while (start > 0 && ids[start - 1] === undefined && end - start < pageSize) start--;
-      pages.push([start, end]);
-    }
-    if (to > first) {
-      // Rendered or below: the page starting nearest to the rendered rows.
-      const start = Math.max(from, first);
-      let end = start + 1;
-      while (end < ids.length && ids[end] === undefined && end - start < pageSize) end++;
-      pages.push([start, end]);
-    }
-  }
-  return pages;
 }

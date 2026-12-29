@@ -8,6 +8,7 @@
  */
 import { useMemo } from "react";
 import { api } from "@/api/client";
+import { useAccount } from "@/app/account-scope";
 import { GIT_PROVIDER_DESCRIPTORS, type GitProviderDescriptor, type GitProviderId } from "../../../shared/git-providers";
 import { BUILT_IN_GIT_HOST_KINDS, hostKindLookup, type EffectiveGitHostKind, type HostKindLookup } from "../../../shared/git-host-kinds";
 
@@ -29,18 +30,23 @@ const BUILT_IN_KINDS: EffectiveGitHostKind[] = BUILT_IN_GIT_HOST_KINDS.map((rule
 /**
  * The view, from the account's settings. While they load, `providers` is undefined; when they can't be read, the
  * view is SSH's alone, which every edition offers (the server refuses what isn't offered either way).
+ *
+ * A team reaches its repositories with keys and tokens of its own: a member's connection to a provider (GitHub's grant)
+ * would give everyone in the team all of that member's repositories, so none is offered there.
  */
 export function useGitProviders(): GitProvidersView {
+  const forTeam = !!useAccount().team;
   const settings = api.getSettings.useQuery({ queryKey: ["getSettings"], queryData: {} });
   const payload = settings.data?.status === 200 ? settings.data.payload : null;
   return useMemo(() => {
-    const providers = payload ? payload.installation.gitProviders : settings.isError ? [GIT_PROVIDER_DESCRIPTORS.ssh] : undefined;
-    const connectedIds = new Set<string>(payload?.connectedGitProviders ?? []);
+    const offered = payload ? payload.installation.gitProviders : settings.isError ? [GIT_PROVIDER_DESCRIPTORS.ssh] : undefined;
+    const providers = forTeam ? offered?.filter((provider) => !provider.repositories) : offered;
+    const connectedIds = new Set<string>(forTeam ? [] : (payload?.connectedGitProviders ?? []));
     const claimedHosts = new Map<string, GitProviderDescriptor>();
     for (const provider of providers ?? []) if (provider.host && connectedIds.has(provider.id)) claimedHosts.set(provider.host, provider);
     const hostKinds = payload?.gitHostKinds ?? BUILT_IN_KINDS;
     return { providers, connected: (id: string) => connectedIds.has(id), claimedHosts, hostKinds, kindOf: hostKindLookup(hostKinds) };
-  }, [payload, settings.isError]);
+  }, [payload, settings.isError, forTeam]);
 }
 
 /** A provider's descriptor: the offered one, else what r5d knows of it (a remote of a provider the installation

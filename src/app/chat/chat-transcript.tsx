@@ -4,7 +4,7 @@
  * and turn dividers. `transcript-model.ts` lays the rows out; this module
  * draws them.
  */
-import { createContext, memo, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { createContext, memo, useContext, useEffect, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   Brain,
   ChevronDown,
@@ -21,6 +21,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Trash2,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -38,13 +39,14 @@ import type { ResponseNode, ToolCall } from "../../../shared/conversation";
 import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { ChatOutlineItem, ChatOutlineWork } from "../../../shared/chat-outline";
 import { outlineStepCallRoles, toolCallLineStats } from "../../../shared/chat-outline";
-import { toolEntries, isToolRecord } from "../../../shared/tool-display-data";
+import { toolEntries, isQuestionReplyResult, isToolRecord } from "../../../shared/tool-display-data";
 import { sentByName, withoutWorkerNames, type MessageSentBy } from "../../../shared/message-origin";
 import { shownSelectionOf } from "../../../shared/model-selection";
 import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import { useChatAccess, useNamesWorkers } from "./chat-access";
 import { useChatPins } from "./chat-pins";
 import { ChatExpansionLoader, ChatExpansionScope, useTranscriptOpen } from "./chat-expansion-state";
+import { answerDeletions, callDeletion, itemDeletion, workDeletion, type DeletedItemKind, type TranscriptDeletion } from "./delete-from-chat";
 import { ToolRenderBoundary } from "./invalid-tool";
 import { isMcpCallName } from "./mcp-apps/tool-names";
 import { McpAppSlot } from "./mcp-apps/slot";
@@ -60,7 +62,7 @@ import { TransferFileAction, TransferFilesView, useTransferCallOf } from "./save
 import { PartDisclosure } from "./tool-code-box";
 import type { StreamingToolCall } from "./use-chat";
 import type { AgentModelRequestStatus } from "./agent-start-status";
-import type { TranscriptItem, TranscriptPartRow, TranscriptRow } from "./transcript-model";
+import type { TranscriptItems, TranscriptPartRow, TranscriptRow } from "./transcript-model";
 import { hasStepText, itemWorkerLabel, stepThinking, workRowContent } from "./transcript-model";
 import { clockRange, clockTime, elapsedLabel, plainLine } from "./transcript-words";
 import { formatConversationTimestamp } from "./utils";
@@ -70,25 +72,24 @@ import { transcriptItemHref } from "./transcript-link";
 /** A call's recorded result on the path. */
 export type TranscriptResult = { depth: number; itemId: string; entry: ToolResultNode; node: ResponseNode };
 
-const workerLabelsByItems = new WeakMap<readonly TranscriptItem[], string[]>();
+const workerLabelsByItems = new WeakMap<TranscriptItems, string[]>();
 /**
  * The workers the loaded items' records name: each step's worker (`fileOrigin`),
  * a sending agent's or shell's, a message's move. A teammate's read leaves them
  * out of the platform's notices where a template quotes one without the word
  * "worker" (`withoutWorkerNames`); the transcript provides them to its
- * other rows (`RecordedWorkersContext`). Computed once per items array.
+ * other rows (`RecordedWorkersContext`). Computed once for the same items.
  */
-export function recordedWorkerLabels(items: readonly TranscriptItem[]): string[] {
+export function recordedWorkerLabels(items: TranscriptItems): string[] {
   const known = workerLabelsByItems.get(items);
   if (known) return known;
   const labels = new Set<string>();
   const add = (value: unknown) => {
     if (typeof value === "string" && value) labels.add(value);
   };
-  for (const item of items) {
+  for (const item of items.loaded) {
     if (item.meta?.worker) add(item.meta.worker);
-    const node = item.node as unknown as Record<string, unknown> | undefined;
-    if (!node) continue;
+    const node = item.node as unknown as Record<string, unknown>;
     const origin = node.fileOrigin;
     if (isToolRecord(origin) && isToolRecord(origin.worker)) add(origin.worker.label);
     if (isToolRecord(node.origin)) add(node.origin.workerLabel);
@@ -103,7 +104,7 @@ export function recordedWorkerLabels(items: readonly TranscriptItem[]): string[]
 }
 
 export type TranscriptContextValue = {
-  items: TranscriptItem[];
+  items: TranscriptItems;
   /** Results on the displayed path by tool call id, in depth order. */
   results: Map<string, TranscriptResult[]>;
   /** Leading path items on the head's branch. */
@@ -121,6 +122,8 @@ export type TranscriptContextValue = {
   onMoveHead?: (itemId: string) => void;
   /** Copy the branch ending at an item into a new chat. */
   onFork?: (itemId: string) => void;
+  /** Ask whether to delete something of the chat for good. Absent: nobody deletes anything in it here. */
+  onDelete?: (target: TranscriptDeletion) => void;
   /**
    * Why the conversation can't move its head (`cliHeadMoveRefusal`): a CLI agent runs it in its own session, which
    * can't go back. Continue from here and Edit message are disabled and say so; Fork stays. Null or absent when it can.
@@ -301,11 +304,11 @@ function Outcome({ pieces }: { pieces: ToolRowOutcome[] }) {
 }
 
 /** On the divider above the later messages the chat leaves behind (Continue from here): who took it back, when a teammate
- * with prompt access did. */
+ * with prompt access did, or somebody in a team's own chat. */
 function HeadMarker() {
   const { headMovedBy } = useTranscript();
   const access = useChatAccess();
-  const mover = headMovedBy ? (access.readOnly && access.viewerId === headMovedBy.userId ? "You" : sentByName(headMovedBy)) : null;
+  const mover = headMovedBy ? (access.viewerId && access.viewerId === headMovedBy.userId ? "You" : sentByName(headMovedBy)) : null;
   return (
     <span className="flex shrink-0 items-center gap-[5px] whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300" title="The next message continues from here">
       <span aria-hidden className="size-1.5 rounded-full bg-primary/60" />
@@ -344,17 +347,16 @@ function BranchArrows({ siblings, current }: { siblings: string[]; current: stri
  * read of a shared session shows the timestamp, model and effort only, no
  * worker (`useNamesWorkers`).
  */
-function ItemMenuHeader({ itemId, depth, time }: { itemId: string; depth?: number; time?: string }) {
+function ItemMenuHeader({ itemId, time }: { itemId: string; time?: string }) {
   const { items } = useTranscript();
   const modelProviders = useContext(TranscriptModelProvidersContext);
   const namesWorkers = useNamesWorkers();
-  const resolvedDepth = depth !== undefined && items[depth]?.id === itemId ? depth : items.findIndex((candidate) => candidate.id === itemId);
-  const item = resolvedDepth >= 0 ? items[resolvedDepth] : undefined;
-  const selection = item?.node ? shownSelectionOf(item.node.context) : undefined;
+  const item = items.find(itemId);
+  const selection = item ? shownSelectionOf(item.node.context) : undefined;
   const shared = useSharedSessionModel(selection?.model);
   const stamp = time ? formatConversationTimestamp(time) : null;
   const model = selection ? recordedModelChip(modelProviders, selection, shared) : null;
-  const worker = namesWorkers && resolvedDepth >= 0 ? itemWorkerLabel(items, resolvedDepth) : undefined;
+  const worker = namesWorkers && item ? itemWorkerLabel(items, item.depth) : undefined;
   if (!stamp && !model && !worker) return null;
   return (
     <>
@@ -377,27 +379,101 @@ function ItemMenuHeader({ itemId, depth, time }: { itemId: string; depth?: numbe
   );
 }
 
+/** What an item's menu is on: a tool call, its result, a result whose call is not on the path (`orphan`), or the item as
+ * the transcript shows it. */
+export type ItemMenuKind = "call" | "result" | "orphan" | Exclude<DeletedItemKind, "result">;
+
+/** The ⋯ button of a menu, named for what the menu is on ("Message actions"). */
+function MenuButton({ on, className, ...props }: { on: string } & ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={cn(
+        "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-foreground",
+        className,
+      )}
+      aria-label={`${on} actions`}
+    >
+      <EllipsisVertical className="size-3.5" />
+    </button>
+  );
+}
+
+const MENU_ON: Partial<Record<ItemMenuKind, string>> = { call: "Tool call", result: "Result", orphan: "Result", question: "Question", request: "Request", answer: "Answer" };
+
+/** Delete… at the end of a menu, which opens the dialog that asks first. */
+function DeleteMenuItem({ target }: { target: TranscriptDeletion }) {
+  const { onDelete, agentRunning, branchActionPending } = useTranscript();
+  return (
+    <DropdownMenuItem variant="destructive" disabled={agentRunning || branchActionPending} onSelect={() => onDelete?.(target)}>
+      <Trash2 />
+      Delete {target.what}…
+    </DropdownMenuItem>
+  );
+}
+
+/** Delete… of an item's menu, looked up only while the menu is open. A result goes with its call. */
+function DeleteItem({ itemId, kind, toolCallId }: { itemId: string; kind: ItemMenuKind; toolCallId?: string }) {
+  const { items, results } = useTranscript();
+  const item = items.find(itemId);
+  if (!item || kind === "result" || (kind === "call" && !toolCallId)) return null;
+  const { node, depth } = item;
+  const answered =
+    node.type === "assistant_message" &&
+    toolEntries(node.toolCalls).some((call) => isToolRecord(call) && (results.get(String(call.id)) ?? []).some((result) => isQuestionReplyResult(result.entry.result)));
+  const targets =
+    kind === "call"
+      ? [callDeletion(itemId, toolCallId!, depth)]
+      : kind === "answer"
+        ? answerTargets(node, depth, items)
+        : [itemDeletion(kind === "orphan" ? "result" : kind, node, depth, answered)];
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {targets.map((target) => (
+        <DeleteMenuItem key={target.what} target={target} />
+      ))}
+    </>
+  );
+}
+
+/** What the card of the reply `node` to a question deletes. The step that asked is above it, loaded with its row. */
+function answerTargets(node: ResponseNode, depth: number, items: TranscriptItems): TranscriptDeletion[] {
+  const replies = node.type === "tool_result" ? toolEntries(node.toolResults).flatMap((entry) => (isToolRecord(entry) && isQuestionReplyResult(entry.result) ? [{ id: String(entry.toolCallId), reply: entry.result }] : [])) : [];
+  const asked = items.loaded.findLast(
+    ({ depth: above, node: step }) => above < depth && step.type === "assistant_message" && toolEntries(step.toolCalls).some((call) => isToolRecord(call) && replies.some((reply) => reply.id === call.id)),
+  )?.node;
+  return answerDeletions(
+    node,
+    depth,
+    asked && !hasStepText(asked) ? asked : undefined,
+    replies.reduce((sum, { reply }) => sum + (reply.dismissed ? 0 : reply.answers.length), 0),
+    replies.some(({ reply }) => Array.isArray(reply.attachments) && reply.attachments.length > 0),
+  );
+}
+
 /** The ⋯ menu of a part or a visible message: each is its own conversation item. */
 export function ItemMenu({
   itemId,
-  depth,
   kind,
+  toolCallId,
   time,
   text,
   onEdit,
   className,
 }: {
   itemId: string;
-  /** The item's depth on the displayed path, for O(1) lookup of its context and worker. */
-  depth?: number;
-  kind: "call" | "result" | "message" | "notice";
+  kind: ItemMenuKind;
+  /** The call the menu is on, once it has ended: it can be deleted. */
+  toolCallId?: string;
   time?: string;
   /** A message's text, for Copy message. */
   text?: string;
   onEdit?: () => void;
   className?: string;
 }) {
-  const { onMoveHead, onFork, headId, agentRunning, branchActionPending, headMoveRefusal, projectId, branchName, sessionId } = useTranscript();
+  const { onMoveHead, onFork, onDelete, headId, agentRunning, branchActionPending, headMoveRefusal, projectId, branchName, sessionId } = useTranscript();
   const access = useChatAccess();
   const { pinned, setPinned } = useChatPins();
   const isPinned = pinned.has(itemId);
@@ -412,19 +488,10 @@ export function ItemMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-foreground",
-            className,
-          )}
-          aria-label={kind === "call" ? "Tool call actions" : kind === "result" ? "Result actions" : "Message actions"}
-        >
-          <EllipsisVertical className="size-3.5" />
-        </button>
+        <MenuButton on={MENU_ON[kind] ?? "Message"} className={className} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-60 max-w-[min(20rem,calc(100vw-2rem))]">
-        <ItemMenuHeader itemId={itemId} depth={depth} time={time} />
+        <ItemMenuHeader itemId={itemId} time={time} />
         {showsEdit ? (
           <DropdownMenuItem
             disabled={agentRunning || branchActionPending || !!refusal}
@@ -445,7 +512,7 @@ export function ItemMenu({
             aria-describedby={refusal ? reasonId : undefined}
           >
             <CornerUpLeft />
-            {kind === "result" ? "Continue from this result" : "Continue from here"}
+            {kind === "result" || kind === "orphan" ? "Continue from this result" : "Continue from here"}
           </DropdownMenuItem>
         ) : null}
         {refusal ? (
@@ -476,6 +543,7 @@ export function ItemMenu({
           <Copy />
           Copy reference
         </DropdownMenuItem>
+        {onDelete ? <DeleteItem itemId={itemId} kind={kind} toolCallId={toolCallId} /> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -484,17 +552,19 @@ export function ItemMenu({
 // ---------------------------------------------------------------------------
 // Segment lines
 
-/** A folded segment's line: "Worked for 39m 20s · 3 failed", and open, its clock range. */
+/** A folded segment's line: "Worked for 39m 20s · 3 failed", and open, its clock range. Its ⋯ menu deletes all of it; a
+ * phone, where menus don't wait for a pointer, shows it only on an open one. */
 export function SegmentLine({ block, open, onToggle, detached }: { block: ChatOutlineWork; open: boolean; onToggle: () => void; detached: boolean }) {
+  const { onDelete } = useTranscript();
   const label = segmentLabel(block.calls, block.orphans?.length ?? 0, block.notices ?? 0, elapsedLabel(block.start, block.end));
   const range = open ? clockRange(block.start, block.end) : null;
   return (
-    <div className={cn(detached && DETACHED)}>
+    <div className={cn("group/segment flex items-center", detached && DETACHED)}>
       <button
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className={cn(LINE, LINE_HOVER, "w-fit max-w-[calc(100%+6px)] cursor-pointer overflow-hidden text-left", open && "w-[calc(100%+6px)]")}
+        className={cn(LINE, LINE_HOVER, "max-w-[calc(100%+6px)] cursor-pointer overflow-hidden text-left", open && "flex-1")}
       >
         {open ? <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 truncate tabular-nums text-slate-600 dark:text-slate-300">{label}</span>
@@ -506,6 +576,16 @@ export function SegmentLine({ block, open, onToggle, detached }: { block: ChatOu
         ) : null}
         {range ? <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{range}</time> : null}
       </button>
+      {onDelete ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <MenuButton on="Work" className={cn("ml-auto md:opacity-0 md:group-hover/segment:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100", !open && "max-md:hidden")} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DeleteMenuItem target={workDeletion(block)} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </div>
   );
 }
@@ -552,6 +632,12 @@ export function EarlierLine({ count, onShow }: { count: number; onShow: () => vo
       </button>
     </div>
   );
+}
+
+/** A section of the chat that isn't loaded: a message's placeholder over and over, for as long as its rows are. */
+function SectionPlaceholder({ height }: { height: number }) {
+  const bar = (top: number) => `linear-gradient(transparent ${top}px, var(--muted) ${top}px ${top + 12}px, transparent ${top + 12}px)`;
+  return <div aria-hidden data-loading className="bg-repeat-y" style={{ height, backgroundImage: `${bar(26)}, ${bar(46)}`, backgroundSize: "66% 84px, 50% 84px" }} />;
 }
 
 /** Depths not loaded yet inside an open segment. */
@@ -617,7 +703,7 @@ export type CallView = {
 /** Resolve a part row's call, its result and its state from the loaded items. */
 export function useCallView(row: TranscriptPartRow): CallView | null {
   const { items, results, active, headOnPath, turnDepth, agentRunning } = useTranscript();
-  const item = items[row.depth];
+  const item = items.at(row.depth);
   const node = item?.node;
   return useMemo(() => {
     if (node?.type !== "assistant_message") return null;
@@ -634,7 +720,7 @@ export function useCallView(row: TranscriptPartRow): CallView | null {
     const onBranch = activeCall ? (below.find((candidate) => candidate.depth < active) ?? (headOnPath ? undefined : below[0])) : below[0];
     const detached = activeCall && !onBranch ? below.find((candidate) => candidate.depth >= active) : undefined;
     const withSiblings = (result: TranscriptResult | undefined) =>
-      result ? { ...result, siblings: items[result.depth]?.meta?.siblings } : undefined;
+      result ? { ...result, siblings: items.at(result.depth)?.meta?.siblings } : undefined;
     const running = agentRunning && !onBranch && row.depth >= turnDepth && !row.detached;
     // A step's branch arrows show on its first row.
     const first = outlineStepCallRoles(node.toolCalls, row.itemBlock).indexOf("work") === row.index;
@@ -769,7 +855,7 @@ function ResultPart({ view, result, faded }: { view: CallView; result: NonNullab
         right={
           <>
             <time className="tabular-nums">{clockTime(time)}</time>
-            <ItemMenu itemId={result.itemId} depth={result.depth} kind="result" time={time} />
+            <ItemMenu itemId={result.itemId} kind="result" time={time} />
           </>
         }
       >
@@ -825,7 +911,9 @@ export function CallRowView({ view, nested, detached }: { view: CallView; nested
                       </span>
                     ) : null}
                     {callTime ? <time className="tabular-nums">{clockTime(callTime)}</time> : null}
-                    {view.callItem ? <ItemMenu itemId={view.callItem.id} depth={view.callItem.depth} kind="call" time={callTime} /> : null}
+                    {view.callItem ? (
+                      <ItemMenu itemId={view.callItem.id} kind="call" toolCallId={view.state === "done" || view.state === "no-result" ? callId : undefined} time={callTime} />
+                    ) : null}
                   </>
                 }
               >
@@ -875,7 +963,7 @@ export function PartRowView({ row }: { row: TranscriptPartRow }) {
   const view = useCallView(row);
   if (row.kind === "notice") return <NoticeRowView row={row} />;
   if (row.kind === "orphan") {
-    const node = items[row.depth]?.node;
+    const node = items.at(row.depth)?.node;
     const entry = node?.type === "tool_result" ? toolEntries(node.toolResults)[row.index] : undefined;
     return <OrphanRowView row={row} entry={entry} node={node} />;
   }
@@ -906,7 +994,7 @@ function OrphanRowView({ row, entry, node }: { row: TranscriptPartRow; entry: To
       </button>
       {open ? (
         <div className="mb-2.5 ml-5 mt-0.5">
-          <PartHeader title="Result" right={<><time className="tabular-nums">{clockTime(time)}</time><ItemMenu itemId={node.id} depth={row.depth} kind="result" time={time} /></>} />
+          <PartHeader title="Result" right={<><time className="tabular-nums">{clockTime(time)}</time><ItemMenu itemId={node.id} kind="orphan" time={time} /></>} />
           {/* Its step, as a result part has it: the files it names open on that step's worker. */}
           <WorkerFileOriginContext.Provider value={node.fileOrigin ?? null}>
             <ChatExpansionScope scope={node.id}>
@@ -931,7 +1019,7 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
   const { items } = useTranscript();
   const [open, setOpen] = useTranscriptOpen(`row:${row.id}:notice`);
   const namesWorkers = useNamesWorkers();
-  const node = items[row.depth]?.node;
+  const node = items.at(row.depth)?.node;
   // A finished transfer's notice names the file and the outcome; older notices show their text.
   const transfer = useTransferNoticeSummary(node?.type === "user_message" ? node.artifactTransferFinished : undefined);
   // The call that started it: an upload's files are in its input, read with its step.
@@ -948,7 +1036,7 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
   // A branch can start with a notice: a stopped chat continued from an
   // earlier point delivers the notices its Stop held first. Its row then
   // carries the branch arrows, as a call's does.
-  const siblings = items[row.depth]?.meta?.siblings;
+  const siblings = items.at(row.depth)?.meta?.siblings;
   const branches = siblings && siblings.length > 1 ? (
     <>
       <Separator />
@@ -978,7 +1066,7 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
             right={
               <>
                 <time className="tabular-nums">{clockTime(time)}</time>
-                <ItemMenu itemId={node.id} depth={row.depth} kind="notice" time={time} text={text} />
+                <ItemMenu itemId={node.id} kind="notice" time={time} text={text} />
               </>
             }
           >
@@ -1046,9 +1134,9 @@ export function ThinkingRowView({ id, thinking, nested, detached, streaming = fa
  */
 export function WorkRowView({ row }: { row: Extract<TranscriptRow, { type: "work" }> }) {
   const { items } = useTranscript();
-  const item = items[row.depth];
-  const content = useMemo(() => (item?.node && item.id ? workRowContent(item, row.block, row.itemBlock) : null), [item, row.block, row.itemBlock]);
-  if (!item?.node || !item.id || !content) return <GapLine nested={row.nested} />;
+  const item = items.at(row.depth);
+  const content = useMemo(() => (item ? workRowContent(item, row.block, row.itemBlock) : null), [item, row.block, row.itemBlock]);
+  if (!item || !content) return <GapLine nested={row.nested} />;
   const id = item.id;
   const thinking = content.thinking ? stepThinking(item.node) : undefined;
   return (
@@ -1149,6 +1237,8 @@ export const TranscriptRowView = memo(function TranscriptRowView({ row, onToggle
       return <PartRowView row={row} />;
     case "divider":
       return <TurnDivider row={row} />;
+    case "gap":
+      return <SectionPlaceholder height={row.height} />;
   }
 });
 
@@ -1174,8 +1264,9 @@ export function StreamingLiveHeader({ calls, start }: { calls: number; start: st
 // ---------------------------------------------------------------------------
 // Visible items
 
-/** A message's ⋯ menu beside it (positioned by `className`), shown on hover and focus; always on touch screens. */
-export function MessageActions({ itemId, depth, time, text, onEdit, className }: { itemId: string; depth?: number; time?: string; text?: string; onEdit?: () => void; className?: string }) {
+/** The ⋯ menu of a message, a card, a question or an answer, beside it (positioned by `className`): shown on hover and
+ * focus, always on touch screens. */
+export function MessageActions({ className, kind = "message", ...item }: { itemId: string; kind?: ItemMenuKind; time?: string; text?: string; onEdit?: () => void; className?: string }) {
   return (
     <div
       className={cn(
@@ -1183,7 +1274,7 @@ export function MessageActions({ itemId, depth, time, text, onEdit, className }:
         className,
       )}
     >
-      <ItemMenu itemId={itemId} depth={depth} kind="message" time={time} text={text} onEdit={onEdit} />
+      <ItemMenu {...item} kind={kind} />
     </div>
   );
 }

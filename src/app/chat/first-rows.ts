@@ -3,8 +3,9 @@
  * items its first rows show are loaded before the page shows them.
  */
 import type { ChatSessionClient } from "../../../shared/chat-session-client";
-import { DEFAULT_CHAT_WINDOW_SIZE, pathIdsByDepth } from "../../../shared/chat-window";
-import { buildTranscriptRows, missingDepths, resolveTranscriptOutline, type TranscriptItem } from "./transcript-model";
+import { outlineGapAt } from "../../../shared/chat-outline";
+import { DEFAULT_CHAT_WINDOW_SIZE } from "../../../shared/chat-window";
+import { buildTranscriptRows, missingDepths, resolveTranscriptOutline, transcriptItems } from "./transcript-model";
 
 /** More rows than a tall window shows. */
 const FIRST_ROWS = 24;
@@ -14,9 +15,11 @@ const LOAD_GAP = 8;
 /** Loads the items that the chat's first rows show and `client` doesn't hold: folded work, which needs none, loads
  * nothing. What fails to load loads again as its row shows. */
 export async function loadFirstRows(client: ChatSessionClient): Promise<void> {
+  // A long chat starts with a gap: the section there says what its rows are.
+  if (outlineGapAt(client.getState().conversation.window.outline, 0)) await client.loadSection(0);
   const { conversation } = client.getState();
   const { path, outline } = conversation.window;
-  const items = pathIdsByDepth(conversation).map((id, depth): TranscriptItem => ({ depth, id, node: id ? conversation.responses[id] : undefined }));
+  const items = transcriptItems(conversation, new Map());
   const { rows } = buildTranscriptRows({
     items,
     outline: resolveTranscriptOutline(items, outline, { active: path.active, headOnPath: true }),

@@ -6,7 +6,7 @@
  * (`purpose` chat) and the New branch dialog (`purpose` branch) offer none and show this instead, as the pages of a
  * branch the project doesn't have yet do (`purpose` page), with the way on: the project's Repository settings, where the
  * remote is set up (or replaced, or added, or the project started without one), Import repository once a check read the
- * repository, and Retry import.
+ * repository, and Retry import. On a team's own project its admins do that, and its other members read so.
  */
 import { Link } from "@richie-router/react";
 import { Loader2 } from "lucide-react";
@@ -14,6 +14,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ImportRepositoryPanel, RetryImportPanel } from "./SshRemoteSetup";
 import { continuing, importProgressText, importReadyOf, importStateOf, type ProjectRepositoryView } from "./ssh-remote-helpers";
 import { PRODUCT_NAME } from "@/app/product-name";
+import { useProjectTeam } from "@/app/project/project-team";
 
 export function ProjectHistoryNotice({ project, view, purpose, onNavigate }: {
   project: { id: string; slug: string };
@@ -24,6 +25,7 @@ export function ProjectHistoryNotice({ project, view, purpose, onNavigate }: {
 }) {
   const state = importStateOf(view);
   const step = importProgressText(view);
+  const team = useProjectTeam(project.id);
   const name = <span className="font-medium text-foreground">{project.slug}</span>;
   const missing = purpose === "chat" ? "no branch to start a chat on" : purpose === "branch" ? "no branch to start a new branch from" : "no branches";
   const then = purpose === "chat" ? "a new chat can then start on its branch" : "its first branch then shows up";
@@ -45,6 +47,10 @@ export function ProjectHistoryNotice({ project, view, purpose, onNavigate }: {
           <span>
             Importing {name}&apos;s repository{step ? `: ${continuing(step)}.` : "…"} Once it is imported, {then}.
           </span>
+        </p>
+      ) : team && team.role !== "admin" ? (
+        <p>
+          {name} has {missing} yet. An admin of {team.name} sets up its repository.
         </p>
       ) : state === "failed" || state === "interrupted" ? (
         <>

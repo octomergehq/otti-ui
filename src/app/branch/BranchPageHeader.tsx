@@ -91,7 +91,8 @@ export function BranchPageHeader({ projectId, branchName, leading }: { projectId
   const openNewChat = useOpenNewChat();
   const [shareOpen, setShareOpen] = useState(false);
   const live = !archived && branch.branchId !== null;
-  const sharesQuery = useTargetShares(live ? { kind: "branch", projectId, branchName } : null);
+  // A team's own project is the whole team's already: nothing of it to share.
+  const sharesQuery = useTargetShares(live && project && !project.project.team ? { kind: "branch", projectId, branchName } : null);
   const shares = sharesQuery.data?.status === 200 ? sharesQuery.data.payload : null;
   const sharing = shares?.shares.length ? sharingSummary(shares.shares, shares.project?.slug) : undefined;
   // The header asks the server to refresh the branch's state when it opens.
@@ -120,7 +121,13 @@ export function BranchPageHeader({ projectId, branchName, leading }: { projectId
         links={links}
         views={{ projectId, branchName, git: git.gitButton, page: { current: view, chats: sessions.loaded && (sessions.chats || !sessions.subagents) ? sessions.chats : undefined } }}
         newChat={{ onOpen: () => openNewChat({ projectId, branchName }), disabledReason: newChatUnavailable(branch, archived) }}
-        shared={sharing ? { summary: sharing, onManage: () => setShareOpen(true) } : undefined}
+        shared={
+          project?.project.team
+            ? { summary: `Everyone in ${project.project.team.name} works on this branch`, team: project.project.team }
+            : sharing
+              ? { summary: sharing, onManage: () => setShareOpen(true) }
+              : undefined
+        }
         menu={({ details, sharing: phoneSharing }) => (
           <BranchHeaderMenu
             target={{ projectId, projectSlug: project?.project.slug ?? "", branchName }}

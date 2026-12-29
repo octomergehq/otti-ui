@@ -104,7 +104,7 @@ export function BranchSessionList({
       const reading = session.teams.length ? session.teams : [session.team];
       const yours = new Set(reading.filter((team) => !team.wholeTeam).map((team) => team.slug));
       const manageSession = reading.flatMap((team) => (admin.has(team.slug) && !yours.has(team.slug) ? [team.slug] : []));
-      const row: Omit<TeammateListSession, "kind"> = { ...session, launch, archived: session.archived ?? false, readerProjectId: project.id, manage: manage.filter((slug) => !yours.has(slug)), manageSession };
+      const row: Omit<TeammateListSession, "kind"> = { ...session, launch, archived: session.archived ?? false, readerProjectId: project.id, manage: manage.filter((slug) => !yours.has(slug)), manageSession, teamChat: session.teamChat };
       return teammateSession(row);
     },
     [project.id, manage, adminKey],

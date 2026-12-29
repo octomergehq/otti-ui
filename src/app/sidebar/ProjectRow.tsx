@@ -14,7 +14,7 @@
  *
  * The list's project rows are memoized on what they show, and mount their menu only while it shows.
  */
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import {
   Archive,
@@ -57,14 +57,15 @@ import { automaticIcon, type Icon } from "./project-icons";
 import { NoProjectTile, ProjectTile } from "./ProjectTile";
 import { ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Indent, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
-import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
+import { ownTeamEntry, TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { openCloseKeys } from "./tree-keyboard";
 import type { SessionListGroup } from "./list-data";
 import { newFolderRefusal } from "../../../shared/sidebar-folders";
 import { isTeamWorkspaceKey, teamPath, teamRepositoryNames, teamRepositoryWebUrl } from "../../../shared/teams";
 
-export type ListProject = { id: string; slug: string; name: string; archive?: { status: "pending" | "archived"; archivedAt?: string | null } | null };
+/** `team`: the team whose own it is, with the user's role in it; none for the user's own. */
+export type ListProject = { id: string; slug: string; name: string; archive?: { status: "pending" | "archived"; archivedAt?: string | null } | null; team?: { slug: string; name: string; role: "admin" | "member" } | null };
 /** A team project in the list: its group's key (`repo:<repository key>`), its
  * repository and the name its row shows. A member's account workspace (`repo:~<handle>`) is one too
  * (`isTeamWorkspaceKey` of its repository key): their shared workspace chats, without a repository. */
@@ -189,11 +190,15 @@ export const ProjectRow = memo(function ProjectRow({
     chooseNewChatSelection({ projectId: project.id, branchName: "" });
     navigate({ to: APP_ROUTE_PATHS.newChat });
   };
-  const entries = useProjectTeams(project.id, group?.teams ?? NO_TEAMS, group?.hiddenTeams ?? NO_TEAMS, teams);
-  const chip = open && entries.length > 0;
+  const reading = useProjectTeams(project.id, group?.teams ?? NO_TEAMS, group?.hiddenTeams ?? NO_TEAMS, teams);
+  // A team's own project always names its team, a closed one too: it is what tells it from the user's own.
+  const ofTeam = project.team;
+  const entries = useMemo(() => (ofTeam ? [ownTeamEntry(ofTeam)] : reading), [ofTeam, reading]);
+  const chip = (open || !!ofTeam) && entries.length > 0;
   // The name keeps the room of what follows it: the chip while open (6 px from the edge, 8 px apart), the count of a
   // closed project and what it hides, or the spinner of an archive under way.
-  const room = chip ? teamChipWidth(entries) + 14 : archiving ? 26 : open ? 6 : closedGroupRoom(count);
+  const closedRoom = open || !chip ? 0 : closedGroupRoom(count);
+  const room = chip ? teamChipWidth(entries) + 14 + closedRoom : archiving ? 26 : open ? 6 : closedGroupRoom(count);
   return (
     <div
       ref={element}
@@ -235,8 +240,8 @@ export const ProjectRow = memo(function ProjectRow({
       {chip ? (
         // While the row's two buttons show, the chip steps aside for them, so it stays where it can be
         // clicked. On a touch screen the buttons always show, and it stays aside.
-        <span className={CHIP_ASIDE.two} style={{ right: "calc(6px + var(--row-menu, 0px) + var(--chip-step, 0px))" }}>
-          <TeamChip projectId={project.id} projectSlug={project.slug} repositoryKey={group?.repositoryKey ?? null} label={label} entries={entries} onOpenChange={setChipOpen} />
+        <span className={CHIP_ASIDE.two} style={{ right: `calc(${6 + closedRoom}px + var(--row-menu, 0px) + var(--chip-step, 0px))` }}>
+          <TeamChip projectId={project.id} projectSlug={project.slug} repositoryKey={group?.repositoryKey ?? null} label={label} entries={entries} own={ofTeam ?? undefined} onOpenChange={setChipOpen} />
         </span>
       ) : null}
       {archiving ? (
@@ -336,9 +341,12 @@ function ProjectMenu({
         <MenuItem icon={<FolderGit2 />} onSelect={() => go(APP_ROUTE_PATHS.projectBranches)}>
           Branches
         </MenuItem>
-        <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
-          Settings
-        </MenuItem>
+        {/* A team's own project is its admins' to set up. */}
+        {project.team && project.team.role !== "admin" ? null : (
+          <MenuItem icon={<Settings />} onSelect={() => go(APP_ROUTE_PATHS.projectSettings)}>
+            Settings
+          </MenuItem>
+        )}
         <MenuItem icon={<FolderPlus />} reason={newFolderRefusal(tree, { projectId: project.id })} onSelect={() => openFolderDialog({ kind: "new", parent: { projectId: project.id } })}>
           New folder…
         </MenuItem>
@@ -362,7 +370,7 @@ function ProjectMenu({
             ) : null}
           </MenuSub>
         ) : null}
-        <MenuSeparator />
+        {projectMenu.archiveDelete ? <MenuSeparator /> : null}
         {projectMenu.archiveDelete}
       </RowMenu>
       {branchDialog ? (

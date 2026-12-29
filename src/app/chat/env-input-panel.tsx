@@ -2,12 +2,14 @@ import { ArrowRight, Check, Eye, EyeOff, KeyRound, Variable } from "lucide-react
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { CSSProperties } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { environmentValueProblem } from "@ricsam/r5d-api/environment-limits";
 import { excessMessageLength, messageTooLong } from "@ricsam/r5d-api/message-length";
 import type { PendingEnvResponse } from "../../../shared/agent-tool-results";
 import { parseRequestedEnvVariables } from "../../../shared/env-requests";
+import { useChatAccess } from "./chat-access";
 import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
 import { sendFailure, type SendFailure } from "./use-artifact-upload";
 import { loadEnvDraft, saveEnvDraft, type PendingEnvSubmission } from "./interactive-draft-storage";
@@ -15,6 +17,10 @@ import { PromptTargetSelectors, usePromptTargetChoice, type PromptTarget } from 
 import { keepFocusClear } from "./page-covers";
 import { RequestMarkdown } from "./request-markdown";
 import { DismissRequestButton, type DismissMode } from "./dismiss-request-button";
+import { useAccount } from "@/app/account-scope";
+import type { EnvironmentEntry } from "@/app/settings/environment-entries";
+import { formatRelativeTime } from "@/app/settings/settings-ui";
+import { projectEnvironmentQuery } from "@/project/components/EnvSettingsPanel";
 import {
   choiceOfKind,
   durationText,
@@ -43,9 +49,13 @@ export interface EnvVar {
 /**
  * Where the reply saves its values (`storeProductEnvironmentResponse`): a
  * project chat's in its project's environment variables, a workspace chat's
- * in the account's entries, which Settings → Secrets lists.
+ * in the account's entries, which Settings → Secrets lists, and a chat of a
+ * team's own in the team's, which its Workers page lists, but for one that the
+ * chat's project (`projectId`) has an entry of its own for. A teammate with
+ * prompt access, who reads the chat `through` a team, saves in the owner's
+ * (`owner`: their name), who can read them.
  */
-export type EnvDestination = "project" | "account";
+export type EnvDestination = "project" | "account" | { team: string; projectId?: string } | { owner: string; through: string; project: boolean };
 
 export interface EnvInputPanelProps {
   envVars: EnvVar[];
@@ -63,6 +73,8 @@ export interface EnvInputPanelProps {
   /** A reply is already queued for the agent: values or a dismissal that tells it (`reply`), or a quiet dismissal (`quiet`). */
   replied?: false | "reply" | "quiet";
   disabled?: boolean;
+  /** The model and worker the reply runs on, chosen for whoever gives it, in the place of the panel's own menus. */
+  replyChips?: ReactNode;
 }
 
 const SENSITIVE_PATTERNS = /SECRET|KEY|TOKEN|PASSWORD|CREDENTIAL|API_KEY/i;
@@ -105,13 +117,50 @@ export function isEnvValueMasked(maskOverride: boolean | undefined, isSensitive:
   return maskOverride ?? isSensitive;
 }
 
-const DESTINATIONS: Record<EnvDestination, { title: string; saved: string }> = {
-  project: { title: "Project environment variables", saved: "Saved to this project's environment variables. Commands its agents start afterwards receive them." },
-  account: {
-    title: "Account environment variables",
-    saved: "Saved to Settings → Secrets. Commands your agents start afterwards receive them, in every project and chat.",
-  },
-};
+const destinationWords = (destination: EnvDestination): { title: string; saved: string } =>
+  destination === "project"
+    ? { title: "Project environment variables", saved: "Saved to this project's environment variables. Commands its agents start afterwards receive them." }
+    : destination === "account"
+      ? { title: "Account environment variables", saved: "Saved to Settings → Secrets. Commands your agents start afterwards receive them, in every project and chat." }
+      : !("owner" in destination)
+        ? { title: `${destination.team}'s secrets and variables`, saved: `Saved for ${destination.team}. Everyone in ${destination.team} can have an agent print them.` }
+        : destination.project
+          ? { title: "Project environment variables", saved: `Saved to ${destination.owner}'s project. ${destination.owner} can read them, and commands its agents start afterwards receive them.` }
+          : {
+              title: `${destination.owner}'s environment variables`,
+              saved: `Saved for ${destination.owner}, who can read them. Commands their agents start afterwards receive them, in every project and chat.`,
+            };
+
+/** What a value given for `name` takes the place of, where it isn't one's own: for everyone in a team's chat, or for the
+ * owner of a chat that a teammate with prompt access fills it in. Null where there is none yet. */
+function useReplaced(destination: EnvDestination, sessionId: string, names: readonly string[]): (name: string) => string | null {
+  const of = typeof destination === "object" && !("owner" in destination) ? destination : null;
+  const owner = typeof destination === "object" && "owner" in destination ? destination : null;
+  const { viewerId } = useChatAccess();
+  const { api, key } = useAccount();
+  const account = api.getAccountWorkspaceSettings.useQuery({ queryKey: key(["getAccountWorkspaceSettings"]), queryData: {}, enabled: !!of });
+  const project = useQuery({ ...projectEnvironmentQuery(of?.projectId ?? ""), enabled: !!of?.projectId });
+  const asked = names.join(",");
+  const owners = api.getTeamSessionEnvironment.useQuery({
+    queryKey: ["getTeamSessionEnvironment", owner?.through ?? "", sessionId, asked],
+    queryData: { params: { team: owner?.through ?? "", sessionId }, query: { names: asked } },
+    enabled: !!owner,
+    staleTime: 0,
+  });
+  const enteredBy = (entry: Pick<EnvironmentEntry, "enteredBy" | "enteredAt">) =>
+    entry.enteredBy ? `, entered by ${entry.enteredBy.id === viewerId ? "you" : entry.enteredBy.name}${entry.enteredAt ? ` ${formatRelativeTime(entry.enteredAt)}` : ""}` : "";
+  return (name) => {
+    if (owner) {
+      const entry = owners.data?.status === 200 ? owners.data.payload.saved.find((candidate) => candidate.name === name) : undefined;
+      return entry ? `Replaces ${owner.project ? "the project's" : `${owner.owner}'s`} value${enteredBy(entry)}.` : null;
+    }
+    const saved = (entry: Pick<EnvironmentEntry, "name" | "configured">) => entry.name === name && entry.configured;
+    const ofProject = project.data?.find((entry) => entry.name === name);
+    const entry = ofProject ? (ofProject.configured ? ofProject : undefined) : account.data?.status === 200 ? account.data.payload.entries.find(saved) : undefined;
+    if (!of || !entry) return null;
+    return `Replaces ${ofProject ? "the project's" : `${of.team}'s`} value${enteredBy(entry)}.`;
+  };
+}
 
 /** The durations the chip's menu offers, counted from when the value is saved. */
 const MENU_TTLS = [600, 3_600, 86_400];
@@ -153,7 +202,7 @@ function LifetimeMenu({ name, choice, suggestion, disabled, onChange }: { name: 
   );
 }
 
-export function EnvInputPanel({ envVars, destination, draftScope, sessionId, toolCallId, onResolve, onDismiss, replied = false, disabled = false }: EnvInputPanelProps) {
+export function EnvInputPanel({ envVars, destination, draftScope, sessionId, toolCallId, onResolve, onDismiss, replied = false, disabled = false, replyChips }: EnvInputPanelProps) {
   const storedDraft = useMemo(() => loadEnvDraft(draftScope, sessionId, toolCallId), [draftScope, sessionId, toolCallId]);
   // The agent's suggestions: a variable with one starts with it, and the reply names its choice.
   const suggestions = useMemo(() => Object.fromEntries(envVars.flatMap((env) => (suggestedLifetime(env) ? [[env.name, suggestedLifetime(env)!]] : []))), [envVars]);
@@ -187,8 +236,23 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
   const problem = valueProblem ?? (contextLength === null ? undefined : messageTooLong(contextLength, "The additional context"));
   const canSubmit = canSubmitEnvResponse(response) && !problem;
   const panelDisabled = disabled || isSubmitting || !!accepted || !!replied;
+  // How the reply stands. One that didn't go isn't "ready": the failure alone says so.
+  const standing =
+    replied === "quiet" || accepted === "quiet"
+      ? "Dismissed without telling the agent."
+      : replied || accepted
+        ? "Your reply is on its way to the agent."
+        : problem
+          ? problem
+          : !canSubmit
+            ? "Provide at least one value or additional context"
+            : failure
+              ? null
+              : "Ready to continue";
   // The model and worker of this reply: the composer's until chosen here.
   const targetChoice = usePromptTargetChoice();
+  const words = destinationWords(destination);
+  const replaced = useReplaced(destination, sessionId, useMemo(() => envVars.map((env) => env.name), [envVars]));
 
   useEffect(() => {
     if (accepted) {
@@ -244,8 +308,8 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
   return (
     <div ref={keepFocusClear} className="rounded-xl border border-border bg-muted/30 p-4 space-y-4">
       <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">{DESTINATIONS[destination].title}</p>
-        <p className="text-xs text-muted-foreground">{DESTINATIONS[destination].saved}</p>
+        <p className="text-sm font-medium text-foreground">{words.title}</p>
+        <p className="text-xs text-muted-foreground">{words.saved}</p>
         <p className="text-xs text-muted-foreground">
           Provide the values you have. Leave others blank and use additional context to explain what is missing or ask the agent to generate
           suitable values.
@@ -269,11 +333,16 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
                     {env.name}
                   </label>
                   <RequestMarkdown text={env.description} compact className="max-w-prose text-muted-foreground" />
+                  {replaced(env.name) && !replied && !accepted ? <p className="text-xs text-amber-700 dark:text-amber-400">{replaced(env.name)}</p> : null}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setSecrets((current) => ({ ...current, [env.name]: !isSecret }))}
+                    onClick={() => {
+                      setSecrets((current) => ({ ...current, [env.name]: !isSecret }));
+                      // Called a secret by the person who enters it, it hides, as one that the agent called so does.
+                      if (!isSecret) setMasked((current) => ({ ...current, [env.name]: true }));
+                    }}
                     disabled={panelDisabled}
                     className="inline-flex items-center gap-1 rounded border border-border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:text-foreground"
                     title={isSecret ? "Stored as a secret (masked in shell output). Click to store as a plain variable." : "Stored as a plain variable (visible in shell output). Click to store as a secret."}
@@ -339,23 +408,18 @@ export function EnvInputPanel({ envVars, destination, draftScope, sessionId, too
         />
       </div>
 
-      {failure && <p className="text-xs text-destructive">{failure.text}</p>}
+      {/* Why the reply didn't go, until it went by itself or is sent again. */}
+      {failure && !replied && <p className="text-xs text-destructive">{failure.text}</p>}
 
       <div className="space-y-1.5 pt-1">
-        <p className="text-xs text-muted-foreground">
-          {replied === "quiet" || accepted === "quiet"
-            ? "Dismissed without telling the agent."
-            : replied || accepted
-              ? "Your reply is on its way to the agent."
-              : problem
-                ? problem
-                : canSubmit
-                  ? "Ready to continue"
-                  : "Provide at least one value or additional context"}
-        </p>
+        {standing && <p className="text-xs text-muted-foreground">{standing}</p>}
         {/* The chips take the row's width on a phone, and the buttons wrap under them. */}
         <div className="flex flex-wrap items-center gap-2">
-          <PromptTargetSelectors choice={targetChoice} subject="Your reply" what="this reply" disabled={panelDisabled} className="grow basis-64" />
+          {replyChips ? (
+            <span className="@container/composer flex min-w-0 grow basis-64 flex-wrap items-center gap-1">{replyChips}</span>
+          ) : (
+            <PromptTargetSelectors choice={targetChoice} subject="Your reply" what="this reply" disabled={panelDisabled} className="grow basis-64" />
+          )}
           <div className="ml-auto flex items-center gap-2">
             {onDismiss ? (
               <DismissRequestButton

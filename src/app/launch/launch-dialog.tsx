@@ -108,7 +108,8 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
   const resolved = remoteQuery.data?.status === 200 ? remoteQuery.data.payload : null;
   const refetchRemote = remoteQuery.refetch;
   const onProjectAdded = useCallback(() => void refetchRemote(), [refetchRemote]);
-  const projects = projectsQuery.data?.status === 200 ? projectsQuery.data.payload : [];
+  // A launch starts a chat of the user's own, so in a project of theirs.
+  const projects = projectsQuery.data?.status === 200 ? projectsQuery.data.payload.filter((project) => !project.team) : [];
   const [pickedProjectId, setPickedProjectId] = useState("");
   const projectId = entry?.project?.id ?? resolved?.project?.id ?? (pickedProjectId || null);
   const project = projects.find((candidate) => candidate.id === projectId) ?? null;
