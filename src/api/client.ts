@@ -67,8 +67,14 @@ function logOutUnauthorizedUser() {
 // Header values are captured before the client yields while constructing a request.
 const rpcClient = createClient(withRefusals(contract), {
   baseUrl: "/api",
-  // The proof that the page's person confirmed it's them, as it is when the request goes out.
-  headers: proofHeaders,
+  headers: () => ({
+    // A read goes out at once. Chrome sends the requests for one address one after the other otherwise, across all of the
+    // app's tabs, as the first answer may do for the others. The API's answers are `no-store`, so none ever does, and each
+    // tab only waited for the others' reads. The server answers those that come at the same moment with one read.
+    "cache-control": "no-cache",
+    // The proof that the page's person confirmed it's them, as it is when the request goes out.
+    ...proofHeaders(),
+  }),
   onResponse: async (response) => {
     // A published conversation's page and a shared Wrapped's are anyone's,
     // signed in or not: a read there that needs a sign-in (a session chip's, say) just fails, and never signs the visitor
