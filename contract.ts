@@ -4845,6 +4845,10 @@ const sessionCompactionReceiptSchema = z.object({
 /** Optional instructions for the summary of a requested compaction. */
 const compactionInstructionsSchema = z.string().trim().min(1).max(COMPACTION_INSTRUCTIONS_MAX_CHARS).optional();
 
+/** A model connection's name and address, as people type them. */
+const connectionNameSchema = z.string().max(200, "The name can have at most 200 characters");
+const connectionBaseUrlSchema = z.string().max(2048, "The address can have at most 2,048 characters");
+
 export const contract = defineContract({
   // Teams. Any user creates a team and is its admin;
   // members read what is shared with the team and never act on it. A team
@@ -12204,7 +12208,7 @@ export const contract = defineContract({
     method: "POST",
     path: "/me/ai-provider-settings/connections/anthropic-api-key",
     body: z.object({
-      name: z.string(),
+      name: connectionNameSchema,
       apiKey: z.string(),
       modelCatalog: connectionModelCatalogSchema,
       defaultEfforts: connectionDefaultEffortsSchema.optional(),
@@ -12223,7 +12227,7 @@ export const contract = defineContract({
     method: "POST",
     path: "/me/ai-provider-settings/connections/openai-api-key",
     body: z.object({
-      name: z.string(),
+      name: connectionNameSchema,
       apiKey: z.string(),
       modelCatalog: connectionModelCatalogSchema,
       defaultEfforts: connectionDefaultEffortsSchema.optional(),
@@ -12242,7 +12246,7 @@ export const contract = defineContract({
     method: "POST",
     path: "/me/ai-provider-settings/connections/bedrock",
     body: z.object({
-      name: z.string(),
+      name: connectionNameSchema,
       awsAccessKey: z.string().optional(),
       awsSecretKey: z.string().optional(),
       awsSessionToken: z.string().optional(),
@@ -12264,8 +12268,8 @@ export const contract = defineContract({
     method: "POST",
     path: "/me/ai-provider-settings/connections/openai-compatible",
     body: z.object({
-      name: z.string(),
-      baseUrl: z.string(),
+      name: connectionNameSchema,
+      baseUrl: connectionBaseUrlSchema,
       sourceConnectionId: z.string().min(1).optional(),
       headerChanges: headerChangesSchema.optional(),
       modelCatalog: connectionModelCatalogSchema,
@@ -12288,7 +12292,7 @@ export const contract = defineContract({
       connectionId: z.string(),
     }),
     body: z.object({
-      name: z.string().optional(),
+      name: connectionNameSchema.optional(),
       apiKey: z.string().optional(),
       modelCatalog: connectionModelCatalogSchema.optional(),
       defaultEfforts: connectionDefaultEffortsSchema.optional(),
@@ -12310,7 +12314,7 @@ export const contract = defineContract({
       connectionId: z.string(),
     }),
     body: z.object({
-      name: z.string().optional(),
+      name: connectionNameSchema.optional(),
       apiKey: z.string().optional(),
       modelCatalog: connectionModelCatalogSchema.optional(),
       defaultEfforts: connectionDefaultEffortsSchema.optional(),
@@ -12332,7 +12336,7 @@ export const contract = defineContract({
       connectionId: z.string(),
     }),
     body: z.object({
-      name: z.string().optional(),
+      name: connectionNameSchema.optional(),
       awsAccessKey: z.string().optional(),
       awsSecretKey: z.string().optional(),
       awsSessionToken: z.string().nullable().optional(),
@@ -12357,8 +12361,8 @@ export const contract = defineContract({
       connectionId: z.string(),
     }),
     body: z.object({
-      name: z.string().optional(),
-      baseUrl: z.string().optional(),
+      name: connectionNameSchema.optional(),
+      baseUrl: connectionBaseUrlSchema.optional(),
       headerChanges: headerChangesSchema.optional(),
       modelCatalog: connectionModelCatalogSchema.optional(),
       defaultEfforts: connectionDefaultEffortsSchema.optional(),
@@ -12397,7 +12401,7 @@ export const contract = defineContract({
       connectionId: z.string(),
     }),
     body: z.object({
-      name: z.string(),
+      name: connectionNameSchema,
     }),
     responses: {
       [Status.OK]: z.object({ success: z.boolean() }),
@@ -12583,7 +12587,7 @@ export const contract = defineContract({
       awsSecretKey: z.string().optional(),
       awsSessionToken: z.string().optional(),
       awsRegion: z.string().optional(),
-      baseUrl: z.string().optional(),
+      baseUrl: connectionBaseUrlSchema.optional(),
       sourceConnectionId: z.string().min(1).optional(),
       headerChanges: headerChangesSchema.optional(),
     }),
@@ -12608,7 +12612,7 @@ export const contract = defineContract({
     path: "/me/ai-provider-settings/connections/openai-compatible/models",
     body: z.object({
       connectionId: z.string().min(1).optional(),
-      baseUrl: z.string().optional(),
+      baseUrl: connectionBaseUrlSchema.optional(),
       sourceConnectionId: z.string().min(1).optional(),
       headerChanges: headerChangesSchema.optional(),
     }),
