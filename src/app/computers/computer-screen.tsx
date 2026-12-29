@@ -65,7 +65,7 @@ import { useDocumentTitle } from "@/app/document-title";
 import { coarsePointer, firstTime, hasTouch, useDarkPage, usePageHidden, useVisualViewport } from "@/app/takeover/device";
 import { pressKey } from "@/app/takeover/keyboard";
 import { areaKey, showsAll, SMALLEST, typingView, type Point, type Size, type View } from "@/app/takeover/layout";
-import { Overlay, OwnBrowserSession, PausedOverlay, PointerArrow, StageTip, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
+import { DoneButton, Overlay, OwnBrowserSession, PausedOverlay, PointerArrow, StageTip, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
 import { TakeoverConnection, type TakeoverStatus } from "@/app/takeover/takeover-connection";
 import { useTakeoverStage } from "@/app/takeover/use-stage";
 import { awayWords, chatName, minutesAndSeconds, noticeWords, returnedWords } from "./computer-words";
@@ -398,10 +398,7 @@ function ScreenViewer({ address }: { address: string }) {
     <div className="fixed inset-x-0 top-0 flex flex-col overflow-hidden overscroll-none bg-neutral-950 text-neutral-100" style={{ height: viewport.height, transform: `translateY(${viewport.top}px)` }}>
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 px-2">
         {has ? (
-          <Button type="button" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500" onClick={done} aria-label="Done: give the screen back to agents">
-            <Check aria-hidden />
-            Done
-          </Button>
+          <DoneButton label="Done: give the screen back to agents" onClick={done} />
         ) : waysOut.leads() ? (
           <ToolbarButton label="Back" onClick={() => waysOut.leave(waysOut.back)}>
             <ArrowLeft aria-hidden />

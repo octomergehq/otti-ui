@@ -62,7 +62,7 @@ import { MAX_HTTP_AUTH_CREDENTIAL_CHARS } from "@ricsam/r5d-api/browser-http-aut
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
 import { coarsePointer, firstTime, hasTouch, smallScreen, useDarkPage, usePageHidden, useVisualViewport } from "@/app/takeover/device";
-import { Overlay, OwnBrowserSession, PausedOverlay, StageNote, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
+import { DoneButton, Overlay, OwnBrowserSession, PausedOverlay, StageNote, StatusDot, ToolbarButton, TouchCueMark, TouchStatus, TypingField, useWaysOut, Working } from "@/app/takeover/parts";
 import { GAVE_UP, TakeoverConnection, type TakeoverStatus } from "@/app/takeover/takeover-connection";
 import { useTakeoverStage } from "@/app/takeover/use-stage";
 import { keepShown, recallShown, siteOf, StageProgress, titleOf, UNTITLED_WINDOW, WindowsMenu } from "./takeover-windows";
@@ -320,10 +320,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
       style={{ height: viewport.height, transform: `translateY(${viewport.top}px)` }}
     >
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 px-2">
-        <Button type="button" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500" onClick={done} aria-label="Done: end the takeover">
-          <Check aria-hidden />
-          Done
-        </Button>
+        <DoneButton label="Done: end the takeover" onClick={done} />
         <div className="ml-1 min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-medium" title={title}>
             {title}

@@ -1,7 +1,7 @@
 /** The parts of a page that shows a live picture: a browser's tab taken over, or a computer's screen. The page is dark,
  * whatever the theme, so that the picture is what one sees. */
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Loader2, MousePointer2, Play, X } from "lucide-react";
+import { Check, Loader2, MousePointer2, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { onlySignInChoice, signInLabel, useSignIn, useSignInProviders } from "@/app/sign-in";
@@ -87,6 +87,21 @@ export function useWaysOut(home: string) {
       else window.location.assign(home);
     },
   };
+}
+
+/** The header's Done, which gives back what was taken over: a tab, or a computer's screen. */
+export function DoneButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      className="gap-1.5 rounded-full bg-emerald-600 text-[15px] font-semibold text-white shadow-[0_1px_2px_rgb(0_0_0/0.4),inset_0_1px_0_rgb(255_255_255/0.18)] hover:bg-emerald-500 has-[>svg]:px-3.5"
+      onClick={onClick}
+      aria-label={label}
+    >
+      <Check aria-hidden strokeWidth={3.2} />
+      Done
+    </Button>
+  );
 }
 
 /** Live, paused, connecting or ended, as a dot and a word (`word`: another one instead). */
