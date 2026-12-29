@@ -33,7 +33,7 @@ import { ChatActionsMenu, InlineChatRename, type ChatMenuSubagent } from "@/app/
 import { useChatAttention } from "@/app/components/chat-attention";
 import { subagentLocation } from "@/app/components/session-family";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
-import { Chevron, TreeLines } from "@/app/sessions/table-row-parts";
+import { Chevron, Highlighted, TreeLines } from "@/app/sessions/table-row-parts";
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
 import { sessionExecutionOf, sessionStatusIndicator, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
 import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, type BranchRowState } from "./branch-state";
@@ -57,6 +57,8 @@ export type RowProject = { icon: Icon; label: string };
 
 export type SessionRowProps = {
   session: ListSession;
+  /** The words of a name looked for in the list, which its name marks. */
+  marked?: readonly string[];
   /** Whole columns of indent: 1 under a project or a caption, one more per sub-agent level. */
   level: number;
   /** Its level in the list's tree (`aria-level`) where that isn't one more than `level`: the branch page's sessions are
@@ -108,6 +110,7 @@ export type SessionRowState = {
 const RENAME_INSET = 13;
 
 const CALM_KINDS = new Set<SessionIndicatorKind>(["idle", "stopped", "done"]);
+const NO_WORDS: readonly string[] = [];
 
 /**
  * A session's row on a page that lists sessions in the sidebar's rows (the branch page): what the row shows, read
@@ -133,6 +136,7 @@ const sameProject = (left: RowProject | undefined, right: RowProject | undefined
 function sameRow(left: SessionRowProps & SessionRowState, right: SessionRowProps & SessionRowState): boolean {
   return (
     left.session === right.session &&
+    left.marked === right.marked &&
     left.level === right.level &&
     left.ariaLevel === right.ariaLevel &&
     (left.apart ?? false) === (right.apart ?? false) &&
@@ -289,7 +293,7 @@ function rowIcon({ archived = false, indicator, unseen = false, alone = false, g
   );
 }
 
-function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, onScreen, unseen, tabStop, chosen = 0, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
+function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, onScreen, unseen, tabStop, chosen = 0, facts, branch }: SessionRowProps & SessionRowState & { session: OwnListSession }) {
   const actions = useRowActions();
   const active = useShownOpen(session.id, open);
   const openRow = useOpenRow(session.id, open);
@@ -394,7 +398,7 @@ function OwnSessionRow({ session, level, ariaLevel, apart, context, project, age
           name's tone what is at rest; a name that turned bold reflowed its row on every switch. An archived row is
           dimmed, also while it is open. */}
       <RowName className={archived ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1}>
-        {name}
+        <Highlighted text={name} words={marked} />
       </RowName>
       {archived && marks.git ? (
         <Mark place={marks.git} align="end" last={marks.gitLast}>
@@ -505,7 +509,7 @@ function OwnSessionMenu({
   );
 }
 
-function TeammateRow({ session, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, tabStop, chosen = 0 }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
+function TeammateRow({ session, marked = NO_WORDS, level, ariaLevel, apart, context, project, age, ageWords, nested = false, tree, work, gitNew = true, rowKey, parentKey, draggable, active: open, tabStop, chosen = 0 }: SessionRowProps & SessionRowState & { session: TeammateListSession }) {
   const actions = useRowActions();
   const active = useShownOpen(session.id, open);
   const openRow = useOpenRow(session.id, open);
@@ -576,7 +580,9 @@ function TeammateRow({ session, level, ariaLevel, apart, context, project, age, 
         className="absolute inset-0 rounded-md"
       />
       <RowStart level={level} tree={tree} name={name} icon={rowIcon({ archived: frozen, indicator: status.indicator, grey: true })} onToggle={toggle} />
-      <RowName className={cn(active ? TONE.t1 : QUIET_TEXT)}>{name}</RowName>
+      <RowName className={cn(active ? TONE.t1 : QUIET_TEXT)}>
+        <Highlighted text={name} words={marked} />
+      </RowName>
       {!nested ? (
         <Mark place={marks.people}>
           <OwnerInitial name={session.owner.name} />

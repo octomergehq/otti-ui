@@ -5,13 +5,14 @@
  *
  * Reads only cached `getSettings` (gated on `active`) and `authClient.useSession()`, so it polls nothing.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useNavigate } from "@richie-router/react";
-import { LayoutGrid, Search, X, type LucideIcon } from "lucide-react";
+import { LayoutGrid, type LucideIcon } from "lucide-react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useVisibleSettingsGroups, type SettingsGroup, type SettingsPath } from "@/app/settings/settings-sections";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { FindField, upToField, useFindKey } from "./FindField";
 import { ListCaption, ROW_FRAME } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
 import { SELECTED_ROW, TONE } from "./tones";
@@ -128,14 +129,6 @@ export function filterSettingsSections(groups: readonly SettingsGroup[], query: 
   return ranked.map((entry) => entry.section);
 }
 
-function takesText(element: HTMLElement): boolean {
-  if (element.isContentEditable) return true;
-  if (element.matches("textarea, select, [role=textbox], [role=combobox], [role=searchbox]")) return true;
-  return element.matches("input") && !element.matches("[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file]");
-}
-
-const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
-
 export function SettingsTab({ active }: { active: boolean }) {
   const { pathname } = useSidebarPage();
   const navigate = useNavigate();
@@ -154,96 +147,16 @@ export function SettingsTab({ active }: { active: boolean }) {
   const selectedKey = flatItems.find((item) => item.match(current))?.id;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);
 
-  // `/` focuses the search box while it shows.
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target && (takesText(target) || target.closest(OVERLAY))) return;
-      event.preventDefault();
-      field.current?.focus();
-      field.current?.select();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [active]);
+  useFindKey(field, active);
 
-  const firstRow = () => tree.current?.querySelector<HTMLElement>("[data-list-row]") ?? null;
-  const onFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const first = flatItems[0];
-      if (first) navigate({ to: first.to });
-    } else if (event.key === "ArrowDown") {
-      const row = firstRow();
-      if (!row) return;
-      event.preventDefault();
-      row.focus();
-    } else if (event.key === "Escape") {
-      if (!query) return field.current?.blur();
-      event.preventDefault();
-      setQuery("");
-    }
-  };
   const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "ArrowUp" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.target === firstRow()) {
-      event.preventDefault();
-      field.current?.focus();
-      return;
-    }
-    keyboard.onKeyDown(event);
+    if (!upToField(event, field, tree)) keyboard.onKeyDown(event);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-border px-3 py-3">
-        <div
-          className={cn(
-            "flex h-[34px] min-w-0 items-center gap-1.5 rounded-[7px] border bg-background px-2.5 transition-[border-color,box-shadow] max-md:h-11",
-            "focus-within:border-cyan-600/60 focus-within:ring-[3px] focus-within:ring-cyan-600/15 dark:focus-within:border-cyan-400/60 dark:focus-within:ring-cyan-400/15",
-            query ? "border-cyan-600/60 dark:border-cyan-400/60" : "border-border",
-          )}
-        >
-          <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <input
-            ref={field}
-            type="text"
-            role="searchbox"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={onFieldKeyDown}
-            placeholder="Find a setting"
-            aria-label="Find a setting"
-            aria-controls={listId}
-            aria-keyshortcuts="/"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-[11.5px]"
-          />
-          {query ? (
-            <button
-              type="button"
-              aria-label="Clear"
-              title="Clear (Escape)"
-              onClick={() => {
-                setQuery("");
-                field.current?.focus();
-              }}
-              className="-mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-7"
-            >
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <kbd aria-hidden="true" className="hidden h-3.5 shrink-0 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground md:inline-flex">
-              /
-            </kbd>
-          )}
-        </div>
+        <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => flatItems[0] && navigate({ to: flatItems[0].to })} placeholder="Find a setting" label="Find a setting" />
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pb-20 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">

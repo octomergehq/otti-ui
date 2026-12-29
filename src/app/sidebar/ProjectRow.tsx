@@ -49,6 +49,7 @@ import { ProjectFolderMenu } from "@/app/folders/MoveToFolder";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { useProjectMenu } from "@/app/project/project-actions";
 import { projectTableHref } from "@/app/sessions/table-link";
+import { Highlighted } from "@/app/sessions/table-row-parts";
 import { changeTeamProjects } from "@/app/teams/sidebar-projects";
 import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
@@ -57,11 +58,11 @@ import { NoProjectTile, ProjectTile } from "./ProjectTile";
 import { ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Indent, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
-import { SELECTED_ROW, TONE } from "./tones";
+import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { openCloseKeys } from "./tree-keyboard";
 import type { SessionListGroup } from "./list-data";
 import { newFolderRefusal } from "../../../shared/sidebar-folders";
-import { isTeamWorkspaceKey, teamPath, teamRepositoryWebUrl } from "../../../shared/teams";
+import { isTeamWorkspaceKey, teamPath, teamRepositoryNames, teamRepositoryWebUrl } from "../../../shared/teams";
 
 export type ListProject = { id: string; slug: string; name: string; archive?: { status: "pending" | "archived"; archivedAt?: string | null } | null };
 /** A team project in the list: its group's key (`repo:<repository key>`), its
@@ -106,15 +107,32 @@ export function HiddenMark({ hides }: { hides: Hidden | null }) {
 }
 
 /** Of a closed group: its chats, or with none left, how many are in sections (`elsewhere`). */
-export const countWords = (count: number, elsewhere = 0) => `closed, ${countChats(count || elsewhere)}${!count && elsewhere ? " in sections above" : ""}`;
+export const countWords = (count: number, elsewhere = 0) => `closed, ${countChats(count || elsewhere)}${!count && elsewhere ? " in your sections" : ""}`;
 
 const HIDDEN_WORDS: Record<Hidden, string> = { asking: "a chat asks for your answer", running: "work in progress", unseen: "something you haven't seen" };
 export const hiddenWords = (hides: Hidden | null): string | null => (hides ? HIDDEN_WORDS[hides] : null);
+
+/** A project's name with the words of the name looked for (`marked`) in it. Where its repository's name alone has one of them,
+ * that follows its own. */
+function MarkedName({ label, repository, marked }: { label: string; repository?: string; marked: readonly string[] }) {
+  const has = (name: string, word: string) => name.toLowerCase().includes(word);
+  return (
+    <>
+      <Highlighted text={label} words={marked} />
+      {repository && marked.some((word) => !has(label, word) && has(repository, word)) ? (
+        <span className={cn("ml-1.5 font-normal", QUIET_TEXT)}>
+          <Highlighted text={repository} words={marked} />
+        </span>
+      ) : null}
+    </>
+  );
+}
 
 export const ProjectRow = memo(function ProjectRow({
   project,
   icon,
   label,
+  marked,
   open,
   onToggle,
   group,
@@ -135,6 +153,8 @@ export const ProjectRow = memo(function ProjectRow({
   icon: Icon;
   /** Its name (`projectDisplayName`). */
   label: string;
+  /** The words of the name looked for, which it marks. */
+  marked: readonly string[];
   open: boolean;
   /** Opens or closes the project's group (by the project's ID). */
   onToggle: (projectId: string) => void;
@@ -209,7 +229,9 @@ export const ProjectRow = memo(function ProjectRow({
       <GroupCell open={open}>
         <ProjectTile icon={icon} size={14} />
       </GroupCell>
-      <RowName className={GROUP_NAME}>{label}</RowName>
+      <RowName className={GROUP_NAME}>
+        <MarkedName label={label} repository={project.name.trim()} marked={marked} />
+      </RowName>
       {chip ? (
         // While the row's two buttons show, the chip steps aside for them, so it stays where it can be
         // clicked. On a touch screen the buttons always show, and it stays aside.
@@ -448,6 +470,7 @@ export const WorkspaceRow = memo(function WorkspaceRow({
  */
 export const TeamProjectRow = memo(function TeamProjectRow({
   project,
+  marked,
   open,
   onToggle,
   group,
@@ -461,6 +484,8 @@ export const TeamProjectRow = memo(function TeamProjectRow({
   className,
 }: {
   project: ListTeamProject;
+  /** The words of the name looked for, which it marks. */
+  marked: readonly string[];
   open: boolean;
   /** Opens or closes the group (by its key, `repo:<repository key>`). */
   onToggle: (key: string) => void;
@@ -531,7 +556,7 @@ export const TeamProjectRow = memo(function TeamProjectRow({
       <Indent level={level} />
       <GroupCell open={open}>{workspace ? <UserRound className={cn(ROW_ICON, TONE.t3)} aria-hidden="true" /> : <ProjectTile icon={teamProjectIcon(project)} size={14} />}</GroupCell>
       <RowName className={GROUP_NAME} title={workspace ? `${project.label}, shared` : project.repositoryKey}>
-        {project.label}
+        <MarkedName label={project.label} repository={workspace ? undefined : teamRepositoryNames(project.repositoryKey)[1]} marked={marked} />
       </RowName>
       {entries.length ? (
         // While the row's buttons show, the chip steps aside for them, so it stays where it can be clicked.

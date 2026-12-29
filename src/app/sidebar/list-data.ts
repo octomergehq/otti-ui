@@ -48,6 +48,8 @@ export type SessionListParams = {
   refreshMs?: number;
   whose: string;
   filter: string;
+  /** The words of the name looked for, one space apart; empty for none. */
+  search: string;
   /** The open chat and the one open before it, listed in their groups even beyond the page. Not part of the query's
    * key. */
   keep?: readonly string[];
@@ -137,6 +139,7 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
     today: params.today,
     whose: params.whose === "all" ? undefined : params.whose,
     filter: params.filter || undefined,
+    search: params.search || undefined,
     include: params.include?.length ? [...params.include].sort().join(",") : undefined,
     within: params.within ?? undefined,
   };

@@ -1,10 +1,11 @@
 /**
- * What the sidebar's list shows and how: Needs you, and what View holds (ChatsHead.tsx): how the list is grouped and
- * sorted, whose sessions it holds, their statuses and the written filter; and the one folder it shows, if the user chose to
- * see it alone. The device remembers View's; Needs you starts off, and the whole list shows, so that the list a person
- * comes back to holds everything. `listFilter` turns it into the filter language
- * (shared/chat-filter.ts) that the server reads: Needs you, the statuses any-of, and the written filter, all of which
- * must match. Whose isn't part of it: the head's counts are of what Whose lets in, whatever the filters.
+ * What the sidebar's list shows and how: the name looked for in the field over it, Needs you, and what View holds
+ * (ChatsHead.tsx): how the list is grouped and sorted, whose sessions it holds, their statuses and the written filter; and
+ * the one folder it shows, if the user chose to see it alone. The device remembers View's; the field starts empty, Needs you
+ * off, and the whole list shows, so that the list a person comes back to holds everything. `listFilter` turns it into the
+ * filter language (shared/chat-filter.ts) that the server reads: Needs you, the statuses any-of, and the written filter, all
+ * of which must match. The name isn't part of it: its words are looked for as they are (`getSessionList`'s `search`). Nor is
+ * Whose: the head's counts are of what Whose lets in, whatever the filters.
  */
 import { useSyncExternalStore } from "react";
 import { allOfChatFilters, anyOfChatFilters, parseChatFilter, type ChatFilter } from "../../../shared/chat-filter";
@@ -24,6 +25,8 @@ export type HeadState = {
   needsYou: boolean;
   /** Show only this folder of the user's (its ID). Not remembered either. */
   folder: string | null;
+  /** The name looked for, as typed. Nor is this. */
+  search: string;
   /** `all`, `mine`, or `team:<slug>`. */
   whose: string;
   statuses: ListStatus[];
@@ -33,9 +36,9 @@ export type HeadState = {
   order: ListOrder;
 };
 
-export const INITIAL_HEAD: HeadState = { needsYou: false, folder: null, whose: "all", statuses: [], text: "", grouping: "project", order: "activity" };
+export const INITIAL_HEAD: HeadState = { needsYou: false, folder: null, search: "", whose: "all", statuses: [], text: "", grouping: "project", order: "activity" };
 /** What Clear turns off: everything that narrows the list, nothing of how it is grouped and sorted. */
-export const NOTHING_NARROWS = { needsYou: false, folder: null, whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
+export const NOTHING_NARROWS = { needsYou: false, folder: null, search: "", whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
 
 const STORAGE_KEY = "r5d:list-head";
 const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "done", "draft"];
@@ -51,6 +54,7 @@ function readHead(): HeadState {
     return {
       needsYou: false,
       folder: null,
+      search: "",
       whose: typeof stored.whose === "string" && (stored.whose === "all" || stored.whose === "mine" || stored.whose.startsWith("team:")) ? stored.whose : "all",
       statuses: strings(stored.statuses).filter((item): item is ListStatus => STATUSES.includes(item as ListStatus)),
       text: typeof stored.text === "string" ? stored.text.slice(0, 300) : "",
@@ -82,7 +86,7 @@ export function changeHead(change: HeadChange) {
   const changed = typeof change === "function" ? change(previous) : change;
   state = settled({ ...previous, ...changed }, changed);
   try {
-    const { needsYou: _needsYou, folder: _folder, ...remembered } = state;
+    const { needsYou: _needsYou, folder: _folder, search: _search, ...remembered } = state;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(remembered));
   } catch {
     /* Storage may be unavailable. */

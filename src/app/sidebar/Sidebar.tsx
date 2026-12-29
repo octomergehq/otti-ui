@@ -108,6 +108,8 @@ function DesktopSidebar({ shown, onToggle, user, width, maxWidth, onWidthChange 
   // that hides it beside them, and the rail makes room (src/app/desktop/titlebar.tsx).
   const macTitlebar = useMacTitlebar();
   const onHide = macTitlebar ? null : onToggle;
+  // `/` is the list's field's while the list shows, but on the pages that have such a field of their own.
+  const finds = shown && !inSettings && pathname !== APP_ROUTE_PATHS.projects && pathname !== APP_ROUTE_PATHS.teams;
   const rail = (
     <SidebarRail
       user={user}
@@ -142,7 +144,7 @@ function DesktopSidebar({ shown, onToggle, user, width, maxWidth, onWidthChange 
           <div className="relative min-h-0 flex-1">
             <div inert={inSettings} className={cn("absolute inset-0 flex flex-col", inSettings && HIDDEN_PANEL)}>
               <SidebarNav onlyNeedsYou={head.needsYou} onNeedsYou={() => setHead((state) => ({ needsYou: !state.needsYou }))} onHide={onHide} />
-              <SessionList {...active} head={head} onHeadChange={setHead} />
+              <SessionList {...active} head={head} onHeadChange={setHead} finds={finds} />
             </div>
             {inSettings ? (
               <div className="absolute inset-0 flex flex-col">
@@ -241,7 +243,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
           <PhoneSidebarHead tab={tab} onOpenUsage={openUsage} />
           <div className="relative min-h-0 flex-1">
             <SidebarTabPanel tab="list" active={tab === "list"}>
-              <SessionList {...active} head={head} onHeadChange={setHead} />
+              <SessionList {...active} head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
             </SidebarTabPanel>
             <SidebarTabPanel tab="projects" active={tab === "projects"}>
               <ProjectsTab active={tab === "projects" && shown} />

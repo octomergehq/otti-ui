@@ -15,6 +15,7 @@ import { openFolderDialog } from "@/app/folders/folder-dialogs";
 import { FolderGlyph } from "@/app/folders/FolderGlyph";
 import { deleteFolder, moveFolder, placeOfFolder, useFolderTree } from "@/app/folders/folders";
 import { FolderFolderMenu } from "@/app/folders/MoveToFolder";
+import { Highlighted } from "@/app/sessions/table-row-parts";
 import type { IconColor } from "../../../shared/project-icon";
 import { newFolderRefusal, type SidebarFolder } from "../../../shared/sidebar-folders";
 import { MenuButton, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
@@ -25,6 +26,7 @@ import { openCloseKeys } from "./tree-keyboard";
 
 export const FolderRow = memo(function FolderRow({
   folder,
+  marked,
   color,
   open,
   count,
@@ -44,6 +46,8 @@ export const FolderRow = memo(function FolderRow({
   className,
 }: {
   folder: SidebarFolder;
+  /** The words of the name looked for, which its name marks. */
+  marked: readonly string[];
   /** Its own color, or that of the folder it is in. */
   color: IconColor | null;
   open: boolean;
@@ -111,7 +115,9 @@ export const FolderRow = memo(function FolderRow({
       <GroupCell open={open}>
         <FolderGlyph icon={folder.icon} color={color} open={open} size={14} />
       </GroupCell>
-      <RowName className={GROUP_NAME}>{folder.name}</RowName>
+      <RowName className={GROUP_NAME}>
+        <Highlighted text={folder.name} words={marked} />
+      </RowName>
       {!open ? <ClosedGroupMarks count={count} mark={<HiddenMark hides={hides} />} /> : null}
       <button
         type="button"

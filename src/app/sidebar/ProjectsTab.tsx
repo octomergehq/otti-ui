@@ -16,9 +16,9 @@
  *
  * The browser remembers the order and whether the archived projects are open (`r5d:projects-tab`).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useNavigate } from "@richie-router/react";
-import { ArrowRight, Check, ChevronDown, Search, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ import { isArchivedProject } from "@/app/archive/archive-model";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { sidebarOrderScope, useSidebarOrder } from "@/app/components/SidebarOrdering";
+import { FindField, upToField, useFindKey } from "./FindField";
 import { MenuCaption, MenuItem, RowMenu } from "./menu";
 import { FoundName, ProjectLine } from "./ProjectLine";
 import { ArchivedProjectRow } from "./ProjectRow";
@@ -67,16 +68,6 @@ function useTabSettings() {
   }, []);
   return [settings, update] as const;
 }
-
-/** An element that takes text, where `/` is typed rather than a way to the field. */
-function takesText(element: HTMLElement): boolean {
-  if (element.isContentEditable) return true;
-  if (element.matches("textarea, select, [role=textbox], [role=combobox], [role=searchbox]")) return true;
-  return element.matches("input") && !element.matches("[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file]");
-}
-
-/** A dialog, menu or list over the page (other than the phone's sidebar itself) has the focus: `/` is theirs. */
-const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
 const ORDERS: ReadonlyArray<{ id: ProjectsOrder; label: string }> = [
   { id: "recent", label: "Recent" },
@@ -158,52 +149,15 @@ export function ProjectsTab({ active }: { active: boolean }) {
   // The unseen mark shows only while the user has something unseen: the bell's count follows a chat seen at once.
   const unseenShown = attention.count > 0;
 
-  // `/` puts the focus in the field while the tab shows, unless the focus is where text is typed or in an overlay.
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target && (takesText(target) || target.closest(OVERLAY))) return;
-      event.preventDefault();
-      field.current?.focus();
-      field.current?.select();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [active]);
+  useFindKey(field, active);
 
   const openProject = (project: TabProject) => {
     // A live project's page opens at its Chats; an archived one's at what was put away, where its branches are.
     if (isArchivedProject(project)) navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId: project.id }, hash: "put-away" });
     else navigate({ to: APP_ROUTE_PATHS.projectSessions, params: { projectId: project.id } });
   };
-  const firstRow = () => tree.current?.querySelector<HTMLElement>("[data-list-row]") ?? null;
-  const onFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (model.first) openProject(model.first);
-    } else if (event.key === "ArrowDown") {
-      const row = firstRow();
-      if (!row) return;
-      event.preventDefault();
-      row.focus();
-    } else if (event.key === "Escape") {
-      // Escape clears what is typed; with nothing typed it goes on (the phone's sidebar gives way to the page).
-      if (!query) return field.current?.blur();
-      event.preventDefault();
-      setQuery("");
-    }
-  };
   const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    // Up from the first line goes back to the field.
-    if (event.key === "ArrowUp" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.target === firstRow()) {
-      event.preventDefault();
-      field.current?.focus();
-      return;
-    }
-    keyboard.onKeyDown(event);
+    if (!upToField(event, field, tree)) keyboard.onKeyDown(event);
   };
 
   const renderRow = (row: ProjectsRow, index: number) => {
@@ -270,53 +224,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-border px-3 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div
-            className={cn(
-              // Only the border and the ring follow the focus with a transition: a background that did would pass through
-              // grey for a moment when the theme changes.
-              "flex h-[34px] min-w-0 flex-1 items-center gap-1.5 rounded-[7px] border bg-background px-2.5 transition-[border-color,box-shadow] max-md:h-11",
-              "focus-within:border-cyan-600/60 focus-within:ring-[3px] focus-within:ring-cyan-600/15 dark:focus-within:border-cyan-400/60 dark:focus-within:ring-cyan-400/15",
-              query ? "border-cyan-600/60 dark:border-cyan-400/60" : "border-border",
-            )}
-          >
-            <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <input
-              ref={field}
-              type="text"
-              role="searchbox"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={onFieldKeyDown}
-              placeholder="Find a project"
-              aria-label="Find a project by name"
-              aria-controls={listId}
-              aria-keyshortcuts="/"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-[11.5px]"
-            />
-            {query ? (
-              <button
-                type="button"
-                aria-label="Clear"
-                title="Clear (Escape)"
-                onClick={() => {
-                  setQuery("");
-                  field.current?.focus();
-                }}
-                className="-mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-7"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <kbd aria-hidden="true" className="hidden h-3.5 shrink-0 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground md:inline-flex">
-                /
-              </kbd>
-            )}
-          </div>
+          <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => model.first && openProject(model.first)} placeholder="Find a project" label="Find a project by name" />
           <OrderMenu order={settings.order} onOrder={(order) => setSettings({ order })} />
         </div>
       </div>

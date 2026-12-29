@@ -1,13 +1,14 @@
 /**
- * The head of the sidebar's chats, one line over them: what the list holds ("Chats", or how many of them show while
- * something narrows it, with Clear), and **View**, a menu in words with everything that changes the list: its layout and
- * order, whose chats it holds (for someone in a team), what their agents do, and a name, where a filter can be written too;
- * and the way to the page where the user makes a layout of their own. View says how many of its filters are on. Beside it,
- * `+` makes a folder or a project. While several chats are chosen, what can be done with them takes the line's place
- * (`chosen`). On a phone, where nothing stands over the list, Needs you is here too, what the list holds has a line of its
- * own while something narrows it, and View opens as a sheet.
+ * The head of the sidebar's chats, one line over them: a field that finds chats, projects and folders by name as it is
+ * typed in, and **View**, a menu in words with everything else that changes the list: its layout and order, whose chats it
+ * holds (for someone in a team), what their agents do, and a filter written in the list's language; and the way to the page
+ * where the user makes a layout of their own. View says how many of its filters are on. Beside it, `+` makes a folder or a
+ * project. While several chats are chosen, what can be done with them takes the line's place (`chosen`). While something
+ * narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are the unseen.
+ * On a phone, where nothing stands over the list, Needs you is here too, the field has a line of its own over it, and View
+ * opens as a sheet.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import { Link, useNavigate } from "@richie-router/react";
 import { ChevronDown, CircleCheck, CircleStop, FilePen, FolderGit2, FolderPlus, LoaderCircle, MessageCircleQuestion, Plus, SlidersHorizontal, Watch } from "lucide-react";
 import { DIALOG_BODY } from "@/components/ui/dialog";
@@ -15,12 +16,14 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import type { HeadState, ListGrouping, ListOrder, ListStatus } from "./head-state";
-import { FilterHelp, MarkAllSeen, MarkAllSeenLine, type MarkAllSeenProps } from "./ListHead";
+import { FindField } from "./FindField";
+import { FilterHelp, MarkAllSeen, type MarkAllSeenProps } from "./ListHead";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { openFolderDialog } from "@/app/folders/folder-dialogs";
 import { MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
 import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
 import { TONE } from "./tones";
+import { SESSION_TABLE_SEARCH_MAX_LENGTH } from "../../../shared/session-table";
 
 const LAYOUTS: ReadonlyArray<Option<ListGrouping>> = [
   { value: "project", label: "Projects" },
@@ -57,6 +60,7 @@ export function ChatsHead({
   teams,
   filtersOn,
   error,
+  find,
   shown,
   loading,
   unseen,
@@ -74,6 +78,7 @@ export function ChatsHead({
   filtersOn: number;
   /** What is wrong with the written filter. */
   error: string | null;
+  find: ListFind;
   /** What shows while something narrows the list ("3 of 120 chats"); null while it holds every chat. */
   shown: string | null;
   /** The rows under it are still those from before the last choice, whose answer takes a while. */
@@ -83,43 +88,87 @@ export function ChatsHead({
   /** The line for the chats chosen in the list (list-selection.tsx); null while there are none. */
   chosen: ReactNode;
 }) {
-  const holds = (
-    <span role="status" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
-      {loading ? "Loading…" : (shown ?? (phone ? null : "Chats"))}
-    </span>
-  );
+  const field = <FindChats phone={phone} applied={head.search} onFind={(search) => onChange({ search })} find={find} busy={loading} />;
+  const says = loading ? "Loading…" : shown;
   return (
     <div className="shrink-0 px-2 pt-1.5 pb-0.5">
+      {phone ? <div className="flex pb-1.5">{field}</div> : null}
       {chosen ?? (
-        <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 pl-0.5 max-md:h-10 max-md:gap-1">
+        <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 max-md:h-10 max-md:gap-1 max-md:pl-0.5">
           {phone ? (
             <>
               <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
               <span className="flex-1" />
             </>
           ) : (
-            holds
+            field
           )}
-          {head.needsYou || head.folder !== null || filtersOn > 0 ? (
-            <button type="button" aria-label="Clear filters" onClick={onClear} className={HEAD_BUTTON}>
-              Clear
-            </button>
-          ) : null}
           <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />
           <NewMenu />
         </div>
       )}
-      {phone ? (
-        loading || shown ? (
-          <div className="flex min-h-9 items-center gap-2 pl-1.5">
-            {holds}
-            {unseen ? <MarkAllSeen {...unseen} /> : null}
-          </div>
-        ) : null
-      ) : unseen ? (
-        <MarkAllSeenLine {...unseen} className="pl-0.5" />
+      <span role="status" className="sr-only">
+        {says}
+      </span>
+      {shown !== null ? (
+        <div className="flex h-6 items-center gap-1 pl-0.5 max-md:h-9 max-md:gap-2 max-md:pl-1.5">
+          <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
+            {says}
+          </span>
+          {unseen ? <MarkAllSeen {...unseen} /> : null}
+          {head.needsYou || head.folder !== null || filtersOn > 0 ? (
+            <button type="button" aria-label="Clear filters" onClick={onClear} className={cn(HEAD_BUTTON, "text-[11px] max-md:h-8 max-md:text-xs")}>
+              Clear
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
+  );
+}
+
+/** The field over the list, by its element, with the list's and its ID; and what the list does as something is typed in it
+ * (`onTyped`) and on Enter (`onEnter`, with the name typed). */
+export type ListFind = { field: RefObject<HTMLInputElement | null>; list: RefObject<HTMLElement | null>; listId: string; onTyped: () => void; onEnter: (name: string) => void };
+
+/** How long typing rests before the list follows it. */
+const FIND_PAUSE_MS = 200;
+
+/** The field that finds chats, projects and folders by name. The list follows what is typed after a short pause, or at once on
+ * Enter, which opens the first one found; on a phone it puts the keyboard away instead. */
+function FindChats({ phone, applied, onFind, find: { field, list, listId, onTyped, onEnter }, busy }: { phone: boolean; applied: string; onFind: (name: string) => void; find: ListFind; busy: boolean }) {
+  const [name, setName] = useState(applied);
+  // The field follows a Clear made elsewhere.
+  useEffect(() => setName(applied), [applied]);
+  useEffect(() => {
+    if (name === applied) return;
+    const timer = window.setTimeout(() => onFind(name), FIND_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, applied]);
+  return (
+    <FindField
+      field={field}
+      list={list}
+      listId={listId}
+      value={name}
+      maxLength={SESSION_TABLE_SEARCH_MAX_LENGTH}
+      onValue={(next) => {
+        onTyped();
+        setName(next);
+        if (!next) onFind(next);
+      }}
+      onEnter={() => {
+        if (!phone) return onEnter(name);
+        onFind(name);
+        field.current?.blur();
+      }}
+      enterKeyHint={phone ? "search" : "go"}
+      placeholder="Find a chat or project"
+      label="Find a chat or project by name"
+      busy={busy}
+      className="md:mr-0.5 md:h-7 md:rounded-md md:px-2"
+    />
   );
 }
 
@@ -175,7 +224,8 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
   const focusBack = useKeyboardFocusBack();
   const trigger = (
     <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={cn(HEAD_BUTTON, "data-[state=open]:bg-muted")}>
-      View
+      {/* On the line of the field's text beside it. */}
+      <span className="list-caps">View</span>
       {/* One place for the arrow and, with filters on, their number (at most 9): the open popover hangs on this button, so
           a button that grew with the number moved it from under the pointer. */}
       <span aria-hidden="true" className={cn("flex size-4 items-center justify-center", filtersOn > 0 && "rounded-full bg-cyan-600/15 text-[10px] font-semibold text-cyan-700 tabular-nums dark:bg-cyan-400/15 dark:text-cyan-400")}>
@@ -252,7 +302,7 @@ function ViewBody({ head, onChange, teams, error, onLeave }: { head: HeadState; 
           />
         )}
       </ViewRow>
-      <NameFilter text={head.text} onText={(text) => onChange({ text })} error={error} />
+      <WrittenFilter text={head.text} onText={(text) => onChange({ text })} error={error} />
       <div className="border-t border-border pt-2 max-md:pt-3">
         <Link
           to={APP_ROUTE_PATHS.sidebar}
@@ -300,8 +350,8 @@ function Choices<T extends string>({ type, name, options, isOn, onPick }: { type
   ));
 }
 
-/** A name to contain, which applies after a pause, or on Enter; a filter in the list's language can be written too. */
-function NameFilter({ text: applied, onText, error }: { text: string; onText: (text: string) => void; error: string | null }) {
+/** A filter written in the list's language, which applies after a pause, or on Enter. */
+function WrittenFilter({ text: applied, onText, error }: { text: string; onText: (text: string) => void; error: string | null }) {
   const fieldId = useId();
   const errorId = useId();
   const [text, setText] = useState(applied);
@@ -316,7 +366,7 @@ function NameFilter({ text: applied, onText, error }: { text: string; onText: (t
   return (
     <div className="flex items-start gap-2">
       <label htmlFor={fieldId} className={ROW_LABEL}>
-        Name
+        Filter
       </label>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
@@ -328,7 +378,7 @@ function NameFilter({ text: applied, onText, error }: { text: string; onText: (t
             onKeyDown={(event) => {
               if (event.key === "Enter") onText(text);
             }}
-            placeholder="contains…"
+            placeholder="pr:open"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             autoComplete="off"

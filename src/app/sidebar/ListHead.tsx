@@ -476,10 +476,8 @@ export function MarkAllSeen({ count, narrowed, pending, onMarkAll }: MarkAllSeen
   );
 }
 
-/**
- * How many are unseen, with Mark all as seen, under a list's head while the list is narrowed to what is unseen (or, in
- * the sidebar, to what needs the user) and something is.
- */
+/** How many are unseen, with Mark all as seen, under a list's head while the list is narrowed to what is unseen and something
+ * is. */
 export function MarkAllSeenLine({ className, ...unseen }: MarkAllSeenProps & { className?: string }) {
   return (
     <div className={cn("flex min-h-7 items-center gap-2 text-[11px] text-muted-foreground max-md:min-h-9 max-md:text-xs", className)}>

@@ -8,9 +8,9 @@
  * Uses `listTeams` without polling (refreshed by the `teams` change-feed family) and only reads billing while active,
  * so an idle sidebar makes no extra requests.
  */
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useRouter } from "@richie-router/react";
-import { Archive, Check, CreditCard, Loader2, MessagesSquare, MoreHorizontal, PanelLeft, Plus, Search, Users, Webhook, X } from "lucide-react";
+import { Archive, Check, CreditCard, Loader2, MessagesSquare, MoreHorizontal, PanelLeft, Plus, Users, Webhook, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshBilling, useBilling } from "@/app/billing/billing-api";
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { teamArchivePath, teamBillingPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
+import { FindField, upToField, useFindKey } from "./FindField";
 import { MenuButton, MenuItem, MenuSeparator, RowMenu, useRowMenu } from "./menu";
 import { HOVER_BUTTON, ListCaption, ROW_FRAME, ROW_HEIGHT } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
@@ -35,15 +36,6 @@ type TeamEntry = {
   role: "admin" | "member";
   memberCount: number;
 };
-
-/** An element that takes text, where `/` is typed rather than focusing the search field. */
-function takesText(element: HTMLElement): boolean {
-  if (element.isContentEditable) return true;
-  if (element.matches("textarea, select, [role=textbox], [role=combobox], [role=searchbox]")) return true;
-  return element.matches("input") && !element.matches("[type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=range], [type=color], [type=file]");
-}
-
-const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox]';
 
 /** The team slug of the open `/t/<slug>/...` route, if any. */
 function teamSlugOfPath(pathname: string): string | null {
@@ -105,50 +97,15 @@ export function TeamsTab({ active }: { active: boolean }) {
   const selectedKey = filteredTeams.find((team) => team.slug === selectedSlug) ? `team:${filteredTeams.find((team) => team.slug === selectedSlug)!.id}` : undefined;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);
 
-  // `/` focuses the search input while it shows, matching ProjectsTab.
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "/" || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.isComposing) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (target && (takesText(target) || target.closest(OVERLAY))) return;
-      event.preventDefault();
-      field.current?.focus();
-      field.current?.select();
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [active]);
+  useFindKey(field, active);
 
   const openTeam = (slug: string) => {
     router.history.push(teamPath(slug));
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
 
-  const firstRow = () => tree.current?.querySelector<HTMLElement>("[data-list-row]") ?? null;
-  const onFieldKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (filteredTeams[0]) openTeam(filteredTeams[0].slug);
-    } else if (event.key === "ArrowDown") {
-      const row = firstRow();
-      if (!row) return;
-      event.preventDefault();
-      row.focus();
-    } else if (event.key === "Escape") {
-      if (!query) return field.current?.blur();
-      event.preventDefault();
-      setQuery("");
-    }
-  };
   const onTreeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "ArrowUp" && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.target === firstRow()) {
-      event.preventDefault();
-      field.current?.focus();
-      return;
-    }
-    keyboard.onKeyDown(event);
+    if (!upToField(event, field, tree)) keyboard.onKeyDown(event);
   };
 
   const answer = async (invitation: (typeof invitations)[number], accept: boolean) => {
@@ -179,51 +136,7 @@ export function TeamsTab({ active }: { active: boolean }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 border-b border-border px-3 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div
-            className={cn(
-              "flex h-[34px] min-w-0 flex-1 items-center gap-1.5 rounded-[7px] border bg-background px-2.5 transition-[border-color,box-shadow] max-md:h-11",
-              "focus-within:border-cyan-600/60 focus-within:ring-[3px] focus-within:ring-cyan-600/15 dark:focus-within:border-cyan-400/60 dark:focus-within:ring-cyan-400/15",
-              query ? "border-cyan-600/60 dark:border-cyan-400/60" : "border-border",
-            )}
-          >
-            <Search className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <input
-              ref={field}
-              type="text"
-              role="searchbox"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={onFieldKeyDown}
-              placeholder="Find a team"
-              aria-label="Find a team by name"
-              aria-controls={listId}
-              aria-keyshortcuts="/"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-[11.5px]"
-            />
-            {query ? (
-              <button
-                type="button"
-                aria-label="Clear"
-                title="Clear (Escape)"
-                onClick={() => {
-                  setQuery("");
-                  field.current?.focus();
-                }}
-                className="-mr-1 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-7"
-              >
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <kbd aria-hidden="true" className="hidden h-3.5 shrink-0 items-center rounded border border-border px-1 font-sans text-[10px] leading-none text-muted-foreground md:inline-flex">
-                /
-              </kbd>
-            )}
-          </div>
+          <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => filteredTeams[0] && openTeam(filteredTeams[0].slug)} placeholder="Find a team" label="Find a team by name" />
           <button
             type="button"
             onClick={() => setCreateOpen(true)}

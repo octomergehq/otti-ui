@@ -20,7 +20,15 @@
  *
  * While a filter is on, the projects and folders with matches are open and the others are left out, as are "n more" and
  * the quiet rows; a team chosen in Whose narrows the list the same way, to the projects with that team's other
- * members' sessions. Show only this folder (`within`) leaves that folder alone, with what it holds as it is. Sub-agents nest under their session as a tree (subagent-tree.ts): a group the reader opened
+ * members' sessions. Show only this folder (`within`) leaves that folder alone, with what it holds as it is.
+ *
+ * While a name is looked for (`words`), the list is narrowed the same way, to the chats that have every word in their names:
+ * their own, their project's, their folder's. A folder or project found by its own name holds all of its chats still: it
+ * shows its first ones and "n more", as ever, and the folders and projects in it. Those start closed unless the name is in
+ * them too, as does a folder elsewhere with nothing but chats of a project that is found. What is found by its name, or holds
+ * what is, comes first of all, before what is pinned and the sections.
+ *
+ * Sub-agents nest under their session as a tree (subagent-tree.ts): a group the reader opened
  * shows its 5 latest, what is at work, the open session's line and, while a filter is on, the ones a conversation
  * matches through, then "n more".
  *
@@ -32,8 +40,9 @@ import { chatFilterMatches, executionChatStatuses, executionNeedsOwner, type Cha
 import type { BranchReview } from "../../../shared/branch-state";
 import { sessionExecutionOf } from "../../../shared/session-execution";
 import type { IconColor } from "../../../shared/project-icon";
-import { folderColor, folderGroupKey, type FolderTree, type SidebarFolder } from "../../../shared/sidebar-folders";
+import { folderColor, folderGroupKey, type FolderParent, type FolderTree, type SidebarFolder } from "../../../shared/sidebar-folders";
 import { REST_SECTION, sectionGroupKey, type NamedSections } from "../../../shared/sidebar-sections";
+import { sessionTableSearchMatches } from "../../../shared/session-table";
 import { isTeamWorkspaceKey, teamProjectFilterNames, teamProjectOfGroup } from "../../../shared/teams";
 import type { SessionFamilies } from "@/app/components/session-family";
 import { branchReviewOf } from "./branch-state";
@@ -100,12 +109,12 @@ export type ListModel = {
   rows: RowEntry[];
   /** The user's own conversations the list shows, in its order, once each: Preview goes through them. */
   shownOwnRoots: OwnListSession[];
-  /** What the list's head says while something narrows it: with a filter, how many conversations match, of how many Whose
-   * lets in ("2 of 12 chats"); with a team chosen in Whose alone, how many sessions of its other members show; with one
+  /** What the list's head says while something narrows it: with a filter or a name looked for, how many conversations match, of how many
+   * Whose lets in ("2 of 12 chats"); with a team chosen in Whose alone, how many sessions of its other members show; with one
    * folder alone, how many are in it. */
   narrowed: { kind: "filter"; shown: number; total: number } | { kind: "team"; shown: number; team: string } | { kind: "folder"; shown: number; folder: string } | null;
-  /** Why the list has no session rows: no session yet, none matches the filter, a team chosen in Whose has none of its other
-   * members', or none fits a section and the others aren't shown. */
+  /** Why the list has no session rows: no session yet, nothing matches the filter or the name looked for, a team chosen in Whose has none of
+   * its other members', or none fits a section and the others aren't shown. */
   empty: "no-sessions" | "no-match" | "no-team-sessions" | "no-section" | null;
 };
 
@@ -117,6 +126,8 @@ export type ListModelInput = {
   order: ListOrder;
   /** The filter the server applied; null without one. */
   filter: ChatFilter | null;
+  /** The words of the name looked for (`sessionTableSearchWords`); none without one. */
+  words: readonly string[];
   /** The team chosen in Whose (its name), which narrows the list to its other members' sessions; null for Everyone
    * and Mine. */
   team: string | null;
@@ -133,8 +144,9 @@ export type ListModelInput = {
   /** Whether the account has a project at all: the list of one without ends with New project. */
   hasProjects: boolean;
   /** Groups that are open: a project's ID, `workspace`, a team project's `repo:<repository key>`, `folder:<ID>`. Closed until the user
-   * opens them; while a filter is on, every group with matches is open unless the user closed it since. */
-  isOpen: (group: string) => boolean;
+   * opens them. While the list is narrowed, what the user opened or closed since: undefined for the others, of which those with matches
+   * are open. */
+  isOpen: (group: string) => boolean | undefined;
   /** How many more sessions a group's "n more" adds: ten, or a filtered page while the list is narrowed. */
   groupStep: number;
   /** Which sub-agents' groups are open (the ones the reader opened, and the open session's ancestors), which the reader
@@ -250,6 +262,23 @@ export const conversationStatuses = (root: ListSession, sessions: readonly ListS
 /** Whether an item of the list's projects is a team project. */
 export const isTeamProject = (item: ListProject | ListTeamProject): item is ListTeamProject => "kind" in item && item.kind === "team-project";
 
+/** The group a row opens and closes, by its key; null for a row of none. */
+export function groupOfRow(row: RowEntry): string | null {
+  switch (row.kind) {
+    case "section":
+      return row.group;
+    case "folder":
+      return folderGroupKey(row.folder.id);
+    case "project":
+    case "team-project":
+      return row.project.id;
+    case "workspace":
+      return WORKSPACE_GROUP;
+    default:
+      return null;
+  }
+}
+
 /** Whether a group is a member's account workspace (a team project whose repository key is `~<handle>`): their shared
  * workspace chats, which have no branches. */
 export const isMemberWorkspace = (group: Pick<SessionListGroup, "kind" | "repositoryKey">) =>
@@ -261,9 +290,27 @@ export function buildListModel(input: ListModelInput): ListModel {
   const shownOwn = new Map<string, OwnListSession>();
   const groupByKey = new Map(data.groups.map((group) => [group.key, group]));
   const filtered = !!input.filter;
-  // A filter, or a team in Whose: the list holds only what matches, in the shape a filter gives it.
-  const narrowed = filtered || input.team !== null;
+  const searching = input.words.length > 0;
+  // A filter, a name looked for, or a team in Whose: the list holds only what matches, in the shape a filter gives it.
+  const narrowed = filtered || searching || input.team !== null;
   const lookup = (id: string): ListSession | undefined => input.ownById.get(id) ?? input.teammateById.get(id);
+  /** What found a folder or project the name looked for finds: its own name, or that of what it is in. */
+  const foundBy = (key: string) => (searching ? groupByKey.get(key)?.found : undefined);
+  /** One that is found shows without a chat too, while nothing else narrows the list. */
+  const showsEmpty = (key: string) => foundBy(key) !== undefined && !filtered && input.team === null;
+  /** Whether a chat's own name has a word of the name looked for. */
+  const hasWord = (chat: ListSession) => input.words.some((word) => sessionTableSearchMatches([word], [chat.name]));
+  /** Whether a folder or project says something of the name looked for that isn't said above or beside it: it is found by its
+   * own name, or a chat in it isn't there merely because what the folder or project is in, or the chat's project, is found. */
+  const tells = (key: string) =>
+    foundBy(key) === "name" ||
+    (groupByKey.get(key)?.roots ?? []).some((id) => {
+      const chat = lookup(id);
+      return !!chat && (hasWord(chat) || (!foundBy(key) && !foundBy(placeOf(chat) ?? "")));
+    });
+  /** Whether a folder or project is open, by the groups `under` it, itself included: while a name is looked for, one that tells
+   * nothing of it starts closed. */
+  const isOpen = (key: string, under: readonly string[] = [key]) => input.isOpen(key) ?? (!searching || under.some(tells));
   // The project a session is in: a teammate's conversation's is the user's, or a team project.
   const placeOf = (session: ListSession): string | null =>
     session.kind === "teammate" ? (session.group ?? session.readerProjectId) : session.target.type === "project" ? session.target.projectId : null;
@@ -335,10 +382,11 @@ export function buildListModel(input: ListModelInput): ListModel {
     return expected;
   };
 
-  /** "n more" after a group's sessions: ten at a time, a filtered page while the list is narrowed. */
+  /** "n more" after a group's sessions: ten at a time, a filtered page while the list is narrowed, but for what is found by its
+   * name, all of whose chats match. */
   const moreRow = (group: SessionListGroup, key: string, groupKey: string, level: number, listed = group.roots.length) => {
     const remaining = Math.max(0, group.total - listed);
-    if (remaining > 0) rows.push({ kind: "more", key: `${key}/more`, parentKey: key, level, page: { kind: "group", group: groupKey }, count: Math.min(input.groupStep, remaining), remaining });
+    if (remaining > 0) rows.push({ kind: "more", key: `${key}/more`, parentKey: key, level, page: { kind: "group", group: groupKey }, count: Math.min(foundBy(groupKey) ? GROUP_MORE : input.groupStep, remaining), remaining });
   };
 
   /** A group's sessions under its row, `level` columns in: by project, or under its branches' headings (a project's or a
@@ -401,6 +449,17 @@ export function buildListModel(input: ListModelInput): ListModel {
     return { ...(elsewhere ? { elsewhere } : {}), count: under.reduce((sum, group) => sum + group.total, 0), hides: under.some((group) => group.asking) ? "asking" : under.some((group) => group.running) ? "running" : under.some((group) => group.unseen) ? "unseen" : null };
   };
   type Place = { level: number; parentKey?: string };
+  /** A folder's or a project's rows, and the groups they are of. */
+  type Block = { keys: () => readonly string[]; draw: () => void };
+  /** Whether it is found by its name, or holds what is. */
+  const holdsFound = (block: Block) => searching && block.keys().some((key) => foundBy(key) === "name");
+  /** Draws them in their order, those that hold what is found by its name first. */
+  const drawBlocks = (blocks: readonly Block[]) => {
+    for (const block of searching ? [...blocks.filter(holdsFound), ...blocks.filter((block) => !holdsFound(block))] : blocks) block.draw();
+  };
+  const foldersIn = (parent: FolderParent, place?: Place): Block[] => input.folders.childrenOf(parent).map((folder) => ({ keys: () => groupsUnder(folder), draw: () => folderBlock(folder, place) }));
+  const projectsIn = (folderId: string, place?: Place): Block[] =>
+    (input.projects.get(folderId) ?? []).map((project) => (isTeamProject(project) ? { keys: () => [project.id], draw: () => teamProjectBlock(project, place) } : { keys: () => groupsOf(project.id), draw: () => projectBlock(project, false, place) }));
   /** What an open group with nothing in it shows: where its chats are, or how to start one. */
   const emptyRow = (key: string, groupKey: string, level: number, place: Extract<RowEntry, { kind: "start-chat" }>["place"]) => {
     const count = data.inSections?.[groupKey];
@@ -409,53 +468,45 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   const projectBlock = (project: ListProject, pinned: boolean, { level, parentKey }: Place = { level: 0 }) => {
     const group = groupByKey.get(project.id);
-    const held = holds(groupsOf(project.id));
-    if (narrowed && !held.count) return;
+    const under = groupsOf(project.id), held = holds(under);
+    if (narrowed && !held.count && !under.some(showsEmpty)) return;
     const key = `${pinned ? "pin/" : ""}p:${project.id}`;
-    const open = input.isOpen(project.id);
+    const open = isOpen(project.id, under);
     rows.push({ kind: "project", key, parentKey, level, project, open, group, pinned, ...held });
     if (!open) return;
     const before = rows.length;
-    for (const folder of input.folders.childrenOf({ projectId: project.id })) folderBlock(folder, { level: level + 1, parentKey: key });
+    drawBlocks(foldersIn({ projectId: project.id }, { level: level + 1, parentKey: key }));
     if (!group) return;
     groupSessions(group, key, project.id, level + 1);
-    if (!narrowed && group.total === 0 && rows.length === before) emptyRow(key, project.id, level + 1, { projectId: project.id });
+    if ((!narrowed || showsEmpty(project.id)) && group.total === 0 && rows.length === before) emptyRow(key, project.id, level + 1, { projectId: project.id });
   };
 
   /** A team project: its group while the response has one (Whose and the filter let its teammates' sessions in). */
   const teamProjectBlock = (project: ListTeamProject, { level, parentKey }: Place = { level: 0 }) => {
     const group = groupByKey.get(project.id);
-    if (!group || (narrowed && !group.total)) return;
+    if (!group || (narrowed && !group.total && !showsEmpty(project.id))) return;
     const key = `t:${project.id}`;
-    const open = input.isOpen(project.id);
+    const open = isOpen(project.id);
     rows.push({ kind: "team-project", key, parentKey, level, project, open, group });
     if (open) groupSessions(group, key, project.id, level + 1);
     const elsewhere = open && !group.total ? data.inSections?.[project.id] : undefined;
     if (elsewhere) rows.push({ kind: "in-sections", key: `${key}/in-sections`, level: level + 1, count: elsewhere });
   };
 
-  const projectsIn = (folderId: string, place: Place = { level: 0 }) => {
-    for (const project of input.projects.get(folderId) ?? []) {
-      if (isTeamProject(project)) teamProjectBlock(project, place);
-      else projectBlock(project, false, place);
-    }
-  };
-
   /** A folder: its folders, the projects in it, then its chats. */
   const folderBlock = (folder: SidebarFolder, { level, parentKey }: Place = { level: 0 }) => {
-    const held = holds(groupsUnder(folder));
-    if (narrowed && !held.count) return;
+    const under = groupsUnder(folder), held = holds(under);
+    if (narrowed && !held.count && !under.some(showsEmpty)) return;
     const key = folderRowKey(folder.id), groupKey = folderGroupKey(folder.id);
-    const open = input.isOpen(groupKey);
+    const open = isOpen(groupKey, under);
     const group = groupByKey.get(groupKey);
     rows.push({ kind: "folder", key, parentKey, level, folder, color: folderColor(input.folders, folder.id), open, own: group?.total ?? 0, projects: input.projects.get(folder.id)?.length ?? 0, ...held });
     if (!open) return;
     const before = rows.length;
     const inside = { level: level + 1, parentKey: key };
-    for (const child of input.folders.childrenOf({ folderId: folder.id })) folderBlock(child, inside);
-    projectsIn(folder.id, inside);
+    drawBlocks([...foldersIn({ folderId: folder.id }, inside), ...projectsIn(folder.id, inside)]);
     if (group) groupSessions(group, key, groupKey, level + 1, folder.projectId === null);
-    if (!narrowed && rows.length === before) emptyRow(key, groupKey, level + 1, { folder });
+    if ((!narrowed || showsEmpty(groupKey)) && rows.length === before) emptyRow(key, groupKey, level + 1, { folder });
   };
 
   const sortKey = (session: ListSession) =>
@@ -463,19 +514,38 @@ export function buildListModel(input: ListModelInput): ListModel {
 
   // What is pinned stays first in every layout: a project's row only where projects have one.
   const byProject = !input.sections || input.sections.rest?.by === "project";
-  const pinnedProjects = input.pinnedProjects.filter((project) => byProject && (!narrowed || holds(groupsOf(project.id)).count > 0));
+  /** While a name is looked for, a pinned conversation that the answer has shows by its own name. One found by its project's or
+   * its folder's stands there, unless the layout has no place for it. */
+  const showsPinned = (chat: OwnListSession) => !input.ownFamilies.ancestorsOf(chat.id).length && (hasWord(chat) || (!!input.sections && !input.sections.rest && !chat.sectionId));
+  const pinnedProjects = input.pinnedProjects.filter((project) => byProject && (!narrowed || holds(groupsOf(project.id)).count > 0 || groupsOf(project.id).some(showsEmpty)));
   const pinnedSessions = input.pinnedSessionIds
     .flatMap((id) => input.ownById.get(id) ?? [])
-    .filter((session) => !narrowed || listedRoots.has(session.id))
+    .filter((session) => !narrowed || (searching ? showsPinned(session) : listedRoots.has(session.id)))
     .sort((left, right) => (input.order === "name" ? (left.name ?? "").localeCompare(right.name ?? "") : sortKey(left) - sortKey(right)));
   const projectOf = (session: ListSession): RowProject | undefined => {
     const place = placeOf(session);
     return place === null ? undefined : input.projectOf(place);
   };
   const only = input.within === null ? undefined : input.folders.byId.get(input.within);
-  if (!only && (pinnedProjects.length || pinnedSessions.length)) {
+  const workspaceBlock: Block = {
+    keys: () => [WORKSPACE_GROUP],
+    draw: () => {
+      const workspace = groupByKey.get(WORKSPACE_GROUP);
+      if (!workspace || (narrowed && !workspace.total)) return;
+      const open = isOpen(WORKSPACE_GROUP);
+      rows.push({ kind: "workspace", key: "w", open, ...holds([WORKSPACE_GROUP]) });
+      if (open) groupSessions(workspace, "w", WORKSPACE_GROUP, 1);
+    },
+  };
+  const pins: Block[] = pinnedProjects.map((project) => ({ keys: () => groupsOf(project.id), draw: () => projectBlock(project, true) }));
+  // The chats without a project are the first group, above the projects: only what is pinned and the folders stay above them.
+  const places: Block[] = byProject ? [...foldersIn(null), workspaceBlock, ...projectsIn("")] : [];
+  // What the name looked for finds by its own stands over everything else, pinned or not, in a section or not.
+  if (!only) for (const block of [...pins, ...places].filter(holdsFound)) block.draw();
+  const otherPins = pins.filter((block) => !holdsFound(block));
+  if (!only && (otherPins.length || pinnedSessions.length)) {
     rows.push({ kind: "caption", key: "caption:pinned", text: "Pinned" });
-    for (const project of pinnedProjects) projectBlock(project, true);
+    for (const block of otherPins) block.draw();
     for (const session of pinnedSessions) conversation(session, { level: 1, context: "flat", project: projectOf(session), keyPrefix: "pin/" });
   }
 
@@ -483,7 +553,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   const sectionBlock = (id: string, name: string) => {
     const groupKey = sectionGroupKey(id), group = groupByKey.get(groupKey);
     if (!group || (!group.total && !group.roots.length)) return;
-    const key = `s:${id}`, open = input.isOpen(groupKey);
+    const key = `s:${id}`, open = input.isOpen(groupKey) ?? true;
     rows.push({ kind: "section", key, group: groupKey, name, open, ...holds([groupKey]) });
     if (open) groupSessions(group, key, groupKey, 1, true);
   };
@@ -497,16 +567,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   } else if (rest?.by === "time") {
     sectionBlock(REST_SECTION, rest.name);
   } else {
-    for (const folder of input.folders.childrenOf(null)) folderBlock(folder);
-    // The chats without a project are the first group, above the projects: only what is pinned and the folders stay above
-    // them.
-    const workspace = groupByKey.get(WORKSPACE_GROUP);
-    if (workspace && (!narrowed || workspace.total > 0)) {
-      const open = input.isOpen(WORKSPACE_GROUP);
-      rows.push({ kind: "workspace", key: "w", open, ...holds([WORKSPACE_GROUP]) });
-      if (open) groupSessions(workspace, "w", WORKSPACE_GROUP, 1);
-    }
-    projectsIn("");
+    for (const block of places) if (!holdsFound(block)) block.draw();
     // What is left has its name after a section: with none above it, it is the list.
     if (rest && rows.length > before && rows.some((row) => row.kind === "section")) rows.splice(before, 0, { kind: "caption", key: "caption:rest", text: rest.name });
   }
@@ -515,13 +576,14 @@ export function buildListModel(input: ListModelInput): ListModel {
   if (!narrowed && !only && !input.hasProjects) rows.push({ kind: "new-project", key: "new-project", button: rows.length === 0 });
 
   const shown = data.groups.reduce((sum, group) => sum + group.total, 0);
-  // The open chat keeps its row once it is archived, where it counts nowhere; a closed group's sessions count.
-  const listsAny = shown > 0 || rows.some((row) => row.kind === "session");
+  // The open chat keeps its row once it is archived, where it counts nowhere; a closed group's sessions count, and so does a
+  // folder or project that is found, without a chat too.
+  const listsAny = shown > 0 || rows.some((row) => row.kind === "session" || (searching && groupOfRow(row) !== null));
   return {
     rows,
     shownOwnRoots: [...shownOwn.values()],
     // One folder alone is said first, whatever else is on: of all chats, the filter's words would say too much.
-    narrowed: only ? { kind: "folder", shown, folder: only.name } : filtered ? { kind: "filter", shown, total: data.counts.scope } : input.team !== null ? { kind: "team", shown, team: input.team } : null,
-    empty: listsAny ? null : filtered ? "no-match" : input.team !== null ? "no-team-sessions" : data.counts.scope === 0 ? "no-sessions" : input.sections && !only ? "no-section" : null,
+    narrowed: only ? { kind: "folder", shown, folder: only.name } : filtered || searching ? { kind: "filter", shown, total: data.counts.scope } : input.team !== null ? { kind: "team", shown, team: input.team } : null,
+    empty: listsAny ? null : filtered || searching ? "no-match" : input.team !== null ? "no-team-sessions" : data.counts.scope === 0 ? "no-sessions" : input.sections && !only ? "no-section" : null,
   };
 }

@@ -3923,6 +3923,11 @@ const sessionListGroupSchema = z.object({
    * conversation is in (the repository key is in lower case); null for the
    * others, which the user's projects name. */
   name: z.string().nullable(),
+  /** With `search`, a folder or a project that has every word in its names or in
+   * those of what it is in, so that all of its conversations match: `name`
+   * where one of the words is in a name of its own, `place` where they all are
+   * in those of what it is in. */
+  found: z.enum(["name", "place"]).optional(),
   /** `byBranch`, an open project: the branches it lists, the most recently
    * active first (in the list's order, by each branch's first conversation),
    * each with how many conversations it has that Whose and the filter let in
@@ -3956,8 +3961,8 @@ const sessionListSchema = z.object({
   sessions: z.array(sessionListOwnRowSchema),
   /** Teammates' listed conversations, each root followed by its readable subagents. */
   teammates: z.array(sessionListTeammateRowSchema),
-  /** The request's sections; the folders that hold chats; every live project of the user's and, when they have any, the
-   * workspace chats; and the team projects. A project stays when all of its chats are in sections. */
+  /** The request's sections; the folders that hold chats, or that `search` found; every live project of the user's and, when
+   * they have any, the workspace chats; and the team projects. A project stays when all of its chats are in sections. */
   groups: z.array(sessionListGroupSchema),
   /** With sections before the folders and projects: how many conversations of each, by its group's key, are in a section. */
   inSections: z.record(z.string(), z.number().int().positive()).optional(),
@@ -9109,6 +9114,15 @@ export const contract = defineContract({
   //   `draft`, which are the owner's. `today`, an ISO time: when the user's day began,
   //   for `today` in the filter and in the sections' rules; by default the
   //   day in UTC.
+  // - `search`: words, at most eight, each of which must be found, ignoring
+  //   case, in a conversation's names in the list: its main chat's, its
+  //   project's or that one's repository's, and those of the folder it is in
+  //   and of what the folder is in. It narrows the list with `filter`. A
+  //   folder or a project the words find by its own names, or by those of what
+  //   it is in, is `groups[].found`: it lists its first five conversations
+  //   unless `open` names it, and is among the groups without a conversation
+  //   too. In every group the conversations whose main chat's name has all of
+  //   the words come first.
   // - `sections`: the sections the list is laid out in, as JSON
   //   (`formatSections`, shared/sidebar-sections.ts):
   //   `{"sections": [{"id", "rule"}], "rest": "project" | "time" | null}`, at
@@ -9150,6 +9164,7 @@ export const contract = defineContract({
       whose: z.string().max(200).optional(),
       filter: z.string().max(CHAT_FILTER_MAX_LENGTH).optional(),
       today: z.string().datetime({ offset: true }).optional(),
+      search: z.string().max(SESSION_TABLE_SEARCH_MAX_LENGTH).optional(),
       sections: z.string().max(SECTIONS_MAX_LENGTH).optional(),
       kept: z.string().max(SECTION_ID_MAX_LENGTH).optional(),
       keep: z.string().min(1).max(200).optional(),

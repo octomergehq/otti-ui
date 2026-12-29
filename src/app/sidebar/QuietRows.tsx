@@ -112,7 +112,7 @@ export function InSectionsRow({ level, count }: { level: number; count: number }
     <div role="presentation" className={cn("flex min-w-0 items-center", ROW_HEIGHT.quiet)} style={roomStyle(6, 6)}>
       <Indent level={level} />
       <RowIcon />
-      <RowName className={cn("text-[12px]", QUIET_TEXT)}>{countChats(count)} in sections above</RowName>
+      <RowName className={cn("text-[12px]", QUIET_TEXT)}>{countChats(count)} in your sections</RowName>
     </div>
   );
 }

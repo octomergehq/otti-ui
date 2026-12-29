@@ -37,7 +37,7 @@ export function searchConversationShortcut(): PageShortcut {
 }
 
 /** A terminal's or the code editor's own keys: they take every keystroke, a page's shortcut never one of theirs. */
-const OWN_KEYS = ".xterm, [data-terminal], .monaco-editor";
+export const OWN_KEYS = ".xterm, [data-terminal], .monaco-editor";
 
 /** Where a keystroke is someone's typing (a field, an editor, a terminal): the sidebar's shortcut leaves it alone there,
  * as ⌘U does (RootLayout). */
