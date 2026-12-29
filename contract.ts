@@ -8556,15 +8556,16 @@ export const contract = defineContract({
   },
   // A branch's header opened: a comparison of its
   // state, a read of the remote's heads unless one ran in the last 15
-  // seconds and a check of its review unless one ran in the last 30. Answers
-  // the stored state at once; what the refresh finds arrives through the
-  // change feed (`branches`).
+  // seconds and a check of its review unless one ran in the last 30. `now`: a
+  // person asked for it (Refresh on the Git page), so only one of the last 2
+  // seconds counts. Answers the stored state at once; what the refresh finds
+  // arrives through the change feed (`branches`).
   refreshProjectBranchState: {
     type: "standard",
     method: "POST",
     path: "/projects/:projectId/branches/:branchName/state/refresh",
     params: z.object({ projectId: z.string(), branchName: z.string() }),
-    body: z.object({}).optional(),
+    body: z.object({ now: z.boolean().optional() }).optional(),
     responses: {
       [Status.Accepted]: z.object({ branchName: z.string(), state: branchStateSchema }),
     },

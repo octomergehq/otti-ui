@@ -217,6 +217,12 @@ export function useBranchStateRefresh(projectId: string | undefined, branchName:
   }, [projectId, branchName, enabled]);
 }
 
+/** Refresh on the Git page: the server compares the branch, reads the remote and checks its review now. What it finds
+ * arrives through the change feed; a refusal changes nothing the page shows. */
+export function refreshBranchStateNow(projectId: string, branchName: string) {
+  void client.refreshProjectBranchState({ params: { projectId, branchName }, body: { now: true } }).catch(() => {});
+}
+
 /**
  * What a branch's header and page show of its git state and review, from its stored state and its sessions' links: the
  * primary branch by the state's flag, never by a name; the review (the provider's, then a session's link); what the

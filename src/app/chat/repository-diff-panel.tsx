@@ -61,7 +61,7 @@ import {
 } from "./repository-git-operations";
 import { apiAnswered, apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { primaryBranchOf, useProjectBranchList } from "@/app/archive/use-archive";
-import { useBranchRepositoryState } from "@/app/branch/use-branch-data";
+import { refreshBranchStateNow, useBranchRepositoryState } from "@/app/branch/use-branch-data";
 import type { PanelHeadSlots } from "./panel-head";
 
 type RepositoryCommitDiffToken = {
@@ -587,6 +587,8 @@ function RepositoryDiffPanelContent({
 
   const refresh = async () => {
     clearFailure();
+    // How the branch stands against its remote is the server's stored state: somebody else may have pushed since.
+    if (owner !== null && !readOnly) refreshBranchStateNow(projectId, branchName);
     await Promise.all([
       stateQuery.refetch(),
       diffQuery.refetch(),
