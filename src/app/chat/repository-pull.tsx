@@ -26,6 +26,8 @@ export type RepositoryPullOperation = {
   head: string | null;
   previousHead: string | null;
   unchanged: boolean | null;
+  /** It was cut short with the remote's files in the checkout and the branch still at this commit. */
+  unfinished?: string | null;
 };
 
 export function repositoryPullIsPending(operation?: RepositoryPullOperation | null): boolean {
@@ -44,8 +46,8 @@ export function buildRepositoryPullRequest(target: RepositoryPullTarget, request
       expectedRemoteConnectionGeneration: target.remoteConnectionGeneration,
       expectedRepositoryUrl: target.repositoryUrl,
       expectedRemoteBranch: target.remoteBranch,
-      expectedWorkspaceSessionId: target.workspaceSessionId,
-      expectedWorkerLabel: target.workerLabel,
+      // Named while the server can't pull by itself yet and a worker does it.
+      ...(target.workerLabel ? { expectedWorkspaceSessionId: target.workspaceSessionId, expectedWorkerLabel: target.workerLabel } : {}),
     },
   };
 }
@@ -82,7 +84,7 @@ export function RepositoryPullButton({
     ? "The last pull's outcome isn't known: see the note above"
     : pending
       ? "Pulling: the server tracks it, so you can leave this page and come back"
-      : (disabledReason ?? "Fetch and fast-forward the selected project checkout; never discard local work");
+      : (disabledReason ?? "Bring the branch to the remote's newest commit");
   return (
     // Why it is unavailable shows where a pointer rests on it, and a tap on it says it (the toolbar's reason).
     <UnavailableReason reason={disabled ? title : null} explain={!pending && disabledReason ? "Pull unavailable" : undefined}>
@@ -111,13 +113,14 @@ export function useRepositoryPullOutcome(operation: RepositoryPullOperation | nu
   return useCallback((requestId: string) => void watching.current.add(requestId), []);
 }
 
-/** A pull whose outcome is unknown, which holds Pull back: a note over the bottom bar that holds Pull. */
-export function RepositoryPullStatus({ operation }: { operation?: RepositoryPullOperation | null }) {
-  if (operation?.status !== "unknown") return null;
+/** A pull whose outcome is unknown, which holds Pull back, or one that another pull finishes (`unfinished`): a note over the
+ * bottom bar that holds Pull. */
+export function RepositoryPullStatus({ operation, unfinished }: { operation?: RepositoryPullOperation | null; unfinished: boolean }) {
+  if (operation?.status !== "unknown" && !unfinished) return null;
   return (
     <p role="alert" className="text-xs text-amber-700 [overflow-wrap:anywhere] dark:text-amber-300">
-      {operation.message.replace(/\.$/, "")}
-      {operation.target.workerLabel ? ` (worker ${operation.target.workerLabel}).` : "."}
+      {operation?.status === "unknown" ? operation.message.replace(/\.$/, "") : "The last pull was cut short. Pull again to finish it"}
+      {operation?.status === "unknown" && operation.target.workerLabel ? ` (worker ${operation.target.workerLabel}).` : "."}
     </p>
   );
 }

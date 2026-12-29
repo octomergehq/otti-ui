@@ -436,7 +436,7 @@ function RepositoryDiffPanelContent({
   const pullState = pullQuery.data?.status === 200 ? pullQuery.data.payload : undefined;
   const pullOperation = pullState?.operation;
   const pullPending = requestSent === "pull" || repositoryPullIsPending(pullOperation);
-  // The worker a pull runs on: being repaired, it takes none until that is done.
+  // The worker a pull runs on, where the server can't pull by itself yet: being repaired, it takes none until that is done.
   const pullWorker = pullState?.target.workerLabel ?? null;
   const repair = ofWorker(pullWorker);
   const pullBlockedReason = repair
@@ -494,12 +494,15 @@ function RepositoryDiffPanelContent({
       ? apiErrorMessage(gitOperationsQuery.error, "Could not check commit and push availability. Refresh or reconnect.")
       : null) ?? (!gitState ? "Checking commit and push availability…" : gitState.unavailableReason);
   const pushUnavailableReason = gitUnavailableReason ?? gitState?.pushUnavailableReason ?? null;
+  // The last pull was cut short with its files here and the branch behind: they are listed as uncommitted, and another
+  // pull finishes it.
+  const pullUnfinished = Boolean(pullOperation?.unfinished && state?.filesChanged && state.workspaceHead === pullOperation.unfinished);
   const pullDisabledReason =
     pullBlockedReason ??
     (pullQuery.error ? apiErrorMessage(pullQuery.error, "Could not check pull availability. Refresh or reconnect.") : null) ??
     (!pullState ? "Checking pull availability…" : pullState.unavailableReason) ??
     (gitBusy ? "Wait for the current commit or push to finish." : null) ??
-    (state?.filesChanged ? "Commit or stash local changes before pulling. Worker checks also protect changes not yet synced." : null);
+    (committable > 0 && !pullUnfinished ? "Commit your changes before pulling." : null);
   const loading = !state || !diff;
   const filePreviewIsCurrent = Boolean(
     !selectedFile ||
@@ -551,13 +554,14 @@ function RepositoryDiffPanelContent({
     previewIsCurrent: filePreviewIsCurrent,
     filesChanged: committable,
     hasMessage: Boolean(message.trim()),
-    mutationPending: gitBusy || pullPending,
+    mutationPending: gitBusy || pullPending || pullUnfinished,
     operationsUnavailable: Boolean(gitUnavailableReason),
     queryError: Boolean(queryError || fileDiffError),
     reviewAcknowledgementRequired,
     reviewAcknowledged,
   });
-  const commitFormDisabled = committable === 0 || gitBusy || pullPending;
+  // What a cut-short pull left is finished by a pull, not committed: the remote has it already.
+  const commitFormDisabled = committable === 0 || gitBusy || pullPending || pullUnfinished;
   const pushDisabled =
     !state ||
     !state.remote.connectionId ||
@@ -865,7 +869,7 @@ function RepositoryDiffPanelContent({
   const notes = readOnly ? null : (
     <>
       <RepositoryGitOperationNotes operations={gitOperations} latest={gitState?.latest ?? null} />
-      <RepositoryPullStatus operation={pullOperation} />
+      <RepositoryPullStatus operation={pullOperation} unfinished={pullUnfinished && !failure} />
       {failure ? (
         <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
           {failure}

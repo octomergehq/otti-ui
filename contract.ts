@@ -182,10 +182,12 @@ export const repositoryPullTargetSchema = z.object({
   remoteProvider: gitProviderIdSchema.nullable().optional(),
 });
 export const repositoryPullOperationSchema = z.object({
-  // `requestId`: the request that started it; absent from those of an earlier release.
+  // `requestId`: the request that started it; absent from those of an earlier release. `unfinished`: it was cut short with
+  // the remote's files in the checkout and the branch still at this commit; another pull finishes it.
   id: z.string(), requestId: z.string().optional(), status: z.enum(["pending", "running", "succeeded", "failed", "unknown"]),
   message: z.string(), target: repositoryPullTargetSchema,
   createdAt: z.string(), updatedAt: z.string(), head: z.string().nullable(), previousHead: z.string().nullable(), unchanged: z.boolean().nullable(),
+  unfinished: z.string().nullable().optional(),
 });
 
 const userSchema = z.object({
@@ -1006,7 +1008,7 @@ const projectBranchRepositoryFileChangeSchema = z.object({
   additions: z.number().int().nonnegative().nullable(),
   deletions: z.number().int().nonnegative().nullable(),
   binary: z.boolean(),
-  // A Git repository of its own inside the checkout: no commit of this branch holds it.
+  // A Git repository of its own inside the checkout: no commit of this branch holds it, and no pull touches it.
   nested: z.literal(true).optional(),
 });
 const projectBranchRepositoryStateSchema = z.object({
@@ -8199,7 +8201,7 @@ export const contract = defineContract({
   pullProjectBranchRepositoryHead: {
     type: "standard", method: "POST", path: "/projects/:projectId/branches/:branchName/pull",
     params: z.object({ projectId: z.string(), branchName: z.string() }),
-    body: z.object({ expectedWorkspaceSessionId: z.string().nullable(), expectedWorkerLabel: z.string().nullable(), requestId: z.string().min(1).max(128), expectedBranchId: z.string().min(1), expectedRemoteConnectionId: z.string().min(1), expectedRemoteConnectionGeneration: z.string().nullable(), expectedRepositoryUrl: z.string().min(1), expectedRemoteBranch: z.string().min(1) }),
+    body: z.object({ expectedWorkspaceSessionId: z.string().nullable().optional(), expectedWorkerLabel: z.string().nullable().optional(), requestId: z.string().min(1).max(128), expectedBranchId: z.string().min(1), expectedRemoteConnectionId: z.string().min(1), expectedRemoteConnectionGeneration: z.string().nullable(), expectedRepositoryUrl: z.string().min(1), expectedRemoteBranch: z.string().min(1) }),
     responses: { [Status.Accepted]: z.object({ operation: repositoryPullOperationSchema }) },
     errorResponses: codedErrorResponses,
   },
