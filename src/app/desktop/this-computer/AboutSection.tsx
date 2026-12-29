@@ -1,6 +1,7 @@
 /**
  * About the desktop app: its version and build, its updates (what the app's updater is doing, Restart to update,
- * Download, Check now), what the window shows, its license and source. The app opens it at `#about`.
+ * Download, Check now, whether it updates by itself), what the window shows, its license and source. The app opens it
+ * at `#about`.
  */
 import { useState } from "react";
 import { Download, ExternalLink, Loader2, RefreshCw, RotateCw } from "lucide-react";
@@ -9,8 +10,8 @@ import { toast } from "@/components/ui/toast";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { formatDateTime, formatRelativeTime, SettingsSection, TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type DesktopInfo, type UpdateStatus } from "../bridge";
-import { setDesktopState, useDesktopCapability, useDesktopInfo, useDesktopUpdate } from "../state";
-import { BUILD_NAMES, PLATFORM_NAMES, Row, Rows } from "./parts";
+import { setDesktopState, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useDesktopUpdate } from "../state";
+import { BUILD_NAMES, PLATFORM_NAMES, Row, Rows, SwitchRow } from "./parts";
 
 const SOURCE_URL = "https://github.com/octomergehq/otti-desktop";
 
@@ -25,12 +26,14 @@ export function AboutSection() {
   const update = useDesktopUpdate();
   const updates = useDesktopCapability("updates");
   const canInstall = useDesktopCapability("update-install");
+  const autoUpdates = useDesktopCapability("auto-update");
   if (!info) return null;
   return (
     <SettingsSection id="about" title="About the app">
       <Rows>
         <Row label="Version" note={`${info.appVersion} · ${BUILD_NAMES[info.build]} · ${PLATFORM_NAMES[info.platform] ?? info.platform} ${info.arch}`} />
         {updates && update ? <UpdateRow update={update} canInstall={canInstall} /> : null}
+        {autoUpdates && update?.unattended ? <AutoUpdateRow /> : null}
         <Row
           label="The window shows"
           note={
@@ -56,6 +59,33 @@ export function AboutSection() {
         The desktop app is open source under the MIT License. The license grants no rights to the {PRODUCT_NAME} or Otti names and marks.
       </p>
     </SettingsSection>
+  );
+}
+
+/** Update automatically: the app restarts into a new version by itself once nothing runs here. */
+function AutoUpdateRow() {
+  const settings = useDesktopAppSettings();
+  const [saving, setSaving] = useState(false);
+  if (!settings || !desktop) return null;
+  const bridge = desktop;
+  const save = async (updateAutomatically: boolean) => {
+    setSaving(true);
+    try {
+      setDesktopState({ appSettings: await bridge.setAppSettings({ updateAutomatically }) });
+    } catch (error) {
+      toast.error("Couldn't change it", desktopErrorText(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <SwitchRow
+      label="Update automatically"
+      title="Restarts when you aren't using the app, no agent is working on this computer and no shell is open on it."
+      checked={settings.updateAutomatically !== false}
+      disabled={saving}
+      onChange={(value) => void save(value)}
+    />
   );
 }
 
@@ -88,6 +118,19 @@ function UpdateRow({ update, canInstall }: { update: UpdateStatus; canInstall: b
   ) : null;
   const manual = update.mode === "manual" && update.modeReason ? update.modeReason : null;
 
+  if (update.state === "restarting")
+    return (
+      <Row
+        id={id}
+        label="Updates"
+        note={
+          <span role="status" className="inline-flex items-center gap-1.5">
+            <Loader2 aria-hidden className="size-3.5 animate-spin" />
+            Restarting to install {update.ready}…
+          </span>
+        }
+      />
+    );
   if (update.state === "ready" && update.ready)
     return (
       <Row
@@ -136,12 +179,15 @@ function UpdateRow({ update, canInstall }: { update: UpdateStatus; canInstall: b
         label="Updates"
         note={`${update.latest} is available.${manual ? ` ${manual}` : update.state === "error" && update.error ? ` It couldn't be downloaded here: ${update.error}` : ""}`}
         control={
-          update.downloadUrl ? (
-            <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => void desktop?.openExternal(update.downloadUrl!)}>
-              <Download aria-hidden />
-              Download {update.latest}
-            </Button>
-          ) : null
+          <>
+            {update.state === "error" ? checkNow : null}
+            {update.downloadUrl ? (
+              <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => void desktop?.openExternal(update.downloadUrl!)}>
+                <Download aria-hidden />
+                Download {update.latest}
+              </Button>
+            ) : null}
+          </>
         }
       />
     );

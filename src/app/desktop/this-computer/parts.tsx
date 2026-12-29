@@ -42,15 +42,17 @@ export function Row({ label, note, control, id }: { label: ReactNode; note?: Rea
   );
 }
 
-/** A row with a switch, labelled by its label and described by its note. */
+/** A row with a switch, labelled by its label and described by its note; `title`: a tooltip for what needs no room. */
 export function SwitchRow({
   label,
+  title,
   note,
   checked,
   disabled,
   onChange,
 }: {
   label: string;
+  title?: string;
   note?: ReactNode;
   checked: boolean;
   disabled?: boolean;
@@ -58,7 +60,7 @@ export function SwitchRow({
 }) {
   const id = useId();
   return (
-    <div className="flex min-w-0 items-start justify-between gap-4 py-3">
+    <div className="flex min-w-0 items-start justify-between gap-4 py-3" title={title}>
       <div className="min-w-0 space-y-0.5">
         <Label htmlFor={id} className="text-sm">
           {label}

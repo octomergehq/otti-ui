@@ -26,6 +26,8 @@ export type DesktopCapability =
   | "updates"
   /** `checkForUpdates` and `installUpdate`. */
   | "update-install"
+  /** Updating by itself: `AppSettings.updateAutomatically` and `UpdateStatus.unattended`. */
+  | "auto-update"
   /** `uiSource` and `setUiSource`: a build from source can show a fork's UI. */
   | "ui-source"
   /** `AppSettings.editor`, `chooseEditor` and `openInEditor`: opens folders of this computer's workspaces in an editor. */
@@ -77,6 +79,10 @@ export interface AppSettings {
   clientConsent: Array<{ server: string; registry: string; packages: string[] }>;
   /** What opens folders (Open in editor). Absent from apps without the "editor" capability. */
   editor?: EditorSettings;
+  /** Restart into a new version by itself, once no agent works on this computer and no window of the app has been in
+   * front for a few minutes. Counts only where `UpdateStatus.unattended`. Absent from apps without the "auto-update"
+   * capability. */
+  updateAutomatically?: boolean;
 }
 
 /** What opens this computer's folders in an editor: Visual Studio Code, by its `vscode://` links, or an application
@@ -108,7 +114,8 @@ export interface UpdateStatus {
   mode?: "automatic" | "manual" | "none";
   /** Why this copy updates by hand, in words; null otherwise. */
   modeReason?: string | null;
-  state?: "idle" | "checking" | "downloading" | "ready" | "error";
+  /** "restarting": the app stops the clients it runs, then restarts into `ready`. */
+  state?: "idle" | "checking" | "downloading" | "ready" | "restarting" | "error";
   /** Percent downloaded, while downloading. */
   progress?: number | null;
   /** The downloaded version that Restart to update installs. */
@@ -117,6 +124,9 @@ export interface UpdateStatus {
   checkedAt?: string | null;
   /** Why the last check or download failed, in words. */
   error?: string | null;
+  /** Whether this copy can restart into a new version with nobody at it (capability "auto-update"): an automatic one,
+   * and not a Windows installation for all users, whose installer asks for an administrator. */
+  unattended?: boolean;
 }
 
 /** The server the app is connected to, and who is signed in there. */
@@ -411,13 +421,14 @@ export interface OttiDesktopBridge {
   // The app
   appSettings(): Promise<AppSettings>;
   /** `editor` chooses between VS Code and the application chosen before; `editorName` renames that application. */
-  setAppSettings(settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge">> & { editor?: EditorSettings["use"]; editorName?: string }): Promise<AppSettings>;
+  setAppSettings(settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge" | "updateAutomatically">> & { editor?: EditorSettings["use"]; editorName?: string }): Promise<AppSettings>;
   /** Withdraws a server's permission to install and run clients here; its running clients stop. */
   revokeClientConsent(server: string): Promise<AppSettings>;
   updateStatus(): Promise<UpdateStatus>;
   /** Checks the update feed now (official builds), at most every 30 seconds; resolves with the status. */
   checkForUpdates(): Promise<UpdateStatus>;
-  /** Restarts the app into the downloaded version (state "ready"); the clients the app runs stop first. */
+  /** Restarts the app into the newest version (state "ready"), downloading a newer one than the downloaded one first.
+   * The clients the app runs stop, and start again in the new version. */
   installUpdate(): Promise<void>;
 
   /** Subscribes to events; returns the unsubscribe function. */
