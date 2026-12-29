@@ -5,6 +5,19 @@ function scrollerOf(element: HTMLElement): HTMLElement | null {
   return scroller;
 }
 
+/**
+ * The boxes whose scrolling can move `element` on the screen: it and its ancestors, up to the page, or to a panel that
+ * stays on screen (fixed or sticky), such as the one beside a chat, whose page behind doesn't move what is in it.
+ */
+export function scrollBoxesOf(element: Element): Element[] {
+  const boxes: Element[] = [];
+  for (let box: Element | null = element; box; box = box.parentElement) {
+    boxes.push(box);
+    if (/^(fixed|sticky)$/.test(getComputedStyle(box).position)) break;
+  }
+  return boxes;
+}
+
 /** Where what `scroller` scrolls shows on the screen. */
 function viewOf(scroller: HTMLElement) {
   const top = scroller.getBoundingClientRect().top + scroller.clientTop;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, ChevronLeft, GitBranch, Plus, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import { Link } from "@richie-router/react";
 import { client } from "@/api/client";
@@ -14,6 +14,7 @@ import { BranchCodeViewer, type BranchCodeFileSource } from "./BranchCodeViewer"
 import { agentFilesFetch, agentScopeKey, newSkillErrors, skillTemplate } from "./agent-file-source";
 import { hasPendingAgentMutation, runAgentFileMutation, useAgentFileUser, agentMutationKey, agentFileConflict } from "./agent-file-operation";
 import { apiErrorMessage } from "@/api/api-error";
+import { scrollBoxesOf } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 
 function GitNotice({ scope }: { scope: AgentFileScope }) {
@@ -69,8 +70,6 @@ function SkillDetail({ group, path, onBack, refresh, heading: Heading = "h1", vi
   const pending = hasPendingAgentMutation(operationKey);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // On a phone Back is All skills too.
-  useBackCloses(true, onBack);
   const source = useMemo<BranchCodeFileSource>(() => ({
     id: `${agentScopeKey(group.scope)}:${path}`, title: "Skill files", description: path,
     fetch: agentFilesFetch(group.files, path),
@@ -124,6 +123,34 @@ function openedSkillGroup(groups: AgentFileGroup[], skill: SkillRef | null) {
   return skill ? groups.find(group => agentScopeKey(group.scope) === skill.group && group.skills.some(item => item.path === skill.path)) : undefined;
 }
 
+/**
+ * The skill opened in the list's place. It starts at its top, and closing it, which Back does too on a phone, shows the
+ * list where it was, whether the page scrolls the list or a box of its own does.
+ */
+function useOpenedSkill(groups: AgentFileGroup[], refresh: () => void) {
+  const [selected, setSelected] = useState<SkillRef | null>(null);
+  const group = openedSkillGroup(groups, selected);
+  const opened = !!group;
+  const close = () => { setSelected(null); refresh(); };
+  useBackCloses(opened, close);
+  // The skill takes the list's place in an effect after `useBackCloses`, so that Back's history entry is written while
+  // the list is still on screen: the browser keeps the list's scroll position with the entry under it, and may put that
+  // back by itself.
+  const [swapped, setSwapped] = useState(false);
+  useEffect(() => setSwapped(opened), [opened]);
+  const shown = group && selected && swapped ? { group, path: selected.path } : null;
+  const listPlace = useRef<[Element, number][]>([]);
+  const showsSkill = !!shown;
+  useLayoutEffect(() => {
+    for (const [box, top] of listPlace.current) box.scrollTo({ top: showsSkill ? 0 : top, behavior: "instant" });
+  }, [showsSkill]);
+  const open = (skill: SkillRef, card: Element) => {
+    listPlace.current = scrollBoxesOf(card).map(box => [box, box.scrollTop]);
+    setSelected(skill);
+  };
+  return { shown, open, close };
+}
+
 const WORKSPACE_NOTE = "Reads and saves use the canonical workspace. No connected worker required.";
 
 function AgentFileActions({ loading, canCreate, onReload, onCreate }: { loading: boolean; canCreate: boolean; onReload: () => void; onCreate: () => void }) {
@@ -131,11 +158,11 @@ function AgentFileActions({ loading, canCreate, onReload, onCreate }: { loading:
 }
 
 /** Each group's skills as cards; a card opens its skill. */
-function SkillGroups({ groups, gridClassName, onOpen }: { groups: AgentFileGroup[]; gridClassName: string; onOpen: (skill: SkillRef) => void }) {
+function SkillGroups({ groups, gridClassName, onOpen }: { groups: AgentFileGroup[]; gridClassName: string; onOpen: (skill: SkillRef, card: Element) => void }) {
   return <>
     {groups.map(group => <section key={agentScopeKey(group.scope)} aria-label={`${group.label} skills`}>
       <div className="mb-3 flex flex-wrap items-center gap-2"><h2 className="text-base font-semibold">{group.label}</h2><span className="font-mono text-xs text-muted-foreground">{group.scope.type === "account" ? "account · every project" : group.scope.branchName}</span><span className="ml-auto text-xs text-muted-foreground">{group.skills.length} {group.skills.length === 1 ? "skill" : "skills"}</span></div>
-      {!group.skills.length ? <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">No skills here yet. Create a focused procedure that agents can reuse.</div> : <div className={cn("grid gap-3", gridClassName)}>{group.skills.map(skill => <button key={skill.path} className="group flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:border-emerald-600/50 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring" onClick={() => onOpen({ group: agentScopeKey(group.scope), path: skill.path })}>
+      {!group.skills.length ? <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">No skills here yet. Create a focused procedure that agents can reuse.</div> : <div className={cn("grid gap-3", gridClassName)}>{group.skills.map(skill => <button key={skill.path} className="group flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4 text-left transition-colors hover:border-emerald-600/50 hover:bg-muted/30 focus-visible:outline-2 focus-visible:outline-ring" onClick={event => onOpen({ group: agentScopeKey(group.scope), path: skill.path }, event.currentTarget)}>
         <div className="flex w-full items-start justify-between gap-2"><h3 className="break-all font-mono text-sm font-semibold">{skill.name}</h3><span className={`flex shrink-0 items-center gap-1 text-[10px] ${skill.valid ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>{skill.valid ? <Check className="h-3 w-3" /> : <TriangleAlert className="h-3 w-3" />}{skill.valid ? "Valid" : "Invalid"}</span></div>
         <p className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">{skill.description || skill.errors.join(" ")}</p>
         <div className="mt-auto w-full border-t pt-3 text-[11px] text-muted-foreground"><p className="truncate font-mono">{skill.path}</p>{skill.updatedAt ? <p className="mt-1">Updated {new Date(skill.updatedAt).toLocaleDateString()}</p> : null}</div>
@@ -148,18 +175,17 @@ function SkillGroups({ groups, gridClassName, onOpen }: { groups: AgentFileGroup
 /** Skills (`/skills`): account skills and every project's default-branch skills. */
 export function AgentFilesBrowser() {
   const { groups, error, loading, refresh } = useAgentFileGroups();
-  const [selected, setSelected] = useState<SkillRef | null>(null);
+  const { shown, open, close } = useOpenedSkill(groups, refresh);
   const [creating, setCreating] = useState(false);
-  const selectedGroup = openedSkillGroup(groups, selected);
   return <main className="flex h-[100dvh] min-h-0 flex-1 flex-col overflow-auto" aria-label="Skills">
-    {selected && selectedGroup ? <SkillDetail group={selectedGroup} path={selected.path} onBack={() => { setSelected(null); refresh(); }} refresh={refresh} /> : <>
+    {shown ? <SkillDetail group={shown.group} path={shown.path} onBack={close} refresh={refresh} /> : <>
       <header className="flex flex-wrap items-start justify-between gap-4 border-b p-5 sm:p-7">
         <div><p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Agent workspace</p><h1 className="flex items-center gap-2 text-2xl font-semibold"><BookOpen className="h-5 w-5 text-emerald-600" />Skills</h1><p className="mt-2 max-w-2xl text-sm text-muted-foreground">Procedures agents discover when the task calls for them. Type / in a chat to use one yourself. Account-wide and default-branch project skills, in one place.</p><p className="mt-2 text-xs text-muted-foreground">{WORKSPACE_NOTE}</p></div>
         <AgentFileActions loading={loading} canCreate={groups.length > 0} onReload={refresh} onCreate={() => setCreating(true)} />
       </header>
       {error && <p role="alert" className="p-5 text-sm text-destructive">{error}</p>}
       {loading && !groups.length && <p role="status" className="p-6 text-sm text-muted-foreground">Loading instructions and skills…</p>}
-      <div className="space-y-8 p-5 sm:p-7"><SkillGroups groups={groups} gridClassName="lg:grid-cols-2 xl:grid-cols-3" onOpen={setSelected} /></div>
+      <div className="space-y-8 p-5 sm:p-7"><SkillGroups groups={groups} gridClassName="lg:grid-cols-2 xl:grid-cols-3" onOpen={open} /></div>
     </>}
     {creating && <NewSkill groups={groups} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); refresh(); }} />}
   </main>;
@@ -173,13 +199,12 @@ export function AgentFilesBrowser() {
  */
 export function BranchAgentFiles({ projectId, branchName }: { projectId: string; branchName: string }) {
   const { groups, error, loading, refresh } = useAgentFileGroups({ projectId, branchName });
-  const [selected, setSelected] = useState<SkillRef | null>(null);
+  const { shown, open, close } = useOpenedSkill(groups, refresh);
   const [creating, setCreating] = useState(false);
   const [instruction, setInstruction] = useState("AGENTS.md");
-  const selectedGroup = openedSkillGroup(groups, selected);
   const projectGroup = groups.find(group => group.scope.type === "project" && group.scope.projectId === projectId);
   return <div className="@container min-w-0 space-y-8">
-    {selected && selectedGroup ? <div className="overflow-hidden rounded-lg border"><SkillDetail heading="h2" viewerClassName="h-[70dvh] min-h-[28rem]" group={selectedGroup} path={selected.path} onBack={() => { setSelected(null); refresh(); }} refresh={refresh} /></div> : <>
+    {shown ? <div className="overflow-hidden rounded-lg border"><SkillDetail heading="h2" viewerClassName="h-[70dvh] min-h-[28rem]" group={shown.group} path={shown.path} onBack={close} refresh={refresh} /></div> : <>
       <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">{WORKSPACE_NOTE}</p><AgentFileActions loading={loading} canCreate={groups.length > 0} onReload={refresh} onCreate={() => setCreating(true)} /></div>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       {loading && !groups.length && <p role="status" className="text-sm text-muted-foreground">Loading instructions and skills…</p>}
@@ -189,7 +214,7 @@ export function BranchAgentFiles({ projectId, branchName }: { projectId: string;
         <div className="h-[28rem] overflow-hidden rounded-lg border"><AgentFileEditor key={instruction} scope={projectGroup.scope} path={instruction} /></div>
         <p className="text-xs text-muted-foreground">Account instructions also apply. <Link to="/settings/instructions" className="underline underline-offset-4">Edit account AGENTS.md</Link></p>
       </section>}
-      <SkillGroups groups={groups} gridClassName="@xl:grid-cols-2" onOpen={setSelected} />
+      <SkillGroups groups={groups} gridClassName="@xl:grid-cols-2" onOpen={open} />
     </>}
     {creating && <NewSkill groups={groups} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); refresh(); }} />}
   </div>;
