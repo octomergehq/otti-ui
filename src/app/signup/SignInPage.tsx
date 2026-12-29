@@ -21,7 +21,7 @@ import { authClient } from "@/platform-lib/auth-client";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { SignInButtons, useSignInProviders } from "@/app/sign-in";
 import { signInChoices } from "../../../shared/signup";
-import { ATTRIBUTION_PARAMS, attributionOf, type Attribution } from "../../../shared/analytics";
+import { ATTRIBUTION_PARAMS, attributionOf, type Attribution } from "../../../shared/attribution";
 import { SignUpLoading } from "./signup-ui";
 import { SignInPoints } from "./SignInPoints";
 import { PRODUCT_NAME } from "@/app/product-name";

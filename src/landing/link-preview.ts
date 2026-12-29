@@ -1,18 +1,15 @@
 /**
  * The public site's link preview: the picture that posts and messages linking octomerge.dev show, and the tags that
- * name it. landing.html carries the tags as `linkPreviewTags` writes them, at the product's address
- * (`https://octomerge.dev/landing/assets/link-preview.jpg`), and the server's build rewrites the picture's path to its
- * content-hashed one, checking that the document still names it with these tags. The contact form, the legal pages,
- * the about page and the blog, which the server renders itself, write the same tags for the hashed address; a blog
- * post with a cover names its cover instead.
+ * name it, at its content-hashed address. A page with a picture of its own (`preview` in its text's front matter, a blog
+ * post's cover) names that one instead.
  */
 export const LINK_PREVIEW = {
-  /** Where the landing's sources name the picture. */
+  /** The picture's path under src/. */
   path: "/landing/assets/link-preview.jpg",
   width: 1200,
   height: 630,
   type: "image/jpeg",
-  alt: "The octomerge wordmark and “Your agents work on more than one machine.” over Otti, Octomerge's octopus, with an arm on each machine around it: servers at AWS, Google Cloud and Hetzner, a desktop, two laptops and a phone.",
+  alt: "“A shared workspace for your team's coding agents.” under the octomerge wordmark, beside Otti, Octomerge's octopus, whose arms reach to laptops and a phone.",
 } as const;
 
 const escapeAttribute = (text: string) => text.replace(/[&<>"]/g, (character) => `&#${character.charCodeAt(0)};`);

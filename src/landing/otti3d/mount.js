@@ -1,7 +1,7 @@
 // The page's half of the close's live Otti. It hands a canvas to the worker that draws Otti (worker.js) and from then
 // on only tells it things: the canvas's size, where the pointer is, a hover or a tap, any other input, and whether to
 // draw at all. Nothing is drawn or animated here, and nothing here asks the page for a frame or measures it while the
-// pointer moves: the page must not render for Otti's sake. app.js loads this module once the close is near the
+// pointer moves: the page must not render for Otti's sake. page.ts loads this module once the close is near the
 // viewport; the slot's poster stays until the worker's first frame, and comes back if the worker or its WebGL context
 // fails.
 

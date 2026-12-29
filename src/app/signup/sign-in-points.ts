@@ -3,9 +3,8 @@
  * time.
  *
  * Each line is one thing the product does, in the landing page's words: they
- * are cut from that page's answers and headings (src/landing/landing.html), so
- * a change to one is a change to both; but a line says "chat", as the app
- * does, where that page says "session". The card shows them only where the
+ * are cut from the public site's pages (src/site/pages/), so
+ * a change to one is a change to both. The card shows them only where the
  * server's edition has that landing page, which the server's build compiles
  * in: another edition's sign-in page, and a build without the constant, keep
  * the tagline alone.
@@ -20,7 +19,7 @@ declare const __R5D_LANDING_PAGE__: boolean | undefined;
 export const SIGN_IN_POINTS_SHOWN: boolean = typeof __R5D_LANDING_PAGE__ === "boolean" ? __R5D_LANDING_PAGE__ : false;
 
 /** What the card says under its heading where it shows no selling points, and what it comes to rest on once they have played. */
-export const SIGN_IN_TAGLINE = "Agents on your machines, with your models.";
+export const SIGN_IN_TAGLINE = "Agents on your computers, with your models.";
 
 /**
  * One line each, of 46 to 60 characters: as long as the tagline's two rows in
@@ -29,10 +28,10 @@ export const SIGN_IN_TAGLINE = "Agents on your machines, with your models.";
  * the rows would otherwise part them ("one / proposes", "browser / tab").
  */
 export const SIGN_IN_POINTS: readonly string[] = [
-  "Your agents work day and night, on a machine you leave on.",
-  "Any model per message: one\u00a0proposes, one pushes back.",
-  "When one agent hits its limit, continue the work in another.",
-  "A branch for every sub-agent, on any machine you connect.",
   "Read the shared chat behind a teammate's pull request.",
+  "Let a teammate prompt in your chat for an\u00a0hour or a day.",
+  "Your agents work day and night, on a computer you leave on.",
+  "When one agent hits its limit, continue the work in another.",
+  "A branch for every sub-agent, on any computer you connect.",
   "Take over an agent's browser\u00a0tab from your phone.",
 ];

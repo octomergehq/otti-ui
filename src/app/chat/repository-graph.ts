@@ -1,7 +1,7 @@
 /**
  * The Git page's merge graph: where each commit of a history sits and
  * which lines run through its row, drawn like the landing page's
- * `git log --graph` panel (src/landing/landing.html, `.glog`).
+ * `git log --graph` panel.
  *
  * Commits come newest first in topological order (`git log --topo-order`):
  * every commit after its children. Each lane waits for one commit, the next

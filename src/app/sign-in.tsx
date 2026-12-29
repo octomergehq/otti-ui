@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { readJsonResponse } from "../../shared/http-response";
 import { signInChoices, signInUrl, type SignInChoice, type SignInProvidersView, type SignInProviderView } from "../../shared/signup";
-import type { Attribution } from "../../shared/analytics";
+import type { Attribution } from "../../shared/attribution";
 
 /** The installation's sign-in providers, in the order the sign-in pages list them; read once per page load, when `enabled` (signed out). */
 export function useSignInProviders(enabled = true) {

@@ -1,63 +1,42 @@
 /**
- * The landing page's pricing, rendered once when the server starts. The hosted plans' cards come from the plan
- * configuration, the one the plan picker, the team billing and every account's limits come from: no prices or limits
- * here and no request from the page. Every limit of a plan is on its card; one that is the installation's default shows
- * the default the caller passes, which only the server has. Free's card is the one drawn out (`tier--free`). A plan's
- * free trial shows on its card, its call to action and the fine print.
+ * The plans as the public pages show them, rendered once when the server starts: a card for each plan, and one table with
+ * every limit the cards leave out. Prices and limits come from the plan configuration, the one the plan picker, the team
+ * billing and every account's limits come from, so none is typed here, and a page asks nobody for them. A limit that is
+ * the installation's default shows the default the caller passes, which only the server has.
  *
- * Where billing is on, five plans: Free, Standard and Pro for one person, Team and Enterprise for teams and companies.
- * Enterprise is custom-priced and self-hosted: the customer runs it on their own servers, with our help to
- * install and upgrade it, and its card says only what the Enterprise edition does (ENTERPRISE). Where billing is off,
- * Enterprise alone, as one wide card (ENTERPRISE_WITHOUT_BILLING).
+ * The front page shows the plans a team chooses between (Free, Team, Enterprise), each with its name, its price, one line
+ * and its button (`shortCard`). The pricing page has all five: a card with at most four lines, the ones a visitor chooses
+ * by, and every other limit in the table (`LIMITS`), so that no limit is hidden. Free's card is the one drawn out
+ * (`tier--free`).
  *
- * landing.html holds the cards' place with an empty `data-pricing-plans` element and marks the section's lead with
- * `data-pricing-lead`; both survive Bun's minifying HTML build. Where billing is on, the lead is replaced and the
- * cards fill the place; where it's off, the lead stays as written and Enterprise's card fills it. Every text is
- * escaped.
+ * Enterprise is self-hosted and agreed by contract: the customer runs it on their own servers, with help to install and
+ * upgrade it, and its card says only what the Enterprise edition does. Where billing is off it stands alone, as one wide
+ * card. Every text is escaped.
  */
 import {
   FREE_TEAM_SHARED_SESSIONS,
   formatUsd,
-  formatWorkspaceBytes,
-  formatWorkspaceFiles,
   type BillingInterval,
   type BillingPlan,
   type BillingPlanLimits,
   type FreePlan,
   type TeamPlan,
 } from "../../shared/billing-plans";
+import { escapeHtml, icon, MARK } from "../site/chrome";
+import { formatSize } from "../site/prices";
 
 /**
- * Where billing is off, the section offers Enterprise alone, as a wide card under the lead: its licence is agreed with
- * us, not bought through billing. False shows no cards there, only the lead as landing.html writes it.
- */
-export const ENTERPRISE_WITHOUT_BILLING = true;
-
-/**
- * Enterprise as its edition delivers it: Octomerge's Helm chart in the customer's Kubernetes cluster with its own
- * PostgreSQL, sign-in through their OpenID Connect provider (Keycloak is the one proven, so the card names none), SSH
- * and HTTPS remotes on any git host, their OpenAI-compatible model gateway, and neither analytics nor telemetry. The
- * customer runs and is responsible for the servers; installation support and help with upgrades are the offer, and we
- * never host it. No air-gapped install: there is no offline mirror yet. Change it only when the edition changes.
+ * Enterprise as its edition delivers it: a Helm chart in the customer's Kubernetes cluster with its own PostgreSQL, sign-in
+ * through their OpenID Connect provider, SSH and HTTPS remotes on any Git host, their OpenAI-compatible model gateway, and
+ * neither analytics nor telemetry. The customer runs and is responsible for the servers. No air-gapped install: there is no
+ * offline mirror. Change it only when the edition changes.
  */
 const ENTERPRISE = {
   id: "enterprise",
   name: "Enterprise",
   summary: "Octomerge on your own servers. The data in it is yours.",
-  includes: [
-    "Runs on your servers, in your Kubernetes cluster",
-    "Installation support from Octomerge, and help with upgrades",
-    "Sign-in through your identity provider (OpenID Connect)",
-    "Your git host and your model gateway",
-    "No analytics, and nothing reports to Octomerge",
-  ],
-  /** The fine print's sentence about it. */
-  terms: "Enterprise licences are agreed and invoiced yearly. You run the servers, and Octomerge helps you install and upgrade.",
+  includes: ["Runs in your Kubernetes cluster", "Your sign-in, Git host and model gateway", "No analytics, and nothing reports to Octomerge", "Help to install and upgrade it"],
 } as const;
-
-/** Every plan has these, Free and Enterprise too: Enterprise's edition serves `otti` and `otti-browser`, not
- * `otti-macos-vm`. The chats line: they share a plan's storage with the workspace. */
-const EVERY_PLAN_INCLUDES = ["Any number of computers", "Chats kept until you delete them", "Publishing a chat to the web", "The command line and your browser"] as const;
 
 /** Where each call to action leads, and the name it carries for the visit's attribution. */
 const CTA = {
@@ -74,8 +53,6 @@ const CTA = {
  * funnel tells it from Pro's button, `landing-pricing`. */
 const planCta = (plan: BillingPlan) => ({ href: `/signin?${new URLSearchParams({ returnTo: `/plans?plan=${plan.id}` })}`, from: plan.trialDays ? "landing-pricing-trial" : "landing-pricing" });
 
-const UNIT: Readonly<Record<BillingInterval, string>> = { month: "month", year: "year" };
-
 export type WorkspaceDefaults = { bytes: number; files: number };
 /** Each project's history store: the installation's default cap, and the most a plan's cap may be. */
 export type HistoryDefaults = { bytes: number; maxBytes: number };
@@ -85,169 +62,158 @@ type Defaults = { workspace: WorkspaceDefaults; history: HistoryDefaults; archiv
 /** What billing offers here: Free, the individual plans and the Team plan, with the installation's defaults for the
  * workspace, each project's history and archived branches. */
 export type HostedPlans = Defaults & { free: FreePlan; plans: readonly BillingPlan[]; team: TeamPlan };
-/** The section's lead (null: as landing.html writes it) and what fills the cards' place. */
-export type LandingPricing = { lead: string | null; plans: string };
+/** The plans on the front page, all of them, and the table of the limits their cards leave out (none without billing). */
+export type PlanCards = { front: string; all: string; limits: string };
 
-/** The empty element that holds the cards' place. */
-const PLANS_PLACEHOLDER = /<div\b[^>]*\bdata-pricing-plans\b[^>]*>\s*<\/div>/g;
-/** The section's lead paragraph, which says how pricing stands. */
-const PRICING_LEAD = /<p\b[^>]*\bdata-pricing-lead\b[^>]*>[\s\S]*?<\/p>/g;
-
-const ENTITIES: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escape = (text: string) => text.replace(/[&<>"']/g, (character) => ENTITIES[character]!);
-const icon = (name: string) => `<svg class="i" aria-hidden="true" focusable="false"><use href="/landing/assets/icons.svg#${escape(name)}"/></svg>`;
-const price = (cents: number, interval: BillingInterval) => `${formatUsd(cents)}/${UNIT[interval]}`;
-const item = (iconName: string, text: string) => `<li>${icon(iconName)}<span>${escape(text)}</span></li>`;
-const cta = (to: { href: string; from: string }, label: string, variant = "") =>
-  `<a class="tier__cta${variant}" href="${escape(to.href)}" data-from="${escape(to.from)}">${escape(label)}${icon("i-arrow-right")}</a>`;
 const number = (value: number) => value.toLocaleString("en-US");
-/** A plan's limits, every one of them, as its card lists them; `member`: each member's, on the Team plan. */
-const limitItems = (limits: BillingPlanLimits, { workspace, history, archive }: Defaults, member = false) =>
-  [
-    item("i-bot", `${number(limits.maxParallelRuns)} agents at once${member ? " per member" : ""}${limits.maxWaitingRuns === null ? "" : `, up to ${number(limits.maxWaitingRuns)} more waiting`}`),
-    item("i-database", `Storage${member ? " per member" : ""}: ${formatWorkspaceBytes(limits.workspaceMaxBytes ?? workspace.bytes)} for ${member ? "" : "your "}workspace and chats`),
-    item("i-folder-tree", `Workspace${member ? " per member" : ""}: ${formatWorkspaceFiles(limits.workspaceMaxFiles ?? workspace.files)}`),
-    item("i-box", `Projects: ${limits.maxProjects === null ? "no limit" : number(limits.maxProjects)}`),
-    item("i-git-branch", `Project history: ${formatWorkspaceBytes(Math.min(limits.projectHistoryMaxBytes ?? history.bytes, history.maxBytes))} per project`),
-    item("i-history", `Archived branches${member ? " per member" : ""}: ${formatWorkspaceBytes(limits.archiveMaxBytes ?? archive.bytes)}`),
-  ].join("");
+const agents = (limits: BillingPlanLimits) => `${number(limits.maxParallelRuns)} agents at once`;
+const storage = (limits: BillingPlanLimits, { workspace }: Defaults) => `${formatSize(limits.workspaceMaxBytes ?? workspace.bytes)} of storage`;
 
-/** What a team without the Team plan shares, whatever plans its members have of their own: on each of those cards. */
-const TEAM_SHARING_ITEM = item("i-users", `A team shares up to ${number(FREE_TEAM_SHARED_SESSIONS)} chats at a time`);
+/** The limits the cards leave out, each with its value on a plan. */
+const LIMITS: readonly { name: string; value: (limits: BillingPlanLimits, defaults: Defaults) => string }[] = [
+  { name: "Files, each counted once", value: (limits, { workspace }) => number(limits.workspaceMaxFiles ?? workspace.files) },
+  { name: "Projects", value: (limits) => (limits.maxProjects === null ? "No limit" : number(limits.maxProjects)) },
+  { name: "Git history of each project", value: (limits, { history }) => formatSize(Math.min(limits.projectHistoryMaxBytes ?? history.bytes, history.maxBytes)) },
+  { name: "Archived branches", value: (limits, { archive }) => formatSize(limits.archiveMaxBytes ?? archive.bytes) },
+  { name: "Agents waiting to start", value: (limits) => (limits.maxWaitingRuns === null ? "No limit" : number(limits.maxWaitingRuns)) },
+];
 
-/** Otti's small cut (the footer's), naming Octomerge inside the customer's network. */
-const OTTI =
-  '<svg class="tier__chip-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M27.5 31A55.11 55.11 0 0 1 22 55M21.5 30A14.54 14.54 0 0 1 8 44.5M36.5 31A55.11 55.11 0 0 0 42 55M42.5 30A14.54 14.54 0 0 0 56 44.5" fill="none" stroke="#8b5cf6" stroke-width="5.6" stroke-linecap="round"/><path d="M16.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM2.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM36.8 55a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM50.8 44.5a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0ZM16 20a16 16 0 1 0 32 0a16 16 0 1 0 -32 0ZM23.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0ZM35.8 17.9a2.2 2.2 0 0 1 4.4 0v4.2a2.2 2.2 0 0 1 -4.4 0Z" fill="#06b6d4" fill-rule="evenodd"/></svg>';
-/** A team's members, as the Teams section draws teammates: slate initials. Decoration only. */
+const item = (iconName: string, text: string) => `<li>${icon(iconName)}<span>${escapeHtml(text)}</span></li>`;
+const cta = (to: { href: string; from: string }, label: string, variant = "") =>
+  `<a class="tier__cta${variant}" href="${escapeHtml(to.href)}" data-from="${escapeHtml(to.from)}">${escapeHtml(label)}${icon("i-arrow-right")}</a>`;
+const price = (amount: string, unit = "", other = "") =>
+  `<p class="tier__price"><span class="tier__amount">${escapeHtml(amount)}</span>${unit ? `<span class="tier__unit">${escapeHtml(unit)}</span>` : ""}${other ? `<span class="tier__alt">${escapeHtml(other)}</span>` : ""}</p>`;
+const per: Readonly<Record<BillingInterval, string>> = { month: "per month", year: "per year" };
+
+/** A team's members, slate initials. Decoration only. */
 const FACES = '<span class="tier__faces" aria-hidden="true"><span>A</span><span>P</span><span>S</span><span>+</span></span>';
 
-/** Free: what an account has without a plan of its own. Its card is the one drawn out (`tier--free`). */
-function freeCard(free: FreePlan, defaults: Defaults): string {
-  const id = `plan-${escape(free.id)}`;
+/** One plan's card: what it is called, whom it is for, what it costs, at most four lines, a note where it has one and its
+ * button. */
+function card(plan: { id: string; name: string; summary: string; beside?: string; price: string; note?: string; lines: readonly string[]; cta: string; variant?: string }): string {
+  if (plan.lines.length > 4) throw new Error(`The card of the plan ${plan.name} has ${plan.lines.length} lines: four at most, the rest belong into the table`);
+  const id = `plan-${escapeHtml(plan.id)}`;
   return [
-    `<article class="tier tier--free" aria-labelledby="${id}">`,
-    `<div class="tier__head"><h3 class="tier__name" id="${id}">${escape(free.name)}</h3></div>`,
-    `<p class="tier__summary">${escape(free.summary)}</p>`,
-    `<p class="tier__price"><span class="tier__amount">${escape(formatUsd(0))}</span></p>`,
-    `<ul class="tier__limits">`,
-    limitItems(free.limits, defaults),
-    TEAM_SHARING_ITEM,
-    `</ul>`,
-    cta(CTA.free, "Get started"),
+    `<article class="tier${plan.variant ? ` ${plan.variant}` : ""}" aria-labelledby="${id}">`,
+    `<div class="tier__head"><h3 class="tier__name" id="${id}">${escapeHtml(plan.name)}</h3>${plan.beside ?? ""}</div>`,
+    `<p class="tier__summary">${escapeHtml(plan.summary)}</p>`,
+    plan.price,
+    `<ul class="tier__limits">${plan.lines.join("")}</ul>`,
+    plan.note ?? "",
+    plan.cta,
     `</article>`,
   ].join("");
 }
 
-/** Standard or Pro: one person's plan. A free trial has the offer's line. */
-function planCard(plan: BillingPlan, defaults: Defaults): string {
-  const id = `plan-${escape(plan.id)}`;
-  const offer = plan.trialDays
-    ? `<p class="tier__offer">${icon("i-sparkles")}<span><strong>${escape(`${plan.trialDays} days free`)}</strong>, then ${escape(price(plan.prices.month, "month"))}. Cancel before then and pay nothing.</span></p>`
-    : "";
-  return [
-    `<article class="tier" aria-labelledby="${id}">`,
-    `<div class="tier__head"><h3 class="tier__name" id="${id}">${escape(plan.name)}</h3></div>`,
-    `<p class="tier__summary">${escape(plan.summary)}</p>`,
-    `<p class="tier__price"><span class="tier__amount">${escape(formatUsd(plan.prices.month))}</span><span class="tier__unit">/${UNIT.month}</span> <span class="tier__alt">or ${escape(price(plan.prices.year, "year"))}</span></p>`,
-    offer,
-    `<ul class="tier__limits">`,
-    limitItems(plan.limits, defaults),
-    TEAM_SHARING_ITEM,
-    `</ul>`,
-    cta(planCta(plan), plan.trialDays ? `Start ${plan.trialDays}-day free trial` : `Choose ${plan.name}`),
-    `</article>`,
-  ].join("");
-}
+/** What a team shares without the Team plan, whatever plans its members have. */
+const TEAM_SHARES = item("i-users", `A team shares up to ${number(FREE_TEAM_SHARED_SESSIONS)} chats at a time`);
+const COMPUTERS = item("i-monitor", "Any number of computers");
 
-/** Team: one subscription for a team, per member, with each member's limits. */
-function teamCard(team: TeamPlan, defaults: Defaults): string {
-  const id = `plan-${escape(team.id)}`;
-  return [
-    `<article class="tier" aria-labelledby="${id}">`,
-    `<div class="tier__head"><h3 class="tier__name" id="${id}">${escape(team.name)}</h3>${FACES}</div>`,
-    `<p class="tier__summary">${escape(team.summary)}</p>`,
-    `<p class="tier__price"><span class="tier__amount">${escape(formatUsd(team.seatPrices.month))}</span> <span class="tier__unit tier__unit--words">per person per ${UNIT.month}</span> <span class="tier__alt">or ${escape(formatUsd(team.seatPrices.year))} per person per ${UNIT.year}</span></p>`,
-    `<p class="tier__note">${icon("i-user-round-plus")}<span>Add and remove members at any time. The bill follows.</span></p>`,
-    `<ul class="tier__limits">`,
-    item("i-users", "Share any number of chats, and whole branches and projects"),
-    limitItems(team.limits, defaults, true),
-    item("i-receipt", "One subscription and invoice"),
-    `</ul>`,
-    cta(CTA.team, "Start a team"),
-    `</article>`,
-  ].join("");
-}
+/** Free: what an account has without a plan of its own, and what a team shares without the Team plan. */
+const freeCard = (free: FreePlan, defaults: Defaults) =>
+  card({
+    ...free,
+    variant: "tier--free",
+    price: price(formatUsd(0)),
+    lines: [TEAM_SHARES, item("i-bot", agents(free.limits)), item("i-database", storage(free.limits, defaults)), COMPUTERS],
+    cta: cta(CTA.free, "Get started"),
+  });
 
-/** Enterprise, self-hosted: the terminal's ink, with the customer's network drawn around Octomerge and its database.
- * The wide card (billing off) sets what it is beside what it includes, in two parts. */
-function enterpriseCard(wide: boolean): string {
-  const id = `plan-${ENTERPRISE.id}`;
-  const intro = [
-    `<div class="tier__head"><h3 class="tier__name" id="${id}">${escape(ENTERPRISE.name)}</h3><span class="tier__tag">${icon("i-lock")}Self-hosted</span></div>`,
-    `<p class="tier__summary">${escape(ENTERPRISE.summary)}</p>`,
-    `<p class="tier__price"><span class="tier__amount">Custom</span> <span class="tier__alt">yearly licence</span></p>`,
+/** Standard or Pro: one person's plan. A free trial says when the card is charged. */
+const planCard = (plan: BillingPlan, defaults: Defaults) =>
+  card({
+    ...plan,
+    price: price(formatUsd(plan.prices.month), per.month, `or ${formatUsd(plan.prices.year)} ${per.year}`),
+    ...(plan.trialDays
+      ? { note: `<p class="tier__offer">${icon("i-sparkles")}<span><strong>${escapeHtml(`${plan.trialDays} days free`)}</strong>. Your card is charged after that, unless you cancel.</span></p>` }
+      : {}),
+    lines: [TEAM_SHARES, item("i-bot", agents(plan.limits)), item("i-database", storage(plan.limits, defaults)), COMPUTERS],
+    cta: cta(planCta(plan), plan.trialDays ? `Start ${plan.trialDays}-day free trial` : `Choose ${plan.name}`),
+  });
+
+/** Team: one subscription for a team, per person, with each person's limits. */
+const teamCard = (team: TeamPlan, defaults: Defaults) =>
+  card({
+    ...team,
+    beside: FACES,
+    price: price(formatUsd(team.seatPrices.month), "per person per month", `or ${formatUsd(team.seatPrices.year)} per person per year`),
+    lines: [
+      item("i-users", "Share any number of chats, whole branches and whole projects"),
+      item("i-bot", `${agents(team.limits)} for each person`),
+      item("i-database", `${storage(team.limits, defaults)} for each person`),
+      item("i-user-round-plus", "The bill follows as people join and leave"),
+    ],
+    cta: cta(CTA.team, `Choose ${team.name}`),
+  });
+
+/** Enterprise, self-hosted: the terminal's ink, with the customer's network drawn around Octomerge and its database. The
+ * wide card (billing off) sets what it is beside what it includes, in two parts. */
+function enterpriseCard(wide = false): string {
+  const tag = `<span class="tier__tag">${icon("i-lock")}Self-hosted</span>`;
+  const network = [
     `<div class="tier__perimeter" role="img" aria-label="Octomerge and its PostgreSQL database, inside your network">`,
     `<span class="tier__perimeter-label">${icon("i-network")}your network</span>`,
-    `<span class="tier__chip">${OTTI}Octomerge</span>`,
+    `<span class="tier__chip">${MARK.replace("brand__mark", "tier__chip-mark")}Octomerge</span>`,
     `<span class="tier__chip">${icon("i-database")}PostgreSQL</span>`,
     `</div>`,
   ].join("");
-  const offer = [
-    `<ul class="tier__limits">${ENTERPRISE.includes.map((text) => item("i-check", text)).join("")}</ul>`,
-    cta(CTA.enterprise, "Get in touch", " tier__cta--ink"),
-  ].join("");
+  const drawn = card({
+    ...ENTERPRISE,
+    variant: `tier--ink${wide ? " tier--wide" : ""}`,
+    beside: tag,
+    price: price("By contract", "", "a yearly licence"),
+    note: network,
+    lines: ENTERPRISE.includes.map((text) => item("i-check", text)),
+    cta: cta(CTA.enterprise, `Ask about ${ENTERPRISE.name}`, " tier__cta--ink"),
+  });
+  if (!wide) return drawn;
+  return drawn.replace(network, "").replace(/(<article[^>]*>)([\s\S]*?)(<ul class="tier__limits">[\s\S]*)(<\/article>)/, (_card, open: string, what: string, includes: string, end: string) => `${open}<div class="tier__part">${what}${network}</div><div class="tier__part">${includes}</div>${end}`);
+}
+
+/** A plan on the front page: its name, its price, one line and its button. */
+const shortCard = (plan: { id: string; name: string; price: string; line: string; cta: string; variant?: string }) => {
+  const id = `plan-${escapeHtml(plan.id)}`;
+  return `<article class="tier tier--short${plan.variant ? ` ${plan.variant}` : ""}" aria-labelledby="${id}"><h3 class="tier__name" id="${id}">${escapeHtml(plan.name)}</h3>${plan.price}<p class="tier__summary">${escapeHtml(plan.line)}</p>${plan.cta}</article>`;
+};
+
+/** The table of the limits the cards leave out, plans side by side. On a phone each limit's name stands over its values
+ * (styles.css), so the roles say that it is a table still. */
+function limitsTable({ free, plans, team, ...defaults }: HostedPlans): string {
+  const columns = [free, ...plans, team];
+  const row = (cells: string) => `<tr role="row">${cells}</tr>`;
   return [
-    `<article class="tier tier--ink${wide ? " tier--wide" : ""}" aria-labelledby="${id}">`,
-    wide ? `<div class="tier__part">${intro}</div><div class="tier__part">${offer}</div>` : intro + offer,
-    `</article>`,
+    `<table class="limits" role="table">`,
+    `<thead role="rowgroup">${row(`<td class="limits__corner" role="cell"></td>${columns.map((plan) => `<th role="columnheader" scope="col">${escapeHtml(plan.name)}</th>`).join("")}`)}</thead>`,
+    `<tbody role="rowgroup">`,
+    ...LIMITS.map(({ name, value }) =>
+      row(`<th role="rowheader" scope="row">${escapeHtml(name)}</th>${columns.map((plan) => `<td role="cell">${escapeHtml(value(plan.limits, defaults))}</td>`).join("")}`),
+    ),
+    `</tbody></table>`,
   ].join("");
 }
 
-/**
- * The section where billing is on (`hosted`): the five plans, those for one person and those for teams and companies, and
- * their fine print. Where it's off (null): Enterprise alone, or nothing (ENTERPRISE_WITHOUT_BILLING).
- */
-export function renderLandingPricing(hosted: HostedPlans | null): LandingPricing | null {
+const group = (id: string, iconName: string, title: string, cards: string) =>
+  `<div class="plans__group" role="group" aria-labelledby="${id}"><h2 class="plans__group-title" id="${id}">${icon(iconName)}${escapeHtml(title)}</h2>${cards}</div>`;
+
+/** The plans where billing is on (`hosted`); where it's off (null), Enterprise alone. */
+export function renderPlans(hosted: HostedPlans | null): PlanCards {
   if (!hosted) {
-    if (!ENTERPRISE_WITHOUT_BILLING) return null;
-    return { lead: null, plans: `<div class="plans plans--solo">${enterpriseCard(true)}<p class="plans__fine">${escape(ENTERPRISE.terms)}</p></div>` };
+    const alone = `<div class="plans plans--solo">${enterpriseCard(true)}</div>`;
+    return { front: alone, all: alone, limits: "" };
   }
   const { free, plans, team } = hosted;
-  // The free trial's terms, for the plans that have one.
-  const trials = plans.filter((plan) => plan.trialDays);
-  const trialNames = trials.map((plan) => plan.name).join(" and ");
-  const lead = `<p class="body">${escape(free.name)} is for one person. The paid plans have higher limits, monthly or yearly${trials.length ? `, and ${escape(trialNames)} ${trials.length === 1 ? "starts" : "start"} with ${trials[0]!.trialDays} days free` : ""}. You bring the computers and the models on every plan.</p>`;
-  const includes = EVERY_PLAN_INCLUDES.map((text) => item("i-check", text)).join("");
-  const trialTerms = trials.length
-    ? `${trialNames} ${trials.length === 1 ? "starts" : "start"} with ${trials[0]!.trialDays} days free. Polar takes your card at checkout and charges it when the trial ends, unless you cancel before. One free trial per person. `
-    : "";
-  const group = (id: string, iconName: string, title: string, cards: string) =>
-    `<div class="plans__group" role="group" aria-labelledby="${id}"><p class="plans__group-title" id="${id}">${icon(iconName)}${escape(title)}</p>${cards}</div>`;
-  const cards = [
-    `<div class="plans">`,
-    `<div class="plans__grid">`,
-    group("plans-individuals", "i-user-round", "For one person", freeCard(free, hosted) + plans.map((plan) => planCard(plan, hosted)).join("")),
-    group("plans-teams", "i-building-2", "For teams and companies", teamCard(team, hosted) + enterpriseCard(false)),
-    `</div>`,
-    `<div class="plans__foot">`,
-    `<div class="plans__includes"><p class="plans__includes-title">Every plan includes</p><ul>${includes}</ul></div>`,
-    `<p class="plans__fine">Prices in US dollars. VAT is included where it applies, and US, Canadian and Indian sales tax is added at checkout. Payments, receipts and invoices by Polar, the merchant of record. ${escape(trialTerms)}14-day money-back guarantee. ${escape(ENTERPRISE.terms)}</p>`,
-    `</div>`,
-    `</div>`,
-  ].join("");
-  return { lead, plans: cards };
-}
-
-/**
- * The built landing document with its pricing: the lead `pricing` gives (else the lead as written) and its cards,
- * or no cards without `pricing`. A document without exactly one placeholder and one lead fails the build.
- */
-export function addressLandingPricing(html: string, pricing: LandingPricing | null): string {
-  const places = html.match(PLANS_PLACEHOLDER)?.length ?? 0;
-  const leads = html.match(PRICING_LEAD)?.length ?? 0;
-  if (places !== 1 || leads !== 1) throw new Error("src/landing/landing.html no longer holds one data-pricing-plans place and one data-pricing-lead lead: update src/landing/pricing.ts");
-  // Replacer functions: the "$" of a price must never read as a replacement pattern.
-  if (!pricing) return html.replace(PLANS_PLACEHOLDER, () => "");
-  const lead = pricing.lead;
-  return (lead === null ? html : html.replace(PRICING_LEAD, () => lead)).replace(PLANS_PLACEHOLDER, () => pricing.plans);
+  return {
+    front: `<div class="plans plans--front">${[
+      shortCard({ ...free, price: price(formatUsd(0)), line: free.summary, cta: cta(CTA.free, "Get started"), variant: "tier--free" }),
+      shortCard({ ...team, price: price(formatUsd(team.seatPrices.month), "per person per month"), line: "Any number of shared chats, branches and projects.", cta: cta(CTA.team, `Choose ${team.name}`) }),
+      shortCard({ ...ENTERPRISE, price: price("By contract"), line: "On your own servers.", cta: cta(CTA.enterprise, `Ask about ${ENTERPRISE.name}`, " tier__cta--ink"), variant: "tier--ink" }),
+    ].join("")}</div>`,
+    all: [
+      `<div class="plans plans__grid">`,
+      group("plans-one", "i-user-round", "For one person", freeCard(free, hosted) + plans.map((plan) => planCard(plan, hosted)).join("")),
+      group("plans-teams", "i-building-2", "For teams and companies", teamCard(team, hosted) + enterpriseCard()),
+      `</div>`,
+    ].join(""),
+    limits: limitsTable(hosted),
+  };
 }

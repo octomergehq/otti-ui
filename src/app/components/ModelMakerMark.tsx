@@ -7,7 +7,7 @@
  * for Alibaba, Kimi's for Moonshot AI, Z.ai's for Zhipu AI (Z.ai is its GLM
  * platform), Gemini's for Google, Gemma's models included; the others are
  * their makers' own. The landing page's `src/landing/assets/brands.svg` has
- * the same claude, openai and qwen glyphs.
+ * the same claude and openai glyphs.
  *
  * Each is the library's colour mark where it has one, in its own colours in
  * light and dark, and its one-colour mark in the text colour where it has

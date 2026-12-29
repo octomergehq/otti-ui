@@ -5,7 +5,7 @@
  * (src/app/signup/), and Settings' account card and Sign-in methods.
  */
 import type { ConfirmationWays } from "./confirmation";
-import { attributionQuery, type Attribution } from "./analytics";
+import { attributionQuery, type Attribution } from "./attribution";
 
 /** /signin chooses how to sign in when there are several ways; /welcome asks a newcomer for their handle; /waitlist shows a waiting person their entry. */
 export const SIGNUP_PATHS = { signIn: "/signin", welcome: "/welcome", waitlist: "/waitlist" } as const;
