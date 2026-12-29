@@ -194,11 +194,11 @@ export function formatProcessStatus(status: ProcessRunStatus): string {
   return { starting: "Starting", running: "Running", unresolved: "Stop unconfirmed", exited: "Exited", cancelled: "Stopped", failed: "Failed" }[status];
 }
 
-/** A process's state in words: live work in cyan, a stop its worker could not confirm in amber, a failure in red. */
+/** A process's state in words: live work in cyan, a stop its worker could not confirm in amber. */
 export function ProcessStatusLabel({ status, stopping }: { status: ProcessRunStatus; stopping: boolean }) {
   const active = isActiveProcessStatus(status);
   return (
-    <span className={cn(active && "text-cyan-700 dark:text-cyan-300", status === "unresolved" && "text-amber-700 dark:text-amber-300", status === "failed" && "text-destructive")}>
+    <span className={cn(active && "text-cyan-700 dark:text-cyan-300", status === "unresolved" && "text-amber-700 dark:text-amber-300")}>
       {active && stopping ? "Stopping…" : formatProcessStatus(status)}
     </span>
   );
@@ -271,7 +271,7 @@ function ProcessDetails({
                 <LastReported run={run} />
               ) : (
                 <>
-                  {run.outOfMemory ? <span className="text-destructive">Out of memory</span> : <ProcessStatusLabel status={run.status} stopping={stopping} />}
+                  {run.outOfMemory ? <span>Out of memory</span> : <ProcessStatusLabel status={run.status === "failed" && run.exitCode !== undefined ? "exited" : run.status} stopping={stopping} />}
                   <span aria-hidden="true">·</span>
                   <ProcessElapsed startedAt={run.startedAt} active={active} endedAt={runEndedAt(run, output)} />
                 </>
@@ -485,7 +485,6 @@ function ProcessName({ run }: { run: Pick<ActiveProcessRun, "description" | "com
 /** A finished command in the dialog's list: what it was, where it ran and how it ended, how long it took and when;
  * its output is a selection away. */
 function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: ProcessRun; agentLabel: string | null; now: number; onSelect: () => void }) {
-  const ending = runEnding(run);
   const endedAt = runEndedAt(run);
   const took = endedAt ? (Date.parse(endedAt) - Date.parse(run.startedAt)) / 1000 : Number.NaN;
   return (
@@ -509,7 +508,7 @@ function FinishedCommandButton({ run, agentLabel, now, onSelect }: { run: Proces
               <span aria-hidden="true">·</span>
             </>
           ) : null}
-          <span className={cn(ending.failed && "font-medium text-destructive")}>{ending.text}</span>
+          <span>{runEnding(run)}</span>
           {Number.isFinite(took) ? (
             <>
               <span aria-hidden="true">·</span>

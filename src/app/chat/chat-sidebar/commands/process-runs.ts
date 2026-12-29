@@ -107,12 +107,13 @@ export function runTitle(run: Pick<ProcessRun, "description" | "command">): { te
   return description ? { text: description, isCommand: false } : { text: run.command || "Shell command", isCommand: !!run.command };
 }
 
-/** A run that ended, as its exit code says it: `exit 0`, `exit 1`, or that it was stopped, or ended for want of memory. */
-export function runEnding(run: Pick<ProcessRun, "status" | "exitCode" | "signal" | "outOfMemory">): { text: string; failed: boolean } {
-  if (run.outOfMemory) return { text: "out of memory", failed: true };
-  if (run.status === "cancelled") return { text: run.signal ? `stopped (${run.signal})` : "stopped", failed: false };
-  if (run.exitCode !== undefined) return { text: `exit ${run.exitCode}`, failed: run.exitCode !== 0 };
-  return { text: run.status === "failed" ? "failed" : "ended", failed: run.status === "failed" };
+/** A run that ended, as its exit code says it: `exit 0`, `exit 1`, or that it was stopped, or ended for want of memory. Every
+ * ending looks alike: many commands end with another code than 0 and did what they were run for. */
+export function runEnding(run: Pick<ProcessRun, "status" | "exitCode" | "signal" | "outOfMemory">): string {
+  if (run.outOfMemory) return "out of memory";
+  if (run.status === "cancelled") return run.signal ? `stopped (${run.signal})` : "stopped";
+  if (run.exitCode !== undefined) return `exit ${run.exitCode}`;
+  return run.status === "failed" ? "failed" : "ended";
 }
 
 export const isRunActive = (run: Pick<ProcessRun, "status">) => isActiveProcessStatus(run.status);

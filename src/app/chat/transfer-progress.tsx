@@ -201,8 +201,6 @@ export type TransferNoticeSummary = {
   verb: string;
   /** The file the transfer names, shown as code; absent when neither the notice nor the live record names one. */
   text?: string;
-  /** `failure` for a failed transfer (red-600, dark red-400). */
-  tone: "muted" | "failure";
   /** The transfer's end, as its notice says. */
   state: ArtifactTransferFinishedSignal["state"];
   /** The transfer the notice names. */
@@ -233,7 +231,6 @@ export function useTransferNoticeSummary(signal: unknown): TransferNoticeSummary
   return {
     verb: signal.state === "completed" ? "Transfer completed" : signal.state === "failed" ? "Transfer failed" : "Transfer cancelled",
     ...(filename ? { text: filename } : {}),
-    tone: signal.state === "failed" ? "failure" : "muted",
     state: signal.state,
     operationId: signal.operationId,
     ...(signal.state === "completed" && live?.state === "completed" ? { result: live.result } : {}),

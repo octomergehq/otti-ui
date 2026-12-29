@@ -133,7 +133,7 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
           ) : (
             <Dotted>
               {[
-                ending ? <span key="ending" className={cn(ending.failed && "font-medium text-red-700 dark:text-red-400")}>{ending.text}</span> : null,
+                ending ? <span key="ending">{ending}</span> : null,
                 <ProcessElapsed key="took" startedAt={current.startedAt} active={false} endedAt={endedAt} />,
               ]}
             </Dotted>

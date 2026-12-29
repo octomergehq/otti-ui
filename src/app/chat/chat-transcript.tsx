@@ -244,7 +244,6 @@ function Separator() {
 
 const TONE: Record<ToolRowOutcome["tone"], string> = {
   muted: "text-muted-foreground",
-  failure: "text-red-600 dark:text-red-400",
   addition: "text-emerald-700 dark:text-emerald-400",
   deletion: "text-red-600 dark:text-red-400",
 };
@@ -552,8 +551,8 @@ export function ItemMenu({
 // ---------------------------------------------------------------------------
 // Segment lines
 
-/** A folded segment's line: "Worked for 39m 20s · 3 failed", and open, its clock range. Its ⋯ menu deletes all of it; a
- * phone, where menus don't wait for a pointer, shows it only on an open one. */
+/** A folded segment's line: "Worked for 39m 20s", and open, its clock range. Its ⋯ menu deletes all of it; a phone,
+ * where menus don't wait for a pointer, shows it only on an open one. */
 export function SegmentLine({ block, open, onToggle, detached }: { block: ChatOutlineWork; open: boolean; onToggle: () => void; detached: boolean }) {
   const { onDelete } = useTranscript();
   const label = segmentLabel(block.calls, block.orphans?.length ?? 0, block.notices ?? 0, elapsedLabel(block.start, block.end));
@@ -568,12 +567,6 @@ export function SegmentLine({ block, open, onToggle, detached }: { block: ChatOu
       >
         {open ? <ChevronDown aria-hidden className="size-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
         <span className="min-w-0 truncate tabular-nums text-slate-600 dark:text-slate-300">{label}</span>
-        {block.failed ? (
-          <>
-            <Separator />
-            <span className="shrink-0 tabular-nums text-red-600 dark:text-red-400">{block.failed} failed</span>
-          </>
-        ) : null}
         {range ? <time className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground">{range}</time> : null}
       </button>
       {onDelete ? (
@@ -776,7 +769,7 @@ function RowLine({
         ) : (
           <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         )}
-        <span className={cn("shrink-0", summary.neverRan && summary.failed ? "text-red-600 dark:text-red-400" : "text-slate-600 dark:text-slate-300")}>{summary.verb}</span>
+        <span className="shrink-0 text-slate-600 dark:text-slate-300">{summary.verb}</span>
         {argument ? (
           // The argument gives way first: a short outcome ("exit 1", "351.3 KB") keeps its words.
           <span
@@ -1050,8 +1043,8 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
           <span className="flex w-3 shrink-0 text-muted-foreground" aria-hidden>
             {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
           </span>
-          <Info aria-hidden className={cn("size-3.5 shrink-0", transfer?.tone === "failure" ? "text-red-600 dark:text-red-400" : "text-muted-foreground")} />
-          <span className={cn("shrink-0", transfer?.tone === "failure" ? "text-red-600 dark:text-red-400" : "text-slate-600 dark:text-slate-300")}>{verb}</span>
+          <Info aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="shrink-0 text-slate-600 dark:text-slate-300">{verb}</span>
           {/* "Transfer completed · big.bin": the outcome, then the file it names. */}
           {detail && !open && transfer ? <Separator /> : null}
           {detail && !open ? <span className={cn("min-w-0 truncate", transfer ? "font-mono text-xs text-slate-700 dark:text-slate-200" : "text-muted-foreground")}>{detail}</span> : null}

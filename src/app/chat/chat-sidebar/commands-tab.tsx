@@ -16,7 +16,7 @@ import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
 import { TONE } from "@/app/sidebar/tones";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Bot, CircleCheck, CircleStop, CircleX, LoaderCircle, Maximize2, Square, TriangleAlert, Unplug } from "lucide-react";
+import { Bot, LoaderCircle, Maximize2, Square, Terminal, TriangleAlert, Unplug } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
 import { openableShell, useOpenShell } from "../open-shell";
 import { processAgentName } from "../process-scope";
@@ -198,7 +198,7 @@ function statusWords(run: ProcessRun, stopping: boolean): string {
   if (isStaleRun(run)) return `last reported ${run.status === "unresolved" ? "with its stop unconfirmed" : run.status}, its worker isn't reporting`;
   if (run.status === "unresolved") return stopping ? "stopping" : "stop unconfirmed";
   if (isRunActive(run)) return stopping ? "stopping" : run.status === "starting" ? "starting" : "running";
-  return runEnding(run).text;
+  return runEnding(run);
 }
 
 const ShellIcon = BRANCH_VIEW_ICONS.shell;
@@ -210,8 +210,8 @@ function StatusIcon({ run, stopping }: { run: ProcessRun; stopping: boolean }) {
   // A shell waits for its person: nothing spins.
   if (isRunActive(run) && run.shell && !stopping) return <ShellIcon aria-hidden="true" className={cn(className, TONE.live)} />;
   if (isRunActive(run)) return <LoaderCircle aria-hidden="true" className={cn(className, "animate-spin", stopping ? TONE.bad : TONE.live)} />;
-  if (run.status === "cancelled" && !run.outOfMemory) return <CircleStop aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
-  return runEnding(run).failed ? <CircleX aria-hidden="true" className={cn(className, TONE.bad)} /> : <CircleCheck aria-hidden="true" className={cn(className, "text-green-500")} />;
+  // One mark for every command that ended: its words say how.
+  return <Terminal aria-hidden="true" className={cn(className, "text-muted-foreground")} />;
 }
 
 /** A folded command's tooltip: its command line, cut where a tooltip would grow past reading. */
@@ -306,8 +306,8 @@ function CommandRow({
       </span>
     ) : ending ? (
       // A stopped command's signal is its tooltip: the row keeps its room for the name.
-      <span key="status" className={cn(ending.failed && "font-medium text-red-700 dark:text-red-400")} title={run.status === "cancelled" ? run.signal : undefined}>
-        {run.status === "cancelled" && !run.outOfMemory ? "stopped" : ending.text}
+      <span key="status" title={run.status === "cancelled" ? run.signal : undefined}>
+        {run.status === "cancelled" && !run.outOfMemory ? "stopped" : ending}
       </span>
     ) : null,
     stale ? null : active ? <ProcessElapsed key="elapsed" startedAt={run.startedAt} active /> : Number.isFinite(took) ? <span key="took">{formatProcessDuration(took)}</span> : null,

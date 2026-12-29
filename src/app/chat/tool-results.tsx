@@ -79,7 +79,7 @@ import type { TransferProgress } from "../../../shared/artifact-transfer-progres
 import { AGENT_LABELS } from "../../../shared/agent-hosts";
 import type { SwitchWorkerQueuedResult, SwitchWorkerResult } from "../../../shared/session-worker-switch";
 import { isSwitchBranchResult, type SwitchBranchQueuedResult, type SwitchBranchResult } from "../../../shared/session-branch-switch";
-import { shortShellRunId, shellResultFailed } from "../../../shared/shell-display";
+import { shortShellRunId } from "../../../shared/shell-display";
 import { SESSION_WAKE_EVENT_REASONS, type SessionWaitResult } from "../../../shared/session-wait";
 import { describeRequestAnswerer, isQuestionToolResult, requestAnswerer } from "../../../shared/tool-display-data";
 import { userRequestAgentDismissal } from "../../../shared/user-requests";
@@ -382,14 +382,14 @@ export function ToolResultView({
  */
 function CliToolResultView({ result }: { result: CliToolResult }) {
   const text = typeof result.text === "string" ? result.text : "";
-  const failed = result.isError === true || (typeof result.exitCode === "number" && result.exitCode !== 0);
+  const failed = result.isError === true && typeof result.exitCode !== "number";
   const details = result.details !== undefined && result.details !== null ? result.details : undefined;
   return (
     <div className="min-w-0 space-y-1.5">
       {text ? (
-        <CodeBox text={text} ansi elide="middle" tone={failed ? "failure" : undefined} expansionKey="cli-output" />
+        <CodeBox text={text} ansi elide="middle" expansionKey="cli-output" />
       ) : (
-        <PartNote tone={failed ? "failure" : undefined}>{failed ? "Failed without output" : "No output"}</PartNote>
+        <PartNote>{failed ? "Failed without output" : "No output"}</PartNote>
       )}
       <DetailList items={[
         typeof result.exitCode === "number" ? ["exit code", String(result.exitCode)] : null,
@@ -501,10 +501,10 @@ function StartedTransferView({ transfer, recorded, toolName, toolInput }: { tran
   if (transfer.state === "failed" || transfer.state === "cancelled") {
     return (
       <div className="min-w-0 space-y-1.5">
-        <PartNote icon={<AlertCircle />} tone={transfer.state === "failed" ? "failure" : "muted"}>
+        <PartNote icon={<AlertCircle />}>
           {transfer.state === "failed" ? "Transfer failed" : "Transfer cancelled"} after {formatTransferAmount(transfer.acknowledged, transfer.total)}
         </PartNote>
-        {transfer.error ? <CodeBox text={transfer.error} tone="failure" expansionKey="transfer-error" /> : null}
+        {transfer.error ? <CodeBox text={transfer.error} expansionKey="transfer-error" /> : null}
         <DetailList items={[["file", transfer.filename], ["from", namesWorkers ? transfer.source : undefined], ["to", namesWorkers ? transfer.destination : undefined]]} />
         {details}
       </div>
@@ -592,7 +592,7 @@ export function ArtifactTransferResultView({ result, started = false }: { result
   const preparing = result.filename.startsWith("Preparing ");
   return (
     <div className="min-w-0 space-y-1.5">
-      <PartNote tone={result.state === "failed" ? "failure" : "muted"}>
+      <PartNote>
         {started && result.state === "running" ? (
           preparing ? (
             "Continued in the background"
@@ -607,7 +607,7 @@ export function ArtifactTransferResultView({ result, started = false }: { result
           </>
         )}
       </PartNote>
-      {result.error ? <CodeBox text={result.error} tone="failure" expansionKey="transfer-error" /> : null}
+      {result.error ? <CodeBox text={result.error} expansionKey="transfer-error" /> : null}
       {namesWorkers ? <DetailList items={[["from", result.source], ["to", result.destination]]} /> : null}
       {receipt ? <PartNote>{REPLAY_NOTE}</PartNote> : null}
       <TransferDetails
@@ -656,8 +656,8 @@ export function BrowserResultView({ result, toolInput, toolName }: { result: Bro
   const tab = isToolRecord(result.tab) && isBrowserTabId(result.tab.tabId) ? result.tab : undefined;
   const tabLink = linksBrowserTab(name, result) ? tabIdField : undefined;
   return (
-    <ResultPanel icon={Globe} summary={summary} tone={error ? "failure" : "muted"}>
-      {error ? <CodeBox text={error} tone="failure" expansionKey="browser-error" /> : null}
+    <ResultPanel icon={Globe} summary={summary}>
+      {error ? <CodeBox text={error} expansionKey="browser-error" /> : null}
       {transferAction ? (
         <>
           {!error ? <TransferFactsView name={name} input={callInput} result={result} files={files} /> : null}
@@ -973,9 +973,9 @@ function ErrorDisplay({
   const summary = toolErrorSummary(error);
   const cancelled = isToolRecord(cancellation) && typeof cancellation.message === "string";
   return (
-    <ResultPanel icon={AlertCircle} summary={fileName ? `${fileName}: ${summary}` : summary} tone={cancelled ? "muted" : "failure"}>
+    <ResultPanel icon={AlertCircle} summary={fileName ? `${fileName}: ${summary}` : summary}>
       {cancelled ? <PartNote>{cancellation.message}</PartNote> : null}
-      <CodeBox text={error} tone={cancelled ? undefined : "failure"} expansionKey="error" />
+      <CodeBox text={error} expansionKey="error" />
       {fileName && filePath ? <DetailList items={[["file", fileLink ? <ToolFileLink path={filePath} worker={fileLink.worker} /> : filePath]]} /> : null}
     </ResultPanel>
   );
@@ -1243,13 +1243,12 @@ function WebFetchResultView({ result }: { result: WebFetchToolResult }) {
   if (!result.statusCode) {
     return <PartNote icon={<Globe />}>Fetched</PartNote>;
   }
-  const isError = result.statusCode >= 400;
   return (
-    <ResultPanel icon={Globe} summary={`Fetched · HTTP ${result.statusCode}${result.contentType ? ` · ${result.contentType}` : ""}`} tone={isError ? "failure" : "muted"}>
+    <ResultPanel icon={Globe} summary={`Fetched · HTTP ${result.statusCode}${result.contentType ? ` · ${result.contentType}` : ""}`}>
       <DetailList
         className="mt-0"
         items={[
-          ["status", <span className={cn(isError && "text-red-600 dark:text-red-400")}>{result.statusCode}</span>],
+          ["status", String(result.statusCode)],
           ["content type", result.contentType],
         ]}
       />
@@ -1408,7 +1407,6 @@ function PollableShellResultView({ result }: { result: PollableShellResult }) {
   // remote its run ID begins with.
   const namesWorkers = useNamesWorkers();
   const hasOutput = !!(result.stdoutChunk.trim() || result.stderrChunk.trim() || result.error);
-  const isError = shellResultFailed(result);
   const summaryLabel = formatPollableShellResultSummary(result, hasOutput);
   const wakeLabel = formatPollableShellResultWake(result);
   const truncated = isToolRecord(result.truncated) ? result.truncated : undefined;
@@ -1424,7 +1422,7 @@ function PollableShellResultView({ result }: { result: PollableShellResult }) {
     <>
       {result.stdoutChunk.trim() ? <CodeBox text={result.stdoutChunk} ansi elide="middle" expansionKey="stdout" label={both ? "stdout" : undefined} /> : null}
       {result.stderrChunk.trim() ? <CodeBox text={result.stderrChunk} ansi elide="middle" expansionKey="stderr" label="stderr" /> : null}
-      {result.error ? <CodeBox text={result.error} tone="failure" expansionKey="process-error" label="error" /> : null}
+      {result.error ? <CodeBox text={result.error} expansionKey="process-error" label="error" /> : null}
       {!hasOutput ? <PartNote>{summaryLabel}</PartNote> : null}
       {skipped("stdoutBytesSkipped") || skipped("stderrBytesSkipped") ? (
         <PartNote>{formatTransferBytes(skipped("stdoutBytesSkipped") + skipped("stderrBytesSkipped"))} of earlier output not shown</PartNote>
@@ -1451,7 +1449,7 @@ function PollableShellResultView({ result }: { result: PollableShellResult }) {
     </>
   );
   return (
-    <ResultPanel icon={Terminal} summary={`${summaryLabel} · ${shortShellRunId(result.runId)}`} tone={isError ? "failure" : "muted"}>
+    <ResultPanel icon={Terminal} summary={`${summaryLabel} · ${shortShellRunId(result.runId)}`}>
       {body}
     </ResultPanel>
   );
@@ -1462,8 +1460,8 @@ function formatPollableShellResultStatus(result: PollableShellResult): string {
   if (result.status === "running") return "Running";
   if (result.outOfMemory) return "Ended, out of memory";
   if (result.status === "cancelled") return "Cancelled";
-  if (result.status === "failed") return "Failed";
-  return result.exitCode == null ? "Exited" : `Exited ${result.exitCode}`;
+  if (result.exitCode != null) return `Exited ${result.exitCode}`;
+  return result.status === "failed" ? "Failed" : "Exited";
 }
 
 function formatPollableShellResultWake(result: PollableShellResult): string | null {
@@ -1496,11 +1494,8 @@ function formatPollableShellResultSummary(result: PollableShellResult, hasOutput
     return result.type === "shell_cancel" ? "Shell command cancelled" : "Shell command was cancelled";
   }
 
-  if (result.status === "failed") {
-    return "Shell command failed";
-  }
-
-  return result.exitCode == null ? "Shell command exited, no output" : `Shell command exited ${result.exitCode}, no output`;
+  if (result.exitCode != null) return `Shell command exited ${result.exitCode}, no output`;
+  return result.status === "failed" ? "Shell command failed" : "Shell command exited, no output";
 }
 
 // ============================================================================

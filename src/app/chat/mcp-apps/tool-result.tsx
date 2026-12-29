@@ -174,7 +174,7 @@ function McpToolResultContent({ output, sessionId }: { output: McpToolOutput; se
             fallback={<p className="text-xs text-muted-foreground">[image: preview unavailable]</p>}
           />
         ) : block.kind === "text" ? (
-          <CodeBox key={index} text={block.text} tone={output.isError ? "failure" : undefined} expansionKey={`mcp-block:${index}`} />
+          <CodeBox key={index} text={block.text} expansionKey={`mcp-block:${index}`} />
         ) : (
           <div key={index} className="space-y-1 text-xs text-muted-foreground">
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{block.text}</p>

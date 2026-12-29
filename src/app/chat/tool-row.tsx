@@ -45,7 +45,7 @@ import { isToolRecord } from "./invalid-tool";
 import { userRequestAgentDismissal } from "../../../shared/user-requests";
 import { remediationHeadLabel } from "../../../shared/workspace-remediation";
 import { isMcpCallName, mcpCallLabel } from "./mcp-apps/tool-names";
-import { cliToolOutcome, cliToolSummary, isCliToolName } from "./cli-tool-display";
+import { cliToolEnding, cliToolSummary, isCliToolName } from "./cli-tool-display";
 import { formatCount } from "./transcript-words";
 import { runOptionsOf, settledRunOptions } from "@ricsam/r5d-api/model-options";
 import { modelWithEffort } from "./model-selection";
@@ -79,8 +79,9 @@ import {
  */
 export type ToolRowState = "streaming" | "running" | "done" | "loading" | "no-result";
 
-/** `muted`: muted-foreground; `failure`: red-600/red-400; `addition`: emerald-700/emerald-400; `deletion`: red-600/red-400. */
-export type ToolRowTone = "muted" | "failure" | "addition" | "deletion";
+/** `muted`: muted-foreground; `addition`: emerald-700/emerald-400; `deletion`: red-600/red-400. A call that didn't work says so
+ * in its words alone, and a command by its exit code: many end with another one than 0 and did what they were run for. */
+export type ToolRowTone = "muted" | "addition" | "deletion";
 export type ToolRowOutcome = {
   text: string;
   tone: ToolRowTone;
@@ -127,10 +128,7 @@ export type ToolRowSummary = {
    * to the browser, and those of the finished transfer a poll checked.
    */
   files?: TransferFile[];
-  /** The call failed. */
-  failed: boolean;
-  /** A command that was never started: the verb says so, in red where it counts as failed (it was refused), and the time
-   * until its result, which it only waited, doesn't show. */
+  /** A command that was never started: the verb says so, and the time until its result, which it only waited, doesn't show. */
   neverRan?: true;
   /** The call's work is live: its input streams, it runs, or the transfer it started runs. */
   live: boolean;
@@ -223,7 +221,6 @@ export function toolRowSummary(
       ...(name ? { argument: name, argumentCode: true } : {}),
       outcome: [],
       resultOutcome: [],
-      failed: false,
       live: false,
     };
   }
@@ -232,20 +229,14 @@ export function toolRowSummary(
     ? describeComputerCall(input, output, { live, refused: typeof entry?.toolError === "string" }, namesWorkers)
     : describeCall(name, input, output, tense, transfer, operationName, polled, namesWorkers, options.access);
   let outcome: ToolRowOutcome[] = [];
-  let failed = false;
   let files: TransferFile[] = [];
   if (invalidResult) {
-    outcome = [{ text: "invalid result", tone: "failure" }];
+    outcome = [muted("invalid result")];
   } else if (entry && typeof entry.toolError === "string") {
-    if (isToolRecord(entry.cancellation)) outcome = [{ text: "cancelled", tone: "muted" }];
-    else {
-      outcome = [{ text: "failed", tone: "failure" }];
-      failed = true;
-    }
+    outcome = [muted(isToolRecord(entry.cancellation) ? "cancelled" : "failed")];
   } else if (entry || transfer) {
     outcome = described.outcome ?? [];
-    failed = described.failed ?? false;
-    files = failed ? [] : (described.files ?? []);
+    files = described.files ?? [];
     if (name === "edit" || name === "write") outcome = [...lineOutcome(lineStats ?? toolCallLineStats(name, input) ?? undefined), ...outcome];
   }
   const progress = transferRunning ? transferFraction(transfer!) : undefined;
@@ -259,17 +250,15 @@ export function toolRowSummary(
     resultOutcome: transferRunning ? [{ text: "running", tone: "muted" }] : outcome,
     ...(progress !== undefined ? { progress } : {}),
     ...(files.length ? { files } : {}),
-    failed,
     ...(neverRan ? { neverRan: true as const } : {}),
     live,
   };
 }
 
-type Described = { verb: string; argument?: string; code?: boolean; outcome?: ToolRowOutcome[]; failed?: boolean; files?: TransferFile[] };
+type Described = { verb: string; argument?: string; code?: boolean; outcome?: ToolRowOutcome[]; files?: TransferFile[] };
 type Tense = (past: string, present: string) => string;
 
 const muted = (text: string, extra?: Partial<ToolRowOutcome>): ToolRowOutcome => ({ text, tone: "muted", ...extra });
-const failure = (text: string): ToolRowOutcome => ({ text, tone: "failure" });
 const str = (value: unknown): string | undefined => (typeof value === "string" && value.trim() ? value : undefined);
 const count = (value: unknown): number | undefined => (typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined);
 const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`;
@@ -296,19 +285,19 @@ export function formatElapsed(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
-function shellOutcome(output: unknown): { outcome: ToolRowOutcome[]; failed: boolean } {
-  if (!isToolRecord(output) || typeof output.status !== "string") return { outcome: [], failed: false };
-  const exit = typeof output.exitCode === "number" ? output.exitCode : undefined;
+function shellOutcome(output: unknown): ToolRowOutcome[] {
+  if (!isToolRecord(output) || typeof output.status !== "string") return [];
+  const exit = typeof output.exitCode === "number" ? `exit ${output.exitCode}` : undefined;
   switch (output.status) {
     case "failed":
-      return { outcome: [failure(exit !== undefined ? `exit ${exit}` : "failed")], failed: true };
+      return [muted(exit ?? "failed")];
     case "cancelled":
-      return output.outOfMemory === true ? { outcome: [failure("out of memory")], failed: true } : { outcome: [muted("cancelled")], failed: false };
+      return [muted(output.outOfMemory === true ? "out of memory" : "cancelled")];
     case "starting":
     case "running":
-      return { outcome: [muted(output.status)], failed: false };
+      return [muted(output.status)];
     default:
-      return exit === undefined ? { outcome: [muted("exited")], failed: false } : { outcome: [{ text: `exit ${exit}`, tone: exit === 0 ? "muted" : "failure" }], failed: exit !== 0 };
+      return [muted(exit ?? "exited")];
   }
 }
 
@@ -325,26 +314,25 @@ function shortRun(input: Record<string, unknown>, output?: unknown, namesWorkers
  * live record. A completed transfer's poll names the files it saved or sent;
  * an upload's are in the call that started it (`polled`).
  */
-function recordedTransferOutcome(output: unknown, cancel: boolean, polled?: TransferCall): { argument?: string; outcome: ToolRowOutcome[]; failed: boolean; files?: TransferFile[] } {
+function recordedTransferOutcome(output: unknown, cancel: boolean, polled?: TransferCall): { argument?: string; outcome: ToolRowOutcome[]; files?: TransferFile[] } {
   if (isTransferProgress(output)) {
     const preparing = output.filename.startsWith("Preparing ");
     const argument = preparing ? undefined : output.filename;
     const amount = formatTransferAmount(output.acknowledged, output.total);
     if (output.state === "running") {
       // A poll before the first byte: the transfer was still finding its file.
-      if (preparing) return { argument, outcome: [muted(output.cancelRequested ? "preparing, cancellation requested" : "preparing")], failed: false };
-      if (cancel) return { argument, outcome: [muted(amount)], failed: false };
-      return { argument, outcome: [muted(`${output.cancelRequested ? "running, cancellation requested" : "running"}, ${amount}`)], failed: false };
+      if (preparing) return { argument, outcome: [muted(output.cancelRequested ? "preparing, cancellation requested" : "preparing")] };
+      if (cancel) return { argument, outcome: [muted(amount)] };
+      return { argument, outcome: [muted(`${output.cancelRequested ? "running, cancellation requested" : "running"}, ${amount}`)] };
     }
-    if (output.state === "failed") return { argument, outcome: [failure(cancel ? "already failed" : "failed")], failed: !cancel };
-    return { argument, outcome: [muted(cancel && output.state === "completed" ? "already completed" : output.state)], failed: false };
+    return { argument, outcome: [muted(cancel && output.state !== "cancelled" ? `already ${output.state}` : output.state)] };
   }
-  if (!isToolRecord(output)) return { outcome: [], failed: false };
+  if (!isToolRecord(output)) return { outcome: [] };
   // A completed transfer's poll returns the transfer's original result.
   const tool = output.type === "copy_file" ? "copy_file" : output.type === "browser" && typeof output.action === "string" ? `browser_${output.action}` : undefined;
   const facts = tool ? transferResultFacts(tool, {}, output) : undefined;
   const files = cancel ? [] : transferFiles(output, polled);
-  return { ...(facts?.names.length ? { argument: facts.names.join(", ") } : {}), outcome: [muted("completed")], failed: false, ...(files.length ? { files } : {}) };
+  return { ...(facts?.names.length ? { argument: facts.names.join(", ") } : {}), outcome: [muted("completed")], ...(files.length ? { files } : {}) };
 }
 
 function transferArgument(name: string, input: Record<string, unknown>, output: unknown, transfer?: TransferProgress, namesWorkers = true): string | undefined {
@@ -369,15 +357,14 @@ function transferArgument(name: string, input: Record<string, unknown>, output: 
  * names the files it saved into the conversation's artifacts or sent to the
  * browser (an upload's paths are in its input).
  */
-function transferStarterOutcome(name: string, input: Record<string, unknown>, output: unknown, transfer?: TransferProgress, namesWorkers = true): { outcome: ToolRowOutcome[]; failed: boolean; files?: TransferFile[] } {
+function transferStarterOutcome(name: string, input: Record<string, unknown>, output: unknown, transfer?: TransferProgress, namesWorkers = true): { outcome: ToolRowOutcome[]; files?: TransferFile[] } {
   const state = transfer?.state ?? (isTransferProgress(output) ? output.state : undefined);
-  if (transfer?.state === "running") return { outcome: [muted(transferProgressText(transfer))], failed: false };
-  if (state === "failed") return { outcome: [failure("failed")], failed: true };
-  if (state === "cancelled") return { outcome: [muted("cancelled")], failed: false };
+  if (transfer?.state === "running") return { outcome: [muted(transferProgressText(transfer))] };
+  if (state === "failed" || state === "cancelled") return { outcome: [muted(state)] };
   // The call returned while the transfer ran on; without its live record (not loaded yet, or no longer listed) its end is unknown here.
-  if (!transfer && isTransferProgress(output) && output.state === "running") return { outcome: [muted("continued in the background")], failed: false };
+  if (!transfer && isTransferProgress(output) && output.state === "running") return { outcome: [muted("continued in the background")] };
   const completed = transfer?.state === "completed" ? transfer.result : isTransferProgress(output) ? undefined : output;
-  if (isToolRecord(completed) && (typeof completed.error === "string" || completed.status === "Error")) return { outcome: [failure("failed")], failed: true };
+  if (isToolRecord(completed) && (typeof completed.error === "string" || completed.status === "Error")) return { outcome: [muted("failed")] };
   const facts = transferResultFacts(name, input, completed);
   const size = facts?.size !== undefined ? formatTransferBytes(facts.size) : undefined;
   // A copy's argument already names its destination ("dist/a.tar → laptop"), and a
@@ -386,7 +373,7 @@ function transferStarterOutcome(name: string, input: Record<string, unknown>, ou
   // Without `namesWorkers` (a teammate's read) the size alone: the destination is a worker or a browser.
   const text = name === "copy_file" || savesHere || !namesWorkers ? size : transferOutcomeText(facts);
   const files = transferFiles(completed, { name, input });
-  return { outcome: text ? [muted(text)] : [], failed: false, ...(files.length ? { files } : {}) };
+  return { outcome: text ? [muted(text)] : [], ...(files.length ? { files } : {}) };
 }
 
 function browserFailed(output: unknown): boolean {
@@ -425,9 +412,8 @@ function describeComputerCall(input: Record<string, unknown>, output: unknown, s
     outcome: [
       ...(computer ? [{ ...muted(computer), roomy: true as const }] : []),
       ...unknown,
-      ...(takenOver ? [muted("screen taken over")] : failed ? [failure(steps.length === 1 ? "failed" : `step ${failed.step} failed`)] : []),
+      ...(takenOver ? [muted("screen taken over")] : failed ? [muted(steps.length === 1 ? "failed" : `step ${failed.step} failed`)] : []),
     ],
-    failed: !!failed && !takenOver,
   };
 }
 
@@ -453,46 +439,40 @@ function describeCall(
       verb: tense("Used", "Using"),
       argument: mcpCallLabel(input, output),
       code: false,
-      outcome: out?.userRequest === "open" ? [muted("waiting for your answer")] : out?.isError === true ? [failure("error")] : [],
-      failed: out?.isError === true,
+      outcome: out?.userRequest === "open" ? [muted("waiting for your answer")] : out?.isError === true ? [muted("error")] : [],
     };
   }
   if (isCliToolName(name)) {
     // The own call of an agent of Your agents: what the agent did, as it reported it.
     const summary = cliToolSummary({ name, input });
-    const ended = cliToolOutcome(output);
+    const ended = cliToolEnding(output);
     return {
       verb: tense(summary.past, summary.present),
       ...(summary.argument ? { argument: summary.argument } : {}),
       code: summary.code,
-      outcome: [...(summary.note ? [muted(summary.note)] : []), ...(ended.text ? [failure(ended.text)] : [])],
-      failed: ended.failed,
+      outcome: [...(summary.note ? [muted(summary.note)] : []), ...(ended ? [muted(ended)] : [])],
     };
   }
   if (name === "lookup_mcp") {
     const servers = Array.isArray(out?.servers) ? out.servers.filter(isToolRecord) : undefined;
     const tools = (servers ?? []).reduce((sum, server) => sum + (Array.isArray(server.tools) ? server.tools.length : 0), 0);
     const detail = mcpLookupDetail(input);
-    const failed = typeof out?.error === "string";
     return {
       verb: tense("Looked up", "Looking up"),
       argument: detail ? `MCP tools: ${detail}` : "MCP tools",
       code: false,
-      outcome: failed ? [failure("error")] : servers ? [muted(`${plural(servers.length, "server")}, ${plural(tools, "tool")}`)] : [],
-      failed,
+      outcome: typeof out?.error === "string" ? [muted("error")] : servers ? [muted(`${plural(servers.length, "server")}, ${plural(tools, "tool")}`)] : [],
     };
   }
   if (name === "list_browser_tools") {
     // The browser tools' lookup: how many it listed.
     const tools = Array.isArray(out?.tools) ? out.tools.length : undefined;
     const detail = mcpLookupDetail(input);
-    const failed = typeof out?.error === "string";
     return {
       verb: tense("Looked up", "Looking up"),
       argument: detail ? `browser tools: ${detail}` : "browser tools",
       code: false,
-      outcome: failed ? [failure("error")] : tools !== undefined ? [muted(plural(tools, "tool"))] : [],
-      failed,
+      outcome: typeof out?.error === "string" ? [muted("error")] : tools !== undefined ? [muted(plural(tools, "tool"))] : [],
     };
   }
   if (isTransferToolName(name)) {
@@ -515,28 +495,18 @@ function describeCall(
         verb: name === "shell" ? tense("Ran", "Running") : tense("Started", "Starting"),
         argument: name === "shell" ? str(shellDescriptionLabel(str(input.description) ?? "")) : str(input.command),
         code: name !== "shell",
-        outcome: running && run ? [...shell.outcome, muted(run, { code: true })] : shell.outcome,
-        failed: shell.failed,
+        outcome: running && run ? [...shell, muted(run, { code: true })] : shell,
       };
     }
     case "shell_poll": {
       const shell = shellOutcome(output);
       const waited = out && typeof out.waitedMs === "number" && Number.isFinite(out.waitedMs) && out.waitedMs >= 1000 ? [muted(`waited ${formatElapsed(out.waitedMs)}`)] : [];
-      return { verb: tense("Polled", "Polling"), argument: shortRun(input, output, namesWorkers), ...shell, outcome: [...shell.outcome, ...waited] };
+      return { verb: tense("Polled", "Polling"), argument: shortRun(input, output, namesWorkers), outcome: [...shell, ...waited] };
     }
-    case "shell_write": {
-      const shell = shellOutcome(output);
-      return { verb: tense("Wrote to", "Writing to"), argument: shortRun(input, output, namesWorkers), ...shell };
-    }
-    case "shell_cancel": {
-      const shell = shellOutcome(output);
-      return {
-        verb: tense("Cancelled", "Cancelling"),
-        argument: shortRun(input, output, namesWorkers),
-        outcome: out?.status === "cancelled" ? [] : shell.outcome,
-        failed: shell.failed,
-      };
-    }
+    case "shell_write":
+      return { verb: tense("Wrote to", "Writing to"), argument: shortRun(input, output, namesWorkers), outcome: shellOutcome(output) };
+    case "shell_cancel":
+      return { verb: tense("Cancelled", "Cancelling"), argument: shortRun(input, output, namesWorkers), outcome: out?.status === "cancelled" ? [] : shellOutcome(output) };
     case "edit":
       return { verb: tense("Edited", "Editing"), argument: path };
     case "write":
@@ -573,8 +543,7 @@ function describeCall(
       return {
         verb: tense("Fetched", "Fetching"),
         argument: str(input.url),
-        outcome: status !== undefined ? [{ text: `HTTP ${status}`, tone: status >= 400 ? "failure" : "muted" }] : [],
-        failed: status !== undefined && status >= 400,
+        outcome: status !== undefined ? [muted(`HTTP ${status}`)] : [],
       };
     }
     case "web_search":
@@ -632,7 +601,6 @@ function describeCall(
     }
     case "start_subagent": {
       const status = str(out?.status);
-      const bad = status === "failed" || status === "stopped";
       // The model and options the child runs on: the result's, else what the call asked for. An
       // older result names a tier as its model; it reads as it was recorded. The row names the
       // model as the composer's chip does: the transcript looks its ID up.
@@ -646,9 +614,8 @@ function describeCall(
         argument: str(out?.branchName) ?? str(input.branchName) ?? str(input.project),
         outcome: [
           ...(model ? [muted(modelWithEffort(model, effort, options), { model: { id: model, ...(connection ? { connection } : {}), ...(effort ? { effort } : {}), ...options } })] : []),
-          ...(status ? [bad ? failure(status) : muted(status)] : []),
+          ...(status ? [muted(status)] : []),
         ],
-        failed: status === "failed",
       };
     }
     case "show_plan": {
@@ -736,7 +703,7 @@ function describeCall(
       return {
         verb: tense("Rechecked the workspace", "Rechecking the workspace"),
         code: false,
-        outcome: typeof out?.unavailable === "string" ? [failure("check unavailable")]
+        outcome: typeof out?.unavailable === "string" ? [muted("check unavailable")]
           : out?.publishable === true ? [muted("publishable")]
           : parts,
       };
@@ -747,114 +714,104 @@ function describeCall(
     }
     case "workspace_status":
     case "workspace_publish": {
-      const blocked = isToolRecord(out?.blocked);
       return {
         verb: name === "workspace_status" ? tense("Checked workspace", "Checking workspace") : tense("Published workspace", "Publishing workspace"),
         argument: namesWorkers ? str(out?.workerLabel) : undefined,
-        outcome: blocked ? [failure("blocked")] : [],
-        failed: blocked,
+        outcome: isToolRecord(out?.blocked) ? [muted("blocked")] : [],
       };
     }
     case "browser_open_tab":
       // A tab in an isolated browser session names it.
-      return { verb: tense("Opened browser tab", "Opening browser tab"), argument: str(input.session) ? `${str(input.url) ?? "about:blank"} in ${str(input.session)}` : str(input.url), ...browserOutcome(output) };
+      return { verb: tense("Opened browser tab", "Opening browser tab"), argument: str(input.session) ? `${str(input.url) ?? "about:blank"} in ${str(input.session)}` : str(input.url), outcome: browserOutcome(output) };
     case "browser_create_session":
-      return { verb: tense("Created browser session", "Creating browser session"), argument: str(input.name), ...browserOutcome(output) };
+      return { verb: tense("Created browser session", "Creating browser session"), argument: str(input.name), outcome: browserOutcome(output) };
     case "browser_list_sessions":
-      return { verb: tense("Listed browser sessions", "Listing browser sessions"), ...browserOutcome(output) };
+      return { verb: tense("Listed browser sessions", "Listing browser sessions"), outcome: browserOutcome(output) };
     case "browser_end_session":
-      return { verb: tense("Ended browser session", "Ending browser session"), argument: str(input.session), ...browserOutcome(output) };
+      return { verb: tense("Ended browser session", "Ending browser session"), argument: str(input.session), outcome: browserOutcome(output) };
     case "browser_navigate":
-      return { verb: tense("Navigated", "Navigating"), argument: str(input.url), ...browserOutcome(output) };
+      return { verb: tense("Navigated", "Navigating"), argument: str(input.url), outcome: browserOutcome(output) };
     case "browser_close_tab":
-      return { verb: tense("Closed browser tab", "Closing browser tab"), argument: str(input.tabId), ...browserOutcome(output) };
+      return { verb: tense("Closed browser tab", "Closing browser tab"), argument: str(input.tabId), outcome: browserOutcome(output) };
     case "browser_list_tabs":
-      return { verb: tense("Listed browser tabs", "Listing browser tabs"), ...browserOutcome(output) };
+      return { verb: tense("Listed browser tabs", "Listing browser tabs"), outcome: browserOutcome(output) };
     case "browser_list_downloads": {
       // One page of the folder: how many it listed of the files that match.
       const listed = Array.isArray(out?.downloads) ? out.downloads.length : undefined;
       const total = count(out?.total);
-      const outcome = browserOutcome(output);
       return {
         verb: tense("Listed browser downloads", "Listing browser downloads"),
         argument: str(input.filename),
-        ...outcome,
-        outcome: !outcome.failed && listed !== undefined ? [muted(total !== undefined && total > listed ? `${formatCount(listed)} of ${formatCount(total)}` : plural(listed, "file"))] : outcome.outcome,
+        outcome: !browserFailed(output) && listed !== undefined ? [muted(total !== undefined && total > listed ? `${formatCount(listed)} of ${formatCount(total)}` : plural(listed, "file"))] : browserOutcome(output),
       };
     }
     case "browser_delete_download": {
       // The file deleted: the result's name, else the one its handle names, and its size.
-      const outcome = browserOutcome(output);
       return {
         verb: tense("Deleted browser download", "Deleting browser download"),
         argument: transferFilename(out?.filename) ?? downloadFilename(input.downloadId),
-        ...outcome,
-        outcome: !outcome.failed && out?.deleted === true && count(out.size) !== undefined ? [muted(formatTransferBytes(out.size as number))] : outcome.outcome,
+        outcome: !browserFailed(output) && out?.deleted === true && count(out.size) !== undefined ? [muted(formatTransferBytes(out.size as number))] : browserOutcome(output),
       };
     }
     case "browser_events": {
       // What the tab reported: the download a page started or finished, by its file, else how many events.
-      const outcome = browserOutcome(output);
       const events = eventsSummary(out);
       return {
         verb: tense("Read browser events", typeof input.timeoutMs === "number" ? "Waiting for browser events" : "Reading browser events"),
         argument: events?.file ?? str(input.kind),
-        ...outcome,
-        ...(!outcome.failed && events ? { outcome: [events.outcome], failed: false } : {}),
+        outcome: !browserFailed(output) && events ? [events.outcome] : browserOutcome(output),
       };
     }
     case "browser_read_page":
-      return { verb: tense("Read page", "Reading page"), argument: browserTarget(input), ...browserOutcome(output) };
+      return { verb: tense("Read page", "Reading page"), argument: browserTarget(input), outcome: browserOutcome(output) };
     case "browser_screenshot":
-      return { verb: tense("Captured browser", "Capturing browser"), ...browserOutcome(output) };
+      return { verb: tense("Captured browser", "Capturing browser"), outcome: browserOutcome(output) };
     case "browser_mouse_click":
-      return { verb: tense("Clicked", "Clicking"), argument: browserTarget(input), ...browserOutcome(output) };
+      return { verb: tense("Clicked", "Clicking"), argument: browserTarget(input), outcome: browserOutcome(output) };
     case "browser_hover":
-      return { verb: tense("Hovered", "Hovering"), argument: browserTarget(input), ...browserOutcome(output) };
+      return { verb: tense("Hovered", "Hovering"), argument: browserTarget(input), outcome: browserOutcome(output) };
     case "browser_move_mouse":
-      return { verb: tense("Moved browser pointer", "Moving browser pointer"), ...browserOutcome(output) };
+      return { verb: tense("Moved browser pointer", "Moving browser pointer"), outcome: browserOutcome(output) };
     case "browser_scroll":
-      return { verb: tense("Scrolled", "Scrolling"), argument: str(input.ref) ?? str(input.direction), ...browserOutcome(output) };
+      return { verb: tense("Scrolled", "Scrolling"), argument: str(input.ref) ?? str(input.direction), outcome: browserOutcome(output) };
     case "browser_form_input":
-      return { verb: tense("Set form value", "Setting form value"), argument: browserTarget(input), ...browserOutcome(output) };
+      return { verb: tense("Set form value", "Setting form value"), argument: browserTarget(input), outcome: browserOutcome(output) };
     case "browser_fill_secret": {
       // Names and the origin only: the value never reaches the chat.
       const envName = str(input.envName), origin = str(input.expectedOrigin);
-      return { verb: tense("Filled secret", "Filling secret"), argument: envName ? `${envName}${origin ? ` → ${origin}` : ""}` : undefined, ...browserOutcome(output) };
+      return { verb: tense("Filled secret", "Filling secret"), argument: envName ? `${envName}${origin ? ` → ${origin}` : ""}` : undefined, outcome: browserOutcome(output) };
     }
     case "browser_keyboard":
-      return { verb: tense("Pressed", "Pressing"), argument: Array.isArray(input.keys) ? input.keys.filter((key) => typeof key === "string").join(" ") : undefined, ...browserOutcome(output) };
+      return { verb: tense("Pressed", "Pressing"), argument: Array.isArray(input.keys) ? input.keys.filter((key) => typeof key === "string").join(" ") : undefined, outcome: browserOutcome(output) };
     case "browser_keyboard_type":
-      return { verb: tense("Typed", "Typing"), argument: str(input.text), ...browserOutcome(output) };
+      return { verb: tense("Typed", "Typing"), argument: str(input.text), outcome: browserOutcome(output) };
     case "browser_wait_for":
       return {
         verb: tense("Waited for page", "Waiting for page"),
         argument: browserTarget(input) ?? str(input.url) ?? str(input.loadState),
-        ...browserOutcome(output),
+        outcome: browserOutcome(output),
       };
     case "browser_set_viewport": {
       const viewport = input.reset === true ? "window size" : typeof input.width === "number" && typeof input.height === "number" ? `${input.width} × ${input.height}` : undefined;
-      return { verb: tense("Resized browser viewport", "Resizing browser viewport"), argument: viewport, ...browserOutcome(output) };
+      return { verb: tense("Resized browser viewport", "Resizing browser viewport"), argument: viewport, outcome: browserOutcome(output) };
     }
     case "browser_emulate_media":
       return input.reset === true
-        ? { verb: tense("Ended browser tab's emulation", "Ending browser tab's emulation"), ...browserOutcome(output) }
-        : { verb: tense("Emulated in browser tab", "Emulating in browser tab"), argument: formatBrowserMediaEmulation(input), ...browserOutcome(output) };
+        ? { verb: tense("Ended browser tab's emulation", "Ending browser tab's emulation"), outcome: browserOutcome(output) }
+        : { verb: tense("Emulated in browser tab", "Emulating in browser tab"), argument: formatBrowserMediaEmulation(input), outcome: browserOutcome(output) };
     case "browser_run_js":
-      return { verb: tense("Ran browser JavaScript", "Running browser JavaScript"), argument: str(input.code), ...browserOutcome(output) };
+      return { verb: tense("Ran browser JavaScript", "Running browser JavaScript"), argument: str(input.code), outcome: browserOutcome(output) };
     case "browser_handle_dialog": {
       // An HTTP sign-in names its secrets and origin only: the values never reach the chat.
       const usernameEnvName = str(input.usernameEnvName), passwordEnvName = str(input.passwordEnvName), origin = str(input.expectedOrigin);
       if (usernameEnvName || passwordEnvName) {
-        const outcome = browserOutcome(output);
         return {
           verb: tense("Signed in", "Signing in"),
           argument: `${[usernameEnvName, passwordEnvName].filter(Boolean).join(" / ")}${origin ? ` → ${origin}` : ""}`,
-          ...outcome,
-          outcome: !outcome.failed && out?.signIn === "rejected" ? [failure("rejected")] : outcome.outcome,
+          outcome: !browserFailed(output) && out?.signIn === "rejected" ? [muted("rejected")] : browserOutcome(output),
         };
       }
-      return { verb: tense("Answered dialog", "Answering dialog"), argument: str(input.decision), ...browserOutcome(output) };
+      return { verb: tense("Answered dialog", "Answering dialog"), argument: str(input.decision), outcome: browserOutcome(output) };
     }
     case "browser_profile": {
       const mode = str(input.mode);
@@ -862,12 +819,12 @@ function describeCall(
         mode === "start" ? ["Started browser recording", "Starting browser recording"]
         : mode === "stop" ? ["Stopped browser recording", "Stopping browser recording"]
         : ["Checked browser recording", "Checking browser recording"];
-      return { verb: tense(past, present), argument: mode === "start" ? (str(input.type) === "trace" ? "Performance trace" : "CPU profile") : undefined, code: false, ...browserOutcome(output) };
+      return { verb: tense(past, present), argument: mode === "start" ? (str(input.type) === "trace" ? "Performance trace" : "CPU profile") : undefined, code: false, outcome: browserOutcome(output) };
     }
     default:
       // A streaming call whose name has not arrived yet.
       if (name === "unknown") return { verb: tense("Called a tool", "Calling a tool") };
-      return { verb: tense("Used", "Using"), argument: name, ...(name.startsWith("browser_") ? browserOutcome(output) : {}) };
+      return { verb: tense("Used", "Using"), argument: name, outcome: name.startsWith("browser_") ? browserOutcome(output) : [] };
   }
 }
 
@@ -875,11 +832,10 @@ function browserTarget(input: Record<string, unknown>): string | undefined {
   return str(input.ref) ?? str(input.selector) ?? (isToolRecord(input.target) ? str(input.target.ref) ?? str(input.target.selector) ?? str(input.target.text) : undefined) ?? str(input.text);
 }
 
-function browserOutcome(output: unknown): { outcome: ToolRowOutcome[]; failed: boolean } {
-  if (browserFailed(output)) return { outcome: [failure("failed")], failed: true };
+function browserOutcome(output: unknown): ToolRowOutcome[] {
+  if (browserFailed(output)) return [muted("failed")];
   // A site behind an HTTP sign-in holds the navigation: not a failure.
-  if (isToolRecord(output) && output.code === "http_auth_required") return { outcome: [muted("sign-in required")], failed: false };
-  return { outcome: [], failed: false };
+  return isToolRecord(output) && output.code === "http_auth_required" ? [muted("sign-in required")] : [];
 }
 
 /**
@@ -894,7 +850,7 @@ function eventsSummary(out: Record<string, unknown> | undefined): { outcome: Too
   const state = typeof download?.state === "string" && /^[a-z_]{1,24}$/.test(download.state) ? download.state : undefined;
   if (download && state) {
     const file = transferFilename(download.filename);
-    return { outcome: state === "failed" ? failure("download failed") : muted(`download ${state}`), ...(file ? { file } : {}) };
+    return { outcome: muted(`download ${state}`), ...(file ? { file } : {}) };
   }
   if (isToolRecord(out.dialog)) return { outcome: muted("dialog open") };
   return { outcome: muted(entries.length ? plural(entries.length, "event") : "no new events") };

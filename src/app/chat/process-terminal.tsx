@@ -14,9 +14,9 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { parseTerminalLines, type TerminalTextSegment, type TerminalTextStyle } from "@/lib/terminal-output";
 import { cn } from "@/lib/utils";
-import { ArrowDown, Check, CircleCheck, CircleStop, CircleX, Copy, SquareTerminal, TextQuote, TriangleAlert, WrapText } from "lucide-react";
+import { ArrowDown, Check, CircleX, Copy, SquareTerminal, TextQuote, TriangleAlert, WrapText } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { runEndedAt } from "./chat-sidebar/commands/process-runs";
+import { runEndedAt, runEnding } from "./chat-sidebar/commands/process-runs";
 import { processOutputTail, processOutputText, type ProcessOutputChunk } from "./process-output-buffer";
 import type { ProcessRunStatus } from "./running-processes-banner";
 import { highlightShellLines, type ShellToken, type ShellTokenKind } from "./shell-highlight";
@@ -397,37 +397,14 @@ function TerminalNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** How an ended run ended, as a right prompt says it: ✓ and its duration, ✗ and its exit code (or that memory ran out), or that it was stopped. */
+/** How an ended run ended, as a right prompt says it: its exit code, that it was stopped or that memory ran out, and its duration. */
 function Ending({ run, output }: { run: TerminalRun; output: ProcessOutputState }) {
   const duration = formatRunDuration(Date.parse(runEndedAt(run, output) ?? "") - Date.parse(run.startedAt));
   const status = output.isLoading ? run.status : output.status;
   const exitCode = output.exitCode ?? run.exitCode;
   const signal = output.signal ?? run.signal;
-  const icon = "size-3 shrink-0 self-center";
-  const quiet = "text-slate-500 dark:text-slate-400";
-  if (status === "cancelled" && !run.outOfMemory)
-    return (
-      <span className={cn("flex items-center gap-1.5 whitespace-nowrap", quiet)}>
-        <CircleStop aria-hidden="true" className={icon} />
-        stopped{signal ? <span>· {signal}</span> : null}
-        {duration ? <span>· {duration}</span> : null}
-      </span>
-    );
-  if (status === "exited" || (exitCode === 0 && status !== "failed"))
-    return (
-      <span className="flex items-center gap-1.5 whitespace-nowrap text-green-700 dark:text-green-400">
-        <CircleCheck aria-hidden="true" className={icon} />
-        <span className="sr-only">exit 0</span>
-        <span className={quiet}>{duration}</span>
-      </span>
-    );
-  return (
-    <span className="flex items-center gap-1.5 whitespace-nowrap text-red-700 dark:text-red-400">
-      <CircleX aria-hidden="true" className={icon} />
-      {run.outOfMemory ? "out of memory" : exitCode !== undefined ? `exit ${exitCode}` : "failed"}
-      {duration ? <span className={quiet}>· {duration}</span> : null}
-    </span>
-  );
+  const ending = runEnding({ status, exitCode, signal, outOfMemory: run.outOfMemory });
+  return <span className="whitespace-nowrap text-slate-500 dark:text-slate-400">{duration ? `${ending} · ${duration}` : ending}</span>;
 }
 
 export function ProcessTerminal({

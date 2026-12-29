@@ -1,5 +1,5 @@
 import { browserTransferDetail, downloadFilename } from "./transfer-display";
-import { shortShellRunId, shellResultFailed, shellRunRemote } from "../../../shared/shell-display";
+import { shortShellRunId, shellRunRemote } from "../../../shared/shell-display";
 import { ShellDescription, shellDescriptionLabel } from "../../../shared/shell-description";
 import { SHELL_POLL_DEFAULT_WAIT_MS, SHELL_POLL_MAX_WAIT_MS } from "../../../shared/shell-poll";
 import type { ToolCall } from "../../../shared/conversation";

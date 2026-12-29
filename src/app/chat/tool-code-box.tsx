@@ -81,15 +81,14 @@ export function ResultPanel({
   );
 }
 
-/** `pass`/`addition`: emerald-700 (dark 400); `failure`/`deletion`: red-600 (dark 400); `dim`: muted-foreground. */
-export type CodeTone = "default" | "addition" | "deletion" | "pass" | "failure" | "dim";
+/** `pass`/`addition`: emerald-700 (dark 400); `deletion`: red-600 (dark 400); `dim`: muted-foreground. */
+export type CodeTone = "default" | "addition" | "deletion" | "pass" | "dim";
 
 export const CODE_TONE_CLASSES: Record<CodeTone, string | undefined> = {
   default: undefined,
   addition: "text-emerald-700 dark:text-emerald-400",
   pass: "text-emerald-700 dark:text-emerald-400",
   deletion: "text-red-600 dark:text-red-400",
-  failure: "text-red-600 dark:text-red-400",
   dim: "text-muted-foreground",
 };
 
@@ -126,8 +125,6 @@ export type CodeBoxProps = {
   label?: string;
   /** Wrap long lines (default) or scroll them horizontally. */
   wrap?: boolean;
-  /** Tone of lines without their own (an error message). */
-  tone?: CodeTone;
   className?: string;
 };
 
@@ -136,7 +133,7 @@ export type CodeBoxProps = {
  * Code (slate-800, dark slate-200), 9 × 12 px padding. Longer text shows its
  * first `lines` lines (or its first and last ones) and "Show all N lines".
  */
-export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "end", expansionKey = "code", label, wrap = true, tone, className }: CodeBoxProps): ReactNode {
+export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "end", expansionKey = "code", label, wrap = true, className }: CodeBoxProps): ReactNode {
   const [expanded, setExpanded] = useChatExpansion(`code-box:${expansionKey}`);
   const id = useId();
   const allRows = useMemo<CodeRow[]>(() => {
@@ -167,7 +164,6 @@ export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "en
         id={id}
         className={cn(
           CODE_BOX_CLASS,
-          CODE_TONE_CLASSES[tone ?? "default"],
           wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto whitespace-pre",
           endless,
         )}

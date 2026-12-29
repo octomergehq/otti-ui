@@ -16,7 +16,7 @@ import { CodeBox, DetailList, PartNote, type CodeRow } from "./tool-code-box";
 /** A step in full: what is typed keeps its lines, and a click on a point says what was there. */
 const stepText = (step: ComputerToolStep, hit?: string) => (step.action === "type" ? `type “${step.text ?? ""}”` : `${computerStepWords(step, "asked", 300)}${hit ? `, on “${hit}”` : ""}`);
 
-/** The steps, numbered. The one that failed is marked, and those after it, which didn't run, are dimmed. While the model
+/** The steps, numbered. Those after one that failed, which didn't run, are dimmed. While the model
  * writes the call, the steps it has finished. The computer is the one the call names, else the one that answered it
  * (`names`: where the chat names workers, after which computers are named). */
 export function ComputerCallInput({ input, output, names }: { input: Record<string, unknown>; output?: unknown; names: boolean }): ReactNode {
@@ -30,7 +30,7 @@ export function ComputerCallInput({ input, output, names }: { input: Record<stri
   const rows = steps.map((step, index): CodeRow => ({
     gutter: String(index + 1),
     content: stepText(step, hits.get(index + 1)),
-    ...(failed === index + 1 ? { tone: "failure" as const } : failed !== undefined && index >= failed ? { tone: "dim" as const } : {}),
+    ...(failed !== undefined && index >= failed ? { tone: "dim" as const } : {}),
   }));
   return (
     <div className="min-w-0">
@@ -53,7 +53,7 @@ export function ComputerResultView({ result, image }: { result: ComputerResult; 
   return (
     <div className="min-w-0 space-y-1.5">
       {failed ? (
-        <PartNote icon={<AlertCircle />} tone="failure">
+        <PartNote icon={<AlertCircle />}>
           Step {failed.step}: {failed.error}
         </PartNote>
       ) : null}

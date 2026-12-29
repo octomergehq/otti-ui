@@ -192,10 +192,10 @@ export function cliToolSummary(call: { name: string; input: unknown }): { past: 
   }
 }
 
-/** A CLI call's result as its row ends: failed, with its exit code when it has one. */
-export function cliToolOutcome(output: unknown): { failed: boolean; text?: string } {
-  if (!output || typeof output !== "object" || Array.isArray(output)) return { failed: false };
+/** How a CLI call's row ends: with its exit code when it has one, else that it failed. */
+export function cliToolEnding(output: unknown): string | undefined {
+  if (!output || typeof output !== "object" || Array.isArray(output)) return undefined;
   const record = output as Record<string, unknown>;
-  if (typeof record.exitCode === "number" && record.exitCode !== 0) return { failed: true, text: `exit ${record.exitCode}` };
-  return record.isError === true ? { failed: true, text: "failed" } : { failed: false };
+  if (typeof record.exitCode === "number") return `exit ${record.exitCode}`;
+  return record.isError === true ? "failed" : undefined;
 }

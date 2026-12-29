@@ -169,7 +169,7 @@ export function DeletedDownloadView({ result, toolInput }: { result: BrowserResu
 // ---------------------------------------------------------------------------
 // browser_events
 
-type EventLine = { icon: LucideIcon; text: string; detail?: string; code?: boolean; tone?: "failure"; time: string | null };
+type EventLine = { icon: LucideIcon; text: string; detail?: string; code?: boolean; time: string | null };
 
 /** One event as a line: what happened and to what, for the kinds a tab reports. */
 function eventLine(entry: Record<string, unknown>): EventLine {
@@ -184,7 +184,6 @@ function eventLine(entry: Record<string, unknown>): EventLine {
         text: `Download ${state ?? "event"}${code ? ` (${code})` : ""}`,
         detail: transferFilename(entry.filename),
         code: true,
-        ...(failed ? { tone: "failure" as const } : {}),
         time,
       };
     }
@@ -205,7 +204,7 @@ function eventLine(entry: Record<string, unknown>): EventLine {
     case "action": {
       const status = pageText(entry.status, 40) ?? state;
       const code = pageText(entry.code, 80);
-      return { icon: MousePointerClick, text: status ? `Action ${status}` : "Action", detail: code, code: !!code, ...(status === "failed" ? { tone: "failure" as const } : {}), time };
+      return { icon: MousePointerClick, text: status ? `Action ${status}` : "Action", detail: code, code: !!code, time };
     }
     default:
       return { icon: Info, text: pageText(entry.kind, 40) ?? "Event", detail: state, time };
@@ -259,9 +258,9 @@ function EventRow({ line }: { line: EventLine }): ReactNode {
   const Icon = line.icon;
   return (
     <li className="flex min-w-0 items-start gap-1.5">
-      <Icon aria-hidden className={cn("mt-[3px] size-3.5 shrink-0", line.tone === "failure" ? "text-red-600 dark:text-red-400" : "text-muted-foreground")} />
+      <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <span className={cn(line.tone === "failure" ? "text-red-600 dark:text-red-400" : "text-foreground")}>{line.text}</span>
+        <span className="text-foreground">{line.text}</span>
         {line.detail ? (
           <span className={cn("ml-1.5", line.code ? "font-mono text-[11.5px] text-slate-700 dark:text-slate-200" : "text-muted-foreground")}>{line.detail}</span>
         ) : null}
