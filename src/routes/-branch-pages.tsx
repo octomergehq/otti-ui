@@ -8,8 +8,9 @@ import { BranchSettingsPage as BranchSettingsView } from "@/app/components/Branc
 import { addressWith, replaceAddress, usePageLocation } from "@/app/replace-address";
 import { BranchCodeViewer, type CodePlace } from "@/project/components/BranchCodeViewer";
 import { AgentFilesBrowser } from "@/project/components/AgentFilesBrowser";
+import { ShellLoading } from "@/project/components/ShellNotice";
 import { ShellView } from "@/project/components/ShellView";
-import { BranchWorkerGate } from "@/project/components/BranchWorkerGate";
+import { BranchWorkerGate, ShellPageFrame } from "@/project/components/BranchWorkerGate";
 import { linkedShellSession, linkedShellTerminal, SHELL_SESSION_PARAM, SHELL_TERMINAL_PARAM } from "@/project/components/shell-worker-choice";
 import { ArchivedBranchPageNotice } from "@/app/archive/archived-branch-notices";
 import { useArchivedBranch } from "@/app/archive/use-archive";
@@ -135,7 +136,14 @@ export function BranchShellPage() {
   const chatShell = useChatShell(params.projectId, params.branchName);
   useDocumentTitle("Shell");
 
-  if (archived === undefined || absent === undefined || chatShell.status === "loading") return <BranchAuthGate><RouteLoadingFallback /></BranchAuthGate>;
+  if (archived === undefined || absent === undefined || chatShell.status === "loading")
+    return (
+      <BranchAuthGate>
+        <ShellPageFrame>
+          <ShellLoading />
+        </ShellPageFrame>
+      </BranchAuthGate>
+    );
   if (archived)
     return (
       <BranchAuthGate>
@@ -154,7 +162,6 @@ export function BranchShellPage() {
       {/* Keyed by the branch: another branch's Shell page starts from its own choice, not this one's. */}
       <BranchWorkerGate
         key={JSON.stringify([params.projectId, params.branchName])}
-        feature="Shell"
         projectId={params.projectId}
         branchName={params.branchName}
         linkedWorker={chat?.workerLabel}
@@ -163,7 +170,7 @@ export function BranchShellPage() {
           if (chat && label !== chat.workerLabel) replaceAddress(addressWith({ [SHELL_SESSION_PARAM]: null }));
         }}
       >
-        {(workerLabel, remote, restricted, awaySince) => {
+        {(workerLabel) => {
           const sessionId = chat && workerLabel === chat.workerLabel ? chat.sessionId : undefined;
           return (
             <ShellView
@@ -172,9 +179,6 @@ export function BranchShellPage() {
               branchName={params.branchName}
               workerLabel={workerLabel}
               sessionId={sessionId}
-              remote={remote}
-              restricted={restricted}
-              awaySince={awaySince}
               terminalId={linkedTerminal}
               onTerminalTaken={forgetLinkedTerminal}
             />

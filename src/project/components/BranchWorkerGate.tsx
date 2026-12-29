@@ -1,12 +1,12 @@
 import { api } from "@/api/client";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { WorkerSelector } from "@/app/chat/worker-selector";
-import { notTakingWorkWorkerNotice, promptWorkers, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, workerStatusText, type PromptWorker } from "@/app/chat/worker-selection";
+import { promptWorkers, repairStatusText, workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
 import { initialShellWorker, linkedShellWorker, withoutLinkedShellWorker } from "@/project/components/shell-worker-choice";
 import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { cn } from "@/lib/utils";
-import { Loader2, Monitor } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ShellLoading, ShellNotice } from "./ShellNotice";
 
 /** The worker this browser tab's Shell page last used for a branch. A reload,
  * including the one a new release of r5d triggers, and leaving the
@@ -42,6 +42,27 @@ function forgetLinkedWorker() {
   if (href !== null) rewriteAddress(href);
 }
 
+/** The Shell page: a head that says what is out of the ordinary about its worker (`note`), beside the menu that chooses
+ * it, over the terminal or what stands in its place. */
+export function ShellPageFrame({ note, menu, children }: { note?: WorkerNote | null; menu?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-1">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Shell</p>
+          {note ? (
+            <p className={cn("truncate text-xs", note.warning ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")} title={note.text}>
+              {note.text}
+            </p>
+          ) : null}
+        </div>
+        {menu}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 /**
  * The worker a branch's Shell page uses. It opens a shell by itself only when
  * the choice is clear (`initialShellWorker`): the worker a link names, the
@@ -50,14 +71,12 @@ function forgetLinkedWorker() {
  * branch): a choice never carries over to another branch.
  */
 export function BranchWorkerGate({
-  feature,
   projectId,
   branchName,
   linkedWorker,
   onSelected,
   children,
 }: {
-  feature: "Shell";
   projectId: string;
   branchName: string;
   /** The worker the page opens on, in place of the one its address names (`?worker=`): the chat's, for the Shell
@@ -65,10 +84,8 @@ export function BranchWorkerGate({
   linkedWorker?: string;
   /** The worker chosen, first by the gate and then by the person. */
   onSelected?: (label: string) => void;
-  /** `remote`: the selected machine is a remote, with no checkout of the branch.
-   * `restricted`: a remote that signed in without Full access, whose shells get none of your credentials.
-   * `awaySince`: when it last checked in, while it is away; null while it is connected. */
-  children: (workerLabel: string, remote: boolean, restricted: boolean, awaySince: number | null) => ReactNode;
+  /** The shell on the worker chosen, also while that one is away: the shell says so, and opens once it is back. */
+  children: (workerLabel: string) => ReactNode;
 }) {
   const storageKey = savedWorkerKey(projectId, branchName);
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
@@ -101,50 +118,11 @@ export function BranchWorkerGate({
   }, [storageKey, selectedLabel]);
 
   const selectedWorker = workers.find((worker) => worker.label === selectedLabel);
-  const ready = selectedWorker?.live === true;
-  // What was shown stays while its worker is away, for an update or a lost connection: a shell waits for its worker by
-  // itself, with its screen, what is typed meanwhile and the focus. Only a worker that was removed takes it along.
-  const shownRef = useRef<{ label: string; remote: boolean; restricted: boolean } | null>(null);
-  if (ready) shownRef.current = { label: selectedWorker.label, remote: selectedWorker.remote === true, restricted: selectedWorker.restricted === true };
-  const shown = shownRef.current?.label === selectedLabel && (selectedWorker || !loaded) ? shownRef.current : null;
-  const awayNotice = shown && selectedWorker && !ready ? `${shown.label} is disconnected${selectedWorker.lastSeen ? `, ${selectedWorker.lastSeen}` : ""}` : null;
-  const awaySinceRef = useRef<number | null>(null);
-  awaySinceRef.current = awayNotice ? awaySinceRef.current ?? Date.now() - (selectedWorker?.silentMs ?? 0) : null;
-  // A stale worker stays usable; the gate says when it was last seen. One
-  // below the server's declared minimum keeps its running shells, but opens
-  // no new one until it updates.
-  const updateNotice = ready ? updateRequiredWorkerNotice(selectedWorker) : null;
-  // One that is connected but takes no work (its keeper doesn't answer) refuses new shells meanwhile.
-  const stalledNotice = ready && !updateNotice ? notTakingWorkWorkerNotice(selectedWorker) : null;
-  const staleNotice = ready ? updateNotice ?? stalledNotice ?? staleWorkerNotice(selectedWorker) : null;
-  // One being repaired opens shells as usual, but synchronizes no file meanwhile.
-  const repairNotice = ready && !staleNotice && selectedWorker.remediation ? `Using ${selectedWorker.label} · ${workerStatusText(selectedWorker).toLowerCase()}: files changed there synchronize once that is done` : null;
-  // A restricted remote's shells get none of your credentials: said first, so a narrow line keeps it.
-  const remoteNotice = ready && selectedWorker.remote
-    ? selectedWorker.restricted
-      ? `Using restricted remote ${selectedWorker.label} · none of your credentials and no checkout of this branch; the shell starts in its working directory`
-      : `Using remote ${selectedWorker.label} · no checkout of this branch; the shell starts in its working directory`
-    : null;
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-3 py-2">
-        <div className="min-w-0">
-          <p className="text-sm font-medium">{feature}</p>
-          <p className={updateNotice || stalledNotice ? "truncate text-xs text-destructive" : staleNotice || repairNotice || awayNotice ? "truncate text-xs text-amber-700 dark:text-amber-400" : "truncate text-xs text-muted-foreground"} title={staleNotice ?? repairNotice ?? remoteNotice ?? awayNotice ?? undefined}>
-            {ready
-              ? updateNotice
-                ? `Using ${selectedWorker.label} · update required: new shells are refused until it updates`
-                : stalledNotice && selectedWorker.notTakingWork
-                ? `Using ${selectedWorker.label} · not taking work (${selectedWorker.notTakingWork.reasonText}): new shells are refused until it takes work again`
-                : staleNotice
-                ? `Using ${selectedWorker.label} · not responding, ${selectedWorker.lastSeen ?? "last seen unknown"}`
-                : repairNotice ?? remoteNotice ?? `Using ${selectedWorker.label}`
-              : shown
-                ? awayNotice ?? `Using ${shown.label}`
-                : `Select a connected worker to use ${feature.toLowerCase()}.`}
-          </p>
-        </div>
+    <ShellPageFrame
+      note={selectedWorker ? workerNote(selectedWorker) : null}
+      menu={
         <WorkerSelector
           workers={workers}
           selectedLabel={selectedLabel}
@@ -159,38 +137,41 @@ export function BranchWorkerGate({
           remotes
           useLabel="Use for the shell"
         />
-      </div>
-
-      {shown ? (
-        <div key={shown.label} className="flex min-h-0 flex-1 flex-col">
-          {children(shown.label, shown.remote, shown.restricted, awaySinceRef.current)}
+      }
+    >
+      {selectedLabel ? (
+        <div key={selectedLabel} className="flex min-h-0 flex-1 flex-col">
+          {children(selectedLabel)}
         </div>
+      ) : workersQuery.isPending || initialLabel !== null ? (
+        <ShellLoading />
       ) : (
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/5 px-6 text-center">
-          <div className="max-w-md space-y-2 text-sm text-muted-foreground">
-            {workersQuery.isPending ? (
-              <Loader2 className="mx-auto size-5 animate-spin" aria-label="Loading workers" />
-            ) : (
-              <Monitor className="mx-auto size-6" aria-hidden="true" />
-            )}
-            <p role={workersQuery.isError ? "alert" : "status"}>
-              {workersQuery.isPending
-                ? "Loading workers..."
-                : workersQuery.isError
-                  ? "Workers could not be loaded. Retry when worker status is available."
-                  : selectedLabel
-                    ? `Worker '${selectedLabel}' is disconnected${selectedWorker?.lastSeen ? ` (${selectedWorker.lastSeen})` : ""}. Select a connected worker to continue.`
-                    : workers.length === 0
-                      ? "No workers are connected. Open Settings to connect one."
-                      : choiceNeeded
-                        ? `Choose the worker for this ${feature.toLowerCase()} in the menu above.`
-                        : initialLabel !== null
-                          ? "Connecting to a worker..."
-                          : "No workers are ready. Connect one or wait for a worker to become ready."}
-            </p>
-          </div>
+        <div className="relative min-h-0 flex-1">
+          <ShellNotice
+            status={
+              !loaded
+                ? { tone: "problem", title: "Couldn't load your workers", action: "retry" }
+                : choiceNeeded
+                  ? { tone: "choose", title: "Choose a worker in the menu above" }
+                  : { tone: "away", title: workers.length === 0 ? "You have no workers yet" : "None of your workers is connected", action: "settings" }
+            }
+            onAction={() => void workersQuery.refetch()}
+          />
         </div>
       )}
-    </div>
+    </ShellPageFrame>
   );
+}
+
+type WorkerNote = { text: string; warning?: boolean };
+
+/** What the page's head says of the worker, whose name the menu beside it shows: only what makes it not simply ready. What
+ * keeps a shell from it (it doesn't respond, it is away, it needs an update) the Shell says itself. */
+function workerNote(worker: PromptWorker): WorkerNote | null {
+  // One being repaired opens shells as usual, but synchronizes no file meanwhile.
+  if (worker.live && worker.remediation) return { text: `${repairStatusText(worker.remediation)}: files changed there synchronize once that is done`, warning: true };
+  // A restricted remote's shells get none of your credentials: said first, so a narrow line keeps it.
+  if (worker.restricted) return { text: "None of your credentials and no checkout of this branch: the shell starts in the remote's working directory" };
+  if (worker.remote) return { text: "No checkout of this branch: the shell starts in the remote's working directory" };
+  return null;
 }

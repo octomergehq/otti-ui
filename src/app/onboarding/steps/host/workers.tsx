@@ -55,7 +55,7 @@ export function WorkersList({ workers, now, heading = "Your workers" }: { worker
       <ul aria-labelledby={`${id}-workers`} className="min-w-0 divide-y overflow-hidden rounded-lg border bg-card">
         {workers.map((worker) => {
           const liveness = observedLiveness(worker, now);
-          const status = workerStatus(worker, liveness);
+          const status = workerStatus(worker, liveness, now);
           return (
             <li key={worker.id} className="flex min-w-0 items-center gap-3 px-3 py-2.5">
               <StatusDot tone={livenessDot(liveness)} />

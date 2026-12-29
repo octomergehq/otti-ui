@@ -41,6 +41,7 @@ import { AppLink } from "@/app/teams/team-ui";
 import { BranchCodeViewer, type CodePlace, type CodeViewerControl } from "@/project/components/BranchCodeViewer";
 import { discardCodeDrafts, useCodeDraftPaths } from "@/project/components/code-editor/code-drafts";
 import { UnsavedCodeDialog } from "@/project/components/code-editor/UnsavedCodeDialog";
+import { ShellLoading } from "@/project/components/ShellNotice";
 import { ShellView } from "@/project/components/ShellView";
 import { getChatSidePanelTriggerId, useChatSidePanel, withPanelRequest, type BranchPanelView } from "./chat-side-panel";
 import { ChatModalBack, ChatModalClose } from "./chat-sidebar/chat-sidebar-head";
@@ -142,7 +143,7 @@ export function BranchViewPanel({
   }, [focusPending, focusTaken, inSidebar, view]);
 
   let body;
-  if (absent === undefined || (view === "shell" && archived === undefined)) body = <PanelLoading />;
+  if (absent === undefined || (view === "shell" && archived === undefined)) body = view === "shell" ? <ShellLoading /> : <PanelLoading />;
   else if (absent)
     body = (
       <AbsentBranchNotice
@@ -164,7 +165,7 @@ export function BranchViewPanel({
     body = archived ? (
       <ArchivedBranchPageNotice projectId={projectId} branchName={branchName} branch={archived} feature="Shell" />
     ) : place.terminal && !ownAddress ? (
-      <PanelLoading />
+      <ShellLoading />
     ) : (
       <ShellView
         key={sessionId}

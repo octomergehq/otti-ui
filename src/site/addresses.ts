@@ -19,6 +19,8 @@ export const SITE_PAGE_NAMES = Object.keys(SITE_PAGES) as SitePageName[];
 
 export const ABOUT_PATH = "/about";
 export const BLOG_PATH = "/blog";
+/** The guides, the blog's second list. A guide is at `/blog/guides/<name>`. */
+export const GUIDES_PATH = "/blog/guides";
 
 /** Each page's name in the top bar, the menu and the footer. */
 export const PAGE_LABELS: Readonly<Record<Exclude<SitePageName, "home">, string>> = {

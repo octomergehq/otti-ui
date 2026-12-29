@@ -39,7 +39,7 @@ export type AgentsState = {
   usable: AgentReport[];
   /** Started here and on its way. */
   underWay: boolean;
-  /** The code of the sign-in that waits for the person. */
+  /** The code of the sign-in that waits for the person: as they start, or while they run, once theirs has ended. */
   code: string | null;
   /** They run, but the app may not read which of them are signed in: that takes Full access. */
   unread: boolean;
@@ -57,7 +57,7 @@ export function agentsState(here: SetupHere, hosts: readonly AgentHostView[]): A
     host,
     usable: host?.agents.filter(agentUsable) ?? [],
     underWay: starting || (phase === "running" && !host && here.fullAccess),
-    code: starting ? progress.code : null,
+    code: starting || phase === "running" ? progress.code : null,
     unread: phase === "running" && !here.fullAccess,
   };
 }
@@ -67,12 +67,13 @@ const openApproval = (code: string) => void openInBrowser(deviceAuthorizationPat
 
 /**
  * Opens the approval page once its code is there, for someone who started the agents in this window and waits in it, as
- * the app's own sign-in does; whoever is elsewhere meanwhile finds the button (`ApproveAgents`). Returns the code whose
- * page it opened. The page that holds the setup calls it, whichever step is open.
+ * the app's own sign-in does; whoever is elsewhere meanwhile finds the button (`ApproveAgents`), and so does whoever
+ * ended the sign-in of agents that run. Returns the code whose page it opened. The page that holds the setup calls it,
+ * whichever step is open.
  */
 export function useApprovalPage(here: SetupHere | null, code: string | null): string | null {
   const [opened, setOpened] = useState<string | null>(null);
-  const started = here?.connect.startedHere ?? false;
+  const started = !!here?.connect.startedHere && here.connect.phase !== "running";
   const seen = useRef<string | null>(null);
   useEffect(() => {
     if (!code || seen.current === code) return;

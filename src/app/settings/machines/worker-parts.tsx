@@ -30,7 +30,7 @@ import { CopyCommand, formatDateTime, MoreDetails, ResponsiveSheet, StatusBadge,
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
 import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
 import { WorkerRefusals } from "@/app/components/WorkerRefusals";
-import { notTakingWorkExplanation, repairStatusText } from "@/app/chat/worker-selection";
+import { notSyncingYetText, notTakingWorkExplanation, repairStatusText, workerIsStarting } from "@/app/chat/worker-selection";
 import {
   automaticUpdateMessage,
   ClientNamesDetail,
@@ -61,8 +61,8 @@ const RECENT_OPERATION_MS = 10 * 60_000;
 
 const capitalize = (value: string) => `${value.charAt(0).toUpperCase()}${value.slice(1)}`;
 
-/** Ready, Being repaired, Repair needs you, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
-export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { label: string; tone: StatusTone } {
+/** Ready, Copying…, Being repaired, Repair needs you, Not responding, Not taking work, Starting…, Attention needed or Disconnected. */
+export function workerStatus(worker: UserWorker, liveness: ResourceLiveness, now: number): { label: string; tone: StatusTone } {
   const activity = worker.activity;
   // Connected but its keeper doesn't answer: nothing sent to it starts.
   if (liveness !== "disconnected" && worker.notTakingWork) return { label: "Not taking work", tone: "error" };
@@ -72,12 +72,16 @@ export function workerStatus(worker: UserWorker, liveness: ResourceLiveness): { 
       : // It takes work, but what is done there doesn't get off it (`WorkerRefusals`).
         worker.refusals?.length
         ? { label: "Attention needed", tone: "warn" }
-        : { label: "Ready", tone: "ok" };
+        : // It runs nothing before its first copy of the workspace is complete.
+          worker.notSyncingYet?.firstCopy
+          ? { label: "Copying…", tone: "info" }
+          : { label: "Ready", tone: "ok" };
   if (liveness === "stale") return { label: "Not responding", tone: "warn" };
   if (worker.socketConnected && activity) {
     if (activity.phase === "failed") return { label: "Attention needed", tone: "error" };
     return { label: activity.phase === "ready" ? "Ready" : `${capitalize(activity.phase)}…`, tone: "warn" };
   }
+  if (workerIsStarting(worker, now)) return { label: "Starting…", tone: "info" };
   return { label: worker.status === "connected" ? "No live connection" : "Disconnected", tone: "muted" };
 }
 
@@ -196,10 +200,22 @@ function WorkspaceOperationLine({ operation, now }: { operation: WorkerOperation
   );
 }
 
+/** What a worker does after its start until it synchronizes everything. `explained`: with what that means, else on hover. */
+function NotSyncingYet({ worker, now, explained = false }: { worker: UserWorker; now: number; explained?: boolean }) {
+  if (!worker.live || !worker.notSyncingYet) return null;
+  const { text, meaning } = notSyncingYetText(worker.notSyncingYet, now);
+  return (
+    <div role="status" title={explained ? undefined : meaning} className={cn("flex min-w-0 items-start gap-2 text-muted-foreground", explained ? "text-sm" : "text-xs")}>
+      <Loader2 aria-hidden className={cn("size-3.5 shrink-0 animate-spin", explained ? "mt-[3px]" : "mt-px")} />
+      <p className="min-w-0">{explained ? `${text} ${meaning}` : text}</p>
+    </div>
+  );
+}
+
 /**
- * What is happening on a worker now, for under its row: a start that failed,
- * a sync or CLI update in progress, a recent outcome, or startup progress.
- * Null when there is nothing to show.
+ * What is happening on a worker now, for under its row: what it does after its
+ * start, a start that failed, a sync or CLI update in progress, a recent
+ * outcome, or startup progress. Null when there is nothing to show.
  */
 export function workerLiveStatus({
   worker,
@@ -224,6 +240,7 @@ export function workerLiveStatus({
     const explanation = notTakingWorkExplanation(worker.label, worker.notTakingWork, now);
     lines.push(<p key="not-taking-work" role="status" title={explanation} className="line-clamp-2 text-xs text-destructive">{explanation}</p>);
   }
+  if (worker.live && worker.notSyncingYet) lines.push(<NotSyncingYet key="not-syncing-yet" worker={worker} now={now} />);
   if (syncStartError) lines.push(<p key="sync-error" role="alert" className="text-xs text-destructive">{syncStartError}</p>);
   if (cliUpdateStartError) lines.push(<p key="cli-error" role="alert" className="text-xs text-destructive">{cliUpdateStartError}</p>);
   if (workspaceOperation && (isActiveWorkerOperation(workspaceOperation) || isRecent(workspaceOperation, now))) {
@@ -253,7 +270,7 @@ export function workerLiveStatus({
   return lines.length ? <div className="-mt-1 min-w-0 space-y-2 pl-0.5">{lines}</div> : null;
 }
 
-/** The messages a worker's state calls for: what it can't publish, startup, a keeper that doesn't answer, a release switch, maintenance, a remote. */
+/** The messages a worker's state calls for: what it can't publish, a keeper that doesn't answer, what it does after its start, startup, a release switch, maintenance, a remote. */
 function WorkerMessages({ worker, now }: { worker: UserWorker; now: number }) {
   const messages: ReactNode[] = [];
   if (worker.live && worker.refusals?.length) messages.push(<WorkerRefusals key="refusals" worker={worker} />);
@@ -265,6 +282,7 @@ function WorkerMessages({ worker, now }: { worker: UserWorker; now: number }) {
       </p>,
     );
   }
+  if (worker.live && worker.notSyncingYet) messages.push(<NotSyncingYet key="not-syncing-yet" worker={worker} now={now} explained />);
   if (worker.startupMessage) {
     messages.push(
       <p key="startup" role="status" className={worker.startup?.state === "failed" ? "text-destructive" : undefined}>
@@ -416,7 +434,7 @@ export function WorkerDetailsSheet({
   /** Sync workspace, Update CLIs and the reconnect command. */
   actions: ReactNode;
 }) {
-  const status = workerStatus(worker, liveness);
+  const status = workerStatus(worker, liveness, now);
   // Its root: as an earlier client reported it, else from where it keeps its data (`<root>/personal/<key>`).
   const root = hostInfoString(worker.hostInfo, "root") ?? workerRoot(worker.dataDirectory);
   const updateRequired = worker.compatibility?.state === "update_required" ? worker.compatibility : null;

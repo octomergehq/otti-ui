@@ -22,7 +22,7 @@ import { Callout } from "@/app/onboarding/onboarding-ui";
 import { SignInButtons, useSignInProviders } from "@/app/sign-in";
 import { signInChoices } from "../../../shared/signup";
 import { ATTRIBUTION_PARAMS, attributionOf, type Attribution } from "../../../shared/attribution";
-import { SignUpLoading } from "./signup-ui";
+import { FIRST_SCREEN, SignUpLoading } from "./signup-ui";
 import { SignInPoints } from "./SignInPoints";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { cn } from "@/lib/utils";
@@ -38,15 +38,6 @@ function returnDestination(): string {
     return "/";
   }
 }
-
-/**
- * Where the card stands from a tablet up: in the middle of the first screen, a little above centre. The layout around
- * the page (RootLayout's first fold, src/routes/-pages.tsx) is one screen tall and keeps 8rem of it as padding, and
- * below `md` another 3rem for the top bar, which takes room there. On a phone, and in a window too low for it, the
- * card starts under the top bar. The screen is measured with the browser's bars showing (`svh`), so the card doesn't
- * move when a tablet's browser hides them on scroll.
- */
-const FIRST_SCREEN = "sm:min-h-[calc(100svh-11rem)] md:min-h-[calc(100svh-8rem)]";
 
 export function SignInPage() {
   const session = authClient.useSession();
@@ -71,7 +62,7 @@ export function SignInPage() {
 
   useDocumentTitle("Sign in");
 
-  if (session.isPending || signedIn || providers.isPending) return <SignUpLoading label="Loading sign-in" className={FIRST_SCREEN} />;
+  if (session.isPending || signedIn || providers.isPending) return <SignUpLoading label="Loading sign-in" />;
 
   const choices = providers.data ? signInChoices(providers.data) : [];
   return (

@@ -174,8 +174,6 @@ export async function startClient(kind: LocalClientKind): Promise<LocalClientSta
     if (problem) toast.error(`${clientName(kind)} didn't start`, problem);
     // Another process runs the app's worker already: the app doesn't start a second copy.
     else if (isWorkerClient(kind) && clientOutside(status)) toast.info(`${clientRunningLine(status)}.`, status.lastError ?? undefined);
-    else if (kind === "connect" && !clientUnavailable(status) && desktopState().info?.platform !== "win32")
-      toast.info(`${NAMES.connect} is starting`, `It signs in with a code it prints in its log: Settings → This computer → ${NAMES.connect} → Log.`);
     return status;
   } catch (error) {
     toast.error(`${clientName(kind)} couldn't start`, desktopErrorText(error));

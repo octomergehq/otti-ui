@@ -116,7 +116,7 @@ function WorkerRow({
   const repair = useWorkspaceRemediations().ofWorker(worker.label);
   // Liveness is evaluated at read time and aged at the estimated server clock.
   const liveness = observedLiveness(worker, now);
-  const status = workerStatus(worker, liveness);
+  const status = workerStatus(worker, liveness, now);
   const { workspace: workspaceOperation, cliUpdate: cliUpdateOperation } = operations.forWorker(worker.label);
   const workspaceOperationActive = workspaceOperation ? isActiveWorkerOperation(workspaceOperation) : false;
   const syncStarting = syncStart.isStarting(worker.label);
@@ -366,7 +366,9 @@ export function WorkersPage() {
       confirmLabel: "Sync workspace",
     });
     if (!confirmed) return;
-    if (await syncStart.start(worker.label)) toast(`Syncing the workspace on ${worker.label}`);
+    // Right after its start a worker synchronizes nothing yet: the sync waits for that.
+    const waits = worker.notSyncingYet && !worker.notSyncingYet.branches;
+    if (await syncStart.start(worker.label)) toast(waits ? `The sync starts once ${worker.label} is ready for it` : `Syncing the workspace on ${worker.label}`);
   };
 
   return (

@@ -11,7 +11,7 @@ import { desktop, desktopErrorText, type DesktopPlatform, type LocalClientKind, 
 import { useAgentsComing } from "@/app/desktop/approved-agents";
 import { refreshAppSettings } from "@/app/desktop/clients";
 import { desktopState, setDesktopState, useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
-import { latestRun, startBegan } from "./client-log";
+import { connectProgress, latestRun, startBegan } from "./client-log";
 
 /** Where a client is, as a step shows it. */
 export type HerePhase =
@@ -54,8 +54,10 @@ export type SetupHere = {
   connect: ClientHere;
 };
 
-/** How often a client that is being started is asked what it says. */
+/** How often a client that is being started, or waits for the person, is asked what it says. */
 const LOG_POLL_MS = 1_000;
+/** And the agents while they run: their sign-in can end meanwhile, and only they say so. */
+const RUNNING_LOG_POLL_MS = 5_000;
 
 /** What the name of each client's package holds, whoever publishes it. */
 const PACKAGE_WORD: Record<LocalClientKind, string> = { worker: "worker", remote: "worker", browser: "browser", connect: "connect" };
@@ -112,8 +114,12 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   const agentsComing = useAgentsComing();
   const state = status?.state;
   const busy = pending || state === "installing" || state === "starting";
+  const latest = useMemo(() => latestRun(log ?? ""), [log]);
+  const waiting = kind === "connect" && connectProgress(latest).code !== null;
+  const every = busy || waiting ? LOG_POLL_MS : kind === "connect" && state === "running" ? RUNNING_LOG_POLL_MS : null;
 
-  // What it says, and whether it was allowed by now: while it is being started, and once whenever its state changed.
+  // What it says, and whether it was allowed by now: while there is something to follow, and once whenever its state
+  // changed.
   useEffect(() => {
     if (!capable || !desktop) return;
     const bridge = desktop;
@@ -126,12 +132,12 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
       if (busy) refreshAppSettings();
     };
     read();
-    const timer = busy ? window.setInterval(read, LOG_POLL_MS) : undefined;
+    const timer = every ? window.setInterval(read, every) : undefined;
     return () => {
       current = false;
       window.clearInterval(timer);
     };
-  }, [kind, capable, busy, state]);
+  }, [kind, capable, busy, every, state]);
 
   // In: from now on it starts with the app. The browser once it ran: without Google Chrome it has nothing to start.
   const autoStart = status?.autoStart;
@@ -159,7 +165,6 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   };
 
   const problem = refusal ?? (busy || state === "running" || state === "external" ? null : (status?.lastError ?? null));
-  const latest = useMemo(() => latestRun(log ?? ""), [log]);
   // Until the app answered the click, it is about to ask, or stops the client first.
   const answering = pending && state !== "installing" && state !== "starting" && state !== "stopping";
   const coming = kind === "connect" && agentsComing && !answering && !problem && (state === "not-installed" || state === "stopped");

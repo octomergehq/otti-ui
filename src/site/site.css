@@ -24,6 +24,12 @@
   text-wrap: balance;
 }
 .lede { margin: 16px 0 0; color: var(--body); font-size: 1.1em; line-height: 1.6; text-wrap: pretty; }
+/* The blog's two lists, posts and guides: a tab for each, on a line of their own under the title. */
+.index__lists { display: flex; gap: 24px; margin-top: 20px; border-bottom: 1px solid var(--line); }
+.index__lists a { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-weight: 600; text-decoration: none; }
+.index__lists a:hover { color: var(--heading); }
+.index__lists a[aria-current="page"] { border-bottom-color: var(--accent); color: var(--heading); }
+.index__lists + .lede { margin-top: 24px; }
 .kicker { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 14.5px; font-weight: 600; }
 .kicker a { color: var(--muted); text-decoration: none; }
 .kicker a:hover { color: var(--heading); }
@@ -69,20 +75,33 @@
 .prose li { margin: 0.4em 0; }
 .prose li::marker { color: var(--decoration); }
 .prose blockquote { padding: 0.15em 0 0.15em 1.1em; border-left: 3px solid var(--accent); color: var(--heading); }
-.prose blockquote > :last-child { margin-bottom: 0; }
+.prose blockquote > :last-child, .prose .note > :last-child { margin-bottom: 0; }
+/* A note: what a reader may need beside the text, such as another way to do a step. */
+.prose .note { margin: 0 0 1.25em; padding: 12px 18px; border-left: 3px solid var(--line-strong); border-radius: 0 12px 12px 0; background: var(--band); font-size: 0.9375em; }
 .prose hr { margin: 2.5em 0; border: 0; border-top: 1px solid var(--line); }
 .prose img { max-width: 100%; height: auto; border-radius: 12px; }
 .prose figure { margin-inline: 0; }
 .prose figure img { display: block; margin-inline: auto; }
 .prose figcaption { margin-top: 10px; color: var(--muted); font-size: 14.5px; line-height: 1.5; text-align: center; text-wrap: balance; }
 .prose code { font-family: var(--mono); font-size: 0.875em; font-variant-ligatures: none; }
-.prose :not(pre) > code { padding: 0.1em 0.35em; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); color: var(--heading); overflow-wrap: anywhere; }
+.prose :not(pre) > code { padding: 0.1em 0.35em; border: 1px solid var(--line); border-radius: 6px; background: var(--code-bg); color: var(--heading); overflow-wrap: anywhere; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+
+.prose .nobr { white-space: nowrap; }
 
 /* Code blocks: GitHub's colours for the scheme, on the band. */
 .code { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--code-bg); }
 .code[data-lang]::before { content: attr(data-lang); display: block; padding: 10px 18px 0; color: var(--muted); font-size: 12.5px; font-weight: 500; line-height: 1.4; }
 .code pre { margin: 0; padding: 14px 18px 16px; overflow-x: auto; color: var(--heading); font-family: var(--mono); font-size: 14px; line-height: 1.65; tab-size: 2; }
 .code pre code { font-size: inherit; }
+/* Its Copy button, which the page's script makes: at the block's head, beside its label. */
+.code { position: relative; }
+.code__copy { position: absolute; top: 4px; right: 6px; min-height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.code__copy:hover { background: color-mix(in oklab, var(--heading) 6%, transparent); color: var(--heading); }
+/* Lower than a finger needs, so its target reaches past its edges. */
+.code__copy::before { content: ""; position: absolute; inset: -5px -6px -11px; }
+.code__done, .is-copied .code__say { display: none; }
+.is-copied .code__done { display: inline; color: var(--good); }
+.code:not([data-lang]):has(.code__copy) pre { padding-top: 38px; }
 .shiki span { color: var(--shiki-light); font-style: var(--shiki-light-font-style); font-weight: var(--shiki-light-font-weight); text-decoration: var(--shiki-light-text-decoration); }
 @media (prefers-color-scheme: dark) {
   .shiki span { color: var(--shiki-dark); font-style: var(--shiki-dark-font-style); font-weight: var(--shiki-dark-font-weight); text-decoration: var(--shiki-dark-text-decoration); }
@@ -106,6 +125,11 @@
 .post-card .byline { order: 0; margin: 0; }
 .post-card__description { order: 2; margin: 0; }
 .post-card .tags { order: 3; margin-top: 4px; }
+/* A guide's facts stand under its name, which a reader looks for first. */
+.post-card--guide h2 { order: 0; }
+.post-card--guide .byline { order: 1; }
+.index__more { margin-top: 28px; }
+.index__more > :last-child { margin-bottom: 0; }
 /* The index while it lists no post: the brand's picture (a git octopus merge, in the page's own colours), what the
    blog says about that (blog.md's `empty`), and the way on to the about page. */
 .empty { padding-block: clamp(32px, 6vw, 56px); border-block: 1px solid var(--line); }

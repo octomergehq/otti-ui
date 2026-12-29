@@ -1757,6 +1757,17 @@ const workerNotTakingWorkSchema = z.object({
 });
 export type WorkerNotTakingWorkView = z.infer<typeof workerNotTakingWorkSchema>;
 
+/** A connected worker that doesn't synchronize everything yet after its start: it compares all its files with what it
+ * knew before, and a branch it isn't through with neither sends nor takes in changes. `since`: when its process started,
+ * null when unknown. `firstCopy`: it makes its first copy of the workspace instead, and commands on it wait for that.
+ * `branches`: how far it is, null for a worker that doesn't say; without it, no branch synchronizes yet. */
+export const workerNotSyncingYetSchema = z.object({
+  since: z.string().nullable(),
+  firstCopy: z.boolean(),
+  branches: z.object({ checked: z.number().int().nonnegative(), total: z.number().int().nonnegative() }).nullable(),
+});
+export type WorkerNotSyncingYet = z.infer<typeof workerNotSyncingYetSchema>;
+
 /** Whether a client's computer is kept awake while agents work on it: `on`, the
  * computer's own setting, which all its programs follow (so a worker and a
  * browser on one computer show the same), as its switch last asked for it;
@@ -1795,6 +1806,9 @@ const userWorkerSchema = z.object({
   // do something about (expand-only, older servers omit it): empty for one that
   // publishes everything.
   refusals: z.array(workerRefusalSchema).optional(),
+  // Connected, and not synchronizing everything yet after its start; null once
+  // it does, and for a remote (expand-only, older servers omit it).
+  notSyncingYet: workerNotSyncingYetSchema.nullable().optional(),
   // Older bundles: `status` and `live` stay binary; a stale worker is still "connected" and live.
   status: z.enum(["connected", "disconnected"]),
   live: z.boolean(),
@@ -10259,6 +10273,8 @@ export const contract = defineContract({
             // Connected but taking no work: since when and why (the workers
             // list's `notTakingWork`); null while it takes work (expand-only).
             notTakingWork: workerNotTakingWorkSchema.nullable().optional(),
+            // Not synchronizing everything yet after its start (the workers list's `notSyncingYet`, expand-only).
+            notSyncingYet: workerNotSyncingYetSchema.nullable().optional(),
             // A remote holds no workspace.
             remote: z.boolean(),
             observedAt: z.string().nullable(),

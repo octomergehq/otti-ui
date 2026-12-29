@@ -27,12 +27,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/platform-lib/auth-client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { Callout } from "@/app/onboarding/onboarding-ui";
 import { cn } from "@/lib/utils";
+import { Callout } from "@/app/onboarding/onboarding-ui";
 import { HANDLE_HINT, HANDLE_MAX_LENGTH, parseHandle } from "../../../shared/handles";
 import { HEARD_FROM, type HeardFrom } from "../../../shared/analytics";
 import { isAppleRelayAddress, signInChooserUrl, type HandleCheck, type PendingSignUpView } from "../../../shared/signup";
-import { NextSteps, PersonSummary, SignInAgain, SignUpFrame, SignUpLoading } from "./signup-ui";
+import { PersonSummary, SignInAgain, SignUpFrame, SignUpLoading } from "./signup-ui";
 import { isGone, signUpApi, SignUpRequestError } from "./signup-api";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
@@ -67,24 +67,16 @@ function useHandleAvailability(value: string, enabled: boolean): Availability {
 }
 
 /** What happens after Continue, where it isn't simply that the app opens: an invitation to accept, or the waitlist. */
-function nextSteps(view: PendingSignUpView) {
+function whatFollows(view: PendingSignUpView): string | null {
   switch (view.next) {
     case "invitation":
-      return [
-        <>
-          <strong>A team invited you.</strong> Accept its invitation on the Teams page.
-        </>,
-      ];
+      return "A team invited you. Accept its invitation on the Teams page.";
     case "open":
     case "closed":
-      return [];
+      return null;
     default:
       // The waitlist: that they'll be on it and get an invite, not how admission or signing in works.
-      return [
-        <>
-          <strong>You'll join the waitlist.</strong> Expect an invite soon.
-        </>,
-      ];
+      return "You'll join the waitlist. Expect an invite soon.";
   }
 }
 
@@ -136,7 +128,6 @@ export function WelcomePage() {
   if (expired || !pending.data) {
     return (
       <SignUpFrame
-        eyebrow="Sign up"
         title="This sign-up has expired"
         lead={expired ? "Choosing a handle has to happen within 30 minutes of signing in, and only once. Sign in again to continue." : undefined}
       >
@@ -157,10 +148,7 @@ export function WelcomePage() {
   const canSubmit = Boolean(valid) && !taken && !closed && !complete.isPending && !complete.isSuccess && !leaving;
   // Through r5d's broker, whose methods an existing account can connect (a provider without methods is one way in).
   const offersExisting = view.signIn.provider.methods.length > 0;
-  // A sign-in without a name (Apple shares it only at the first consent) is greeted without one; the handle names the account.
-  const firstName = view.name ? view.name.trim().split(/\s+/)[0] || view.name : null;
-  const relay = isAppleRelayAddress(view.email);
-  const signedInAs = view.username ? `Signed in with ${view.signIn.label} as ${view.username}` : `Signed in with ${view.signIn.label}`;
+  const follows = whatFollows(view);
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!valid || !canSubmit) return;
@@ -193,77 +181,75 @@ export function WelcomePage() {
 
   return (
     <SignUpFrame
-      eyebrow={`Welcome to ${PRODUCT_NAME}`}
-      title={firstName ? `Choose your handle, ${firstName}` : "Choose your handle"}
-      lead={`Your handle is how people find you on ${PRODUCT_NAME}: in team invitations, on team pages and in shared chats.`}
+      title="Choose your handle"
+      lead="People find you by it in team invitations and shared chats. You can change it later."
+      under={
+        offersExisting ? (
+          <>
+            <p>
+              Already have an {PRODUCT_NAME} account?{" "}
+              <button
+                type="button"
+                onClick={() => cancel.mutate()}
+                disabled={leaving || complete.isPending || complete.isSuccess}
+                className="inline-flex items-center gap-1.5 font-medium text-foreground underline underline-offset-4 disabled:cursor-default disabled:opacity-70"
+              >
+                Sign in to it instead
+                {leaving ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : null}
+              </button>
+            </p>
+            {cancel.error ? (
+              <p role="alert" className="mt-2 text-destructive">
+                Couldn't end this sign-up. Try again.
+              </p>
+            ) : null}
+          </>
+        ) : null
+      }
     >
       <PersonSummary
         name={view.name ?? view.email}
         image={view.image}
         details={[
           ...(view.name ? [view.email] : []),
-          signedInAs,
-          ...(relay ? [`Apple's Hide My Email: Apple forwards ${PRODUCT_NAME}'s emails to your own address.`] : []),
+          // An address Apple made up, which says nothing to the person it stands for.
+          ...(isAppleRelayAddress(view.email) ? ["Apple's Hide My Email forwards it to your own address."] : []),
         ]}
       />
 
-      {offersExisting ? (
-        <div className="space-y-2 text-sm text-muted-foreground">
-          <p>
-            Already have an {PRODUCT_NAME} account?{" "}
-            <button
-              type="button"
-              onClick={() => cancel.mutate()}
-              disabled={leaving || complete.isPending || complete.isSuccess}
-              className="inline-flex items-center gap-1.5 font-medium text-foreground underline underline-offset-4 disabled:cursor-default disabled:opacity-70"
-            >
-              Sign in to it instead
-              {leaving ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : null}
-            </button>
-            , then add {view.signIn.label} to it in Settings.
-          </p>
-          {cancel.error ? (
-            <p role="alert" className="text-destructive">
-              Couldn't end this sign-up. Try again.
-            </p>
-          ) : null}
+      <form className="space-y-5" onSubmit={onSubmit} noValidate>
+        <div className="space-y-2">
+          <Label htmlFor={inputId} className="text-sm font-semibold">
+            Handle
+          </Label>
+          <InputGroup className="h-11 md:h-10">
+            <InputGroupAddon>@</InputGroupAddon>
+            <InputGroupInput
+              id={inputId}
+              ref={inputRef}
+              name="handle"
+              value={value}
+              onChange={(event) => {
+                setTyped(event.target.value.replace(/^@/, ""));
+                setSubmitError(null);
+              }}
+              maxLength={HANDLE_MAX_LENGTH + 1}
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              aria-invalid={Boolean(value) && (!valid || taken)}
+              aria-describedby={`${inputId}-status`}
+              disabled={closed || complete.isPending || complete.isSuccess || leaving}
+              className="text-base"
+            />
+          </InputGroup>
+          {/* Whether it is free; its rules only for one that breaks them. */}
+          <div id={`${inputId}-status`} role="status" aria-live="polite" className="min-h-5 text-sm">
+            {status}
+          </div>
         </div>
-      ) : null}
-
-      <form className="space-y-3 border-t border-border pt-6" onSubmit={onSubmit} noValidate>
-        <Label htmlFor={inputId} className="text-sm font-semibold">
-          Handle
-        </Label>
-        <InputGroup className="h-11 md:h-10">
-          <InputGroupAddon>@</InputGroupAddon>
-          <InputGroupInput
-            id={inputId}
-            ref={inputRef}
-            name="handle"
-            value={value}
-            onChange={(event) => {
-              setTyped(event.target.value.replace(/^@/, ""));
-              setSubmitError(null);
-            }}
-            maxLength={HANDLE_MAX_LENGTH + 1}
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoFocus
-            aria-invalid={Boolean(value) && (!valid || taken)}
-            aria-describedby={`${inputId}-status ${inputId}-hint`}
-            disabled={closed || complete.isPending || complete.isSuccess || leaving}
-            className="text-base"
-          />
-        </InputGroup>
-        <div id={`${inputId}-status`} role="status" aria-live="polite" className="min-h-5 text-sm">
-          {status}
-        </div>
-        <p id={`${inputId}-hint`} className="text-xs text-muted-foreground">
-          {/* An invalid handle's status line shows the rules already. */}
-          {value && !valid ? "You can change it later." : `${HANDLE_HINT} You can change it later.`}
-        </p>
 
         {submitError && !expired ? (
           <div role="alert" className="space-y-2 text-sm text-destructive">
@@ -279,9 +265,9 @@ export function WelcomePage() {
 
         {/* Optional, and never in the way: no answer is fine, and nothing is asked or checked until Continue. */}
         {view.asksHeardFrom && !closed ? (
-          <div className="space-y-2 pt-3">
+          <div className="space-y-2">
             <Label htmlFor={heardFromId} className="text-sm font-semibold">
-              How did you hear about {PRODUCT_NAME}? <span className="font-normal text-muted-foreground">(optional)</span>
+              How did you hear about {PRODUCT_NAME}?
             </Label>
             <select
               id={heardFromId}
@@ -289,9 +275,9 @@ export function WelcomePage() {
               value={heardFrom}
               onChange={(event) => setHeardFrom(event.target.value as HeardFrom | "")}
               disabled={complete.isPending || complete.isSuccess}
-              className="h-11 w-full rounded-md border bg-background px-3 text-base md:h-10 md:text-sm"
+              className={cn("h-11 w-full rounded-md border bg-background px-3 text-base md:h-10 md:text-sm", !heardFrom && "text-muted-foreground")}
             >
-              <option value="">Choose…</option>
+              <option value="">Choose… (optional)</option>
               {HEARD_FROM.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -305,18 +291,14 @@ export function WelcomePage() {
           <Callout tone="warn" title="Sign-up needs an invitation">
             Only people a team invites can sign up here. Ask a team admin to invite {view.email}, then sign in again.
           </Callout>
-        ) : nextSteps(view).length ? (
-          <div className="pt-3">
-            <NextSteps steps={nextSteps(view)} />
-          </div>
+        ) : follows ? (
+          <p className="text-sm text-muted-foreground">{follows}</p>
         ) : null}
 
-        <div className="flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-end">
-          <Button type="submit" disabled={!canSubmit} className={cn("min-h-11 md:min-h-9", "sm:min-w-44")}>
-            {complete.isPending || complete.isSuccess ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {view.next === "waitlist" ? "Join the waitlist" : "Continue"}
-          </Button>
-        </div>
+        <Button type="submit" disabled={!canSubmit} className="h-11 w-full">
+          {complete.isPending || complete.isSuccess ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          {view.next === "waitlist" ? "Join the waitlist" : "Continue"}
+        </Button>
       </form>
     </SignUpFrame>
   );

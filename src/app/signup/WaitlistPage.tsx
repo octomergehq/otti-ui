@@ -46,7 +46,7 @@ export function WaitlistPage() {
 
   if (!entry.data) {
     return (
-      <SignUpFrame eyebrow="Waitlist" title={`The ${PRODUCT_NAME} waitlist`} lead="Sign in to see your place on the waitlist.">
+      <SignUpFrame title={`The ${PRODUCT_NAME} waitlist`} lead="Sign in to see your place on the waitlist.">
         {!isGone(entry.error) ? (
           <Callout tone="error" title="Couldn't load your waitlist entry">
             {entry.error instanceof Error ? entry.error.message : "Please try again."}
@@ -62,7 +62,7 @@ export function WaitlistPage() {
     // Signing in again goes the way they signed in in this browser: its provider and method.
     const signIn = view.signIn ? `Sign in with ${view.signIn.label}` : "Sign in";
     return (
-      <SignUpFrame eyebrow="Waitlist" title="You're in" lead={`Your ${PRODUCT_NAME} account @${view.handle} is ready. ${signIn} to start.`}>
+      <SignUpFrame title="You're in" lead={`Your ${PRODUCT_NAME} account @${view.handle} is ready. ${signIn} to start.`}>
         <PersonSummary name={view.name} image={view.image} details={[`@${view.handle}`, view.email]} />
         <SignInAgain label={signIn} signIn={view.signIn} />
       </SignUpFrame>
@@ -71,7 +71,6 @@ export function WaitlistPage() {
 
   return (
     <SignUpFrame
-      eyebrow="Waitlist"
       title="You're on the waitlist"
       lead={
         // Without mail (an installation that sends none) there is no address to promise.

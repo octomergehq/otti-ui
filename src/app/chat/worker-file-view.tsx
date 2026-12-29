@@ -558,6 +558,7 @@ const UNAVAILABLE_ICONS: Readonly<Record<string, LucideIcon>> = {
   not_shared: EyeOff,
   withdrawn: EyeOff,
   not_synchronized: EyeOff,
+  holds_key: EyeOff,
   folder: Folder,
   unreadable: FileWarning,
   deleted: FileX,

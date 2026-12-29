@@ -48,6 +48,8 @@ export type SiteHead = {
   article?: { published: string; tags: readonly string[]; author: string | null };
   /** The blog's feed, on the pages that name it. */
   feed?: { href: string; title: string };
+  /** The address of the page's text as Markdown, where it has one. */
+  text?: string;
   /** Drafts and the page that says nothing is here: kept out of search engines. */
   noindex?: boolean;
 };
@@ -183,6 +185,7 @@ function head(chrome: SiteChrome, page: SitePage): string {
     ...(view.noindex ? [`<meta name="robots" content="noindex">`] : []),
     ...(view.url ? [`<link rel="canonical" href="${escapeHtml(view.url)}">`] : []),
     ...(view.feed ? [`<link rel="alternate" type="application/rss+xml" title="${escapeHtml(view.feed.title)}" href="${escapeHtml(view.feed.href)}">`] : []),
+    ...(view.text ? [`<link rel="alternate" type="text/markdown" href="${escapeHtml(view.text)}">`] : []),
     `<link rel="icon" type="image/svg+xml" href="${escapeHtml(chrome.favicon)}">`,
     `<meta property="og:site_name" content="${escapeHtml(chrome.brand.name)}">`,
     `<meta property="og:type" content="${view.type}">`,

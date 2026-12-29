@@ -1,5 +1,5 @@
-import type { WorkerCapacityView, WorkerLoadView } from "../../../contract";
-import { lastSeenText, machineReadNow, observedLiveness, type MachineRead, type ResourceLiveness } from "../../../shared/external-freshness";
+import type { WorkerCapacityView, WorkerLoadView, WorkerNotSyncingYet } from "../../../contract";
+import { lastSeenText, machineReadNow, observedLiveness, resourceLiveness, type MachineRead, type ResourceLiveness } from "../../../shared/external-freshness";
 import { remediationNeedsYouText, type RemediationNeed } from "../../../shared/workspace-remediation";
 import { reportAge } from "./worker-capacity-text";
 
@@ -9,6 +9,7 @@ export type PromptWorker = {
   /** The owner's one-line description of what the machine is for. */
   description?: string | null;
   live: boolean;
+  /** Not live yet, but it checks in: it is starting. */
   socketConnected?: boolean;
   activity?: {
     phase: "starting" | "recovering" | "configuring" | "syncing" | "ready" | "failed";
@@ -64,6 +65,11 @@ export type PromptWorker = {
    * such as the commits of a project whose history is over its limit. It takes
    * work all the same. Empty or absent when it publishes everything. */
   refusals?: WorkerRefusal[];
+  /** What new shells and the agents' next steps wait for there: that it has
+   * updated or switched releases, the end of a maintenance pause, or, on a new
+   * worker, its first copy of the workspace. What runs there goes on. Null or
+   * absent otherwise. */
+  newWorkWaitsFor?: "update" | "maintenance" | "copy" | null;
 };
 
 /** What a worker can't publish and why, as `GET /user/workers` reports it: a branch's commits, or, without a branch,
@@ -94,8 +100,8 @@ export function repairStatusText(remediation: Pick<WorkerRemediation, "needsUser
   return remediation.needsUser ? "Repair needs you" : "Being repaired";
 }
 
-/** A stall's start in the reader's time: "05:00" today, "Dec 18, 23:10" before. */
-function stallStart(since: string, now: number): string {
+/** A state's start in the reader's time: "05:00" today, "Dec 18, 23:10" before. */
+function startTime(since: string, now: number): string {
   const date = new Date(since);
   if (!Number.isFinite(date.getTime())) return "";
   return date.toDateString() === new Date(now).toDateString()
@@ -105,7 +111,7 @@ function stallStart(since: string, now: number): string {
 
 /** "Not taking work since 05:00 · its keeper doesn't answer": the state in a few words, in the reader's time. */
 export function notTakingWorkStatusText(stall: WorkerNotTakingWork, now = Date.now()): string {
-  const start = stallStart(stall.since, now);
+  const start = startTime(stall.since, now);
   return `Not taking work${start ? ` since ${start}` : ""} · ${stall.reasonText}`;
 }
 
@@ -114,13 +120,24 @@ export const SCREEN_MARK_TEXT = "Agents can see and use this VM's screen";
 
 /** The state and what it means, for a worker's details and notices. */
 export function notTakingWorkExplanation(label: string, stall: WorkerNotTakingWork, now = Date.now()): string {
-  const start = stallStart(stall.since, now);
+  const start = startTime(stall.since, now);
   return `Worker '${label}' is connected but has not taken work${start ? ` since ${start}` : ""}: ${stall.reasonText}. Its requests are refused, and the chats on it wait and continue by themselves once it takes work again.`;
 }
 
-type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "silentMs" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "refusals" | "keptAwake"> & {
+/** What a connected worker does after its start until it synchronizes everything, and what that means for its owner. */
+export function notSyncingYetText({ since, firstCopy, branches }: WorkerNotSyncingYet, now = Date.now()): { text: string; meaning: string } {
+  const start = since ? startTime(since, now) : "", from = start ? ` since ${start}` : "";
+  if (firstCopy) return { text: `Copying your workspace${from}. Commands on it wait until that is done.`, meaning: "A new worker copies your workspace before it runs anything." };
+  const meaning = "After each start, a worker compares all its files with what it knew before.";
+  return branches
+    ? { text: `Checking its files${from}: ${branches.checked} of ${branches.total} branches. The others don't sync yet.`, meaning }
+    : { text: `Not syncing yet: checking its files${from}.`, meaning: `${meaning} Changes made on it go out, and others come in, once it is through.` };
+}
+
+type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "silentMs" | "updateRequired" | "remote" | "restricted" | "remoteAccess" | "reportAge" | "notTakingWork" | "remediation" | "refusals" | "keptAwake" | "newWorkWaitsFor"> & {
   remote?: { cwd: string | null; access?: string } | null;
   liveness?: ResourceLiveness;
+  startup?: { state: string } | null;
   heartbeatAt?: string | null;
   expiresAt?: string | null;
   lastSeenAt?: string | null;
@@ -129,7 +146,15 @@ type WorkerView = Omit<PromptWorker, "liveness" | "lastSeen" | "silentMs" | "upd
   remediation?: WorkerRemediation | null;
   refusals?: WorkerRefusal[];
   keepAwake?: { awakeSince: string | null } | null;
+  drain?: { kind: string } | null;
+  maintenance?: { pauseId: string } | null;
+  notSyncingYet?: Pick<WorkerNotSyncingYet, "firstCopy"> | null;
 };
+
+/** Whether a worker that isn't live yet checks in: it is starting. */
+export function workerIsStarting(worker: { startup?: { state: string } | null; heartbeatAt?: string | null; expiresAt?: string | null }, now: number): boolean {
+  return worker.startup?.state === "initializing" && resourceLiveness(worker, now) !== "disconnected";
+}
 
 /**
  * Workers as pickers and gates present them. Liveness is the server's read-time
@@ -159,7 +184,7 @@ export function promptWorkers(
       liveness,
       lastSeen: liveness === "connected" ? null : lastSeenText(lastSeenAt, now),
       silentMs: liveness === "connected" || !Number.isFinite(silentMs) ? null : Math.max(0, silentMs),
-      socketConnected: worker.socketConnected,
+      socketConnected: worker.socketConnected || workerIsStarting(worker, now),
       activity: worker.activity,
       aheadOfOriginBranches: worker.aheadOfOriginBranches,
       updateRequired: worker.compatibility?.state === "update_required"
@@ -178,6 +203,7 @@ export function promptWorkers(
       remediation: worker.remediation ?? null,
       // Of a connected worker only: what a disconnected one last reported may be over.
       refusals: liveness === "disconnected" ? [] : (worker.refusals ?? []),
+      newWorkWaitsFor: worker.drain ? "update" : worker.maintenance ? "maintenance" : worker.notSyncingYet?.firstCopy ? "copy" : null,
     };
   });
 }

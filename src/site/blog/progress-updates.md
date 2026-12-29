@@ -3,7 +3,7 @@ title: "Hearing from your agents while they work"
 description: Claude can write you a short note between tool calls, and Octomerge shows it in the chat. My agents rarely wrote one, and longer ones arrived rewritten by another model, without their pictures. A section in AGENTS.md and a reminder when an agent goes quiet change both, and the prompt at the end sets them up.
 date: 2026-12-27
 author: Richard Samuelson
-tags: [guide, agents]
+tags: [agents]
 ---
 
 I follow my agents' chats, often on my phone. On a long task I would see one line at the start, then tool call

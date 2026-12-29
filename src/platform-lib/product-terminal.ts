@@ -11,23 +11,34 @@ export type TerminalAction = {
 /** How a shell ended. `reason` is the worker's stop reason; a shell that
  * exited by itself (`exit`, Ctrl-D, a command that ended it) has none. */
 export type TerminalExit = { exitCode: number | null; signal?: number | string; reason?: string | null };
+/** What a shell out of reach waits for: an answer of the server, which a
+ * network gap or a deployment holds back; its worker, which isn't connected;
+ * the worker's update, or its switch of releases; or the end of a maintenance
+ * pause, which holds new shells back. */
+export type TerminalWait = "server" | "worker" | "update" | "maintenance";
+/** Whether the shell answers (or none is there to), and while it doesn't what
+ * it waits for: null while it only takes its time. `keysWait`: whether what is
+ * typed now still reaches the shell once its worker is back. */
+export type TerminalLink = { state: "connected" | "connecting"; wait: TerminalWait | null; keysWait: boolean };
 export type TerminalMessage =
-  | { type: "shell_pty_status"; message: string }
   | { type: "shell_pty_opened"; ptyId: string; workerLabel: string }
   /** Polled output arrives decoded; streamed output arrives as the PTY's raw
    * bytes, in whole characters. */
   | { type: "shell_pty_output"; ptyId: string; data: string | Uint8Array }
   | ({ type: "shell_pty_exit"; ptyId: string } & TerminalExit)
   /** `reopen`: the previous shell is gone and nothing is open, so the page
-   * opens a new shell. Without it the refusal is final until the person asks. */
-  | { type: "shell_pty_error"; ptyId?: string; message: string; reopen?: true }
+   * opens a new shell. Without it the refusal is final until the person asks.
+   * `code`: the server's, for a refusal. */
+  | { type: "shell_pty_error"; ptyId?: string; code?: string; message: string; reopen?: true }
+  /** What was typed while the worker was away will not reach its shell. */
+  | { type: "shell_pty_input_lost" }
   /** Something the person should know about input to a shell that goes on:
    * a keystroke it could not take. */
   | { type: "shell_pty_notice"; ptyId?: string; message: string };
 /** `exit`: how the tab's last shell ended, kept until another one is opened,
  * so a reload or a return to the page still knows it. */
 type StoredTerminal = { ptyId?: string; workerLabel?: string; pending: TerminalAction[]; exit?: TerminalExit };
-type Listener = { message: (message: TerminalMessage) => void; connection: (state: "connected" | "connecting") => void };
+type Listener = { message: (message: TerminalMessage) => void; connection: (link: TerminalLink) => void };
 type Call = (url: string, init?: RequestInit) => Promise<Response>;
 /** The live channel: what this transport needs of a WebSocket. */
 export type StreamSocket = {
@@ -44,32 +55,27 @@ const INPUT_BATCH_DELAY_MS = 40;
 const MAX_INPUT_LENGTH = 100_000;
 const STREAM_ATTACH_TIMEOUT_MS = 10_000;
 const STREAM_RETRY_MAX_MS = 30_000;
-/** Refusals that admit nothing and end on their own: a worker switching
- * releases holds new shells back, as do an authority rotation and a
- * maintenance pause of the server. The same action is retried until the
- * worker takes it. */
-const RETRYABLE_TERMINAL_REFUSALS = new Set(["personal_worker_updating", "personal_worker_authority_rotating", "maintenance_paused"]);
-const RETRYABLE_TERMINAL_REASONS: Record<string, string> = {
-  personal_worker_updating: "the worker is updating",
-  personal_worker_authority_rotating: "the worker is switching releases",
-  maintenance_paused: "maintenance is in progress; new shells wait until it ends",
-};
-/** What the page says for a final refusal the server sends as a bare code. A chat gets its worker with its first
- * message, so a new chat's Shell (the large desktop's sidebar opens the tab used last) has none to open on. */
-const TERMINAL_REFUSALS: Record<string, string> = {
-  worker_selection_required: "This chat has no worker until its first message. Send one, then open a new shell.",
-};
+/** Refusals that admit nothing and end on their own, with what the shell waits
+ * for: a worker switching releases holds new shells back, as do an authority
+ * rotation, a worker's start and a maintenance pause of the server. The same
+ * action is retried until the worker takes it. */
+const RETRYABLE_TERMINAL_REFUSALS = new Map<string, TerminalWait | null>([
+  ["personal_worker_updating", "update"],
+  ["personal_worker_authority_rotating", "update"],
+  ["personal_worker_initializing", null],
+  ["maintenance_paused", "maintenance"],
+]);
 /** The selected worker is briefly not live while it restarts or switches
- * releases: it registers again and reports startup before it is ready.
- * This refusal admits nothing, so an action refused with it is retried under
- * the same identity for this long after the first such refusal; a worker gone
- * for longer is reported instead. It says nothing about a shell, so a retained
- * shell id is never given up on it. */
+ * releases: it registers again and reports startup before it is ready. Or it
+ * is away for longer. This refusal admits nothing, so a shell that is asked
+ * for is retried under the same identity until the worker is back. It says
+ * nothing about a shell, so a retained shell id is never given up on it. */
 const WORKER_UNAVAILABLE = "selected_worker_unavailable";
-const WORKER_RECONNECT_WINDOW_MS = 30_000;
-/** What a request to a shell is refused with while its worker, or its remote, isn't connected. */
+/** What a request is refused with while its worker, or its remote, isn't connected. */
 const WORKER_GONE = new Set([WORKER_UNAVAILABLE, "personal_resource_disconnected"]);
-const inputNotSent = (worker = "the worker") => `Not sent: ${worker} is disconnected. Type it again once it is back.`;
+/** How long keys wait for a worker that is away. Kept for longer, they would
+ * run whenever it comes back, perhaps hours later. */
+const KEYS_WAIT_MS = 30_000;
 /** What keys or a new size are refused with when they crossed the shell's end. The end itself, which a poll reads, says
  * why and decides whether the page opens another shell. */
 const SHELL_ENDED = new Set(["run_not_running", "stdin_closed", "run_not_found", "terminal_not_found"]);
@@ -88,6 +94,9 @@ const WORKER_AWAY_POLL_REFUSALS = new Set([
 /** What fails is asked again after 1.5 s at first, and less and less often once that went on for a while: a page can stay
  * open for hours on a shell whose worker is away. */
 const RETRY_MS = 1500;
+/** An answer comes at once while the worker is there. One that went away without a word shows as such after this, long
+ * before the request gives up on it. */
+const SLOW_POLL_MS = 2000;
 const RETRY_MAX_MS = 15_000;
 const TRIES_PER_DELAY = 20;
 /** Polls a retained but unconfirmed PTY id gets before the transport stops
@@ -102,6 +111,25 @@ const UNCONFIRMED_PTY_POLL_LIMIT = 10;
 const NUL_INPUT_UNSUPPORTED = "nul_input_unsupported";
 const NUL_INPUT_UNSUPPORTED_NOTICE =
   "Ctrl-Space or Ctrl-@ (NUL) was not sent: this worker cannot deliver it to a terminal yet. The shell is unaffected, and other keys still reach it. The worker can once it is updated, then restarted while none of its commands run.";
+
+/** A request that is tried again, with what the shell waits for meanwhile. */
+class TerminalRetry extends Error {
+  constructor(readonly wait: TerminalWait | null) {
+    super("Terminal request to be retried");
+  }
+}
+/** What a failure without a refusal of its own says: the server names what it
+ * could not do with a code, such as a worker that isn't connected or didn't
+ * answer in time, and anything else is a server that isn't there (a proxy's
+ * answer, no network). */
+const waitForCode = (code = ""): TerminalWait | null => (WORKER_GONE.has(code) ? "worker" : /^[a-z]+(_[a-z]+)+$/.test(code) ? null : "server");
+/** The answer that didn't come in time says nothing: a branch's first shell
+ * waits for its files, a busy worker answers late. */
+const waitAfter = (error: unknown): TerminalWait | null =>
+  error instanceof TerminalRetry ? error.wait : (error as { name?: unknown } | null)?.name === "AbortError" ? null : "server";
+const PREVIOUS_SHELL_GONE = "The previous shell has ended.";
+/** The words for a refusal the server sent without any. */
+const refusalText = (code: string | undefined) => (code ? `The server refused it (${code}).` : "The server refused it.");
 
 /** Browsers open the live channel next to the page; nothing else (tests, SSR) has a page. */
 function defaultStreamFactory(): StreamFactory | undefined {
@@ -169,12 +197,20 @@ export class ProductTerminal {
   private unconfirmedPolls = 0;
   /** The requests that failed since the worker last answered. */
   private failures = 0;
-  /** When the current run of `selected_worker_unavailable` refusals began. */
-  private workerUnavailableSince?: number;
   /** When requests began to fail since the worker last answered. */
   private failingSince?: number;
-  /** Whether the person was told that keys typed since then were not sent. */
-  private inputLostNoted = false;
+  /** What the listeners were told last, but for whether keys wait. */
+  private link: Pick<TerminalLink, "state" | "wait"> = { state: "connecting", wait: null };
+  /** Whether what is typed still reaches the shell once its worker is back, as the listeners were told last. */
+  private keysWait = true;
+  /** Whether keys among the queued actions waited while the shell didn't answer. */
+  private keysHeld = false;
+  /** When something typed last went over the live channel, until the shell prints anything. A worker that was gone by
+   * then never got it. */
+  private unansweredAt?: number;
+  /** Whether keys were lost while no view showed the shell: the next one says so. */
+  private lostUnseen = false;
+  private keysTimer?: ReturnType<typeof setTimeout>;
   /** When the worker last checked in, while the page knows that it is away. */
   private awaySince: number | null = null;
   private cursor = 0;
@@ -199,25 +235,22 @@ export class ProductTerminal {
       const value = JSON.parse(this.storage?.getItem(this.key) ?? "null");
       this.saved = value && Array.isArray(value.pending) ? value : { pending: [] };
     } catch { this.saved = { pending: [] }; }
+    this.keysHeld = this.holdsKeys();
   }
   private persist() {
     // A write that cannot be persisted is not safe to submit: a reload could duplicate it.
     this.storage?.setItem(this.key, JSON.stringify(this.saved));
   }
   private emit(message: TerminalMessage) { for (const listener of this.listeners) listener.message(message); }
-  /** Whether a `selected_worker_unavailable` refusal still reads as the
-   * worker reconnecting. Any accepted request ends the run of refusals. */
-  private workerReconnecting() {
-    const now = this.now();
-    this.workerUnavailableSince ??= now;
-    return now - this.workerUnavailableSince < WORKER_RECONNECT_WINDOW_MS;
-  }
   /** The worker answered: the next absence counts from its own start. */
   private workerAnswered() {
-    this.workerUnavailableSince = undefined;
+    this.unansweredAt = undefined;
     this.failingSince = undefined;
-    this.inputLostNoted = false;
     this.failures = 0;
+  }
+  /** How much longer keys wait for a worker that is away. */
+  private keysWaitMs() {
+    return this.failingSince === undefined ? Infinity : this.failingSince + KEYS_WAIT_MS - this.now();
   }
   /** The page heard that the worker is away, and checked in last at `since`, or that it is back (null). A computer that
    * sleeps or lost its network closes nothing: its live channel would go on taking keys that never reach the shell. */
@@ -227,17 +260,62 @@ export class ProductTerminal {
     if (since !== null) {
       this.failingSince = Math.min(this.failingSince ?? since, since);
       this.stopStream();
-    } else if (this.listeners.size) {
-      void this.flush();
-      this.startStream();
+      if (!this.pumping) this.giveUpLate();
+      if (this.unansweredAt !== undefined && this.unansweredAt >= since) this.sayKeysLost();
+      this.unansweredAt = undefined;
+    } else {
+      // Nothing was asked of it: the next absence counts from its own start.
+      if (!this.saved.ptyId) this.workerAnswered();
+      if (this.listeners.size) {
+        void this.flush();
+        this.startStream();
+      }
     }
     this.startPolling();
+    this.report();
   }
   private retryDelay() {
     this.failingSince ??= this.now();
     return Math.min(RETRY_MAX_MS, RETRY_MS * 2 ** Math.floor(this.failures++ / TRIES_PER_DELAY));
   }
-  private connection(state: "connected" | "connecting") { for (const listener of this.listeners) listener.connection(state); }
+  private connection(state: "connected" | "connecting", wait: TerminalWait | null = null) {
+    this.link = { state, wait };
+    if (state === "connecting") this.keysHeld ||= this.holdsKeys();
+    this.report();
+  }
+  /** Tells the listeners how the shell can be reached, and again once keys don't wait for its worker any longer. */
+  private report() {
+    clearTimeout(this.keysTimer);
+    const left = this.keysWaitMs();
+    // Those typed in time wait until the server refuses them: it may still deliver what it was sent.
+    this.keysWait = left > 0 || (this.keysWait && this.holdsKeys());
+    for (const listener of this.listeners) listener.connection({ ...this.link, keysWait: this.keysWait });
+    if (left > 0 && left < Infinity && this.listeners.size) this.keysTimer = setTimeout(() => this.report(), left);
+  }
+  private holdsKeys() { return this.saved.pending.some((action) => action.method === "input"); }
+  /** Gives up the queued actions that `lost` names, and says so of keys among them, if they `waited` for the worker. */
+  private giveUp(lost: (action: TerminalAction) => boolean, waited: boolean) {
+    const said = waited && this.saved.pending.some((action) => action.method === "input" && lost(action));
+    this.saved.pending = this.saved.pending.filter((action) => !lost(action));
+    this.keysHeld &&= this.holdsKeys();
+    this.persist();
+    this.activeActionId = undefined;
+    this.report();
+    if (said) this.sayKeysLost();
+  }
+  private sayKeysLost() {
+    if (this.listeners.size) this.emit({ type: "shell_pty_input_lost" });
+    else this.lostUnseen = true;
+  }
+  /** Gives up the keys among the queued actions once their worker is away for longer than they wait, and says whether it
+   * did: only while no request under way may still deliver them. The size still counts when the worker is back, and so
+   * does a shell that is asked for. One to be closed is hung up without a word, as nobody is attached to it. */
+  private giveUpLate(): boolean {
+    const late = ({ method }: TerminalAction) => method === "input" || method === "close";
+    if (this.keysWaitMs() > 0 || !this.saved.pending.some(late)) return false;
+    this.giveUp(late, true);
+    return true;
+  }
   private scheduleInputFlush() {
     // Bound latency from the first queued byte. Resetting this timer for every
     // keystroke turns batching into an idle debounce, so continuous typing can
@@ -253,9 +331,14 @@ export class ProductTerminal {
       this.cursor = 0;
       this.pollEpoch++;
       this.confirmedPty = !this.saved.ptyId;
+      this.link = { state: this.confirmedPty ? "connected" : "connecting", wait: null };
     }
     this.listeners.add(listener);
-    listener.connection(this.confirmedPty ? "connected" : "connecting");
+    this.report();
+    if (this.lostUnseen) {
+      this.lostUnseen = false;
+      listener.message({ type: "shell_pty_input_lost" });
+    }
     if (this.saved.ptyId && this.confirmedPty)
       listener.message({ type: "shell_pty_opened", ptyId: this.saved.ptyId, workerLabel: this.saved.workerLabel ?? "Workspace" });
     if (this.confirmedPty) void this.flush();
@@ -263,7 +346,7 @@ export class ProductTerminal {
     this.startStream();
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0) { this.pollEpoch++; clearTimeout(this.pollTimer); this.stopStream(); }
+      if (this.listeners.size === 0) { this.pollEpoch++; clearTimeout(this.pollTimer); clearTimeout(this.keysTimer); this.stopStream(); }
     };
   }
   /** Whether keystrokes currently bypass the durable queue. */
@@ -303,7 +386,8 @@ export class ProductTerminal {
     delete this.saved.exit;
     try { this.persist(); } catch { /* The open that follows reports a storage failure. */ }
   }
-  send(message: { type: string; ptyId?: string; cols?: number; rows?: number; data?: string; immediate?: boolean }) {
+  /** `typed: false`: input that the terminal sends by itself, such as where the mouse is. */
+  send(message: { type: string; ptyId?: string; cols?: number; rows?: number; data?: string; immediate?: boolean; typed?: false }) {
     const method = message.type.replace("shell_pty_", "") as TerminalAction["method"];
     if (!["open", "input", "resize", "close"].includes(method)) return;
     if (method === "open") {
@@ -318,6 +402,7 @@ export class ProductTerminal {
     if ((method === "input" || method === "resize") && this.stream?.attached && this.stream.ptyId === message.ptyId && !this.saved.pending.length) {
       // Live: no persistence, no batching, no receipt. Anything queued durably
       // before the channel attached still drains first, in order.
+      if (method === "input" && message.typed !== false) this.unansweredAt = this.now();
       this.stream.socket.send(JSON.stringify(method === "input" ? { type: "input", data: message.data ?? "" } : { type: "resize", cols: message.cols, rows: message.rows }));
       return;
     }
@@ -325,6 +410,7 @@ export class ProductTerminal {
     // A new shell: how the previous one ended no longer applies.
     if (method === "open") delete this.saved.exit;
     if (method === "input") {
+      if (this.link.state === "connecting") this.keysHeld = true;
       const tail = this.saved.pending.at(-1);
       const data = message.data ?? "";
       // Input with NUL is an action of its own: a worker that cannot
@@ -391,26 +477,16 @@ export class ProductTerminal {
         if (!response.ok) {
           const keysOrSize = action.method === "input" || action.method === "resize";
           if (keysOrSize && SHELL_ENDED.has(result.error ?? "")) {
-            this.saved.pending = this.saved.pending.filter((queued) => queued.ptyId !== action.ptyId || queued.method === "close");
-            this.persist();
-            this.activeActionId = undefined;
+            this.giveUp((queued) => queued.ptyId === action.ptyId && queued.method !== "close", this.keysHeld);
             continue;
           }
-          if (keysOrSize && WORKER_GONE.has(result.error ?? "")) {
-            const away = this.now() - (this.failingSince ??= this.now());
-            if (away < WORKER_RECONNECT_WINDOW_MS || !this.saved.pending.some((queued) => queued.method === "input")) throw new Error("the worker is reconnecting");
-            // Keys kept for longer would run whenever the worker comes back, perhaps hours later. The size still counts then.
-            this.saved.pending = this.saved.pending.filter((queued) => queued.method !== "input");
-            this.persist();
-            this.activeActionId = undefined;
-            if (!this.inputLostNoted) this.emit({ type: "shell_pty_notice", ptyId: action.ptyId, message: inputNotSent(this.saved.workerLabel) });
-            this.inputLostNoted = true;
+          if (WORKER_GONE.has(result.error ?? "")) {
+            this.failingSince ??= this.now();
+            if (!this.giveUpLate()) throw new TerminalRetry("worker");
             continue;
           }
-          if (result.rejectedBeforeAdmission === true && RETRYABLE_TERMINAL_REFUSALS.has(result.error ?? ""))
-            throw new Error(RETRYABLE_TERMINAL_REASONS[result.error ?? ""] ?? "the worker is switching releases");
-          if (result.rejectedBeforeAdmission === true && result.error === WORKER_UNAVAILABLE && this.workerReconnecting())
-            throw new Error("the worker is reconnecting");
+          const waitsFor = RETRYABLE_TERMINAL_REFUSALS.get(result.error ?? "");
+          if (result.rejectedBeforeAdmission === true && waitsFor !== undefined) throw new TerminalRetry(waitsFor);
           if (result.rejectedBeforeAdmission === true) {
             this.saved.pending.shift();
             this.persist();
@@ -418,8 +494,8 @@ export class ProductTerminal {
             // any other refusal ends what the page shows of it.
             if (action.method === "input" && result.error === NUL_INPUT_UNSUPPORTED)
               this.emit({ type: "shell_pty_notice", ptyId: action.ptyId, message: result.message ?? NUL_INPUT_UNSUPPORTED_NOTICE });
-            // The worker's own reason when it gave one, such as its terminal limit; words for a bare code the page knows.
-            else this.emit({ type: "shell_pty_error", ptyId: action.ptyId, message: TERMINAL_REFUSALS[result.error ?? ""] ?? result.message ?? result.error ?? "Terminal action rejected" });
+            // The worker's own reason when it gave one, such as its terminal limit.
+            else this.emit({ type: "shell_pty_error", ptyId: action.ptyId, code: result.error, message: result.message ?? refusalText(result.error) });
             this.activeActionId = undefined;
             continue;
           }
@@ -449,7 +525,7 @@ export class ProductTerminal {
             this.activeActionId = undefined;
             continue;
           }
-          throw new Error(result.error ?? "Terminal temporarily unavailable");
+          throw new TerminalRetry(waitForCode(result.error));
         }
         this.workerAnswered();
         if (result.id !== action.id) throw new Error("Terminal receipt does not match the pending action");
@@ -467,6 +543,7 @@ export class ProductTerminal {
           this.confirmedPty = false;
         }
         this.saved.pending.shift();
+        if (action.method === "input") this.keysHeld = false;
         this.persist();
         this.activeActionId = undefined;
         this.connection("connected");
@@ -477,12 +554,12 @@ export class ProductTerminal {
         this.startStream();
       }
     } catch (error) {
+      const delay = this.retryDelay();
       if (this.givenUp) this.givenUp = undefined;
-      else {
-        if (this.saved.pending[0]?.method === "open") this.emit({ type: "shell_pty_status", message: `Waiting for worker shell; retrying the same request (${error instanceof Error ? error.message : "connection interrupted"}).` });
-        this.connection("connecting");
-      }
-      this.retryTimer = setTimeout(() => void this.flush(), this.retryDelay());
+      else this.connection("connecting", waitAfter(error));
+      // A shell nobody looks at any more is asked for again once somebody does, and told its size.
+      if (this.listeners.size || this.saved.pending.some(({ method }) => method === "input" || method === "close"))
+        this.retryTimer = setTimeout(() => void this.flush(), delay);
     } finally { this.activeActionId = undefined; this.pumping = false; }
   }
   private startPolling() {
@@ -538,6 +615,7 @@ export class ProductTerminal {
         return;
       }
       if (frame?.type === "output" && typeof frame.offset === "number" && Number.isSafeInteger(frame.offset) && typeof frame.base64 === "string") {
+        this.unansweredAt = undefined;
         this.cursor = frame.offset;
         this.emit({ type: "shell_pty_output", ptyId, data: decodeBase64(frame.base64) });
         return;
@@ -564,7 +642,7 @@ export class ProductTerminal {
           this.confirmedPty = false;
           this.cursor = 0;
           this.persist();
-          this.emit({ type: "shell_pty_error", message: "The previous shell no longer exists. Opening a new shell.", reopen: true });
+          this.emit({ type: "shell_pty_error", message: PREVIOUS_SHELL_GONE, reopen: true });
           this.connection("connected");
         }
         return;
@@ -608,6 +686,7 @@ export class ProductTerminal {
     if (!ptyId || !this.listeners.size || epoch !== this.pollEpoch || this.polling) return;
     this.polling = true;
     let delay = 200;
+    const slow = setTimeout(() => { if (epoch === this.pollEpoch) this.connection("connecting", this.link.wait); }, SLOW_POLL_MS);
     try {
       const response = await callWithTimeout(this.call, withTerminalQuery(this.url, { ptyId, after: this.cursor }), { credentials: "same-origin", headers: workspaceSessionHeaders(this.sessionId ?? "") });
       const result = await readJsonResponse<{ events?: Array<{ type: string; data?: string; exitCode?: number | null; signal?: number | string | null; reason?: string | null }>; nextCursor?: number; error?: string }>(response, "Could not read terminal output");
@@ -619,9 +698,7 @@ export class ProductTerminal {
         if (WORKER_AWAY_POLL_REFUSALS.has(result.error ?? "")) {
           // The worker is away, not the shell: a shell carried across a worker
           // restart or release switch reattaches once the worker is back.
-          if (!this.confirmedPty)
-            this.emit({ type: "shell_pty_status", message: "Waiting for the worker to reconnect; the previous shell reattaches when it is back." });
-          throw new Error(result.error);
+          throw new TerminalRetry(RETRYABLE_TERMINAL_REFUSALS.get(result.error ?? "") ?? waitForCode(result.error));
         }
         // An unconfirmed id is a probe, not a shell: a definite refusal, or a
         // bounded run of any other failure, proves that nothing is attached.
@@ -636,15 +713,13 @@ export class ProductTerminal {
           this.persist();
           this.emit({
             type: "shell_pty_error",
-            message: gone
-              ? "The previous shell no longer exists. Opening a new shell."
-              : `The previous shell could not be confirmed (${result.error ?? `HTTP ${response.status}`}). Opening a new shell.`,
+            message: gone ? PREVIOUS_SHELL_GONE : `The previous shell can't be reached (${result.error ?? `HTTP ${response.status}`}).`,
             reopen: true,
           });
           this.connection("connected");
           return;
         }
-        throw new Error(result.error ?? "Could not read terminal output");
+        throw new TerminalRetry(waitForCode(result.error));
       }
       this.unconfirmedPolls = 0;
       this.workerAnswered();
@@ -677,13 +752,16 @@ export class ProductTerminal {
       // shown. A shell whose end this answer reported needs no channel.
       if (confirming && !exited) this.startStream();
       void this.flush();
-    } catch {
-      if (epoch === this.pollEpoch) this.connection("connecting");
+    } catch (error) {
       delay = this.retryDelay();
+      // Keys typed before a reload wait for their shell to be found again, and no request holds them.
+      if (!this.pumping && error instanceof TerminalRetry && error.wait === "worker") this.giveUpLate();
+      if (epoch === this.pollEpoch) this.connection("connecting", waitAfter(error));
     } finally {
+      clearTimeout(slow);
       this.polling = false;
       if (this.listeners.size && this.saved.ptyId && !this.stream) this.pollTimer = setTimeout(() => this.startPolling(), delay);
     }
   }
-  dispose() { this.listeners.clear(); this.pollEpoch++; clearTimeout(this.inputTimer); clearTimeout(this.retryTimer); clearTimeout(this.pollTimer); this.stopStream(); }
+  dispose() { this.listeners.clear(); this.pollEpoch++; clearTimeout(this.inputTimer); clearTimeout(this.retryTimer); clearTimeout(this.pollTimer); clearTimeout(this.keysTimer); this.stopStream(); }
 }

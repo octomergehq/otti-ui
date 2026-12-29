@@ -58,7 +58,6 @@ export function AccountDeletedPage() {
 
   return (
     <SignUpFrame
-      eyebrow="Account deleted"
       title={deleted ? `@${deleted.handle} is deleted` : "Your account is deleted"}
       lead={`Its projects, chats, workspace and settings are gone, and this ${inPhoneApp ? "app" : "browser"} is signed out.`}
     >
@@ -86,11 +85,9 @@ export function AccountDeletedPage() {
           If you have an Open LLM Router account, it isn't deleted: Open LLM Router is a separate service.
         </p>
       ) : null}
-      <div className="border-t border-border pt-6">
-        <Button type="button" className="min-h-11 md:min-h-9" onClick={() => window.location.assign(APP_ROUTE_PATHS.home)}>
-          {inPhoneApp ? "Back to sign-in" : "Go to the home page"}
-        </Button>
-      </div>
+      <Button type="button" className="h-11 w-full" onClick={() => window.location.assign(APP_ROUTE_PATHS.home)}>
+        {inPhoneApp ? "Back to sign-in" : "Go to the home page"}
+      </Button>
     </SignUpFrame>
   );
 }

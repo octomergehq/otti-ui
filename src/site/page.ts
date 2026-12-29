@@ -1,9 +1,9 @@
 /**
  * The pages' script. Every page works without it: the menu, the questions and the links are the browser's own. With it
- * the setup prompt copies on a click, a download of the app says what comes next, the film opens in a player on the page,
- * the silent films play while they are on screen, Otti moves, and the front page leads an address of its earlier sections
- * (`/#pricing`) to the page that has that subject now. Nothing here talks to a server but the film's captions, and nothing
- * is kept in the browser.
+ * the setup prompt and an article's code copy on a click, a download of the app says what comes next, the film opens in a
+ * player on the page, the silent films play while they are on screen, Otti moves, and the front page leads an address of
+ * its earlier sections (`/#pricing`) to the page that has that subject now. Nothing here talks to a server but the film's
+ * captions, and nothing is kept in the browser.
  */
 import { ATTRIBUTION_PARAMS } from "../../shared/attribution";
 import { FILM_CAPTIONS_PATH, FILM_MEDIA_ORIGIN, FILM_SOURCES } from "../landing/film";
@@ -132,12 +132,24 @@ function announce(message: string) {
   requestAnimationFrame(() => (live.textContent = message));
 }
 
+/** Every block of code in an article gets a button that copies it, but one that is there to read (`data-nocopy`). */
+for (const code of document.querySelectorAll<HTMLElement>(".prose .code:not([data-nocopy])")) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "code__copy";
+  button.dataset.copy = "";
+  button.innerHTML = '<span class="code__say">Copy</span><span class="code__done">Copied</span>';
+  code.dataset.command = "";
+  code.prepend(button);
+}
+
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   // What confirms the copy: the box around the button, the setup prompt's or a command's.
   const box = button.closest<HTMLElement>("[data-prompt], [data-command]");
   let reset = 0;
   button.addEventListener("click", async () => {
-    const copied = await copyText(button.dataset.copy ?? "");
+    // A button without a text of its own copies the code beside it.
+    const copied = await copyText(button.dataset.copy || (box?.querySelector("code")?.textContent ?? ""));
     clearTimeout(reset);
     box?.classList.toggle("is-copied", copied);
     box?.classList.toggle("is-failed", !copied);

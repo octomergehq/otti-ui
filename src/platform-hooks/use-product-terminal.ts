@@ -1,6 +1,6 @@
 import { routeWorkspaceSessionId } from "../platform-lib/workspace-request-context";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ProductTerminal, type TerminalMessage } from "../platform-lib/product-terminal";
+import { ProductTerminal, type TerminalLink, type TerminalMessage } from "../platform-lib/product-terminal";
 const terminals = new Map<string, ProductTerminal>();
 
 /** The branch, the worker and the chat whose shell a view shows. */
@@ -26,26 +26,34 @@ export function showTerminal(target: TerminalTarget, terminalId: string) {
  * A branch's terminal transport, one per address, worker and chat in this tab, so that a view that comes back (the
  * chat's panel opened again, the Shell page after a route change) attaches the shell it ran. `sessionId` is the chat
  * whose workbench the shell runs in: by default the chat whose page shows (`routeWorkspaceSessionId`); the Shell page
- * passes the chat a link named, to attach that chat's shell.
+ * passes the chat a link named, to attach that chat's shell. `link` says whether the shell answers, and what it waits
+ * for while it doesn't.
  */
 export function useProductTerminal({
   projectId,
   branchName,
   workerLabel,
   sessionId: givenSessionId,
-  awaySince = null,
+  awaySince,
   onMessage,
 }: TerminalTarget & {
-  /** When the worker last checked in, for a page that knows that it is away; null while it is connected. */
-  awaySince?: number | null;
+  /** When the worker last checked in, while the account's list says that it is away; null while it is connected. */
+  awaySince: number | null;
   onMessage: (message: TerminalMessage) => void;
 }) {
-  const [state, setState] = useState<"connecting" | "connected">("connecting");
+  const [link, setLink] = useState<TerminalLink>({ state: "connecting", wait: null, keysWait: true });
   const callback = useRef(onMessage);
   callback.current = onMessage;
   const sessionId = givenSessionId ?? routeWorkspaceSessionId();
   const terminal = useMemo(() => terminalOf({ projectId, branchName, workerLabel, sessionId }), [projectId, branchName, sessionId, workerLabel]);
-  useEffect(() => terminal.attach({ message: message => callback.current(message), connection: setState }), [terminal]);
+  useEffect(
+    () =>
+      terminal.attach({
+        message: (message) => callback.current(message),
+        connection: (next) => setLink((current) => (current.state === next.state && current.wait === next.wait && current.keysWait === next.keysWait ? current : next)),
+      }),
+    [terminal],
+  );
   useEffect(() => {
     terminal.workerAway(awaySince);
     return () => terminal.workerAway(null);
@@ -53,5 +61,5 @@ export function useProductTerminal({
   const send = useCallback((message: Parameters<ProductTerminal["send"]>[0]) => terminal.send(message), [terminal]);
   const lastExit = useCallback(() => terminal.lastExit, [terminal]);
   const forgetExit = useCallback(() => terminal.forgetExit(), [terminal]);
-  return { send, state, isConnected: state === "connected", lastExit, forgetExit };
+  return { send, link, lastExit, forgetExit };
 }

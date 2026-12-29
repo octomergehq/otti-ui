@@ -11,6 +11,8 @@ import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Server, 
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
+import { agentsState, ApproveAgents } from "@/app/onboarding/desktop/AgentsHere";
+import { useSetupHere } from "@/app/onboarding/desktop/setup-here";
 import { DocsLink, ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
 import { shortVersion } from "@/app/settings/machines/client-info";
 import { KeepAwakeField } from "@/app/components/KeepAwakeField";
@@ -192,20 +194,9 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
           ) : status.lastError && (outside || clientRuns(status)) ? (
             <Notice>{status.lastError}</Notice>
           ) : null}
+          {kind === "connect" ? <AgentsApproval /> : null}
           {unavailable ? null : (
             <Rows className="rounded-none border-x-0 border-b-0">
-              {kind === "connect" && (clientRuns(status) || status.state === "starting") ? (
-                <Row
-                  label="Sign-in code"
-                  note="It signs in with a code it prints in its log."
-                  control={
-                    <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={onLog}>
-                      <ScrollText aria-hidden />
-                      Show the log
-                    </Button>
-                  }
-                />
-              ) : null}
               <Row label="Version" note={versionText(status)} />
               <SwitchRow
                 label="Start with the app"
@@ -229,6 +220,17 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
       ) : null}
     </section>
   );
+}
+
+/** The sign-in of this computer's agents while it waits for the person. It rarely does: the app's own covers them. */
+function AgentsApproval() {
+  const here = useSetupHere();
+  const code = here ? agentsState(here, []).code : null;
+  return code ? (
+    <div className="border-t p-4">
+      <ApproveAgents key={code} code={code} />
+    </div>
+  ) : null;
 }
 
 /** Why a client can't run, didn't start or is stopped, under its card's head. */

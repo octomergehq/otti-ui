@@ -356,8 +356,9 @@ export function RootLayout() {
               showAppContextHeader={Boolean(projectId) || isWorkspaceChatRoute}
               onBack={goBack}
               // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
-              // page (/signin, and / signed out) is where the button leads, so it has none either.
-              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
+              // page (/signin, and / signed out) is where the button leads, so it has none either. Choosing a handle
+              // comes right after a sign-in, and offers the way to an account the person already has itself.
+              showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.welcome && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
             />
           </div>
 

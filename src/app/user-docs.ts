@@ -48,8 +48,7 @@ export type UserDocsPage =
   | "platform/open-llm-router"
   | "platform/your-agents"
   | "platform/archiving"
-  | "platform/usage"
-  | "guides/boat-dev-worker";
+  | "platform/usage";
 
 /** A manual page, at a heading when `anchor` names one; `index` is the manual's home page. */
 export function userDocsUrl(page: UserDocsPage, anchor?: string): string {

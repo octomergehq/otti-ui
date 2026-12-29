@@ -8,7 +8,7 @@ preview:
 
 # Start on your own computer. *Add another when you need one.*
 
-Your agents can work on the computer you use every day. Connect another one when work should go on without it, such as a server in the cloud or a Mac mini under your desk.
+Your agents can work on the computer you use every day. Connect another one when work should go on without it, such as [a server in the cloud](/blog/guides) or a Mac mini under your desk.
 
 ### Connect a computer
 

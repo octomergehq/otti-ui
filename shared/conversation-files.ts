@@ -101,9 +101,10 @@ export type ConversationFilesPage = { files: ConversationFile[]; nextCursor: str
  * - `deleted`: the file is gone (or wasn't there when it was linked);
  * - `changed`: its bytes are no longer the ones linked, and nothing kept those;
  * - `owner_offline`: only the owner's worker has it, and that worker is offline;
- * - `not_synchronized`: a checkout file, plan or memory note the synchronized workspace doesn't hold (ignored, or deleted).
+ * - `not_synchronized`: a checkout file, plan or memory note the synchronized workspace doesn't hold (ignored, or deleted);
+ * - `holds_key`: a key of the owner's stands in it, such as an API key, which works for whoever reads it.
  */
-export const CONVERSATION_FILE_UNAVAILABLE = ["not_recorded", "not_shared", "withdrawn", "folder", "unreadable", "deleted", "changed", "owner_offline", "not_synchronized"] as const;
+export const CONVERSATION_FILE_UNAVAILABLE = ["not_recorded", "not_shared", "withdrawn", "folder", "unreadable", "deleted", "changed", "owner_offline", "not_synchronized", "holds_key"] as const;
 export type ConversationFileUnavailable = (typeof CONVERSATION_FILE_UNAVAILABLE)[number];
 
 /** What a reader sees for a file nothing can serve. `owner` is the conversation owner's name, never a worker's; null for the owner. */
@@ -127,6 +128,8 @@ export function conversationFileUnavailableText(code: ConversationFileUnavailabl
       return owner === null ? "Available when your worker is online." : `Available when ${owner}'s worker is online.`;
     case "not_synchronized":
       return "Not shared: the workspace doesn't synchronize this file, or it was deleted.";
+    case "holds_key":
+      return "Not shared: this file holds an access key.";
   }
 }
 

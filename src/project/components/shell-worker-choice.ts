@@ -1,4 +1,4 @@
-import { workerSelectable, type PromptWorker } from "@/app/chat/worker-selection";
+import type { PromptWorker } from "@/app/chat/worker-selection";
 
 /**
  * Which worker a branch's Shell page opens its shell on. Opening a
@@ -57,19 +57,18 @@ export function withoutLinkedShellWorker(href: string): string | null {
  *
  * 1. the worker the link names (the chat's, for a chat's shell);
  * 2. else the one this tab chose for the branch before;
+ * 3. else the only worker with a workspace;
  *
- * each while it is listed, even while it reconnects: its shell opens, or
- * reattaches, once it is back. Else the only worker with a workspace, once it
- * is ready. A remote holds no checkout of the branch: it is used only when the
- * person chooses it. With several workers and no link or earlier choice, the
- * person chooses: a worker that is still connecting, or one they mean to
- * start, may be the one they want.
+ * each while it is listed, even while it is away: its shell opens, or
+ * reattaches, once it is back. A remote holds no checkout of the branch: it is
+ * used only when the person chooses it. With several workers and no link or
+ * earlier choice, the person chooses: a worker that is still connecting, or
+ * one they mean to start, may be the one they want.
  */
 export function initialShellWorker(workers: readonly PromptWorker[], hints: { linked: string | null; saved: string | null }): string | null {
   for (const label of [hints.linked, hints.saved]) {
     if (label !== null && workers.some((worker) => worker.label === label)) return label;
   }
   const workspaceWorkers = workers.filter((worker) => !worker.remote);
-  const only = workspaceWorkers.length === 1 ? workspaceWorkers[0]! : null;
-  return only !== null && workerSelectable(only) ? only.label : null;
+  return workspaceWorkers.length === 1 ? workspaceWorkers[0]!.label : null;
 }
