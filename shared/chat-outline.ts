@@ -106,8 +106,6 @@ export type ChatOutlineWork = {
   calls: Record<string, number>;
   /** Platform notices and results without their call. */
   notices?: number;
-  /** Calls whose result failed (a tool error, or a failed or non-zero shell exit). */
-  failed?: number;
   /** Earliest and latest time of the block's items and results (ISO). */
   start: string;
   end: string;
@@ -190,7 +188,7 @@ export type ChatOutlineFacts = {
       /** `interactive`: the result involves the user (`outlineResultInvolvesUser`).
        * `agentDismissal`: the agent's own dismissal of the question or
        * environment request, shown with the request, never an answer. */
-      results: Array<{ callId: string | null; resultType?: string; failed: boolean; interactive: boolean; agentDismissal?: true }>;
+      results: Array<{ callId: string | null; resultType?: string; interactive: boolean; agentDismissal?: true }>;
     }
 );
 
@@ -258,15 +256,6 @@ export function outlineTime(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-/** Whether a recorded tool result failed: a tool error, or a failed or non-zero shell exit. */
-export function outlineResultFailed(entry: unknown): boolean {
-  if (!isToolRecord(entry)) return false;
-  if (typeof entry.toolError === "string") return true;
-  const result = entry.result;
-  if (!isToolRecord(result) || typeof result.type !== "string" || !result.type.startsWith("shell")) return false;
-  return result.status === "failed" || (typeof result.exitCode === "number" && result.exitCode !== 0);
-}
-
 /** What stands in the place of an answer when the agent ended its turn without one. */
 export const NO_REPLY_NOTE = "The agent ended its turn without a reply.";
 
@@ -308,7 +297,6 @@ export function outlineFacts(node: ResponseNode, siblings: number, text?: boolea
           return {
             callId: typeof record.toolCallId === "string" ? record.toolCallId : null,
             ...(typeof result?.type === "string" ? { resultType: result.type } : {}),
-            failed: outlineResultFailed(entry),
             interactive: outlineResultInvolvesUser(result),
             ...(userRequestAgentDismissal(result) ? { agentDismissal: true as const } : {}),
           };
@@ -399,7 +387,6 @@ type PartUnit = {
   part: ChatOutlinePart;
   kind: "call" | "notice" | "orphan";
   name?: string;
-  failed: boolean;
   times: string[];
   /** Deepest depth of the part and its result. */
   to: number;
@@ -413,7 +400,7 @@ type Unit = { type: "item"; block: ChatOutlineItem } | PartUnit;
 const ITEM_KIND_ORDER: ChatOutlineItemKind[] = ["question", "answers", "form", "answer", "text", "app", "card", "user"];
 
 /** A result in a later section of the path than its call. */
-export type LaterResult = { callId: string; depth: number; interactive: boolean; failed: boolean; time: string };
+export type LaterResult = { callId: string; depth: number; interactive: boolean; time: string };
 
 /** What the builder needs of the rest of a path when `items` are a section of it: the calls before it whose results it
  * may hold, by ID, with the depth of the step that made them; and the results after it. All depths are from the
@@ -534,7 +521,7 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
     };
 
     if (facts.type === "user") {
-      if (facts.role === "notice") units.push({ type: "part", part: { depth, index: 0, id: facts.id }, kind: "notice", failed: false, times: [facts.time], to: depth, pin: pinFirst(), detached });
+      if (facts.role === "notice") units.push({ type: "part", part: { depth, index: 0, id: facts.id }, kind: "notice", times: [facts.time], to: depth, pin: pinFirst(), detached });
       else units.push(itemBlock(facts.role === "card" ? "card" : "user"));
       return;
     }
@@ -569,13 +556,11 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
         const laterResult = result && !resultItem ? later.get(`${call.id}\u0000${result.depth}`) : undefined;
         const pending = !result || result.pending;
         const pin = (headStep ? "head" : undefined) ?? pinFirst() ?? (result?.depth === headDepth ? "head" : undefined) ?? ((resultItem?.siblings ?? 1) > 1 ? "branch" : undefined) ?? (pending ? "pending" : undefined);
-        const failed = !pending && (laterResult?.failed || (call.id !== null && resultItem?.type === "results" && resultItem.results.some((entry) => entry.callId === call.id && entry.failed)));
         units.push({
           type: "part",
           part: { depth, index, id: facts.id },
           kind: "call",
           name: call.name,
-          failed,
           times: [facts.time, ...(resultItem ? [resultItem.time] : laterResult ? [laterResult.time] : [])],
           to: result ? result.depth : depth,
           pin,
@@ -610,7 +595,7 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
       if (role === "hidden") return;
       if (role === "question") kinds.add("answers");
       else if (role === "form" || role === "app") kinds.add(role);
-      else orphans.push({ type: "part", part: { depth, index, id: facts.id }, kind: "orphan", failed: result.failed, times: [facts.time], to: depth, detached });
+      else orphans.push({ type: "part", part: { depth, index, id: facts.id }, kind: "orphan", times: [facts.time], to: depth, detached });
     });
     const kind = ITEM_KIND_ORDER.find((candidate) => kinds.has(candidate));
     if (kind) {
@@ -647,7 +632,6 @@ export function buildChatOutline(items: ReadonlyArray<ChatOutlineFacts>, path: {
 function workBlock(parts: PartUnit[]): ChatOutlineWork {
   const calls: Record<string, number> = {};
   let notices = 0;
-  let failed = 0;
   let from = Infinity;
   let to = -Infinity;
   const orphans: Array<[number, number]> = [];
@@ -656,7 +640,6 @@ function workBlock(parts: PartUnit[]): ChatOutlineWork {
     if (unit.kind === "call") calls[unit.name || "unknown"] = (calls[unit.name || "unknown"] ?? 0) + 1;
     else notices++;
     if (unit.kind === "orphan") orphans.push([unit.part.depth, unit.part.index]);
-    if (unit.failed) failed++;
     from = Math.min(from, unit.part.depth);
     to = Math.max(to, unit.to);
     for (const time of unit.times) {
@@ -674,7 +657,6 @@ function workBlock(parts: PartUnit[]): ChatOutlineWork {
     to,
     calls,
     ...(notices ? { notices } : {}),
-    ...(failed ? { failed } : {}),
     start: times[0]?.[1] ?? "",
     end: times.at(-1)?.[1] ?? "",
     ...(orphans.length ? { orphans } : {}),

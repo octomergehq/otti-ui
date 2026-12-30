@@ -205,9 +205,7 @@ function McpToolResultContent({ output, sessionId }: { output: McpToolOutput; se
         type="button"
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded((value) => !value)}
-        className={`inline-flex max-w-full cursor-pointer items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-sm py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-          output.isError ? "text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300" : "text-muted-foreground hover:text-foreground"
-        }`}
+        className="inline-flex max-w-full cursor-pointer items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-sm py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Layers aria-hidden className="size-3.5 shrink-0" />
         <span className="truncate">{title}</span>
