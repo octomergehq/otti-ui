@@ -142,13 +142,14 @@ While the worker is offline, chats on it pause with **Paused until worker '…' 
 5. Run the script inside the VM (passing the token on stdin so it never appears in process arguments):
 
    ```bash
-   read -rsp "Enrollment token: " OTTI_ENROLL_TOKEN; echo
-   {
-     printf 'VM_NAME=%q\n' "beam-1"
-     printf 'OTTI_ENROLL_TOKEN=%q\n' "$OTTI_ENROLL_TOKEN"
-     cat beam-worker-setup.sh
-   } | beam vm exec beam-1 -- bash -s
-   unset OTTI_ENROLL_TOKEN
+   (
+     printf 'Enrollment token: '; read -rs OTTI_ENROLL_TOKEN; echo
+     {
+       printf 'VM_NAME=%q\n' "beam-1"
+       printf 'OTTI_ENROLL_TOKEN=%q\n' "$OTTI_ENROLL_TOKEN"
+       cat beam-worker-setup.sh
+     } | beam vm exec beam-1 -- bash -s
+   )
    ```
 
 6. Verify the worker appears under **Settings → Workers** (or with `otti account workers list`) within about a minute. Follow its state or log with:

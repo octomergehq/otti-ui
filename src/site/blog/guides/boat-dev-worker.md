@@ -139,14 +139,15 @@ While the worker is offline, chats on it pause with **Paused until worker '…' 
 
    ```bash
    SANDBOX_ID="<bx_…>"
-   read -rsp "Enrollment token: " OTTI_ENROLL_TOKEN; echo
-   {
-     printf 'WORKER_LABEL=%q\n' "boat-1"
-     printf 'SANDBOX_ID=%q\n' "$SANDBOX_ID"
-     printf 'OTTI_ENROLL_TOKEN=%q\n' "$OTTI_ENROLL_TOKEN"
-     cat boat-worker-setup.sh
-   } | boat ssh "$SANDBOX_ID" -- bash -s
-   unset OTTI_ENROLL_TOKEN
+   (
+     printf 'Enrollment token: '; read -rs OTTI_ENROLL_TOKEN; echo
+     {
+       printf 'WORKER_LABEL=%q\n' "boat-1"
+       printf 'SANDBOX_ID=%q\n' "$SANDBOX_ID"
+       printf 'OTTI_ENROLL_TOKEN=%q\n' "$OTTI_ENROLL_TOKEN"
+       cat boat-worker-setup.sh
+     } | boat ssh "$SANDBOX_ID" -- bash -s
+   )
    ```
 
 5. The worker shows under **Settings → Workers** (and in `otti account workers list`) within about a minute. Follow its log with `boat ssh "$SANDBOX_ID" -- journalctl -u otti-worker -f`.

@@ -126,8 +126,8 @@ ssh "$SSH_HOST" 'export PATH="$HOME/.bun/bin:$PATH"; otti-worker auth finish --j
 
 ```bash
 WORKER_LABEL="home-server"
-REMOTE_USER="$(ssh "$SSH_HOST" 'whoami')"
-REMOTE_HOME="$(ssh "$SSH_HOST" 'printf %s "$HOME"')"
+REMOTE_USER="$(ssh -n "$SSH_HOST" 'whoami')"
+REMOTE_HOME="$(ssh -n "$SSH_HOST" 'printf %s "$HOME"')"
 
 ssh "$SSH_HOST" "sudo tee /etc/systemd/system/otti-worker.service >/dev/null" <<EOF
 [Unit]
@@ -157,7 +157,7 @@ ssh "$SSH_HOST" 'sudo systemctl daemon-reload && sudo systemctl enable --now ott
 
 ```bash
 WORKER_LABEL="home-server"
-REMOTE_HOME="$(ssh "$SSH_HOST" 'printf %s "$HOME"')"
+REMOTE_HOME="$(ssh -n "$SSH_HOST" 'printf %s "$HOME"')"
 
 ssh "$SSH_HOST" 'mkdir -p ~/.config/systemd/user && tee ~/.config/systemd/user/otti-worker.service >/dev/null' <<EOF
 [Unit]

@@ -126,7 +126,7 @@ ssh "otti@${SERVER_IP}" 'export PATH="$HOME/.bun/bin:$PATH"; otti-worker auth fi
 
 ## 4. Install and enable the systemd service
 
-Create `/etc/systemd/system/otti-worker.service` with `RestartPreventExitStatus=78` (exit code `78` means the sign-in was revoked or lost required access, so systemd stays stopped instead of restarting in a loop until you re-authorize):
+Create `/etc/systemd/system/otti-worker.service` with `RestartPreventExitStatus=78` (exit code `78` means the sign-in was revoked or lost required access, so systemd stays stopped instead of restarting in a loop until you re-authorize), keep Ubuntu's `needrestart` from interrupting active agent runs during package upgrades, and start the service:
 
 ```bash
 ssh "otti@${SERVER_IP}" "sudo tee /etc/systemd/system/otti-worker.service >/dev/null" <<EOF
@@ -150,8 +150,7 @@ TimeoutStopSec=90
 WantedBy=multi-user.target
 EOF
 
-# Keep Ubuntu's needrestart from interrupting active agent runs during package upgrades
-ssh "otti@${SERVER_IP}" 'echo '\''$nrconf{override_rc}{qr(^otti-worker\.service$)} = 0;'\'' | sudo tee /etc/needrestart/conf.d/otti-worker.conf >/dev/null'
+ssh -n "otti@${SERVER_IP}" 'echo '\''$nrconf{override_rc}{qr(^otti-worker\.service$)} = 0;'\'' | sudo tee /etc/needrestart/conf.d/otti-worker.conf >/dev/null'
 
 ssh "otti@${SERVER_IP}" 'sudo systemctl daemon-reload && sudo systemctl enable --now otti-worker'
 ```
