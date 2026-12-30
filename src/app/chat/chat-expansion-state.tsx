@@ -142,12 +142,23 @@ export function useTranscriptScope(): string {
   return useContext(TranscriptScopeContext);
 }
 
+const expandAllListeners = new Set<() => void>();
+
+/** Calls `listener` right before "Expand all tool work" changes, with the page still as it was. Returns what ends it. */
+export function onBeforeExpandAll(listener: () => void) {
+  expandAllListeners.add(listener);
+  return () => {
+    expandAllListeners.delete(listener);
+  };
+}
+
 /** "Expand all tool work": opens every segment and row, in every chat of this browser. */
 export function useExpandAllToolWork(): [boolean, (next: boolean) => void] {
   useTranscriptDisclosureVersion();
   return [
     expandAll,
     useCallback((next: boolean) => {
+      for (const listener of expandAllListeners) listener();
       expandAll = next;
       try {
         if (next) localStorage.setItem(EXPAND_ALL_STORAGE_KEY, "true");

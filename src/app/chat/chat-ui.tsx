@@ -40,6 +40,7 @@ import {
   ChatExpansionScope,
   TranscriptScope,
   isTranscriptOpen,
+  onBeforeExpandAll,
   openItemDisclosures,
   setTranscriptOpen,
   useChatExpansion,
@@ -121,7 +122,8 @@ import {
   type TranscriptContextValue,
   type TranscriptResult,
 } from "./chat-transcript";
-import { useTranscriptJump, type TranscriptJump } from "./use-transcript-jump";
+import { pageCoverEdges } from "./page-covers";
+import { transcriptTopInset, useTranscriptJump, type TranscriptJump } from "./use-transcript-jump";
 import type { TranscriptLinkRequest } from "./transcript-link";
 import { ChatRail, type RailMarks } from "./chat-rail";
 import { useRailNavigation } from "./use-rail-navigation";
@@ -661,6 +663,22 @@ function WindowedChat({
       window.removeEventListener("resize", updateScrollMargin);
     };
   }, [resolvedContainerRef]);
+
+  // "Expand all tool work" opens and closes folds above and below what its reader is at: of the messages in view, the one
+  // that shows most stays where it is; among tool work alone, a row of that. Who follows the chat's end stays there.
+  const holdReading = useRef(() => {});
+  holdReading.current = () => {
+    if (liveEnd?.isShown()) return;
+    const container = resolvedContainerRef.current;
+    // What the header and the message box leave free.
+    const covered = container ? pageCoverEdges(container, container.getBoundingClientRect()).bottom : Infinity;
+    const [top, bottom] = [window.scrollY + transcriptTopInset(container), window.scrollY + Math.min(window.innerHeight, covered)];
+    const shown = virtualItems.flatMap(({ index, start, end }) => (rows[index] && end > top && start < bottom ? [{ row: rows[index], height: Math.min(end, bottom) - Math.max(start, top) }] : []));
+    const messages = shown.filter(({ row }) => row.type === "item");
+    const [first, ...others] = messages.length ? messages : shown;
+    if (first) holdPlace(others.reduce((most, next) => (next.height > most.height ? next : most), first).row.key);
+  };
+  useEffect(() => onBeforeExpandAll(() => holdReading.current()), []);
 
   // Opening or closing something keeps the clicked line where it is: stop
   // following the live end, and hold the line while the rows it shows load

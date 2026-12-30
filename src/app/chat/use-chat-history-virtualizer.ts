@@ -45,7 +45,8 @@ const LET_GO_EVENTS = ["pointerup", "pointercancel", "pointermove", "wheel", "to
 
 /**
  * Whether rendered rows (the view and the virtualizer's overscan) may still
- * change size: a row shows a placeholder for an item that is loading, or the
+ * change size: a row shows a placeholder for an item that is loading, an open
+ * one shows a preview until its complete output is loaded, or the
  * virtualizer has not measured a row at its current height yet (it changed on
  * its own, and a long task can hold the browser's report back past the settle
  * time). A held row stays held until neither is the case.
@@ -53,7 +54,7 @@ const LET_GO_EVENTS = ["pointerup", "pointercancel", "pointermove", "wheel", "to
 export function renderedRowsChanging(virtualizer: Virtualizer<Window, Element>): boolean {
   for (const [key, element] of virtualizer.elementsCache) {
     if (!element.isConnected) continue;
-    if (element.querySelector("[data-loading]")) return true;
+    if (element.querySelector("[data-loading], [data-loading-bodies]")) return true;
     const measured = virtualizer.itemSizeCache.get(key);
     if (measured === undefined || Math.abs(measured - (element as HTMLElement).offsetHeight) > 1) return true;
   }
@@ -297,10 +298,14 @@ export function useChatHistoryVirtualizer(
   const instance = useRef<Virtualizer<Window, Element> | null>(null);
   if (keysRef.current !== keys && keysRef.current.length > 0) {
     const known = new Set(keysRef.current);
-    for (let index = keys.length - 1; index >= 0 && !known.has(keys[index]!); index--) arrived.current.add(keys[index]!);
+    let last = keys.length - 1;
+    for (; last >= 0 && !known.has(keys[last]!); last--) arrived.current.add(keys[last]!);
     const rows = instance.current;
     const present = new Set(keys);
-    if (rows && !opening.current && keysRef.current.some((key) => !present.has(key))) {
+    const went = keysRef.current.some((key) => !present.has(key));
+    const came = keys.some((key, index) => index < last && !known.has(key));
+    // Rows went, or came between others while one is held, such as those of the folds above it.
+    if (rows && !opening.current && (went || (came && anchor.current !== null))) {
       rows.getTotalSize(); // Computes the places anew if a size changed.
       const now = rowsByContent(keysRef.current, placesRef.current, keys, places);
       keepHeights(rows.itemSizeCache, keysRef.current, placesRef.current, keys, places);
@@ -316,6 +321,14 @@ export function useChatHistoryVirtualizer(
         holding.current = true;
         toHold.current = key;
       }
+    } else if (rows && !opening.current && !came && !liveEnd?.isShown()) {
+      // The same rows: some above the reader's place that were never measured are estimated anew, now that their items are
+      // loaded.
+      rows.getTotalSize();
+      const before = rows.measurementsCache;
+      const held = anchor.current?.() ?? -1;
+      const place = held >= 0 ? held : before.findIndex((row) => row.end > window.scrollY);
+      for (let index = 0; index < place; index++) if (!rows.itemSizeCache.has(before[index]!.key)) origin.current -= estimate(index) + 0.5 - before[index]!.size;
     }
   }
   keysRef.current = keys;
@@ -442,7 +455,7 @@ export function useChatHistoryVirtualizer(
       let frame = 0;
       const release = () => {
         cancelAnimationFrame(frame);
-        for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, release);
+        for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, release, { capture: true });
         if (holds.current !== hold) return;
         anchor.current = null;
         holding.current = false;
@@ -455,7 +468,8 @@ export function useChatHistoryVirtualizer(
         frame = requestAnimationFrame(check);
       };
       frame = requestAnimationFrame(check);
-      for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, release, { passive: true });
+      // On the way down: the key press that chose this in a menu is still on its way up, and must not end it.
+      for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, release, { capture: true, passive: true });
     },
     [virtualizer],
   );

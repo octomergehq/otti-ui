@@ -871,22 +871,28 @@ function ResultPart({ view, result, faded }: { view: CallView; result: NonNullab
   );
 }
 
+/** Opening a row shows complete bodies: the window may hold shortened ones. Says whether some are still to come: the row
+ * will be taller then, and says so (`data-loading-bodies`) to who holds a place (`renderedRowsChanging`). */
+function useCompleteBodies(open: boolean, ...itemIds: Array<string | undefined>): true | undefined {
+  const { items, onLoadBodies } = useTranscript();
+  const key = open && onLoadBodies ? itemIds.filter((id) => !!id).join("\u0000") : "";
+  useEffect(() => {
+    if (key) onLoadBodies?.(key.split("\u0000"));
+  }, [key, onLoadBodies]);
+  return (!!key && key.split("\u0000").some((id) => items.find(id)?.meta?.summary)) || undefined;
+}
+
 /** A tool call's row (level 2) and, open, its call and result parts (level 3). */
 export function CallRowView({ view, nested, detached }: { view: CallView; nested: boolean; detached: boolean }) {
   const [open, setOpen] = useTranscriptOpen(view.openKey, view.defaultOpen);
-  const { onLoadBodies, projectId, active } = useTranscript();
+  const { projectId, active } = useTranscript();
   const summary = useToolRowSummary({ call: view.call, result: view.result?.entry, state: view.state, lineStats: view.lineStats });
   const callId = isToolRecord(view.call) && typeof view.call.id === "string" ? view.call.id : undefined;
-  const bodyIds = [view.callItem?.id, view.result?.itemId, view.detachedResult?.itemId].filter((id): id is string => !!id);
-  const loadKey = bodyIds.join("\u0000");
-  // Opening a row shows complete bodies: the window may hold shortened ones.
-  useEffect(() => {
-    if (open && loadKey) onLoadBodies?.(loadKey.split("\u0000"));
-  }, [open, loadKey, onLoadBodies]);
+  const loadingBodies = useCompleteBodies(open, view.callItem?.id, view.result?.itemId, view.detachedResult?.itemId);
   const mcp = isToolRecord(view.call) && isMcpCallName(view.call.name);
   const callTime = view.callItem?.time;
   return (
-    <div className={cn(nested && NESTED, detached && DETACHED)}>
+    <div data-loading-bodies={loadingBodies} className={cn(nested && NESTED, detached && DETACHED)}>
       <ToolRenderBoundary kind="call" value={view.call} resetKey={view.result?.entry}>
         <RowLine summary={summary} open={open} onToggle={() => setOpen(!open)} view={view} showOutcome={!open} />
         {open ? (
@@ -967,16 +973,12 @@ export function PartRowView({ row }: { row: TranscriptPartRow }) {
 /** A result whose call is not on the path: shown as its own row. */
 function OrphanRowView({ row, entry, node }: { row: TranscriptPartRow; entry: ToolResultNode | undefined; node: ResponseNode | undefined }) {
   const [open, setOpen] = useTranscriptOpen(`row:${row.id}:${row.index}`);
-  const { onLoadBodies, projectId, branchName, sessionId } = useTranscript();
-  const bodyId = entry && node ? node.id : undefined;
-  // Opening a row shows complete bodies: the window may hold shortened ones.
-  useEffect(() => {
-    if (open && bodyId) onLoadBodies?.([bodyId]);
-  }, [open, bodyId, onLoadBodies]);
+  const { projectId, branchName, sessionId } = useTranscript();
+  const loadingBodies = useCompleteBodies(open, entry && node ? node.id : undefined);
   if (!entry || !node) return <GapLine nested={row.nested} />;
   const time = String(node.timestamp ?? "");
   return (
-    <div className={cn(row.nested && NESTED, row.detached && DETACHED)}>
+    <div data-loading-bodies={loadingBodies} className={cn(row.nested && NESTED, row.detached && DETACHED)}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(LINE, LINE_HOVER, "w-fit cursor-pointer text-left")}>
         <span className="flex w-3 shrink-0 text-muted-foreground" aria-hidden>
           {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
@@ -1091,16 +1093,12 @@ function NoticeRowView({ row }: { row: TranscriptPartRow }) {
 /** A step's thinking: one line, open to the full text. */
 export function ThinkingRowView({ id, thinking, nested, detached, streaming = false }: { id: string; thinking: string; nested: boolean; detached: boolean; streaming?: boolean }) {
   const [open, setOpen] = useTranscriptOpen(`thinking:${id}`);
-  const { onLoadBodies } = useTranscript();
-  // Opening a row shows complete bodies: the window may hold shortened ones.
-  useEffect(() => {
-    if (open && !streaming && id) onLoadBodies?.([id]);
-  }, [open, streaming, id, onLoadBodies]);
+  const loadingBodies = useCompleteBodies(open && !streaming, id);
   // Live thinking shows its latest line; recorded thinking its first.
   const lines = thinking.split("\n").filter((line) => line.trim());
   const first = plainLine((streaming ? lines.at(-1) : lines[0]) ?? "") ?? "";
   return (
-    <div className={cn(nested && NESTED, detached && DETACHED)}>
+    <div data-loading-bodies={loadingBodies} className={cn(nested && NESTED, detached && DETACHED)}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={cn(LINE, LINE_HOVER, "w-fit max-w-[calc(100%+6px)] cursor-pointer text-left")}>
         <span className="flex w-3 shrink-0 text-muted-foreground" aria-hidden>
           {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
