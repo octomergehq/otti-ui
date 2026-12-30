@@ -19,9 +19,11 @@
  * app's header and, below a message's editor, the chat's composer
  * (`data-page-cover`, page-covers.ts), which Radix doesn't know otherwise: they
  * are its collision padding, measured from the chip as the menu opens and
- * again while it is open whenever the window or the visual viewport changes.
+ * again while it is open whenever the window or the visual viewport changes,
+ * before the frame that shows the change is painted.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { pageCoverEdges } from "./page-covers";
 
 export interface PopoverPadding {
@@ -81,7 +83,8 @@ export function usePopoverRoom(open: boolean) {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        measure();
+        // Rendered at once: Radix has just placed the menu by the room it had, and this frame would show it there.
+        flushSync(measure);
       });
     };
     const viewport = window.visualViewport;

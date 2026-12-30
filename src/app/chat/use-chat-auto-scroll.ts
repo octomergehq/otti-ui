@@ -138,14 +138,15 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     let touchBouncedAtBottom = false;
     let settleTimer: ReturnType<typeof setTimeout> | null = null;
     let previous = position();
-    // Where the page's end was before it got shorter. Safari on iOS reports
-    // that place once more after the page has left it, for a frame: past the
-    // end, but no rubber band, for which following would wait.
-    let formerEnd = -Infinity;
+    // Where the page stood before it got too short for that. Safari on iOS
+    // reports that place once more after the page has left it, for a few
+    // frames: past the end, but no rubber band, for which following would wait.
+    let formerPlace = -Infinity;
     const lookedAt = (now: ScrollPosition) => {
-      if (now.height < previous.height && isAtEnd(previous)) formerEnd = previous.top;
+      if (now.height < previous.height && previous.top > maxScrollTop(now)) formerPlace = previous.top;
       previous = now;
     };
+    const atFormerPlace = (now: ScrollPosition) => isElasticScroll(now) && Math.abs(now.top - formerPlace) <= 1;
     // The reader's input that can move the page up: a pointer down (the
     // scrollbar, a selection dragged past the edge), an upward wheel or key
     // (touch sets touchScrolling).
@@ -296,8 +297,16 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       settleTimer = setTimeout(settle, 200);
     };
     const onScroll = () => {
-      const next = position();
-      if (isElasticScroll(next) && Math.abs(next.top - formerEnd) > 1) touchScrolling = true;
+      let next = position();
+      // Back from there at once, also under a reader who doesn't follow: what
+      // else looks at the page at this event, such as an open menu that keeps
+      // clear of the header, finds both where the screen shows them. The
+      // screen never left, so there is nothing to keep drawn (`movePage`).
+      if (atFormerPlace(next) && !touchScrolling && !shouldSuspendAutoScroll()) {
+        window.scrollTo({ top: maxScrollTop(next), behavior: "instant" });
+        next = position();
+      }
+      if (isElasticScroll(next) && !atFormerPlace(next)) touchScrolling = true;
       if (touching && next.top > maxScrollTop(next) + 1) touchBouncedAtBottom = true;
       if (!shouldSuspendAutoScroll()) {
         const following = resolveAutoScrollState({ current: follow, previous, next });
