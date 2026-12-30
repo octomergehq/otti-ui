@@ -1512,6 +1512,9 @@ pre {
 .question__answer .body {
   max-width: 44rem;
 }
+.question__answer .body + .body {
+  margin-top: 12px;
+}
 @media (max-width: 60rem) {
   .faq {
     grid-template-columns: minmax(0, 1fr);

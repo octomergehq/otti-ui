@@ -23,6 +23,16 @@ You connect a computer with a program called the worker. Agents work as the acco
 
 A worker keeps a copy of all your projects, and commands there get your secrets. A computer connected as a [remote](https://docs.octomerge.dev/get-started/add-remote) keeps no copy, and gets no secrets unless you allow it.
 
+## A team's own workers
+
+A team can have workers of its own, on computers that an admin connects. The chats there belong to the team: everyone in it can read them and write in them, and each message shows who wrote it.
+
+Everyone in the team can do on that computer what the worker's account can. They could also cause each other model costs, or commit in each other's name. So use it only with people you trust, on a computer that holds nothing private.
+
+Agents there get the team's secrets and Git access, never a member's own. Anyone in the team can have an agent print them.
+
+Someone who leaves the team loses access within a minute. What they copied, they keep, and what they left running goes on. The team's page tells its admins what to replace.
+
 ## What needs your approval
 
 Before a new API key, another computer or another person gets lasting access, Octomerge asks for your passkey, or for a code it sends to your email. An agent can't approve its own request. It waits for you, and you decide, also on your phone. It also waits when it wants to add a model connection or an MCP server, or point one to another address.
@@ -53,7 +63,7 @@ Files that Git ignores, such as `.env`, stay on your computer, unless an agent p
 
 Keys and tokens you save are encrypted. The servers can decrypt them, because they hand the values to your agents' commands. A secret in your account goes to every command on your workers, and a project's secret only to that project's.
 
-When a command prints a secret of 12 characters or more, the chat shows `[redacted]` instead. Only you see the full output, under **Commands**. That holds after you change or delete the secret too, because Octomerge keeps a fingerprint of it until you delete your account. The value can't be read back from the fingerprint.
+When a command prints a secret of 12 characters or more, the chat shows `[redacted]` instead. In your own chats, only you see the full output, under **Commands**. That holds after you change or delete the secret too, because Octomerge keeps a fingerprint of it until you delete your account. The value can't be read back from the fingerprint.
 
 An agent can turn this off for a result it reads. Everyone who can read the chat then sees the secret, so save only what the work needs.
 

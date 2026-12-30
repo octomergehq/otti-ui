@@ -31,11 +31,11 @@ Type @ in the message box and pick the chat. Your agent reads what was tried and
 
 Comment `/otti implement` on a GitHub issue, and you get a link to a new chat with its branch and first message filled in. While you share the chat, the issue shows whether the agent is running, waiting or done.
 
-## One server for all of you, *each with your own user account.*
+## A computer for the whole team. *Everyone works in the same chats.*
 
-Your agents run there as you, so your files, secrets and sign-ins stay apart.
+Connect a computer that belongs to your team, with the team's projects and secrets. Everyone can write in its chats, each with their own API key.
 
-[How to set it up](https://docs.octomerge.dev/get-started/shared-server)
+[How to set it up](https://docs.octomerge.dev/platform/team-workers)
 
 <!-- if billing -->
 ## {free chats} shared chats are free. *More need the Team plan.*

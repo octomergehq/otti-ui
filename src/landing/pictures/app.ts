@@ -33,9 +33,10 @@ const changes = (added: number, removed: number) => `<b class="app-add">+${added
 /* ---- The sidebar */
 
 /** A chat in the list: its state, its name, and when it was last at work. `of` is the initial of the teammate it belongs to,
- * `review` an open pull request of its branch, `subs` how many sub-agents work for it, `under` the sub-agents its row shows,
- * `open` the chat on the screen. */
-export type Row = { state: "running" | "asking" | "done" | "new"; name: string; age: string; of?: string; review?: boolean; subs?: number; under?: readonly Pick<Row, "state" | "name">[]; open?: boolean };
+ * and `worksFor`, in a team's own chat, the initial of the member it works for, where that isn't the reader. `review`: an
+ * open pull request of its branch, `subs` how many sub-agents work for it, `under` the sub-agents its row shows, `open` the
+ * chat on the screen. */
+export type Row = { state: "running" | "asking" | "done" | "new"; name: string; age: string; of?: string; worksFor?: string; review?: boolean; subs?: number; under?: readonly Pick<Row, "state" | "name">[]; open?: boolean };
 
 const STATES = { running: spinner, asking: i("message-circle-question", "app-ask"), done: i("circle-check", "app-ok"), new: "" } as const;
 export const state = (name: Row["state"]) => STATES[name];
@@ -43,8 +44,8 @@ export const state = (name: Row["state"]) => STATES[name];
 /** What a phone has at a row's end: its menu, after the way to start a chat there on what can hold one. */
 const more = (add = false) => `<span class="app-menus">${add ? i("plus") : ""}${i("ellipsis")}</span>`;
 
-const row = ({ state, name, age, of, review, subs, under, open }: Row, touch = false): string =>
-  `<p class="app-row${open ? " is-open" : ""}${of ? " is-theirs" : ""}${state === "asking" ? " is-unseen" : ""}">${under ? i("chevron-down", "app-more") : subs ? i("chevron-right", "app-more") : ""}<span class="app-state" data-state>${STATES[state]}</span><span class="app-name">${escapeHtml(name)}</span>${subs ? `<span class="app-subs">${spinner}${subs}</span>` : ""}<span class="app-end">${of ? `<b class="app-face">${of}</b>` : ""}${review ? i("git-pull-request", "app-ok") : ""}<span class="app-age">${age}</span></span>${touch ? more() : ""}</p>${(under ?? []).map((sub) => `<p class="app-row app-row--sub"><span class="app-state">${STATES[sub.state]}</span><span class="app-name">${escapeHtml(sub.name)}</span></p>`).join("")}`;
+const row = ({ state, name, age, of, worksFor, review, subs, under, open }: Row, touch = false): string =>
+  `<p class="app-row${open ? " is-open" : ""}${of ? " is-theirs" : ""}${state === "asking" ? " is-unseen" : ""}">${under ? i("chevron-down", "app-more") : subs ? i("chevron-right", "app-more") : ""}<span class="app-state" data-state>${STATES[state]}</span><span class="app-name">${escapeHtml(name)}</span>${subs ? `<span class="app-subs">${spinner}${subs}</span>` : ""}<span class="app-end">${(of ?? worksFor) ? `<b class="app-face">${of ?? worksFor}</b>` : ""}${review ? i("git-pull-request", "app-ok") : ""}<span class="app-age">${age}</span></span>${touch ? more() : ""}</p>${(under ?? []).map((sub) => `<p class="app-row app-row--sub"><span class="app-state">${STATES[sub.state]}</span><span class="app-name">${escapeHtml(sub.name)}</span></p>`).join("")}`;
 
 const LIGHTS = "<span><i></i><i></i><i></i></span>";
 
@@ -64,18 +65,21 @@ const branch = ({ name, own, review, later, rows }: Branch, touch: boolean) => {
 /** What stands under the list, and on a phone along the screen's foot. */
 export const foot = (open = "") => `<p class="app-foot">${[["chart-column", "Usage"], ["users", "Teams"], ["settings", "Settings"], ["ellipsis", "More"]].map(([mark, name]) => `<span${name === open ? ' class="is-open"' : ""}>${i(mark!)}${name}</span>`).join("")}</p>`;
 
+/** The field over the list, which finds chats and projects by their names. */
+const FIND = `${i("search")}Find a chat or project`;
+
 /** The list of chats with what stands over and under it, and the icons that take its place where the window has no room for
  * it. `branches`: the list grouped by them. `mac`: in the desktop app on a Mac, the window's buttons stand over it. `touch`:
  * it also has what a phone shows around the list, where it is a screen of its own (`app` with `list`). */
 export const sidebar = ({ rows = [], branches = [], needsYou = 1, mac = false, touch = false }: { rows?: readonly Row[]; branches?: readonly Branch[]; needsYou?: number; mac?: boolean; touch?: boolean }) => `<div class="app-side">
-  ${touch ? `<p class="app-screen">Chats${i("search")}${i("git-branch")}${i("list-tree")}</p><p class="app-narrow"><span>Needs you<b>${needsYou}</b></span><span>View${i("chevron-down")}</span>${i("plus")}</p>` : ""}
+  ${touch ? `<p class="app-screen">Chats${i("search")}${i("git-branch")}${i("list-tree")}</p><p class="app-find app-find--phone">${FIND}</p><p class="app-narrow"><span>Needs you<b>${needsYou}</b></span><span>View${i("chevron-down")}</span>${i("plus")}</p>` : ""}
   ${mac ? `<p class="app-lights">${LIGHTS}${i("panel-left-close")}</p>` : ""}
   <div class="app-nav${mac ? " app-nav--mac" : ""}">
     <p>${i("square-pen")}New chat${mac ? "" : i("panel-left-close")}</p>
     <p>${i("search")}Search<kbd>⌘K</kbd></p>
     <p>${i("inbox")}Needs you<b>${needsYou}</b></p>
   </div>
-  <p class="app-chats">Chats<span>View${i("chevron-down")}</span>${i("plus")}</p>
+  <p class="app-chats"><span class="app-find">${FIND}</span><span>View${i("chevron-down")}</span>${i("plus")}</p>
   <p class="app-project"><b>ST</b>storefront<span class="app-team">${i("users")}Acme</span>${touch ? more(true) : ""}</p>
   ${rows.map((chat) => row(chat, touch)).join("")}${branches.map((one) => branch(one, touch)).join("")}
   ${touch ? `<p class="app-new">${i("plus")}New chat</p>` : ""}
@@ -97,17 +101,20 @@ export type Head = {
   /** Lines added and removed, once there are any. */
   diff?: readonly [number, number];
   shared?: boolean;
+  /** The team whose own chat it is. */
+  team?: string;
   /** How many chats wait for the reader: the way back on a phone says it. */
   waiting?: number;
 };
 
-export const head = ({ title, branch, owner, review, subs, diff, shared, waiting = 1 }: Head) => {
-  const views = [`${i("git-compare-arrows")}${diff ? changes(...diff) : "<em>Git</em>"}`, ...(owner ? [] : [`${i("terminal")}<em>Shell</em>`]), `${i("code-xml")}<em>Code</em>`, ...(owner ? [] : [`${i("settings")}<em>Settings</em>`])];
+export const head = ({ title, branch, owner, review, subs, diff, shared, team, waiting = 1 }: Head) => {
+  // A branch's settings are its owner's, or an admin's in a team's own project.
+  const views = [`${i("git-compare-arrows")}${diff ? changes(...diff) : "<em>Git</em>"}`, ...(owner ? [] : [`${i("terminal")}<em>Shell</em>`]), `${i("code-xml")}<em>Code</em>`, ...(owner || team ? [] : [`${i("settings")}<em>Settings</em>`])];
   return `<div class="app-head">
   <span class="app-back">${i("chevron-left")}${waiting}</span>
   <p class="app-title"><b>${escapeHtml(title)}</b><span>storefront<i>/</i><code>${escapeHtml(branch)}</code>${owner ? `<i>·</i>${escapeHtml(owner)}` : ""}</span></p>
   ${review ? `<span class="app-review">${i("git-pull-request")}${escapeHtml(review)}<b>Open</b></span>` : ""}
-  <span class="app-tools">${subs ? `<span class="app-agents">${i("bot")}${subs}${spinner}</span>` : ""}<span class="app-views">${views.map((view) => `<span>${view}</span>`).join("")}</span>${shared ? `<span class="app-shared">${i("users")}<em>Shared</em></span>` : ""}${i("panel-right", "app-panel")}${i("ellipsis-vertical")}</span>
+  <span class="app-tools">${subs ? `<span class="app-agents">${i("bot")}${subs}${spinner}</span>` : ""}<span class="app-views">${views.map((view) => `<span>${view}</span>`).join("")}</span>${shared || team ? `<span class="app-shared">${i("users")}<em>${team ? escapeHtml(team) : "Shared"}</em></span>` : ""}${i("panel-right", "app-panel")}${i("ellipsis-vertical")}</span>
 </div>`;
 };
 
@@ -129,9 +136,13 @@ export const message = (text: string, by?: string, mentioned = "") => `<div clas
 export const said = (...paragraphs: string[]) => `<div class="app-say">${paragraphs.map((text) => `<p>${text}</p>`).join("")}</div>`;
 /** Work that is done, folded into one line. */
 export const worked = (time: string) => `<p class="app-line app-line--worked">${i("chevron-right")}<span>Worked for ${time}</span></p>`;
-/** The end of a turn: its model, its computer, when it ended and how long it took. */
+/** The end of a turn: its model, its computer, when it ended and how long it took. Whoever reads a teammate's chat doesn't see
+ * the computer (`computer: ""`). */
 export const turn = ({ model = OPUS, computer = "hetzner-vps", at, took }: { model?: Model; computer?: string; at: string; took: string }) =>
-  `<p class="app-turn"><i></i><span>${maker(model.maker)}${escapeHtml(model.name)}${DOT}${effort(model.level)}${model.effort}</span><span>${i("monitor")}${computer}</span><span><time>${at}</time>+${took}</span></p>`;
+  `<p class="app-turn"><i></i><span>${maker(model.maker)}${escapeHtml(model.name)}${DOT}${effort(model.level)}${model.effort}</span>${computer ? `<span>${i("monitor")}${computer}</span>` : ""}<span><time>${at}</time>+${took}</span></p>`;
+/** The reply to the agent's question, by somebody else than the reader: who gave it, what was asked, and what they chose. */
+export const answered = ({ by, question, choice }: { by: string; question: string; choice: string }) =>
+  `<div class="app-answer"><p>Answered by ${escapeHtml(by)}.</p><div><p>${escapeHtml(question)}</p><p><b>${escapeHtml(choice)}</b></p></div><p>View question${i("chevron-right")}</p></div>`;
 
 /** One step of the work: what the agent did, to what, and how it went. */
 export type Step = { icon?: string; verb: string; code?: string; text?: string; model?: Model; about?: readonly string[]; diff?: readonly [number, number]; output?: string };
@@ -162,9 +173,9 @@ export const plan = ({ title, now, done, of }: { title: string; now: string; don
   `<div class="app-plan">${i("list-checks")}<p><span>Working on</span> <b>${escapeHtml(title)}</b><span class="app-count">${done}/${of} done</span></p><p><span>now</span> <b>${escapeHtml(now)}</b></p><i><i style="width:${(done / of) * 100}%"></i></i>${i("chevron-down")}</div>`;
 
 /** The message box: what is written in it, the model and the computer it goes to, and Stop while the agent works. `menu` is
- * the menu that hangs on one of the two. */
-export type Box = { text?: string; mentions?: string; used: string; share: number; window?: string; model?: Model; computer?: string; button?: "stop" | "send" | "ready" | "idle"; menu?: { on: "model" | "computer"; html: string } };
-export const box = ({ text, mentions: above = "", used, share, window = "1M", model = OPUS, computer = "hetzner-vps", button = "stop", menu }: Box) => {
+ * the menu that hangs on one of the two. A team's own chat has no `browser`. */
+export type Box = { text?: string; mentions?: string; used: string; share: number; window?: string; model?: Model; computer?: string; browser?: boolean; button?: "stop" | "send" | "ready" | "idle"; menu?: { on: "model" | "computer"; html: string } };
+export const box = ({ text, mentions: above = "", used, share, window = "1M", model = OPUS, computer = "hetzner-vps", browser = true, button = "stop", menu }: Box) => {
   const chip = (on: "model" | "computer", content: string) => `<span class="app-chip app-chip--${on}${menu?.on === on ? " is-on" : ""}">${content}${i("chevron-down", "app-down")}${menu?.on === on ? menu.html : ""}</span>`;
   const buttons = {
     stop: `<span class="app-stop">${i("square")}</span>`,
@@ -175,7 +186,7 @@ export const box = ({ text, mentions: above = "", used, share, window = "1M", mo
   return `<div class="app-box${text ? " is-written" : ""}">${above}
   <p class="app-box__top">${i("paperclip")}<span class="app-used"><b>${used}</b><i><i style="width:${share}%"></i></i>/${window}</span></p>
   <p class="app-box__text" data-text>${text ? escapeHtml(text) : "Ask a question or describe a task..."}</p>
-  <div class="app-box__bar">${chip("model", `${maker(model.maker)}<b>${escapeHtml(model.name)}</b><span>${DOT}</span>${effort(model.level)}<em>${model.effort}</em>`)}${chip("computer", `${i("monitor")}${computer}`)}<span class="app-chip app-chip--browser">${i("app-window")}</span>${buttons[button]}</div>
+  <div class="app-box__bar">${chip("model", `${maker(model.maker)}<b>${escapeHtml(model.name)}</b><span>${DOT}</span>${effort(model.level)}<em>${model.effort}</em>`)}${chip("computer", `${i("monitor")}${computer}`)}${browser ? `<span class="app-chip app-chip--browser">${i("app-window")}</span>` : ""}${buttons[button]}</div>
 </div>`;
 };
 

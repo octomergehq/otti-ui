@@ -23,7 +23,9 @@ Only if you give them prompt access to one of your chats, for as long as you cho
 
 ## Can several of us use the same server?
 
-Yes, a Linux server. Each of you connects it from a user account of your own on it, so your files, secrets and sign-ins stay apart. [How to set it up](https://docs.octomerge.dev/get-started/shared-server)
+Yes. Your team can connect it as a computer of its own, and everyone works in the same chats there. [How to set it up](https://docs.octomerge.dev/platform/team-workers)
+
+Or each of you connects a Linux server from a user account of your own on it, so your files, secrets and sign-ins stay apart. [How to set it up](https://docs.octomerge.dev/get-started/shared-server)
 
 ## Why not just Claude Code on a server?
 

@@ -113,7 +113,7 @@ const PAGES: { [name in Exclude<SitePageName, "security">]: { top: Layout; block
     top: look.top((block, context) => look.rows(block.items, ["read-in-project", "give-access", "mention-chat"], context)),
     blocks: (context) => [
       ["pull-requests", look.shown("band", "issue")],
-      ["server", look.shown("ground", "shared-server")],
+      ["computer", look.shown("ground", "team-chat")],
       ...(context.billing ? ([["cost", look.worded("band")]] as const) : []),
     ],
   },

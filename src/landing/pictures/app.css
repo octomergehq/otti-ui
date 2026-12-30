@@ -215,26 +215,39 @@
   height: 40px;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 0 13px 0 10px;
-  color: var(--a-3);
-  font-size: 11px;
-  font-weight: 500;
-}
-.app-chats span {
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  padding: 0 8px;
   color: var(--a-2);
   font-size: 11.5px;
+  font-weight: 500;
 }
-.app-chats span .i {
+.app-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--a-line);
+  color: var(--a-3);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.app-chats .app-find {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  margin-right: 10px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+.app-chats > span:not(.app-find) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.app-chats > span:not(.app-find) .i {
   width: 12px;
   height: 12px;
 }
 .app-chats > .i {
-  color: var(--a-2);
+  margin: 0 5px 0 15px;
 }
 .app-project {
   flex: none;
@@ -386,6 +399,7 @@
 }
 /* What the list has only as a screen of its own, on a phone. */
 .app-screen,
+.app-find--phone,
 .app-narrow,
 .app-new,
 .app-menus,
@@ -654,6 +668,35 @@
   font-size: 13px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+/* A question that somebody else answered: who, what was asked, and the choice. */
+.app-answer {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin: 10px 0 12px;
+  color: var(--a-3);
+  font-size: 12px;
+  font-weight: 500;
+}
+.app-answer > div {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.app-answer b {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--a-primary) 50%, transparent);
+  border-radius: 4px;
+  color: var(--a-fg);
+  font-weight: 500;
+}
+.app-answer > p:last-child {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 .app-line {
   height: 28px;
@@ -1627,6 +1670,15 @@
   }
   .app--list .app-screen .i:first-of-type {
     margin-left: auto;
+  }
+  .app--list .app-find--phone {
+    height: 44px;
+    flex: none;
+    display: flex;
+    margin: 6px 8px 0;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 16px;
   }
   .app--list .app-narrow {
     height: 52px;

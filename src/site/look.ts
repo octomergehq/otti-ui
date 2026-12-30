@@ -384,7 +384,7 @@ export const questions = (block: Block, id: string, context: PagesContext) =>
           <h1 class="h1" id="${id}-title">${twoTone(block.heading)}</h1>
           <div class="questions">
             ${context.questions
-              .map(({ id: answerId, question, answer }) => `<details class="question" name="questions"><summary>${question}${icon("i-plus")}</summary><div class="question__answer" id="${escapeHtml(answerId)}">${words([answer]).join("")}</div></details>`)
+              .map(({ id: answerId, question, answer }) => `<details class="question" name="questions"><summary>${question}${icon("i-plus")}</summary><div class="question__answer" id="${escapeHtml(answerId)}">${answer.replaceAll("<p>", '<p class="body">')}</div></details>`)
               .join("\n            ")}
           </div>
         </div>`,

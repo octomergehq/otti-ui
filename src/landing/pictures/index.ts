@@ -124,11 +124,11 @@ const deadLetters = (side: string, list = false) =>
         a.message("What happens to a webhook after the last attempt?", "Alex Kim"),
         a.worked("48s"),
         a.said("It's lost. <code>src/webhooks/retry.ts</code> tries 8 times, then drops it."),
-        a.turn({ at: "11:02", took: "52s" }),
+        a.turn({ at: "11:02", took: "52s", computer: "" }),
         a.message("Keep those in a dead-letter queue, with a command that sends them again.", "Alex Kim"),
         a.worked("14m 02s"),
         a.said("Done. They stay in <code>webhook_dead_letters</code> for 30 days, and <code>bun run webhooks:replay</code> sends them again."),
-        a.turn({ at: "11:19", took: "14m 06s" }),
+        a.turn({ at: "11:19", took: "14m 06s", computer: "" }),
       ],
       dock: [a.reading("Alex Kim")],
     }),
@@ -253,7 +253,7 @@ const readInProject = () =>
     "The team's chats in the project storefront, grouped by branches. The branch ft/dead-letters has a pull request, and under it stand a chat of Sam's and Alex Kim's chat, Dead-letter queue, which is open.",
     deadLetters(a.sidebar({ branches: branched("Dead-letter queue"), touch: true }), true),
     "shot",
-    { slim: 630 },
+    { slim: 680 },
   );
 
 /** Sam lets Alex prompt in a chat, and chooses for how long. */
@@ -330,28 +330,45 @@ const issue = () =>
     "shot shot--page",
   );
 
-/** A server three teammates have connected, each from an account of their own. */
-const sharedServer = () => {
-  const alex = a.prompt("alex@build-01");
-  return picture(
-    "A terminal on the server build-01. Only their owners can open the home folders of alex, priya and sam, and each has a worker of their own running. When alex reads a file of sam's, permission is denied.",
-    a.terminal("build-01: bash", [
-      `${alex} <span class="t-v">ls -l /home</span>`,
-      "total 12",
-      '<span class="t-ok">drwx------</span> 12 alex  alex  4096 Jan  7 09:14 <span class="t-v">alex</span>',
-      '<span class="t-ok">drwx------</span>  9 priya priya 4096 Jan  7 10:02 <span class="t-v">priya</span>',
-      '<span class="t-ok">drwx------</span> 14 sam   sam   4096 Jan  7 08:51 <span class="t-v">sam</span>',
-      `${alex} <span class="t-v">ps -eo user,args | grep [o]tti</span>`,
-      "alex     otti-worker start",
-      "priya    otti-worker start",
-      "sam      otti-worker start",
-      `${alex} <span class="t-v">cat /home/sam/.env</span>`,
-      "cat: /home/sam/.env: Permission denied",
-      `${alex} <span class="t-c"></span>`,
-    ]),
-    "shell",
+/** The chats of a team's own project, on its own computer, as a fourth member sees them: each has the initial of whom its
+ * agent works for, but the reader's own. */
+const TEAM_CHATS: readonly a.Row[] = [
+  { state: "running", name: "Gift cards at the checkout", age: "now", worksFor: "P", open: true },
+  { state: "running", name: "Refund emails in Swedish", age: "now", worksFor: "A" },
+  { state: "asking", name: "Stock levels in the shop", age: "6m" },
+  { state: "done", name: "Smaller product pictures", age: "38m", worksFor: "S" },
+  { state: "done", name: "Sort orders by country", age: "2h", worksFor: "P" },
+  { state: "done", name: "Clean up old test data", age: "3h" },
+  { state: "done", name: "Invoices as PDF", age: "1d", worksFor: "A" },
+  { state: "done", name: "Speed up the test run", age: "1d", worksFor: "S" },
+];
+/** A chat of a whole team: three of its members write in it, each on a model of their own, and all of it runs on the team's
+ * computer. A team's own chats open in a browser. */
+const teamChat = () =>
+  picture(
+    "A chat of the team Acme on the team's own computer, acme-dev. Sam Rivera asked for gift cards at the checkout, and Alex Kim wrote the next message, that they should pay for shipping too. The agent asked a question about that, Priya Shah answered it, and the agent works on. The team's other chats stand beside it.",
+    a.framed(
+      a.app({
+        side: a.sidebar({ rows: TEAM_CHATS }),
+        top: a.head({ title: "Gift cards at the checkout", branch: "main", diff: [212, 18], team: "Acme" }),
+        log: [
+          a.message("Add gift cards, and try one with our Stripe test key.", "Sam Rivera"),
+          a.worked("21m 08s"),
+          a.said("Gift cards work, and a test payment went through."),
+          a.turn({ at: "14:02", took: "21m 12s", computer: "acme-dev" }),
+          a.message("They should pay for shipping too.", "Alex Kim"),
+          a.said("One question before I change that."),
+          a.turn({ model: ASTRA, at: "14:31", took: "18s", computer: "acme-dev" }),
+          a.answered({ by: "Priya Shah", question: "Can a gift card also pay for shipping abroad?", choice: "Yes, to every country" }),
+          a.working(3, "48s", [{ verb: "Running", text: "Checkout tests" }]),
+        ],
+        dock: [a.box({ used: "54k", share: 5, computer: "acme-dev", browser: false })],
+      }),
+      { address: "octomerge.dev/b/storefront/main/chat/8c1e7f2" },
+    ),
+    "shot",
+    { tall: 818, slim: 581 },
   );
-};
 
 /* ---- How it works */
 
@@ -534,7 +551,7 @@ export const drawPictures = () => ({
   "give-access": giveAccess(),
   "mention-chat": mentionChat(),
   issue: issue(),
-  "shared-server": sharedServer(),
+  "team-chat": teamChat(),
   setup: setup(),
   files: files(),
   branches: branches(),

@@ -1197,8 +1197,8 @@
   }
 }
 
-/* ---- terminals by themselves */
-:is(.shell, .shells) .tty pre {
+/* ---- two terminals by themselves */
+.shells .tty pre {
   padding: 18px 22px 22px;
   font-size: 13px;
   line-height: 1.75;
@@ -1218,7 +1218,7 @@
   margin: -22px 0 0 auto;
 }
 @media (max-width: 43.6875rem) {
-  :is(.shell, .shells) .tty pre {
+  .shells .tty pre {
     padding: 14px;
     font-size: clamp(9px, 2.72vw, 12px);
   }
