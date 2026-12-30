@@ -2,11 +2,11 @@
  * The head of the sidebar's chats, one line over them: a field that finds chats, projects and folders by name as it is
  * typed in, and **View**, a menu in words with everything else that changes the list: its layout and order, whose chats it
  * holds (for someone in a team), what their agents do, and a filter written in the list's language; and the way to the page
- * where the user makes a layout of their own. View says how many of its filters are on. Beside it, `+` makes a folder or a
- * project. While several chats are chosen, what can be done with them takes the line's place (`chosen`). While something
- * narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are the unseen.
- * On a phone, where nothing stands over the list, Needs you is here too, the field has a line of its own over it, and View
- * opens as a sheet.
+ * where the user makes a layout of their own. View says how many of its filters are on. Beside it, `+` starts a chat or
+ * makes a folder or a project. While several chats are chosen, what can be done with them takes the line's place (`chosen`).
+ * While something narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are
+ * the unseen. On a phone, where nothing stands over the list, Needs you is here too, the field has a line of its own over it,
+ * and View opens as a sheet.
  */
 import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import { Link, useNavigate } from "@richie-router/react";
@@ -199,15 +199,18 @@ function NewMenu() {
     <RowMenu
       open={open}
       onOpenChange={setOpen}
-      label="New folder or project"
+      label="New chat, folder or project"
       focusBack="keyboard"
       contentClassName="w-48"
       trigger={
-        <button type="button" aria-label="New folder or project" title="New folder or project" className={cn(HEAD_BUTTON, "w-6 justify-center px-0 data-[state=open]:bg-muted max-md:w-9 max-md:px-0")}>
+        <button type="button" aria-label="New chat, folder or project" title="New chat, folder or project" className={cn(HEAD_BUTTON, "w-6 justify-center px-0 data-[state=open]:bg-muted max-md:w-9 max-md:px-0")}>
           <Plus className="size-3.5 max-md:size-4" aria-hidden="true" />
         </button>
       }
     >
+      <MenuItem icon={<Plus />} onSelect={() => void navigate({ to: APP_ROUTE_PATHS.newChat })}>
+        New chat
+      </MenuItem>
       <MenuItem icon={<FolderPlus />} onSelect={() => openFolderDialog({ kind: "new", parent: null })}>
         New folder…
       </MenuItem>
