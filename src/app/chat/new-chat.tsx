@@ -25,7 +25,7 @@ import { FolderGlyph } from "@/app/folders/FolderGlyph";
 import { useFolderTree } from "@/app/folders/folders";
 import { folderColor, holdsChatOf } from "../../../shared/sidebar-folders";
 import { enqueueNewChat, newChatQueueSnapshot, subscribeNewChatQueue, type NewChatBranchSource, type NewChatSubmission } from "./new-chat-queue";
-import { NewChatQueueList } from "./new-chat-queue-view";
+import { StartedChats } from "./started-chats-view";
 import { ProjectHistoryNotice } from "@/app/components/ProjectHistoryNotice";
 import { ProjectAccount } from "@/app/project/ProjectAccount";
 import { inDesktop } from "@/app/desktop/bridge";
@@ -76,7 +76,8 @@ const continuesRemote = (choice: ChosenNewBranch) => choice.source.type === "rem
  * New Chat. Its composer hands each message to the first-message queue
  * under it (new-chat-queue.ts), which creates the branch and the chat,
  * waits for the worker, uploads the files and sends, while the composer is
- * free for the next chat; a sent message's slot becomes a link to its chat,
+ * free for the next chat; a sent message becomes a row of the chats the user
+ * started, which are there on each of their devices (started-chats-view.tsx),
  * or, with Open chat when sent (new-chat-open-when-sent.ts), the chat opens.
  * Create empty chat hands the queue a chat without a message: it is created
  * where the composer's message would go, and no agent starts.
@@ -790,7 +791,7 @@ export function NewChatPage() {
             </p>
           ) : null}
         </div>
-        <NewChatQueueList onMoveToDrafts={(entry, id) => openMovedDraft({ id, message: entry.message, workerLabel: entry.workerLabel, ...(entry.browserId ? { browserId: entry.browserId } : {}) })} />
+        <StartedChats onMoveToDrafts={(entry, id) => openMovedDraft({ id, message: entry.message, workerLabel: entry.workerLabel, ...(entry.browserId ? { browserId: entry.browserId } : {}) })} />
       </div>
     </main>
   );

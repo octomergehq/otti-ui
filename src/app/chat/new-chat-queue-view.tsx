@@ -1,21 +1,19 @@
 /**
- * New Chat's first-message queue, under its composer: each message
- * submitted there with its destination (a project's branch, or no project: a
- * workspace chat) and its progress (creating the
- * project, for the setup checklist's first task, creating the branch, creating
- * the chat, waiting for the worker, transferring files, sending), its failure
- * with Retry, and Remove. Once a message is sent (or saved as the chat's
- * draft), its slot becomes a link to the chat, until the chat is deleted: then
- * it says so instead. An empty chat (Create empty chat) has no message: its
- * slot becomes the link once the chat is created. The setup checklist's Ready
- * step shows the entries it started (`ids`).
+ * New Chat's first-message queue: each message on its way with its destination (a project's branch, or no project: a
+ * workspace chat) and its progress (creating the project, for the setup checklist's first task, creating the branch,
+ * creating the chat, waiting for the worker, transferring files, sending), its failure with Retry, and Remove. Once it is
+ * sent (or saved as the chat's draft, or its empty chat is created), its row becomes that of the chat it started
+ * (started-chat-row.tsx).
+ *
+ * New Chat shows the queue on top of the chats the user started on any device (started-chats-view.tsx, `StartedRows`).
+ * The launch dialog and the setup checklist's Ready step show the entries they started (`NewChatQueueList`).
  *
  * A long message shows all of itself on demand. A failed one says that it is
  * kept in this browser, copies its text, and, in New Chat, goes back to the
  * drafts before its chat exists (Move to drafts): × on such a message
  * offers that too, before it deletes it.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "@richie-router/react";
 import {
   AlertCircle,
@@ -23,7 +21,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleDashed,
-  FilePen,
   FolderOpen,
   GitBranch,
   HardDriveDownload,
@@ -36,11 +33,9 @@ import {
   Trash2,
   Undo2,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
-import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useCreationStep } from "@/app/branch/creation-progress";
 import { useImportProgressText } from "@/app/components/use-import-progress";
@@ -60,14 +55,17 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { WorkItemLinks } from "@/app/components/WorkItemLinks";
 import { useProjectIcons } from "@/app/project/use-project-icons";
 import { NoProjectTile, ProjectTile } from "@/app/sidebar/ProjectTile";
+import { useMinuteClock } from "@/app/sidebar/row-age";
 import { modelMakerOf } from "../../../shared/model-maker";
+import { STARTED_CHATS_SHOWN } from "../../../shared/started-chats";
 import { runOptionLabels } from "@ricsam/r5d-api/model-options";
 import { APP_ROUTE_PATHS } from "../route-paths";
 import { PlanLinkText, useStorageRefusalRefresh } from "../billing/ComposerStorageNotice";
 import { withReferenceNames } from "./artifact-reference";
+import { StartedChatRow, type StartedChatView } from "./started-chat-row";
+import { dismissStartedChat, useStartedChats } from "./started-chats";
 import {
   canMoveNewChatEntryToDrafts,
-  markNewChatsDeleted,
   moveNewChatEntryToDrafts,
   newChatQueueSnapshot,
   removeNewChatEntry,
@@ -107,10 +105,17 @@ function stepsOf(entry: NewChatQueueEntry): NewChatQueueStep[] {
 /** Whether the entry's chat exists: its steps after creating the project, the branch and the chat. */
 const chatCreated = (entry: NewChatQueueEntry) => entry.step !== "project" && entry.step !== "branch" && entry.step !== "session";
 
-/** The message's first line, with its references as the names of their files and skills. */
-function firstLine(message: string, sessionId: string): string {
-  return withReferenceNames(message.split("\n").find((candidate) => candidate.trim())?.trim() ?? "", sessionId);
-}
+const KIND = { send: "sent", draft: "draft", empty: "empty" } as const;
+
+/** The chat a done entry started, as the server's list has it (`getStartedChats`). */
+export const startedChatOf = (entry: NewChatQueueEntry): StartedChatView => ({
+  id: entry.id,
+  kind: KIND[entry.kind],
+  title: (entry.message.split("\n").find((line) => line.trim())?.trim() ?? "") || entry.files.map((file) => file.filename).join(", "),
+  project: entry.project && { id: entry.project.id, slug: entry.project.slug },
+  branchName: entry.branchName || null,
+  createdAt: entry.createdAt,
+});
 
 function percent(live: NewChatQueueLive | undefined): string | null {
   const progress = live?.progress;
@@ -118,47 +123,51 @@ function percent(live: NewChatQueueLive | undefined): string | null {
   return `${Math.floor((progress.uploadedBytes / progress.totalBytes) * 100)}%`;
 }
 
-/** The chats one check names at most: the server's limit (`getDeletedChats`). The queue keeps 8 sent entries. */
-const DELETED_CHECK_MAX_IDS = 50;
-
-/**
- * Whether the chats of the sent entries shown were deleted anywhere: on another device, by an agent, or with
- * their branch or project. This browser's own deletions mark their entries as they delete (`markNewChatsDeleted`);
- * the server answers for the rest (`getDeletedChats`) when the list shows them, and again whenever the change feed
- * says the user's chats changed (its `sessions` family refreshes the query). The entries it names say from then on,
- * in every tab of this browser, that their chat was deleted. It names only deleted chats of the signed-in user, so a
- * failed check, or another account's entries in a browser it shares, change nothing.
- */
-function useDeletedChatsCheck(entries: readonly NewChatQueueEntry[]) {
-  const asked = entries
-    .filter((entry) => entry.status === "done" && !entry.chatDeleted)
-    .map((entry) => entry.id)
-    .sort()
-    .slice(0, DELETED_CHECK_MAX_IDS)
-    .join(",");
-  const check = api.getDeletedChats.useQuery({ queryKey: ["getDeletedChats", asked], queryData: { query: { ids: asked } }, enabled: asked !== "", staleTime: 0 });
-  const deleted = check.data?.payload.sessionIds;
-  useEffect(() => {
-    if (deleted?.length) markNewChatsDeleted({ sessionIds: deleted });
-  }, [deleted]);
+/** What the entries `ids` names came to: those the launch dialog or the setup checklist started. With `onMoveToDrafts`, a
+ * failed message that has no chat yet can go back to New Chat's drafts: the caller then opens the draft it became. */
+export function NewChatQueueList({ ids, onMoveToDrafts }: { ids: readonly string[]; onMoveToDrafts?: MoveToDrafts }) {
+  const { entries } = useSyncExternalStore(subscribeNewChatQueue, newChatQueueSnapshot, newChatQueueSnapshot);
+  const shown = entries.filter((entry) => ids.includes(entry.id));
+  // The server's list says which of the chats they started are gone since: their entries then go too.
+  useStartedChats(STARTED_CHATS_SHOWN, shown.some((entry) => entry.status === "done"));
+  if (!shown.length) return null;
+  return (
+    <section aria-label="Chats you started" className="@container/chats">
+      <StartedRows entries={shown.filter((entry) => entry.status !== "done")} chats={shown.filter((entry) => entry.status === "done").map(startedChatOf)} onDismiss={dismissChat} onMoveToDrafts={onMoveToDrafts} />
+    </section>
+  );
 }
 
-/** The queue's entries, newest first: every one, or only those `ids` names (the ones the setup checklist started).
- * With `onMoveToDrafts` (New Chat), a failed message that has no chat yet can go back to the drafts: the page then
- * opens the draft it became. */
-export function NewChatQueueList({
-  ids,
+const newestFirst = (a: { createdAt: string }, b: { createdAt: string }) => b.createdAt.localeCompare(a.createdAt);
+
+export type MoveToDrafts = (entry: NewChatQueueEntry, draftId: string) => void;
+
+/** Dismisses a started chat's row: here, where the queue still holds its entry, and on every device. */
+export function dismissChat(id: string) {
+  void removeNewChatEntry(id);
+  void dismissStartedChat(id);
+}
+
+/** The rows of started chats, newest first: the entries of the queue that aren't done (`entries`), which may need the
+ * user, before the chats (`chats`). */
+export function StartedRows({
+  entries,
+  chats,
+  onDismiss,
   onMoveToDrafts,
-}: { ids?: readonly string[]; onMoveToDrafts?: (entry: NewChatQueueEntry, draftId: string) => void } = {}) {
-  const { entries: all, live } = useSyncExternalStore(subscribeNewChatQueue, newChatQueueSnapshot, newChatQueueSnapshot);
+}: {
+  entries: readonly NewChatQueueEntry[];
+  chats: readonly StartedChatView[];
+  onDismiss?: (id: string) => void;
+  onMoveToDrafts?: MoveToDrafts;
+}) {
+  const { live } = useSyncExternalStore(subscribeNewChatQueue, newChatQueueSnapshot, newChatQueueSnapshot);
+  const now = useMinuteClock(chats.length > 0);
+  const icons = useProjectIcons();
   const [removing, setRemoving] = useState<NewChatQueueEntry | null>(null);
   // Moves under way, and why one failed (the entry then stays), by entry id.
   const [moving, setMoving] = useState<ReadonlySet<string>>(() => new Set());
   const [moveErrors, setMoveErrors] = useState<ReadonlyMap<string, string>>(() => new Map());
-  const entries = ids ? all.filter((entry) => ids.includes(entry.id)) : all;
-  useDeletedChatsCheck(entries);
-  if (!entries.length) return null;
-  const ordered = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const movable = (entry: NewChatQueueEntry) => !!onMoveToDrafts && canMoveNewChatEntryToDrafts(entry);
   const moveToDrafts = async (entry: NewChatQueueEntry) => {
     if (!onMoveToDrafts || moving.has(entry.id)) return;
@@ -184,24 +193,23 @@ export function NewChatQueueList({
   const removingMovable = removing !== null && movable(removing);
   const removingFiles = removing?.files.length ?? 0;
   return (
-    <section aria-label="Chats you started" className="space-y-2">
+    <>
       <ul className="space-y-2">
-        {ordered.map((entry) =>
-          entry.status === "done" ? (
-            <SentEntry key={entry.id} entry={entry} />
-          ) : (
-            <QueuedEntry
-              key={entry.id}
-              entry={entry}
-              live={live.get(entry.id)}
-              // An empty chat has nothing to lose: it goes at once.
-              onRemove={() => (entry.kind === "empty" ? void removeNewChatEntry(entry.id) : setRemoving(entry))}
-              onMoveToDrafts={movable(entry) ? () => void moveToDrafts(entry) : undefined}
-              moving={moving.has(entry.id)}
-              moveError={moveErrors.get(entry.id) ?? null}
-            />
-          ),
-        )}
+        {entries.toSorted(newestFirst).map((entry) => (
+          <QueuedEntry
+            key={entry.id}
+            entry={entry}
+            live={live.get(entry.id)}
+            // An empty chat has nothing to lose: it goes at once.
+            onRemove={() => (entry.kind === "empty" ? void removeNewChatEntry(entry.id) : setRemoving(entry))}
+            onMoveToDrafts={movable(entry) ? () => void moveToDrafts(entry) : undefined}
+            moving={moving.has(entry.id)}
+            moveError={moveErrors.get(entry.id) ?? null}
+          />
+        ))}
+        {chats.toSorted(newestFirst).map((chat) => (
+          <StartedChatRow key={chat.id} chat={chat} icon={chat.project ? icons.get(chat.project.id) : undefined} now={now} onDismiss={onDismiss && (() => onDismiss(chat.id))} />
+        ))}
       </ul>
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
@@ -263,80 +271,7 @@ export function NewChatQueueList({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
-  );
-}
-
-/** Where the entry's chat is, as its line names it: its project and branch, or a workspace chat. */
-const placeText = (entry: NewChatQueueEntry) => (entry.project ? `${entry.project.slug} / ${entry.branchName}` : "No project");
-
-/** A link to the entry's chat, which exists: on its project's branch, or a workspace chat. */
-function ChatLink({ entry, className, title, children }: { entry: NewChatQueueEntry; className?: string; title?: string; children: ReactNode }) {
-  return entry.project ? (
-    <Link to={APP_ROUTE_PATHS.branchChat} params={{ projectId: entry.project.id, branchName: entry.branchName, sessionId: entry.id }} className={className} title={title}>
-      {children}
-    </Link>
-  ) : (
-    <Link to={APP_ROUTE_PATHS.workspaceChat} params={{ sessionId: entry.id }} className={className} title={title}>
-      {children}
-    </Link>
-  );
-}
-
-/** What became of a done entry: its slot's mark and first word. */
-const DONE: Record<NewChatQueueEntry["kind"], { icon: LucideIcon; label: string }> = {
-  send: { icon: Check, label: "Sent" },
-  draft: { icon: FilePen, label: "Draft saved" },
-  empty: { icon: MessageSquareDashed, label: "Created" },
-};
-
-/** A sent (or saved) message, or an empty chat that was created: its slot is a link to its chat, or, once the chat was
- * deleted, its first line without a link, saying that the chat was deleted, until it is dismissed. */
-function SentEntry({ entry }: { entry: NewChatQueueEntry }) {
-  const { icon: Icon, label } = DONE[entry.kind];
-  const preview = entry.kind === "empty" ? "Empty chat" : firstLine(entry.message, entry.id) || "Attached files";
-  const where = placeText(entry);
-  const deleted = !!entry.chatDeleted;
-  // Where it went, as its line names it: "Sent in web-app / main", "Sent in Chats".
-  const done = `${label} in ${where}`;
-  const line = (
-    <>
-      <span className="text-muted-foreground">{label}:</span> {preview}
-      <span className="text-muted-foreground"> · {where}</span>
     </>
-  );
-  return (
-    <li
-      className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 text-sm"
-      data-queue-entry={entry.id}
-      data-queue-status="done"
-      data-queue-chat={deleted ? "deleted" : undefined}
-    >
-      <Icon className={cn("size-4 shrink-0", deleted ? "text-muted-foreground" : "text-emerald-600 dark:text-emerald-400")} aria-hidden="true" />
-      {deleted ? (
-        <>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground" title={`${done}. Its chat has been deleted.`}>
-            {line}
-          </span>
-          <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Chat deleted</span>
-        </>
-      ) : (
-        <ChatLink entry={entry} className="min-w-0 flex-1 truncate hover:underline" title={`${done}: open the chat`}>
-          {line}
-        </ChatLink>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="size-7 shrink-0 cursor-pointer text-muted-foreground"
-        aria-label="Dismiss"
-        title="Dismiss"
-        onClick={() => void removeNewChatEntry(entry.id)}
-      >
-        <X className="size-3.5" />
-      </Button>
-    </li>
   );
 }
 

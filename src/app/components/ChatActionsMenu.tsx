@@ -77,7 +77,6 @@ import { getChatSessionHref, getChatSessionTextHref, navigateToChatSession } fro
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { chatSessionQueryKey } from "@/app/chat/chat-session-registry";
 import { deleteChat } from "@/app/chat/deleted-chats";
-import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { useChatTeam } from "@/app/project/project-team";
 import { accountOf, AccountScope, useAccount, type AccountTeam } from "@/app/account-scope";
 import { ShareDialog, invalidateShares, listOf, useTargetShares } from "@/app/teams/share-dialog";
@@ -384,8 +383,6 @@ export function ChatActionsMenu({
       await deleteChat(chat.id, () => deleteMutation.mutateAsync({ params: { sessionId: chat.id } })).catch((cause: unknown) => {
         if (!isErrorResponse(cause) || cause.status !== 404) throw cause;
       });
-      // New Chat's slot of the message that started it says that it was deleted.
-      markNewChatsDeleted({ sessionIds: [chat.id] });
       if (pins?.isSessionPinned(chat.id) && projectTarget) pins.toggleSessionPin(chat.id, projectTarget.projectId);
       setDialog(null);
       // At once: a preview showing it moves on instead of polling a deleted chat.

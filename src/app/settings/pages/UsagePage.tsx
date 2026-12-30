@@ -40,7 +40,6 @@ import { countBranches, countFiles, formatSize, isIdleBranch, IDLE_SUGGESTION_DA
 import { usePrimaryBranch, useProjectBranchList } from "@/app/archive/use-archive";
 import { getChatSessionHref, navigateToChatSession } from "@/app/chat/session-navigation";
 import { deleteChat } from "@/app/chat/deleted-chats";
-import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { DeleteChatProcesses, refreshChatLists } from "@/app/components/ChatActionsMenu";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import type { ProjectUsageView, StorageView, UsageByProjectView, UsageConversationsView, UsageView } from "../../../../contract";
@@ -871,7 +870,6 @@ function DeleteConversationDialog({ conversation, onClose }: { conversation: Usa
     setError(null);
     try {
       await deleteChat(conversation.sessionId, () => mutation.mutateAsync({ params: { sessionId: conversation.sessionId } }));
-      markNewChatsDeleted({ sessionIds: [conversation.sessionId] });
       if (conversation.target.type === "project" && pins?.isSessionPinned(conversation.sessionId)) pins.toggleSessionPin(conversation.sessionId, conversation.target.projectId);
       onClose();
       await Promise.all([

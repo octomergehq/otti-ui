@@ -83,6 +83,7 @@ import { CHAT_FILTER_MAX_LENGTH } from "./shared/chat-filter";
 import { SECTION_ID_MAX_LENGTH, SECTIONS_MAX_LENGTH } from "./shared/sidebar-sections";
 import { MEMBER_SHARES_MAX, TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
 import { SESSION_TABLE_FILTER_MAX_LENGTH, SESSION_TABLE_KINDS, SESSION_TABLE_OPEN_MAX_LENGTH, SESSION_TABLE_SEARCH_MAX_LENGTH, SESSION_TABLE_SORTS } from "./shared/session-table";
+import { STARTED_CHATS_MAX, STARTED_CHATS_SHOWN } from "./shared/started-chats";
 import { SESSION_WAKE_EVENT_REASONS } from "./shared/session-wait";
 import { TRANSCRIPT_LINK_KINDS } from "./shared/transcript-link";
 import { CONVERSATION_SEARCH_KINDS, CONVERSATION_SEARCH_MAX_LIMIT, CONVERSATION_SEARCH_MAX_QUERY_LENGTH, SEARCH_FROM, SESSION_SEARCH_MAX_PAGE, SESSION_SEARCH_SORTS } from "./shared/conversation-search";
@@ -4331,6 +4332,25 @@ const sessionTableSchema = z.object({
   teams: z.array(readingTeamSchema.extend({ role: teamRoleSchema })),
 });
 export type SessionTableResponse = z.infer<typeof sessionTableSchema>;
+/** What New Chat brings to a chat it creates next: its first message, or a draft. It can wait for a worker and for files
+ * first. Until it is there, New Chat's list leaves the chat out on the user's other devices. */
+const chatStartSchema = z.enum(["message", "draft"]);
+/** A chat the user started, as New Chat's list shows it. */
+const startedChatSchema = z.object({
+  id: z.string(),
+  /** Its first message was sent; or it holds only a draft; or nothing yet. */
+  kind: z.enum(["sent", "draft", "empty"]),
+  /** The first line of its first message, or of its draft, as written: a file's reference in it is one still. Of a
+   * message without text, the names of its files; without either, the chat's name. Empty for a chat with none of them. */
+  title: z.string(),
+  /** Null for a chat without a project. */
+  project: z.object({ id: z.string(), slug: z.string() }).nullable(),
+  branchName: z.string().nullable(),
+  createdAt: z.string(),
+  /** The user dismissed it, on any of their devices. */
+  dismissed: z.boolean(),
+});
+export type StartedChat = z.infer<typeof startedChatSchema>;
 /** One group of the table, open: its session first, then its rows. */
 const sessionTableGroupSchema = z.object({
   /** The group's session (its family as it is now), then its first rows and
@@ -9522,21 +9542,27 @@ export const contract = defineContract({
       }),
     },
   },
-  // Which of the given chats the user deleted: of the IDs asked
-  // (comma-separated, at most 50, else a 400), those of their own chats that
-  // were deleted, on their own or with their branch, project or account, as
-  // their deletion recorded it (the record stays after the chat is erased),
-  // in the order asked. Any other is left out: a chat that exists, someone
-  // else's, or none at all. New Chat's sent slots ask, so that one whose chat
-  // was deleted says so instead of linking to it; the change feed's
-  // `sessions` family refreshes it.
-  getDeletedChats: {
+  // The chats the user started in the app, newest first: New Chat's list, the
+  // same on each of their devices. Those from New Chat, a launch link or the
+  // setup checklist, archived ones among them, their own and those they
+  // started in a team's own account; not what agents, schedules or `otti`
+  // started. `more`: there are more than `limit`.
+  getStartedChats: {
     type: "standard",
     method: "GET",
-    path: "/chats/deleted",
-    query: z.object({ ids: z.string().min(1).max(10_000) }),
-    responses: { [Status.OK]: z.object({ sessionIds: z.array(z.string()) }) },
-    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }) },
+    path: "/chats/started",
+    query: z.object({ limit: z.coerce.number().int().min(1).max(STARTED_CHATS_MAX).default(STARTED_CHATS_SHOWN) }),
+    responses: { [Status.OK]: z.object({ chats: z.array(startedChatSchema), more: z.boolean() }) },
+  },
+  // Dismiss chats from New Chat's list, on every device. The chats stay as
+  // they are.
+  dismissStartedChats: {
+    type: "standard",
+    method: "POST",
+    path: "/chats/started/dismiss",
+    body: z.object({ sessionIds: z.array(z.string().min(1)).min(1).max(100) }),
+    responses: { [Status.OK]: z.object({ success: z.boolean() }) },
+    errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
   },
   // Mark chats seen (opened, Mark as read) or unread (Mark as unread), one or
   // a selection of them.
@@ -9678,6 +9704,7 @@ export const contract = defineContract({
       browserId: z.string().min(1).max(200).optional(),
       // The folder of the user's sidebar the chat starts in. One gone meanwhile is left out.
       folderId: z.string().max(100).optional(),
+      startsWith: chatStartSchema.optional(),
     }),
     responses: {
       [Status.Created]: z.object({
@@ -9709,6 +9736,7 @@ export const contract = defineContract({
       branchName: z.string(), // Git branch for this session (default: "main")
       // The folder of the user's sidebar the chat starts in. One gone meanwhile, or in another project, is left out.
       folderId: z.string().max(100).optional(),
+      startsWith: chatStartSchema.optional(),
       // A session started from a launch link: the tracker items it works on, by what
       // identifies them (a snapshot stays in the dialog), and a read-only share with one of the caller's teams,
       // added with the session. A session with work items and no name is named after them.

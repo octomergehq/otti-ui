@@ -25,7 +25,6 @@ import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { ShareDialog } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
-import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { deletionRetryText, sendDeletion } from "@/app/components/projects-sidebar-deletion";
@@ -173,7 +172,6 @@ export function DeleteProjectDialog({ project, label, onClose }: { project: { id
         const remaining = pins.pinnedItems.filter((item) => !(item.type === "project" && item.id === project.id) && !(item.type === "session" && item.projectId === project.id));
         if (remaining.length !== pins.pinnedItems.length) pins.setPinnedItems(remaining);
       }
-      markNewChatsDeleted({ projectId: project.id });
       onClose();
       if (location.pathname.includes(`/${project.id}`)) navigate({ to: APP_ROUTE_PATHS.home });
       await Promise.all([queryClient.invalidateQueries({ queryKey: ["getProjects"] }), queryClient.invalidateQueries({ queryKey: ["getRecentChats"] })]);

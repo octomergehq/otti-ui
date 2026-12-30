@@ -7,7 +7,6 @@
  */
 import { client, isErrorResponse, queryClient } from "@/api/client";
 import { deleteChat } from "@/app/chat/deleted-chats";
-import { markNewChatsDeleted } from "@/app/chat/new-chat-queue";
 import type { SidebarPins } from "./sidebar-pins";
 
 export type ChatToDelete = { sessionId: string; projectId: string | null };
@@ -37,7 +36,6 @@ export async function deleteChatsInOrder<T extends ChatToDelete>(
     }
   }
   onProgress?.(items.length, items.length);
-  markNewChatsDeleted({ sessionIds: deleted });
   const unpin = items.flatMap((item) => (item.projectId && deleted.has(item.sessionId) && pins?.isSessionPinned(item.sessionId) ? [{ sessionId: item.sessionId, projectId: item.projectId }] : []));
   if (unpin.length) pins?.setSessionPins(unpin, false);
   onDeleted?.(deleted);

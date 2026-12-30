@@ -31,6 +31,7 @@ import { createLatestFrameCoalescer } from "./frame-coalescer";
 import { followChatTabState } from "./chat-tab-title";
 import { buildEditedUserMessagePayload, type MessageEdit } from "./edited-message";
 import { forgetNewChatMessage } from "./new-chat-queue";
+import { forgetStartedChats } from "./started-chats";
 import { forgetSentPrompt } from "./prompt-history";
 import { promptTargetFields, type PromptTarget } from "./prompt-target";
 import { acquireChatSessionClient, chatSessionQueryKey, teamChatSessionQueryKey } from "./chat-session-registry";
@@ -306,6 +307,7 @@ export function useChat({
       if (deletion.kind !== "item") return;
       forgetSentPrompt(deletion.itemId);
       forgetNewChatMessage(deletion.itemId);
+      forgetStartedChats();
     },
     [client],
   );
