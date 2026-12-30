@@ -1,7 +1,7 @@
 /**
- * The setup inside the desktop app on Windows, where one click isn't enough: the app connects the computer as one that
- * runs agents' commands and holds no projects, and the agents' connector runs in WSL only. So the steps say what a chat
- * needs, and lead to the ways that give it: a worker that is started in a terminal, on this computer or on a server.
+ * The setup inside the desktop app on Windows, where one click isn't enough: the agents' connector runs in WSL only, and
+ * an app until 0.1.17 connects the computer as one that runs agents' commands and holds no projects. So the steps say what
+ * a chat needs, and lead to the ways that give it: a worker that is started in a terminal, on this computer or on a server.
  */
 import { DocsLink, CopyCommand } from "@/app/settings/settings-ui";
 import { StepLead } from "../onboarding-ui";

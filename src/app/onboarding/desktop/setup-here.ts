@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { desktop, desktopErrorText, type DesktopPlatform, type LocalClientKind, type LocalClientStatus } from "@/app/desktop/bridge";
 import { useAgentsComing } from "@/app/desktop/approved-agents";
-import { refreshAppSettings } from "@/app/desktop/clients";
+import { refreshAppSettings, workerIsRemote } from "@/app/desktop/clients";
 import { desktopState, setDesktopState, useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
 import { connectProgress, latestRun, startBegan } from "./client-log";
 
@@ -45,6 +45,8 @@ export type ClientHere = {
 
 export type SetupHere = {
   platform: DesktopPlatform;
+  /** Whether the app's worker keeps the account's projects here, which a chat needs (`workerIsRemote`). */
+  keepsProjects: boolean;
   /** The name its agents connect under unless the person gives them another: the computer's own. */
   name: string;
   /** Whether the app's sign-in has Full access, which a worker here takes, and reading which agents are signed in. */
@@ -184,5 +186,5 @@ export function useSetupHere(): SetupHere | null {
   const browser = useClientHere("browser", capable);
   const connect = useClientHere("connect", capable);
   if (!info || !capable) return null;
-  return { platform: info.platform, name: info.hostname.replace(/\.local\.?$/i, ""), fullAccess: account?.canRunWorker !== false, worker, browser, connect };
+  return { platform: info.platform, keepsProjects: !workerIsRemote(), name: info.hostname.replace(/\.local\.?$/i, ""), fullAccess: account?.canRunWorker !== false, worker, browser, connect };
 }

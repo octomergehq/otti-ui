@@ -1,7 +1,7 @@
 /**
- * What the composer says in the desktop app on a Mac or Linux while no computer of the account can take a message: one
- * button connects this computer, as the setup's step does, and the notice follows that until the computer is in the
- * account's list. `elsewhere` is what it says in a browser, and on Windows, where the app's own can't hold a chat.
+ * What the composer says in the desktop app while no computer of the account can take a message: one button connects this
+ * computer, as the setup's step does, and the notice follows that until the computer is in the account's list. `elsewhere`
+ * is what it says in a browser, and in an app whose own can't hold a chat.
  */
 import type { ReactNode } from "react";
 import { Link } from "@richie-router/react";
@@ -19,7 +19,7 @@ export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
   const info = useDesktopInfo();
   const here = useSetupHere();
   if (inDesktop && !info) return null;
-  if (!here || here.platform === "win32") return elsewhere;
+  if (!here?.keepsProjects) return elsewhere;
 
   const { phase, problem, run, start } = here.worker;
   if (phase === "reading") return null;

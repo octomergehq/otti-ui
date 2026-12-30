@@ -12,8 +12,9 @@
  *
  * Inside the desktop app the step is this computer first, which the app
  * connects with one button (desktop/ComputerHere.tsx); that flow is one step
- * further away, for a server or another computer. On Windows, where the app's
- * own can't hold projects, the step says what can, and leads with that flow.
+ * further away, for a server or another computer. In an app whose own can't
+ * hold projects (for Windows until 0.1.17), the step says what can, and leads
+ * with that flow.
  */
 import { useState } from "react";
 import { ArrowRight } from "lucide-react";
@@ -36,7 +37,7 @@ export function HostStep({ ctx }: { ctx: StepContext }) {
   const now = machineReadNow(payload?.serverTime, ctx.facts.workersRead);
   const hasWorker = workers.length > 0;
   const { here } = ctx;
-  if (here && here.platform !== "win32") return <ThisComputerStep ctx={ctx} here={here} />;
+  if (here?.keepsProjects) return <ThisComputerStep ctx={ctx} here={here} />;
 
   return (
     <div className="min-w-0 space-y-5">

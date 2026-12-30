@@ -85,7 +85,7 @@ export function AccountSection() {
           label="Access"
           note={
             account.canRunWorker
-              ? `Full access: this computer can run your ${worker} and browser.`
+              ? "Full access: this computer can run commands and a browser for your agents."
               : `This sign-in can't run a ${worker} on this computer. Allow Full access in your browser to run one.`
           }
           control={

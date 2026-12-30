@@ -63,4 +63,5 @@ export function connectProgress(log: string): ConnectProgress {
 }
 
 /** Whether a worker's words say that it found no Git to run. */
-export const gitMissing = (text: string | null | undefined) => /\/usr\/bin\/git\b[\s\S]{0,40}did not report a Git version|(?:spawn|ENOENT|EACCES)[^\n]*\/usr\/bin\/git/i.test(text ?? "");
+export const gitMissing = (text: string | null | undefined) =>
+  /\/usr\/bin\/git\b[\s\S]{0,40}did not report a Git version|(?:spawn|ENOENT|EACCES)[^\n]*\/usr\/bin\/git|found no Git for Windows/i.test(text ?? "");

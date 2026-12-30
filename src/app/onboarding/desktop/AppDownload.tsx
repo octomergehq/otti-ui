@@ -1,11 +1,12 @@
 /**
- * The top of the setup in a browser on a Mac or a Linux computer: the desktop app, which sets this computer up with one
- * button per step, where the page can only show commands. The steps below it are the way without the app. Not on a phone, on Windows, whose app can't hold projects, or
- * where the installation publishes no app.
+ * The top of the setup in a browser on a computer: the desktop app, which sets this computer up with one button per
+ * step, where the page can only show commands. The steps below it are the way without the app. Not on a phone, or where
+ * the installation publishes no app; on Windows once the newest app can do it there.
  */
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
+import { client } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { STEP_BUTTON } from "../onboarding-ui";
@@ -15,7 +16,8 @@ const DOWNLOADS = "/download/otti-desktop/";
 type Architecture = "arm" | "x86";
 /** What most people on such a computer want, and what the others do. `detail` says who the first is for, where the link
  * beside it doesn't. */
-type Package = { file: string; detail?: string; other: { file: string; label: string } };
+type Package = { file: string; detail?: string; other?: { file: string; label: string } };
+const WINDOWS_INSTALLER: Package = { file: "setup-x64.exe" };
 const PACKAGES = {
   mac: {
     arm: { file: "mac-arm64.dmg", other: { file: "mac-x64.dmg", label: "For a Mac with Intel" } },
@@ -25,10 +27,13 @@ const PACKAGES = {
     x86: { file: "linux-amd64.deb", detail: ".deb for Debian and Ubuntu", other: { file: "linux-x86_64.AppImage", label: "AppImage for Fedora, Arch and others" } },
     arm: { file: "linux-arm64.deb", detail: ".deb for Debian and Ubuntu", other: { file: "linux-arm64.AppImage", label: "AppImage for Fedora, Arch and others" } },
   },
+  windows: { x86: WINDOWS_INSTALLER, arm: WINDOWS_INSTALLER },
 } satisfies Record<string, Record<Architecture, Package>>;
-const PLATFORM_NAMES = { mac: "Mac", linux: "Linux" } as const;
+const PLATFORM_NAMES = { mac: "Mac", linux: "Linux", windows: "Windows" } as const;
 /** The processor where the browser doesn't tell: what most of them have. */
-const USUAL: Record<keyof typeof PACKAGES, Architecture> = { mac: "arm", linux: "x86" };
+const USUAL: Record<keyof typeof PACKAGES, Architecture> = { mac: "arm", linux: "x86", windows: "x86" };
+/** The first app for Windows whose worker keeps projects. The setup in an earlier one leads back to a terminal. */
+const WINDOWS_SINCE = "0.1.18";
 
 export type AppOffer = { platform: keyof typeof PACKAGES; architecture: Architecture };
 
@@ -37,6 +42,7 @@ function thisPlatform(): AppOffer["platform"] | null {
   if (typeof navigator === "undefined") return null;
   const agent = navigator.userAgent;
   if (/Macintosh/.test(agent)) return navigator.maxTouchPoints > 1 ? null : "mac";
+  if (/Windows NT/.test(agent)) return "windows";
   return /Linux/.test(agent) && !/Android/.test(agent) ? "linux" : null;
 }
 
@@ -47,16 +53,23 @@ async function thisArchitecture(): Promise<Architecture | null> {
   return architecture === "arm" || architecture === "x86" ? architecture : /aarch64|arm64/.test(navigator.userAgent) ? "arm" : null;
 }
 
+/** Whether the server has an app that sets such a computer up. */
+async function hasApp(platform: AppOffer["platform"]): Promise<boolean> {
+  if (platform === "windows") {
+    const { latestAppVersion } = (await client.getDesktopBootstrap({})).payload.desktop;
+    return latestAppVersion !== null && latestAppVersion.localeCompare(WINDOWS_SINCE, undefined, { numeric: true }) >= 0;
+  }
+  // The links lead on to the release's files; a server without them answers that there is no such page.
+  const { type } = await fetch(`${DOWNLOADS}release.json`, { method: "HEAD", redirect: "manual" });
+  return type === "opaqueredirect";
+}
+
 /** The app to offer here, or null: while `wanted` is false, on another computer, and where the server has none. */
 export function useAppOffer(wanted: boolean): AppOffer | null {
   const platform = thisPlatform();
   const offer = useQuery({
     queryKey: ["desktopAppOffer"],
-    queryFn: async (): Promise<AppOffer | null> => {
-      // The links lead on to the release's files; a server without them answers that there is no such page.
-      const { type } = await fetch(`${DOWNLOADS}release.json`, { method: "HEAD", redirect: "manual" });
-      return platform && type === "opaqueredirect" ? { platform, architecture: (await thisArchitecture()) ?? USUAL[platform] } : null;
-    },
+    queryFn: async (): Promise<AppOffer | null> => (platform && (await hasApp(platform)) ? { platform, architecture: (await thisArchitecture()) ?? USUAL[platform] } : null),
     enabled: wanted && platform !== null,
     staleTime: Infinity,
     retry: false,
@@ -68,31 +81,38 @@ export function useAppOffer(wanted: boolean): AppOffer | null {
 function nextStep(file: string): string {
   if (file.endsWith(".dmg")) return `Open the downloaded file and drag ${PRODUCT_NAME} to Applications. Then open it and sign in: the setup goes on there.`;
   if (file.endsWith(".deb")) return `Open the downloaded file to install ${PRODUCT_NAME}. Then open it and sign in: the setup goes on there.`;
+  if (file.endsWith(".exe"))
+    return `Open the downloaded file. Windows warns about it, because it isn't signed yet: choose More info, then Run anyway. Once ${PRODUCT_NAME} is installed, open it and sign in: the setup goes on there.`;
   return "Make the downloaded file executable, open it and sign in: the setup goes on there.";
 }
 
 /** The app first, with `children`, the prompt for a coding harness, right under it. */
 export function AppDownload({ offer: { platform, architecture }, children }: { offer: AppOffer; children: ReactNode }) {
-  const app: Package = PACKAGES[platform][architecture];
+  const { file, detail, other }: Package = PACKAGES[platform][architecture];
   const [downloaded, setDownloaded] = useState<string | null>(null);
   const computer = platform === "mac" ? "Mac" : "computer";
   return (
     <section aria-label="Set up with the desktop app" className="mt-5 min-w-0 space-y-3.5 rounded-xl border bg-card p-4 sm:p-5">
       <div className="space-y-0.5">
         <h2 className="text-sm font-semibold leading-snug">Set up this {computer} with the desktop app</h2>
-        <p className="text-[13px] leading-relaxed text-muted-foreground">It connects your agents and this {computer}, without a terminal.</p>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">
+          {/* On Windows the agents themselves connect from WSL. */}
+          It {platform === "windows" ? "gets this computer ready for your agents" : `connects your agents and this ${computer}`}, without a terminal.
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button asChild size="lg" className={STEP_BUTTON}>
-          <a href={`${DOWNLOADS}${app.file}`} onClick={() => setDownloaded(app.file)}>
+          <a href={`${DOWNLOADS}${file}`} onClick={() => setDownloaded(file)}>
             <Download aria-hidden />
             Download {PRODUCT_NAME} for {PLATFORM_NAMES[platform]}
           </a>
         </Button>
-        {app.detail ? <span className="text-sm text-muted-foreground">{app.detail}</span> : null}
-        <a href={`${DOWNLOADS}${app.other.file}`} onClick={() => setDownloaded(app.other.file)} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-          {app.other.label}
-        </a>
+        {detail ? <span className="text-sm text-muted-foreground">{detail}</span> : null}
+        {other ? (
+          <a href={`${DOWNLOADS}${other.file}`} onClick={() => setDownloaded(other.file)} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            {other.label}
+          </a>
+        ) : null}
       </div>
       {downloaded ? (
         <p role="status" className="text-sm">

@@ -1,7 +1,7 @@
 /**
  * This computer's clients inside the desktop app: its worker, remote, browser and Octomerge Connect, which the
- * app installs at the server's release and runs. The app runs one worker of its own, and on macOS and Linux one remote,
- * beside the worker or without it. A worker started with otti-worker, on this computer or in its WSL, is a separate
+ * app installs at the server's release and runs. The app runs one worker of its own, and one remote, beside the worker or
+ * without it. A worker started with otti-worker, on this computer or in its WSL, is a separate
  * worker that never keeps the app from starting its own; the lists mark it "this computer" while it runs here. The
  * worker's (or remote's) state is "external" only while another process holds its state folder.
  */
@@ -17,24 +17,25 @@ const NAMES: Record<LocalClientKind, string> = {
   connect: CREDENTIAL_CLIENT_LABELS[AGENT_HOST_CLIENT],
 };
 
-/** Whether the app's own worker is a remote, as on Windows: it runs agents' commands and holds no workspace (a worker
- * with one is started with otti-worker there). */
-export function workerIsRemote(): boolean {
-  return desktopState().info?.platform === "win32";
-}
-
-/** Whether the app runs a remote beside its worker, or without it: on macOS and Linux, from an app that has one. */
+/** Whether the app runs a remote beside its worker, or without it: an app that has one does. */
 export function runsRemote(): boolean {
   return desktopState().info?.capabilities.includes("local-remote") ?? false;
+}
+
+/** Whether the app's own worker is a remote, as in an app for Windows until 0.1.17: it runs agents' commands and holds no
+ * workspace. */
+export function workerIsRemote(): boolean {
+  return desktopState().info?.platform === "win32" && !runsRemote();
 }
 
 /** Whether it is the app's worker or its remote: otti-worker, which runs agents' commands under a label. */
 export const isWorkerClient = (kind: LocalClientKind): kind is "worker" | "remote" => kind === "worker" || kind === "remote";
 
 /** The clients that run on this computer, in words: "worker, remote, browser and Octomerge Connect", or on Windows, where
- * Octomerge Connect doesn't run, "remote and browser". */
+ * Octomerge Connect doesn't run, "worker, remote and browser". */
 export function clientsInWords(conjunction: "and" | "or" = "and"): string {
-  return workerIsRemote() ? `remote ${conjunction} browser` : `worker, ${runsRemote() ? "remote, " : ""}browser ${conjunction} ${NAMES.connect}`;
+  const names = [...(workerIsRemote() ? ["remote"] : ["worker", ...(runsRemote() ? ["remote"] : [])]), "browser", ...(desktopState().info?.platform === "win32" ? [] : [NAMES.connect])];
+  return `${names.slice(0, -1).join(", ")} ${conjunction} ${names.at(-1)!}`;
 }
 
 /** What a client of this computer is called, as the server's lists call it. */

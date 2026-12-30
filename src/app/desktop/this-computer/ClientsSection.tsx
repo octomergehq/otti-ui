@@ -1,10 +1,10 @@
 /**
  * This computer's worker, remote, browser and Octomerge Connect, one card each: what each is doing, its version against the
  * server's release, Start or Stop (which asks first while agents work on the worker), whether it starts with the app,
- * and its log. The worker card is the app's own worker (on Windows a remote, and called one): workers started with
- * otti-worker are separate. While another process holds the app's worker's state ("external"), its card says so and has
- * no Start or Stop. A client that can't run on this computer only says why. Under them, whether this computer is kept
- * awake while agents work on it, which is one setting for all of them.
+ * and its log. The worker card is the app's own worker: workers started with otti-worker are separate. While another
+ * process holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run
+ * on this computer only says why. Under them, whether this computer is kept awake while agents work on it, which is one
+ * setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Server, Square, type LucideIcon } from "lucide-react";
@@ -49,7 +49,7 @@ function about(kind: LocalClientKind, chromeWhenNeeded: boolean): ReactNode {
   if (kind === "browser") return `Google Chrome on this computer, with its own profile, for agents to use.${chromeWhenNeeded ? " It opens when an agent needs it." : ""}`;
   if (kind === "connect") return "Runs your own coding agents, such as Claude Code, Codex or Antigravity, for this server.";
   if (kind === "remote") return "For chats that run on another worker: their agents can run commands on this computer too. It keeps no copy of your workspace.";
-  if (!workerIsRemote()) return "Where agents run commands and keep your workspace.";
+  if (!workerIsRemote()) return "Your chats run here, and your projects are kept here.";
   return (
     <>
       Agents can run commands on this computer. For chats to run here, <DocsLink page="get-started/windows-worker">run a worker</DocsLink>.

@@ -11,7 +11,7 @@
 import { useEffect } from "react";
 import { toast } from "@/components/ui/toast";
 import { desktop, desktopErrorText, type DesktopPlatform, type EditorSettings, type LocalClientStatus } from "./bridge";
-import { clientBusy, clientCanStart, refreshClients } from "./clients";
+import { clientBusy, clientCanStart, refreshClients, workerIsRemote } from "./clients";
 import { useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "./state";
 
 /** A workspace on this computer: its folder as this computer reaches it, and the worker that keeps it. */
@@ -29,17 +29,18 @@ export function localWorkspaceOf(status: LocalClientStatus | null): LocalWorkspa
   return null;
 }
 
-/** The folder of a project (`projects/<slug>`) or of one of its branches (`projects/<slug>/<branch>`, a branch's
- * `/` a folder) in `workspace`, with the separator of the workspace's own path (`\` for a WSL workspace on Windows). */
-export function localFolderPath(workspace: LocalWorkspace, projectSlug: string, branchName?: string | null): string {
+/** The folder of all projects (`projects`), of a project (`projects/<slug>`) or of one of its branches
+ * (`projects/<slug>/<branch>`, a branch's `/` a folder) in `workspace`, with the separator of the workspace's own path
+ * (`\` on Windows, for a WSL workspace too). */
+export function localFolderPath(workspace: LocalWorkspace, projectSlug?: string, branchName?: string | null): string {
   const separator = workspace.root.startsWith("\\\\") || /^[A-Za-z]:\\/.test(workspace.root) ? "\\" : "/";
   const root = workspace.root.replace(/[\\/]+$/, "");
-  return [root, "projects", projectSlug, ...(branchName ? branchName.split("/") : [])].join(separator);
+  return [root, "projects", ...(projectSlug ? [projectSlug] : []), ...(branchName ? branchName.split("/") : [])].join(separator);
 }
 
 /** Why there is no copy here, in words, with what to do. */
-function noWorkspaceReason(status: LocalClientStatus | null, platform: DesktopPlatform | undefined): string {
-  if (platform === "win32") return "No worker on this computer keeps a copy of your projects. Run one to open them here.";
+function noWorkspaceReason(status: LocalClientStatus | null): string {
+  if (workerIsRemote()) return "No worker on this computer keeps a copy of your projects. Run one to open them here.";
   if (status && clientBusy(status)) return "The worker on this computer is starting.";
   if (status && (status.state === "running" || status.state === "external")) return "The worker on this computer is still making its first copy of your projects.";
   if (status && clientCanStart(status)) return "Start the worker on this computer to keep a copy of your projects here.";
@@ -75,7 +76,7 @@ export function useLocalFolder(projectSlug: string | null | undefined, branchNam
   if (!capable || !projectSlug) return null;
   const workspace = localWorkspaceOf(status);
   if (workspace === undefined) return null;
-  if (!workspace) return { kind: "none", reason: noWorkspaceReason(status, platform) };
+  if (!workspace) return { kind: "none", reason: noWorkspaceReason(status) };
   return { kind: "here", path: localFolderPath(workspace, projectSlug, branchName), workspace };
 }
 

@@ -45,7 +45,8 @@ export function computerState(here: SetupHere, facts: OnboardingFacts): Computer
 }
 
 /** Whether agents can work on this computer, or will be able to without anything more from the person. */
-export const computerComing = (here: SetupHere, computer: ComputerState): boolean => computer.git !== "missing" && (computer.connected || (computer.underWay && here.worker.phase !== "asking"));
+export const computerComing = (here: SetupHere, computer: ComputerState): boolean =>
+  here.keepsProjects && computer.git !== "missing" && (computer.connected || (computer.underWay && here.worker.phase !== "asking"));
 
 function isOldGit(version: string | null | undefined): boolean {
   const [major, minor] = (version ?? "").split(".").map(Number);
@@ -124,6 +125,8 @@ function GitMissing({ platform, again }: { platform: DesktopPlatform; again: () 
     <Trouble title="Git is missing on this computer" actions={<TryAgain onClick={again} />}>
       {platform === "darwin" ? (
         <p>macOS asks to install the command line developer tools, which bring Git. Choose Install there, wait until it's done, then try again.</p>
+      ) : platform === "win32" ? (
+        <p>Agents keep your projects with it. The app downloads it when you try again.</p>
       ) : (
         <>
           <p>Agents keep your projects with it. Install it, then try again. On Ubuntu and Debian:</p>

@@ -222,8 +222,8 @@ function FollowAnywhere({ ctx, projectSlug }: { ctx: StepContext; projectSlug: s
  */
 function useOnTheirWay(ctx: StepContext, models: ConnectionEntry | null, hasWorker: boolean) {
   const hasModel = !!models;
-  // On Windows the app's own can't hold a project.
-  const here = ctx.here?.platform === "win32" ? null : ctx.here;
+  // An app for Windows until 0.1.17 runs nothing that holds a project.
+  const here = ctx.here?.keepsProjects ? ctx.here : null;
   const agents = here ? agentsState(here, ctx.agentHosts?.hosts ?? []) : null;
   const computer = here ? computerState(here, ctx.facts) : null;
   // Signed in here, they are the account's models within moments.
@@ -418,7 +418,7 @@ export function ReadyStep({ ctx }: { ctx: StepContext }) {
   const missing = [onTheirWay.needsModel ? "models" : null, onTheirWay.needsWorker ? "host" : null].filter((step): step is "models" | "host" => !!step);
   /** The step to do first, by what its button is called there. */
   const connectLabel = (step: "models" | "host") =>
-    step === "models" ? (ctx.here ? "Connect your agents" : "Connect your models") : !ctx.here ? "Connect a worker" : ctx.here.platform === "win32" ? "Connect a computer" : "Connect this computer";
+    step === "models" ? (ctx.here ? "Connect your agents" : "Connect your models") : !ctx.here ? "Connect a worker" : ctx.here.keepsProjects ? "Connect this computer" : "Connect a computer";
   const choiceKey = (value: ProjectChoice | null) => (value ? ("provider" in value ? `${value.kind}:${value.provider}` : value.kind) : null);
   const sourceButton = (key: string, icon: ReactNode, label: string, next: () => ProjectChoice) => {
     return (

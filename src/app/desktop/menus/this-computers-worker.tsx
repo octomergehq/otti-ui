@@ -3,8 +3,8 @@
  * whether the app's own worker runs or not, with Start or Stop at its end. While the worker runs it is a row like any
  * other, which a chat picks. While it doesn't, the row keeps its place and says so, or why.
  *
- * On macOS and Linux the app runs a remote too, beside the worker or without it: a second row, once it is of use, which
- * says that it is a remote, since a chat can't run on it. On Windows the app's own worker is that remote.
+ * The app runs a remote too, beside the worker or without it: a second row, once it is of use, which says that it is a
+ * remote, since a chat can't run on it.
  *
  * What the app says of its worker counts before what the server lists: the server takes a stopped worker for connected
  * until its lease runs out, and doesn't know one that never started. Stop ends the commands and terminals the worker

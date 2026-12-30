@@ -1,7 +1,7 @@
 /**
  * `/onboarding`: Set up your workspace. A one-page
  * checklist of four steps — Models, Worker, Browser (optional) and Ready.
- * On top, a browser on a Mac or a Linux computer offers the desktop app, which
+ * On top, a browser on a computer offers the desktop app, which
  * sets the computer up with one button per step, until the account has a
  * worker; and people already using a coding harness can hand the setup off to
  * it via `/setup.md`.
@@ -366,7 +366,7 @@ export function OnboardingPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Set up your workspace</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             {firstName ? `Welcome, ${firstName}. ` : ""}
-            {here?.platform === "win32" ? "" : "This takes about five minutes."}
+            {here && !here.keepsProjects ? "" : "This takes about five minutes."}
           </p>
         </header>
 

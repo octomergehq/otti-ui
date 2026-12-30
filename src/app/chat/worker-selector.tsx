@@ -413,7 +413,7 @@ export function useWorkerMenu(
     );
     const nothingBelow = rows.length === 0 && remoteRows.length === 0;
     // Where a chat picks its worker and there is none for it: this computer's own is one, running or not, unless it is a
-    // remote (on Windows), where the way to one is the worker's own command.
+    // remote (`workerIsRemote`), where the way to one is the worker's own command.
     const noWorkersNote =
       remotes || workerRows.length || ownRows.some((one) => !one.own.remote) ? null : (
         <div className="px-2.5 py-2 text-xs text-muted-foreground">

@@ -39,7 +39,7 @@ export function hereSummary(step: OnboardingStep, status: StepStatus, here: Setu
     if (agents.usable.length) return `${listText(agents.usable.map((agent) => agentLabel(agent.kind)))} on this computer`;
     return agents.host && status === "todo" ? "None of your agents is signed in yet" : offer;
   }
-  if (step === "host" && here.platform !== "win32") {
+  if (step === "host" && here.keepsProjects) {
     const computer = computerState(here, facts);
     if (computer.git === "missing") return "Git is missing";
     if (computer.connected && computer.worker && workspaceWorkers(facts.workers).length === 1)

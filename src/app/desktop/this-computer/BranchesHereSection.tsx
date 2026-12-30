@@ -14,7 +14,7 @@ import { toast } from "@/components/ui/toast";
 import { SettingsSection, TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type AppSettings, type EditorSettings } from "../bridge";
 import { workerIsRemote } from "../clients";
-import { copyLocalPath, localWorkspaceOf, revealLabel, revealLocalFolder } from "../local-folders";
+import { copyLocalPath, localFolderPath, localWorkspaceOf, revealLabel, revealLocalFolder } from "../local-folders";
 import { setDesktopState, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "../state";
 import { Row, Rows } from "./parts";
 
@@ -47,10 +47,10 @@ function ProjectsFolderRow() {
     return (
       <Row
         label="Your projects"
-        note={platform === "win32" ? "No copy here yet: run a worker on this computer." : "No copy here yet: start the worker on this computer, above."}
+        note={workerIsRemote() ? "No copy here yet: run a worker on this computer." : "No copy here yet: start the worker on this computer, above."}
       />
     );
-  const folder = `${workspace.root.replace(/[\\/]+$/, "")}${workspace.root.startsWith("\\\\") ? "\\" : "/"}projects`;
+  const folder = localFolderPath(workspace);
   return (
     <Row
       label="Your projects"
