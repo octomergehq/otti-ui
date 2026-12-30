@@ -56,6 +56,7 @@ import { Callout, STEP_BUTTON, StepFooter, StepLead, SubHeading } from "../onboa
 import { QrCode } from "../qr-code";
 import type { StepContext } from "../step-context";
 import type { BillingView } from "../../../../shared/billing";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
@@ -140,16 +141,19 @@ function freeSlug(base: string, taken: readonly string[]) {
   return `${base}-${Date.now() % 1000}`;
 }
 
-/** Somebody on Free reads how many agents it runs at once, with the way to the plans. Nothing for the others. */
+/** Somebody on Free reads how many agents it runs at once, with the way to the plans where the page offers them.
+ * Nothing for the others. */
 function FreePlanLine({ view }: { view: BillingView | null }) {
   if (view?.access.reason !== "free" || !view.freePlan) return null;
   const { name, limits } = view.freePlan;
   return (
     <p className="text-sm text-muted-foreground">
       You're on {name}: {limits.maxParallelRuns} agents at once.{" "}
-      <Link to={APP_ROUTE_PATHS.plans} className="font-medium text-foreground underline underline-offset-4">
-        See the plans
-      </Link>
+      {offersPlans ? (
+        <Link to={APP_ROUTE_PATHS.plans} className="font-medium text-foreground underline underline-offset-4">
+          See the plans
+        </Link>
+      ) : null}
     </p>
   );
 }

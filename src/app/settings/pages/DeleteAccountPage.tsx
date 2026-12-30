@@ -23,6 +23,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFoo
 import { countTogether } from "@/app/chat-counts";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { formatBillingDate, planName } from "@/app/billing/billing-format";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { AppLink } from "@/app/teams/team-ui";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { AccountDeletionError, authClient } from "@/platform-lib/auth-client";
@@ -193,19 +194,32 @@ function Blockers({ blockers }: { blockers: AccountDeletionView["blockers"] }) {
         {blockers.map((blocker) =>
           blocker.code === "plan_renews" ? (
             <li key={blocker.code}>
-              Your {blocker.plan ? `${planName(blocker.plan)} plan` : "plan"} renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}. Cancel it in{" "}
-              <Link to={APP_ROUTE_PATHS.settingsBilling} className="font-medium text-foreground underline underline-offset-4">
-                Billing
-              </Link>{" "}
+              Your {blocker.plan ? `${planName(blocker.plan)} plan` : "plan"} renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}. Cancel it{" "}
+              {offersPlans ? (
+                <>
+                  in{" "}
+                  <Link to={APP_ROUTE_PATHS.settingsBilling} className="font-medium text-foreground underline underline-offset-4">
+                    Billing
+                  </Link>
+                </>
+              ) : (
+                "on the web"
+              )}{" "}
               first: deleting your account doesn't cancel it.
             </li>
           ) : blocker.code === "team_plan_renews" ? (
             <li key={`${blocker.code}:${blocker.team.slug}`}>
-              {blocker.team.name}'s Team plan renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}, and the team goes with your account. Cancel it on
-              the team's{" "}
-              <AppLink href={teamBillingPath(blocker.team.slug)} className="font-medium text-foreground underline underline-offset-4">
-                Billing tab
-              </AppLink>{" "}
+              {blocker.team.name}'s Team plan renews{blocker.renewsAt ? ` on ${formatBillingDate(blocker.renewsAt)}` : ""}, and the team goes with your account. Cancel it{" "}
+              {offersPlans ? (
+                <>
+                  on the team's{" "}
+                  <AppLink href={teamBillingPath(blocker.team.slug)} className="font-medium text-foreground underline underline-offset-4">
+                    Billing tab
+                  </AppLink>
+                </>
+              ) : (
+                "on the web"
+              )}{" "}
               first: deleting your account doesn't cancel it.
             </li>
           ) : blocker.code === "team_projects" ? (

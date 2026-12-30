@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { AppLink, PersonAvatar } from "@/app/teams/team-ui";
 import { TeamSidebarProjectsButton } from "@/app/teams/sidebar-projects";
 import { useBillingOn } from "@/app/billing/billing-api";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { useDocumentTitle } from "@/app/document-title";
 import { teamArchivePath, teamBillingPath, teamWorkersPath, teamFilesPath, teamIntegrationsPath, teamMembersPath, teamPath } from "../../../shared/teams";
 
@@ -124,7 +125,7 @@ export function TeamPageFrame({
           <Tab href={teamIntegrationsPath(team.slug)} current={current === "integrations"}>
             {TAB_LABELS.integrations}
           </Tab>
-          {billingOn || current === "billing" ? (
+          {(offersPlans && billingOn) || current === "billing" ? (
             <Tab href={teamBillingPath(team.slug)} current={current === "billing"}>
               {TAB_LABELS.billing}
             </Tab>

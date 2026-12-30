@@ -8,7 +8,8 @@
  * the team's Team plan. Each can be dismissed for
  * the rest of the day in this browser (local storage); a new event (another
  * failed payment, another date, another offer) shows again. The billing pages
- * themselves, which show the same state, show no banner.
+ * themselves, which show the same state, show no banner. Neither does the iPhone
+ * app, which offers no plan and no payment.
  */
 import { useState } from "react";
 import { Link, useLocation } from "@richie-router/react";
@@ -19,6 +20,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { AppLink } from "@/app/teams/team-ui";
 import { teamBillingPath } from "../../../shared/teams";
 import { openBillingPortal, useBilling } from "./billing-api";
+import { offersPlans } from "./plan-offers";
 import { formatWorkspaceBytes } from "../../../shared/billing-plans";
 import { formatBillingDate, formatBillingDateTime, isEntitled, localDay } from "./billing-format";
 import { useAccountStorage } from "./ComposerStorageNotice";
@@ -77,7 +79,7 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
   const ending = billing?.subscription && billing.subscription.status !== "past_due" && billing.subscription.cancelAtPeriodEnd && isEntitled(billing.subscription) ? billing.subscription : null;
   // What the account holds matters only while its plan ends: Free, which follows, holds less.
   const storage = useAccountStorage(enabled && !!ending);
-  if (!billing || PAGES_WITHOUT_BANNERS.includes(page) || TEAM_BILLING_PAGE.test(page)) return null;
+  if (!offersPlans || !billing || PAGES_WITHOUT_BANNERS.includes(page) || TEAM_BILLING_PAGE.test(page)) return null;
 
   const banners: Banner[] = [];
   const subscription = billing.subscription;

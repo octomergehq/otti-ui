@@ -1,12 +1,14 @@
 /**
  * What a team shares without the Team plan, where someone shares with it (the Share dialog, the launch dialog): how many
  * sessions it shares of those it can, and what to do when one more has no room, or when a whole branch or project is
- * chosen: stop sharing one, or get the Team plan. The server decides anyway, wherever a session is shared from.
+ * chosen: stop sharing one, or get the Team plan. The server decides anyway, wherever a session is shared from. Inside
+ * the iPhone app, which offers no plan, only stopping is offered.
  */
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { api, client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import type { TeamShareLimit } from "../../../contract";
@@ -55,7 +57,7 @@ export function TeamShareUse({ limit }: { limit: TeamShareLimit }) {
       {teamSharesText(limit.team.name, limit.shared, limit.limit)}.{" "}
       {own ? `${own === limit.shared && own > 1 ? "All" : own} of them ${own === 1 ? "is" : "are"} ${limit.team.name}'s own. ` : ""}
       {withMembers ? `${withMembers} of them ${withMembers === 1 ? "is" : "are"} shared with specific members. ` : ""}
-      {limit.role === "admin" ? (
+      {offersPlans && limit.role === "admin" ? (
         <>
           With{" "}
           <AppLink href={teamBillingPath(limit.team.slug)} className="font-medium text-foreground underline underline-offset-4">
@@ -104,9 +106,15 @@ export function TeamShareLimitNotice({ limit, scope, onChanged, onClose }: {
     <Callout
       tone="info"
       role="status"
-      title={scope === "session" ? `${teamSharesText(team.name, shared, limit.limit)}.` : `Sharing a whole ${scope} needs the ${TEAM_PLAN.name} plan.`}
+      title={
+        scope === "session"
+          ? `${teamSharesText(team.name, shared, limit.limit)}.`
+          : offersPlans
+            ? `Sharing a whole ${scope} needs the ${TEAM_PLAN.name} plan.`
+            : `${team.name} can't share a whole ${scope}.`
+      }
       actions={
-        admin ? (
+        offersPlans && admin ? (
           <Button asChild size="sm" variant="outline">
             <AppLink href={teamBillingPath(team.slug)} onClick={onClose}>
               Get the {TEAM_PLAN.name} plan
@@ -150,16 +158,20 @@ export function TeamShareLimitNotice({ limit, scope, onChanged, onClose }: {
           {error ? <p role="alert" className="text-destructive">{error}</p> : null}
           <p>
             {sessions.some((session) => session.ownedByTeam) ? `Archiving a chat on ${team.name}'s workers makes room too. ` : ""}
-            {admin
-              ? `Stop sharing ${stop === 1 ? "one" : stop}, or get the ${TEAM_PLAN.name} plan to share any number of chats.`
-              : canStop
-                ? `Stop sharing ${stop === 1 ? "one" : stop}, or ask ${admins || "an admin"} to get the ${TEAM_PLAN.name} plan, which shares any number of chats.`
-                : `Ask ${admins || "an admin"} to stop sharing ${stop === 1 ? "one" : stop}, or to get the ${TEAM_PLAN.name} plan, which shares any number of chats.`}
+            {!offersPlans
+              ? admin || canStop
+                ? `Stop sharing ${stop === 1 ? "one" : stop}.`
+                : `Ask ${admins || "an admin"} to stop sharing ${stop === 1 ? "one" : stop}.`
+              : admin
+                ? `Stop sharing ${stop === 1 ? "one" : stop}, or get the ${TEAM_PLAN.name} plan to share any number of chats.`
+                : canStop
+                  ? `Stop sharing ${stop === 1 ? "one" : stop}, or ask ${admins || "an admin"} to get the ${TEAM_PLAN.name} plan, which shares any number of chats.`
+                  : `Ask ${admins || "an admin"} to stop sharing ${stop === 1 ? "one" : stop}, or to get the ${TEAM_PLAN.name} plan, which shares any number of chats.`}
           </p>
         </>
       ) : (
         <p>
-          {team.name} shares single chats, up to {limit.limit} at a time.{admin ? "" : ` Ask ${admins || "an admin"} for the ${TEAM_PLAN.name} plan.`}
+          {team.name} shares single chats, up to {limit.limit} at a time.{offersPlans && !admin ? ` Ask ${admins || "an admin"} for the ${TEAM_PLAN.name} plan.` : ""}
         </p>
       )}
     </Callout>

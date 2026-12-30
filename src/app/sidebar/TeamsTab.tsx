@@ -14,6 +14,7 @@ import { Archive, Check, CreditCard, Loader2, MessagesSquare, Monitor, MoreHoriz
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshBilling, useBilling } from "@/app/billing/billing-api";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { CreateTeamDialog } from "@/app/teams/create-team-dialog";
 import { joinedTeamProjects, JoinTeamProjectsDialog, TeamSidebarProjectsDialog, type TeamSidebarProject } from "@/app/teams/sidebar-projects";
 import { AppLink, PersonAvatar, TEAMS_QUERY_KEY } from "@/app/teams/team-ui";
@@ -455,7 +456,7 @@ function TeamRowMenu({
           Integrations
         </MenuItem>
       ) : null}
-      {billingOn ? (
+      {offersPlans && billingOn ? (
         <MenuItem icon={<CreditCard />} href={teamBillingPath(team.slug)}>
           Billing
         </MenuItem>

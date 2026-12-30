@@ -17,6 +17,7 @@ import { ErrorState, LoadingState, SettingsCard, StatusBadge, TOUCH_BUTTON, useC
 import { TeamPageFrame } from "@/app/team-list/TeamPageFrame";
 import { useTeamTabCounts } from "@/app/team-list/team-list-data";
 import { changeTeamInterval, openTeamBillingPortal, useTeamBilling } from "@/app/billing/billing-api";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { IntervalToggle, NoticeCallout } from "@/app/billing/billing-controls";
 import { formatBillingDate, formatBillingDateTime, INTERVAL_ADVERB, INTERVAL_UNIT, subscriptionStatus } from "@/app/billing/billing-format";
 import { TeamPlanCard, TeamUnavailable, teamCostText, useTeamCheckout } from "@/app/billing/TeamPlan";
@@ -59,6 +60,7 @@ function TeamBilling({ team }: { team: string }) {
 }
 
 function TeamBillingContent({ view }: { view: TeamBillingView }) {
+  if (!offersPlans) return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Billing isn't available in the app.</p>;
   if (!view.offered || !view.plan)
     return <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">This installation has no plans: there's nothing to pay for.</p>;
   const current = view.subscription?.entitled ? view.subscription : null;

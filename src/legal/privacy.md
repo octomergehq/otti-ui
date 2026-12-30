@@ -1,8 +1,8 @@
 # Privacy Policy
 
-Last updated: 30 December 2026
+Last updated: 31 December 2026
 
-This policy covers Octomerge (octomerge.dev), its sign-in service, auth.octomerge.dev, and our community on Discord. It says what personal data they collect, how they use, store and share it, how long they keep it, and what you can ask of us. "Octomerge", "we" and "us" mean the operator of both, who is the controller of this data. Octomerge was called r5d.dev until 19 November 2026; the service, your account and this policy carried over unchanged. Questions and requests go to [contact@octomerge.dev](mailto:contact@octomerge.dev).
+This policy covers Octomerge (octomerge.dev), its iPhone app, its sign-in service, auth.octomerge.dev, and our community on Discord. It says what personal data they collect, how they use, store and share it, how long they keep it, and what you can ask of us. "Octomerge", "we" and "us" mean the operator of both, who is the controller of this data. Octomerge was called r5d.dev until 19 November 2026; the service, your account and this policy carried over unchanged. Questions and requests go to [contact@octomerge.dev](mailto:contact@octomerge.dev).
 
 ## What we collect
 
@@ -46,6 +46,10 @@ Octomerge Connect is open-source software you run on your own computer to use th
 
 For each turn of a chat that uses one of these agents, Octomerge sends your computer what the agent needs, such as your messages, the chat so far, instructions, files and tool results, and receives what the agent answers, thinks and asks Octomerge's tools to do, which becomes the chat's history like any agent's. The agent sends what it is given to its maker, for example Anthropic for Claude Code or OpenAI for Codex, from your computer and under your own account with them; their terms and privacy policies apply to it. Octomerge keeps each turn's exchange with Octomerge Connect for 24 hours after the turn ends, to retry or recover the turn, then deletes it.
 
+## The iPhone app
+
+The iPhone app shows Octomerge and signs in as you. For its notifications, Octomerge keeps the phone's name, the app's version, whether the phone allows notifications and which you chose, and the token Apple gives the app. To notify you, Octomerge sends Apple's push notification service the chat's name, its project's name and the start of the question, reply or message, up to 400 characters, and keeps each notification for 7 days. Signing out of the app, or removing the phone in Settings → Notifications, deletes the phone's record. Before the app is used, it asks you to allow your chats to go to AI providers (Who receives data).
+
 ## How Octomerge is used
 
 We record how the public pages, sign-in and Octomerge are used (under What we collect) to see where people get stuck signing up and setting up, and to improve Octomerge.
@@ -68,7 +72,7 @@ Octomerge's community (octomerge.dev/discord) is a server on Discord, a separate
 ## Who receives data
 
 - **Service providers** that run Octomerge and auth.octomerge.dev for us: hosting (servers, databases, storage and backups), network and email delivery, and monitoring and error reports. They process data only to provide their service to us.
-- **GitHub, Google and Apple**, when you sign in with them or connect GitHub.
+- **GitHub, Google and Apple**, when you sign in with them or connect GitHub. Apple also delivers the iPhone app's notifications (above).
 <!-- if billing -->
 - **Polar**, our merchant of record, when you subscribe (above).
 <!-- end if -->

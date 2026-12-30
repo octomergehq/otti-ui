@@ -28,12 +28,12 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { KeepAwakeField } from "@/app/components/KeepAwakeField";
 import { cn } from "@/lib/utils";
 import { AGENT_ACCOUNTS, agentSignInCommand, type AgentHostView, type AgentReport } from "../../../../shared/agent-hosts";
-import { DocsLink, formatDateTime, formatRelativeTime, RowMenu, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
+import { CopyCommand, DocsLink, formatDateTime, formatRelativeTime, RowMenu, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 import { shortVersion } from "../machines/client-info";
 import { agentHostsErrorMessage, checkAgentHosts, keepAgentHostAwake } from "./agent-hosts-api";
-import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, YOUR_AGENTS_DOCS } from "./agent-names";
+import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, terminalOf, YOUR_AGENTS_DOCS } from "./agent-names";
 import { absentText, AgentDownloadButton } from "./AgentDownload";
-import { AgentNote, ConnectionDot, HostIcon, InlineCommand } from "./agent-parts";
+import { AgentNote, ConnectionDot, HostIcon, InlineCommand, isLongCommand } from "./agent-parts";
 
 /** A dot between the parts of a line. `wide`: only where the next part shares the line, from the `sm` breakpoint. */
 export function Sep({ wide = false }: { wide?: boolean }) {
@@ -85,22 +85,32 @@ function AgentState({ host, agent }: { host: AgentHostView; agent: AgentReport }
   }
   if (agent.signedIn === false) {
     const command = agentSignInCommand(agent);
+    const long = !!command && isLongCommand(command);
     return (
-      <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
-        <span className="font-medium text-amber-700 dark:text-amber-300">
-          <CircleAlert aria-hidden className="mr-1 inline size-3.5 -translate-y-px align-middle" />
-          Not signed in.
-        </span>{" "}
-        {command ? (
-          <>
-            In a terminal on <span className="font-mono">{host.label}</span>, run <InlineCommand>{command}</InlineCommand>.
-          </>
-        ) : (
-          <>
-            Sign it in with its own command, in a terminal on <span className="font-mono">{host.label}</span>.
-          </>
-        )}
-      </p>
+      <div className="mt-0.5 min-w-0 text-xs leading-5 text-muted-foreground">
+        <p>
+          <span className="font-medium text-amber-700 dark:text-amber-300">
+            <CircleAlert aria-hidden className="mr-1 inline size-3.5 -translate-y-px align-middle" />
+            Not signed in.
+          </span>{" "}
+          {command ? (
+            <>
+              In {terminalOf(host.platform)} on <span className="font-mono">{host.label}</span>, run
+              {long ? null : (
+                <>
+                  {" "}
+                  <InlineCommand>{command}</InlineCommand>.
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              Sign it in with its own command, in {terminalOf(host.platform)} on <span className="font-mono">{host.label}</span>.
+            </>
+          )}
+        </p>
+        {long ? <CopyCommand command={command} label="sign-in command" className="mt-1 text-foreground" /> : null}
+      </div>
     );
   }
   return withModels(<span>Sign-in not checked</span>);

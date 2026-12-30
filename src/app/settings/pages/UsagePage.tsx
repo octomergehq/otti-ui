@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { countTogether } from "@/app/chat-counts";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout } from "@/app/onboarding/onboarding-ui";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { countBranches, countFiles, formatSize, isIdleBranch, IDLE_SUGGESTION_DAYS } from "@/app/archive/archive-model";
 import { usePrimaryBranch, useProjectBranchList } from "@/app/archive/use-archive";
@@ -220,7 +221,7 @@ function StorageLimitNotice({ usage }: { usage: UsageView }) {
               Archive branches
             </Link>
           </Button>
-          {usage.plan?.id === FREE_PLAN.id ? (
+          {offersPlans && usage.plan?.id === FREE_PLAN.id ? (
             <Button asChild size="sm" variant="outline" className={TOUCH_BUTTON}>
               <Link to={APP_ROUTE_PATHS.plans}>See the plans</Link>
             </Button>

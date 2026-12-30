@@ -74,6 +74,12 @@ export function AccountDeletedPage() {
           </Callout>
         )
       ) : null}
+      {deleted?.signIn ? (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          If you signed in with Apple, you can also remove {PRODUCT_NAME} from your Apple Account: in your iPhone's Settings, tap your name, then Sign-In &
+          Security, then Sign in with Apple.
+        </p>
+      ) : null}
       {deleted?.filesStayOn.length ? (
         <p className="text-sm leading-relaxed text-muted-foreground">
           The files {PRODUCT_NAME} kept on <span className="text-foreground">{deleted.filesStayOn.join(", ")}</span> are still there.

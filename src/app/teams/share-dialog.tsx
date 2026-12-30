@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from "@/lib/utils";
 import { teamArchiveLabel, type TeamArchiveView } from "@/app/archive/archive-model";
 import { TEAM_PLAN } from "../../../shared/billing-plans";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { teamBranchPath, teamPath, teamSessionPath, type ShareScope } from "../../../shared/teams";
 import { publicSessionTextPath } from "../../../shared/public-sessions";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
@@ -427,7 +428,7 @@ export function ShareDialog({
                   }}
                   label={SCOPE_TEXT[option].label}
                   detail={SCOPE_TEXT[option].detail(target, branch, `project ${projectSlug}`)}
-                  plan={limit && option !== "session" ? `${TEAM_PLAN.name} plan` : null}
+                  plan={offersPlans && limit && option !== "session" ? `${TEAM_PLAN.name} plan` : null}
                 />
               ))}
             </fieldset>

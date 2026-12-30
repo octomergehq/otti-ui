@@ -17,6 +17,7 @@ import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
 import { useOnboardingLanding } from "@/app/onboarding/onboarding-state";
 import { ErrorState } from "@/app/settings/settings-ui";
 import { useBilling } from "./billing-api";
+import { offersPlans } from "./plan-offers";
 import { BillingPageFrame, BillingPageLoading, BillingSignIn } from "./billing-page-ui";
 import { PlanPicker } from "./PlanPicker";
 import { useDocumentTitle } from "@/app/document-title";
@@ -42,6 +43,20 @@ export function PlansPage() {
   const setup = useOnboardingLanding(signedIn && on === true) === "onboarding";
   useDocumentTitle(hasPlan ? "Your plan" : "Plans");
 
+  if (!offersPlans)
+    return (
+      <BillingPageFrame title="Plans" narrow>
+        <Callout
+          tone="info"
+          title="Plans aren't available in the app"
+          actions={
+            <Button asChild type="button" variant="outline" size="sm" className={STEP_BUTTON}>
+              <Link to={APP_ROUTE_PATHS.newChat}>Start a task</Link>
+            </Button>
+          }
+        />
+      </BillingPageFrame>
+    );
   if (session.isPending) return <BillingPageLoading label="Loading the plans…" />;
   if (!signedIn) return <BillingSignIn title="Choose a plan" lead="Sign in to see the plans and choose one for your account." returnTo={APP_ROUTE_PATHS.plans} />;
   if (on === undefined) {

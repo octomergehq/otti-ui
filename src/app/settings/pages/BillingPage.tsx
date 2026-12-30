@@ -5,7 +5,8 @@
  * portal for the rest (cancel, payment method, invoices and receipts, plan
  * change), and, on Free, the plan picker with the seat waitlist. Its
  * teams with their Team plan link each team's
- * Billing tab, where the team's admins manage it.
+ * Billing tab, where the team's admins manage it. The iPhone app, which offers
+ * no plan, has no Billing.
  */
 import { useState, type ReactNode } from "react";
 import { ArrowRight, ExternalLink, Loader2 } from "lucide-react";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { OverFreeStorage, PlanPicker } from "@/app/billing/PlanPicker";
 import { openBillingPortal, useBilling } from "@/app/billing/billing-api";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { formatBillingDate, INTERVAL_ADVERB, isEntitled, planName, priceText, subscriptionStatus, teamPlanEndText } from "@/app/billing/billing-format";
 import { AppLink } from "@/app/teams/team-ui";
 import { useSidebarControls } from "@/app/sidebar/sidebar-context";
@@ -237,6 +239,12 @@ function BillingContent({ view }: { view: BillingView }) {
 
 export function BillingPage() {
   const { on, billing, query, settings } = useBilling();
+  if (!offersPlans)
+    return (
+      <SettingsPage title="Billing">
+        <EmptyState>Billing isn't available in the app.</EmptyState>
+      </SettingsPage>
+    );
   if (on === false)
     return (
       <SettingsPage title="Billing">

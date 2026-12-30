@@ -224,7 +224,7 @@ function ModelsHere({ ctx, here }: { ctx: StepContext; here: SetupHere }) {
       <div className="min-w-0 max-w-xl space-y-5">
         {connectsAgents ? (
           <>
-            {windows ? <WindowsAgents command={ctx.agentHosts?.connectCommand ?? null} /> : <AgentsHere here={here} hosts={hosts} approvalOpened={ctx.approvalOpened} />}
+            {windows ? <WindowsAgents host={agents.host} command={ctx.agentHosts?.connectCommand ?? null} /> : <AgentsHere here={here} hosts={hosts} approvalOpened={ctx.approvalOpened} />}
             <OrDivider />
           </>
         ) : null}

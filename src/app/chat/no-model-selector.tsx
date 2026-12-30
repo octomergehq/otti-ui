@@ -34,7 +34,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { cn } from "@/lib/utils";
 import { agentSignInCommand, type AgentHostView, type AgentKind } from "../../../shared/agent-hosts";
 import { SIGN_IN_CHECK_MS, useAgentChecks, useAgentHosts } from "../settings/agents/agent-hosts-api";
-import { AGENT_MAKERS, agentLabel, byAgentOrder, listText, OTTI_CONNECT, runsOttiConnect } from "../settings/agents/agent-names";
+import { AGENT_MAKERS, agentLabel, byAgentOrder, listText, OTTI_CONNECT, promptOf, runsOttiConnect, terminalOf } from "../settings/agents/agent-names";
 import { HostIcon, OttiConnectMark } from "../settings/agents/agent-parts";
 import { ResponsiveSheet, useIsPhone } from "../settings/settings-ui";
 import { usePopoverRoom } from "./popover-room";
@@ -180,11 +180,11 @@ function NoModelMenu({ signIn, anyHost, loading, onSignIn, onLeave }: { signIn: 
  * A command to run, in one line: the start gives way to an ellipsis, so the end, the agent's own sign-in (`… claude
  * auth login`), stays in view. Its title and the copy button have all of it.
  */
-function CommandField({ command, agent, touch = false }: { command: string; agent: string; touch?: boolean }) {
+function CommandField({ command, agent, platform, touch = false }: { command: string; agent: string; platform: string; touch?: boolean }) {
   return (
     <div className="flex min-w-0 items-center rounded-md border border-border/70 bg-muted/40 dark:bg-muted/25">
       <span aria-hidden className={cn("shrink-0 select-none pl-2.5 font-mono text-muted-foreground/60", touch ? "text-xs" : "text-[11px]")}>
-        $
+        {promptOf(platform)}
       </span>
       {/* Right to left, so the ellipsis takes the start; the command itself stays left to right. */}
       <code
@@ -215,12 +215,12 @@ function SignInHosts({ hosts, touch = false }: { hosts: readonly SignInHost[]; t
       {hosts.map((host) => (
         <section key={host.label} aria-label={host.label} className="grid min-w-0 gap-2.5">
           <p className={cn("text-muted-foreground", touch ? "text-sm" : "text-xs")}>
-            In a terminal on{" "}
+            In {terminalOf(host.platform)} on{" "}
             <span className="inline-flex translate-y-px items-baseline gap-1 font-mono text-foreground">
               <HostIcon platform={host.platform} className="size-3.5 self-center" />
               {host.label}
             </span>
-            , run the sign-in of the agent you use:
+            , run the command of the agent you use:
           </p>
           <ul className={cn("grid min-w-0", touch ? "gap-3.5" : "gap-2.5")}>
             {host.agents.map((agent) => (
@@ -230,7 +230,7 @@ function SignInHosts({ hosts, touch = false }: { hosts: readonly SignInHost[]; t
                   {agent.name}
                 </span>
                 {agent.command ? (
-                  <CommandField command={agent.command} agent={agent.name} touch={touch} />
+                  <CommandField command={agent.command} agent={agent.name} platform={host.platform} touch={touch} />
                 ) : (
                   <span className="text-xs text-muted-foreground">Sign it in with its own command.</span>
                 )}

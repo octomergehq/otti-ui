@@ -14,7 +14,7 @@ import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { AGENT_KINDS, AGENT_SIGN_IN_COMMANDS, type AgentHostView } from "../../../../shared/agent-hosts";
 import { CopyCommand, DocsLink, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
-import { AGENT_MAKERS, agentLabel, OTTI_CONNECT, YOUR_AGENTS_DOCS } from "./agent-names";
+import { AGENT_MAKERS, agentLabel, agentsDownloadHere, connectCommandHere, OTTI_CONNECT, terminalHere, YOUR_AGENTS_DOCS } from "./agent-names";
 
 /** The three steps: run the command, approve its code, sign in to the agents there. */
 export function ConnectSteps({ connectCommand }: { connectCommand: string }) {
@@ -23,11 +23,11 @@ export function ConnectSteps({ connectCommand }: { connectCommand: string }) {
   return (
     <ol className="min-w-0 space-y-4">
       <li className="min-w-0 space-y-1.5">
-        <p className="text-sm font-medium">1. In a terminal on the computer, run</p>
-        <CopyCommand command={connectCommand} label="connect command" />
+        <p className="text-sm font-medium">1. In {terminalHere()} on the computer, run</p>
+        <CopyCommand command={connectCommandHere(connectCommand)} label="connect command" />
         <p className="text-xs text-muted-foreground">
           {needsNode ? "It needs Node.js 18 or newer. " : null}
-          The first start downloads the agents it runs, about 470 MB; later starts reuse them.
+          The first start downloads the agents you use, up to {agentsDownloadHere()}; later starts reuse them.
         </p>
         <p className="text-xs text-muted-foreground">
           It keeps running: leave it open while chats use the computer&apos;s agents. On a computer that is always on, you can run it in Docker instead.{" "}
@@ -41,7 +41,7 @@ export function ConnectSteps({ connectCommand }: { connectCommand: string }) {
       <li className="min-w-0 space-y-1.5">
         <p className="text-sm font-medium">3. Sign in to each agent on that computer</p>
         <p className="text-xs text-muted-foreground">
-          With the agent&apos;s own command, in a terminal there. Agents already signed in need nothing more; their sign-ins stay on the computer, and {PRODUCT_NAME} never
+          With the agent&apos;s own command, in {terminalHere()} there. Agents already signed in need nothing more; their sign-ins stay on the computer, and {PRODUCT_NAME} never
           sees them. For an agent that {OTTI_CONNECT.name} installed itself, this page shows the command to run once the computer is connected.
         </p>
         <ul className="min-w-0 space-y-1.5 pt-0.5 text-xs">

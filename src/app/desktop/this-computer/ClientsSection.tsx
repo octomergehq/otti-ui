@@ -3,7 +3,7 @@
  * server's release, Start or Stop (which asks first while agents work on the worker), whether it starts with the app,
  * and its log. The worker card is the app's own worker: workers started with otti-worker are separate. While another
  * process holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run
- * on this computer only says why. Under them, whether this computer is kept awake while agents work on it, which is one
+ * on this computer only says why, and Octomerge Connect on Windows how it is started. Under them, whether this computer is kept awake while agents work on it, which is one
  * setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,7 +13,9 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { cn } from "@/lib/utils";
 import { agentsState, ApproveAgents } from "@/app/onboarding/desktop/AgentsHere";
 import { useSetupHere } from "@/app/onboarding/desktop/setup-here";
-import { DocsLink, ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
+import { useAgentHosts } from "@/app/settings/agents/agent-hosts-api";
+import { connectCommandHere } from "@/app/settings/agents/agent-names";
+import { CopyCommand, DocsLink, ResponsiveSheet, SettingsSection, StatusBadge, TOUCH_BUTTON, type StatusTone } from "@/app/settings/settings-ui";
 import { shortVersion } from "@/app/settings/machines/client-info";
 import { KeepAwakeField } from "@/app/components/KeepAwakeField";
 import { desktop, desktopErrorText, type LocalClientKind, type LocalClientStatus } from "../bridge";
@@ -37,7 +39,7 @@ import {
   workerIsRemote,
 } from "../clients";
 import { StopQuestion, useOwnStop, useOwnStopNote } from "../menus/this-computers-worker";
-import { setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
+import { desktopState, setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
 import { Row, Rows, SwitchRow } from "./parts";
 
 const KINDS: LocalClientKind[] = ["worker", "remote", "browser", "connect"];
@@ -131,6 +133,8 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   const stopping = useOwnStop(() => void run("stop"));
   const asking = stopping.asked === kind && stopNote !== null;
   const unavailable = clientUnavailable(status);
+  // The app doesn't start it on Windows yet, but the person can.
+  const inPowerShell = unavailable && kind === "connect" && desktopState().info?.platform === "win32";
   const outside = clientOutside(status);
   const busy = clientBusy(status) || pending !== null;
   const problem = pending ? null : clientStartProblem(status);
@@ -162,7 +166,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
         <div className="min-w-0 flex-1 basis-52 space-y-0.5">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="text-sm font-semibold">{name}</h3>
-            {status ? (
+            {inPowerShell ? null : status ? (
               <StatusBadge tone={stateTone(status)}>{clientStateLabel(status.state)}</StatusBadge>
             ) : (
               <StatusBadge>
@@ -185,7 +189,9 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
       {asking ? <StopQuestion large note={stopNote} noun={name.toLowerCase()} onStop={() => stopping.agree(kind)} onCancel={() => stopping.cancel(kind)} className="border-t px-4 py-3" /> : null}
       {status ? (
         <>
-          {unavailable ? (
+          {inPowerShell ? (
+            <ConnectInPowerShell />
+          ) : unavailable ? (
             <Notice>{status.lastError ?? `${name} can't run on this computer.`}</Notice>
           ) : problem ? (
             <Notice tone="error">{problem}</Notice>
@@ -231,6 +237,22 @@ function AgentsApproval() {
       <ApproveAgents key={code} code={code} />
     </div>
   ) : null;
+}
+
+/** How often the card reads whether Octomerge Connect was started in PowerShell. */
+const CONNECT_POLL_MS = 5_000;
+
+/** Octomerge Connect on Windows, which the app doesn't start there yet: the person does, in PowerShell. */
+function ConnectInPowerShell() {
+  const here = useSetupHere();
+  const { data } = useAgentHosts({ refetchInterval: CONNECT_POLL_MS });
+  if (here && agentsState(here, data?.hosts ?? []).host) return <Notice>It runs on this computer, started in PowerShell.</Notice>;
+  return (
+    <div className="min-w-0 space-y-2 border-t bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+      <p>Start it in PowerShell:</p>
+      {data?.connectCommand ? <CopyCommand command={connectCommandHere(data.connectCommand)} label="connect command" className="text-foreground" /> : null}
+    </div>
+  );
 }
 
 /** Why a client can't run, didn't start or is stopped, under its card's head. */

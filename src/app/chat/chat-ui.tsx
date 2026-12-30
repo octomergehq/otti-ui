@@ -17,6 +17,7 @@ import { useAccount } from "@/app/account-scope";
 import { EnvInputPanel } from "@/app/chat/env-input-panel";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ChevronLeft, ChevronRight, CirclePause, CornerUpLeft, Loader2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -1176,7 +1177,7 @@ function AgentStartupStatus({ status }: { status: AgentStartupStatusValue }) {
   const nowMs = useSecondsTicker(`${status.status}:${status.phaseStartedAt}:${status.acceptedAt}`);
   const display = getAgentStartupStatusDisplay(status, nowMs);
   // Its owner, on Free, can choose a plan that runs more at once.
-  const plans = !useChatAccess().readOnly && status.status === "starting" && status.queuedFor?.free === true;
+  const plans = !useChatAccess().readOnly && offersPlans && status.status === "starting" && status.queuedFor?.free === true;
   return (
     <LiveStatus
       text={display.label}

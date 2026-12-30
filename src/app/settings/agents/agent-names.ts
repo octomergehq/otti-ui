@@ -65,6 +65,28 @@ export function platformText(platform: string): string {
   return [systemName(system) ?? system, ...rest].filter(Boolean).join(" ");
 }
 
+const isWindows = (platform: string) => /^win/i.test(platform.trim());
+
+/** Where somebody types an agent's command on a host: Octomerge Connect names a program on Windows as PowerShell takes it. */
+export const terminalOf = (platform: string) => (isWindows(platform) ? "PowerShell" : "a terminal");
+/** What stands before a command there. */
+export const promptOf = (platform: string) => (isWindows(platform) ? ">" : "$");
+
+/** Whether this browser runs on Windows: people mostly connect the computer they look at the page on. */
+const windowsHere = () => typeof navigator !== "undefined" && isWindows(navigator.platform);
+
+/**
+ * The command that connects a computer, as a terminal of this one takes it. Windows' PowerShell doesn't run npm's script
+ * for `npx` (`npx.ps1`) before somebody allows scripts there, and runs `npx.cmd`, as the Command Prompt does.
+ */
+export const connectCommandHere = (command: string) => (windowsHere() ? command.replace(/^npx(?=\s)/, "npx.cmd") : command);
+
+/** Where somebody types that command on a computer like this one. */
+export const terminalHere = () => (windowsHere() ? "PowerShell" : "a terminal");
+
+/** What the three agents download together on a computer like this one: Antigravity's program for Windows isn't packed. */
+export const agentsDownloadHere = () => (windowsHere() ? "610 MB" : "470 MB");
+
 /** Whether a host is a Mac, PC or laptop (a laptop's mark) rather than a server. */
 export const isServerPlatform = (platform: string) => /^linux\b/i.test(platform.trim());
 

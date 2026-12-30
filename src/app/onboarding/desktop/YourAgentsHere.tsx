@@ -9,7 +9,7 @@ import { useAgentHosts } from "@/app/settings/agents/agent-hosts-api";
 import { agentLabel, ALL_AGENTS_TEXT, byAgentOrder, listText, YOUR_AGENTS_DOCS } from "@/app/settings/agents/agent-names";
 import { LoadingState, SettingsPage, SettingsSection } from "@/app/settings/settings-ui";
 import type { AgentHostView } from "../../../../shared/agent-hosts";
-import { AgentsHere, agentsState, agentUsable, useApprovalPage } from "./AgentsHere";
+import { AgentsHere, agentsState, agentUsable, isThisPc, useApprovalPage } from "./AgentsHere";
 import { useSetupHere } from "./setup-here";
 import { WindowsAgents } from "./Windows";
 
@@ -22,14 +22,16 @@ export function YourAgentsHere({ children }: { children: ReactNode }) {
   const hosts = data?.hosts ?? [];
   const agents = here ? agentsState(here, hosts) : null;
   const approvalOpened = useApprovalPage(here, agents?.code ?? null);
-  const others = hosts.filter((host) => host !== agents?.host && host.label !== here?.name);
+  // Windows and the Linux in it (WSL) can have the same name, and are two computers.
+  const thisOne = (host: AgentHostView) => host === agents?.host || (!!here && (here.platform === "win32" ? isThisPc(here, host) : host.label === here.name));
+  const others = hosts.filter((host) => !thisOne(host));
   return (
     <SettingsPage title="Your agents" description={`The coding agents you already have, with their sign-ins on your own computers: ${ALL_AGENTS_TEXT}.`} docs={YOUR_AGENTS_DOCS.page}>
       <SettingsSection id="this-computer" title="This computer">
         {!here ? (
           <LoadingState label="Looking at this computer…" />
         ) : here.platform === "win32" ? (
-          <WindowsAgents command={data?.connectCommand ?? null} />
+          <WindowsAgents host={agents?.host ?? null} command={data?.connectCommand ?? null} />
         ) : (
           <AgentsHere here={here} hosts={hosts} approvalOpened={approvalOpened} />
         )}

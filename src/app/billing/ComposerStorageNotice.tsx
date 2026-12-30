@@ -19,6 +19,7 @@ import { BILLING_PLANS_PATH, BILLING_SETTINGS_PATH } from "../../../shared/billi
 import { formatWorkspaceBytes } from "../../../shared/billing-plans";
 import { teamBillingPath } from "../../../shared/teams";
 import { refreshBilling, useBilling } from "./billing-api";
+import { offersPlans, shownMessage } from "./plan-offers";
 
 /** The account's storage, read for the composer and the plan pages (`getStorage`), and again every 15 seconds while it
  * is full, so that space freed elsewhere lets Send go within seconds. */
@@ -72,7 +73,7 @@ export function ComposerStorageNotice({ storage }: { storage: StorageView }) {
           </span>
         }
         action={
-          billing && team.role === "admin"
+          offersPlans && billing && team.role === "admin"
             ? {
                 label: "See the plan",
                 onClick: () => undefined,
@@ -100,7 +101,7 @@ export function ComposerStorageNotice({ storage }: { storage: StorageView }) {
         onClick: () => undefined,
         reactNode: (
           <>
-            {billing?.access.reason === "free" ? (
+            {offersPlans && billing?.access.reason === "free" ? (
               <Button asChild size="sm" variant="outline" className="h-6 px-2 text-xs">
                 <Link to={APP_ROUTE_PATHS.plans}>See the plans</Link>
               </Button>
@@ -130,8 +131,10 @@ function teamBillingAddress(text: string): { team: string; from: number; to: num
 }
 
 /** A message with this installation's plan page, Settings → Billing, a team's Billing page and Settings → Workspace &
- * limits as links, such as a refusal at one of a plan's limits; other text as it is. */
-export function PlanLinkText({ text }: { text: string }) {
+ * limits as links, such as a refusal at one of a plan's limits; other text as it is. Inside the iPhone app the message
+ * offers no plan (`shownMessage`). */
+export function PlanLinkText({ text: message }: { text: string }) {
+  const text = shownMessage(message);
   const team = teamBillingAddress(text);
   if (team)
     return (

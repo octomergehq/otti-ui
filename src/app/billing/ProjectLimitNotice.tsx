@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useBilling } from "./billing-api";
+import { offersPlans } from "./plan-offers";
 
 /** The person's own projects at their plan's limit, or null: below it, without a limit, or not known yet. A team's count
  * for the team. */
@@ -27,12 +28,14 @@ export function ProjectLimitNotice({ limit, count }: { limit: number; count: num
       role="status"
       title={`${billing?.freePlan?.name ?? "Free"} holds ${limit} projects, and you have ${count}.`}
       actions={
-        <Button asChild size="sm" variant="outline">
-          <Link to={APP_ROUTE_PATHS.plans}>See the plans</Link>
-        </Button>
+        offersPlans ? (
+          <Button asChild size="sm" variant="outline">
+            <Link to={APP_ROUTE_PATHS.plans}>See the plans</Link>
+          </Button>
+        ) : null
       }
     >
-      <p>Delete one you no longer need, or choose a plan without a limit on projects.</p>
+      <p>{offersPlans ? "Delete one you no longer need, or choose a plan without a limit on projects." : "Delete one you no longer need."}</p>
     </Callout>
   );
 }

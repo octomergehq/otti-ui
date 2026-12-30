@@ -1,10 +1,14 @@
 /**
- * The setup inside the desktop app on Windows, where one click isn't enough: the agents' connector runs in WSL only, and
- * an app until 0.1.17 connects the computer as one that runs agents' commands and holds no projects. So the steps say what
- * a chat needs, and lead to the ways that give it: a worker that is started in a terminal, on this computer or on a server.
+ * The setup inside the desktop app on Windows, where one click isn't enough: the app doesn't start the agents' connector
+ * there yet, and an app until 0.1.17 connects the computer as one that runs agents' commands and holds no projects. So the
+ * steps say what a chat needs, and lead to the ways that give it: the connector in PowerShell, and a worker that is started
+ * in a terminal, on this computer or on a server.
  */
+import { connectCommandHere } from "@/app/settings/agents/agent-names";
 import { DocsLink, CopyCommand } from "@/app/settings/settings-ui";
+import type { AgentHostView } from "../../../../shared/agent-hosts";
 import { StepLead } from "../onboarding-ui";
+import { ConnectedAgents } from "./AgentsHere";
 
 /** Which computers a chat can use, above the commands that connect one. */
 export function WindowsComputers() {
@@ -26,14 +30,14 @@ export function WindowsComputers() {
   );
 }
 
-/** How the agents connect from WSL: `command` starts their connector there. */
-export function WindowsAgents({ command }: { command: string | null }) {
+/** The agents on this PC, once their connector runs (`host`); `command` starts it, in PowerShell. */
+export function WindowsAgents({ host, command }: { host: AgentHostView | null; command: string | null }) {
+  if (host) return <ConnectedAgents host={host} platform="win32" />;
   return (
     <div className="min-w-0 max-w-xl space-y-2 rounded-lg border bg-card p-4 text-sm">
-      <p>
-        On Windows, Claude Code, Codex and Antigravity connect from <DocsLink page="get-started/windows-worker">WSL</DocsLink>. Run this there:
-      </p>
-      {command ? <CopyCommand command={command} label="connect command" /> : null}
+      <p>To connect Claude Code, Codex and Antigravity, run this in PowerShell:</p>
+      {command ? <CopyCommand command={connectCommandHere(command)} label="connect command" /> : null}
+      <p className="text-xs text-muted-foreground">It needs Node.js 18 or newer.</p>
     </div>
   );
 }

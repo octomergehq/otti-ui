@@ -1,4 +1,5 @@
 import { HTTPError, isErrorResponse } from "@richie-rpc/client";
+import { shownMessage } from "@/app/billing/plan-offers";
 
 function reason(body: unknown): string | undefined {
   const error = (body as { error?: unknown } | null | undefined)?.error;
@@ -10,12 +11,13 @@ function reason(body: unknown): string | undefined {
  * reason (`{ error }`) when it gave one, otherwise the error's own message,
  * otherwise `fallback`. A status the API contract does not declare (such as an
  * upload's 409 name conflict or 413 size limit) still carries the server's
- * reason in its body.
+ * reason in its body. Inside the iPhone app the reason offers no plan
+ * (`shownMessage`).
  */
 export function apiErrorMessage(error: unknown, fallback: string): string {
-  if (isErrorResponse(error)) return reason(error.payload) ?? fallback;
-  if (error instanceof HTTPError) return reason(error.body) ?? fallback;
-  return error instanceof Error && error.message ? error.message : fallback;
+  if (isErrorResponse(error)) return shownMessage(reason(error.payload) ?? fallback);
+  if (error instanceof HTTPError) return shownMessage(reason(error.body) ?? fallback);
+  return error instanceof Error && error.message ? shownMessage(error.message) : fallback;
 }
 
 /** Whether the server answered at all: otherwise the error has the browser's own words for a lost connection. */

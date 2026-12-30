@@ -71,6 +71,7 @@ import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
 import { inPhoneApp } from "@/app/phone/bridge";
 import { PhoneIntegration } from "@/app/phone/integration";
+import { AiPermission } from "@/app/phone/ai-permission";
 import { RecentSignInDialog } from "@/app/recent-sign-in";
 import { PhoneSignIn } from "@/app/phone/sign-in";
 import { AccountDeletedPage } from "@/app/signup/AccountDeletedPage";
@@ -472,6 +473,7 @@ export function RootLayout() {
         {isLoggedIn && <FolderDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
         {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
+        {inPhoneApp && isLoggedIn ? <AiPermission key={currentUser!.id} userId={currentUser!.id} /> : null}
         {questions}
         <Toaster />
       </SidebarControlsProvider>

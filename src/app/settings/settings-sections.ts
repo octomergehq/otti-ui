@@ -18,6 +18,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { authClient } from "@/platform-lib/auth-client";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { inDesktop } from "@/app/desktop/bridge";
+import { offersPlans } from "@/app/billing/plan-offers";
 import { ALL_AGENTS_TEXT } from "./agents/agent-names";
 
 export type SettingsPageId =
@@ -160,7 +161,7 @@ export function useVisibleSettingsGroups(enabled = true): SettingsGroup[] {
   const session = authClient.useSession();
   const payload = settings.data?.status === 200 ? settings.data.payload : null;
   return visibleSettingsGroups({
-    billing: payload?.installation.billing,
+    billing: payload?.installation.billing && offersPlans,
     analytics: payload?.usageAnalytics.offered,
     selfDeletion: payload?.installation.selfDeletion,
     signInMethods: session.data ? session.data.signInMethods !== null : undefined,

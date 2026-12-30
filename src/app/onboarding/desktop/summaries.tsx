@@ -30,11 +30,11 @@ export function hereSummary(step: OnboardingStep, status: StepStatus, here: Setu
   if (step === "models") {
     const agents = agentsState(here, agentHosts?.hosts ?? []);
     const offer = status === "todo" ? "Claude Code, Codex and Antigravity, or an API key" : null;
-    // On Windows the app starts none: they connect from WSL.
-    if (here.platform === "win32") return offer;
+    // On Windows the app starts none yet: they connect from PowerShell.
+    if (here.platform === "win32" && !agents.host) return offer;
     if (agents.code) return "Waiting for your approval";
     if (agents.underWay) return <Working>{here.connect.phase === "asking" ? "Waiting for you to allow it" : "Downloading your agents"}</Working>;
-    if (here.connect.phase === "failed") return "Your agents didn't connect";
+    if (here.connect.phase === "failed" && !agents.host) return "Your agents didn't connect";
     if (agents.unread) return "Connected";
     if (agents.usable.length) return `${listText(agents.usable.map((agent) => agentLabel(agent.kind)))} on this computer`;
     return agents.host && status === "todo" ? "None of your agents is signed in yet" : offer;

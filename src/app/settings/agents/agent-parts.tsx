@@ -50,13 +50,16 @@ export function ConnectionDot({ connected, className }: { connected: boolean; cl
   return <span aria-hidden className={cn("inline-block size-2 shrink-0 rounded-full", connected ? "bg-emerald-500" : "bg-muted-foreground/40", className)} />;
 }
 
+/** Whether a command is too long to select by hand, such as the path of Octomerge Connect's own copy of an agent. */
+export const isLongCommand = (command: string) => command.length > 40;
+
 /**
  * A command the person runs in a terminal, inline in a sentence. A short one never wraps at its spaces or hyphens; a
- * long one, such as the path of Octomerge Connect's own copy of an agent, wraps anywhere rather than leave its column.
+ * long one wraps anywhere rather than leave its column.
  */
 export function InlineCommand({ children }: { children: string }) {
   return (
-    <code className={cn("rounded bg-muted px-1 py-0.5 font-mono text-[0.92em] text-foreground", children.length > 40 ? "[overflow-wrap:anywhere]" : "whitespace-nowrap")}>{children}</code>
+    <code className={cn("rounded bg-muted px-1 py-0.5 font-mono text-[0.92em] text-foreground", isLongCommand(children) ? "[overflow-wrap:anywhere]" : "whitespace-nowrap")}>{children}</code>
   );
 }
 

@@ -3,15 +3,19 @@
  * installation's ways to sign in, as the web sign-in pages offer them). A tap opens that sign-in in the system's
  * sign-in sheet, which closes by itself once the person signed in there, with the app signed in: the sign-in carries a
  * one-time code that the app redeems in its web view for this browser session, and the page reloads signed in. "Sign in
- * with a code" shows a code to approve on another device instead. The web app never shows its web sign-in or the
- * landing page inside the app: sign-in providers refuse sign-ins inside an app's web view.
+ * with a code" shows a code to approve on another device instead, and where the server has a sign-in for app review,
+ * a field for its review code. The web app never shows its web sign-in or the landing page inside the app: sign-in
+ * providers refuse sign-ins inside an app's web view.
  *
  * Holding the logo for a moment shows the app's prompt for another server (a self-hosted installation, or one to try a
  * change on).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { Logo } from "@/bin-components/logo";
 import { cn } from "@/lib/utils";
@@ -22,6 +26,7 @@ import { useHold } from "@/app/desktop/hold";
 import { SignInMark, useSignInProviders } from "@/app/sign-in";
 import { signInChoices, type SignInChoice } from "../../../shared/signup";
 import { phone, phoneErrorText, type PhoneEvent, type PhoneSignIn as PhoneSignInState, type PhoneSignInOptions } from "./bridge";
+import { LegalLinks } from "./legal-links";
 
 /** The address's mark of a sign-in whose code the server refused (`app-sign-in=failed`), on the page the app was on. */
 const FAILED_PARAM = "app-sign-in";
@@ -51,6 +56,56 @@ function HeldLogo() {
 }
 
 type Shown = PhoneSignInState | { state: "expired" } | { state: "refused" } | null;
+
+/** The review code of app review, where the server has a sign-in for it: it approves this sign-in for the review
+ * account, and the app collects it as any approval made on another device. */
+function ReviewCode({ userCode }: { userCode: string }) {
+  const id = useId();
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState<{ sending: boolean; error: string | null }>({ sending: false, error: null });
+  const offered = useQuery({
+    queryKey: ["auth", "device", "review"],
+    queryFn: async () => {
+      const response = await fetch("/api/auth/device/review", { credentials: "same-origin" });
+      return response.ok && ((await response.json()) as { offered?: unknown }).offered === true;
+    },
+    retry: false,
+  });
+  if (!offered.data) return null;
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    setSent({ sending: true, error: null });
+    try {
+      const response = await fetch("/api/auth/device/review", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userCode, reviewCode: code }),
+      });
+      // Approved: the app collects it within a few seconds and loads the signed-in page.
+      if (response.ok) return;
+      const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      setSent({ sending: false, error: typeof body?.error === "string" ? body.error : "Couldn't sign in" });
+    } catch {
+      setSent({ sending: false, error: "Couldn't reach the server" });
+    }
+  };
+  return (
+    <form className="space-y-2 border-t border-border pt-3" onSubmit={(event) => void send(event)}>
+      <Label htmlFor={id}>App Review code</Label>
+      <Input id={id} value={code} onChange={(event) => setCode(event.target.value)} autoCapitalize="characters" autoComplete="off" autoCorrect="off" spellCheck={false} />
+      <Button type="submit" variant="outline" className="w-full" disabled={!code.trim() || sent.sending}>
+        {sent.sending ? <Loader2 aria-hidden className="animate-spin" /> : null}
+        Sign in
+      </Button>
+      {sent.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {sent.error}
+        </p>
+      ) : null}
+    </form>
+  );
+}
 
 /** Which sign-in is being opened: a provider's choice (its key), a code, or the installation's own choice. */
 type Opening = string | "code" | "default" | null;
@@ -122,6 +177,7 @@ export function PhoneSignIn() {
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" /> Waiting for the approval…
               </div>
+              <ReviewCode userCode={elsewhere.userCode} />
               <Button type="button" variant="ghost" size="sm" onClick={() => void phone?.cancelSignIn().then(() => setShown(null))}>
                 Cancel
               </Button>
@@ -158,6 +214,7 @@ export function PhoneSignIn() {
               >
                 {opening === "code" ? "Getting a code…" : "Sign in with a code from another device"}
               </button>
+              <LegalLinks />
             </>
           )}
         </div>

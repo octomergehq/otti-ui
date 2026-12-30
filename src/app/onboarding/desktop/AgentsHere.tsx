@@ -45,12 +45,23 @@ export type AgentsState = {
   unread: boolean;
 };
 
+/**
+ * Whether a computer that runs agents is this PC. The app doesn't start the connector on Windows yet: the person did, in
+ * PowerShell, so the app knows the PC by the name it connects under, which gets `-windows` after it where the Linux in it
+ * (WSL) had the name first.
+ */
+export const isThisPc = (here: SetupHere, host: AgentHostView): boolean =>
+  here.platform === "win32" && /^win/i.test(host.platform) && (host.label === here.name || host.label === `${here.name}-windows`);
+
 export function agentsState(here: SetupHere, hosts: readonly AgentHostView[]): AgentsState {
   const { phase, run } = here.connect;
   const progress = connectProgress(run);
   const connected = hosts.filter((host) => host.connected);
   // By the name it connected under; else, when it was renamed since, the only one there is.
-  const host = phase === "running" ? (connected.find((candidate) => candidate.label === progress.label) ?? (connected.length === 1 ? connected[0]! : null)) : null;
+  const host =
+    phase === "running"
+      ? (connected.find((candidate) => candidate.label === progress.label) ?? (connected.length === 1 ? connected[0]! : null))
+      : (connected.find((candidate) => isThisPc(here, candidate)) ?? null);
   const starting = phase === "asking" || phase === "installing" || phase === "starting";
   return {
     progress,
@@ -191,6 +202,19 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
   );
 }
 
+/** The agents of a computer that is connected, each with its sign-in. */
+export function ConnectedAgents({ host, platform }: { host: AgentHostView; platform: DesktopPlatform }) {
+  // Whoever signs an agent in, in a terminal, sees it here within moments.
+  useAgentChecks([host], { every: SIGN_IN_CHECK_MS });
+  return (
+    <ul aria-label="Agents on this computer" className="min-w-0 max-w-xl divide-y rounded-lg border bg-card">
+      {byAgentOrder(host.agents).map((agent) => (
+        <AgentRow key={agent.kind} kind={agent.kind} download={null} megabytes={null} host={host} report={agent} platform={platform} />
+      ))}
+    </ul>
+  );
+}
+
 function workingText(phase: SetupHere["connect"]["phase"], progress: ConnectProgress): string {
   if (phase === "asking") return "Choose Allow in the question on your screen";
   const loading = Object.values(progress.agents).some((state) => state === "downloading");
@@ -234,7 +258,10 @@ function AgentRow({
       </div>
       {command && showing ? (
         <div className="mt-2 min-w-0 space-y-1.5 text-sm text-muted-foreground">
-          <p>Run this in {platform === "darwin" ? "Terminal" : "a terminal"} on this computer. It opens your browser.</p>
+          <p>
+            Run this in {platform === "darwin" ? "Terminal" : platform === "win32" ? "PowerShell" : "a terminal"} on this computer.{" "}
+            {kind === "antigravity" ? "Open the link it shows, and paste the code from that page there." : "It opens your browser."}
+          </p>
           <CopyCommand command={command} label="sign-in command" />
         </div>
       ) : null}
