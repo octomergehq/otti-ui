@@ -120,6 +120,8 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   // That creation's request id, by which the branch list names it while it runs, with its step.
   const [creationId, setCreationId] = useState<string | null>(null);
   const creationStep = useCreationStep(projectId, creating ? creationId : null);
+  // The last creation refused here, by the same id: its name is free, though the branch list may carry it a moment longer.
+  const [refusedId, setRefusedId] = useState<string | null>(null);
   // Whether the creation that runs goes on to New Chat on the branch ("Create and start a chat").
   const [startsSession, setStartsSession] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -229,11 +231,12 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const resting = busy || !open;
   const listed = resting ? undefined : managedBranchesQuery.data?.payload;
   const reserved = resting ? [] : reservedNames;
+  const beingCreated = (listed?.creations ?? []).filter((operation) => operation.id !== refusedId).map((operation) => operation.branchName);
   // An archived branch's name stays reserved until it is unarchived or deleted.
   const archivedName = (listed?.archived ?? []).some((branch) => branch.branchName === trimmedName);
   const duplicateName =
     (listed?.branches ?? []).some((branch) => branch.branchName === trimmedName) ||
-    (listed?.creations ?? []).some((operation) => operation.branchName === trimmedName) ||
+    beingCreated.includes(trimmedName) ||
     archivedName ||
     reserved.includes(trimmedName);
   // A branch whose checkout the new one's would share or nest with, also where a file system ignores case: the
@@ -242,7 +245,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const liveConflict = conflictAmong((listed?.branches ?? []).map((branch) => branch.branchName));
   const archivedConflict = liveConflict ? null : conflictAmong((listed?.archived ?? []).map((branch) => branch.branchName));
   const creationConflict = liveConflict || archivedConflict ? null
-    : conflictAmong([...(listed?.creations ?? []).map((operation) => operation.branchName), ...reserved]);
+    : conflictAmong([...beingCreated, ...reserved]);
   const conflictReason = liveConflict ? branchNameConflictReason(trimmedName, liveConflict)
     : archivedConflict ? branchNameConflictReason(trimmedName, archivedConflict, "the archived branch")
       : creationConflict ? branchNameConflictReason(trimmedName, creationConflict, "the branch being created") : null;
@@ -298,10 +301,12 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           await pause(goesOn ? 1_000 : repeatDelay(attempt));
           continue;
         }
-        stop(requestOutcomeUnknown(error)
+        const unanswered = requestOutcomeUnknown(error);
+        stop(unanswered
           ? `Creating ${body.branchName} did not answer (${lostAnswerReason(error)}). The branch list shows whether it was created.`
           : apiErrorMessage(error, "Failed to create branch"));
-        if (requestOutcomeUnknown(error)) void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", projectId] });
+        if (unanswered) void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", projectId] });
+        else setRefusedId(body.requestId);
         // Storage can't keep the name yet: read its answer again, so the line under the name says so.
         if (apiErrorCode(error) === "storage_upgrade_required") void queryClient.invalidateQueries({ queryKey: ["getBranchNameStorage"] });
         return;

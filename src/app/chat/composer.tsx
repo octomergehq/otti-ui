@@ -1,10 +1,10 @@
 /**
  * The composer: the one box every prompt to the agent is written in. The chat
- * input renders it (prompt.tsx: an existing chat, New Chat, a launch and the
- * setup checklist's first task), and so do the editors of a draft, an earlier
- * message and a queued message (message-editor.tsx) and the reply to the
- * agent's questions (questions-panel.tsx), which folds while it is empty and
- * has no focus (`folded`). It has the same arrangement at every width:
+ * input renders it (prompt.tsx: an existing chat, New Chat and a launch), and
+ * so do the editors of a draft, an earlier message and a queued message
+ * (message-editor.tsx) and the reply to the agent's questions
+ * (questions-panel.tsx), which folds while it is empty and has no focus
+ * (`folded`). It has the same arrangement at every width:
  * - top row: attach (Upload file, Paste text, Select artifact) and the attachment chips
  *   (files already uploaded, then files on this device) at the left, the
  *   context meter at the right;

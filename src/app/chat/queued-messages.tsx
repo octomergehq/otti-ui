@@ -1,12 +1,6 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -23,7 +17,6 @@ import {
   Hourglass,
   Loader2,
   MessageSquareReply,
-  MoreHorizontal,
   PenLine,
   Sparkles,
   Terminal,
@@ -40,7 +33,7 @@ import type { QueuedMessageUpdate, SaveSessionDraft } from "../../../shared/sess
 import { QUEUED_EDIT_IDLE_MS, type QueuedMessageHold } from "../../../shared/queued-message-hold";
 import type { SessionTarget } from "../../../shared/session-target";
 import { describeMessageOriginParts, formatMessageAttribution, messageSentBy, sentByName, type MessageOriginParts } from "../../../shared/message-origin";
-import { getMessageDeliveryInfo, MESSAGE_DELIVERY_OPTIONS } from "./delivery-selector";
+import { getMessageDeliveryInfo, messageDeliveryOptions } from "./delivery-selector";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import type { ModelMaker } from "../../../shared/model-maker";
 import { messageModelFields, recordedSelectionLabel, type ModelProviders } from "./model-selection";
@@ -59,7 +52,7 @@ import { TypedText } from "./user-message-content";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
 
 type QueuedMessageEntry = QueuedMessageEntries[number];
-/** The two deliveries a queued item can wait with; Force is an action, never a stored state. */
+/** The two deliveries a queued item can wait with; Stop and send (`force`) is an action, never a stored state. */
 type PendingDelivery = "queue" | "steer";
 
 /** What editing a queued message in the embedded composer needs. `teammate`: it is edited by a teammate with prompt
@@ -83,7 +76,7 @@ export type QueuedMessageActions = {
   /** Rejects when the edit was refused (the session's error banner says why too). */
   editQueuedMessage: (id: string, update: QueuedMessageUpdate) => Promise<void>;
   dequeueMessage: (id: string) => void;
-  /** Force delivery: the queued message replaces the agent's current tool round, resuming a stopped session. */
+  /** Stop and send: the queued message replaces the agent's current step, resuming a stopped session. */
   sendNowMessage: (id: string) => void;
   /**
    * Hold the message while its editor is open, or renew the hold (shared/queued-message-hold.ts): the agent receives
@@ -128,7 +121,7 @@ type QueuedMessagesProps = { state: Pick<ChatSession, "queuedMessages" | "status
  * whose replay waits for the user's confirmation, or an explicit Stop or
  * infrastructure stop, each lifted by resuming the session. By itself
  * (`held`): the chat waits for something outside it, such as its worker or
- * maintenance, and every queued message waits with it, a forced one too. */
+ * maintenance, and every queued message waits with it, whatever its delivery. */
 export type QueueGate = "replay" | "stopped" | "held" | null;
 export function queueGate(state: Pick<ChatSession, "status" | "agentRunning" | "resumeState">): QueueGate {
   const resume = state.resumeState;
@@ -145,8 +138,8 @@ export function getPendingDelivery(entry: QueuedMessageEntry): PendingDelivery |
 /**
  * How holds show on each queued message (shared/queued-message-hold.ts): `editing`, the one this tab's editor holds;
  * `held`, one held elsewhere (another tab or device, or, for a teammate, its owner's editor); `waits`, a Queue or
- * Steer message after either, which the agent doesn't get until the edit is saved or cancelled. A retained Force
- * doesn't wait.
+ * Steer message after either, which the agent doesn't get until the edit is saved or cancelled. One that a stop kept
+ * from being sent at once doesn't wait.
  */
 export type QueuedHoldState = "editing" | "held" | "waits" | null;
 export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editingKey: string | null): QueuedHoldState[] {
@@ -159,8 +152,9 @@ export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editing
   });
 }
 
-/** The editor this tab has open: its queued message as it was when it opened, and whether its save is in flight. */
-type OpenEditor = { entry: QueuedMessageEntry; saving: boolean };
+/** The editor this tab has open: its queued message as it was when it opened, whether something was written in it, and
+ * whether its save is in flight. */
+type OpenEditor = { entry: QueuedMessageEntry; changed: boolean; saving: boolean };
 /** A card of the list: its message's place in the queue, null for an editor whose message is gone from it. The editor
  * keeps its `key` whatever the message's becomes. */
 type QueueCard = { key: string; entry: QueuedMessageEntry; index: number | null; edited: boolean };
@@ -170,7 +164,7 @@ const queuedFiles = (entry: QueuedMessageEntry) => JSON.stringify(entry.value.at
 /**
  * Where the queue has the message an editor opened on. `waits`: itself, or what replaced it with the same text and files
  * (somebody chose Queue or Steer for it), which the editor goes on editing. `changed`: what replaced it with other words.
- * -1 where there is none: it was sent (Force now included) or taken out. What replaces a message keeps its `queuedAt`.
+ * -1 where there is none: it was sent (Stop and send included) or taken out. What replaces a message keeps its `queuedAt`.
  */
 export function editedMessage(entries: readonly QueuedMessageEntry[], opened: QueuedMessageEntry): { waits: number; changed: number } {
   const own = entries.findIndex((entry) => entry.key === opened.key);
@@ -191,27 +185,39 @@ export function describeQueuedDelivery(delivery: PendingDelivery | "force", gate
         : "Waits until the agent finishes its current turn.";
     case "steer":
       return gate === "held"
-        ? "Joins the agent's next model request once the chat goes on."
+        ? "Sent at the agent's next step once the chat goes on."
         : gate === "replay"
-        ? "Joins the next model request after Review and resume has run the interrupted action. Force now continues at once without it."
+        ? "Sent once Review and resume has run the interrupted action. Send now continues without it."
         : gate
-        ? "Chat stopped: Resume is required before it can join the next model request. Force now resumes the chat at once."
-        : "Joins the agent's next model request, after the next tool results.";
+        ? "Sent once the chat is resumed. Send now resumes it."
+        : "Sent after the current step: once the agent's current answer and its tool calls are done.";
     case "force":
       return gate === "held"
-        ? "Force retained: joins the agent's first model request once the chat goes on."
+        ? "Sent first once the chat goes on."
         : gate
-        ? "Resume delivers urgent messages in order and abandons the interrupted action instead of retrying it."
-        : "Force retained across a stop: joins the agent's next model request.";
+        ? "Resume sends it first, without retrying the interrupted action."
+        : "Sent first, at the agent's next step.";
   }
 }
 
 /**
- * What "Force now" does to this item. It is an action, distinct from how the
- * item waits: it never merely joins the next model request like a Steer. A
- * chat that is `held` offers none: nothing reaches its agent now.
+ * When a message is sent, as its card says it beside Queue and Steer: null for one whose turn the queue's order says, and
+ * while something holds a steered one.
  */
-export function describeForceNow(gate: QueueGate, target: "message" | "response"): string {
+export function describeSendTime(delivery: PendingDelivery | "force", gate: QueueGate, steersNow: boolean): string | null {
+  if (delivery === "force") return gate === null ? "Will be sent now" : "Will be sent first";
+  return delivery === "steer" && steersNow ? "Will be sent after the current step" : null;
+}
+
+/** The action that sends an item at once: Stop and send, or Send now where the chat has nothing to stop. */
+export const sendNowInfo = (gate: QueueGate) => getMessageDeliveryInfo("force", gate !== null);
+
+/**
+ * What that action does to this item, distinct from how the item waits: it
+ * doesn't let the agent finish its step like a Steer. A chat that is `held`
+ * offers none: nothing reaches its agent now.
+ */
+export function describeSendNow(gate: QueueGate, target: "message" | "response"): string {
   if (gate === "held") return "Not while the chat waits: nothing reaches the agent before the chat goes on.";
   if (target === "response") {
     return gate === "stopped"
@@ -221,8 +227,8 @@ export function describeForceNow(gate: QueueGate, target: "message" | "response"
   return gate === "replay"
     ? "Continues from this message at once: the agent receives the interrupted action as not run, instead of running it again."
     : gate
-    ? "Resumes the stopped chat and continues from this message, abandoning its interrupted action instead of retrying it."
-    : "Aborts the agent's current tool round and continues from this message.";
+    ? "Resumes the stopped chat from this message, without retrying the interrupted action."
+    : "Cancels the agent's current step and continues from this message.";
 }
 
 /**
@@ -231,8 +237,8 @@ export function describeForceNow(gate: QueueGate, target: "message" | "response"
  * steers: the agent reads it at its next step, or when it continues. It has
  * no Queue/Steer choice. A quiet dismissal (`quiet`) reaches no one: it waits
  * only for the working agent's next step, which records it without telling
- * the agent, so it has nothing to edit and no Force now (which would deliver
- * it); removing it opens the request again.
+ * the agent, so it has nothing to edit and can't be sent now (which would
+ * deliver it); removing it opens the request again.
  */
 export type QueuedInteractiveResponse =
   | { kind: "answers"; summary: string; question: string }
@@ -310,7 +316,7 @@ export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMes
       // Do not resend text from this render: another client may have edited it.
       void actions.editQueuedMessage(entry.key, { delivery }).catch(() => undefined);
     },
-    onForceNow: () => actions.sendNowMessage(entry.key),
+    onSendNow: () => actions.sendNowMessage(entry.key),
     onRemove: () => actions.dequeueMessage(entry.key),
   };
 }
@@ -318,7 +324,7 @@ export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMes
 /** What the owner, a teammate with prompt access, and every member in a team's own chat, can do to one queued item. */
 export type QueuedMessageItemActions = {
   onSetDelivery: (delivery: PendingDelivery) => void;
-  onForceNow: () => void;
+  onSendNow: () => void;
   onRemove: () => void;
   /** Taken out of the queue, it stays as one of the chat's drafts: a person's message that somebody else takes out, whose
    * writer thinks it is on its way. */
@@ -346,11 +352,13 @@ export interface QueuedMessageItemProps {
   /** Why it can't run as it is, such as a refusal of the conversation's agent binding: a line under the card's two rows. */
   executionNote?: ReactNode;
   gate: QueueGate;
+  /** The agent takes a Steer message once its current step is finished: nothing holds the queue or stops the agent. */
+  steersNow: boolean;
   /** The embedded composer editing this item, shown in the card's place. */
   editor: ReactNode | null;
   /** Absent: the item can't be edited here. */
   onStartEdit?: () => void;
-  /** Another editor holds text for a message that left the queue: it is saved or cancelled first. */
+  /** Another message's editor holds changes: they are saved or cancelled first. */
   editWaits?: boolean;
   /** Absent: read-only, a teammate's read without prompt access (`reader`): how it waits shows, nothing changes it. */
   actions?: QueuedMessageItemActions;
@@ -380,21 +388,27 @@ function formatQueuedTime(timestamp: string): string | null {
   return queuedTimeEarlier.format(date);
 }
 
+/** The icon buttons that end a card's first row: its drag handle, Edit and Remove. */
+const ROW_BUTTON_CLASS =
+  "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring";
+
 /**
  * One queued item in two rows, compact enough for a phone (the owner's choice of 16 Dec 2026). The first row holds
  * its text, up to two lines and after its sender when the owner didn't type it, which opens the whole message; when
- * it was queued; a chip while it is edited elsewhere; and the owner's drag handle and actions menu (edit, move,
- * remove). The second holds how it waits (Queue or Steer, or what kind of reply it is), the model, effort and worker
- * it runs on (the provider in its title), and the separate, deliberate Force now, its icon alone in a narrow card.
+ * it was queued; a chip while it is edited elsewhere; and the owner's drag handle, Edit and Remove. The second holds
+ * how it waits (Queue or Steer, or what kind of reply it is), when a message that doesn't wait for its turn is sent
+ * (`describeSendTime`), the model, effort and worker it runs on (the provider in its title), and the separate,
+ * deliberate Stop and send, its icon alone in a narrow card, where the model gives way to when the message is sent.
  * Behind a message being edited, an hourglass before its time says that it waits. Below the rows, only when it
- * applies: why it can't run as it is. The delivery semantics live once in the list's legend and in each control's title rather than in a sentence under
- * every card. Read-only (no `actions`), it shows how the item waits and nothing that changes it.
+ * applies: why it can't run as it is. The rest of the delivery semantics live once in the list's legend and in each
+ * control's title. Read-only (no `actions`), it shows how the item waits and nothing that changes it.
  */
 export function QueuedMessageItem({
   entry,
   executionLabel,
   executionNote,
   gate,
+  steersNow,
   editor,
   onStartEdit,
   editWaits = false,
@@ -411,7 +425,8 @@ export function QueuedMessageItem({
   // A quiet dismissal runs nowhere and must never be forced: it would be delivered.
   const quiet = response?.kind === "dismissal" && response.quiet === true;
   const delivery = getPendingDelivery(entry);
-  const forceTitle = `Force now: ${describeForceNow(gate, response ? "response" : "message")}`;
+  const sendTime = response ? null : describeSendTime(delivery, gate, steersNow && !hold);
+  const sendNow = sendNowInfo(gate);
   const preview = entry.value.message.trim();
   // What a person wrote: its references read as they do in the composer. A skill's reference in an agent's message is a link.
   const written = !entry.value.origin || entry.value.origin.kind === "user";
@@ -430,7 +445,7 @@ export function QueuedMessageItem({
     <li
       className={cn(
         "min-w-0 rounded-md border border-border bg-background px-2 py-1 text-xs",
-        // Its rows follow the card's own width (Force now's label); not around an editor, which brings its own layout.
+        // Its second row follows the card's own width; not around an editor, which brings its own layout.
         !editor && "@container/queued",
         // Lifted while dragged: it follows the pointer (use-list-reorder.ts) above the others, opaque, so that the
         // cards it passes don't show through it.
@@ -515,67 +530,31 @@ export function QueuedMessageItem({
               ) : null}
               {time}
               {held ? <EditingChip reader={!!reader} /> : null}
-              {actions && reorder ? (
-                <button
-                  type="button"
-                  {...reorder.handle}
-                  data-reorder-handle=""
-                  aria-label="Move queued message"
-                  aria-disabled={reorder.disabled || undefined}
-                  title="Drag to move this message in the queue (or focus it and press ↑ or ↓)"
-                  // No panning or long-press callout from the handle: a touch on it drags the card.
-                  className="inline-flex h-7 w-7 shrink-0 cursor-grab touch-none select-none items-center justify-center rounded-md text-muted-foreground [-webkit-touch-callout:none] hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50"
-                >
-                  <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : null}
               {actions ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
+                <span className="flex">
+                  {reorder ? <MoveHandle reorder={reorder} /> : null}
+                  {onStartEdit ? (
+                    <button
                       type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="h-7 w-7 shrink-0 touch-manipulation cursor-pointer text-muted-foreground"
-                      aria-label="More actions for this queued message"
-                      title={reorder ? "Edit, move or remove this queued message" : "Edit or remove this queued message"}
+                      disabled={editWaits}
+                      onClick={onStartEdit}
+                      aria-label="Edit message"
+                      title={editWaits ? "Save or cancel the message you're editing first" : "Edit message"}
+                      className={cn(ROW_BUTTON_CLASS, "cursor-pointer enabled:hover:bg-muted/60 enabled:hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50")}
                     >
-                      <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-44">
-                    {onStartEdit ? (
-                      <DropdownMenuItem disabled={editWaits} onSelect={onStartEdit} aria-label="Edit message">
-                        <PenLine aria-hidden="true" />
-                        Edit
-                      </DropdownMenuItem>
-                    ) : null}
-                    {reorder ? (
-                      <>
-                        <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveUp} onSelect={reorder.onMoveUp}>
-                          <ArrowUp aria-hidden="true" />
-                          Move up
-                        </DropdownMenuItem>
-                        <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveDown} onSelect={reorder.onMoveDown}>
-                          <ArrowDown aria-hidden="true" />
-                          Move down
-                        </DropdownMenuItem>
-                      </>
-                    ) : null}
-                    {onStartEdit || reorder ? <DropdownMenuSeparator /> : null}
-                    {actions.keepsAsDraft ? (
-                      <DropdownMenuItem onSelect={actions.onRemove}>
-                        <FilePen aria-hidden="true" />
-                        Move to drafts
-                      </DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem variant="destructive" onSelect={actions.onRemove} aria-label="Remove from queue">
-                        <Trash2 aria-hidden="true" />
-                        Remove from queue
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                      <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={actions.onRemove}
+                    aria-label={actions.keepsAsDraft ? "Move to drafts" : "Remove from queue"}
+                    title={actions.keepsAsDraft ? "Move to drafts" : "Remove from queue"}
+                    className={cn(ROW_BUTTON_CLASS, "cursor-pointer hover:bg-muted/60", actions.keepsAsDraft ? "hover:text-foreground" : "hover:text-destructive")}
+                  >
+                    {actions.keepsAsDraft ? <FilePen className="h-3.5 w-3.5" aria-hidden="true" /> : <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                  </button>
+                </span>
               ) : null}
             </div>
           </div>
@@ -600,7 +579,7 @@ export function QueuedMessageItem({
                 role="radiogroup"
                 aria-label="Pending delivery"
                 className="inline-flex shrink-0 overflow-hidden rounded-md border border-border"
-                title="How this message waits: Queue until the turn ends, or Steer into the next model request"
+                title="How this message waits: Queue until the turn ends, or Steer until the current step ends"
               >
                 {PENDING_DELIVERIES.map((option) => {
                   const info = getMessageDeliveryInfo(option);
@@ -631,29 +610,27 @@ export function QueuedMessageItem({
                 })}
               </div>
             )}
-            {delivery === "force" && !response && (
-              <span
-                className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-primary/40 bg-primary/10 px-2 font-medium text-primary"
-                title={describeQueuedDelivery("force", gate)}
-              >
-                <Zap className="h-3 w-3" aria-hidden="true" />
-                Force retained
+            {sendTime ? (
+              // Two short lines beside the choice in a narrow card, such as on a phone, where the model gives way to it.
+              <span className="min-w-0 flex-1 text-[11px] leading-tight text-foreground @min-[34rem]/queued:flex-none" title={describeQueuedDelivery(delivery, gate)}>
+                {sendTime}
               </span>
-            )}
-            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{quiet ? null : executionLabel}</span>
-            {quiet || !actions || gate === "held" ? null : (
+            ) : null}
+            <span className={cn("min-w-0 flex-1 truncate text-[11px] text-muted-foreground", sendTime && "hidden @min-[34rem]/queued:inline")}>{quiet ? null : executionLabel}</span>
+            {/* Not while the message is on its way like that already. */}
+            {quiet || !actions || gate === "held" || (delivery === "force" && !gate) ? null : (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="h-7 shrink-0 gap-1 px-2 has-[>svg]:px-2 text-xs touch-manipulation cursor-pointer"
-                onClick={actions.onForceNow}
-                aria-label="Force now"
-                title={forceTitle}
+                onClick={actions.onSendNow}
+                aria-label={sendNow.label}
+                title={`${sendNow.label}: ${describeSendNow(gate, response ? "response" : "message")}`}
               >
                 <Zap className="size-3" aria-hidden="true" />
                 {/* Its icon alone where the card is narrow, as on a phone. */}
-                <span className="hidden @min-[24rem]/queued:inline">Force now</span>
+                <span className="hidden @min-[24rem]/queued:inline">{sendNow.label}</span>
               </Button>
             )}
           </div>
@@ -665,6 +642,64 @@ export function QueuedMessageItem({
         </>
       )}
     </li>
+  );
+}
+
+/**
+ * A card's drag handle. A drag moves the card, and so do ↑ and ↓ while the handle has the focus; a click opens Move up
+ * and Move down as a menu, for whoever can do neither, such as with a screen reader on a phone.
+ */
+function MoveHandle({ reorder }: { reorder: QueuedMessageItemReorder }) {
+  const [open, setOpen] = useState(false);
+  const handleRef = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  return (
+    <span className="relative flex">
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        {/* Only the menu's place: a menu's own trigger opens it on the press, which here may become a drag. */}
+        <DropdownMenuTrigger asChild>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-36"
+          aria-labelledby={id}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            handleRef.current?.focus();
+          }}
+        >
+          <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveUp} onSelect={reorder.onMoveUp}>
+            <ArrowUp aria-hidden="true" />
+            Move up
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={reorder.disabled || !reorder.canMoveDown} onSelect={reorder.onMoveDown}>
+            <ArrowDown aria-hidden="true" />
+            Move down
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button
+        ref={handleRef}
+        id={id}
+        type="button"
+        {...reorder.handle}
+        onClick={() => setOpen(true)}
+        data-reorder-handle=""
+        aria-label="Move queued message"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-disabled={reorder.disabled || undefined}
+        title="Drag to move, or click to move up or down"
+        // No panning or long-press callout from the handle: a touch on it drags the card.
+        className={cn(
+          ROW_BUTTON_CLASS,
+          "cursor-grab touch-none select-none [-webkit-touch-callout:none] hover:bg-muted/60 hover:text-foreground active:cursor-grabbing aria-disabled:cursor-default aria-disabled:opacity-50",
+        )}
+      >
+        <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+    </span>
   );
 }
 
@@ -692,8 +727,8 @@ function EditingChip({ reader }: { reader: boolean }) {
   );
 }
 
-/** How a read-only queued message waits (a teammate's queue): Queue or Steer, as the owner's choice shows it. A retained
- * Force has its own chip. */
+/** How a read-only queued message waits (a teammate's queue): Queue or Steer, as the owner's choice shows it. One that a
+ * stop kept from being sent at once waits as neither. */
 function DeliveryChip({ delivery, gate }: { delivery: PendingDelivery | "force"; gate: QueueGate }) {
   if (delivery === "force") return null;
   const info = getMessageDeliveryInfo(delivery);
@@ -708,23 +743,22 @@ function DeliveryChip({ delivery, gate }: { delivery: PendingDelivery | "force";
 
 /**
  * The delivery semantics, shown once for the whole list instead of under
- * every card: how Queue and Steer wait, what the Force now action does, how a
- * queued answer is applied, and what editing a message does to the queue. A
- * retained Force is described on its own chip.
+ * every card: how Queue and Steer wait, what Stop and send does, how a
+ * queued answer is applied, and what editing a message does to the queue.
  */
 export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate }) {
   const idleMinutes = Math.round(QUEUED_EDIT_IDLE_MS / 60_000);
   return (
     <dl id={id} className="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">
-      {MESSAGE_DELIVERY_OPTIONS.map((option) => {
+      {messageDeliveryOptions(gate !== null).map((option) => {
         const Icon = option.icon;
         return [
           <dt key={`${option.id}-term`} className="flex items-center gap-1 font-medium text-foreground">
             <Icon className="h-3 w-3" aria-hidden="true" />
-            {option.id === "force" ? "Force now" : option.label}
+            {option.label}
           </dt>,
           <dd key={`${option.id}-detail`} className="[overflow-wrap:anywhere]">
-            {option.id === "force" ? describeForceNow(gate, "message") : describeQueuedDelivery(option.id, gate)}
+            {option.id === "force" ? describeSendNow(gate, "message") : describeQueuedDelivery(option.id, gate)}
           </dd>,
         ];
       })}
@@ -733,7 +767,7 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
         Answer
       </dt>
       <dd className="[overflow-wrap:anywhere]">
-        Applied to the agent's pending question when the chat continues; Force now applies it at once.
+        Applied to the agent's pending question when the chat continues; {sendNowInfo(gate).label} applies it at once.
       </dd>
       <dt className="flex items-center gap-1 font-medium text-foreground">
         <PenLine className="h-3 w-3" aria-hidden="true" />
@@ -749,8 +783,8 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
 
 /**
  * The queued and steered messages above the composer: each with how it waits and what it runs on. The owner, and a
- * teammate with prompt access, edits, removes, re-chooses, forces and rearranges them (a drag handle and Move up / Move
- * down, use-list-reorder.ts); a message being edited holds itself and the Queue and Steer messages after it
+ * teammate with prompt access, edits, removes, re-chooses, sends at once and rearranges them (a drag handle, whose click
+ * offers Move up and Move down, use-list-reorder.ts); a message being edited holds itself and the Queue and Steer messages after it
  * (queued-edit-hold.tsx), which the list shows. A message can leave the queue while it is edited here (the agent got it,
  * or somebody else, or its writer on another device, changed or removed it): its editor then stays in its place with what
  * was written, which Save keeps as a draft. A teammate reading the shared session (`reader`) without prompt access
@@ -766,6 +800,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
   const isExpanded = expanded ?? !isMobile;
   const contentId = useId();
   const [opened, setOpened] = useState<OpenEditor | null>(null);
+  const onWritten = useCallback((changed: boolean) => setOpened((current) => (current && current.changed !== changed ? { ...current, changed } : current)), []);
   const [legendOpen, setLegendOpen] = useState(false);
   const legendId = useId();
   const keys = state.queuedMessages.map((entry) => entry.key);
@@ -801,6 +836,9 @@ export function QueuedMessages(props: QueuedMessagesProps) {
 
   if (state.queuedMessages.length === 0 && !gone) return null;
   const gate = queueGate(state);
+  const { status } = state;
+  // Not one that is being stopped, or whose interrupted run waits for the user.
+  const steersNow = gate === null && status.status !== "stopping" && (status.status !== "paused" || status.recovering === true);
   // A held chat's own status says what it waits for.
   const paused = gate !== null && gate !== "held";
   const StateIcon = paused ? CirclePause : state.agentRunning ? Loader2 : Clock;
@@ -815,7 +853,9 @@ export function QueuedMessages(props: QueuedMessagesProps) {
     if (edited.changed >= 0) cards.splice(edited.changed + (opened.saving ? 0 : 1), opened.saving ? 1 : 0, card);
     else cards.splice(Math.min(place.current, cards.length), 0, card);
   }
-  const startEditing = (entry: QueuedMessageEntry) => setOpened({ entry, saving: false });
+  const startEditing = (entry: QueuedMessageEntry) => setOpened({ entry, changed: false, saving: false });
+  // One editor at a time: opening another card's closes this one, so not while something is written in it.
+  const editWaits = gone || !!opened?.changed;
   const editorOf = (entry: QueuedMessageEntry, editing: QueuedMessageEditing, actions: QueuedMessageActions, cliBinding?: CliBinding) =>
     opened ? (
       <QueuedMessageEditor
@@ -827,6 +867,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
         replacedBy={gone ? (state.queuedMessages[edited!.changed]?.value.message ?? null) : null}
         saving={opened.saving}
         onSaving={(saving) => setOpened((current) => current && { ...current, saving })}
+        onWritten={onWritten}
         // What was written shows, also where the queue is collapsed, as on a phone after a tap in the chat input.
         onKept={() => setExpanded(true)}
         onClose={() => setOpened(null)}
@@ -869,8 +910,8 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                   : messageContinues(state.resumeState)
                     ? "Chat stopped. A message or Resume continues it."
                     : state.resumeState.resumable && state.resumeState.reason === "queued_messages"
-                      ? "Chat stopped. Resume delivers them."
-                      : "Chat stopped. Resume delivers Steer and Force."}
+                      ? "Chat stopped. Resume sends them."
+                      : "Chat stopped. Resume sends steered messages first."}
               </>
             )}
             {holding && (
@@ -889,10 +930,10 @@ export function QueuedMessages(props: QueuedMessagesProps) {
             setExpanded(true);
             setLegendOpen((open) => !open || !isExpanded);
           }}
-          aria-label="Explain Queue, Steer and Force now"
+          aria-label="Explain how queued messages are sent"
           aria-expanded={isExpanded && legendOpen}
           aria-controls={legendId}
-          title="What Queue, Steer and Force now do"
+          title="How queued messages are sent"
         >
           <CircleHelp className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -922,9 +963,10 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                   entry={entry}
                   executionLabel={<ReaderExecutionLabel entry={entry} reader={reader} />}
                   gate={gate}
+                  steersNow={steersNow}
                   editor={changes && edited ? editorOf(entry, changes.editing, changes) : null}
                   onStartEdit={changes && !quietDismissal ? () => startEditing(entry) : undefined}
-                  editWaits={gone}
+                  editWaits={editWaits}
                   actions={changes ? queuedItemHandlers(entry, changes, reader.viewerId ?? null) : undefined}
                   reader={{ ownerName: reader.ownerName, viewerId: reader.viewerId ?? null }}
                   hold={hold}
@@ -947,9 +989,10 @@ export function QueuedMessages(props: QueuedMessagesProps) {
                 executionLabel={<ExecutionLabel provider={model.provider} model={model.model} maker={model.maker} worker={entry.value.workerLabel} />}
                 executionNote={refusal ? `${refusal}${editable ? " Edit it to choose one." : ""}` : null}
                 gate={gate}
+                steersNow={steersNow}
                 editor={editing && edited ? editorOf(entry, editing, props, state.cliBinding) : null}
                 onStartEdit={editable ? () => startEditing(entry) : undefined}
-                editWaits={gone}
+                editWaits={editWaits}
                 actions={queuedItemHandlers(entry, props, props.viewerId)}
                 viewer={props.viewerId}
                 hold={hold}
@@ -985,6 +1028,7 @@ function QueuedMessageEditor({
   gone,
   replacedBy,
   saving,
+  onWritten,
   onSaving,
   onKept,
   onClose,
@@ -999,6 +1043,8 @@ function QueuedMessageEditor({
   replacedBy: string | null;
   /** This editor's save is in flight: what the queue shows of the message may be its own doing. */
   saving: boolean;
+  /** Told whether the text or the files differ from what the editor opened with. */
+  onWritten: (changed: boolean) => void;
   onSaving: (saving: boolean) => void;
   /** The message is gone, and what was written stays. */
   onKept: () => void;
@@ -1010,11 +1056,15 @@ function QueuedMessageEditor({
   // sent.
   const keptWorker = editing.workerFixed ? undefined : entry.fixedWorker;
   const workerFixed = editing.workerFixed || !!entry.fixedWorker || (!!entry.value.origin && entry.value.origin.kind !== "user");
-  // Whether something was written: the text or the files differ from what the editor opened with.
+  // Whether something was written.
   const changed = useRef(false);
-  const onChanged = useCallback((now: boolean) => {
-    changed.current = now;
-  }, []);
+  const onChanged = useCallback(
+    (now: boolean) => {
+      changed.current = now;
+      onWritten(now);
+    },
+    [onWritten],
+  );
   // Held already, by somebody else's editor or one on another device: it stays held for that one when this one closes,
   // unless that one closed first.
   const heldByOther = useRef(!!entry.heldUntil);

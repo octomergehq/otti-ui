@@ -277,7 +277,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
             changes: {
               editQueuedMessage,
               dequeueMessage,
-              // Force now continues a stopped chat, and asks whether the sessions stopped with it continue too.
+              // Send now continues a stopped chat, and asks whether the sessions stopped with it continue too.
               sendNowMessage: (id) => sentWithChoices((choices) => sendNowMessage(id, choices), { trigger: "send", confirmLabel: "Send now" }),
               holdQueuedMessage,
               releaseQueuedMessage,
@@ -316,7 +316,7 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
     () => (chat.state.pendingRequests ?? []).filter((request) => request.kind === "question" && !pendingRequests.replied.has(request.toolCallId)),
     [pendingRequests.replied, chat.state.pendingRequests],
   );
-  const openQuestions = useOpenQuestions(questionRequests);
+  const openQuestions = useOpenQuestions(questionRequests, chat.caughtUp);
   // Who answers the questions, in the tab's foot: the owner; reading their own session here, the owner in their chat.
   const questionsNote = ownChatHref ? (
     <>

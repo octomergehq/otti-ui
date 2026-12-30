@@ -13,21 +13,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "@richie-router/react";
 import { FolderPlus, Loader2 } from "lucide-react";
-import { api } from "@/api/client";
-import { ofAccount, useAccount } from "@/app/account-scope";
+import { useAccount } from "@/app/account-scope";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ProjectLimitNotice, useProjectLimitReached } from "@/app/billing/ProjectLimitNotice";
+import { ProjectLimitNotice } from "@/app/billing/ProjectLimitNotice";
 import { ProjectCreationStatus, useProjectCreation } from "@/app/project-creation";
-import { isValidProjectSlug } from "@/app/project-creation-workflow";
 import { useGitProviders } from "@/app/git-providers/git-providers";
 import { gitProviderPieces, ProviderMark, showsPiece, surfaceOrder } from "@/app/git-providers/registry";
 import { RepositoryNewProjectSource } from "@/app/git-providers/repositories";
 import type { GitProviderDescriptor } from "../../../shared/git-providers";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useDocumentTitle } from "@/app/document-title";
+import { useNewProjectForm, type SlugProblem } from "./use-new-project-form";
 
-type SlugProblem = (slug: string) => string | null;
 /** A source: a provider's, or none (`none`: a project without a remote). */
 type Source = { id: string; provider: GitProviderDescriptor | null; title: string; body: string };
 
@@ -139,7 +137,8 @@ export function NewProjectPage() {
   );
   const [chosenSource, setSource] = useState<string | null>(null);
   const source = sources?.find((entry) => entry.id === chosenSource) ?? sources?.[0];
-  const { jobs, start } = useProjectCreation();
+  const { start } = useProjectCreation();
+  const { busy, takenSlugs, slugProblem, full, added } = useNewProjectForm();
   const location = useLocation();
   const creationPage = useRef({ active: true, opened: location.pathname, pathname: location.pathname });
   creationPage.current.pathname = location.pathname;
@@ -151,35 +150,6 @@ export function NewProjectPage() {
     };
   }, []);
   const shouldOpenCreatedProject = () => creationPage.current.active && creationPage.current.pathname === creationPage.current.opened;
-  const pendingJob = jobs.find((job) => job.status === "creating");
-
-  const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
-  // The project being created under a name isn't another one that takes it: the list may show it before it opens.
-  const creatingSlug = pendingJob?.input.slug.toLowerCase() ?? null;
-  const takenSlugs = useMemo(
-    () => (projectsQuery.data?.payload ?? []).filter((project) => ofAccount(project, team)).map((project) => project.slug).filter((slug) => slug.toLowerCase() !== creatingSlug),
-    [projectsQuery.data, creatingSlug, team],
-  );
-  const slugTaken = (slug: string) => takenSlugs.some((taken) => taken.toLowerCase() === slug.trim().toLowerCase());
-  const slugProblem: SlugProblem = (slug) =>
-    !slug.trim()
-      ? "Choose a project name."
-      : !isValidProjectSlug(slug.trim())
-        ? "Letters, digits, dots, hyphens and underscores only, starting with a letter or digit."
-        : slugTaken(slug)
-          ? `${team ? `${team.name} already has` : "You already have"} a project with this name.`
-          : null;
-
-  const busy = Boolean(pendingJob);
-  // At the plan's limit the page says so in place of its form. Not while a project is being made: the list may hold
-  // that one already.
-  const limitReached = useProjectLimitReached();
-  const full = busy || team ? null : limitReached;
-
-  // A project without a remote that was added from here took the name itself: the notice below says whether its first
-  // commit was refused or it is ready, so the form doesn't call the name taken, and doesn't create it again.
-  const addedWithoutRemote = (slug: string) =>
-    jobs.some((job) => job.input.source === "none" && !!job.input.projectId && job.input.slug.toLowerCase() === slug.trim().toLowerCase());
 
   const handleCreateWithoutRemote = (slug: string) => {
     if (busy || slugProblem(slug)) return;
@@ -208,7 +178,7 @@ export function NewProjectPage() {
             return (
               <div key={entry.id} hidden={entry.id !== source.id}>
                 {!provider ? (
-                  <NoRemoteProjectStarter slugProblem={slugProblem} added={addedWithoutRemote} busy={busy} onCreate={handleCreateWithoutRemote} />
+                  <NoRemoteProjectStarter slugProblem={slugProblem} added={(slug) => added("none", slug)} busy={busy} onCreate={handleCreateWithoutRemote} />
                 ) : Own ? (
                   <Own takenSlugs={takenSlugs} slugProblem={slugProblem} disabled={busy} />
                 ) : (

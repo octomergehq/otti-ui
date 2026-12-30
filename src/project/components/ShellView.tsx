@@ -318,6 +318,13 @@ function ShellTerminal({ projectId, branchName, workerLabel, sessionId }: ShellV
         foreground: "#e5e5e5",
         cursor: "#e5e5e5",
       },
+      // A link a program prints. Its text can say anything, so the question names where it leads. The terminal's own way of
+      // opening one starts with an empty window, which the desktop app doesn't open.
+      linkHandler: {
+        activate: (_event, address) => {
+          if (window.confirm(`Open ${address}?`)) window.open(address, "_blank", "noopener,noreferrer");
+        },
+      },
     });
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);

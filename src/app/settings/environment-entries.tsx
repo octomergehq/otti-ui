@@ -21,6 +21,7 @@ import { apiErrorCode, apiErrorMessage } from "@/api/api-error";
 import { askForRecentSignIn, isRecentSignInRefusal, useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { EnteredBy } from "@/app/components/EnteredBy";
 import { SecretValueField } from "@/app/components/SecretValueField";
+import { isBrowserOnlyRefusal } from "@/app/desktop/browser-only";
 import { LifetimeChip, LifetimeField, lifetimeChoiceFields, lifetimeChoiceOf, lifetimeChoiceProblem, lifetimeEnded, NO_LIFETIME, sameLifetimeChoice, useLifetimeDeadline, type LifetimeChoice } from "@/app/components/EnvLifetime";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -94,20 +95,21 @@ type SavedValue = { status: "hidden" } | { status: "loading" } | { status: "load
 
 /**
  * The saved value of entry `id` while its sheet is open; null without one. Loaded once `revealed` (Show), never as the
- * sheet opens: showing a secret's value asks a browser session for a recent sign-in, and a refusal for want of one
- * keeps it hidden while "Confirm it's you" asks (`onSignInRequired`). A direct request, never a query: the value lives
- * in this state alone, never in React Query's cache, and goes when the sheet closes (`id` undefined).
+ * sheet opens: showing a secret's value asks a browser session for a recent sign-in, and a refusal for want of either
+ * keeps it hidden (`onRefused`, with the refusal's code): "Confirm it's you" asks, or the desktop app's notice offers the
+ * browser. A direct request, never a query: the value lives in this state alone, never in React Query's cache, and goes
+ * when the sheet closes (`id` undefined).
  */
 function useSavedValue(
   id: string | undefined,
   revealed: boolean,
   reveal: EnvironmentStore["reveal"],
-  onSignInRequired: () => void,
+  onRefused: (code: string | null) => void,
 ): { saved: SavedValue | null; retry: () => void } {
   const [state, setState] = useState<{ id: string; saved: SavedValue } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const latest = useRef({ reveal, onSignInRequired });
-  latest.current = { reveal, onSignInRequired };
+  const latest = useRef({ reveal, onRefused });
+  latest.current = { reveal, onRefused };
   useEffect(() => {
     if (!id || !revealed) {
       setState(null);
@@ -122,9 +124,10 @@ function useSavedValue(
       })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return;
-        if (isRecentSignInRefusal(apiErrorCode(cause))) {
+        const code = apiErrorCode(cause);
+        if (isRecentSignInRefusal(code) || isBrowserOnlyRefusal(code)) {
           setState({ id, saved: { status: "hidden" } });
-          latest.current.onSignInRequired();
+          latest.current.onRefused(code);
           return;
         }
         setState({ id, saved: { status: "failed", message: apiErrorMessage(cause, "Could not load the saved value.") } });
@@ -523,9 +526,9 @@ export function EnvironmentEntries({
   // Showing a secret's value asks for a recent sign-in: back from "Confirm it's you", the entry's sheet opens shown.
   const showRequest = (id: string) => ({ what: "show this secret's value", resume: `${resumeKey}:${id}`, unsaved: changed });
   const guard = useRecentSignInGuard();
-  const { saved: revealedSaved, retry } = useSavedValue(draft ? savedId : undefined, revealed, store.reveal, () => {
+  const { saved: revealedSaved, retry } = useSavedValue(draft ? savedId : undefined, revealed, store.reveal, (code) => {
     setRevealed(false);
-    if (savedId) askForRecentSignIn(showRequest(savedId));
+    if (savedId && isRecentSignInRefusal(code)) askForRecentSignIn(showRequest(savedId));
   });
   const saved = inlineSaved ?? revealedSaved;
   const reveal = () => {
@@ -600,7 +603,8 @@ export function EnvironmentEntries({
       closeDraft();
       toast(`${draft.name} saved`, { description: "New commands get it." });
     } catch (cause) {
-      setFormError(apiErrorMessage(cause, "Could not save the entry."));
+      // The desktop app's notice says what only a browser may do, such as making a saved secret a plain variable.
+      if (!isBrowserOnlyRefusal(apiErrorCode(cause))) setFormError(apiErrorMessage(cause, "Could not save the entry."));
     } finally {
       setBusy(false);
     }

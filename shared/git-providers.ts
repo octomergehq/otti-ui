@@ -14,7 +14,7 @@ export type GitProviderId = (typeof GIT_PROVIDER_IDS)[number];
 export const gitProviderIdSchema = z.enum(GIT_PROVIDER_IDS);
 
 /** The web app's pieces a provider registers under its id (src/app/git-providers/): a source for a project's code
- * (the new-project page, a project's Add a remote, the setup checklist's Ready step), a section of Settings → Git,
+ * (the new-project page, a project's Add a remote, the setup checklist's Project step), a section of Settings → Git,
  * and a section of the setup checklist's Access step. */
 export const GIT_PROVIDER_PIECES = ["source", "settings", "access"] as const;
 export type GitProviderPiece = (typeof GIT_PROVIDER_PIECES)[number];

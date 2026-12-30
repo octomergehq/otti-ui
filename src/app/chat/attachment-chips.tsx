@@ -13,6 +13,7 @@ import { CloudCheck, ExternalLink, File, Image, Loader2, Trash2, Unlink, X } fro
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { inDesktop } from "@/app/desktop/bridge";
 import { cn } from "@/lib/utils";
 import type { MessageAttachment } from "../../../shared/message-attachments";
 import { useNamesWorkers } from "./chat-access";
@@ -37,11 +38,14 @@ function LocalImagePreviewBody({ file }: { file: PendingFile & { previewUrl: str
         <DialogDescription className="sr-only">On this device; it is uploaded when you save or send the message.</DialogDescription>
         <div className="flex shrink-0 items-center gap-0.5">
           <ImageZoomToggle zoomed={zoomed} onToggle={() => setZoomed((value) => !value)} />
-          <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
-            <a href={file.previewUrl} target="_blank" rel="noopener noreferrer" aria-label="Open image in new tab" title="Open in new tab">
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </a>
-          </Button>
+          {/* Only this page has the picture until it is uploaded, so the browser that the desktop app would open can't show it. */}
+          {inDesktop ? null : (
+            <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
+              <a href={file.previewUrl} target="_blank" rel="noopener noreferrer" aria-label="Open image in new tab" title="Open in new tab">
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+            </Button>
+          )}
           <DialogClose asChild>
             <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground" aria-label="Close preview">
               <X className="size-4" aria-hidden="true" />

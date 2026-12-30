@@ -16,6 +16,7 @@
  */
 import { HTTPError, isErrorResponse } from "@richie-rpc/client";
 import { api, client, queryClient } from "@/api/client";
+import { leaveFor } from "@/app/desktop/browser-only";
 import { BILLING_REFUSAL_CODES, type BillingRefusalCode, type BillingSurface, type BillingView, type TeamBillingView } from "../../../shared/billing";
 import type { BillingInterval, BillingPlanId } from "../../../shared/billing-plans";
 import { isBillingPlanId } from "../../../shared/billing-plans";
@@ -165,8 +166,9 @@ export function billingRefusal(error: unknown, fallback: string): BillingRefusal
   return { status, code: isRefusalCode(record.code) ? record.code : null, message };
 }
 
-/** Where an action that leaves for Polar went: there (the page is going), or refused. */
-export type PolarHandoff = { ok: true } | { ok: false; refusal: BillingRefusal };
+/** Where an action that leaves for Polar went: there, or refused. `leaving`: this page is going; inside the desktop app
+ * Polar opens in the browser and the page stays. */
+export type PolarHandoff = { ok: true; leaving: boolean } | { ok: false; refusal: BillingRefusal };
 
 /** A checkout's handoff: as `PolarHandoff`, or held back because Polar took the free trial off it (its email had one
  * before): the picker says so first, and `url` continues to Polar's checkout. */
@@ -178,8 +180,7 @@ export async function startCheckout(request: { plan: BillingPlanId; interval: Bi
     const { payload } = await client.createBillingCheckout({ body: request });
     forgetPlanIntent();
     if (payload.trialRefused) return { ok: "trial_refused", url: payload.url };
-    window.location.assign(payload.url);
-    return { ok: true };
+    return { ok: true, leaving: await leaveFor(payload.url) };
   } catch (error) {
     return { ok: false, refusal: billingRefusal(error, "The checkout could not be started. Try again.") };
   }
@@ -189,8 +190,7 @@ export async function startCheckout(request: { plan: BillingPlanId; interval: Bi
 export async function openBillingPortal(): Promise<PolarHandoff> {
   try {
     const { payload } = await client.createBillingPortalSession({ body: {} });
-    window.location.assign(payload.url);
-    return { ok: true };
+    return { ok: true, leaving: await leaveFor(payload.url) };
   } catch (error) {
     return { ok: false, refusal: billingRefusal(error, "The billing portal could not be opened. Try again.") };
   }
@@ -201,8 +201,7 @@ export async function startTeamCheckout(team: string, request: { interval: Billi
   try {
     const { payload } = await client.createTeamBillingCheckout({ params: { team }, body: request });
     forgetPlanIntent();
-    window.location.assign(payload.url);
-    return { ok: true };
+    return { ok: true, leaving: await leaveFor(payload.url) };
   } catch (error) {
     return { ok: false, refusal: billingRefusal(error, "The checkout could not be started. Try again.") };
   }
@@ -212,8 +211,7 @@ export async function startTeamCheckout(team: string, request: { interval: Billi
 export async function openTeamBillingPortal(team: string): Promise<PolarHandoff> {
   try {
     const { payload } = await client.createTeamBillingPortalSession({ params: { team }, body: {} });
-    window.location.assign(payload.url);
-    return { ok: true };
+    return { ok: true, leaving: await leaveFor(payload.url) };
   } catch (error) {
     return { ok: false, refusal: billingRefusal(error, "The billing portal could not be opened. Try again.") };
   }

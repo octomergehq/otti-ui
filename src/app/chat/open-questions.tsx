@@ -3,8 +3,9 @@
  * taller than the page.
  *
  * - The Questions tab (questions-panel.tsx) shows one request at a time, the newest or the one the user chose: on a
- *   large desktop in the chat's sidebar, where Questions heads the strip while the agent asks and a new request opens it
- *   over the conversation's tabs (chat-side-panel.tsx), and below a large desktop in a dialog (questions-dialog.tsx),
+ *   large desktop in the chat's sidebar, where Questions heads the strip while the agent asks, shows as a chat with
+ *   open requests opens, and a new request opens it over the conversation's tabs (chat-side-panel.tsx, which also opens a
+ *   folded sidebar for requests not seen before), and below a large desktop in a dialog (questions-dialog.tsx),
  *   the whole screen on a phone, which Answer opens and Minimize hides. The panel stays mounted while it is hidden, in the
  *   sidebar as in the dialog, so nothing written or attached in it is lost: on a large desktop it renders into an
  *   element of its own that moves into the sidebar's tab while the tab shows.
@@ -122,10 +123,10 @@ function questionsBadge(requests: readonly UserRequestSummary[], progress: Reado
 /**
  * The open questions' state: which request the Questions tab shows (the newest open one, until the user chooses
  * another), whether the dialog is open where the sidebar isn't, and how far each request's answers are. `requests`: the
- * open question requests without a queued reply, oldest first. It tells the chat's side panel which are open, which
- * puts Questions in the sidebar's strip.
+ * open question requests without a queued reply, oldest first; `caughtUp`: the chat has read them since it was opened.
+ * It tells the chat's side panel which are open, which puts Questions in the sidebar's strip.
  */
-export function useOpenQuestions(requests: readonly UserRequestSummary[]) {
+export function useOpenQuestions(requests: readonly UserRequestSummary[], caughtUp: boolean) {
   const sidePanel = useOptionalChatSidePanel();
   const sidebar = sidePanel?.sidebar ?? null;
   const openPanel = sidePanel?.openPanel;
@@ -145,8 +146,8 @@ export function useOpenQuestions(requests: readonly UserRequestSummary[]) {
   // The side panel learns which requests are open (null once this chat is gone).
   const idsKey = requests.map((request) => request.toolCallId).join("\n");
   useEffect(() => {
-    reportQuestions?.(idsKey ? idsKey.split("\n") : []);
-  }, [idsKey, reportQuestions]);
+    reportQuestions?.(idsKey ? idsKey.split("\n") : [], caughtUp);
+  }, [caughtUp, idsKey, reportQuestions]);
   useEffect(() => () => reportQuestions?.(null), [reportQuestions]);
   // The dialog closes with the last request.
   useEffect(() => {

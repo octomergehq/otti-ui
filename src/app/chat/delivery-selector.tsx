@@ -1,6 +1,6 @@
 /**
  * Send's split buttons. While the agent works, waits or can resume, Send is a split button whose second half shows how
- * the message reaches the agent (Queue, Steer or Force) and a chevron, and opens the menu of deliveries; the first half
+ * the message reaches the agent (Queue, Steer or Stop and send) and a chevron, and opens the menu of deliveries; the first half
  * sends with it (`SendWithDelivery`). That menu can end with an action that isn't a delivery, below a divider: the chat
  * input's Save as draft. Where Send has no menu but the composer saves drafts (New Chat, an idle chat), Send is a split
  * button too, whose first half is that action itself, in Send's colour, so that both halves read as ways to send the
@@ -21,14 +21,24 @@ export interface MessageDeliveryInfo {
   icon: LucideIcon;
 }
 
-export const MESSAGE_DELIVERY_OPTIONS: readonly MessageDeliveryInfo[] = [
+const DELIVERIES: readonly MessageDeliveryInfo[] = [
   { id: "queue", label: "Queue", description: "Send once the agent finishes its current turn", icon: Clock },
-  { id: "steer", label: "Steer", description: "Insert into the current turn after the next tool results", icon: CornerDownRight },
-  { id: "force", label: "Force", description: "Abort the current tool round and continue from this message", icon: Zap },
+  { id: "steer", label: "Steer", description: "Send after the current step", icon: CornerDownRight },
+  { id: "force", label: "Stop and send", description: "Cancel the current step and send now", icon: Zap },
 ];
+/** In a chat that is stopped, `force` has nothing to stop. */
+const DELIVERIES_WHILE_STOPPED = DELIVERIES.map((option): MessageDeliveryInfo =>
+  option.id === "force" ? { ...option, label: "Send now", description: "Send without retrying the interrupted step" } : option,
+);
 
-export function getMessageDeliveryInfo(delivery: MessageDelivery | undefined): MessageDeliveryInfo {
-  return MESSAGE_DELIVERY_OPTIONS.find((option) => option.id === (delivery ?? "queue")) ?? MESSAGE_DELIVERY_OPTIONS[0]!;
+/** The deliveries, in the order the menu has them. `stopped`: the chat's turn is unfinished and the agent isn't at work on it. */
+export function messageDeliveryOptions(stopped = false): readonly MessageDeliveryInfo[] {
+  return stopped ? DELIVERIES_WHILE_STOPPED : DELIVERIES;
+}
+
+export function getMessageDeliveryInfo(delivery: MessageDelivery | undefined, stopped = false): MessageDeliveryInfo {
+  const options = messageDeliveryOptions(stopped);
+  return options.find((option) => option.id === delivery) ?? options[0]!;
 }
 
 /**
@@ -76,19 +86,22 @@ export function SendWithDelivery({
   send,
   delivery,
   setDelivery,
+  stopped,
   disabled,
   action,
 }: {
   send: ReactNode;
   delivery: MessageDelivery;
   setDelivery: (delivery: MessageDelivery) => void;
+  /** The agent isn't at work on the chat's unfinished turn (`messageDeliveryOptions`). */
+  stopped?: boolean;
   disabled?: boolean;
   /** The last item, which isn't a delivery: Save as draft. */
   action?: SendAction;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const room = usePopoverRoom(isOpen);
-  const current = getMessageDeliveryInfo(delivery);
+  const current = getMessageDeliveryInfo(delivery, stopped);
   const Icon = action?.pending ? Loader2 : current.icon;
   // What the second half offers, in its tooltip and its accessible name.
   const offers = `Choose how your message reaches the agent${action ? `, or ${action.label.toLowerCase()}` : ""}`;
@@ -131,7 +144,7 @@ export function SendWithDelivery({
             returnFocus();
           }}
         >
-          {MESSAGE_DELIVERY_OPTIONS.map((option) => (
+          {messageDeliveryOptions(stopped).map((option) => (
             <SendMenuItem
               key={option.id}
               icon={option.icon}

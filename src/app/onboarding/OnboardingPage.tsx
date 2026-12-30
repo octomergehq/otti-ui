@@ -1,6 +1,6 @@
 /**
  * `/onboarding`: Set up your workspace. A one-page
- * checklist of four steps — Models, Worker, Browser (optional) and Ready.
+ * checklist of four steps — Models, Worker, Browser (optional) and Project.
  * On top, a browser on a computer offers the desktop app, which
  * sets the computer up with one button per step, until the account has a
  * worker; and people already using a coding harness can hand the setup off to
@@ -11,7 +11,7 @@
  * (`onboarding-state.ts`), so an account that already has a model connection
  * and a worker sees those steps done.
  *
- * The address names the open step (`#models` … `#ready`) and the account's
+ * The address names the open step (`#models` … `#project`) and the account's
  * settings keep where it was left, so a reload or a later visit resumes there.
  * A fragment changed while the page is open (typed in the address bar, or Back
  * and Forward between fragments) opens its step as a reload would, and one that
@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { authClient } from "@/platform-lib/auth-client";
+import { ProjectCreationStatus } from "@/app/project-creation";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { ErrorState, StatusBadge } from "@/app/settings/settings-ui";
 import { formatPlatform } from "@/app/settings/machines/client-info";
@@ -67,7 +68,7 @@ import type { StepContext } from "./step-context";
 import { ModelsStep } from "./steps/ModelsStep";
 import { HostStep } from "./steps/HostStep";
 import { BrowserStep, browserName, chromeVersionOf, shownBrowser } from "./steps/BrowserStep";
-import { ReadyStep } from "./steps/ReadyStep";
+import { ProjectStep } from "./steps/ProjectStep";
 import { useDocumentTitle } from "@/app/document-title";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 
@@ -75,7 +76,7 @@ const BODIES: Record<OnboardingStep, (props: { ctx: StepContext }) => ReactNode>
   models: ModelsStep,
   host: HostStep,
   browser: BrowserStep,
-  ready: ReadyStep,
+  project: ProjectStep,
 };
 
 /** How a step's mark and progress segment show it. */
@@ -93,7 +94,7 @@ function addressStep(): OnboardingStep | null {
 /**
  * Whether the address is still the checklist's. Back or Forward to another page of the app changes it before the
  * router has resolved that page, and meanwhile the layout, which already follows the new address, mounts this page
- * afresh: it must not write its step into the other page's address (as `/chat/new#ready`).
+ * afresh: it must not write its step into the other page's address (as `/chat/new#project`).
  */
 const atChecklist = () => window.location.pathname === APP_ROUTE_PATHS.onboarding;
 
@@ -187,8 +188,16 @@ function StepSummary({ step, status, facts }: { step: OnboardingStep; status: St
       if (status === "skipped") return <>Skipped. Connect a browser later in Settings → Browser.</>;
       return <>Your own Chrome profile, whenever you want agents to open local apps or signed-in pages. Skip anytime.</>;
     }
-    case "ready":
-      return status === "done" ? <>You've started a task. Start more from New chat, and follow them from any device.</> : <>Your first task, with a model, an effort and a worker.</>;
+    case "project": {
+      const [latest, ...others] = facts.projects;
+      if (!latest) return <>An empty project, or one of your repositories.</>;
+      return (
+        <>
+          <span className="font-mono text-foreground">{latest.slug}</span>
+          {others.length ? ` and ${others.length} more` : ""}
+        </>
+      );
+    }
   }
 }
 
@@ -206,14 +215,13 @@ export function OnboardingPage() {
   const starting = (phase: string | undefined) => phase === "starting" || phase === "running";
   const { facts, error, retry } = useOnboardingFacts({
     enabled: signedIn,
-    pollWorkers: open === "host" || open === "ready" || starting(here?.worker.phase),
-    pollBrowsers: open === "browser" || open === "ready" || starting(here?.browser.phase),
+    pollWorkers: open === "host" || starting(here?.worker.phase),
+    pollBrowsers: open === "browser" || starting(here?.browser.phase),
   });
   // Which agents the person's computers have, for this computer's own: a browser reads them in the Models step.
-  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || open === "ready" || starting(here?.connect.phase) ? 5000 : 30_000 }).data ?? null;
+  const agentHosts = useAgentHosts({ enabled: signedIn && !!here, refetchInterval: open === "models" || starting(here?.connect.phase) ? 5000 : 30_000 }).data ?? null;
   const agents = here ? agentsState(here, agentHosts?.hosts ?? []) : null;
-  // An agent that is signed in here gives the account its first models: what the steps and the first task's box say of
-  // them is read again.
+  // An agent that is signed in here gives the account its first models: what the steps say of them is read again.
   const usable = agents?.usable.length ?? 0;
   useEffect(() => {
     if (usable) void refreshAgentHosts();
@@ -392,7 +400,7 @@ export function OnboardingPage() {
             const shown = shownState(status, current);
             const Body = BODIES[step.id];
             const title = (here && hereTitle(step.id)) ?? step.title;
-            const aside = status === "done" || status === "skipped" ? "Change" : null;
+            const aside = status === "todo" ? null : step.id === "project" ? "Add another" : "Change";
             return (
               <li
                 key={step.id}
@@ -454,6 +462,8 @@ export function OnboardingPage() {
           })}
         </ol>
       </div>
+      {/* The Project step shows it under its form. */}
+      {open === "project" ? null : <ProjectCreationStatus />}
     </div>
   );
 }

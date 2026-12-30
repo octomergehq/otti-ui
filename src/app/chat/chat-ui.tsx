@@ -1176,7 +1176,7 @@ function useSecondsTicker(key: string): number {
 function AgentStartupStatus({ status }: { status: AgentStartupStatusValue }) {
   const nowMs = useSecondsTicker(`${status.status}:${status.phaseStartedAt}:${status.acceptedAt}`);
   const display = getAgentStartupStatusDisplay(status, nowMs);
-  // Its owner, on Free, can choose a plan that runs more at once.
+  // Its owner, on Free, can choose a plan whose agents start sooner.
   const plans = !useChatAccess().readOnly && offersPlans && status.status === "starting" && status.queuedFor?.free === true;
   return (
     <LiveStatus

@@ -1,13 +1,16 @@
 /**
  * Open LLM Router connections in Settings → Models: starting a connection, the
- * callback's result on the page's URL, and the queries a change refreshes.
+ * callback's result on the page's URL, what the desktop app leaves to the
+ * browser, and the queries a change refreshes.
  */
 import { queryClient } from "@/api/client";
+import { openInBrowser } from "@/app/desktop/browser-only";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import {
   OPEN_LLM_ROUTER_FLOW_PARAM,
   OPEN_LLM_ROUTER_RESULT_PARAM,
   OPEN_LLM_ROUTER_RESULTS,
+  OPEN_LLM_ROUTER_SETTINGS_PATH,
   OPEN_LLM_ROUTER_START_PATH,
   type OpenLlmRouterAccountSchema,
   type OpenLlmRouterResult,
@@ -40,12 +43,38 @@ export function readRouterCallback(search: string): { flowId: string | null; res
   };
 }
 
-/** Removes the callback's parameters from the address, so a reload doesn't show them again. */
-export function clearRouterCallback() {
+/**
+ * What the server lets only a browser session do: a connection is bound to the browser that starts it, and no other
+ * sign-in changes one. The desktop app's window has none, so there each of these opens this page in the person's
+ * browser with what they chose on its URL, and the page does it.
+ */
+const ROUTER_ACTIONS = ["connect", "reconnect", "refresh", "disconnect"] as const;
+export type RouterAction = (typeof ROUTER_ACTIONS)[number];
+/** What is done with a connection there is. */
+export type RouterConnectionAction = Exclude<RouterAction, "connect">;
+const ACTION_PARAM = "routerAction";
+const CONNECTION_PARAM = "routerConnection";
+const pageInBrowser = (params: Record<string, string>) => openInBrowser(`${OPEN_LLM_ROUTER_SETTINGS_PATH}?${new URLSearchParams(params)}`);
+
+/** Has the person's browser do `action`, with the connection it is for (none for `connect`). Answers whether it opened. */
+export const routerActionInBrowser = (action: RouterAction, connectionId?: string) =>
+  pageInBrowser({ [ACTION_PARAM]: action, ...(connectionId ? { [CONNECTION_PARAM]: connectionId } : {}) });
+/** Shows a preview that waits for Finish or Cancel in the person's browser. */
+export const routerPreviewInBrowser = (flowId: string) => pageInBrowser({ [OPEN_LLM_ROUTER_FLOW_PARAM]: flowId });
+
+/** What the person chose in the desktop app, on the page's URL. */
+export function readRouterAction(search: string): { action: RouterAction; connectionId: string | null } | null {
+  const params = new URLSearchParams(search);
+  const action = ROUTER_ACTIONS.find((known) => known === params.get(ACTION_PARAM));
+  return action ? { action, connectionId: params.get(CONNECTION_PARAM) } : null;
+}
+
+/** Removes the callback's parameters and the desktop app's from the address, so a reload doesn't show or do it again. */
+export function clearRouterParams() {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has(OPEN_LLM_ROUTER_FLOW_PARAM) && !url.searchParams.has(OPEN_LLM_ROUTER_RESULT_PARAM)) return;
-  url.searchParams.delete(OPEN_LLM_ROUTER_FLOW_PARAM);
-  url.searchParams.delete(OPEN_LLM_ROUTER_RESULT_PARAM);
+  const present = [OPEN_LLM_ROUTER_FLOW_PARAM, OPEN_LLM_ROUTER_RESULT_PARAM, ACTION_PARAM, CONNECTION_PARAM].filter((name) => url.searchParams.has(name));
+  if (!present.length) return;
+  for (const name of present) url.searchParams.delete(name);
   rewriteAddress(`${url.pathname}${url.search}${url.hash}`);
 }
 

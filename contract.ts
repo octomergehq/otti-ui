@@ -2595,7 +2595,7 @@ const sidebarManualPositionsSchema = z.record(z.string(), z.array(z.object({ id:
 
 /**
  * The delivery the composer offers for a message to a busy agent, as the account last chose it (Queue or Steer):
- * the same in every browser, on every device and in every tab. Force is never remembered: it applies to the one
+ * the same in every browser, on every device and in every tab. Stop and send is never remembered: it applies to the one
  * message it is chosen for.
  */
 export const rememberedMessageDeliverySchema = z.enum(["queue", "steer"]);
@@ -6804,7 +6804,7 @@ export const contract = defineContract({
       ).nullable().optional(),
       theme: themePreferenceSchema.optional(),
       editorFontSize: z.number().optional(),
-      // The composer's Queue or Steer, as the user chose it last (Force is never remembered).
+      // The composer's Queue or Steer, as the user chose it last (Stop and send is never remembered).
       messageDelivery: rememberedMessageDeliverySchema.optional(),
       sidebarManualPositions: sidebarManualPositionsSchema.optional(),
       sidebarPinnedItems: z.array(sidebarPinnedItemSchema).optional(),
@@ -9543,10 +9543,10 @@ export const contract = defineContract({
     },
   },
   // The chats the user started in the app, newest first: New Chat's list, the
-  // same on each of their devices. Those from New Chat, a launch link or the
-  // setup checklist, archived ones among them, their own and those they
-  // started in a team's own account; not what agents, schedules or `otti`
-  // started. `more`: there are more than `limit`.
+  // same on each of their devices. Those from New Chat or a launch link (and
+  // the setup checklist, which once started a first task), archived ones among
+  // them, their own and those they started in a team's own account; not what
+  // agents, schedules or `otti` started. `more`: there are more than `limit`.
   getStartedChats: {
     type: "standard",
     method: "GET",

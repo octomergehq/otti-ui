@@ -410,7 +410,7 @@ export function chatReducer(state: ChatSession, action: HeroChatAction): ChatSes
         }
       }
 
-      // A server command can switch branches (for example, Force now replaces
+      // A server command can switch branches (for example, Stop and send replaces
       // a pending tool round). Its head is authoritative only at a newer
       // revision, so duplicate acknowledgements cannot rewind later progress.
       if (

@@ -1,11 +1,10 @@
 /**
- * A running repository import's step in words where a flow creates the project, or adds its remote, itself (New
- * Chat's queue, the New Project job, an HTTPS remote's Add project). The
- * request that creates the project runs the import, so its project's id is known only once it answers: until then
- * the project is the account's project of the creation's name, which the server records with its remote before the
- * import starts, with the same repository (a provider's, by its id) or remote URL. The change feed refreshes the
- * project list as the project appears and the repository view as the import moves (its `imports` family), so nothing
- * polls either.
+ * A running repository import's step in words where a flow creates the project, or adds its remote, itself (the New
+ * Project job, an HTTPS remote's Add project). The request that creates the project runs the import, so its project's id
+ * is known only once it answers: until then the project is the account's project of the creation's name, which the server
+ * records with its remote before the import starts, with the same repository (a provider's, by its id) or remote URL. The
+ * change feed refreshes the project list as the project appears and the repository view as the import moves (its `imports`
+ * family), so nothing polls either.
  */
 import { api } from "@/api/client";
 import { ofAccount, useAccount } from "@/app/account-scope";

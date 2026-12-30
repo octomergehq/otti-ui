@@ -1,6 +1,6 @@
 /**
  * Add project for an SSH or HTTPS remote (createProject) that a lost answer never leaves stuck: New project,
- * the setup checklist's Ready step and a launch link's dialog. The request records the project before it checks
+ * the setup checklist's Project step and a launch link's dialog. The request records the project before it checks
  * access and imports, so an attempt whose answer was lost (a network error, the edge's time limit, a 5xx that doesn't
  * say nothing was recorded) may have made it. The account's project of that name with that remote is then looked for,
  * at once and again before the next attempt, and the setup goes on with it. Until it is found, or another attempt is

@@ -74,7 +74,7 @@ export function agentsState(here: SetupHere, hosts: readonly AgentHostView[]): A
 }
 
 /** The page leads back to the app once it is approved (`from`). */
-const openApproval = (code: string) => void openInBrowser(deviceAuthorizationPath(code, { fromApp: true }));
+export const openApproval = (code: string) => void openInBrowser(deviceAuthorizationPath(code, { fromApp: true }));
 
 /**
  * Opens the approval page once its code is there, for someone who started the agents in this window and waits in it, as

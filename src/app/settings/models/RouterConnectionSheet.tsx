@@ -7,14 +7,16 @@
  * its actions: Refresh (what changed, then Apply or Keep), Disconnect,
  * Reconnect, Manage in router, Test model, Rename and Delete. Its base URL,
  * headers and models are the router's, so the manual edit form never opens
- * for it.
+ * for it. Inside the desktop app, Refresh, Disconnect and Reconnect open the
+ * person's browser, where this sheet does it by itself (`action`).
  */
-import { useId, useState, type ReactNode } from "react";
-import { CheckCircle2, Loader2, Plug, RefreshCw, TextCursorInput, Trash2, Unplug, XCircle } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { CheckCircle2, ExternalLink, Loader2, Plug, RefreshCw, TextCursorInput, Trash2, Unplug, XCircle } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { clearDialogErrors, toast } from "@/components/ui/toast";
+import { inDesktop } from "@/app/desktop/bridge";
 import { MODEL_EFFORT_LABELS, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import type { OpenLlmRouterRefresh } from "../../../../shared/open-llm-router";
 import { ResponsiveSheet, StatusBadge, TOUCH_BUTTON, formatDateTime, formatRelativeTime, useConfirm } from "../settings-ui";
@@ -22,7 +24,7 @@ import { routerStatus, connectionDefaultEfforts, connectionModels, type Connecti
 import { refreshAiProviderQueries, useModelTest, type ModelTestResult } from "./provider-api";
 import { ManageInRouterLink, RouterClashList } from "./RouterClashList";
 import { ROUTER_DEFAULT_LABEL, RouterModelTable } from "./RouterModelTable";
-import { connectedAs, refreshRouterQueries, startRouterConnection } from "./router-api";
+import { connectedAs, refreshRouterQueries, routerActionInBrowser, startRouterConnection, type RouterConnectionAction } from "./router-api";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 function Detail({ label, children }: { label: string; children: ReactNode }) {
@@ -98,6 +100,7 @@ export function RouterConnectionSheet({
   entry,
   router,
   entries,
+  action,
   onClose,
   onRename,
   onDelete,
@@ -105,6 +108,8 @@ export function RouterConnectionSheet({
   entry: ConnectionEntry;
   router: RouterEntryInfo;
   entries: readonly ConnectionEntry[];
+  /** What the person chose in the desktop app, done as the sheet opens. */
+  action?: RouterConnectionAction;
   onClose: () => void;
   onRename: () => void;
   onDelete: () => void;
@@ -217,6 +222,19 @@ export function RouterConnectionSheet({
       toast.error("Could not connect to Open LLM Router", error instanceof Error ? error.message : "Connecting failed");
     }
   };
+  // The server lets only a browser session do these, which the desktop app's window isn't: the person's browser does.
+  const run = (what: RouterConnectionAction) => {
+    if (inDesktop) return void routerActionInBrowser(what, connection.connectionId);
+    if (what === "refresh") void readChanges();
+    else if (what === "reconnect") void onReconnect();
+    else void (connection.status === "revocation_pending" ? runDisconnect() : onDisconnect());
+  };
+  const runNow = useRef(action);
+  useEffect(() => {
+    if (!runNow.current) return;
+    run(runNow.current);
+    runNow.current = undefined;
+  }, []);
 
   return (
     <ResponsiveSheet
@@ -263,25 +281,25 @@ export function RouterConnectionSheet({
           <div className="flex flex-wrap gap-2">
             {connection.status === "active" ? (
               <>
-                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void readChanges()}>
-                  {preview.isPending ? <Loader2 aria-hidden className="animate-spin" /> : <RefreshCw aria-hidden />}
+                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => run("refresh")}>
+                  {preview.isPending ? <Loader2 aria-hidden className="animate-spin" /> : inDesktop ? <ExternalLink aria-hidden /> : <RefreshCw aria-hidden />}
                   Refresh
                 </Button>
-                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void onDisconnect()}>
-                  <Unplug aria-hidden />
+                <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => run("disconnect")}>
+                  {inDesktop ? <ExternalLink aria-hidden /> : <Unplug aria-hidden />}
                   Disconnect
                 </Button>
               </>
             ) : null}
             {connection.status === "revocation_pending" ? (
-              <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void runDisconnect()}>
-                <Unplug aria-hidden />
+              <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => run("disconnect")}>
+                {inDesktop ? <ExternalLink aria-hidden /> : <Unplug aria-hidden />}
                 Try disconnecting again
               </Button>
             ) : null}
             {connection.status !== "revocation_pending" ? (
-              <Button type="button" variant={connection.status === "active" ? "outline" : "default"} size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => void onReconnect()}>
-                {starting ? <Loader2 aria-hidden className="animate-spin" /> : <Plug aria-hidden />}
+              <Button type="button" variant={connection.status === "active" ? "outline" : "default"} size="sm" className={TOUCH_BUTTON} disabled={busy} onClick={() => run("reconnect")}>
+                {starting ? <Loader2 aria-hidden className="animate-spin" /> : inDesktop ? <ExternalLink aria-hidden /> : <Plug aria-hidden />}
                 Reconnect
               </Button>
             ) : null}

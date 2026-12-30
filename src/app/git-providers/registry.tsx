@@ -15,14 +15,15 @@ import { SshRemoteSetup } from "@/app/components/SshRemoteSetup";
 import { HttpsRemoteSetup } from "@/app/components/HttpsRemoteSetup";
 import { HttpsHostsSettings } from "@/app/components/HttpsHostsSettings";
 import type { GitProviderDescriptor, GitProviderId } from "../../../shared/git-providers";
+import type { AddedProject } from "./add-remote-project";
 import { GitHubConnect } from "./github/GitHubConnect";
 import { GitHubSettingsSection } from "./github/GitHubSettingsSection";
 import { SshNewProjectSource } from "./ssh/SshNewProjectSource";
 import { SshAddRemote } from "./ssh/SshAddRemote";
-import { SshReadySource } from "./ssh/SshReadySource";
+import { SshOnboardingSource } from "./ssh/SshOnboardingSource";
 import { HttpsNewProjectSource } from "./https/HttpsNewProjectSource";
 import { HttpsAddRemote } from "./https/HttpsAddRemote";
-import { HttpsReadySource } from "./https/HttpsReadySource";
+import { HttpsOnboardingSource } from "./https/HttpsOnboardingSource";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 /** What the new-project page gives a source. */
@@ -38,8 +39,14 @@ export type AddRemoteProps = {
   initialUrl?: string;
   replace?: boolean;
 };
-/** What the setup checklist's Ready step gives a provider's own source: the project it made, once it made one. */
-export type ReadySourceProps = { takenSlugs: readonly string[]; projectId: string | null; busy: boolean; onCreated: (projectId: string) => void; onReady: (projectId: string) => void };
+/** What the setup checklist's Project step gives a provider's own source. `onCreated`: it added the project, whose remote's
+ * setup then takes the form's place. */
+export type OnboardingSourceProps = {
+  takenSlugs: readonly string[];
+  slugProblem: (slug: string) => string | null;
+  busy: boolean;
+  onCreated: (project: AddedProject) => void;
+};
 
 export type GitProviderPieces = {
   /** Its source's words on the new-project page and in the setup checklist. `teamBody`: for a project of a team's own,
@@ -56,8 +63,8 @@ export type GitProviderPieces = {
   /** A project's remote of it in project settings, in every state (SSH's keys, host key and Check access); without
    * it, the remote panel shows the connection and, for a refused import, the repository list again. */
   RemoteSetup?: ComponentType<{ projectId: string }>;
-  /** Its own source in the setup checklist's Ready step (SSH's); a provider with repositories gets the list. */
-  ReadySource?: ComponentType<ReadySourceProps>;
+  /** Its own source in the setup checklist's Project step (SSH's); a provider with repositories gets the list. */
+  OnboardingSource?: ComponentType<OnboardingSourceProps>;
 };
 
 const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
@@ -78,7 +85,7 @@ const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
     NewProjectSource: SshNewProjectSource,
     AddRemote: SshAddRemote,
     RemoteSetup: SshRemoteSetup,
-    ReadySource: SshReadySource,
+    OnboardingSource: SshOnboardingSource,
   },
   github: {
     source: {
@@ -100,7 +107,7 @@ const PIECES: Readonly<Record<GitProviderId, GitProviderPieces>> = {
     NewProjectSource: HttpsNewProjectSource,
     AddRemote: HttpsAddRemote,
     RemoteSetup: HttpsRemoteSetup,
-    ReadySource: HttpsReadySource,
+    OnboardingSource: HttpsOnboardingSource,
   },
 };
 

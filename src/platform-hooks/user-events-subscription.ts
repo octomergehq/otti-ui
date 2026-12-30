@@ -56,6 +56,7 @@ export const CATALOG_QUERY_FAMILIES = [
   // What the model menus offer and Settings → Models lists, Your agents' included.
   "getModelProviders",
   "getAiProviderSettings",
+  "getOpenLlmRouter",
   "getProjectAiProviderOverride",
   "getBranchAiProviderOverride",
   // The secrets and variables of an account and of a project.

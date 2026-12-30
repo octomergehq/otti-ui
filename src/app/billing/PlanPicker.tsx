@@ -33,6 +33,7 @@ import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { leaveFor } from "@/app/desktop/browser-only";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
 import { ErrorState, LoadingState, useConfirm } from "@/app/settings/settings-ui";
@@ -174,12 +175,14 @@ function PlanFinePrint({ agents, trialDays = null }: { agents: number | null; tr
             {legal ? (
               <>
                 {" "}
-                <a href="/terms" className="font-medium text-primary underline-offset-4 hover:underline">
+                <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
                   Terms
+                  <span className="sr-only"> (in a new tab)</span>
                 </a>{" "}
                 ·{" "}
-                <a href="/privacy" className="font-medium text-primary underline-offset-4 hover:underline">
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
                   Privacy
+                  <span className="sr-only"> (in a new tab)</span>
                 </a>
               </>
             ) : null}
@@ -241,9 +244,9 @@ export function ManageBillingButton({ label = "Manage billing", size }: { label?
   const open = async () => {
     setOpening(true);
     const result = await openBillingPortal();
-    if (result.ok) return; // The page is going to Polar's portal.
+    if (result.ok && result.leaving) return; // The page is going to Polar's portal.
     setOpening(false);
-    toast.error("The billing portal didn't open", result.refusal.message);
+    if (!result.ok) toast.error("The billing portal didn't open", result.refusal.message);
   };
   return (
     <Button type="button" size={size} className={STEP_BUTTON} disabled={opening} onClick={() => void open()}>
@@ -266,7 +269,7 @@ function TrialRefused({ url, plan, interval, onDismiss }: { url: string; plan: B
       title="No free trial for this checkout"
       actions={
         <>
-          <Button type="button" size="sm" className={STEP_BUTTON} onClick={() => window.location.assign(url)}>
+          <Button type="button" size="sm" className={STEP_BUTTON} onClick={() => void leaveFor(url)}>
             Continue to checkout
             <ArrowRight aria-hidden />
           </Button>
@@ -464,8 +467,10 @@ function PersonalPlans({
       setTrialRefused({ url: result.url, plan, interval });
       return;
     }
-    if (result.ok) return; // The page is going to Polar's checkout.
+    if (result.ok && result.leaving) return; // The page is going to Polar's checkout.
     setPending(null);
+    // The checkout, open in the browser, may hold a seat now.
+    if (result.ok) return void refreshBilling();
     const { refusal } = result;
     // The seat was taken, or the account has a plan by now: the picker shows where it stands.
     if (refusal.code === "seats_full" || refusal.code === "already_subscribed") {

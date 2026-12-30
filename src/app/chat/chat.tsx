@@ -80,6 +80,7 @@ export function Chat({
     toolProgressByCallId,
     dispatch,
     isConnecting,
+    caughtUp,
     editQueuedMessage,
     dequeueMessage,
     sendNowMessage,
@@ -239,7 +240,7 @@ export function Chat({
     [pendingRequests.replied, state.pendingRequests],
   );
   const otherRequests = useMemo(() => (state.pendingRequests ?? []).filter((request) => request.kind !== "question"), [state.pendingRequests]);
-  const openQuestions = useOpenQuestions(questionRequests);
+  const openQuestions = useOpenQuestions(questionRequests, caughtUp);
 
   const { confirmBranchSwitch, branchSwitchDialog, branchSwitchChecking } = useBranchSwitchConfirm({
     sessionId,
@@ -503,7 +504,7 @@ export function Chat({
                   isConnecting={isConnecting}
                   availableArtifacts={availableArtifacts}
                   headNode={headNode}
-                  // A saved edit keeps its message's place and continues nothing, so it asks no continue choice; Force
+                  // A saved edit keeps its message's place and continues nothing, so it asks no continue choice; Send
                   // now continues a stopped chat and asks whether the sessions stopped with it continue too.
                   editQueuedMessage={editQueuedMessage}
                   dequeueMessage={dequeueMessage}

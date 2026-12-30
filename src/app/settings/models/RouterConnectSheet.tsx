@@ -3,18 +3,20 @@
  * which starts the flow and opens the router's page to approve. The
  * router sends the browser back to Settings → Models with a preview of the
  * models the person's account there offers; nothing is saved before Finish.
- * It names nothing of how the router works.
+ * It names nothing of how the router works. Inside the desktop app, Connect
+ * opens the person's browser, where this sheet goes on by itself (`start`).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, Plug } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clearDialogErrors, toast } from "@/components/ui/toast";
+import { inDesktop } from "@/app/desktop/bridge";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import { DocsLink, ResponsiveSheet, TOUCH_BUTTON } from "../settings-ui";
-import { startRouterConnection } from "./router-api";
+import { routerActionInBrowser, startRouterConnection } from "./router-api";
 import { PRODUCT_NAME } from "@/app/product-name";
 
-export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: string | null; onClose: () => void; onBack?: () => void }) {
+export function RouterConnectSheet({ routerUrl, start = false, onClose, onBack }: { routerUrl: string | null; start?: boolean; onClose: () => void; onBack?: () => void }) {
   const [starting, setStarting] = useState(false);
   // On a phone Back is its own: to the choice of a type.
   useBackCloses(!!onBack, () => {
@@ -22,6 +24,10 @@ export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: 
   });
   const connect = async () => {
     clearDialogErrors();
+    if (inDesktop) {
+      if (await routerActionInBrowser("connect")) onClose();
+      return;
+    }
     setStarting(true);
     try {
       await startRouterConnection();
@@ -30,6 +36,13 @@ export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: 
       toast.error("Could not connect to Open LLM Router", error instanceof Error ? error.message : "Connecting failed");
     }
   };
+  // The person chose Connect in the desktop app already.
+  const startNow = useRef(start);
+  useEffect(() => {
+    if (!startNow.current) return;
+    startNow.current = false;
+    void connect();
+  }, []);
   return (
     <ResponsiveSheet
       open
@@ -43,7 +56,7 @@ export function RouterConnectSheet({ routerUrl, onClose, onBack }: { routerUrl: 
             {onBack ? "Back" : "Cancel"}
           </Button>
           <Button type="button" className={TOUCH_BUTTON} disabled={starting} onClick={() => void connect()}>
-            {starting ? <Loader2 aria-hidden className="animate-spin" /> : <Plug aria-hidden />}
+            {starting ? <Loader2 aria-hidden className="animate-spin" /> : inDesktop ? <ExternalLink aria-hidden /> : <Plug aria-hidden />}
             {starting ? "Opening Open LLM Router…" : "Connect"}
           </Button>
         </>

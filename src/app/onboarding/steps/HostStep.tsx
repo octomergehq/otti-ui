@@ -65,7 +65,7 @@ export function HostStep({ ctx }: { ctx: StepContext }) {
  * later. Continue leads past the browser's step while this computer's browser needs nothing there. */
 function Onward({ ctx, onward }: { ctx: StepContext; onward: boolean }) {
   return onward ? (
-    <Button type="button" className={STEP_BUTTON} onClick={() => (ctx.here && browserComing(ctx.here) ? ctx.go("ready") : ctx.next())}>
+    <Button type="button" className={STEP_BUTTON} onClick={() => (ctx.here && browserComing(ctx.here) ? ctx.go("project") : ctx.next())}>
       Continue
       <ArrowRight aria-hidden />
     </Button>

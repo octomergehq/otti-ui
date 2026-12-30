@@ -1,11 +1,11 @@
 /**
  * The worker menu: every place that chooses where a prompt or a shell runs
  * (the composer, a message's editor, the answer to an agent's request, Resume,
- * the onboarding's first task, the Shell page) shows the account's workers in
- * it, and its remotes below them. The menu's state, its rows and its dialogs
- * are `useWorkerMenu`'s: `WorkerSelector` shows them in a menu of its own, and
- * the composer's worker-and-browser chip, which in a narrow composer opens one
- * menu for both, as a section of that menu (worker-browser-selector.tsx).
+ * the Shell page) shows the account's workers in it, and its remotes below
+ * them. The menu's state, its rows and its dialogs are `useWorkerMenu`'s:
+ * `WorkerSelector` shows them in a menu of its own, and the composer's
+ * worker-and-browser chip, which in a narrow composer opens one menu for both,
+ * as a section of that menu (worker-browser-selector.tsx).
  *
  * Inside the desktop app, this computer comes first, in a section of its own: its worker has a row there whether it runs
  * or not, with Start or Stop, and so has its remote (src/app/desktop/menus/this-computers-worker.tsx).

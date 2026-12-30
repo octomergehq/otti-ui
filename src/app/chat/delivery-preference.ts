@@ -3,7 +3,7 @@ import { api, queryClient } from "@/api/client";
 import type { RememberedMessageDelivery } from "../../../contract";
 
 // The composer's Queue or Steer for a message to a busy agent is the account's (its settings' `messageDelivery`):
-// the same in every browser, on every device and in every tab, and Queue until it chooses. Force is never
+// the same in every browser, on every device and in every tab, and Queue until it chooses. Stop and send is never
 // remembered: it is the one message's choice (prompt.tsx).
 
 const SETTINGS_QUERY_KEY = ["getSettings"] as const;

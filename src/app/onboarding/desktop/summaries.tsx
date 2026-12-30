@@ -60,5 +60,5 @@ export function hereSummary(step: OnboardingStep, status: StepStatus, here: Setu
     if (phase === "running") return "Google Chrome on this computer";
     return status === "todo" ? "A Google Chrome of their own for your agents" : null;
   }
-  return step === "ready" && status === "todo" ? "Your first task" : null;
+  return null;
 }

@@ -237,7 +237,7 @@ function ModelsHere({ ctx, here }: { ctx: StepContext; here: SetupHere }) {
         ready={hasDefault || agents.usable.length > 0 || agents.unread}
         onItsWay={agents.underWay && !agents.code && here.connect.phase !== "asking"}
         // This computer came along with the agents, and maybe its browser: their steps have nothing left to do.
-        onward={computerComing(here, computerState(here, ctx.facts)) ? () => ctx.go(browserComing(here) ? "ready" : "browser") : undefined}
+        onward={computerComing(here, computerState(here, ctx.facts)) ? () => ctx.go(browserComing(here) ? "project" : "browser") : undefined}
       />
     </div>
   );

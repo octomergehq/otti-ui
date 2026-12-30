@@ -13,7 +13,8 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { inDesktop } from "./bridge";
 import { useDesktopInfo } from "./state";
 
-const ACTION = "h-6 px-2 text-xs";
+/** The button in a notice over the composer. */
+export const COMPOSER_ACTION = "h-6 px-2 text-xs";
 
 export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
   const info = useDesktopInfo();
@@ -25,36 +26,37 @@ export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
   if (phase === "reading") return null;
   if (!here.fullAccess)
     return (
-      <Notice text="The app isn't allowed to run agents on this computer.">
-        <Button asChild size="sm" className={ACTION}>
+      <ComposerNotice text="The app isn't allowed to run agents on this computer.">
+        <Button asChild size="sm" className={COMPOSER_ACTION}>
           <Link to={APP_ROUTE_PATHS.settingsThisComputer} hash="sign-in">
             Allow it
           </Link>
         </Button>
-      </Notice>
+      </ComposerNotice>
     );
   if (gitMissing(problem) || (phase !== "off" && gitMissing(run)))
     return (
-      <Notice text="Git is missing on this computer.">
-        <Button asChild size="sm" className={ACTION}>
+      <ComposerNotice text="Git is missing on this computer.">
+        <Button asChild size="sm" className={COMPOSER_ACTION}>
           <Link to={APP_ROUTE_PATHS.onboarding} hash="host">
             See what to do
           </Link>
         </Button>
-      </Notice>
+      </ComposerNotice>
     );
   if (phase === "asking") return <ChatBanner type="info" role="status" message="Choose Allow in the question on your screen." />;
   if (phase === "installing" || phase === "starting" || phase === "running") return <ChatBanner type="info" role="status" message="Connecting this computer, which takes a minute or two." />;
   const failed = phase === "failed";
   return (
-    <Notice text={failed ? `This computer didn't connect.${problem ? ` ${problem}` : ""}` : "Your agents need a computer to work on."}>
-      <Button type="button" size="sm" className={ACTION} disabled={phase === "stopping"} onClick={start}>
+    <ComposerNotice text={failed ? `This computer didn't connect.${problem ? ` ${problem}` : ""}` : "Your agents need a computer to work on."}>
+      <Button type="button" size="sm" className={COMPOSER_ACTION} disabled={phase === "stopping"} onClick={start}>
         {failed ? "Try again" : "Use this computer"}
       </Button>
-    </Notice>
+    </ComposerNotice>
   );
 }
 
-function Notice({ text, children }: { text: string; children: ReactNode }) {
+/** What stands in the way of a message, over the composer, with what to do about it. */
+export function ComposerNotice({ text, children }: { text: ReactNode; children: ReactNode }) {
   return <ChatBanner type="warning" message={text} action={{ label: "", onClick: () => undefined, reactNode: children }} />;
 }

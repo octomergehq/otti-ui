@@ -1,5 +1,7 @@
 import { Smartphone } from "lucide-react";
+import { apiErrorCode } from "@/api/api-error";
 import { api, client, queryClient } from "@/api/client";
+import { isBrowserOnlyRefusal } from "@/app/desktop/browser-only";
 import { toast } from "@/components/ui/toast";
 import { ErrorState, formatRelativeTime, RowMenu, SettingsSection, useConfirm } from "@/app/settings/settings-ui";
 import { PRODUCT_NAME } from "@/app/product-name";
@@ -56,6 +58,10 @@ export function PushDeviceSettings() {
   // The section appears once a phone signed in: the app is in testing, not yet in the App Store, so the page doesn't
   // advertise it to everyone.
   if (!payload?.devices.length && !devices.isError) return null;
+  /** The desktop app's notice says that phones are changed in the browser: nothing more then. */
+  const failed = (cause: unknown, title: string) => {
+    if (!isBrowserOnlyRefusal(apiErrorCode(cause))) toast.error(title, "Please try again.");
+  };
   const change = (device: PushDevice, settings: Partial<PushDeviceSettings>, label: string) =>
     update.mutate(
       { params: { deviceId: device.id }, body: { settings } },
@@ -64,7 +70,7 @@ export function PushDeviceSettings() {
           toast(label);
           void queryClient.invalidateQueries({ queryKey: [...QUERY_KEY] });
         },
-        onError: () => toast.error("Could not save the phone's setting", "Please try again."),
+        onError: (cause) => failed(cause, "Could not save the phone's setting"),
       },
     );
   const remove = async (device: PushDevice) => {
@@ -78,8 +84,8 @@ export function PushDeviceSettings() {
     try {
       await client.deletePushDevice({ params: { deviceId: device.id } });
       toast(`${device.deviceName} removed`);
-    } catch {
-      toast.error("Could not remove the phone", "Please try again.");
+    } catch (cause) {
+      failed(cause, "Could not remove the phone");
     } finally {
       void queryClient.invalidateQueries({ queryKey: [...QUERY_KEY] });
     }

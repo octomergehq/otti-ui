@@ -3,7 +3,7 @@
  * for every provider whose descriptor has one: the new-project page's source
  * (an existing repository, or a new one made there), project settings' picker
  * (adding the remote, or retrying a refused import) and the setup checklist's
- * Ready step. Named by the descriptor; the provider's own connection piece
+ * Project step. Named by the descriptor; the provider's own connection piece
  * (`Connect`, registry.tsx) shows where the list can't be read. The list of a
  * provider the account connects to first (GitHub's repository grant) is read
  * only once the account has connected (`connectedGitProviders`); before that
@@ -12,7 +12,7 @@
  */
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { HTTPError, isErrorResponse } from "@richie-rpc/client";
-import { Check, GitBranch, Loader2, Plus, RefreshCw } from "lucide-react";
+import { Check, FolderPlus, GitBranch, Loader2, Plus, RefreshCw } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { lostAnswerReason, repeatWhileOutcomeUnknown } from "@/api/request-outcome";
@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { useProjectCreation } from "@/app/project-creation";
 import { suggestProjectSlug } from "@/app/project-creation-workflow";
+import type { SlugProblem } from "@/app/new-project/use-new-project-form";
 import { Callout, STEP_BUTTON } from "@/app/onboarding/onboarding-ui";
 import type { GitProviderDescriptor } from "../../../shared/git-providers";
 import { providerRepositoriesQueryKey } from "./git-providers";
@@ -199,8 +200,6 @@ export function RepositoryPicker({
     </div>
   );
 }
-
-type SlugProblem = (slug: string) => string | null;
 
 /**
  * The new-project page's source of a provider with repositories: an existing repository of the account's list, or
@@ -451,38 +450,41 @@ export function RepositoryNewProjectSource({
   );
 }
 
-/** The setup checklist's choice of a repository of a provider's list. */
-export type RepositoryChoice = { kind: "repository"; provider: GitProviderDescriptor["id"]; repositoryId: string | null; slug: string | null };
-
-/** The Ready step's source of a provider with repositories: a repository of the list, imported when the task starts. */
-export function RepositoryReadySource({
+/** The setup checklist's source of a provider with repositories: a repository of the list, imported as a project. */
+export function RepositoryOnboardingSource({
   provider,
   connected,
   returnTo,
-  choice,
   takenSlugs,
+  slugProblem,
+  added,
   busy,
-  problem,
-  onChange,
+  onCreate,
 }: {
   provider: GitProviderDescriptor;
   /** Whether the account connected to the provider; without it, the provider's inline Connect flow returns to `returnTo`. */
   connected: boolean;
   returnTo: string;
-  choice: RepositoryChoice;
   takenSlugs: readonly string[];
+  slugProblem: SlugProblem;
+  /** Whether the project of this name was added from here: its notice says how it stands. */
+  added: (slug: string) => boolean;
   busy: boolean;
-  problem: string | undefined;
-  onChange: (choice: RepositoryChoice) => void;
+  onCreate: (repository: ProviderRepository, slug: string) => void;
 }) {
   const fieldId = useId();
   const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // The project's name, once it isn't the one suggested for the repository, or the project was made with it.
+  const [slugInput, setSlugInput] = useState<{ repositoryId: string; value: string } | null>(null);
   const usable = listUsable(provider, connected);
   const repositories = useProviderRepositories(provider.id, { enabled: usable, staleTime: 60_000, retry: false });
   const candidates: ProviderRepository[] = repositories.data?.status === 200 ? repositories.data.payload.candidates : [];
-  const filtered = search.trim() ? candidates.filter((repository) => repository.fullName.toLowerCase().includes(search.trim().toLowerCase())) : candidates;
-  const selected = candidates.find((repository) => repository.id === choice.repositoryId) ?? filtered[0] ?? null;
-  const slug = choice.slug ?? (selected ? suggestProjectSlug(selected, takenSlugs) : "");
+  const filtered = search.trim() ? candidates.filter((repository) => matches(repository, search.trim().toLowerCase())) : candidates;
+  const selected = filtered.find((repository) => repository.id === selectedId) ?? filtered[0] ?? null;
+  const slug = !selected ? "" : slugInput?.repositoryId === selected.id ? slugInput.value : suggestProjectSlug(selected, takenSlugs);
+  const problem = selected && !busy && !added(slug) ? slugProblem(slug) : null;
+  const ready = !!selected && !problem && !busy && !added(slug);
 
   if (!usable)
     return (
@@ -508,55 +510,71 @@ export function RepositoryReadySource({
       </div>
     );
   return (
-    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <div className="min-w-0 space-y-1.5">
-        <Label htmlFor={`${fieldId}-repository`}>Repository</Label>
-        {candidates.length > 8 ? (
+    <form
+      className="min-w-0 space-y-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!ready) return;
+        setSlugInput({ repositoryId: selected.id, value: slug });
+        onCreate(selected, slug.trim());
+      }}
+    >
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor={`${fieldId}-repository`}>Repository</Label>
+          {candidates.length > 8 ? (
+            <Input
+              aria-label="Search repositories"
+              value={search}
+              disabled={busy}
+              placeholder="Search repositories…"
+              autoComplete="off"
+              className="mb-1.5"
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          ) : null}
+          {filtered.length ? (
+            <select
+              id={`${fieldId}-repository`}
+              className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-base md:h-9 md:text-sm"
+              value={selected?.id ?? ""}
+              disabled={busy}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              {filtered.map((repository) => (
+                <option key={repository.id} value={repository.id}>
+                  {repository.fullName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="text-sm text-muted-foreground">No repositories match your search.</p>
+          )}
+        </div>
+        <div className="min-w-0 space-y-1.5">
+          <Label htmlFor={`${fieldId}-project`}>Project name</Label>
           <Input
-            aria-label="Search repositories"
-            value={search}
-            disabled={busy}
-            placeholder="Search repositories…"
+            id={`${fieldId}-project`}
+            value={slug}
+            disabled={busy || !selected}
             autoComplete="off"
-            className="mb-1.5"
-            onChange={(event) => setSearch(event.target.value)}
+            spellCheck={false}
+            className="font-mono"
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${fieldId}-project-problem` : undefined}
+            onChange={(event) => selected && setSlugInput({ repositoryId: selected.id, value: event.target.value })}
           />
-        ) : null}
-        {filtered.length ? (
-          <select
-            id={`${fieldId}-repository`}
-            className="h-11 w-full min-w-0 rounded-md border bg-background px-2 text-base md:h-9 md:text-sm"
-            value={selected?.id ?? ""}
-            disabled={busy}
-            onChange={(event) => onChange({ ...choice, repositoryId: event.target.value, slug: null })}
-          >
-            {filtered.map((repository) => (
-              <option key={repository.id} value={repository.id}>
-                {repository.fullName}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <p className="text-sm text-muted-foreground">No repositories match your search.</p>
-        )}
+          {problem ? (
+            <p id={`${fieldId}-project-problem`} className="text-xs text-destructive">
+              {problem}
+            </p>
+          ) : null}
+        </div>
       </div>
-      <div className="min-w-0 space-y-1.5">
-        <Label htmlFor={`${fieldId}-project`}>Project name</Label>
-        <Input
-          id={`${fieldId}-project`}
-          value={slug}
-          disabled={busy || !selected}
-          autoComplete="off"
-          spellCheck={false}
-          className="font-mono"
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={`${fieldId}-project-note`}
-          onChange={(event) => onChange({ ...choice, repositoryId: selected?.id ?? null, slug: event.target.value })}
-        />
-        <p id={`${fieldId}-project-note`} className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>
-          {problem ?? `${PRODUCT_NAME} imports the repository when the task starts, and the task runs on its default branch.`}
-        </p>
-      </div>
-    </div>
+      <Button type="submit" className={STEP_BUTTON} disabled={!ready}>
+        {busy ? <Loader2 aria-hidden className="animate-spin" /> : <FolderPlus aria-hidden />}
+        Create project
+      </Button>
+    </form>
   );
 }

@@ -24,6 +24,8 @@ export function workerStartupMessage(metadata: Record<string, unknown>): string 
     return startup.detail
       ? `Worker did not start: ${startup.detail} It tries again by itself.`
       : "Worker did not start: another worker process holds its workspace lock (it runs with the same --root and label). Stop one of the two; this one tries again by itself.";
+  // A program has a file of the worker's deleted folder open (r5d-worker's deleted-root.ts).
+  if (startup.code === "worker_folder_in_use" && startup.detail) return `Worker did not start: ${startup.detail}`;
   if (startup.code === "workspace_lock_unverified")
     return startup.detail
       ? `Worker did not start: ${startup.detail}`

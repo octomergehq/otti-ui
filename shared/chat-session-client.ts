@@ -1339,7 +1339,7 @@ export class ChatSessionClient {
     if (node !== undefined) query.set("node", node ?? "");
     return this.request(`/continue-choices?${query}`) as Promise<ContinueChoicePlan>;
   }
-  /** Send a queued message now (Force). It continues a stopped chat: `choices` says whether the sessions stopped
+  /** Send a queued message now (Stop and send). It continues a stopped chat: `choices` says whether the sessions stopped
    * together with it continue too. Rejects with a choice refusal the caller asks about; other failures show. */
   sendNow(id: string, choices?: ContinueChoices): Promise<void> {
     return this.mutate(`/queue/${encodeURIComponent(id)}/send-now`, "POST", choices ? { choices } : {}, { report: false }).catch((error) => {

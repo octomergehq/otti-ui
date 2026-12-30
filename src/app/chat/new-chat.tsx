@@ -536,7 +536,8 @@ export function NewChatPage() {
       // page whatever is under them: the drafts, Open chat when sent and the queue hang below them in the third row,
       // which overflows into the page's scroll rather than moving them up. So a chip that comes or goes never moves the
       // composer, and dismissing a sent message brings the next one's × under the pointer.
-      className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(1.5rem,2fr)_auto_minmax(0,3fr)] overflow-y-auto px-3 sm:px-6"
+      // `relative`: the words in the rows that only screen readers get are positioned, and scroll along with their rows.
+      className="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(1.5rem,2fr)_auto_minmax(0,3fr)] overflow-y-auto px-3 sm:px-6"
     >
       <div className="row-start-2 mx-auto w-full max-w-3xl space-y-6">
         <h1 className="px-2 text-xl font-semibold tracking-tight sm:text-center sm:text-2xl">What would you like to work on?</h1>

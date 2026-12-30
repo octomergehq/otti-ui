@@ -65,7 +65,12 @@ export function PrivacyPage() {
                 account.
               </p>
               <p>
-                The <a href="/privacy" className="font-medium text-foreground underline underline-offset-4">Privacy Policy</a> says more.
+                The{" "}
+                <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">
+                  Privacy Policy
+                  <span className="sr-only"> (in a new tab)</span>
+                </a>{" "}
+                says more.
               </p>
             </MoreDetails>
           </SettingsCard>

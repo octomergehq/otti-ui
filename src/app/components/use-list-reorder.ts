@@ -4,7 +4,8 @@
  * pointer events (HTML5 drag and drop doesn't work on touch screens) and ArrowUp / ArrowDown move by one place.
  *
  * A drag captures the pointer on the handle, whose `touch-action: none` keeps the page from scrolling under the
- * finger. It starts once the pointer has moved a few pixels, so a tap or a click only focuses the handle. The card
+ * finger. It starts once the pointer has moved a few pixels, so a tap or a click stays one, which a handle may give a
+ * meaning of its own (`onClick`, such as a menu's); the click that ends a drag doesn't reach it. The card
  * follows the pointer vertically, lifted above the others, and the cards it passes slide aside to open the gap where
  * it would land; the list's scroll area scrolls while the pointer is near its top or bottom edge. Dropping it
  * elsewhere moves it (`onMove`: right before the card it lands above, or last); dropping it in place, Escape or a
@@ -15,7 +16,7 @@
  * another queued) stays right; a drag whose card leaves the list ends. The transforms are set on the cards directly,
  * not rendered, so that a drag doesn't render the list (an open editor included) at every pointer move.
  */
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 
 /** The pointer moves this far before a press on the handle becomes a drag. */
 const DRAG_THRESHOLD_PX = 4;
@@ -26,13 +27,14 @@ const SCROLL_STEP_PX = 8;
 /** How the passed cards slide aside. */
 const MAKE_ROOM_TRANSITION = "transform 150ms ease";
 
-/** The drag handle's props (a button): the pointer drag and the arrow keys. */
+/** The drag handle's props (a button): the pointer drag, without the click that ends it, and the arrow keys. */
 export type ListReorderHandleProps = {
   onPointerDown: (event: PointerEvent<HTMLButtonElement>) => void;
   onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void;
   onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void;
   onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => void;
   onLostPointerCapture: (event: PointerEvent<HTMLButtonElement>) => void;
+  onClickCapture: (event: MouseEvent<HTMLButtonElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
 };
 
@@ -92,6 +94,9 @@ export function useListReorder(options: {
   const refocus = useRef<string | null>(null);
 
   const [controls] = useState(() => {
+    /** The latest press on a handle became a drag: the click its release makes isn't one. */
+    let dragged = false;
+
     const cards = () =>
       Array.from(listRef.current?.children ?? []).filter((child): child is HTMLElement => child instanceof HTMLElement && child.dataset.reorderKey !== undefined);
 
@@ -185,6 +190,7 @@ export function useListReorder(options: {
 
     const handleProps = (key: string): ListReorderHandleProps => ({
       onPointerDown: (event) => {
+        dragged = false;
         if (drag.current || latest.current.disabled || event.button !== 0 || !event.isPrimary) return;
         const handle = event.currentTarget;
         const card = handle.closest<HTMLElement>("[data-reorder-key]");
@@ -211,6 +217,7 @@ export function useListReorder(options: {
         if (!current.started) {
           if (Math.abs(current.y - current.startY) < DRAG_THRESHOLD_PX) return;
           current.started = true;
+          dragged = true;
           setDragging(current.key);
           window.addEventListener("keydown", escape, true);
         }
@@ -226,6 +233,13 @@ export function useListReorder(options: {
       },
       onLostPointerCapture: (event) => {
         if (drag.current?.pointerId === event.pointerId) end(drag.current, false);
+      },
+      onClickCapture: (event) => {
+        // A click without a pointer, as with Enter, ends no drag.
+        if (!dragged || event.detail === 0) return;
+        dragged = false;
+        event.preventDefault();
+        event.stopPropagation();
       },
       onKeyDown: (event) => {
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;

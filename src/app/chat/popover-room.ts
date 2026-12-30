@@ -2,11 +2,11 @@
  * Room for the menus of the composer's chips: the model picker, the
  * worker and browser menus, the delivery choice and Stop's choice, also where
  * those chips sit elsewhere (a message's editor, the resume banner, the
- * questions panel, onboarding's first task, project settings, the Shell
- * page). Each is a Radix popover, fixed in a portal. It opens on its own side
- * of the chip (above the composer) when its full height fits there, else on
- * the other side when it fits there, else on the side with more room: Radix's
- * flip, which measures the menu before anything caps it. On either side it is
+ * questions panel, project settings, the Shell page). Each is a Radix popover,
+ * fixed in a portal. It opens on its own side of the chip (above the composer)
+ * when its full height fits there, else on the other side when it fits there,
+ * else on the side with more room: Radix's flip, which measures the menu
+ * before anything caps it. On either side it is
  * never taller than the room between the chip and the edge of what the page
  * shows, so none of it goes out of view past the window's edge or under the
  * app's header (it used to run off the top of a short window on New Chat):

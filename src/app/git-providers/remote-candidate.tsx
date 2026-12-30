@@ -3,7 +3,8 @@
  * (its candidate): a repository of a provider's list (GitHub's), imported under a suggested name, or the repository's
  * remote over HTTPS or SSH (those the installation offers, the one the server put first chosen), with that remote's
  * setup until the repository is imported. The launch dialog offers it for a link's remote, and
- * a team project's `+` for a repository the user reads teammates' sessions on.
+ * a team project's `+` for a repository the user reads teammates' sessions on. The setup checklist shows the setup of a
+ * remote its own form added (`AddedRemoteSetup`).
  */
 import { useCallback, useEffect, useState } from "react";
 import { FolderPlus, Loader2 } from "lucide-react";
@@ -236,7 +237,7 @@ function HttpsCandidateForm({ url, idPrefix, takenSlugs, onCreated, onBusy }: Ca
  * it has now (Use another remote instead may switch it), then `onAdded`. An HTTPS remote whose first Check access read
  * the repository is often imported by the time the project is answered, and goes on at once; one that needed setting
  * up is imported with Import repository there. */
-function AddedRemoteSetup({ project, afterwards, onAdded }: { project: AddedProject; afterwards: string; onAdded: (project: AddedProject) => void }) {
+export function AddedRemoteSetup({ project, afterwards, onAdded }: { project: AddedProject; afterwards: string; onAdded: (project: AddedProject) => void }) {
   const query = api.getProjectRepoConnection.useQuery({
     queryKey: repositoryViewQueryKey(project.id),
     queryData: { params: { projectId: project.id } },

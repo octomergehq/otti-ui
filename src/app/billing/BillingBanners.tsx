@@ -140,9 +140,9 @@ export function BillingBanners({ enabled, mobileHeaderOffsetReserved = false }: 
   const portal = async () => {
     setOpening(true);
     const result = await openBillingPortal();
-    if (result.ok) return; // The page is going to Polar's portal.
+    if (result.ok && result.leaving) return; // The page is going to Polar's portal.
     setOpening(false);
-    toast.error("The billing portal didn't open", result.refusal.message);
+    if (!result.ok) toast.error("The billing portal didn't open", result.refusal.message);
   };
 
   return (

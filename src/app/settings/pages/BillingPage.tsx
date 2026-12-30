@@ -33,9 +33,9 @@ function ManageBillingButton({ variant = "default" }: { variant?: "default" | "o
   const open = async () => {
     setOpening(true);
     const result = await openBillingPortal();
-    if (result.ok) return; // The page is going to Polar's portal.
+    if (result.ok && result.leaving) return; // The page is going to Polar's portal.
     setOpening(false);
-    toast.error("The billing portal didn't open", result.refusal.message);
+    if (!result.ok) toast.error("The billing portal didn't open", result.refusal.message);
   };
   return (
     <Button type="button" variant={variant} className={TOUCH_BUTTON} disabled={opening} onClick={() => void open()}>

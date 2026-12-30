@@ -1,12 +1,11 @@
 /**
  * New Chat's first-message queue: each message on its way with its destination (a project's branch, or no project: a
- * workspace chat) and its progress (creating the project, for the setup checklist's first task, creating the branch,
- * creating the chat, waiting for the worker, transferring files, sending), its failure with Retry, and Remove. Once it is
- * sent (or saved as the chat's draft, or its empty chat is created), its row becomes that of the chat it started
- * (started-chat-row.tsx).
+ * workspace chat) and its progress (creating the branch, creating the chat, waiting for the worker, transferring files,
+ * sending), its failure with Retry, and Remove. Once it is sent (or saved as the chat's draft, or its empty chat is
+ * created), its row becomes that of the chat it started (started-chat-row.tsx).
  *
  * New Chat shows the queue on top of the chats the user started on any device (started-chats-view.tsx, `StartedRows`).
- * The launch dialog and the setup checklist's Ready step show the entries they started (`NewChatQueueList`).
+ * The launch dialog shows the entry it started (`NewChatQueueList`).
  *
  * A long message shows all of itself on demand. A failed one says that it is
  * kept in this browser, copies its text, and, in New Chat, goes back to the
@@ -38,8 +37,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { apiErrorMessage } from "@/api/api-error";
 import { useCreationStep } from "@/app/branch/creation-progress";
-import { useImportProgressText } from "@/app/components/use-import-progress";
-import { continuing } from "@/app/components/ssh-remote-helpers";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,10 +73,9 @@ import {
   type NewChatQueueStep,
 } from "./new-chat-queue";
 
-const STEP_ORDER: readonly NewChatQueueStep[] = ["project", "branch", "session", "worker", "files", "send"];
+const STEP_ORDER: readonly NewChatQueueStep[] = ["branch", "session", "worker", "files", "send"];
 
 function stepLabel(step: NewChatQueueStep, entry: NewChatQueueEntry): string {
-  if (step === "project") return entry.newProject?.source === "repository" ? "Importing repository" : "Creating project";
   if (step === "branch") return "Creating branch";
   if (step === "session") return "Creating chat";
   if (step === "worker") return entry.workerLabel ? `Waiting for ${entry.workerLabel}` : "Waiting for your worker";
@@ -90,20 +86,19 @@ function stepLabel(step: NewChatQueueStep, entry: NewChatQueueEntry): string {
 /** The steps that bring a message to its chat: an empty chat's entry has none of them. */
 const SENDING_STEPS: ReadonlySet<NewChatQueueStep> = new Set<NewChatQueueStep>(["worker", "files", "send"]);
 
-/** The steps an entry goes through: no project step for an existing project, no branch step for an existing branch,
- * no file step without files, and for an empty chat none after creating it. */
+/** The steps an entry goes through: no branch step for an existing branch, no file step without files, and for an empty
+ * chat none after creating it. */
 function stepsOf(entry: NewChatQueueEntry): NewChatQueueStep[] {
   return STEP_ORDER.filter(
     (step) =>
-      (step !== "project" || entry.newProject) &&
       (step !== "branch" || entry.newBranch) &&
       (step !== "files" || entry.files.length > 0) &&
       (entry.kind !== "empty" || !SENDING_STEPS.has(step)),
   );
 }
 
-/** Whether the entry's chat exists: its steps after creating the project, the branch and the chat. */
-const chatCreated = (entry: NewChatQueueEntry) => entry.step !== "project" && entry.step !== "branch" && entry.step !== "session";
+/** Whether the entry's chat exists: its steps after creating the branch and the chat. */
+const chatCreated = (entry: NewChatQueueEntry) => entry.step !== "branch" && entry.step !== "session";
 
 const KIND = { send: "sent", draft: "draft", empty: "empty" } as const;
 
@@ -123,8 +118,8 @@ function percent(live: NewChatQueueLive | undefined): string | null {
   return `${Math.floor((progress.uploadedBytes / progress.totalBytes) * 100)}%`;
 }
 
-/** What the entries `ids` names came to: those the launch dialog or the setup checklist started. With `onMoveToDrafts`, a
- * failed message that has no chat yet can go back to New Chat's drafts: the caller then opens the draft it became. */
+/** What the entries `ids` names came to: the one the launch dialog started. With `onMoveToDrafts`, a failed message that has
+ * no chat yet can go back to New Chat's drafts: the caller then opens the draft it became. */
 export function NewChatQueueList({ ids, onMoveToDrafts }: { ids: readonly string[]; onMoveToDrafts?: MoveToDrafts }) {
   const { entries } = useSyncExternalStore(subscribeNewChatQueue, newChatQueueSnapshot, newChatQueueSnapshot);
   const shown = entries.filter((entry) => ids.includes(entry.id));
@@ -230,9 +225,7 @@ export function StartedRows({
                       ? " The chat it created stays, without this message."
                       : removing?.newBranch && removing.step !== "branch"
                         ? " The branch it created stays."
-                        : removing?.newProject && (removing.step !== "project" || removing.newProject.projectId)
-                          ? " The project it created stays."
-                          : null}
+                        : null}
                 </>
               )}
             </AlertDialogDescription>
@@ -299,13 +292,6 @@ function QueuedEntry({
   const uploaded = entry.step === "files" ? percent(live) : null;
   // While its branch is created, what the creation does.
   const creationStep = useCreationStep(entry.project?.id, !failed && entry.step === "branch" ? entry.newBranch?.requestId : null);
-  // While its new project's repository is imported, where the import is.
-  const importStep = useImportProgressText({
-    projectId: entry.newProject?.projectId,
-    slug: entry.project?.slug,
-    repositoryId: entry.newProject?.source === "repository" ? entry.newProject.repositoryId : null,
-    enabled: !failed && entry.step === "project" && entry.newProject?.source === "repository",
-  });
   const icon = useProjectIcons().get(entry.project?.id ?? "");
   const text = withReferenceNames(entry.message, entry.id);
   // Two lines of the message, and all of it on demand once it has more.
@@ -329,9 +315,7 @@ function QueuedEntry({
           ? `${stepLabel("files", entry)}: ${uploaded}`
           : creationStep
             ? `${stepLabel("branch", entry)}: ${creationStep.charAt(0).toLowerCase()}${creationStep.slice(1)}`
-            : importStep
-              ? `${stepLabel("project", entry)}: ${continuing(importStep)}`
-              : null
+            : null
         : "Continues in another tab of this browser, or when you open New Chat again.");
   return (
     <li
@@ -354,7 +338,6 @@ function QueuedEntry({
               <>
                 {icon ? <ProjectTile icon={icon} size={14} /> : <FolderOpen className="size-3.5" aria-hidden="true" />}
                 <span>{entry.project.slug}</span>
-                {entry.newProject ? <span className="rounded bg-muted px-1 text-[10px] font-medium uppercase">new</span> : null}
               </>
             ) : (
               // No project: a workspace chat.

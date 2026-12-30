@@ -11,16 +11,14 @@
  * the same composer with lifecycles of their own.
  *
  * New Chat ("What would you like to work on?") and an existing chat render this
- * same component, draft storage and attachment handling, and so does the
- * setup checklist's first task (its Ready step). Only the
+ * same component, draft storage and attachment handling. Only the
  * lifecycle differs, and only at these points:
  * - Delivery: an existing chat binds its first worker and sends through its
  *   connection. New Chat hands the message to its first-message queue
  *   (`newConversation.enqueue`), which creates the branch and the
  *   conversation, uploads the attachments and sends while the composer is
- *   already free for the next chat; the setup checklist hands it to the same
- *   queue, which creates the task's new project first, and so does the launch
- *   dialog (`newConversation.launch`), whose message also carries the link's
+ *   already free for the next chat; the launch dialog hands it to the same
+ *   queue (`newConversation.launch`), and its message also carries the link's
  *   work items and share.
  * - Session-only controls: the plan the agent shows, the artifacts to select,
  *   queued messages, delivery (queue/steer/force), stop/resume and status
@@ -161,6 +159,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
 import { AppLink, useViewerId } from "@/app/teams/team-ui";
 import { teamWorkersPath } from "../../../shared/teams";
+import { AgentsComingNotice } from "@/app/desktop/agents-coming-notice";
 import { NoComputerNotice } from "@/app/desktop/no-computer-notice";
 
 /** The composer's notice while the account has no worker that can take a message: Settings → Workers is a link,
@@ -196,11 +195,11 @@ function NoTeamWorkerNotice({ team }: { team: AccountTeam }) {
   );
 }
 
-/** New Chat's, a launch's and the setup checklist's side of the lifecycle boundary: where the conversation is created. */
+/** New Chat's and a launch's side of the lifecycle boundary: where the conversation is created. */
 export interface NewConversationComposer {
-  /** A project and branch (the setup checklist: or a new project; New Chat: or no project, a workspace chat) are selected and a conversation may be created there. */
+  /** A project and branch (New Chat: or no project, a workspace chat) are selected and a conversation may be created there. */
   ready: boolean;
-  /** Whose draft the composer edits: one of New Chat's drafts (new-chat-drafts.ts), a launch link's or the setup checklist's first task's. */
+  /** Whose draft the composer edits: one of New Chat's drafts (new-chat-drafts.ts) or a launch link's. */
   draftOwner: ComposerDraftOwner;
   /**
    * New Chat's drafts: where the draft goes, which it
@@ -217,9 +216,6 @@ export interface NewConversationComposer {
   onDraftTargetChange?: (target: ChatDraftTarget | null) => void;
   /** Focus the text when the composer opens (New Chat, once a draft was opened from its chip). */
   autoFocus?: boolean;
-  /** The page around the composer says that no computer is connected yet, and how to (the setup checklist): the composer
-   * doesn't say it too. */
-  saysNoComputer?: boolean;
   workerLabel: string | null;
   onWorkerChange: (label: string) => void;
   /** New Chat's browser menu: the browser the chat is created with, null for the account's default. */
@@ -241,12 +237,6 @@ export interface NewConversationComposer {
    * the next chat.
    */
   enqueue: (submission: NewChatSubmission) => Promise<string>;
-  /**
-   * Asked before `enqueue`, while the composer waits with the message as it
-   * was sent (the setup checklist's "Start without a browser?"): false keeps
-   * the message in the composer, as if it had not been sent.
-   */
-  confirmEnqueue?: (kind: NewChatSubmission["kind"]) => Promise<boolean>;
   /**
    * The launch dialog composes a launch link's first message here too, for
    * New Chat's queue. It keeps its own draft (one per launch link,
@@ -390,7 +380,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const projectId = target?.type === "project" ? target.projectId : undefined;
   const projectBranchName = target?.type === "project" ? target.branchName : undefined;
   // The branch whose shell the worker menu opens: a chat's and New Chat's, whose draft waits for the return. Not in a
-  // launch dialog or the setup checklist, which the link would leave midway.
+  // launch dialog, which the link would leave midway.
   const shellBranch = projectId && projectBranchName && (!newConversation || newConversation.onDraftTargetChange) ? { projectId, branchName: projectBranchName } : null;
   // Every entry point keeps a durable draft and pending send. New Chat's
   // belongs to the draft the page opened (one of several, new-chat-drafts.ts),
@@ -627,7 +617,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const resolvedSelectionKey = resolvedSelection ? JSON.stringify(resolvedSelection) : null;
   const selection = useMemo(() => (resolvedSelectionKey ? (JSON.parse(resolvedSelectionKey) as ModelSelection) : null), [resolvedSelectionKey]);
   // How the next message reaches a busy agent: the Queue or Steer the account chose last (the same in every browser,
-  // on every device and in every tab), unless this message has a delivery of its own: Force, which is never
+  // on every device and in every tab), unless this message has a delivery of its own: Stop and send, which is never
   // remembered, a recovered send's, or a choice the account could not save. Sending goes back to the remembered one.
   const rememberedDelivery = useRememberedDelivery();
   const rememberDelivery = useRememberDelivery();
@@ -649,7 +639,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   };
 
   // The skills `/` offers: the chat's, or those of the place a new chat starts in. A launch starts on the branch its panel
-  // names, the setup checklist's new project has none of its own yet, and a remediation chat has no skills.
+  // names, and a remediation chat has no skills.
   const skillsBranch = newConversation?.launch?.contextBranchName ?? projectBranchName;
   const placeKnown = !!target || newConversation?.draftTarget === undefined;
   const remediates = isWorkspaceRemediationMode(state.fixedMode);
@@ -965,12 +955,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         editorRef.current?.focus();
       },
       insertTextAtCursor,
-      setText: (text: string) => {
-        setPromptRecall(null);
-        setMessageInput(text);
-        // Once the editor holds the text: focusing it puts the caret at its end.
-        requestAnimationFrame(() => editorRef.current?.focus());
-      },
     }),
     [insertTextAtCursor],
   );
@@ -1020,7 +1004,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
       : null;
 
   const handleSend = async (choices?: ContinueChoices) => {
-    // New Chat, the setup checklist and a launch hand the message to New Chat's queue.
+    // New Chat and a launch hand the message to New Chat's queue.
     if (newConversation) return handOffToQueue("send");
     if (!canSend || !draftScopeKey || !draftSessionId) return;
     // Continuing a stopped chat can be a choice: whether the sessions stopped
@@ -1188,8 +1172,6 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     setComposerError(null);
     let entryId: string;
     try {
-      // The page may ask first; the message waits here meanwhile, and stays if the answer is no.
-      if (composer.confirmEnqueue && !(await composer.confirmEnqueue(kind))) return;
       window.clearTimeout(persistTimerRef.current);
       entryId = await composer.enqueue({
         kind,
@@ -1547,11 +1529,11 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // choice exactly then. An idle turn with only queued messages starts a new send directly instead, and so does one
   // that a message continues, such as one the model provider's safety check stopped. A remediation's chat takes none
   // without its worker.
+  const agentAtWork = agentRunning || state.status.status === "waiting";
   const deliverySelectable =
-    agentRunning ||
-    state.status.status === "waiting" ||
+    agentAtWork ||
     (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !messageContinues(state.resumeState) && !remediationOver && !remediationAway);
-  const deliveryInfo = getMessageDeliveryInfo(delivery);
+  const deliveryInfo = getMessageDeliveryInfo(delivery, !agentAtWork);
   // Send shows, alone or beside Stop, unless the chat is stopping, or it runs or is blocked and the box holds nothing
   // it can send: Stop is alone then.
   const sendShown = state.status.status !== "stopping" && (canSend || isSending || (!agentRunning && !agentBlocked));
@@ -1590,6 +1572,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         send={send}
         delivery={delivery}
         setDelivery={selectDelivery}
+        stopped={!agentAtWork}
         disabled={composerBusy}
         action={draftOffered ? saveDraftAction : undefined}
       />
@@ -1729,9 +1712,10 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           {fullStorage && <ComposerStorageNotice storage={fullStorage} />}
           {!connectionError && workerAvailabilityMessage && (
             workerAvailabilityMessage !== NO_WORKER_NOTICE ? <ChatBanner type="warning" message={team && workerAvailabilityMessage === noTeamWorkerNotice(team) ? <NoTeamWorkerNotice team={team} /> : workerAvailabilityMessage} />
-              : newConversation?.saysNoComputer ? null
-                : <NoComputerNotice elsewhere={<ChatBanner type="warning" message={<NoWorkerNotice />} />} />
+              : <NoComputerNotice elsewhere={<ChatBanner type="warning" message={<NoWorkerNotice />} />} />
           )}
+          {/* The agents on one's own computer don't run a team's chats. */}
+          {!connectionError && !hasConfiguredProvider && !modelNote && !team && <AgentsComingNotice />}
           {!connectionError && !workerAvailabilityMessage && repairNotice && (
             <ChatBanner
               type={repairNeedingUser ? "warning" : "info"}
@@ -1898,8 +1882,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         {/* 8px between the banners and the box. In a chat it is a margin, not padding, so it merges with the 8px that
             what docks above the composer leaves under itself (the prompt access banner, the open requests, the
             questions' banner; chat.tsx): every banner sits 8px above the box, never 16px. With nothing above, the margin
-            stays inside the dock, as the padding did. New Chat, a launch
-            and the setup checklist keep the padding, which nothing outside them merges with. */}
+            stays inside the dock, as the padding did. New Chat and a launch
+            keep the padding, which nothing outside them merges with. */}
         <div className={cn("space-y-3", newConversation ? "pt-2" : "mt-2")}>
           {/* What the next message does to the chat's worker; the resume banner says what Resume does.
               An opaque banner, so scrolled chat text doesn't show through it. */}
@@ -2080,7 +2064,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                         size="sm"
                         className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
                         aria-label={`${deliveryInfo.label} message`}
-                        title={`${deliveryInfo.label} message: ${deliveryInfo.description}`}
+                        title={`${deliveryInfo.label}: ${deliveryInfo.description}`}
                       >
                         {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                       </Button>,
@@ -2111,7 +2095,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                           disabled={!canSend}
                           size="sm"
                           className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
-                          title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
+                          title={deliverySelectable ? `${deliveryInfo.label}: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
                         >
                           {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                           {/* A launch's label folds away in a narrow composer, such as a phone's: the button is then Send's icon, still named by its aria-label. */}
@@ -2147,10 +2131,9 @@ const noQueuedMessage = async (): Promise<never> => {
 };
 
 /**
- * The same composer before its conversation exists (New Chat, a launch, the
- * setup checklist's first task). Session-only controls stay inert;
- * `composer.enqueue` hands the message to New Chat's queue, which creates the
- * conversation. Another draft owner is another composer: it opens with that
+ * The same composer before its conversation exists (New Chat, a launch).
+ * Session-only controls stay inert; `composer.enqueue` hands the message to
+ * New Chat's queue, which creates the conversation. Another draft owner is another composer: it opens with that
  * draft's text, files, model and context.
  */
 export const NewConversationPrompt = forwardRef<ChatComposerHandle, { target: SessionTarget | null; composer: NewConversationComposer }>(function NewConversationPrompt(

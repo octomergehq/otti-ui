@@ -14,8 +14,9 @@
  * - A divider closes each turn (a user message, or the user's answers to a
  *   question, starts one), and the part of the path the chat continues from
  *   where a later part shows below it, faded (Continue from here): that one
- *   says so. It names what the turn ran on (`turnRun`), read from the turn's
- *   last items, and loads the one it reads next.
+ *   says so. None stands between messages that the agent read together. It
+ *   names what the turn ran on (`turnRun`), read from the turn's last items,
+ *   and loads the one it reads next.
  *
  * Which of a step's calls are tool work the outline decides (an MCP call's
  * results do): a work or part row carries its step's item block, from
@@ -392,6 +393,9 @@ export type TranscriptLayout = {
   rowOfItem: Map<string, number>;
 };
 
+/** The user's message, or their answers to the agent's questions, starts a turn. */
+const startsTurn = (block: ChatOutlineBlock) => block.type === "item" && (block.kind === "user" || block.kind === "answers");
+
 export function buildTranscriptRows(input: {
   items: TranscriptItems;
   outline: ChatOutline;
@@ -514,11 +518,10 @@ export function buildTranscriptRows(input: {
       turnStart = index;
       startedInGap = false;
     }
-    // The user's message, or their answers to the agent's questions, starts a turn.
-    const userItem = block.type === "item" && (block.kind === "user" || block.kind === "answers");
     if (block.type === "item") {
-      if (userItem) {
-        if (index > turnStart) rows.push(divider(turnStart, index - 1, `d:${block.id}`, false));
+      if (startsTurn(block)) {
+        // Right behind another message there is no turn to close: the agent read both together, or wrote nothing in between.
+        if (index > turnStart && previous && !startsTurn(previous)) rows.push(divider(turnStart, index - 1, `d:${block.id}`, false));
         turnStart = index;
         startedInGap = false;
       }

@@ -401,12 +401,16 @@ export function RootLayout() {
             {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
             <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
             {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
-              <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 <Outlet />
               </main>
             ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.projects || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
-              /* Most branch routes use a fixed viewport; chat keeps body scrolling for mobile. */
-              <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
+              /* A chat scrolls the window, for phones. The other pages fill the window and scroll inside it, so the document
+                 must never be taller than the window: iOS scrolls the window to show a field above its keyboard, and once the
+                 keyboard closes it leaves a taller document where it is, the page cut off at the top. What is positioned in a
+                 page outside of a positioned scroller, such as the words only screen readers get, would make the document
+                 taller. So this frame is `relative`, and clips it. */
+              <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "relative flex min-h-0 flex-1 flex-col overflow-clip"}>
                 <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
                   {inBrowserOnly ? <TeamInBrowser name={inBrowserOnly.name} /> : <Outlet />}
                 </ProjectAccount>
@@ -466,7 +470,7 @@ export function RootLayout() {
             )}
           </ChatPanelRoom>
         </div>
-        {isLoggedIn && pathname !== APP_ROUTE_PATHS.newProject && <ProjectCreationStatus />}
+        {isLoggedIn && pathname !== APP_ROUTE_PATHS.newProject && pathname !== APP_ROUTE_PATHS.onboarding && <ProjectCreationStatus />}
         {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
         {isLoggedIn && <TeamProjectDialogHost />}
         {/* The dialogs of the sidebar's folders, which any menu opens. */}
@@ -502,8 +506,8 @@ export function HomePage() {
   // On a phone home is the sidebar's place too: while it shows, nothing else opens there.
   const sidebarScreen = useSidebarScreen();
   const atSidebar = useSidebarLayout() === "phone" && sidebarScreen;
-  // Sign-in returns here. The setup checklist opens while a step a first task
-  // needs isn't done and it hasn't been closed; otherwise New chat.
+  // Sign-in returns here. The setup checklist opens while a step that chats
+  // need isn't done and it hasn't been closed; otherwise New chat.
   const landing = useOnboardingLanding(!session.isPending && !!session.data);
 
   useEffect(() => {

@@ -4,14 +4,12 @@
  * composer for the next chat. An entry holds everything its chat needs,
  * fixed at submission: the text, the files (kept in this browser's OPFS until
  * they are uploaded), the project and branch (or the new branch to create and
- * its source, or the new project to create: the setup checklist's first task;
- * or no project at all: a workspace chat), the worker, the model, what the
- * context leaves out and, for a launch link's message (the launch dialog), the
- * link's work items and share. An empty chat's entry (New Chat's Create empty
- * chat) holds only where the chat goes, its worker and its browser. An entry
- * then works through its steps:
+ * its source, or no project at all: a workspace chat), the worker, the model,
+ * what the context leaves out and, for a launch link's message (the launch
+ * dialog), the link's work items and share. An empty chat's entry (New Chat's
+ * Create empty chat) holds only where the chat goes, its worker and its
+ * browser. An entry then works through its steps:
  *
- *   project  create the new project (an existing project skips this)
  *   branch   create the new branch (an existing branch skips this)
  *   session  create the chat, under the entry's id, on the branch that now
  *            exists (with a launch's work items and share), or in the
@@ -22,16 +20,15 @@
  *   send     save the message as the chat's draft, then send that
  *            draft; a Save draft entry stops once it is saved
  *
- * Every step is idempotent under the entry's identities: the new project's
- * name (its slug, unique in the account), the branch request id, the entry id
- * (the chat's id, the draft's and the message's) and the upload transfer ids
- * kept with the entry. A retry after a failure, a lost response or a reload
- * therefore reconciles instead of creating anything twice. A failed step
- * leaves the entry failed there, with its content, until it is retried or
- * removed; once the draft is saved, the message also waits in the chat itself,
- * on every device. Entries live in localStorage, one list per browser: a Web
- * Lock lets one tab work on an entry at a time, and the other tabs follow it
- * through storage events.
+ * Every step is idempotent under the entry's identities: the branch request
+ * id, the entry id (the chat's id, the draft's and the message's) and the
+ * upload transfer ids kept with the entry. A retry after a failure, a lost
+ * response or a reload therefore reconciles instead of creating anything
+ * twice. A failed step leaves the entry failed there, with its content, until
+ * it is retried or removed; once the draft is saved, the message also waits in
+ * the chat itself, on every device. Entries live in localStorage, one list per
+ * browser: a Web Lock lets one tab work on an entry at a time, and the other
+ * tabs follow it through storage events.
  */
 import { client, queryClient, teamAccountApi } from "@/api/client";
 import { toast } from "@/components/ui/toast";
@@ -43,9 +40,6 @@ import { modelConnectionOf, type ContextSelection, type ModelConnectionRef } fro
 import { runOptionsOf, settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
 import { isProjectWorktreeWorkingTreeMode, type ProjectWorktreeWorkingTreeMode } from "../../../shared/project-worktree";
 import type { SaveSessionDraft, SendSessionDraft } from "../../../shared/session-draft";
-import { gitProviderIdSchema, type GitProviderId } from "../../../shared/git-providers";
-import { createProjectInBackground, type ProjectCreationInput, type ProjectCreationJob } from "@/app/project-creation-workflow";
-import { projectCreationRequests } from "@/app/project-creation";
 import { clearChatDraft, clearDraftFiles, isChatDraftUnsaved, readDraftFiles, saveChatDraft, writeDraftFile, type ChatDraftTarget, type DraftScope } from "./draft-storage";
 import { createNewChatDraftId, NEW_CHAT_DRAFT_SCOPE } from "./new-chat-drafts";
 import { chatLaunchOf, type ChatLaunch } from "./chat-launch";
@@ -55,19 +49,7 @@ import { uploadArtifactFiles, type ArtifactUploadProgress } from "./use-artifact
 import { promptWorkers, workerStatusText } from "./worker-selection";
 import { PRODUCT_NAME } from "@/app/product-name";
 
-export type NewChatQueueStep = "project" | "branch" | "session" | "worker" | "files" | "send";
-
-/**
- * A new project a queued chat starts in (the setup checklist's first task): its entry creates it
- * as the new-project page would (createProjectInBackground), without a remote or from a repository of a provider's
- * list, under the entry's project name. The chat then starts on the project's first branch: `main` without a remote,
- * the repository's default branch otherwise.
- */
-export type NewChatNewProject = { source: "none" } | { source: "repository"; provider: GitProviderId; repositoryId: string; name: string };
-
-/** A new project as its entry keeps it: also whether the entry asked for it (an attempt whose answer was lost, or one
- * a reload cut short, may have made it) and the project once it is known to exist. */
-export type NewChatProjectCreation = NewChatNewProject & { requested?: true; projectId?: string };
+export type NewChatQueueStep = "branch" | "session" | "worker" | "files" | "send";
 
 /** Where a queued chat's new branch starts: another branch of the project, or a branch of its remote (with
  * `pullRequest`, a fork's pull request's head). */
@@ -87,15 +69,12 @@ export type NewChatQueueEntry = {
   files: StoredDraftFileMeta[];
   /** The files could not be kept in OPFS: they live only in the page that queued them. */
   filesInMemory?: boolean;
-  /** The chat's project. Its id is "" until the `project` step has created it (an entry with `newProject`). Null for a
-   * workspace chat, which is in no project: its entry has no branch either (`branchName` ""). `team`: the slug of the
-   * team whose own project it is, on whose workers the chat runs. */
+  /** The chat's project. Null for a workspace chat, which is in no project: its entry has no branch either (`branchName`
+   * ""). `team`: the slug of the team whose own project it is, on whose workers the chat runs. */
   project: { id: string; slug: string; team?: string } | null;
-  /** The branch the chat starts on; "" until the `project` step has created its new project, and for a workspace chat. */
+  /** The branch the chat starts on; "" for a workspace chat. */
   branchName: string;
   newBranch?: NewChatNewBranch;
-  /** The new project the chat starts in, which the entry's `project` step creates. */
-  newProject?: NewChatProjectCreation;
   /** The chat's worker; "" for an empty chat created without one: its first message chooses it. */
   workerLabel: string;
   /** The browser the chat uses, chosen in New Chat's browser menu; absent: the account's default. */
@@ -135,11 +114,9 @@ export type NewChatSubmission = {
 } & ContextSelection;
 
 /** Where the chat goes: a branch of one of the account's projects (or a new branch of it), with a launch link's work
- * items and share for a launch's message, a new project of this name, which the entry creates first (or finishes, when
- * an earlier entry left it without its first commit), or no project at all: a workspace chat. */
+ * items and share for a launch's message, or no project at all: a workspace chat. */
 export type NewChatDestination =
   | { project: { id: string; slug: string; team?: string }; branchName: string; newBranch?: Omit<NewChatNewBranch, "requestId">; launch?: ChatLaunch }
-  | { project: { slug: string }; newProject: NewChatProjectCreation }
   | { workspace: true };
 
 /** What only this tab knows about an entry it works on. */
@@ -149,13 +126,12 @@ export type NewChatQueueSnapshot = { entries: readonly NewChatQueueEntry[]; live
 
 const STORAGE_KEY = "r5d:new-chat-queue:v1";
 const LOCK_PREFIX = "r5d:new-chat-queue:";
-/** Sent entries kept, newest first, for the launch dialog and the setup checklist, which show what they started. */
+/** Sent entries kept, newest first, for the launch dialog, which shows what it started. */
 const DONE_KEPT = 8;
 const DONE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const fileScope = (id: string): DraftScope => ({ kind: "chat", projectId: "new-chat-queue", sessionId: id });
 
 const STEP_FAILURE: Record<NewChatQueueStep, string> = {
-  project: "The project could not be created.",
   branch: "The branch could not be created.",
   session: "The chat could not be created.",
   worker: "The worker could not be checked.",
@@ -166,37 +142,20 @@ const STEP_FAILURE: Record<NewChatQueueStep, string> = {
 // ---------------------------------------------------------------------------
 // Storage
 
-function parseNewProject(value: unknown): NewChatProjectCreation | undefined {
-  const v = value as Record<string, unknown> | null | undefined;
-  if (!v || typeof v !== "object") return undefined;
-  const known = {
-    ...(v.requested === true ? { requested: true as const } : {}),
-    ...(typeof v.projectId === "string" && v.projectId ? { projectId: v.projectId } : {}),
-  };
-  if (v.source === "none") return { source: "none", ...known };
-  const provider = gitProviderIdSchema.safeParse(v.provider);
-  if (v.source === "repository" && provider.success && typeof v.repositoryId === "string" && v.repositoryId && typeof v.name === "string")
-    return { source: "repository", provider: provider.data, repositoryId: v.repositoryId, name: v.name, ...known };
-  return undefined;
-}
-
 function parseEntry(value: unknown): NewChatQueueEntry | null {
   const v = value as Record<string, unknown> | null;
   if (!v || typeof v !== "object") return null;
-  // A workspace chat's entry has no project (null), and so no branch, new branch, new project or launch.
+  // A workspace chat's entry has no project (null), and so no branch, new branch or launch.
   const workspace = v.project === null;
   const project = v.project as Record<string, unknown> | null | undefined;
-  const steps = ["project", "branch", "session", "worker", "files", "send", "done"];
+  const steps = ["branch", "session", "worker", "files", "send", "done"];
   if (
     typeof v.id !== "string" || (v.kind !== "send" && v.kind !== "draft" && v.kind !== "empty") || typeof v.createdAt !== "string" || typeof v.message !== "string" ||
     !Array.isArray(v.files) || (!workspace && (!project || typeof project.id !== "string" || typeof project.slug !== "string")) || typeof v.branchName !== "string" ||
     typeof v.workerLabel !== "string" || !steps.includes(v.step as string) || !["pending", "failed", "done"].includes(v.status as string)
   )
     return null;
-  if (workspace && (v.step === "project" || v.step === "branch" || v.branchName)) return null;
-  // Only a new project's entry is without its project and branch, and only until its project step is done.
-  const newProject = workspace ? undefined : parseNewProject(v.newProject);
-  if (!workspace && (v.step === "project" ? !newProject : !project?.id || !v.branchName)) return null;
+  if (workspace ? v.step === "branch" || v.branchName : !project?.id || !v.branchName) return null;
   const newBranch = workspace ? undefined : (v.newBranch as Record<string, unknown> | undefined);
   const source = newBranch?.source as Record<string, unknown> | undefined;
   const connection = modelConnectionOf(v.connection);
@@ -211,7 +170,6 @@ function parseEntry(value: unknown): NewChatQueueEntry | null {
     ...(v.filesInMemory === true ? { filesInMemory: true } : {}),
     project: project ? { id: project.id as string, slug: project.slug as string, ...(typeof project.team === "string" && project.team ? { team: project.team } : {}) } : null,
     branchName: v.branchName,
-    ...(newProject ? { newProject } : {}),
     ...(newBranch && source && (source.type === "worktree" || source.type === "remote") && typeof source.branchName === "string" &&
     isProjectWorktreeWorkingTreeMode(newBranch.workingTree) && typeof newBranch.requestId === "string"
       ? {
@@ -363,71 +321,6 @@ async function poll<T>(request: () => Promise<T>, failures: { count: number }): 
 /** A branch creation whose answer was lost is asked for again this many times
  * in a row before its step fails (the entry's Retry asks again later). */
 const BRANCH_ANSWERS_LOST_TOLERATED = 12;
-
-/**
- * Create the entry's new project (the setup checklist's first task) as the
- * new-project page does (createProjectInBackground): each request answers its
- * outcome, a project without a remote once it has its initial commit, one from
- * a provider's repository once the repository is imported, or the refusal with
- * its reason. Before it asks, the entry records that an answer is outstanding
- * (`requested`), so a retry after a lost answer or a reload looks for the
- * project that attempt may have made (the account's project of that name:
- * without a remote, one without a remote; from a repository, one of the same
- * repository) instead of being refused the name; a refusal clears it. The
- * project is kept once it is known, so a retry only finishes what is left,
- * such as an import or a first commit refused after the project was made. An
- * import that outlasts its request goes on in the background: the step
- * follows it to its end, and the entry shows where it is meanwhile
- * (useImportProgressText), until the import ends or the entry is removed.
- */
-async function createProject(entry: NewChatQueueEntry, signal: AbortSignal): Promise<Partial<NewChatQueueEntry>> {
-  const creation = entry.newProject;
-  if (!creation || !entry.project) throw new StepError(STEP_FAILURE.project);
-  const slug = entry.project.slug;
-  const project: NewChatNewProject =
-    creation.source === "none" ? { source: "none" } : { source: "repository", provider: creation.provider, repositoryId: creation.repositoryId, name: creation.name };
-  const known = creation.projectId ? { projectId: creation.projectId } : {};
-  const input: ProjectCreationInput =
-    project.source === "none"
-      ? { source: "none", name: slug, slug, ...known }
-      : { source: "repository", provider: project.provider, repositoryId: project.repositoryId, name: project.name, slug, ...known };
-  const job: ProjectCreationJob = { id: entry.id, input, name: input.name, status: "creating", message: "", ...(creation.requested ? { uncertain: true } : {}) };
-  /** What the next attempt needs: whether an attempt's answer is outstanding or was lost, and the project once known. */
-  const keep = (uncertain: boolean, projectId: string | undefined) =>
-    updateEntry(entry.id, { newProject: { ...project, ...(uncertain ? { requested: true as const } : {}), ...(projectId ? { projectId } : {}) } });
-  if (!creation.requested) keep(true, creation.projectId);
-  let created: { id: string };
-  let kept = creation.projectId;
-  try {
-    created = await createProjectInBackground(job, {
-      ...projectCreationRequests(),
-      createRepository: () => Promise.reject(new StepError("The task's project imports an existing repository.")),
-      // Following an import stops once the entry is removed.
-      pause: async (ms) => {
-        await sleep(ms, signal);
-        if (!entryOf(entry.id)) throw signal.reason ?? new Error("Removed");
-      },
-      // The project is known once its creation answered: a reload or a retry while its import goes on finishes what
-      // is left of it.
-      update: () => {
-        const known = job.input.source === "new-repository" ? undefined : job.input.projectId;
-        if (!known || known === kept) return;
-        kept = known;
-        keep(false, known);
-      },
-    });
-  } catch (error) {
-    keep(!!job.uncertain, job.input.source === "new-repository" ? undefined : job.input.projectId);
-    throw error;
-  }
-  void queryClient.invalidateQueries({ queryKey: ["getProjects"] });
-  if (!job.branchName) {
-    // The repository was imported, but reading its default branch failed: a retry reads it again.
-    keep(false, created.id);
-    throw new StepError(`${slug} was created, but its default branch could not be read. Retry reads it again.`);
-  }
-  return { step: "session", project: { id: created.id, slug }, branchName: job.branchName, newProject: { ...project, projectId: created.id } };
-}
 
 /**
  * Create the new branch. The creation runs in the request and answers with
@@ -639,8 +532,7 @@ async function work(id: string, controller: AbortController) {
       if (!entry || entry.status !== "pending" || entry.step === "done") return;
       step = entry.step;
       const change =
-        entry.step === "project" ? await createProject(entry, signal)
-        : entry.step === "branch" ? await createBranch(entry, signal)
+        entry.step === "branch" ? await createBranch(entry, signal)
         : entry.step === "session" ? await createSession(entry)
         : entry.step === "worker" ? await waitForWorker(entry, signal)
         : entry.step === "files" ? await uploadFiles(entry, signal)
@@ -659,9 +551,7 @@ async function work(id: string, controller: AbortController) {
     // is gone before this wait ends, so its entry stays pending, and the next page continues it.
     if (!(error instanceof StepError) && requestOutcomeUnknown(error)) await sleep(LEAVING_PAGE_MS, signal).catch(() => undefined);
     if (signal.aborted || !entryOf(id)) return;
-    // A new project exists by now when its import or its first commit is what was refused: its creation didn't fail.
-    const made = step === "project" && !!entryOf(id)?.newProject?.projectId;
-    const fallback = made ? "The project isn't ready yet." : step ? STEP_FAILURE[step] : "Something went wrong.";
+    const fallback = step ? STEP_FAILURE[step] : "Something went wrong.";
     // A step's own explanation stands alone; a server's or a network's reason follows what failed.
     const reason = error instanceof StepError ? null : apiErrorMessage(error, "");
     updateEntry(id, { status: "failed", error: error instanceof StepError ? error.message : reason ? `${fallback} ${reason}` : fallback });
@@ -705,20 +595,16 @@ export async function enqueueNewChat(submission: NewChatSubmission, destination:
     if (!(await writeDraftFile(fileScope(id), file.draftId, file.file))) filesInMemory = true;
   }
   if (filesInMemory) memoryFiles.set(id, submission.files.map((file) => ({ ...file, previewUrl: undefined })));
-  // A new project's entry knows its project by name only, and its branch once the project exists; a workspace chat's
-  // has neither.
-  const where: Pick<NewChatQueueEntry, "project" | "branchName" | "newProject" | "newBranch" | "launch" | "step"> =
+  const where: Pick<NewChatQueueEntry, "project" | "branchName" | "newBranch" | "launch" | "step"> =
     "workspace" in destination
       ? { project: null, branchName: "", step: "session" }
-      : "newProject" in destination
-        ? { project: { id: "", slug: destination.project.slug }, branchName: "", newProject: destination.newProject, step: "project" }
-        : {
-            project: destination.project,
-            branchName: destination.branchName,
-            ...(destination.newBranch ? { newBranch: { ...destination.newBranch, requestId: crypto.randomUUID() } } : {}),
-            ...(destination.launch ? { launch: destination.launch } : {}),
-            step: destination.newBranch ? "branch" : "session",
-          };
+      : {
+          project: destination.project,
+          branchName: destination.branchName,
+          ...(destination.newBranch ? { newBranch: { ...destination.newBranch, requestId: crypto.randomUUID() } } : {}),
+          ...(destination.launch ? { launch: destination.launch } : {}),
+          step: destination.newBranch ? "branch" : "session",
+        };
   const entry: NewChatQueueEntry = {
     id,
     kind: submission.kind,
@@ -776,12 +662,10 @@ export function forgetNewChatMessage(id: string) {
   if (current().some(shows)) write((list) => list.filter((entry) => !shows(entry)));
 }
 
-/** Whether a failed entry can go back to New Chat's drafts: its project exists (or it is a workspace chat's, which has
- * none), and its chat does not yet. An empty chat's has nothing to go back with. */
+/** Whether a failed entry can go back to New Chat's drafts: its chat does not exist yet. An empty chat's has nothing to go
+ * back with. */
 export function canMoveNewChatEntryToDrafts(entry: NewChatQueueEntry): boolean {
-  if (entry.status !== "failed" || entry.kind === "empty") return false;
-  if (!entry.project) return entry.step === "session";
-  return !!entry.project.id && !!entry.branchName && (entry.step === "branch" || entry.step === "session");
+  return entry.status === "failed" && entry.kind !== "empty" && (entry.step === "branch" || entry.step === "session");
 }
 
 /** Where a moved entry's draft goes: its branch, or the new branch it was to create (from its source branch, when

@@ -98,7 +98,7 @@ export function SharedSessionComposer({
   const [sending, setSending] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [failure, setFailure] = useState<SendFailure | null>(null);
-  // How the next message reaches a busy agent: Force is one message's choice, after which it is Queue or Steer again.
+  // How the next message reaches a busy agent: Stop and send is one message's choice, after which it is Queue or Steer again.
   const [waiting, setWaiting] = useState<"queue" | "steer">("queue");
   const [forced, setForced] = useState(false);
   const delivery: MessageDelivery = forced ? "force" : waiting;
@@ -389,7 +389,7 @@ export function SharedSessionComposer({
                       size="sm"
                       className={cn("h-7 cursor-pointer rounded-md px-3", deliverySelectable ? SEND_SPLIT_START_CLASS : SEND_SPLIT_END_CLASS)}
                       aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
-                      title={deliverySelectable ? `${deliveryInfo.label} message: ${deliveryInfo.description}` : `Send as ${ownerName}`}
+                      title={deliverySelectable ? `${deliveryInfo.label}: ${deliveryInfo.description}` : `Send as ${ownerName}`}
                     >
                       {busy && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                     </Button>

@@ -16,7 +16,9 @@ import type { GitProviderId } from "../../shared/git-providers";
 
 type CreationContext = {
   jobs: ProjectCreationJob[];
-  start: (input: ProjectCreationInput, shouldOpen: () => boolean) => void;
+  /** Creates the project as a background job, and answers the job's id (null while another project is being made).
+   * `shouldOpen`: whether the project opens by itself once it is ready. */
+  start: (input: ProjectCreationInput, shouldOpen: () => boolean) => string | null;
   retry: (id: string) => void;
   dismiss: (id: string) => void;
   open: (job: ProjectCreationJob) => Promise<void>;
@@ -31,7 +33,7 @@ export function useProjectCreation() {
 /** The requests a project creation makes (createProjectInBackground): each
  * runs its step in the request and answers its outcome. `team`: the project is
  * a team's own, not the person's. */
-export const projectCreationRequests = (team: AccountTeam | null = null) => ({
+const projectCreationRequests = (team: AccountTeam | null = null) => ({
   createProject: async (body: ProjectCreationBody) => (await accountOf(team).client.createProject({ body })).payload,
   importRepository: async (projectId: string, provider: GitProviderId, repositoryId: string) =>
     (await client.connectProjectRepository({ params: { projectId }, body: { remote: { type: "repository", provider, repositoryId } } })).payload,
@@ -106,10 +108,11 @@ export function ProjectCreationProvider({ children }: { children: ReactNode }) {
     }
   };
   const start: CreationContext["start"] = (input, shouldOpen) => {
-    if (jobsRef.current.some(job => job.status === "creating")) return;
+    if (jobsRef.current.some(job => job.status === "creating")) return null;
     const job: ProjectCreationJob = { id: crypto.randomUUID(), input, name: input.name, status: "creating", message: "Creating project…" };
     jobsRef.current.push(job);
     void run(job, shouldOpen);
+    return job.id;
   };
   const retry = (id: string) => {
     const job = jobsRef.current.find(job => job.id === id);

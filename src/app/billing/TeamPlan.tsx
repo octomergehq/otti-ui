@@ -92,10 +92,10 @@ export function useTeamCheckout(surface: BillingSurface) {
     setPending(team);
     setNotice(null);
     const result = await startTeamCheckout(team, { interval, surface });
-    if (result.ok) return; // The page is going to Polar's checkout.
+    if (result.ok && result.leaving) return; // The page is going to Polar's checkout.
     setPending(null);
     await refreshBilling();
-    setNotice(teamRefusalNotice(result.refusal));
+    if (!result.ok) setNotice(teamRefusalNotice(result.refusal));
   };
   return { pending, setPending, notice, setNotice, checkout };
 }

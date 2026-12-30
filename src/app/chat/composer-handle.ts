@@ -3,8 +3,6 @@ import { artifactReference } from "./artifact-reference";
 export interface ChatComposerHandle {
   focus: () => void;
   insertTextAtCursor: (text: string) => boolean;
-  /** Replace the text, as an edit would (the setup checklist's example tasks), and focus it with the caret at its end. */
-  setText: (text: string) => void;
 }
 
 export interface InsertTextResult {

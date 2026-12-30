@@ -7,7 +7,7 @@ import { RuntimeId } from "./runtime/protocol";
  *
  * The editor of a queued message holds it on the server: the agent doesn't
  * receive it, nor the messages (Queue or Steer) queued after it, until the edit
- * is saved or cancelled. Force now, Stop and notices still act at once. The
+ * is saved or cancelled. Stop and send, Stop and notices still act at once. The
  * hold follows activity in the editor: after `QUEUED_EDIT_IDLE_MS` without any,
  * the editor cancels the edit and the message goes as it was; a countdown says
  * when. The editor renews the hold on activity, at most every

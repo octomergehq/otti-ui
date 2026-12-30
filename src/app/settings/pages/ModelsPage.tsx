@@ -12,9 +12,10 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@richie-router/react";
-import { BarChart3, Bot, Copy, Pencil, Plus, Route, SlidersHorizontal, TextCursorInput, Trash2 } from "lucide-react";
+import { BarChart3, Bot, Copy, ExternalLink, Pencil, Plus, Route, SlidersHorizontal, TextCursorInput, Trash2 } from "lucide-react";
 import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { inDesktop } from "@/app/desktop/bridge";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -51,14 +52,22 @@ import { ConnectionSheets, useConnectionSaved, type ConnectionSheet } from "../m
 import { RouterConnectionSheet } from "../models/RouterConnectionSheet";
 import { RouterPreviewSheet } from "../models/RouterPreviewSheet";
 import { YourAgentsConnectionSheet } from "../models/YourAgentsConnectionSheet";
-import { ROUTER_RESULT_TEXT, clearRouterCallback, readRouterCallback, refreshRouterQueries } from "../models/router-api";
+import {
+  ROUTER_RESULT_TEXT,
+  clearRouterParams,
+  readRouterAction,
+  readRouterCallback,
+  refreshRouterQueries,
+  routerPreviewInBrowser,
+  type RouterConnectionAction,
+} from "../models/router-api";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useRecentSignInGuard, useResumeAfterRecentSignIn } from "@/app/recent-sign-in";
 import { ModelCostParametersDialog } from "@/app/usage/ModelCostParametersDialog";
 import type { ModelPriceEntry } from "../../../../shared/token-usage";
 
 /** An Open LLM Router sheet: a flow's preview, or a connection. */
-type RouterSheet = { kind: "preview"; flowId: string } | { kind: "connection"; connectionId: string };
+type RouterSheet = { kind: "preview"; flowId: string } | { kind: "connection"; connectionId: string; action?: RouterConnectionAction };
 
 function Notice({ tone = "warn", children }: { tone?: "warn" | "info"; children: ReactNode }) {
   return (
@@ -117,7 +126,9 @@ export function ModelsPage() {
   const [callback, setCallback] = useState(() => readRouterCallback(window.location.search));
   const [callbackResult, setCallbackResult] = useState<OpenLlmRouterResult | null>(callback.result);
   const [flowGone, setFlowGone] = useState(false);
-  useEffect(() => clearRouterCallback(), []);
+  // What the person chose in the desktop app, which opened this page in their browser to do it.
+  const [chosen, setChosen] = useState(() => readRouterAction(window.location.search));
+  useEffect(() => clearRouterParams(), []);
 
   const settings = settingsQuery.data?.status === 200 ? settingsQuery.data.payload : null;
   const router = routerQuery.data?.status === 200 ? routerQuery.data.payload : null;
@@ -128,8 +139,8 @@ export function ModelsPage() {
   const closeSheet = () => setSheet(null);
   // Where signing in again confirms that it's the person, it comes before the form: it leaves the page.
   const guard = useRecentSignInGuard();
-  const add = () => {
-    if (guard({ what: "add a model connection", resume: "models:add" })) setSheet({ kind: "choose" });
+  const add = (next: ConnectionSheet = { kind: "choose" }) => {
+    if (guard({ what: "add a model connection", resume: "models:add" })) setSheet(next);
   };
   useResumeAfterRecentSignIn(settings ? "models:add" : null, () => setSheet({ kind: "choose" }));
 
@@ -140,6 +151,15 @@ export function ModelsPage() {
     else if (router.configured) setFlowGone(true);
     setCallback((current) => ({ ...current, flowId: null }));
   }, [router, callback.flowId]);
+
+  useEffect(() => {
+    if (!settings || !router?.configured || !chosen) return;
+    setChosen(null);
+    if (chosen.action === "connect") return add({ kind: "router-connect", start: true });
+    const connection = router.connections.find((candidate) => candidate.connectionId === chosen.connectionId);
+    if (connection) setRouterSheet({ kind: "connection", connectionId: connection.connectionId, action: chosen.action });
+    else toast.error("That connection isn't in this account", "This browser is signed in to another account than your desktop app, or the connection was deleted.");
+  }, [settings, router, chosen]);
 
   const previewFlow = routerSheet?.kind === "preview" ? router?.flows.find((flow) => flow.flowId === routerSheet.flowId) : undefined;
   const sheetEntry = routerSheet?.kind === "connection" ? entries.find((entry) => entry.connection.id === routerSheet.connectionId && entry.router) : undefined;
@@ -354,7 +374,7 @@ export function ModelsPage() {
             title="Models and providers"
             description="Turn individual models on or off for the chat model menu and agents. Connect CLI agents in Settings → Your agents, or add API keys and endpoints here."
             actions={
-              <Button type="button" className={TOUCH_BUTTON} onClick={add}>
+              <Button type="button" className={TOUCH_BUTTON} onClick={() => add()}>
                 <Plus aria-hidden />
                 Add connection
               </Button>
@@ -381,7 +401,13 @@ export function ModelsPage() {
                 <Notice key={flow.flowId} tone="info">
                   <StatusBadge tone="info">Preview</StatusBadge>
                   <p className="min-w-0 flex-1 [overflow-wrap:anywhere]">Open LLM Router is waiting for you to finish or cancel connecting it.</p>
-                  <Button type="button" size="sm" className={TOUCH_BUTTON} onClick={() => setRouterSheet({ kind: "preview", flowId: flow.flowId })}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className={TOUCH_BUTTON}
+                    onClick={() => (inDesktop ? void routerPreviewInBrowser(flow.flowId) : setRouterSheet({ kind: "preview", flowId: flow.flowId }))}
+                  >
+                    {inDesktop ? <ExternalLink aria-hidden /> : null}
                     Review
                   </Button>
                 </Notice>
@@ -482,6 +508,7 @@ export function ModelsPage() {
           entry={sheetEntry}
           router={sheetEntry.router}
           entries={entries}
+          action={routerSheet?.kind === "connection" ? routerSheet.action : undefined}
           onClose={() => setRouterSheet(null)}
           onRename={() => {
             setRouterSheet(null);

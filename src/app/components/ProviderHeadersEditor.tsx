@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { client } from "@/api/client";
 import { apiErrorCode } from "@/api/api-error";
 import { isConfirmationRefusal } from "@/app/confirmation/questions";
+import { isBrowserOnlyRefusal } from "@/app/desktop/browser-only";
 import { useRecentSignInGuard } from "@/app/recent-sign-in";
 import { headerChangesSchema, type HeaderChanges } from "../../../shared/ai-provider-headers";
 import { enterHeadersAgain } from "../../../shared/saved-key-address";
@@ -88,8 +89,10 @@ function HeaderValue({ row, index, connectionId, again, onChange }: { row: Heade
       const result = await client.revealOpenAiCompatibleHeader({ params: { connectionId }, body: { headerName: row.name }, abortSignal: controller.signal });
       if (pending.current === controller && !controller.signal.aborted && !document.hidden) setRevealed(result.payload.value);
     } catch (cause) {
-      // Refused until the person confirms it's them: "Confirm it's you" asked, and this says nothing more.
-      if (pending.current === controller && !controller.signal.aborted && !isConfirmationRefusal(apiErrorCode(cause))) setError(true);
+      // Refused until the person confirms it's them, or for want of a browser session in the desktop app: "Confirm it's you"
+      // asked, or the app's notice offered the browser, and this says nothing more.
+      const code = apiErrorCode(cause);
+      if (pending.current === controller && !controller.signal.aborted && !isConfirmationRefusal(code) && !isBrowserOnlyRefusal(code)) setError(true);
     } finally {
       if (pending.current === controller) {
         pending.current = null;

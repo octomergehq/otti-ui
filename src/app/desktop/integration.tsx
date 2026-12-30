@@ -11,6 +11,7 @@ import { frontendRelease } from "@/platform-lib/frontend-release";
 import { AGENT_NOTIFICATION_LINK_PARAM } from "../../../shared/agent-notifications";
 import { followAgentsApproval } from "./approved-agents";
 import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent, type SignInState } from "./bridge";
+import { onBackFromBrowser } from "./browser-only";
 import { desktopSession } from "./session";
 import { desktopState, onDesktopEvent, startDesktopState, useDesktopAccount, useDesktopSignIn } from "./state";
 
@@ -70,6 +71,9 @@ export function DesktopIntegration() {
     rereadFor = signIn;
     if (queryClient.getQueryState(["getCurrentUser"])?.status === "error") void queryClient.resetQueries({ queryKey: ["getCurrentUser"], exact: true });
   }, [signIn]);
+
+  // What the person did in the browser may have changed what the page shows, such as a connection made there.
+  useEffect(() => onBackFromBrowser(() => void queryClient.invalidateQueries()), []);
 
   // This computer's coding agents, when the person approved them with the app.
   useEffect(() => followAgentsApproval(signIn), [signIn]);

@@ -27,8 +27,8 @@ export type ConnectionSheet =
   | { kind: "api"; target: ApiFormTarget; fromChooser: boolean }
   | { kind: "bedrock"; connection?: ConnectionOf<"bedrock">; fromChooser: boolean }
   | { kind: "rename"; entry: EditableEntry }
-  /** Connecting Open LLM Router: what it means, then Connect. */
-  | { kind: "router-connect" };
+  /** Connecting Open LLM Router: what it means, then Connect. `start`: at once, chosen in the desktop app. */
+  | { kind: "router-connect"; start?: boolean };
 
 function apiSheetKey(target: ApiFormTarget): string {
   return [target.mode, target.provider, target.mode === "edit" ? target.connection.id : (target.source?.id ?? "new")].join(":");
@@ -89,7 +89,7 @@ export function ConnectionSheets({
     case "rename":
       return <RenameConnectionSheet key={sheet.entry.key} entry={sheet.entry} onClose={close} onSaved={onSaved} />;
     case "router-connect":
-      return router ? <RouterConnectSheet routerUrl={router.routerUrl} onClose={close} onBack={backToChooser} /> : null;
+      return router ? <RouterConnectSheet routerUrl={router.routerUrl} start={sheet.start} onClose={close} onBack={backToChooser} /> : null;
     default:
       return null;
   }

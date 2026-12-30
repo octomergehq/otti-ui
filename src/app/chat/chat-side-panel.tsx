@@ -149,7 +149,7 @@ export type ChatSidebarControl = {
    * teammate's shared session, none on a workspace chat. */
   branchTabs: readonly BranchPanelView[];
   /** Only the strip shows: the reader's choice, kept in this browser, or a published chat has nothing to show by
-   * itself. */
+   * itself. A folded sidebar opens by itself for a chat's unseen questions, until that chat is left. */
   folded: boolean;
   toggleFolded: () => void;
   /** A tab's button in the strip: opens its tab (unfolding the sidebar), or folds the sidebar when its tab is open. */
@@ -235,10 +235,11 @@ type ChatSidePanelContextValue = {
   /** A published chat says which tab its sidebar opens at by itself, in place of Plan: one that has something to show.
    * Null: none has, and only the strip shows until the reader opens one. */
   setDefaultTab: (tab: ChatSidebarTab | null) => void;
-  /** The chat shown says which question requests are open (its open questions, open-questions.tsx), or null while it
-   * doesn't know or has gone: Questions is in the sidebar's strip while one is, a new one opens it over the
-   * conversation's tabs, and when the last one closes the sidebar returns to the tab it showed before. */
-  reportQuestions: (ids: readonly string[] | null) => void;
+  /** The chat shown says which question requests are open (its open questions, open-questions.tsx), and whether it has
+   * read them since it was opened (`caughtUp`), or null once it has gone: Questions is in the sidebar's strip while one
+   * is, it shows as a chat with one opens, a new one opens it over the conversation's tabs, and when the last one closes
+   * the sidebar returns to the tab it showed before. */
+  reportQuestions: (ids: readonly string[] | null, caughtUp?: boolean) => void;
   /** The pinned messages of the chat shown (`reportPins`): its header's menu leads to them where the page has no sidebar. */
   pins: readonly ChatPin[];
   /** The chat shown says which of its messages are pinned, or null once it has gone: Pinned is among the tabs while one
@@ -250,6 +251,9 @@ const ChatSidePanelContext = createContext<ChatSidePanelContextValue | null>(nul
 
 const FOLDED_KEY = "r5d:chat-sidebar-folded";
 const TAB_KEY = "r5d:chat-sidebar-tab";
+/** The questions that were on screen beside the sidebar in this browser, each its chat's path and request, latest last. */
+const SEEN_QUESTIONS_KEY = "r5d:chat-sidebar-seen-questions";
+const SEEN_QUESTIONS_KEPT = 500;
 
 function readStored(key: string): string | null {
   try {
@@ -268,6 +272,17 @@ function writeStored(key: string, value: string) {
   }
 }
 
+function readSeenQuestions(): readonly string[] {
+  try {
+    const stored: unknown = JSON.parse(readStored(SEEN_QUESTIONS_KEY) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch {
+    return [];
+  }
+}
+
+const seenQuestionKey = (path: string, id: string) => `${path} ${id}`;
+
 /** Whether a tab is this chat's alone: the closable ones, whose file or command is its, Questions, there only while its
  * agent asks, and Pinned, there only while one of its messages is pinned. */
 const ofThisChat = (tab: ChatSidebarTab) => isClosableTab(tab) || tab === "questions" || tab === "pinned";
@@ -283,7 +298,7 @@ type DefaultTab = { path: string; tab: ChatSidebarTab };
 const UNFOLDED_TAB: ChatSidebarTab = "commands";
 
 /** The question requests the chat at `path` reports open (`reportQuestions`). */
-type ReportedQuestions = { path: string; ids: readonly string[] };
+type ReportedQuestions = { path: string; ids: readonly string[]; caughtUp: boolean };
 /** The pinned messages the chat at `path` reports (`reportPins`). */
 type ReportedPins = { path: string; pins: readonly ChatPin[] };
 const NO_PINS: readonly ChatPin[] = [];
@@ -309,11 +324,13 @@ const NO_PLACE: PanelPlace = {};
  * which is all that its visitors would see of the sidebar: its page names the tab in Plan's place (`setDefaultTab`), and
  * with nothing to show the sidebar rests folded, whatever is kept, until the reader opens a tab.
  *
- * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A request the sidebar
- * hasn't seen opens it by itself while the sidebar shows one of the conversation's tabs, unfolded: never over a
- * branch's tab, a file or a command, and never unfolding the sidebar. When the last open request closes, the address
- * returns to the tab shown before it. So it does from Pinned (`?view=pinned`), there while a message of the chat is
- * pinned (`reportPins`), once none is.
+ * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A chat that opens with
+ * open requests shows it, unless the address names a branch's view, a file or a command. A request that comes while the
+ * chat is open opens it only over one of the conversation's tabs. A folded sidebar stays folded, except as one's own chat
+ * opens with requests not seen in this browser: then it opens for that chat, and the reader's choice is kept for others.
+ * When the last open request closes, the address returns to the tab shown before it, and a sidebar opened for the
+ * requests folds again. So the address does from Pinned (`?view=pinned`), there while a message of the chat is pinned
+ * (`reportPins`), once none is.
  *
  * On a phone the chat has the tabs in a modal instead (`modal`), open while the address names one of them. What opens in
  * it adds a history entry, so that Back takes it back; its tabs change in place. Questions keep their own dialog there.
@@ -356,8 +373,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // written on each choice (another browser tab keeps its own until it opens again).
   const [foldedByReader, setFoldedState] = useState(() => readStored(FOLDED_KEY) === "1");
   const foldedRef = useRef(foldedByReader);
+  // The chat whose questions opened the folded sidebar, until the reader folds it or leaves the chat.
+  const [openedPath, setOpenedPath] = useState<string | null>(null);
   const setFolded = useCallback((next: boolean) => {
     setFoldedState(next);
+    setOpenedPath(null);
     writeStored(FOLDED_KEY, next ? "1" : "0");
   }, []);
   const [lastTab, setLastTab] = useState(() => rememberedTab(readStored(TAB_KEY)));
@@ -396,14 +416,20 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // is not this one's).
   const [reported, setReported] = useState<ReportedQuestions | null>(null);
   const questionIds = reported && reported.path === pathname ? reported.ids : null;
+  const questionsCaughtUp = reported?.path === pathname && reported.caughtUp;
   const questionsOpen = (questionIds?.length ?? 0) > 0;
-  const reportQuestions = useCallback((ids: readonly string[] | null) => {
+  const reportQuestions = useCallback((ids: readonly string[] | null, caughtUp = false) => {
     const path = window.location.pathname;
     setReported((previous) => {
       if (ids === null) return previous?.path === path ? null : previous;
-      return previous && previous.path === path && sameIds(previous.ids, ids) ? previous : { path, ids };
+      return previous && previous.path === path && previous.caughtUp === caughtUp && sameIds(previous.ids, ids) ? previous : { path, ids, caughtUp };
     });
   }, []);
+  // What a chat left brought goes with it: its report, which it makes anew when opened again, and the opened sidebar.
+  useEffect(() => {
+    setReported((previous) => (previous && previous.path !== pathname ? null : previous));
+    setOpenedPath((previous) => (previous === pathname ? previous : null));
+  }, [pathname]);
 
   // The pinned messages the chat shown reports, the same way.
   const [reportedPins, setReportedPins] = useState<ReportedPins | null>(null);
@@ -454,7 +480,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }
   const restingRef = useRef(resting);
   restingRef.current = resting;
-  const folded = foldedByReader || resting;
+  const folded = (foldedByReader && openedPath !== pathname) || resting;
   foldedRef.current = folded;
   // The modal is open while the address names one of its tabs; closed, it is at the tab it opens at.
   const modalOpen = inModal && request !== null && available(request.view, commandRun);
@@ -591,24 +617,51 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     else setFolded(!foldedRef.current);
   }, [openPanel, setFolded]);
 
-  // A question request the sidebar hasn't seen on this chat opens Questions while one of the conversation's tabs shows
-  // and the sidebar is unfolded; over a branch's tab, a file or a command, or folded, the banner above the composer and
-  // the strip's count say it instead. A request counts as seen once the sidebar shows, folded or not: unfolding it later
-  // returns to the tab it had.
-  const seenQuestions = useRef<{ path: string; ids: ReadonlySet<string> }>({ path: "", ids: new Set() });
+  // A chat that opens with questions shows them, whichever tab was used last; a view its address names (a link, a
+  // reload) stays. While it is open, a new request opens Questions only over one of the conversation's tabs. A folded
+  // sidebar opens only as one's own chat opens, for requests not seen before. Where Questions doesn't open, the banner
+  // above the composer and the strip's count say it instead.
+  const visit = useRef<{ path: string; ids: ReadonlySet<string>; caughtUp: boolean } | null>(null);
   useEffect(() => {
+    // Leaving the chat ends the visit: opened again, it shows its questions again.
+    if (visit.current && visit.current.path !== pathname) visit.current = null;
     if (!sidebarShown || !questionIds) return;
-    const seen = seenQuestions.current.path === pathname ? seenQuestions.current.ids : new Set<string>();
-    const fresh = questionIds.some((id) => !seen.has(id));
-    seenQuestions.current = { path: pathname, ids: new Set([...seen, ...questionIds]) };
+    const before = visit.current;
+    const added = questionIds.filter((id) => !before?.ids.has(id));
+    visit.current = { path: pathname, ids: new Set([...(before?.ids ?? []), ...added]), caughtUp: questionsCaughtUp || !!before?.caughtUp };
     const tab = shownRef.current?.view;
-    if (fresh && !foldedRef.current && tab && isConversationTab(tab)) write({ view: "questions", place: NO_PLACE });
-  }, [pathname, questionIds, sidebarShown, write]);
+    if (!added.length || !tab) return;
+    // The chat is opening until its questions were met as they are now: one read before shows those of then first.
+    // A published chat's questions aren't its reader's to answer.
+    const opening = !before?.caughtUp && sidebarPage !== "published";
+    if (foldedRef.current) {
+      const seen = readSeenQuestions();
+      if (!opening || sidebarPage === "shared" || added.every((id) => seen.includes(seenQuestionKey(pathname, id)))) return;
+      setOpenedPath(pathname);
+    } else if (!isConversationTab(tab) && !(opening && requestRef.current?.view !== tab)) return;
+    write({ view: "questions", place: NO_PLACE });
+  }, [pathname, questionIds, questionsCaughtUp, sidebarPage, sidebarShown, write]);
+
+  // Questions on screen are seen, after the rule above read what was seen before. A background tab shows nothing.
+  useEffect(() => {
+    if (!sidebarShown || !questionIds?.length) return;
+    const see = () => {
+      if (document.visibilityState !== "visible") return;
+      const keys = questionIds.map((id) => seenQuestionKey(pathname, id));
+      const others = readSeenQuestions().filter((key) => !keys.includes(key));
+      writeStored(SEEN_QUESTIONS_KEY, JSON.stringify([...others, ...keys].slice(-SEEN_QUESTIONS_KEPT)));
+    };
+    see();
+    document.addEventListener("visibilitychange", see);
+    return () => document.removeEventListener("visibilitychange", see);
+  }, [pathname, questionIds, sidebarShown]);
 
   // The last open request closed while the address names Questions: it names the tab shown before it again (the one the
   // sidebar shows meanwhile), so that a later request opens Questions only by the rule above.
   useEffect(() => {
     if (!questionIds || questionIds.length || request?.view !== "questions") return;
+    // Opened for these questions, the sidebar folds again with the last of them.
+    setOpenedPath(null);
     write(sidebarShownRef.current ? tabBefore("questions", (tab) => available(tab, commandRunRef.current)) : null);
   }, [available, questionIds, request, tabBefore, write]);
 

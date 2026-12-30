@@ -1,24 +1,21 @@
 /**
  * The setup checklist's state. A step is done when
  * its result exists, read where the rest of the app reads it: a default model
- * connection, a worker, a browser (optional), a chat. The account's settings keep only the progress (`shared/onboarding.ts`):
- * where the checklist was left, whether Browser was skipped and whether it was
- * closed.
+ * connection, a worker, a browser (optional), a project. The account's settings keep only the progress
+ * (`shared/onboarding.ts`): where the checklist was left, whether Browser was skipped and whether it was closed.
  *
  * The checklist opens after sign-in (`useOnboardingLanding`) while a required
  * setup step (Models or Worker) isn't done and it hasn't been closed; an
  * account with a model connection and a workspace worker lands directly in the
- * app even before its first chat exists, and so does somebody with an API model
+ * app even before its first project exists, and so does somebody with an API model
  * in a team with projects of its own, whose chats run on the team's workers.
  * More in the sidebar reopens the checklist any time.
  */
 import type { GitProviderDescriptor } from "../../../shared/git-providers";
 import { api, client, queryClient } from "@/api/client";
 import { isArchivedProject } from "@/app/archive/archive-model";
-import { BILLING_QUERY_KEY } from "@/app/billing/billing-api";
 import { inDesktop } from "@/app/desktop/bridge";
 import { connectionModels, isYourAgents, listConnections, type AiProviderSettings, type ConnectionEntry } from "@/app/settings/models/connections";
-import type { BillingView } from "../../../shared/billing";
 import type { MachineRead } from "../../../shared/external-freshness";
 import { ONBOARDING_STEPS, type OnboardingProgress, type OnboardingStep, type OnboardingUpdate } from "../../../shared/onboarding";
 
@@ -36,18 +33,17 @@ export const STEPS: readonly StepMeta[] = [
   { id: "models", title: "Your agents", kind: "required" },
   { id: "host", title: "Worker", kind: "required" },
   { id: "browser", title: "Browser", kind: "optional" },
-  { id: "ready", title: "Ready", kind: "required" },
+  { id: "project", title: "Project", kind: "required" },
 ];
 
 export const isOnboardingStep = (value: unknown): value is OnboardingStep => typeof value === "string" && (ONBOARDING_STEPS as readonly string[]).includes(value);
-
-/** The chats query the checklist reads: does the account have a chat at all. */
-const FIRST_CHAT_QUERY = { queryKey: ["getRecentChats", 1], queryData: { query: { limit: 1 } } } as const;
 
 type WorkersPayload = Awaited<ReturnType<typeof client.getUserWorkers>>["payload"];
 export type AccountWorker = WorkersPayload["workers"][number];
 type BrowsersPayload = Awaited<ReturnType<typeof client.getUserBrowsers>>["payload"];
 export type AccountBrowser = BrowsersPayload["browsers"][number];
+type ProjectsPayload = Awaited<ReturnType<typeof client.getProjects>>["payload"];
+export type AccountProject = ProjectsPayload[number];
 
 const chosenConnection = (settings: AiProviderSettings | null): ConnectionEntry | null => (settings ? (listConnections(settings).find((entry) => entry.connection.isDefault) ?? null) : null);
 
@@ -61,10 +57,14 @@ export function defaultConnection(settings: AiProviderSettings | null): Connecti
 /** Workers that hold a workspace: a remote can't run a chat. */
 export const workspaceWorkers = (payload: WorkersPayload | null | undefined) => (payload?.workers ?? []).filter((worker) => !worker.remote);
 
+/** The person's own projects, the one used last first. A team's own are the team's, and an archived one takes no chat. */
+const ownProjects = (payload: ProjectsPayload): AccountProject[] =>
+  payload.filter((project) => !project.team && !isArchivedProject(project)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt) || a.slug.localeCompare(b.slug));
+
 export type OnboardingFacts = {
   /** Whether this installation offers the checklist. */
   enabled: boolean;
-  /** The git providers the installation offers, in the edition's order: Ready's repository sources. */
+  /** The git providers the installation offers, in the edition's order: where a project can come from. */
   gitProviders: GitProviderDescriptor[];
   /** The offered git providers the account connected to (`getSettings`' `connectedGitProviders`: GitHub's grant). */
   connectedGitProviders: string[];
@@ -76,9 +76,8 @@ export type OnboardingFacts = {
   browsers: BrowsersPayload | null;
   /** When the browsers were read, the same. */
   browsersRead: MachineRead;
-  hasChat: boolean;
-  /** The account's billing (`getBilling`), whose plan Ready names; null where billing is off, and until it is read. */
-  billing: BillingView | null;
+  /** The person's own projects, the one used last first. */
+  projects: AccountProject[];
 };
 
 /** Each step's status, from what the account has and the progress kept. */
@@ -88,13 +87,15 @@ export function stepStatuses(facts: OnboardingFacts): Record<OnboardingStep, Ste
     models: defaultConnection(facts.providers) ? "done" : "todo",
     host: workers.length ? "done" : "todo",
     browser: facts.browsers?.browsers.length ? "done" : facts.progress.skipped.browser ? "skipped" : "todo",
-    ready: facts.hasChat ? "done" : "todo",
+    project: facts.projects.length ? "done" : "todo",
   };
 }
 
-/** The step a checklist opened without one in its address starts at: where it was left, else the first not done. */
+/** The step a checklist opened without one in its address starts at: where it was left, unless that is done and another
+ * isn't; then the first not done. */
 export function startingStep(statuses: Record<OnboardingStep, StepStatus>, progress: OnboardingProgress): OnboardingStep {
-  return progress.step ?? STEPS.find((step) => statuses[step.id] === "todo")?.id ?? "ready";
+  const todo = STEPS.find((step) => statuses[step.id] === "todo")?.id;
+  return progress.step && (statuses[progress.step] !== "done" || !todo) ? progress.step : (todo ?? "project");
 }
 
 /**
@@ -103,7 +104,7 @@ export function startingStep(statuses: Record<OnboardingStep, StepStatus>, progr
  * every 15 s otherwise so their dots stay true; the browsers likewise with
  * `pollBrowsers`. The git providers' connections come with the settings
  * (`connectedGitProviders`). `facts` is null until the essential reads
- * (settings, connections, workers, browsers, chats) have answered.
+ * (settings, connections, workers, browsers, projects) have answered.
  */
 export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBrowsers = false } = {}) {
   // What another tab may change (a project or connection added in Settings) is read again when this tab is back.
@@ -113,21 +114,17 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
   const providers = api.getAiProviderSettings.useQuery({ queryKey: ["getAiProviderSettings"], queryData: {}, enabled, ...again });
   const workers = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled, refetchInterval: pollWorkers ? 3000 : 15_000, ...again });
   const browsers = api.getUserBrowsers.useQuery({ queryKey: ["getUserBrowsers"], queryData: {}, enabled, refetchInterval: pollBrowsers ? 3000 : 15_000, ...again });
-  const chats = api.getRecentChats.useQuery({ ...FIRST_CHAT_QUERY, enabled, ...again });
-  // The account's plan, where billing is on: nothing here waits for it.
-  const billingOn = settings.data?.status === 200 && settings.data.payload.installation.billing;
-  const billing = api.getBilling.useQuery({ queryKey: [...BILLING_QUERY_KEY], queryData: {}, enabled: enabled && billingOn, ...again });
+  const projects = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {}, enabled, ...again });
 
-  const essential = [settings, providers, workers, browsers, chats];
+  const essential = [settings, providers, workers, browsers, projects];
   const error = essential.find((query) => query.isError)?.error ?? null;
   const settingsPayload = settings.data?.status === 200 ? settings.data.payload : null;
-  const billingView = billing.data?.status === 200 ? billing.data.payload : null;
   const facts: OnboardingFacts | null =
     settingsPayload &&
     providers.data?.status === 200 &&
     workers.data?.status === 200 &&
     browsers.data?.status === 200 &&
-    chats.data?.status === 200
+    projects.data?.status === 200
       ? {
           enabled: settingsPayload.onboarding.enabled,
           gitProviders: settingsPayload.installation.gitProviders,
@@ -138,8 +135,7 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
           workersRead: { dataUpdatedAt: workers.dataUpdatedAt, errorUpdatedAt: workers.errorUpdatedAt },
           browsers: browsers.data.payload,
           browsersRead: { dataUpdatedAt: browsers.dataUpdatedAt, errorUpdatedAt: browsers.errorUpdatedAt },
-          hasChat: chats.data.payload.length > 0,
-          billing: billingOn && billingView?.offered ? billingView : null,
+          projects: ownProjects(projects.data.payload),
         }
       : null;
   const retry = () => Promise.all(essential.filter((query) => query.isError).map((query) => query.refetch()));
@@ -151,7 +147,7 @@ export function useOnboardingFacts({ enabled = true, pollWorkers = false, pollBr
  * while a required setup step (models or workspace worker) isn't done and it
  * hasn't been closed, else the app. Accounts set up
  * via a coding harness (`setup.md`) land directly in the app even before their
- * first chat exists. Somebody in a team with projects of its own needs no worker
+ * first project exists. Somebody in a team with projects of its own needs no worker
  * for them, only an API model. Unreadable state never keeps anyone out of the app.
  */
 export function useOnboardingLanding(enabled: boolean): "pending" | "onboarding" | "app" {

@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { ChevronDown, ChevronRight, KeyRound, Link2, Link2Off, Loader2, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { client } from "@/api/client";
+import { leaveFor } from "@/app/desktop/browser-only";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
@@ -68,8 +69,7 @@ export function mcpServerActions(server: McpServerView, run: RunMcpServerAction,
         if (payload.status === "authorized") return payload.server;
         const url = safeAuthorizationUrl(payload.authorizationUrl);
         if (!url) throw new Error("The authorization server returned an unsupported authorization URL.");
-        window.location.assign(url);
-        return { redirecting: true };
+        return (await leaveFor(url)) ? { redirecting: true } : undefined;
       },
       { failure: "Could not start the OAuth connection." },
     );

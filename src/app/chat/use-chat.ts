@@ -105,6 +105,8 @@ export function useChat({
   });
 
   const [isConnecting, setIsConnecting] = useState(true);
+  // A poll has answered since this view opened the chat: until then it may show the chat as it was last read here.
+  const [caughtUp, setCaughtUp] = useState(false);
   const [errorBanner, setErrorBanner] = useState<ErrorBanner | null>(null);
   const error = errorBanner?.message ?? null;
   /** Show a failure in the banner (null empties it); `messageId`: the unanswered message whose send failed; `blocked`:
@@ -173,9 +175,14 @@ export function useChat({
   useEffect(() => {
     setFreshContextFailure(null);
     setConnectionError(null);
+    setCaughtUp(false);
+    let polled = false;
     const stateCoalescer = createLatestFrameCoalescer<WindowedChatSession>(
       { request: window.requestAnimationFrame.bind(window), cancel: window.cancelAnimationFrame.bind(window) },
-      setState,
+      (next) => {
+        setState(next);
+        setCaughtUp(polled);
+      },
     );
 
     // Provider streams can emit several deltas in one frame. Keep the session
@@ -195,7 +202,13 @@ export function useChat({
     const unsubscribeAccepted = client.onMessageAccepted((messageId) => {
       setErrorBanner((banner) => (banner?.messageId === messageId ? null : banner));
     });
-    const unsubscribePollingErrors = client.onPollingError(setConnectionError);
+    const unsubscribePollingErrors = client.onPollingError((message) => {
+      setConnectionError(message);
+      if (message !== null || polled) return;
+      // The first answered poll: the chat is caught up in the frame that shows what it brought.
+      polled = true;
+      stateCoalescer.schedule(client.getState());
+    });
 
     client.connect();
     setIsConnecting(false);
@@ -703,6 +716,7 @@ export function useChat({
     handleStop,
     handleResume,
     isConnecting,
+    caughtUp,
     headNode: resolvedHeadNode,
     // Windowed history
     items,

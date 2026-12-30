@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { api, client, queryClient } from "@/api/client";
+import { onBackFromBrowser } from "@/app/desktop/browser-only";
 import { rewriteAddress } from "@/app/navigation/app-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -106,6 +107,8 @@ export function McpServersSettings() {
 
   useEffect(() => {
     void load();
+    // A server connected in the browser, from the desktop app, shows as connected.
+    return onBackFromBrowser(() => void load());
   }, [load]);
 
   useEffect(() => {
