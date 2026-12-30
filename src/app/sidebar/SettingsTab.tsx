@@ -12,7 +12,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useVisibleSettingsGroups, type SettingsGroup, type SettingsPath } from "@/app/settings/settings-sections";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { FindField, upToField, useFindKey } from "./FindField";
+import { FindHead, upToField, useFindKey } from "./FindField";
 import { ListCaption, ROW_FRAME } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
 import { SELECTED_ROW, TONE } from "./tones";
@@ -155,13 +155,11 @@ export function SettingsTab({ active }: { active: boolean }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-border px-3 py-3">
-        <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => flatItems[0] && navigate({ to: flatItems[0].to })} placeholder="Find a setting" label="Find a setting" />
-      </div>
+      <FindHead tab="settings" field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => flatItems[0] && navigate({ to: flatItems[0].to })} placeholder="Find a setting" label="Find a setting" />
 
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:pb-20 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {flatItems.length === 0 ? (
-          <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
+          <div className="px-2 py-3 text-xs text-muted-foreground max-md:px-1" role="status">
             No setting matches “{query.trim()}”.{" "}
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setQuery("")}>
               Clear
@@ -172,7 +170,7 @@ export function SettingsTab({ active }: { active: boolean }) {
             {sections.map((section) => (
               <div key={section.id} className="space-y-0.5">
                 {section.title ? (
-                  <ListCaption className="mb-1 h-6 pl-2">{section.title}</ListCaption>
+                  <ListCaption className="mb-1 h-6 pl-2 max-md:pl-1">{section.title}</ListCaption>
                 ) : null}
                 {section.items.map((item) => {
                   const Icon = item.icon;
@@ -189,7 +187,7 @@ export function SettingsTab({ active }: { active: boolean }) {
                       onFocus={() => keyboard.onRowFocus(item.id)}
                       className={cn(
                         ROW_FRAME,
-                        "h-8 gap-2.5 px-2 text-[12.5px] transition-colors max-md:h-11 max-md:text-sm",
+                        "h-8 gap-2.5 px-2 text-[12.5px] transition-colors max-md:h-11 max-md:gap-2 max-md:px-1 max-md:text-sm",
                         activeItem ? cn(SELECTED_ROW, "font-medium", TONE.t1) : "text-foreground/90",
                       )}
                     >

@@ -37,7 +37,7 @@
   content: "";
   position: absolute;
   z-index: 3;
-  left: calc(var(--row-level, 0) * 24px);
+  left: calc(var(--tree-inset, 0px) + var(--row-level, 0) * 24px);
   right: 0;
   height: 2px;
   border-radius: 1px;
@@ -72,21 +72,21 @@
 /* On a phone the arrow of a chat at the first level takes taps from the screen's edge to the name (docs, "Rows"), and a
    tap on the name still opens the chat. The row reaches the list's edge with a transparent border as wide as the
    list's padding (a tap there is the row's own: its arrow's, else its chat's, SessionRow.tsx), which its
-   content-visibility doesn't cut as it cuts what is inside its padding box; its columns start 4 px further in than on a
-   desktop, its arrow's target reaching the border. The background, the selected row's ring and
+   content-visibility doesn't cut as it cuts what is inside its padding box; its columns start 8 px further in than on a
+   desktop, under the tab's name, its arrow's target reaching the border. The background, the selected row's ring and
    the corners stay where they were (inside the border; the outer corners as much wider as the border), the tree's lines
-   move with the columns (`--tree-inset`), and what isn't a row moves the same 4 px. */
+   move with the columns (`--tree-inset`), and what isn't a row moves the same 8 px. */
 @media (width < 48rem) {
   .session-list-rows > [data-list-row] {
     margin-left: -8px;
     border-left: 8px solid transparent;
-    padding-left: 4px;
+    padding-left: 8px;
     background-clip: padding-box;
     border-top-left-radius: 14px 6px;
     border-bottom-left-radius: 14px 6px;
-    --tree-inset: 4px;
+    --tree-inset: 8px;
   }
   .session-list-rows > :not([data-list-row]) {
-    margin-left: 4px;
+    margin-left: 8px;
   }
 }

@@ -6,7 +6,8 @@
  *
  * - `[data-desktop-titlebar="navbar"]`: the top bar (ProductNavbar), whose bars are the pages' headers;
  * - `[data-desktop-sidebar]`: the open sidebar, "strip" where a strip of its own on top holds the traffic lights and the
- *   button that hides it (`[data-desktop-titlebar-strip]`), "inline" in a phone's layout, whose head starts after them;
+ *   button that hides it (`[data-desktop-titlebar-strip]`), "inline" in a phone's layout, whose tabs' heads
+ *   (`[data-phone-sidebar-head]`) start after them;
  * - `[data-desktop-rail]`: the hidden sidebar (the rail), with its strip `[data-desktop-titlebar-strip="rail"]`.
  */
 
@@ -19,8 +20,8 @@ html.otti-desktop-darwin {
 
 /* ── Room for the traffic lights ───────────────────────────────────────────── */
 
-/* The head of a phone's sidebar, beside them. */
-html.otti-desktop-darwin [data-desktop-sidebar="inline"] > :first-child {
+/* The head of each tab of a phone's sidebar, beside them. */
+html.otti-desktop-darwin [data-desktop-sidebar="inline"] [data-phone-sidebar-head] {
   padding-inline-start: var(--desktop-traffic-lights);
 }
 
@@ -59,7 +60,8 @@ html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
 /* ── Moving the window ─────────────────────────────────────────────────────── */
 
 html.otti-desktop-darwin [data-desktop-titlebar="navbar"] > *,
-html.otti-desktop-darwin [data-desktop-sidebar] > :first-child,
+html.otti-desktop-darwin [data-desktop-sidebar="strip"] > :first-child,
+html.otti-desktop-darwin [data-desktop-sidebar="inline"] [data-phone-sidebar-head],
 html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
   -webkit-app-region: drag;
   app-region: drag;
@@ -67,7 +69,7 @@ html.otti-desktop-darwin [data-desktop-titlebar-strip="rail"] {
 
 /* What you click in those strips doesn't move the window. */
 html.otti-desktop-darwin [data-desktop-titlebar="navbar"] > * :is(a, button, input, textarea, select, label, summary, [role="button"], [role="tab"], [role="link"], [role="menuitem"], [role="combobox"], [role="switch"], [role="checkbox"], [contenteditable="true"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
-html.otti-desktop-darwin [data-desktop-sidebar] > :first-child :is(a, button, input, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
+html.otti-desktop-darwin :is([data-desktop-sidebar="strip"] > :first-child, [data-desktop-sidebar="inline"] [data-phone-sidebar-head]) :is(a, button, input, [role="button"], [role="link"], [tabindex]:not([tabindex="-1"]), [data-desktop-no-drag]),
 html.otti-desktop-darwin [data-sidebar-desktop] [role="separator"] {
   -webkit-app-region: no-drag;
   app-region: no-drag;

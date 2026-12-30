@@ -60,7 +60,7 @@ export const SectionRow = memo(function SectionRow({
       data-row-key={rowKey}
       data-expandable=""
       data-menu={menu.open ? "open" : undefined}
-      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "cursor-pointer gap-1 pr-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground", own && "touch:pr-9", className)}
+      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "cursor-pointer gap-1 pr-1.5 text-[11px] max-md:text-[11px] font-medium text-muted-foreground hover:text-foreground", own && "touch:pr-9", className)}
       onClick={ownClick(toggle)}
       onFocus={() => actions.onRowFocus(rowKey)}
       onKeyDown={(event) => {

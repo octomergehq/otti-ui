@@ -239,14 +239,14 @@ function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; p
   );
 }
 
-/** An arrow takes clicks across the row's height. On a phone its target is 52 px wide, from the column before the icon to the
+/** An arrow takes clicks across the row's height. On a phone its target is 56 px wide, a sub-agent's 52 px, from the column before the icon to the
  * name, never over it; on a row at the first level that is the row's box's edge, and past it the row's own (`edgeTap`). */
 const ARROW_TARGET = "before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] max-md:before:-inset-y-[10px]";
 /** The arrow's place in its row's icon's cell (`RowIcon`): before the icon, or in the cell of a chat that never ran, which
  * has none; a sub-agent's on the tree's line, the column before its icon, all of which takes clicks. */
 const ARROW_PLACE = {
-  before: "-left-4 max-md:before:-left-[12px] max-md:before:-right-[24px]",
-  inside: "left-0 max-md:before:-left-[28px] max-md:before:-right-[8px]",
+  before: "-left-4 max-md:before:-left-[16px] max-md:before:-right-[24px]",
+  inside: "left-0 max-md:before:-left-[32px] max-md:before:-right-[8px]",
   line: "-left-6 before:-right-2 max-md:before:-left-[4px] max-md:before:-right-[32px]",
 } as const;
 

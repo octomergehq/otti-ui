@@ -17,8 +17,8 @@
  * The browser remembers the order and whether the archived projects are open (`r5d:projects-tab`).
  */
 import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { useNavigate } from "@richie-router/react";
-import { ArrowRight, Check, ChevronDown } from "lucide-react";
+import { Link, useNavigate } from "@richie-router/react";
+import { ArrowRight, Check, ChevronDown, Plus } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,8 @@ import { isArchivedProject } from "@/app/archive/archive-model";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { sidebarOrderScope, useSidebarOrder } from "@/app/components/SidebarOrdering";
-import { FindField, upToField, useFindKey } from "./FindField";
+import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
+import { FindHead, upToField, useFindKey } from "./FindField";
 import { MenuCaption, MenuItem, RowMenu } from "./menu";
 import { FoundName, ProjectLine } from "./ProjectLine";
 import { ArchivedProjectRow } from "./ProjectRow";
@@ -90,10 +91,10 @@ function OrderMenu({ order, onOrder }: { order: ProjectsOrder; onOrder: (order: 
           type="button"
           aria-label={`Sorted by ${label.toLowerCase()}. Sort the projects`}
           title="Sort the projects"
-          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-0.5 rounded-full pr-0.5 pl-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11 max-md:text-xs dark:text-slate-300"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-0.5 rounded-full pr-0.5 pl-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-10 max-md:gap-1 max-md:px-2.5 max-md:text-[13px] dark:text-slate-300"
         >
           {label}
-          <ChevronDown className="size-2.5" aria-hidden="true" />
+          <ChevronDown className="size-2.5 max-md:size-3" aria-hidden="true" />
         </button>
       }
     >
@@ -110,6 +111,7 @@ function OrderMenu({ order, onOrder }: { order: ProjectsOrder; onOrder: (order: 
 export function ProjectsTab({ active }: { active: boolean }) {
   const navigate = useNavigate();
   const { pathname } = useSidebarPage();
+  const phone = useSidebarLayout() === "phone";
   const attention = useChatAttention();
   const pins = useSidebarPins();
   const [settings, setSettings] = useTabSettings();
@@ -168,7 +170,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
     switch (row.kind) {
       case "caption":
         return (
-          <ListCaption key={row.key} count={row.count} className="mt-4 mb-1 h-7 pl-2.5">
+          <ListCaption key={row.key} count={row.count} className="mt-4 mb-1 h-7 pl-2.5 max-md:pl-3">
             {row.text}
           </ListCaption>
         );
@@ -222,12 +224,15 @@ export function ProjectsTab({ active }: { active: boolean }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-border px-3 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => model.first && openProject(model.first)} placeholder="Find a project" label="Find a project by name" />
-          <OrderMenu order={settings.order} onOrder={(order) => setSettings({ order })} />
-        </div>
-      </div>
+      <FindHead tab="projects" field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => model.first && openProject(model.first)} placeholder="Find a project" label="Find a project by name">
+        <OrderMenu order={settings.order} onOrder={(order) => setSettings({ order })} />
+        {/* On a wide window the + over the sidebar's chats makes one. */}
+        {phone ? (
+          <Link to={APP_ROUTE_PATHS.newProject} aria-label="New project" title="New project" className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+            <Plus className="size-5" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </FindHead>
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {!loaded && projectsQuery.isPending ? (
           // Lines in the shape of the tab's while its first answer loads.
@@ -249,7 +254,7 @@ export function ProjectsTab({ active }: { active: boolean }) {
           </div>
         ) : null}
         {loaded && model.empty === "no-match" ? (
-          <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
+          <div className="px-2 py-3 text-xs text-muted-foreground max-md:px-3" role="status">
             No project matches “{query.trim()}”.{" "}
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setQuery("")}>
               Clear
@@ -257,12 +262,12 @@ export function ProjectsTab({ active }: { active: boolean }) {
           </div>
         ) : null}
         {loaded ? (
-          <div ref={tree} id={listId} role="tree" aria-label="Projects" onKeyDown={onTreeKeyDown} className="[&>[data-list-row]]:h-8 [&>[data-list-row]]:pl-2 touch:[&>[data-list-row]]:h-11">
+          <div ref={tree} id={listId} role="tree" aria-label="Projects" onKeyDown={onTreeKeyDown} className="[&>[data-list-row]]:h-8 [&>[data-list-row]]:pl-2 touch:[&>[data-list-row]]:h-11 max-md:[&>[data-list-row]]:pl-3">
             {model.rows.map(renderRow)}
           </div>
         ) : null}
         {model.found && model.found.shown > 0 ? (
-          <div className="flex h-6 items-center pl-2.5 text-[10.5px] text-muted-foreground tabular-nums" role="status">
+          <div className="flex h-6 items-center pl-2.5 text-[10.5px] max-md:pl-3 text-muted-foreground tabular-nums" role="status">
             {model.found.shown} of {model.found.total} {model.found.total === 1 ? "project" : "projects"}
           </div>
         ) : null}

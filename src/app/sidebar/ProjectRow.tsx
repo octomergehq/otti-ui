@@ -77,7 +77,7 @@ export type ListTeams = ReadonlyMap<string, { name: string; role: "admin" | "mem
 
 const NO_TEAMS: readonly string[] = [];
 /** A group's name (a project, a folder, No project): half a step above a session's 12 px regular. */
-export const GROUP_NAME = cn("text-[12.5px] font-medium", TONE.t1);
+export const GROUP_NAME = cn("text-[12.5px] font-medium max-md:text-sm", TONE.t1);
 /** A project's or a folder's row's room on hover: its two buttons, `+` and `⋯`. */
 export const PROJECT_HOVER_ROOM = 52;
 /** How far the team chip steps aside while the row's two buttons show. */

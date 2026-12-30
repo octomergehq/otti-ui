@@ -1,12 +1,12 @@
 /**
  * The list's other rows: the quiet rows in the list's muted tone, with nothing on hover ("10 more", "Start a new chat",
- * and in All projects the archived projects' group, "All archived work…" and "New project"), and the heading of a
+ * "Search messages for …", and in All projects the archived projects' group, "All archived work…" and "New project"), and the heading of a
  * branch in the grouping by branch, the one place in the list where a branch's name is, with its git mark, New chat
  * and the branch's menu.
  */
 import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
-import { ChevronDown, ChevronRight, GitBranch, MoreHorizontal, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, GitBranch, MoreHorizontal, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { countChats } from "@/app/chat-counts";
@@ -96,7 +96,7 @@ export function QuietRow({
       <Indent level={level} />
       {lines}
       <RowIcon>{icon}</RowIcon>
-      <RowName className={cn(height === "more" ? "text-[11px]" : "text-[12px]", QUIET_TEXT)}>{children}</RowName>
+      <RowName className={cn(height === "more" ? "text-[11px] max-md:text-xs" : "text-[12px] max-md:text-sm", QUIET_TEXT)}>{children}</RowName>
       {counted ? (
         <Mark place={PLACE.status} align="center">
           <span className={cn("list-caps text-[10.5px] tabular-nums", QUIET_TEXT)}>{count}</span>
@@ -112,7 +112,7 @@ export function InSectionsRow({ level, count }: { level: number; count: number }
     <div role="presentation" className={cn("flex min-w-0 items-center", ROW_HEIGHT.quiet)} style={roomStyle(6, 6)}>
       <Indent level={level} />
       <RowIcon />
-      <RowName className={cn("text-[12px]", QUIET_TEXT)}>{countChats(count)} in your sections</RowName>
+      <RowName className={cn("text-[12px] max-md:text-sm", QUIET_TEXT)}>{countChats(count)} in your sections</RowName>
     </div>
   );
 }
@@ -214,6 +214,17 @@ export function NewProjectRow({ button, className, ...focus }: RowFocus & { butt
   );
 }
 
+/** What a search by name ends with, also where it finds nothing: the search page, which looks through messages, with what was
+ * typed (`looked`). */
+export function SearchMessagesRow({ looked, className, ...focus }: RowFocus & { looked: string; className?: string }) {
+  const navigate = useNavigate();
+  return (
+    <QuietRow {...focus} level={0} className={className} icon={<Search className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />} onActivate={() => navigate({ to: APP_ROUTE_PATHS.search, search: { q: looked } })}>
+      Search messages for “{looked}”
+    </QuietRow>
+  );
+}
+
 /** A branch heading's room while its two buttons show, `+` and `⋯` (2 to 44 px from the row's right edge). */
 const HEADING_HOVER_ROOM = 52;
 
@@ -284,7 +295,7 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
         <GitBranch className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />
       </RowIcon>
       <span className="min-w-0 flex-1 pl-0.5 pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] mouse:group-hover/row:pr-(--room-hover) mouse:group-focus-visible/row:pr-(--room-hover) mouse:group-data-[menu=open]/row:pr-(--room-hover)">
-        <BranchName name={branchName} className={cn("text-[11.5px] leading-4", TONE.t2)} />
+        <BranchName name={branchName} className={cn("text-[11.5px] leading-4 max-md:text-xs", TONE.t2)} />
       </span>
       {git && gitPlace ? (
         <Mark place={gitPlace} align="end" last>

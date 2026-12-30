@@ -180,6 +180,12 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
   // The page it marks: the one it was left from stays marked, so the list comes back as it was.
   const { left } = useSidebarPage();
   const openUsage = onOpenUsage ?? (() => void navigate({ to: APP_ROUTE_PATHS.usage }));
+  /** Opens a tab. The one that is open already goes to the top of its list, as in a phone's own apps. */
+  const openTab = (next: SidebarTab) => {
+    if (next !== tab) return onTabChange(next);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(sidebarPanelId(next))?.querySelector(".overflow-y-auto")?.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
+  };
 
   // Coming to it moves the focus into it, onto the selected tab; leaving it returns the focus to what led there, unless
   // the focus moved elsewhere. Under a finger the sidebar itself takes it: after a swipe the tab would show a keyboard's
@@ -217,7 +223,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
     return () => window.clearTimeout(timer);
   }, [left]);
   const still = !(left && stands);
-  // In a window of the desktop app this narrow on macOS, its head starts after the window's buttons (titlebar.css).
+  // In a window of the desktop app this narrow on macOS, each tab's title bar starts after the window's buttons (titlebar.css).
   const macTitlebar = useMacTitlebar();
 
   return (
@@ -240,7 +246,6 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
         )}
       >
         <div data-desktop-sidebar={macTitlebar ? "inline" : undefined} className="flex h-full w-full min-w-0 flex-shrink-0 flex-col bg-background">
-          <PhoneSidebarHead tab={tab} onOpenUsage={openUsage} />
           <div className="relative min-h-0 flex-1">
             <SidebarTabPanel tab="list" active={tab === "list"}>
               <SessionList {...active} head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
@@ -255,13 +260,14 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
               <SettingsTab active={tab === "settings" && shown} />
             </SidebarTabPanel>
             <SidebarTabPanel tab="more" active={tab === "more"}>
-              <div className="h-full overflow-y-auto overscroll-contain pb-20">
+              <PhoneSidebarHead tab="more" />
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-20">
                 <SidebarMoreTab user={user} onOpenUsage={openUsage} />
               </div>
             </SidebarTabPanel>
             <PhoneNewChat onNewChat={() => void navigate({ to: APP_ROUTE_PATHS.newChat })} />
           </div>
-          <PhoneSidebarTabs tab={tab} onTabChange={onTabChange} />
+          <PhoneSidebarTabs tab={tab} onTabChange={openTab} />
         </div>
       </div>
       <SidebarEdge sidebar={element} shown={shown} />

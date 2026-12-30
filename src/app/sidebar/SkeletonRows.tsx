@@ -27,7 +27,7 @@ export function SkeletonRows({ count, level = 0, shape = "session", offset = 0, 
       {Array.from({ length: count }, (_, index) => {
         const width = WIDTHS[(index + offset) % WIDTHS.length]!;
         return (
-          <div key={index} className={cn("flex min-w-0 items-center", shape === "line" ? "h-8 pl-2.5 touch:h-11" : shape === "project" ? ROW_HEIGHT.project : ROW_HEIGHT.session)}>
+          <div key={index} className={cn("flex min-w-0 items-center", shape === "line" ? "h-8 pl-2.5 touch:h-11 max-md:pl-3" : shape === "project" ? ROW_HEIGHT.project : ROW_HEIGHT.session)}>
             <Indent level={level} />
             <span className={"mr-1.5 flex size-4 shrink-0 items-center justify-center"}>
               <span className={cn(BONE, shape === "session" ? "size-3.5 rounded-full" : shape === "project" ? "size-3.5 rounded-[4px]" : "size-4 rounded-[4px]")} style={wave(index)} />

@@ -34,7 +34,7 @@
  *   work is the session table's (All chats, a project's Chats page).
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "@richie-router/react";
+import { useNavigate } from "@richie-router/react";
 import { Plus } from "lucide-react";
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,7 @@ import { SectionRow } from "./SectionRow";
 import { formatSections, listSections, parseSections, REST_SECTION, sectionGroupKey, sectionOfGroup } from "../../../shared/sidebar-sections";
 import { sessionTableSearchWords } from "../../../shared/session-table";
 import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectName, teamProjectNames, teamProjectOfGroup } from "../../../shared/teams";
-import { BranchHeadingRow, InSectionsRow, NewProjectRow, QuietRow, SubagentsMoreRow } from "./QuietRows";
+import { BranchHeadingRow, InSectionsRow, NewProjectRow, QuietRow, SearchMessagesRow, SubagentsMoreRow } from "./QuietRows";
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
@@ -862,11 +862,11 @@ export function SessionList({
     const tabStop = tabStopKey === row.key;
     const previous = model?.rows[index - 1];
     // A group stands apart from an open group's rows above it, half as far inside a folder or a project, whose first
-    // group follows its row; closed groups stack as one list, as do the rows under a caption. New project stands apart
-    // from whatever is above it.
+    // group follows its row; closed groups stack as one list, as do the rows under a caption. New project and Search
+    // messages stand apart from whatever is above them.
     const closedAbove = (previous?.kind === "folder" || previous?.kind === "project" || previous?.kind === "team-project" || previous?.kind === "workspace") && !previous.open;
     const inside = "parentKey" in row && row.parentKey !== undefined;
-    const spaced = previous && previous.kind !== "caption" && !(inside && previous.key === row.parentKey) && (row.kind === "new-project" || !closedAbove) ? (inside ? "mt-1" : "mt-2") : undefined;
+    const spaced = previous && previous.kind !== "caption" && !(inside && previous.key === row.parentKey) && (row.kind === "new-project" || row.kind === "search-messages" || !closedAbove) ? (inside ? "mt-1" : "mt-2") : undefined;
     switch (row.kind) {
       case "caption":
         return (
@@ -1042,6 +1042,8 @@ export function SessionList({
       case "new-project":
         // New project stands apart from the last group, as the groups do from each other.
         return <NewProjectRow key={row.key} rowKey={row.key} tabStop={tabStop} onFocusRow={setFocusedKey} button={row.button} className={row.button ? undefined : spaced} />;
+      case "search-messages":
+        return <SearchMessagesRow key={row.key} rowKey={row.key} tabStop={tabStop} onFocusRow={setFocusedKey} looked={shown.current.looked} className={spaced} />;
     }
   };
 
@@ -1103,11 +1105,6 @@ export function SessionList({
           {shown.current.nothing ? (
             <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
               {shown.current.nothing}
-              {shown.current.looked ? (
-                <Link to={APP_ROUTE_PATHS.search} search={{ q: shown.current.looked }} className="mt-1 block underline underline-offset-2 hover:text-foreground">
-                  Search messages for “{shown.current.looked}”
-                </Link>
-              ) : null}
             </div>
           ) : null}
           {model?.empty === "no-sessions" && projects.length > 0 ? (

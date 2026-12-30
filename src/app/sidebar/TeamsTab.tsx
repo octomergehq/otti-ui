@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { teamArchivePath, teamBillingPath, teamIntegrationsPath, teamMembersPath, teamPath, teamWorkersPath } from "../../../shared/teams";
-import { FindField, upToField, useFindKey } from "./FindField";
+import { FindHead, upToField, useFindKey } from "./FindField";
 import { MenuButton, MenuItem, MenuSeparator, RowMenu, useRowMenu } from "./menu";
 import { HOVER_BUTTON, ListCaption, ROW_FRAME, ROW_HEIGHT } from "./row-parts";
 import { useSidebarPage } from "./sidebar-page";
@@ -134,20 +134,17 @@ export function TeamsTab({ active }: { active: boolean }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 border-b border-border px-3 py-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <FindField field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => filteredTeams[0] && openTeam(filteredTeams[0].slug)} placeholder="Find a team" label="Find a team by name" />
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            aria-label="Create team"
-            title="Create team"
-            className="flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[7px] border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-11"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+      <FindHead tab="teams" field={field} list={tree} listId={listId} value={query} onValue={setQuery} onEnter={() => filteredTeams[0] && openTeam(filteredTeams[0].slug)} placeholder="Find a team" label="Find a team by name">
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          aria-label="Create team"
+          title="Create team"
+          className="flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-[7px] border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:size-10 max-md:rounded-full max-md:border-0"
+        >
+          <Plus className="size-4 max-md:size-5" aria-hidden="true" />
+        </button>
+      </FindHead>
 
       <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20 hover:scrollbar-thumb-muted-foreground/30">
         {!loaded && teamsQuery.isPending ? (
@@ -167,7 +164,7 @@ export function TeamsTab({ active }: { active: boolean }) {
 
         {loaded && invitations.length > 0 ? (
           <section aria-labelledby="sidebar-invitations-heading" className="mb-3">
-            <ListCaption count={invitations.length} className="mt-2 mb-1.5 h-7 pl-2">
+            <ListCaption count={invitations.length} className="mt-2 mb-1.5 h-7 pl-2 max-md:pl-1">
               <span id="sidebar-invitations-heading">Invitations</span>
             </ListCaption>
             <ul className="space-y-2">
@@ -233,7 +230,7 @@ export function TeamsTab({ active }: { active: boolean }) {
         ) : null}
 
         {loaded && teams.length > 0 && filteredTeams.length === 0 ? (
-          <div className="px-2 py-3 text-xs text-muted-foreground" role="status">
+          <div className="px-2 py-3 text-xs text-muted-foreground max-md:px-1" role="status">
             No team matches “{query.trim()}”.{" "}
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setQuery("")}>
               Clear
@@ -244,7 +241,7 @@ export function TeamsTab({ active }: { active: boolean }) {
         {loaded && filteredTeams.length > 0 ? (
           <div className="mt-1">
             {invitations.length > 0 ? (
-              <ListCaption count={filteredTeams.length} className="mb-1 h-7 pl-2">
+              <ListCaption count={filteredTeams.length} className="mb-1 h-7 pl-2 max-md:pl-1">
                 Your teams
               </ListCaption>
             ) : null}
@@ -281,10 +278,10 @@ export function TeamsTab({ active }: { active: boolean }) {
                       setCreateOpen(true);
                     }
                   }}
-                  className={cn(ROW_FRAME, ROW_HEIGHT.quiet, "mt-2 cursor-pointer gap-2 px-2")}
+                  className={cn(ROW_FRAME, ROW_HEIGHT.quiet, "mt-2 cursor-pointer gap-2 px-2 max-md:px-1")}
                 >
                   <Plus className={cn("size-3.5 shrink-0", TONE.dim)} aria-hidden="true" />
-                  <span className={cn("truncate text-[12px]", QUIET_TEXT)}>Create team</span>
+                  <span className={cn("truncate text-[12px] max-md:text-sm", QUIET_TEXT)}>Create team</span>
                 </div>
               ) : null}
             </div>
@@ -338,7 +335,7 @@ function TeamSidebarRow({
       data-row-key={rowKey}
       data-selected={selected || undefined}
       data-menu={menu.open ? "open" : undefined}
-      className={cn(ROW_FRAME, "min-h-[44px] gap-2.5 py-1.5 pl-2 pr-8 touch:min-h-[48px] touch:pr-10", selected && SELECTED_ROW)}
+      className={cn(ROW_FRAME, "min-h-[44px] gap-2.5 py-1.5 pl-2 pr-8 touch:min-h-[48px] touch:pr-10 max-md:pl-1", selected && SELECTED_ROW)}
       onFocus={() => onFocusRow(rowKey)}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -377,14 +374,14 @@ function TeamSidebarRow({
       </span>
       <span className="pointer-events-none min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={cn("truncate text-[12.5px] font-medium leading-4", TONE.t1)}>{team.name}</span>
+          <span className={cn("truncate text-[12.5px] font-medium leading-4 max-md:text-sm max-md:leading-5", TONE.t1)}>{team.name}</span>
           {covered ? (
             <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0 text-[10px] font-medium leading-4 text-emerald-800 dark:text-emerald-300">
               Team plan
             </span>
           ) : null}
         </span>
-        <span className={cn("block truncate text-[11px] leading-4", QUIET_TEXT)}>
+        <span className={cn("block truncate text-[11px] leading-4 max-md:text-xs", QUIET_TEXT)}>
           {showSlug ? `/t/${team.slug} · ` : ""}
           {membersLabel} · {team.role}
         </span>

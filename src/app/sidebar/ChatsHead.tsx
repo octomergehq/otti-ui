@@ -5,8 +5,11 @@
  * where the user makes a layout of their own. View says how many of its filters are on. Beside it, `+` starts a chat or
  * makes a folder or a project. While several chats are chosen, what can be done with them takes the line's place (`chosen`).
  * While something narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are
- * the unseen. On a phone, where nothing stands over the list, Needs you is here too, the field has a line of its own over it,
- * and View opens as a sheet.
+ * the unseen.
+ *
+ * On a phone it is the title bar of the Chats tab: its name, Needs you, since nothing stands over the list there, View, which
+ * opens as a sheet, and the field, folded into its icon. It has no `+`: New chat is a button of its own there, New project is on
+ * the Projects tab, and New folder is in View.
  */
 import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import { Link, useNavigate } from "@richie-router/react";
@@ -18,9 +21,10 @@ import { cn } from "@/lib/utils";
 import type { HeadState, ListGrouping, ListOrder, ListStatus } from "./head-state";
 import { FindField } from "./FindField";
 import { FilterHelp, MarkAllSeen, type MarkAllSeenProps } from "./ListHead";
+import { PhoneSidebarHead } from "@/app/components/SidebarTabs";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { openFolderDialog } from "@/app/folders/folder-dialogs";
-import { MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
+import { focusTaken, MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
 import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
 import { TONE } from "./tones";
 import { SESSION_TABLE_SEARCH_MAX_LENGTH } from "../../../shared/session-table";
@@ -85,33 +89,19 @@ export function ChatsHead({
   loading: boolean;
   /** What Mark all as seen would mark, while the list is of what is unseen or needs the user. */
   unseen: MarkAllSeenProps | null;
-  /** The line for the chats chosen in the list (list-selection.tsx); null while there are none. */
+  /** The line for the chats chosen in the list (list-selection.tsx); null while there are none, as always on a phone. */
   chosen: ReactNode;
 }) {
   const field = <FindChats phone={phone} applied={head.search} onFind={(search) => onChange({ search })} find={find} busy={loading} />;
+  const view = <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />;
   const says = loading ? "Loading…" : shown;
-  return (
-    <div className="shrink-0 px-2 pt-1.5 pb-0.5">
-      {phone ? <div className="flex pb-1.5">{field}</div> : null}
-      {chosen ?? (
-        <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5 max-md:h-10 max-md:gap-1 max-md:pl-0.5">
-          {phone ? (
-            <>
-              <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
-              <span className="flex-1" />
-            </>
-          ) : (
-            field
-          )}
-          <ViewMenu phone={phone} head={head} onChange={onChange} teams={teams} filtersOn={filtersOn} error={error} />
-          <NewMenu />
-        </div>
-      )}
+  const holds = (
+    <>
       <span role="status" className="sr-only">
         {says}
       </span>
       {shown !== null ? (
-        <div className="flex h-6 items-center gap-1 pl-0.5 max-md:h-9 max-md:gap-2 max-md:pl-1.5">
+        <div className="flex h-6 items-center gap-1 pl-0.5 max-md:h-9 max-md:gap-2 max-md:pl-2">
           <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
             {says}
           </span>
@@ -123,6 +113,28 @@ export function ChatsHead({
           ) : null}
         </div>
       ) : null}
+    </>
+  );
+  if (phone)
+    return (
+      <>
+        <PhoneSidebarHead tab="list" find={field}>
+          <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
+          {view}
+        </PhoneSidebarHead>
+        <div className="shrink-0 px-2">{holds}</div>
+      </>
+    );
+  return (
+    <div className="shrink-0 px-2 pt-1.5 pb-0.5">
+      {chosen ?? (
+        <div role="group" aria-label="Chats" className="flex h-7 min-w-0 items-center gap-0.5">
+          {field}
+          {view}
+          <NewMenu />
+        </div>
+      )}
+      {holds}
     </div>
   );
 }
@@ -167,11 +179,14 @@ function FindChats({ phone, applied, onFind, find: { field, list, listId, onType
       placeholder="Find a chat or project"
       label="Find a chat or project by name"
       busy={busy}
+      folds={phone}
       className="md:mr-0.5 md:h-7 md:rounded-md md:px-2"
     />
   );
 }
 
+/** Beside the tab's name (`PhoneSidebarHead`), whose bar has no room for the number on the narrowest phones: the Chats tab
+ * says it too. */
 function PhoneNeedsYou({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   const { count } = useNeedsYou();
   return (
@@ -182,12 +197,14 @@ function PhoneNeedsYou({ on, onToggle }: { on: boolean; onToggle: () => void }) 
       title={NEEDS_YOU_TITLE}
       onClick={onToggle}
       className={cn(
-        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60",
+        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 @max-[19.5rem]/head:pr-3",
         on ? "border-cyan-600/50 bg-cyan-600/10 dark:border-cyan-400/50 dark:bg-cyan-400/10" : "border-border hover:bg-muted",
       )}
     >
       Needs you
-      <NeedsYouCount count={count} />
+      <span className="@max-[19.5rem]/head:hidden">
+        <NeedsYouCount count={count} />
+      </span>
     </button>
   );
 }
@@ -203,8 +220,8 @@ function NewMenu() {
       focusBack="keyboard"
       contentClassName="w-48"
       trigger={
-        <button type="button" aria-label="New chat, folder or project" title="New chat, folder or project" className={cn(HEAD_BUTTON, "w-6 justify-center px-0 data-[state=open]:bg-muted max-md:w-9 max-md:px-0")}>
-          <Plus className="size-3.5 max-md:size-4" aria-hidden="true" />
+        <button type="button" aria-label="New chat, folder or project" title="New chat, folder or project" className={cn(HEAD_BUTTON, "w-6 justify-center px-0 data-[state=open]:bg-muted")}>
+          <Plus className="size-3.5" aria-hidden="true" />
         </button>
       }
     >
@@ -226,7 +243,7 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
   // The ring on the trigger is the keyboard's: a pointer's close doesn't give the trigger the focus back.
   const focusBack = useKeyboardFocusBack();
   const trigger = (
-    <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={cn(HEAD_BUTTON, "data-[state=open]:bg-muted")}>
+    <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={cn(HEAD_BUTTON, "data-[state=open]:bg-muted max-md:h-10 max-md:rounded-full")}>
       {/* On the line of the field's text beside it. */}
       <span className="list-caps">View</span>
       {/* One place for the arrow and, with filters on, their number (at most 9): the open popover hangs on this button, so
@@ -236,12 +253,13 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
       </span>
     </button>
   );
-  const body = <ViewBody head={head} onChange={onChange} teams={teams} error={error} onLeave={() => setOpen(false)} />;
+  const body = <ViewBody phone={phone} head={head} onChange={onChange} teams={teams} error={error} onLeave={() => setOpen(false)} />;
   if (phone)
     return (
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent>
+        {/* It goes once it has slid down: by then New folder's dialog has the focus, and the keyboard that came with it. */}
+        <DrawerContent onCloseAutoFocus={(event) => focusTaken() && event.preventDefault()}>
           <DrawerTitle className="sr-only">View</DrawerTitle>
           <DrawerDescription className="sr-only">How the chats are laid out and sorted, and which show</DrawerDescription>
           <div className={cn(DIALOG_BODY, "px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]")}>{body}</div>
@@ -278,7 +296,11 @@ function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: b
   );
 }
 
-function ViewBody({ head, onChange, teams, error, onLeave }: { head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; error: string | null; onLeave: () => void }) {
+/** What stands at View's end: what isn't a choice of what the list shows. */
+const VIEW_ITEM =
+  "-mx-1.5 flex h-8 w-[calc(100%+0.75rem)] cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11 dark:text-slate-300 [&_svg]:size-3.5";
+
+function ViewBody({ phone, head, onChange, teams, error, onLeave }: { phone: boolean; head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; error: string | null; onLeave: () => void }) {
   const whose: Array<Option<string>> = [{ value: "all", label: "Everyone" }, { value: "mine", label: "Mine" }, ...teams.map((team) => ({ value: `team:${team.slug}`, label: team.name }))];
   return (
     <div className="flex flex-col gap-3 text-xs max-md:gap-4 max-md:text-sm">
@@ -307,11 +329,21 @@ function ViewBody({ head, onChange, teams, error, onLeave }: { head: HeadState; 
       </ViewRow>
       <WrittenFilter text={head.text} onText={(text) => onChange({ text })} error={error} />
       <div className="border-t border-border pt-2 max-md:pt-3">
-        <Link
-          to={APP_ROUTE_PATHS.sidebar}
-          onClick={onLeave}
-          className="-mx-1.5 -mb-1.5 flex h-8 items-center gap-2 rounded-md px-1.5 text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-md:h-11 dark:text-slate-300 [&_svg]:size-3.5"
-        >
+        {/* On a wide window the + beside View makes one. */}
+        {phone ? (
+          <button
+            type="button"
+            onClick={() => {
+              onLeave();
+              openFolderDialog({ kind: "new", parent: null });
+            }}
+            className={VIEW_ITEM}
+          >
+            <FolderPlus aria-hidden="true" />
+            New folder…
+          </button>
+        ) : null}
+        <Link to={APP_ROUTE_PATHS.sidebar} onClick={onLeave} className={cn(VIEW_ITEM, "-mb-1.5")}>
           <SlidersHorizontal aria-hidden="true" />
           Customize sidebar
         </Link>

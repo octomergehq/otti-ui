@@ -3,10 +3,10 @@
  *
  * On a phone, where the sidebar is a screen of its own, the tabs are a labelled bar along its bottom
  * (`PhoneSidebarTabs`): Chats, with how many need the user, Projects, Teams, with a dot while an invitation waits, Settings,
- * and More. New chat is a button over it (`PhoneNewChat`), and its head has the tab's name with the first pages beside
- * it (`PhoneSidebarHead`); More has the rest. A wide window has no tabs: its sidebar is the list, with words around it
- * (`SidebarFrame.tsx`). The bar under it looks like the tabs, but leads to pages beside the list: Usage, Teams and Settings,
- * and More to the rest (`SIDEBAR_PAGE_LINKS`).
+ * and More, with every other page. New chat is a button over it (`PhoneNewChat`). Each tab starts with a title bar of its
+ * own (`PhoneSidebarHead`), at whose end an icon opens the field that finds something in the tab. A wide window has no tabs:
+ * its sidebar is the list, with words around it (`SidebarFrame.tsx`). The bar under it looks like the tabs, but leads to pages
+ * beside the list: Usage, Teams and Settings, and More to the rest (`SIDEBAR_PAGE_LINKS`).
  */
 import { useCallback, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
@@ -49,7 +49,6 @@ import { openInBrowser } from "@/app/desktop/browser-only";
 import { NeedsYouBadge, useNeedsYou } from "@/app/sidebar/NeedsYou";
 import { useSidebarPage } from "@/app/sidebar/sidebar-page";
 import { DiscordMark } from "./DiscordMark";
-import { searchShortcut } from "@/app/search/search-shortcut";
 
 export type SidebarTab = "list" | "projects" | "teams" | "settings" | "more";
 export const SIDEBAR_TAB_STORAGE_KEY = "r5d:sidebar-view";
@@ -113,13 +112,12 @@ interface SidebarPageLink {
   isActive: (pathname: string) => boolean;
 }
 
-/** The pages that aren't a chat's, a project's, a team's or a setting's: the phone's head has the first ones, More the rest. */
+/** The pages that aren't a chat's, a project's, a team's or a setting's, as the phone's More lists them. */
 export const SIDEBAR_PAGE_LINKS: readonly SidebarPageLink[] = [
   {
     id: "search",
     to: APP_ROUTE_PATHS.search,
     label: "Search",
-    title: `Search (${searchShortcut().label})`,
     icon: Search,
     isActive: (pathname) => pathname === APP_ROUTE_PATHS.search,
   },
@@ -175,14 +173,8 @@ export const SIDEBAR_PAGE_LINKS: readonly SidebarPageLink[] = [
   },
 ];
 
-/** The pages beside the tab's name in the phone's sidebar: Search, Branches and All chats. The rest are in More. */
-export const PHONE_PAGE_COUNT = 3;
-
 export const sidebarTabId = (tab: SidebarTab) => `sidebar-tab-${tab}`;
 export const sidebarPanelId = (tab: SidebarTab) => `sidebar-panel-${tab}`;
-
-const ACTIVE_PAGE_ICON_CLASS =
-  "bg-cyan-600/10 text-cyan-700 ring-1 ring-inset ring-cyan-600/30 hover:bg-cyan-600/15 hover:text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-400 dark:ring-cyan-400/30 dark:hover:bg-cyan-400/15 dark:hover:text-cyan-400";
 
 function InvitationDot({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn("pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-primary ring-2 ring-background", className)} />;
@@ -203,39 +195,6 @@ function tabLabel(tab: SidebarTab, label: string, needsYou: number, invitations:
   return label;
 }
 
-function SidebarPageIconButton({
-  item,
-  active,
-  className,
-  iconClassName,
-  onOpenUsage,
-}: {
-  item: SidebarPageLink;
-  active: boolean;
-  className: string;
-  iconClassName: string;
-  onOpenUsage?: () => void;
-}) {
-  const Icon = item.icon;
-  const title = item.title ?? item.label;
-  const classes = cn(className, active && ACTIVE_PAGE_ICON_CLASS);
-
-  // Preserve custom callbacks when a caller overrides Usage (for example in fixtures), while keeping
-  // standard route navigation as real links so middle-click and Cmd-click work natively.
-  if (item.id === "usage" && onOpenUsage) {
-    return (
-      <button type="button" onClick={onOpenUsage} className={classes} aria-label={item.label} aria-current={active ? "page" : undefined} title={title}>
-        <Icon className={iconClassName} aria-hidden="true" />
-      </button>
-    );
-  }
-  return (
-    <Link to={item.to} className={classes} aria-label={item.label} aria-current={active ? "page" : undefined} title={title}>
-      <Icon className={iconClassName} aria-hidden="true" />
-    </Link>
-  );
-}
-
 /** The arrow keys, Home and End move between the sidebar's tabs and open the one they reach. */
 function moveTab(event: KeyboardEvent<HTMLButtonElement>, id: SidebarTab, onTabChange: (tab: SidebarTab) => void) {
   const index = TABS.findIndex((item) => item.id === id);
@@ -248,24 +207,21 @@ function moveTab(event: KeyboardEvent<HTMLButtonElement>, id: SidebarTab, onTabC
   event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#${sidebarTabId(nextTab.id)}`)?.focus();
 }
 
-/** The head of the phone's sidebar: the name of the tab shown, and the first pages at its end. */
-export function PhoneSidebarHead({ tab, onOpenUsage }: { tab: SidebarTab; onOpenUsage?: () => void }) {
-  const { pathname } = useSidebarPage();
+/** What the open field of a title bar lies over: it goes as the field opens, and comes back as it folds. */
+const UNDER_FIND = "transition-[opacity,visibility] duration-150 group-has-[[data-find=open]]/head:invisible group-has-[[data-find=open]]/head:opacity-0";
+
+/** The title bar of a tab of the phone's sidebar: the tab's name, what the tab has beside it, and last the field that finds
+ * something in its list, folded into its icon (`FindField`'s `folds`), which opens over all of it. In the desktop app on a
+ * Mac a window this narrow is moved by the bar, and its content starts after the window's buttons (titlebar.css). */
+export function PhoneSidebarHead({ tab, find, children }: { tab: SidebarTab; find?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 pl-4 pr-2">
-      <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight">{TABS.find((item) => item.id === tab)?.label}</h1>
-      <nav aria-label="Workspace pages" className="flex shrink-0 items-center gap-0.5">
-        {SIDEBAR_PAGE_LINKS.slice(0, PHONE_PAGE_COUNT).map((item) => (
-          <SidebarPageIconButton
-            key={item.id}
-            item={item}
-            active={item.isActive(pathname)}
-            className="relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            iconClassName="size-5"
-            onOpenUsage={onOpenUsage}
-          />
-        ))}
-      </nav>
+    <div data-phone-sidebar-head="" className="flex h-12 shrink-0 pr-2 pl-4">
+      <div className="group/head @container/head relative flex min-w-0 flex-1 items-center gap-0.5">
+        <h1 className={cn("min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight", UNDER_FIND)}>{TABS.find((item) => item.id === tab)?.label}</h1>
+        {children ? <div className={cn("flex shrink-0 items-center gap-0.5", UNDER_FIND)}>{children}</div> : null}
+        {/* Its place while it is folded. */}
+        {find ? <div className="size-10 shrink-0">{find}</div> : null}
+      </div>
     </div>
   );
 }
@@ -337,7 +293,7 @@ function MoreLink({
   badge?: ReactNode;
 }) {
   const classes = cn(
-    "flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors",
+    "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2 py-2.5 text-left text-sm transition-colors",
     active
       ? "bg-cyan-600/[0.08] font-medium text-foreground ring-1 ring-inset ring-cyan-600/30 dark:bg-cyan-400/[0.08] dark:ring-cyan-400/30"
       : "text-foreground/90 hover:bg-muted/70",
@@ -373,7 +329,7 @@ function HelpLink({ href, icon, children }: { href: string; icon: ReactNode; chi
       href={href}
       target="_blank"
       rel={href.startsWith("/") && !href.startsWith("//") ? "noopener" : "noopener noreferrer"}
-      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/90 transition-colors hover:bg-muted/70"
+      className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm text-foreground/90 transition-colors hover:bg-muted/70"
     >
       <span className="text-muted-foreground">{icon}</span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -413,7 +369,7 @@ export function AccountAvatar({ name, avatarUrl, className }: { name: string; av
 }
 
 /**
- * The phone's More tab: the pages its head has no room for, followed by the signed-in account card (avatar, name,
+ * The phone's More tab: the pages without a tab of their own, followed by the signed-in account card (avatar, name,
  * handle/email and Log out), Admin settings for an administrator, the setup checklist, and Help (the manual and, where
  * the server's edition has them, Community on Discord and Report a problem).
  */
@@ -432,32 +388,29 @@ export function SidebarMoreTab({
   const email = user?.email?.trim() || null;
   const userDisplayName = user ? accountName(user) : "Account";
   const userSubtitle = handle && handle !== userDisplayName ? handle : email && email !== userDisplayName ? email : null;
-  const overflowPages = SIDEBAR_PAGE_LINKS.slice(PHONE_PAGE_COUNT);
 
   return (
     <div className="space-y-4 p-2">
-      {overflowPages.length > 0 ? (
-        <nav aria-label="More" className="space-y-0.5">
-          {overflowPages.map((item) => {
-            const Icon = item.icon;
-            return (
-              <MoreLink
-                key={item.id}
-                to={item.to}
-                icon={<Icon className="size-4" />}
-                active={item.isActive(pathname)}
-                onClickOverride={item.id === "usage" ? onOpenUsage : undefined}
-              >
-                {item.label}
-              </MoreLink>
-            );
-          })}
-        </nav>
-      ) : null}
+      <nav aria-label="More" className="space-y-0.5">
+        {SIDEBAR_PAGE_LINKS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <MoreLink
+              key={item.id}
+              to={item.to}
+              icon={<Icon className="size-4" />}
+              active={item.isActive(pathname)}
+              onClickOverride={item.id === "usage" ? onOpenUsage : undefined}
+            >
+              {item.label}
+            </MoreLink>
+          );
+        })}
+      </nav>
 
       {user ? (
         <div className="space-y-2">
-          <div className="flex items-stretch gap-2">
+          <div className="mx-2 flex items-stretch gap-2">
             <div className="flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border px-3 py-2.5">
               <AccountAvatar name={userDisplayName} avatarUrl={user.avatarUrl} />
               <div className="min-w-0 flex-1">
@@ -491,7 +444,7 @@ export function SidebarMoreTab({
                     }
                   : undefined
               }
-              className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-foreground/90 transition-colors hover:bg-muted/70"
+              className="flex items-center gap-2 rounded-lg px-2 py-2.5 text-sm text-foreground/90 transition-colors hover:bg-muted/70"
             >
               <span className="text-muted-foreground">
                 <ShieldCheck className="size-4" />

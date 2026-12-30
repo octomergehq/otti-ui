@@ -91,6 +91,8 @@ export type RowEntry =
   | { kind: "start-chat"; key: string; parentKey: string; level: number; place: { projectId: string } | { folder: SidebarFolder } }
   /** New project, the last row of an account without one: a quiet row, or a full-width button where it is all the list shows. */
   | { kind: "new-project"; key: string; button: boolean }
+  /** The last row while a name is looked for: the way to the same words in messages. */
+  | { kind: "search-messages"; key: string }
   /** Sessions on their way: `count` skeleton rows where a loading page's sessions will be. Not a row of the tree. */
   | { kind: "skeleton"; key: string; level: number; count: number };
 
@@ -579,6 +581,7 @@ export function buildListModel(input: ListModelInput): ListModel {
   // The open chat keeps its row once it is archived, where it counts nowhere; a closed group's sessions count, and so does a
   // folder or project that is found, without a chat too.
   const listsAny = shown > 0 || rows.some((row) => row.kind === "session" || (searching && groupOfRow(row) !== null));
+  if (searching) rows.push({ kind: "search-messages", key: "search-messages" });
   return {
     rows,
     shownOwnRoots: [...shownOwn.values()],

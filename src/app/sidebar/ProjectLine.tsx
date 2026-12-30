@@ -179,7 +179,7 @@ export function ProjectLine({
       <RowIcon>
         <ProjectTile icon={icon} />
       </RowIcon>
-      <RowName className={cn("text-[12.5px] font-medium", selected || !calm ? TONE.t1 : TONE.t2)}>
+      <RowName className={cn("text-[12.5px] font-medium max-md:text-sm", selected || !calm ? TONE.t1 : TONE.t2)}>
         {found ? <FoundName label={label} found={found} /> : label}
         {project.team ? <span className={cn("ml-2 font-normal", QUIET_TEXT)}>{project.team.name}</span> : null}
       </RowName>

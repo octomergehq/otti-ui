@@ -118,10 +118,10 @@ export const ROW_HEIGHT = {
   more: "h-6 touch:h-9",
 } as const;
 
-/** A row's frame: one line, 12 px text (a group's name sets its own 12.5 px), the list's hover, the keyboard's ring.
+/** A row's frame: one line, 12 px text (a group's name sets its own 12.5 px), 14 px on a phone, the list's hover, the keyboard's ring.
  * The size is the row's own, so a row looks the same in the list, on the branch page and on the team page. */
 export const ROW_FRAME =
-  "group/row relative flex min-w-0 select-none items-center rounded-md text-xs outline-none hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
+  "group/row relative flex min-w-0 select-none items-center rounded-md text-xs max-md:text-sm outline-none hover:bg-muted data-[menu=open]:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset";
 
 /** The name's room, as CSS variables the name's padding reads: `--room`, and `--room-hover` while the menu button shows.
  * `level`: a group's columns of indent, where the line of a drag beside it starts (list.css). */
