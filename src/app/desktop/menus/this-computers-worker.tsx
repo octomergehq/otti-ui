@@ -209,11 +209,9 @@ export function useOwnStopNote(kind: LocalClientKind, running: boolean): string 
   return says ? null : stopNote(worker, own.remote || agents.data?.status !== 200 ? null : runningAgentsOn(agents.data.payload, own.label));
 }
 
-/** Start, Stop or the way to Full access, for the end of the row. None for a worker the app neither starts nor stops: one
- * another process runs, or one that can't run here. */
+/** Start, Stop or the way to Full access, for the end of the row. */
 function Control({ own, onStop, focusStop, onNavigate }: { own: OwnWorker; onStop: () => void; focusStop: boolean; onNavigate: () => void }) {
   const { status, label } = own;
-  if (clientOutside(status) || clientUnavailable(status)) return null;
   if (status.state === "running" || clientBusy(status))
     return (
       // Also while it installs or starts: a start that takes too long can be called off.
@@ -257,10 +255,13 @@ export const outsideNote = (own: OwnWorker): ReactNode => (clientOutside(own.sta
 export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop<OwnKind>>, agents: number | null, onNavigate: () => void): OwnRow {
   const note = row.says ? null : stopNote(row.worker, own.remote ? null : agents);
   const asking = stopping.asked === own.kind && note !== null;
+  // None for one the app neither starts nor stops (another process runs it, or it can't run here), so that the row lays
+  // out its check and actions as any other row does.
+  const controlled = !clientOutside(own.status) && !clientUnavailable(own.status);
   return {
     says: row.says,
     mark: own.remote ? <RemoteMark /> : null,
-    control: asking ? null : <Control own={own} onStop={() => stopping.stop(own.kind, note)} focusStop={stopping.returnFocus === own.kind} onNavigate={onNavigate} />,
+    control: asking || !controlled ? null : <Control own={own} onStop={() => stopping.stop(own.kind, note)} focusStop={stopping.returnFocus === own.kind} onNavigate={onNavigate} />,
     ask: asking ? <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={() => stopping.agree(own.kind)} onCancel={() => stopping.cancel(own.kind)} className="mb-2 ml-7 mr-2.5" /> : null,
   };
 }

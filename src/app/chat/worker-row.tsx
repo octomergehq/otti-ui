@@ -322,7 +322,8 @@ export function WorkerRow({
   const checked = selected;
   const check = checked ? <Check aria-hidden className={cn("size-3.5 shrink-0 text-primary", !selectable && "opacity-50")} /> : null;
   // The check and the actions sit over the row's top right, beside the label, so the lines under it keep the row's width.
-  // A control takes their place: the check goes before it, and the actions under it, beside the stats.
+  // A control takes their place: the check goes before it, and the actions under it. It and they cover the text's right
+  // end then, so the description and the status stop before them.
   const trailing = own?.control ? (
     <>
       <span className="absolute right-1.5 top-1 z-10 flex items-center gap-1.5">
@@ -338,6 +339,7 @@ export function WorkerRow({
     </span>
   ) : null;
   const reserve = own?.control ? (checked ? "pr-[86px]" : "pr-16") : [checked ? "pr-4" : "", checked ? "pr-11" : "pr-7", checked ? "pr-17" : "pr-12", checked ? "pr-23" : "pr-18"][Math.min(actions.length, 3)];
+  const clearOfControl = own?.control ? "pr-16" : undefined;
   const body = (
     <>
       {says?.busy ? (
@@ -356,9 +358,9 @@ export function WorkerRow({
           {worker.computers?.length && !screenLinked ? <ScreenMark /> : null}
           {worker.keptAwake ? <KeptAwakeMark /> : null}
         </span>
-        {worker.description ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground", fade)}>{worker.description}</span> : null}
+        {worker.description ? <span className={cn("line-clamp-2 break-words text-[11px] leading-[14px] text-muted-foreground", clearOfControl, fade)}>{worker.description}</span> : null}
         {status ? (
-          <span title={says?.title} className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", own?.control && "pr-16", status.className)}>
+          <span title={says?.title} className={cn("line-clamp-2 break-words text-[11px] leading-[14px]", clearOfControl, status.className)}>
             {status.text}
           </span>
         ) : null}
