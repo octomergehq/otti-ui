@@ -12,10 +12,10 @@
  * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
  * don't give it.
  *
- * The rows are a tree (subagent-tree.ts): a session with sub-agents has an arrow right before its icon (`RowArrow`), which
- * opens one level (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines from its
- * icon (`TreeLines`). Closed, it shows the mark of the sub-agents at work below it, before its git mark, which opens the
- * way to all of them.
+ * The rows are a tree (subagent-tree.ts): a session with sub-agents has an arrow (`RowArrow`), which opens one level
+ * (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines from its icon
+ * (`TreeLines`). The arrow stands right before the icon, a sub-agent's on the line it hangs on. Closed, the row shows the
+ * mark of the sub-agents at work below it, before its git mark, which opens the way to all of them.
  *
  * The list renders `SessionRowView` with everything it shows as props, memoized: a list update re-renders only the
  * rows whose session, branch or place changed. A row's menu mounts when it opens (`useMenuMount`); until then the
@@ -243,12 +243,16 @@ function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; p
  * name, never over it; on a row at the first level that is the row's box's edge, and past it the row's own (`edgeTap`). */
 const ARROW_TARGET = "before:absolute before:-inset-y-1.5 before:inset-x-0 before:content-[''] max-md:before:-inset-y-[10px]";
 /** The arrow's place in its row's icon's cell (`RowIcon`): before the icon, or in the cell of a chat that never ran, which
- * has none. */
-const ARROW_PLACE = { before: "-left-4 max-md:before:-left-[12px] max-md:before:-right-[24px]", inside: "left-0 max-md:before:-left-[28px] max-md:before:-right-[8px]" } as const;
+ * has none; a sub-agent's on the tree's line, the column before its icon, all of which takes clicks. */
+const ARROW_PLACE = {
+  before: "-left-4 max-md:before:-left-[12px] max-md:before:-right-[24px]",
+  inside: "left-0 max-md:before:-left-[28px] max-md:before:-right-[8px]",
+  line: "-left-6 before:-right-2 max-md:before:-left-[4px] max-md:before:-right-[32px]",
+} as const;
 
-/** The arrow of a session with sub-agents. `icon`: whether its icon's cell holds one. */
-function RowArrow({ open, icon, name, onToggle }: { open: boolean; icon: boolean; name: string; onToggle: (deep: boolean) => void }) {
-  return <Chevron expandable open={open} onToggle={onToggle} label={`the sub-agents of ${name}`} className={cn("pointer-events-auto absolute top-0", ARROW_TARGET, ARROW_PLACE[icon ? "before" : "inside"])} />;
+/** The arrow of a session with sub-agents. */
+function RowArrow({ open, place, name, onToggle }: { open: boolean; place: keyof typeof ARROW_PLACE; name: string; onToggle: (deep: boolean) => void }) {
+  return <Chevron expandable open={open} onToggle={onToggle} label={`the sub-agents of ${name}`} className={cn("pointer-events-auto absolute top-0", ARROW_TARGET, ARROW_PLACE[place])} />;
 }
 
 /** A tap on a row's own surface, outside what it holds: on a phone the list's padding is a transparent border of the
@@ -264,16 +268,18 @@ function edgeTap(event: MouseEvent<HTMLDivElement>, level: number, tree: TreePla
 
 /**
  * A row's start: its indent, its lines (the session table's, from under the icon of the session above it), its icon, and
- * its arrow where it has sub-agents.
+ * its arrow where it has sub-agents. A sub-agent's arrow stands in a gap of the line it hangs on, which then doesn't turn
+ * in: right before the icon there was no room for the line's curve, which ran into the arrow.
  */
 function RowStart({ level, tree, name, icon, onToggle }: { level: number; tree: TreePlace; name: string; icon: ReactNode; onToggle: (deep: boolean) => void }) {
   const arrow = tree.children > 0;
+  const onLine = arrow && tree.depth > 0;
   return (
     <>
-      <TreeLines depth={tree.depth} last={tree.last} stem={tree.open && arrow} step={COLUMN} offset={(level - tree.depth - 1) * COLUMN} reach={lineReach({ arrow, icon: icon !== null })} />
+      <TreeLines depth={tree.depth} last={tree.last} stem={tree.open && arrow} step={COLUMN} offset={(level - tree.depth - 1) * COLUMN} gap={onLine ? "7px" : undefined} reach={lineReach(icon !== null)} />
       <Indent level={level} />
       <RowIcon>
-        {arrow ? <RowArrow open={tree.open} icon={icon !== null} name={name} onToggle={onToggle} /> : null}
+        {arrow ? <RowArrow open={tree.open} place={onLine ? "line" : icon !== null ? "before" : "inside"} name={name} onToggle={onToggle} /> : null}
         {icon}
       </RowIcon>
     </>

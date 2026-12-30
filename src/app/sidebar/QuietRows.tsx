@@ -159,7 +159,7 @@ export const SubagentsMoreRow = memo(function SubagentsMoreRow({
       level={level}
       ariaLevel={ariaLevel}
       height="more"
-      lines={<TreeLines depth={depth} last={last} stem={false} step={COLUMN} offset={(level - depth - 1) * COLUMN} reach={lineReach({ arrow: false, icon: false })} />}
+      lines={<TreeLines depth={depth} last={last} stem={false} step={COLUMN} offset={(level - depth - 1) * COLUMN} reach={lineReach(false)} />}
       label={`Show ${count} more of the ${remaining} sub-agents not shown`}
       onActivate={() => onMore(sessionId)}
     >

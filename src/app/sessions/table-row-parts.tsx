@@ -235,6 +235,10 @@ export function SubagentsCount({
   );
 }
 
+/** A tree's line, 1 px wide, stands on a half pixel, under the middle of the chevrons on it. A screen with one pixel to a
+ * CSS pixel draws the line on a whole one, half a pixel further right, and there the chevrons go with it. */
+const ON_LINE = "[@media(max-resolution:1dppx)]:translate-x-[0.5px]";
+
 /**
  * A row's chevron: open or close its group (Alt-click, Option-click on a Mac: every level under it too). A row without
  * rows under it keeps the chevron's room, empty, so that icons align. `size` is its box in px; `masked` gives it the
@@ -262,7 +266,7 @@ export function Chevron({ expandable, open, onToggle, label, size = 16, masked =
       )}
       style={style}
     >
-      <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} aria-hidden="true" />
+      <ChevronRight className={cn("size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none", ON_LINE, open && "rotate-90")} aria-hidden="true" />
     </button>
   );
 }
@@ -305,10 +309,10 @@ export function Highlighted({ text, words }: { text: string; words: readonly str
  * from 1 to `depth`, "1" where that level's row is its group's last line (a string, so that a row's props compare
  * equal while its place doesn't change), `stem` whether its group is open with rows under it, `step` px a level, `cap`
  * levels at most, `elbow` the height of the row's icon's centre (CSS, "50%" for one line), `reach` how far the line turns
- * in, up to the next column by default. `gap`: the row's chevron sits on its own line (the team page's rows, whose
- * backgrounds no variable names): the line stops this far (CSS) above and below the centre instead of turning to the
- * icon, and the chevron stands in the gap. The lines start at the row's `--tree-inset` (the sidebar's rows, whose columns
- * start after a margin; 0 elsewhere).
+ * in, up to the next column by default. `gap`: the row's chevron sits on its own line (the sidebar's and the team page's
+ * rows, whose backgrounds no variable names): the line stops this far (CSS) above and below the centre instead of turning
+ * to the icon, and the chevron stands in the gap. The lines start at the row's `--tree-inset` (the sidebar's rows, whose
+ * columns start after a margin; 0 elsewhere).
  */
 export function TreeLines({
   depth,

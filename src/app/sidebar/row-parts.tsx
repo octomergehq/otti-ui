@@ -4,7 +4,8 @@
  * From the left, columns of 24 px (`COLUMN`), an icon's 16 px cell and 8 px to its name: what is in a project or a folder
  * stands one column in, its icon under the first letter of that one's name, whether it is a chat, a project or a folder. So
  * what is side by side shares one line of icons and one of names, and every icon there looks 14 px wide (`ROW_ICON`): a
- * project's tile, a folder, an emoji, a chat's status. The arrow of a chat with sub-agents stands before its icon.
+ * project's tile, a folder, an emoji, a chat's status. The arrow of a chat with sub-agents stands before its icon, a
+ * sub-agent's on the tree's line.
  *
  * Marks sit at fixed places from the right, the same kind of mark in the same place down the whole list,
  * whatever else a row has; a name takes the room up to its row's first mark. Their icons are 12 px. An icon is centred on
@@ -151,10 +152,10 @@ export function RowIcon({ children }: { children?: ReactNode }) {
   );
 }
 
-/** How far the line of a sub-agent turns in from the one it hangs on (`TreeLines`' `reach`): up to its arrow, its icon or,
- * without either, its name. */
-export function lineReach({ arrow, icon }: { arrow: boolean; icon: boolean }): number {
-  return icon ? (arrow ? 6.5 : 15) : arrow ? 19.5 : 36.5;
+/** How far the line of a sub-agent turns in from the one it hangs on (`TreeLines`' `reach`): up to its icon or, without one,
+ * its name. One with an arrow has that on the line instead (`RowStart`, SessionRow.tsx). */
+export function lineReach(icon: boolean): number {
+  return icon ? 15 : 36.5;
 }
 
 /**
