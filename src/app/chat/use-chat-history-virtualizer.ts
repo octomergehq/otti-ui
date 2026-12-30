@@ -62,9 +62,10 @@ export function renderedRowsChanging(virtualizer: Virtualizer<Window, Element>):
 
 /**
  * Whether a row measured for the first time sits above a row already measured
- * in view. Such a row appeared above what the reader sees, for example an older
- * item replacing its placeholder: its size is compensated like a row
- * above the viewport, so the measured rows below it stay still.
+ * in view. To a reader who came from below, such a row appeared above what they
+ * see, for example an older item replacing its placeholder: its size is
+ * compensated like a row above the viewport, so the measured rows below it stay
+ * still.
  */
 function precedesMeasuredRowInView(index: number, instance: Virtualizer<Window, Element>, offset: number): boolean {
   const end = offset + (instance.scrollRect?.height ?? window.innerHeight);
@@ -86,8 +87,11 @@ export type RowPlaces = {
   gaps: string;
   /** The depths of the path the row at an index stands for; null for one between items. */
   depthsOf: (index: number) => readonly [from: number, to: number] | null;
+  /** What the row at an index shows, where its key doesn't say it: a row of tool work is named after its place in its fold.
+   * Null for the others, and while its item isn't loaded. */
+  shows: (index: number) => string | null;
 };
-const NO_PLACES: RowPlaces = { gaps: "", depthsOf: () => null };
+const NO_PLACES: RowPlaces = { gaps: "", depthsOf: () => null, shows: () => null };
 
 /** The depth a gap from `from` to `to` has at `fraction` of its height. */
 export function depthInGap(from: number, to: number, fraction: number): number {
@@ -99,35 +103,76 @@ export function readingFraction(gap: { start: number; size: number }): number {
   return gap.start >= window.scrollY ? 0 : Math.min(1, (window.scrollY + COVERED_TOP - gap.start) / gap.size);
 }
 
+/** Where the row at an index before is now, by what it shows, else by its key. Undefined for one that went. */
+function rowsByContent(keysBefore: readonly string[], before: RowPlaces, keys: readonly string[], after: RowPlaces): (index: number) => number | undefined {
+  const byKey = new Map(keys.map((key, index) => [key, index]));
+  const byContent = new Map<string, number>();
+  for (let index = 0; index < keys.length; index++) {
+    const shown = after.shows(index);
+    if (shown !== null) byContent.set(shown, index);
+  }
+  return (index) => {
+    const shown = before.shows(index);
+    const now = shown === null ? undefined : byContent.get(shown);
+    if (now !== undefined) return now;
+    const named = byKey.get(keysBefore[index]!);
+    // Another item under its key: the row went, and the next one took over its place in the fold.
+    return named !== undefined && shown !== null && after.shows(named) !== null ? undefined : named;
+  };
+}
+
+/** Rows whose keys changed, or went to others, keep the heights they were measured with. */
+function keepHeights(sizes: Map<string | number | bigint, number>, keysBefore: readonly string[], before: RowPlaces, keys: readonly string[], after: RowPlaces): void {
+  const measured = new Map<string, number>();
+  keysBefore.forEach((key, index) => {
+    const shown = before.shows(index);
+    const size = shown === null ? undefined : sizes.get(key);
+    if (size !== undefined) measured.set(shown!, size);
+  });
+  const heights = keys.flatMap((key, index): Array<[string, number | undefined]> => {
+    const shown = after.shows(index);
+    return shown === null || measured.get(shown) === sizes.get(key) ? [] : [[key, measured.get(shown)]];
+  });
+  for (const [key, size] of heights) {
+    if (size === undefined) sizes.delete(key);
+    else sizes.set(key, size);
+  }
+}
+
+/** The first row in view that is still there, by its index before: where a reader's place is held as other rows change. */
+function firstRowThatStays(instance: Virtualizer<Window, Element>, stays: (index: number) => boolean): number {
+  const rows = instance.measurementsCache;
+  const top = window.scrollY;
+  for (let index = rows.findIndex((row) => row.end > top); index >= 0 && index < rows.length && rows[index]!.start < top + window.innerHeight; index++)
+    if (stays(index)) return index;
+  return -1;
+}
+
 /**
  * How far the reader's place moves in the list as sections take the place of gaps, or gaps that of sections: the place
  * is the held row, else the first row in view that is still there, else the depth of the path at the top of the view.
- * `instance` still has the rows as they were; `sizeOf` and `after` say what they are now.
+ * `instance` still has the rows as they were; `now`, `sizeOf` and `after` say where and what they are now.
  */
-function movedPlace(instance: Virtualizer<Window, Element>, held: number, before: RowPlaces, after: RowPlaces, keys: readonly string[], sizeOf: (index: number) => number): number {
-  instance.getTotalSize(); // Computes the places anew if a size changed.
+function movedPlace(instance: Virtualizer<Window, Element>, held: number, before: RowPlaces, after: RowPlaces, keys: readonly string[], now: (index: number) => number | undefined, sizeOf: (index: number) => number): number {
   const rows = instance.measurementsCache;
   const margin = instance.options.scrollMargin;
-  const indexes = new Map(keys.map((key, index) => [key as string | number | bigint, index]));
   const starts: number[] = [];
   let end = instance.options.paddingStart;
   for (let index = 0; index < keys.length; index++) {
     starts.push(end);
     end += sizeOf(index);
   }
-  const moved = (row: { key: string | number | bigint; start: number } | undefined) => {
-    const index = row && indexes.get(row.key);
-    return index === undefined ? null : starts[index]! - (row!.start - margin);
+  const moved = (index: number) => {
+    const at = index < 0 ? undefined : now(index);
+    return at === undefined ? null : starts[at]! - (rows[index]!.start - margin);
   };
-  const byHeld = held >= 0 ? moved(rows[held]) : null;
+  const byHeld = moved(held);
   if (byHeld !== null) return byHeld;
   const top = window.scrollY;
   let first = rows.findIndex((row) => row.end > top);
   if (first < 0) first = rows.length;
-  for (let index = first; index < rows.length && rows[index]!.start < top + window.innerHeight; index++) {
-    const kept = moved(rows[index]);
-    if (kept !== null) return kept;
-  }
+  const kept = moved(firstRowThatStays(instance, (index) => now(index) !== undefined));
+  if (kept !== null) return kept;
   for (let index = first; index < rows.length; index++) {
     const depths = before.depthsOf(index);
     if (!depths) continue;
@@ -230,12 +275,23 @@ export function useChatHistoryVirtualizer(
   const toBeginning = useRef(false);
   /** The reader drags the page's scroll bar. */
   const dragging = useRef(false);
+  /** Which way the reader goes through the chat, and how far they got that way: what loads in view grows away from the
+   * rows they come from. A small move back doesn't turn it. */
+  const reading = useRef({ down: false, reached: 0 });
+  const noteReading = useCallback(() => {
+    const { down, reached } = reading.current;
+    const top = window.scrollY;
+    if (down ? top >= reached : top <= reached) reading.current.reached = top;
+    else if (Math.abs(top - reached) > window.innerHeight / 4) reading.current = { down: !down, reached: top };
+  }, []);
   const height = useRef(0);
   const anchor = useRef<(() => number) | null>(null);
   /** Counts holds and navigations: a hold whose number is no longer current has been replaced. */
   const holds = useRef(0);
   /** Whether a `holdPlace` hold is running (its row may have disappeared, so the anchor is unset). */
   const holding = useRef(false);
+  /** The row a render started to hold, until its effects do. */
+  const toHold = useRef<string | null>(null);
   const keysRef = useRef(keys);
   const placesRef = useRef(places);
   const instance = useRef<Virtualizer<Window, Element> | null>(null);
@@ -243,8 +299,24 @@ export function useChatHistoryVirtualizer(
     const known = new Set(keysRef.current);
     for (let index = keys.length - 1; index >= 0 && !known.has(keys[index]!); index--) arrived.current.add(keys[index]!);
     const rows = instance.current;
-    if (rows && !opening.current && placesRef.current.gaps !== places.gaps)
-      origin.current -= movedPlace(rows, anchor.current?.() ?? -1, placesRef.current, places, keys, (index) => rows.itemSizeCache.get(keys[index]!) ?? estimate(index) + 0.5);
+    const present = new Set(keys);
+    if (rows && !opening.current && keysRef.current.some((key) => !present.has(key))) {
+      rows.getTotalSize(); // Computes the places anew if a size changed.
+      const now = rowsByContent(keysRef.current, placesRef.current, keys, places);
+      keepHeights(rows.itemSizeCache, keysRef.current, placesRef.current, keys, places);
+      const atEnd = liveEnd?.isShown();
+      if (!atEnd || placesRef.current.gaps !== places.gaps)
+        origin.current -= movedPlace(rows, anchor.current?.() ?? -1, placesRef.current, places, keys, now, (index) => rows.itemSizeCache.get(keys[index]!) ?? estimate(index) + 0.5);
+      // Rows went, such as what somebody deleted, and rows behind them can be measured anew: the first one in view that
+      // stays is held meanwhile, unless another row is. A page that follows the chat's end stays there.
+      const stays = atEnd || anchor.current !== null ? -1 : firstRowThatStays(rows, (index) => now(index) !== undefined);
+      if (stays >= 0) {
+        const key = keys[now(stays)!]!;
+        anchor.current = () => keysRef.current.indexOf(key);
+        holding.current = true;
+        toHold.current = key;
+      }
+    }
   }
   keysRef.current = keys;
   placesRef.current = places;
@@ -339,8 +411,10 @@ export function useChatHistoryVirtualizer(
       aboveViewport = true;
     } else {
       const offset = typeof window === "undefined" ? (instance.scrollOffset ?? 0) : window.scrollY;
+      // The virtualizer hears of a scroll first, and measures the rows it brings.
+      noteReading();
       aboveViewport = firstMeasurement
-        ? item.start < offset || (!holding.current && precedesMeasuredRowInView(item.index, instance, offset))
+        ? item.start < offset || (!holding.current && !reading.current.down && precedesMeasuredRowInView(item.index, instance, offset))
         : item.end <= offset;
     }
     if (!aboveViewport) return false;
@@ -389,6 +463,11 @@ export function useChatHistoryVirtualizer(
     const first = keysRef.current[0];
     if (liveEnd?.opensAtStart && first !== undefined) holdPlace(first);
   }, [holdPlace, liveEnd]);
+  useLayoutEffect(() => {
+    const key = toHold.current;
+    toHold.current = null;
+    if (key !== null) holdPlace(key);
+  });
 
   const settle = useCallback(() => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
@@ -413,6 +492,7 @@ export function useChatHistoryVirtualizer(
       });
       // A reader who follows the chat's end went along with it in that render.
       if (!liveEnd?.isShown()) movePage(nextOffset);
+      reading.current.reached += window.scrollY - offset;
     }, 200);
   }, [liveEnd, virtualizer]);
 
@@ -424,6 +504,7 @@ export function useChatHistoryVirtualizer(
       touching.current = false;
       settle();
     };
+    window.addEventListener("scroll", noteReading, { passive: true });
     window.addEventListener("touchstart", start, { passive: true });
     window.addEventListener("touchend", end, { passive: true });
     window.addEventListener("touchcancel", end, { passive: true });
@@ -449,6 +530,7 @@ export function useChatHistoryVirtualizer(
     };
     window.addEventListener("pointerdown", grab, { passive: true });
     return () => {
+      window.removeEventListener("scroll", noteReading);
       window.removeEventListener("pointerdown", grab);
       for (const name of LET_GO_EVENTS) window.removeEventListener(name, letGo);
       for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, forget);
@@ -459,7 +541,7 @@ export function useChatHistoryVirtualizer(
       document.removeEventListener("focusout", settle);
       if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     };
-  }, [settle]);
+  }, [noteReading, settle]);
 
   // Measurements can also change while idle (disclosures, fonts, or resizing).
   useEffect(() => {
@@ -495,6 +577,7 @@ export function useChatHistoryVirtualizer(
       render();
     } else {
       layoutRenders.current = 0;
+      if (opening.current) reading.current = { down: liveEnd?.opensAtStart === true, reached: window.scrollY };
       opening.current = false;
       arrived.current.clear();
       const laidOut = getDocumentScrollPosition();

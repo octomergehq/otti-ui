@@ -61,16 +61,22 @@ export type LiveEnd = {
   isShown: () => boolean;
   /** Brings the page to its end if the reader follows it and nothing else holds the page. Returns whether it moved. */
   follow: () => boolean;
-  /** The reader did what goes on at the chat's end: they sent an edit, whose branch ends with it. They follow that end
-   * once it is in sight, also if they had scrolled up before, to the message. */
+  /** The reader did what goes on at the chat's end: they sent an edit, whose branch ends with it, or a message. They
+   * follow that end once it is in sight, also if they had scrolled up before, to the message; in a chat that
+   * `leavesBehind` later messages, once what they sent has taken the place of those. */
   followOnceInSight: () => void;
   /** Set by the transcript: renders the rows where the page is now, at once, after a jump to the end. */
   render: (() => void) | null;
+  /** Set by the transcript: the chat went back to an earlier message (Continue from here), and shows the later ones below
+   * it until something is written there. */
+  leavesBehind: boolean;
 };
 
 const toPageEnd = (how?: { opening: boolean }) => movePage(maxScrollTop(getDocumentScrollPosition()), how);
 
 const isUpwardKey = (event: KeyboardEvent) => ["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey);
+/** The page's end, by one key press (on a Mac also ⌘↓). */
+const isEndKey = (event: KeyboardEvent) => !event.altKey && !event.ctrlKey && (event.metaKey ? event.key === "ArrowDown" : event.key === "End");
 
 /**
  * Follow the document's live bottom until the reader navigates away.
@@ -108,6 +114,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     follow: () => (opensAtStart ? movePage(0, { opening: true }) : toPageEnd({ opening: true })),
     followOnceInSight: () => {},
     render: null,
+    leavesBehind: false,
   }));
   const jumpToLatest = useCallback(() => jumpRef.current(), []);
   const pauseFollowing = useCallback(() => pauseRef.current(), []);
@@ -190,13 +197,18 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     // loses the focus, since following would then pull the button under it away from the press on it. They follow again
     // with the page at its end; and once the field is gone (the edit was sent or cancelled), with the end in sight.
     let field: Element | null = null;
+    // Whoever writes after going back (Continue from here) follows from where the chat went back to, however far down that
+    // message ends: once the later messages are gone, the end is theirs.
+    let wentBack = false;
     const stayWithField = () => {
       const now = position();
       const distance = distanceFromBottom(now);
       if (follow && distance > LIVE_END_TOLERANCE && isTranscriptFieldFocused()) {
         field = document.activeElement;
+        wentBack = false;
         pause("field");
-      } else if (!follow && pausedBy === "field" && distance <= (field?.isConnected ? 1 : now.viewport / 2)) {
+      } else if (!follow && pausedBy === "field" && (wentBack ? !liveEnd.leavesBehind : distance <= (field?.isConnected ? 1 : now.viewport / 2))) {
+        wentBack = false;
         resume();
         schedule();
       }
@@ -370,7 +382,11 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isTextEntryFocused()) return;
       if (isUpwardKey(event)) scrollIntent("up", event.target);
-      else if (!event.altKey && !event.ctrlKey && !event.metaKey && (["ArrowDown", "PageDown", "End"].includes(event.key) || event.key === " ")) {
+      else if (isEndKey(event)) {
+        // As the button to the latest messages does it. The browser alone would stop where the end was by estimates: rows
+        // are measured as they come into view, before the scroll event says that the reader has arrived.
+        if (!scrollsNestedElement(event.target, "down")) jumpRef.current();
+      } else if (!event.altKey && !event.ctrlKey && !event.metaKey && (["ArrowDown", "PageDown"].includes(event.key) || event.key === " ")) {
         scrollIntent("down", event.target);
       }
     };
@@ -401,12 +417,17 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       const now = position();
       return follow && maxScrollTop(now) > 1 && isAtEnd(now);
     };
-    liveEnd.follow = followNow;
+    liveEnd.follow = () => {
+      // The render that brings what they wrote after going back also shows the page at its end.
+      if (wentBack) stayWithField();
+      return followNow();
+    };
     // As for a field that is gone, whatever paused them before.
     liveEnd.followOnceInSight = () => {
       if (follow) return;
       pausedBy = "field";
       field = null;
+      wentBack = liveEnd.leavesBehind;
       stayWithField();
     };
     setDetached(false);

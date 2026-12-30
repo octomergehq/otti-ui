@@ -477,7 +477,8 @@ export function SharedChat({ team, sessionId, session, info, onUnavailable, ownC
                         ownerName={chatOwner}
                         viewerId={viewerId}
                         grant={promptGrant}
-                        chat={chat}
+                        // A teammate who writes follows the answer, as the owner does (chat.tsx).
+                        chat={{ ...chat, handleSendMessage: (payload) => (liveEnd.followOnceInSight(), chat.handleSendMessage(payload)) }}
                         draftActions={changes.draftActions}
                         editing={editing}
                       />

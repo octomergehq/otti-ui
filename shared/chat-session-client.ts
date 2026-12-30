@@ -34,6 +34,7 @@ import {
   mergeHistoryPage,
   mergeItemBody,
   windowFromFullConversation,
+  withLoadedBodies,
   type ChatHistoryPage,
   type ChatItemBody,
   type WindowedConversation,
@@ -520,7 +521,7 @@ export class ChatSessionClient {
     if (isWindowedConversation(incoming)) {
       if (basis ? basis.version === this.viewVersion : !this.synced && incoming.revision >= this.syncRevision) {
         const patch = basis && !basis.reset && incoming.window.kind === "delta";
-        view = mergeConversationWindow(patch ? this.state.conversation : undefined, incoming);
+        view = withLoadedBodies(mergeConversationWindow(patch ? this.state.conversation : undefined, incoming), this.state.conversation);
         kept = patch ? (incoming.window.retain ?? 0) : 0;
         outlineLost = !!patch && !!incoming.window.outline && !view.window.outline;
         // The view is the server's now, and so is its outline: a delta goes on from what the request said of it.
@@ -1041,7 +1042,8 @@ export class ChatSessionClient {
     const body = (await this.request(`/items/${encodeURIComponent(itemId)}`)) as ChatItemBody;
     return body.item ?? null;
   }
-  /** An expanded item that changed arrives summarized again: load its body again. */
+  /** An expanded item that changed arrives summarized again: load its body again. Until then its row shows the one it
+   * had, unless more changed (`withLoadedBodies`). */
   private refreshFullItems(view: WindowedConversation) {
     const stale = [...this.fullItems].filter((id) => view.window.items[id]?.summary && !this.loadingItems.has(id));
     if (stale.length) queueMicrotask(() => this.loadItemBodies(stale));

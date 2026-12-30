@@ -74,8 +74,11 @@ export function useTranscriptJump(
   const onScrollWriteRef = useRef(onScrollWrite);
   onScrollWriteRef.current = onScrollWrite;
   const present = !!jump && keys.includes(jump.key);
+  // The jump that has arrived, or that the reader's input stopped. Its row can leave the transcript and come back (a look
+  // at another branch, a fold closed and opened) without taking the reader there again.
+  const over = useRef<TranscriptJump | null>(null);
   useEffect(() => {
-    if (!jump || !present) return;
+    if (!jump || !present || over.current === jump) return;
     const indexOf = () => keysRef.current.indexOf(jump.key);
     const started = performance.now();
     let corrected = started;
@@ -89,7 +92,11 @@ export function useTranscriptJump(
       done = true;
       cancelAnimationFrame(frame);
       anchorTo(null);
-      for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, finish);
+      for (const event of ANCHOR_CANCEL_EVENTS) window.removeEventListener(event, end);
+    };
+    const end = () => {
+      over.current = jump;
+      finish();
     };
     const top = () => transcriptTopInset(container.current);
     const scrollToRow = () => scrollRowIntoView(transcriptRows, indexOf(), top(), () => onScrollWriteRef.current?.());
@@ -131,18 +138,18 @@ export function useTranscriptJump(
       }
       if (renderedRowsChanging(virtualizer)) corrected = now;
       const settled = !!row && now - corrected >= ANCHOR_SETTLE_MS;
-      if (settled || now - started > ANCHOR_MAX_MS) return finish();
+      if (settled || now - started > ANCHOR_MAX_MS) return end();
       frame = requestAnimationFrame(align);
     };
     anchorTo(indexOf);
     scrollToRow();
     frame = requestAnimationFrame(align);
-    for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, finish, { passive: true });
+    for (const event of ANCHOR_CANCEL_EVENTS) window.addEventListener(event, end, { passive: true });
     return () => {
       finish();
       pulse?.cancel();
     };
-    // Only a new request (or its row appearing) moves the view; later row changes don't restart it.
+    // Only a new request (or its row appearing for the first time) moves the view; later row changes don't restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jump, present]);
 }

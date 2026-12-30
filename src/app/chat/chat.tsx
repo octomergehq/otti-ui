@@ -4,6 +4,7 @@ import { useNavigate } from "@richie-router/react";
 import { api, client } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { ChatSession } from "../../../shared/chat-session";
+import type { UserMessagePayload } from "../../../shared/user-message";
 import { WorkerFileViewer } from "./worker-file-viewer";
 import { useChatCodeLinks } from "./use-chat-code-links";
 import { ChatUI } from "./chat-ui";
@@ -174,6 +175,15 @@ export function Chat({
   const link = useTranscriptLink();
   // A link from an agent notification email or phone push (`?notification=<id>`), shown in a modal over the chat.
   const notificationLink = useAgentNotificationLink();
+  // Whoever writes sees the answer, also if a link or the search had led them away from the chat's end, and they went back
+  // there to an earlier message (Continue from here): the chat ends in sight then.
+  const sendFromComposer = useCallback(
+    (payload: UserMessagePayload) => {
+      liveEnd.followOnceInSight();
+      return handleSendMessage(payload);
+    },
+    [handleSendMessage, liveEnd],
+  );
   // The latest items may not be loaded (another branch or an older page is shown).
   const handleJumpToLatest = useCallback(() => {
     followHead();
@@ -504,7 +514,7 @@ export function Chat({
                   movingQueuedMessage={movingQueuedMessage}
                   readContinueChoices={readContinueChoices}
                   readStopChoices={readStopChoices}
-                  handleSendMessage={handleSendMessage}
+                  handleSendMessage={sendFromComposer}
                   saveDraft={saveDraft}
                   draftActions={readOnly ? undefined : draftActions}
                   onArtifactsChanged={() => void refreshArtifacts()}

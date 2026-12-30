@@ -485,8 +485,17 @@ function WindowedChat({
   const historyKeys = useMemo(() => rows.map((row) => row.key), [rows]);
   // Where the rows are on the path, for the reader's place as sections of a long chat load.
   const places = useMemo(
-    (): RowPlaces => ({ gaps: rows.flatMap((row) => (row.type === "gap" ? [row.key] : [])).join(" "), depthsOf: (index) => (rows[index] ? rowDepths(rows[index]) : null) }),
-    [rows],
+    (): RowPlaces => ({
+      gaps: rows.flatMap((row) => (row.type === "gap" ? [row.key] : [])).join(" "),
+      depthsOf: (index) => (rows[index] ? rowDepths(rows[index]) : null),
+      shows: (index) => {
+        const row = rows[index];
+        const id = row?.type === "work" ? items.at(row.depth)?.id : undefined;
+        // An item can have calls in two folds.
+        return row?.type === "work" && id !== undefined ? `${id}:${row.depth === row.block.first.depth ? row.block.first.index : 0}` : null;
+      },
+    }),
+    [items, rows],
   );
   const estimate = useCallback((index: number) => estimateRow(rows[index], items), [items, rows]);
   // The item an item row shows: the loaded one. While the edited message isn't loaded (a search or a link loaded
@@ -512,6 +521,11 @@ function WindowedChat({
     onKeepBranch?.(openEdit);
     return () => onKeepBranch?.(null);
   }, [onKeepBranch, openEdit]);
+  // Before the rows are laid out: whoever wrote there follows as soon as their message has taken the later ones' place.
+  const leavesBehind = headOnPath && active < items.length;
+  useLayoutEffect(() => {
+    if (liveEnd) liveEnd.leavesBehind = leavesBehind;
+  }, [leavesBehind, liveEnd]);
   const transcriptRows = useChatHistoryVirtualizer(historyKeys, historyScrollMargin, estimate, isPlaceholder, keepRow, liveEnd, places);
   const { virtualizer: historyVirtualizer, view: historyView, height: historyHeight, holdPlace } = transcriptRows;
   const virtualItems = historyVirtualizer.getVirtualItems();

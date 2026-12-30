@@ -411,6 +411,34 @@ export function mergeItemBody(current: WindowedConversation, body: ChatItemBody)
   };
 }
 
+/**
+ * What takes the place of loaded items (all of them after a deletion or on another branch, the changed ones of a delta)
+ * brings them shortened again. Open rows go on showing the full bodies that were loaded for them until those are loaded
+ * again: with the short ones they would shrink for that moment and move what is below them. An item that has changed
+ * otherwise, for example by the deletion of one of its calls, shows as it came.
+ */
+export function withLoadedBodies(view: WindowedConversation, before: Conversation): WindowedConversation {
+  let responses: Record<string, ResponseNode> | undefined;
+  for (const [id, meta] of Object.entries(view.window.items)) {
+    const loaded = meta.summary && before.responses[id];
+    if (!loaded || loaded === view.responses[id] || !isShortened(view.responses[id], loaded)) continue;
+    responses ??= { ...view.responses };
+    responses[id] = loaded;
+  }
+  return responses ? { ...view, responses } : view;
+}
+
+/** Whether `short` is `full` with long texts and lists cut inside its calls and results (the server's summaries). A list
+ * of the item's own, such as its calls, is never cut: one that is shorter has lost something. */
+function isShortened(short: unknown, full: unknown, depth = 0): boolean {
+  if (Object.is(short, full)) return true;
+  if (typeof short === "string") return typeof full === "string" && short.endsWith("…") && full.startsWith(short.slice(0, -1));
+  if (!short || !full || typeof short !== "object" || typeof full !== "object" || Array.isArray(short) !== Array.isArray(full)) return false;
+  const fields = Object.keys(short), whole = Object.keys(full);
+  if (Array.isArray(short) && depth > 2 ? fields.length > whole.length : fields.length !== whole.length) return false;
+  return fields.every((field) => field in full && isShortened((short as Record<string, unknown>)[field], (full as Record<string, unknown>)[field], depth + 1));
+}
+
 /** Loaded path items in depth order. */
 export function loadedPathItems(conversation: WindowedConversation): ResponseNode[] {
   return Object.entries(conversation.window.items)
