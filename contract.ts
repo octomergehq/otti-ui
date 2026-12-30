@@ -91,7 +91,7 @@ import { STOP_REASON_MAX_CHARS } from "./shared/session-stop";
 import { restoreNoticeViewSchema } from "./shared/restore-notice";
 import { REMEDIATION_NEEDS } from "./shared/workspace-remediation";
 import { USER_REQUEST_KINDS } from "./shared/user-requests";
-import { pushDeviceSchema, pushDeviceSettingsSchema } from "./shared/push-devices";
+import { desktopNoticeSchema, pushDeviceSchema, pushDeviceSettingsSchema } from "./shared/push-devices";
 import { AGENT_KINDS, type AgentKind } from "./shared/agent-hosts";
 import type { Conversation, ResponseError, ResponseNode } from "./shared/conversation";
 import { PROJECT_WORKTREE_WORKING_TREE_MODES } from "./shared/project-worktree";
@@ -2737,14 +2737,15 @@ const sessionDetachSchema = z.object({
   sharedWithMembers: z.array(z.object({ id: z.string(), name: z.string(), handle: z.string(), avatarUrl: z.string().nullable() })),
 });
 /** An agent notification (`send_notification`)
- * read when the user opens a session from a notification email or phone push. */
+ * read when the user opens a session from a notification email, a phone's push or the desktop app's notification. */
 export const sessionAgentNotificationSchema = z.object({
   id: z.string(),
   sessionId: z.string(),
   subject: z.string(),
   message: z.string(),
   requestedAt: z.string(),
-  delivery: z.enum(["email", "phone", "email_and_phone"]),
+  // Null for one that neither an email nor a phone took: the desktop app told it.
+  delivery: z.enum(["email", "phone", "email_and_phone"]).nullable(),
   toolCallId: z.string().nullable(),
 });
 // Agent status schema for chat sessions
@@ -6967,6 +6968,23 @@ export const contract = defineContract({
       }),
     },
     errorResponses: {
+      [Status.Forbidden]: z.object({ error: z.string() }),
+    },
+  },
+  // What happened in the user's chats that the desktop app notifies them of on their computer, beside what agents ask,
+  // which is in the chat list: what became due since `after`, the `at` of the last answer (without it, only what
+  // follows), of the `kinds` named, separated by commas (all without them). `nextInMs`: how long until the next one is
+  // due, null while none waits; the app also asks when something in the chats changed.
+  getDesktopNotices: {
+    type: "standard",
+    method: "GET",
+    path: "/desktop/notices",
+    query: z.object({ after: z.string().datetime().optional(), kinds: z.string().max(200).optional() }),
+    responses: {
+      [Status.OK]: z.object({ at: z.string(), notices: z.array(desktopNoticeSchema), nextInMs: z.number().int().nonnegative().nullable() }),
+    },
+    errorResponses: {
+      [Status.BadRequest]: z.object({ error: z.string() }),
       [Status.Forbidden]: z.object({ error: z.string() }),
     },
   },

@@ -41,7 +41,9 @@ export type DesktopCapability =
   /** `startTogether`. Not on Windows, where Octomerge Connect doesn't run. */
   | "start-together"
   /** The browser opens its Chrome when an agent first needs it, not when the browser starts. */
-  | "chrome-when-needed";
+  | "chrome-when-needed"
+  /** `AppSettings.chatNotifications`: what the app notifies of in the chats, kind by kind. */
+  | "chat-notifications";
 
 export type DesktopPlatform = "darwin" | "win32" | "linux";
 
@@ -71,8 +73,12 @@ export interface AppSettings {
   openAtLogin: boolean;
   /** Whether this platform and build can start the app at login. */
   openAtLoginSupported: boolean;
-  /** Notify when a chat newly asks something (the main process's notifications). */
+  /** Whether the app notifies of what a chat newly asks: `chatNotifications`' `questions`, while its `enabled` is on.
+   * Changing it changes those. The only switch of an app without the "chat-notifications" capability. */
   notifyQuestions: boolean;
+  /** What the app notifies of in the chats of every server it keeps, while its window isn't in front. Absent from apps
+   * without the "chat-notifications" capability. */
+  chatNotifications?: ChatNotificationSettings;
   /** Show the count of chats that need the person on the dock or taskbar icon and the tray icon. */
   badge: boolean;
   /** The servers allowed to install and run clients on this computer (each asked once, in a
@@ -84,6 +90,18 @@ export interface AppSettings {
    * front for a few minutes. Counts only where `UpdateStatus.unattended`. Absent from apps without the "auto-update"
    * capability. */
   updateAutomatically?: boolean;
+}
+
+/** The app's switches for its notifications from chats. `enabled` is the one over all of them: while it is off, the app
+ * tells nothing of the chats, and the others keep what they say. `questions`: an agent asks something. `messages`: an
+ * agent's own message. `finished`: a task finished and nobody looked at its chat for half a minute. `attention`: a chat
+ * stopped without being asked to. */
+export interface ChatNotificationSettings {
+  enabled: boolean;
+  questions: boolean;
+  messages: boolean;
+  finished: boolean;
+  attention: boolean;
 }
 
 /** What opens this computer's folders in an editor: Visual Studio Code, by its `vscode://` links, or an application
@@ -331,7 +349,7 @@ export type DesktopEvent =
   | { type: "macos-vms"; macosVms: MacosVms }
   | { type: "keep-awake"; keepAwake: KeepAwake }
   /** The tray, a notification, the app menu or a deep link asks the UI to show something. */
-  | { type: "navigate"; to: { view: "session"; sessionId: string } | { view: "new-chat" } | { view: "settings"; section?: "about" } | { view: "home" } }
+  | { type: "navigate"; to: { view: "session"; sessionId: string; notificationId?: string } | { view: "new-chat" } | { view: "settings"; section?: "about" } | { view: "home" } }
   /** An item of the app menu or tray menu that the UI handles. */
   | { type: "command"; command: "new-chat" | "find" | "settings" | "reload-data" };
 
@@ -420,8 +438,15 @@ export interface OttiDesktopBridge {
 
   // The app
   appSettings(): Promise<AppSettings>;
-  /** `editor` chooses between VS Code and the application chosen before; `editorName` renames that application. */
-  setAppSettings(settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge" | "updateAutomatically">> & { editor?: EditorSettings["use"]; editorName?: string }): Promise<AppSettings>;
+  /** `editor` chooses between VS Code and the application chosen before; `editorName` renames that application.
+   * `chatNotifications` changes the switches it names. */
+  setAppSettings(
+    settings: Partial<Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge" | "updateAutomatically">> & {
+      chatNotifications?: Partial<ChatNotificationSettings>;
+      editor?: EditorSettings["use"];
+      editorName?: string;
+    },
+  ): Promise<AppSettings>;
   /** Withdraws a server's permission to install and run clients here; its running clients stop. */
   revokeClientConsent(server: string): Promise<AppSettings>;
   updateStatus(): Promise<UpdateStatus>;

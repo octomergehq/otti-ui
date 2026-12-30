@@ -1,7 +1,7 @@
 /**
  * The app's own settings: the servers allowed to install and run clients on this computer (each asked once, in the
- * app's own dialog), opening at login, notifications and the badge. The app keeps them; the page shows and changes
- * them through the bridge.
+ * app's own dialog), opening at login and the badge. The app keeps them; the page shows and changes them through the
+ * bridge.
  */
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -85,9 +85,11 @@ export function ConsentSection() {
 
 type Toggle = keyof Pick<AppSettings, "openAtLogin" | "notifyQuestions" | "badge">;
 
-/** Open at login, notifications when a chat asks you something, and the badge on the app's icon. */
+/** Open at login, and the badge on the app's icon. What the app notifies of is in Settings → Notifications; an app from
+ * before that notifies only of what a chat asks, and has its one switch here. */
 export function AppSection() {
   const capable = useDesktopCapability("app-settings");
+  const choosesNotifications = useDesktopCapability("chat-notifications");
   const settings = useDesktopAppSettings();
   const [saving, setSaving] = useState<Toggle | null>(null);
   const tray = useDesktopInfo()?.platform === "darwin" ? "menu bar" : "tray";
@@ -115,13 +117,15 @@ export function AppSection() {
           disabled={!settings.openAtLoginSupported || saving !== null}
           onChange={(value) => void save("openAtLogin", value)}
         />
-        <SwitchRow
-          label="Notify me when a chat asks me something"
-          note="A question, environment values or an MCP server's request. The app notifies you even while its window is closed."
-          checked={settings.notifyQuestions}
-          disabled={saving !== null}
-          onChange={(value) => void save("notifyQuestions", value)}
-        />
+        {choosesNotifications ? null : (
+          <SwitchRow
+            label="Notify me when a chat asks me something"
+            note="A question, environment values or an MCP server's request. The app notifies you even while its window is closed."
+            checked={settings.notifyQuestions}
+            disabled={saving !== null}
+            onChange={(value) => void save("notifyQuestions", value)}
+          />
+        )}
         <SwitchRow
           label="Badge on the app icon"
           note={`The number of chats that need you, on the app's icon and in the ${tray}.`}

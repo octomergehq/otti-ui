@@ -8,6 +8,7 @@ import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { toast } from "@/components/ui/toast";
 import { frontendRelease } from "@/platform-lib/frontend-release";
+import { AGENT_NOTIFICATION_LINK_PARAM } from "../../../shared/agent-notifications";
 import { followAgentsApproval } from "./approved-agents";
 import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent, type SignInState } from "./bridge";
 import { desktopSession } from "./session";
@@ -78,7 +79,8 @@ export function DesktopIntegration() {
       onDesktopEvent((event: DesktopEvent) => {
         if (event.type === "navigate") {
           const to = event.to;
-          if (to.view === "session") void navigate({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: to.sessionId } });
+          if (to.view === "session")
+            void navigate({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: to.sessionId }, search: to.notificationId ? { [AGENT_NOTIFICATION_LINK_PARAM]: to.notificationId } : undefined });
           else if (to.view === "new-chat") void navigate({ to: APP_ROUTE_PATHS.newChat });
           else if (to.view === "settings") void navigate({ to: APP_ROUTE_PATHS.settingsThisComputer, ...(to.section === "about" ? { hash: "about" } : {}) });
           else void navigate({ to: APP_ROUTE_PATHS.home });

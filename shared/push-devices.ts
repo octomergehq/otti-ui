@@ -1,6 +1,6 @@
 /**
- * The phone apps' push devices and notifications: the shapes the apps, the web's Settings and
- * the server share.
+ * The phone apps' push devices and notifications, and what the desktop app notifies of: the shapes the apps, the web's
+ * Settings and the server share.
  */
 import { z } from "zod";
 
@@ -19,6 +19,23 @@ export type PushPermission = (typeof PUSH_PERMISSIONS)[number];
 /** What a push tells: an agent asks something, a task finished, an agent's message, a chat that stopped. */
 export const PUSH_KINDS = ["question", "finished", "message", "attention"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
+
+/** Of these, what the desktop app asks the server for (`GET /api/desktop/notices`): what agents ask is in its chat list. */
+export const DESKTOP_NOTICE_KINDS = ["message", "finished", "attention"] as const satisfies readonly PushKind[];
+export type DesktopNoticeKind = (typeof DESKTOP_NOTICE_KINDS)[number];
+export const desktopNoticeSchema = z.object({
+  /** The same whenever the notice is told again. */
+  id: z.string(),
+  kind: z.enum(DESKTOP_NOTICE_KINDS),
+  sessionId: z.string(),
+  /** The chat's name. */
+  title: z.string(),
+  /** The agent's message, the start of its last reply, or why the chat stopped: plain text, of several lines at times. */
+  body: z.string(),
+  /** The agent's message, which its chat shows in full when it is opened with it (`?notification=`). */
+  notificationId: z.string().optional(),
+});
+export type DesktopNotice = z.infer<typeof desktopNoticeSchema>;
 
 /** A device's switches. `enabled` is the one over all of them: off, the device is told nothing of the user's chats, and the
  * others keep what they say. `insteadOfEmail`: while the device takes a kind, that kind's emails are not sent. */

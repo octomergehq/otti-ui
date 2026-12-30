@@ -1,9 +1,9 @@
 /**
  * Agent notification modal: when the user opens a conversation from an agent
- * notification email or phone push (`?notification=<id>`), the chat loads the
- * notification from the server and shows its full subject and text in a modal,
- * taking `?notification=` out of the address bar so a reload or Back does not
- * reopen it.
+ * notification email, a phone's push or the desktop app's notification
+ * (`?notification=<id>`), the chat loads the notification from the server and
+ * shows its full subject and text in a modal, taking `?notification=` out of
+ * the address bar so a reload or Back does not reopen it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "@richie-router/react";
@@ -59,7 +59,8 @@ export function AgentNotificationDialog({ sessionId, notificationId, onClose, on
 
   const notification = query.data?.status === 200 ? query.data.payload : null;
   const notFound = isErrorResponse(query.error) && (query.error.status === 404 || query.error.status === 400);
-  const DeliveryIcon = notification?.delivery === "phone" ? Smartphone : notification?.delivery === "email_and_phone" ? Bell : Mail;
+  const delivery = notification?.delivery;
+  const DeliveryIcon = !notification || delivery === "email" ? Mail : delivery === "phone" ? Smartphone : Bell;
   const timestamp = notification ? formatConversationTimestamp(notification.requestedAt) : null;
 
   const pendingReveal = useRef<string | null>(null);
@@ -116,14 +117,12 @@ export function AgentNotificationDialog({ sessionId, notificationId, onClose, on
           <DialogDescription className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {notification ? (
               <>
-                {DELIVERY_LABEL[notification.delivery]}
+                {delivery ? DELIVERY_LABEL[delivery] : null}
+                {delivery && timestamp ? " · " : null}
                 {timestamp ? (
-                  <>
-                    {" · "}
-                    <time dateTime={notification.requestedAt} title={formatDateTime(notification.requestedAt)}>
-                      {timestamp}
-                    </time>
-                  </>
+                  <time dateTime={notification.requestedAt} title={formatDateTime(notification.requestedAt)}>
+                    {timestamp}
+                  </time>
                 ) : null}
               </>
             ) : notFound ? (
