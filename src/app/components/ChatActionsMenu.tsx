@@ -7,7 +7,8 @@
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
  * own address), Commands… (the chat's commands, running and the last finished,
  * in the header and the preview), Usage & cost…, View
- * text, Files… (the conversation's files and the images its model saw) and completion notifications; on a row of the list also its branch's group (`useBranchMenu`:
+ * text, Files… (the conversation's files and the images its model saw) and Mute chat (a main session's, with its
+ * sub-agents); on a row of the list also its branch's group (`useBranchMenu`:
  * Code, Git, Shell, Share…, Archive branch…, Delete branch…), then Delete chat…. A row's menu is a sheet on a phone
  * (`RowMenu`). A workspace chat has no branch, so no branch's group; its Share… shares the session alone. It acts on its one session:
  * several at once are the session table's (All chats). It is the menu of the user's own sessions: a teammate's
@@ -15,10 +16,10 @@
  *
  * An archived session's menu has Unarchive chat in Archive chat's place, on the same key, and leaves
  * out what would change or prompt it: Pin, Mark as unread, Preview, Compact context…, New chat in same branch,
- * Detach from parent…, Share…, its notifications and its branch's group. Fork chat stays: a fork is a
+ * Detach from parent…, Share…, Mute chat and its branch's group. Fork chat stays: a fork is a
  * conversation of its own.
  *
- * A chat on a team's own workers has it for every member, without Share… and the notifications, which are one
+ * A chat on a team's own workers has it for every member, without Share… and Mute chat, which is one
  * person's; Delete chat… is its starter's and the team's admins'.
  *
  * On a phone the top bar shows only the way back, the chat's name, project and branch, the button that opens the chat's
@@ -29,10 +30,10 @@
  * phone too, where it opens the modal at them, and not beside the sidebar, whose Pinned they are.
  *
  * On a large desktop the header's menu (`sidebar`) keeps the verbs and
- * Notify me on completion: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
+ * Mute chat: what is watched rather than done moves beside what it acts on, in the chat's sidebar (Usage &
  * cost… to Usage, Files… to Files, Commands… to Commands) and New chat in same branch is the header's New chat.
  * Compact context… is a verb and stays, though Usage has it too, as Compact now… beside the context it shrinks. Its
- * groups: the conversation (Rename to Archive chat, Detach from parent…, Copy link, Share…), Notify me on completion, the
+ * groups: the conversation (Rename to Archive chat, Detach from parent…, Copy link, Share…), Mute chat, the
  * transcript (Compact context…, Fork chat, Search chat, Expand all tool work, View text), the branch,
  * Delete chat….
  */
@@ -92,7 +93,7 @@ import type { SessionTarget } from "../../../shared/session-target";
 import { useChatAttention } from "./chat-attention";
 import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
 import { useChatSearchControl } from "@/app/chat/chat-search-state";
-import { ChatNotificationMenuItem } from "./ChatNotificationMenuItem";
+import { ChatMuteMenuItem } from "./ChatMuteMenuItem";
 import { useSidebarPins } from "./sidebar-pins";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
 import type { SubagentLocation } from "./session-family";
@@ -444,6 +445,9 @@ export function ChatActionsMenu({
         {team.name}
       </MenuItem>
     ) : null;
+  // Mute chat brings its own separator. An archived session tells nobody anything, a team's own tells whom it works for,
+  // and a sub-agent is muted with its chat.
+  const muteItem = listed && !archived && !team ? <ChatMuteMenuItem key={chat.id} sessionId={chat.id} /> : null;
   const viewTextItem = (
     <MenuItem icon={<FileText />} href={getChatSessionTextHref(chat.target, chat.id)} external>
       View text
@@ -575,9 +579,8 @@ export function ChatActionsMenu({
           {detachItem}
           {copyLinkItem}
           {shareItem}
-          {/* Notify me on completion, on a large desktop too: a group of its own (it brings its separator; nothing where
-              the installation sends no email, and an archived session sends none). */}
-          {archived || team ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          {/* Mute chat, on a large desktop too: a group of its own. */}
+          {muteItem}
           <MenuSeparator />
           {compactItem}
           {forkItem}
@@ -607,9 +610,7 @@ export function ChatActionsMenu({
               Files…
             </MenuItem>
           )}
-          {/* It brings its own separator, and nothing at all where the installation sends no email. An archived session
-              sends none. */}
-          {archived || team ? null : <ChatNotificationMenuItem key={chat.id} sessionId={chat.id} />}
+          {muteItem}
           {!row ? (
             <>
               <MenuSeparator />

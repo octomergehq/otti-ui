@@ -184,9 +184,9 @@ export function chatReducer(state: ChatSession, action: HeroChatAction): ChatSes
       // Ordered independently of the conversation: a snapshot read before a
       // preference write committed must not revert it. A server without
       // revisions reports 0, which keeps the previous last-snapshot-wins behaviour.
-      const shouldAdoptNotification = (session.notificationRevision ?? 0) >= (state.notificationRevision ?? 0);
-      const sendEmailNotification = shouldAdoptNotification ? session.sendEmailNotification : state.sendEmailNotification;
-      const notificationRevision = shouldAdoptNotification ? session.notificationRevision ?? 0 : state.notificationRevision ?? 0;
+      const shouldAdoptMute = (session.muteRevision ?? 0) >= (state.muteRevision ?? 0);
+      const muted = shouldAdoptMute ? session.muted : state.muted;
+      const muteRevision = shouldAdoptMute ? session.muteRevision ?? 0 : state.muteRevision ?? 0;
       const agentRunning = shouldAdoptConversation
         ? session.agentRunning
         : shouldAdoptStatus
@@ -200,8 +200,8 @@ export function chatReducer(state: ChatSession, action: HeroChatAction): ChatSes
         agentRunning,
         status,
         statusVersion,
-        sendEmailNotification,
-        notificationRevision,
+        muted,
+        muteRevision,
         streaming,
         queuedMessages,
         queueVersion,

@@ -45,7 +45,7 @@ export type SessionMessageDelivery = {
   blocker: SessionMessageBlocker | null;
 };
 
-export type ChatNotificationPreference = { enabled: boolean; revision: number };
+export type ChatMutePreference = { muted: boolean; revision: number };
 
 export type ChatSession = {
   pendingWorker?: import("./session-transfer").SessionTransfer | null;
@@ -57,13 +57,13 @@ export type ChatSession = {
   /** Server-issued monotonic version for ordering transient status snapshots and events. */
   statusVersion: number;
   streaming: StreamingState | null;
-  /** Completion-email opt-in. */
-  sendEmailNotification: boolean;
+  /** Mute chat: nothing of the chat and its sub-agents reaches its owner by email or on their phones. */
+  muted?: boolean;
   /**
-   * Increases with every persisted opt-in change and orders PUT receipts against
+   * Increases with every persisted change of `muted` and orders PUT receipts against
    * snapshots. Additive for blue-green overlap: absent from an older server (0).
    */
-  notificationRevision?: number;
+  muteRevision?: number;
   queuedMessages: QueuedMessages;
   queueVersion: QueueVersion;
   /** Derived from conversation - true if there are pending tool calls (excluding ask_user_questions) */

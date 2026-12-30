@@ -19,6 +19,7 @@ const NOT_SENT: Readonly<Record<string, string>> = {
   mail_off: "Not emailed: this installation doesn't send email",
   rate_limited: "Not emailed: daily email limit reached",
   no_email: "Not emailed: no verified email address",
+  paused: "Not emailed: no chat sends emails right now",
   disabled: "Not emailed: they turned these emails off",
   emailed_recently: "Not emailed again: they got one about this chat in the last 24 hours",
 };

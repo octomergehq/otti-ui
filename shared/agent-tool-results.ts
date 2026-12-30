@@ -509,7 +509,8 @@ export type SendNotificationResult =
   | {
       type: "send_notification";
       status: "not_sent";
-      reason: "email_unavailable" | "no_verified_email" | "disabled" | "subagent" | "duplicate" | "rate_limited" | "interrupted";
+      /** `muted`: the user muted the chat. `paused`: the installation's chats email nobody for now. */
+      reason: "email_unavailable" | "paused" | "no_verified_email" | "disabled" | "muted" | "subagent" | "duplicate" | "rate_limited" | "interrupted";
       message: string;
       /** The earlier notification a duplicate repeats. */
       notificationId?: string;

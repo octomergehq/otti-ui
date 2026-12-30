@@ -42,8 +42,8 @@ export function acquireChatSessionClient(options: {
   clients.set(key, client);
   for (const [retainedKey, retained] of clients) {
     if (clients.size <= MAX_RETAINED_CLIENTS) break;
-    // Opening sidebar notification menus must not evict the live chat or a save in flight.
-    if (retained === client || retained.isConnected() || retained.getNotificationPreference().pending) continue;
+    // Opening the menus of the sidebar's chats must not evict the live chat or a save in flight.
+    if (retained === client || retained.isConnected() || retained.getMutePreference().pending) continue;
     clients.delete(retainedKey);
     retained.disconnect();
   }

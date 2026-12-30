@@ -20,16 +20,13 @@ export type PushPermission = (typeof PUSH_PERMISSIONS)[number];
 export const PUSH_KINDS = ["question", "finished", "message", "attention"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
-/** Which finished tasks a device is told about: every top-level chat of the user's (`mine`), only chats with Notify me
- * on completion (`asked`), or none. */
-export const PUSH_FINISHED_MODES = ["mine", "asked", "never"] as const;
-export type PushFinishedMode = (typeof PUSH_FINISHED_MODES)[number];
-
-/** A device's switches. `insteadOfEmail`: while the device takes a kind, that kind's emails are not sent. */
+/** A device's switches. `enabled` is the one over all of them: off, the device is told nothing of the user's chats, and the
+ * others keep what they say. `insteadOfEmail`: while the device takes a kind, that kind's emails are not sent. */
 export const pushDeviceSettingsSchema = z
   .object({
+    enabled: z.boolean(),
     questions: z.boolean(),
-    finished: z.enum(PUSH_FINISHED_MODES),
+    finished: z.boolean(),
     messages: z.boolean(),
     attention: z.boolean(),
     insteadOfEmail: z.boolean(),
@@ -38,8 +35,9 @@ export const pushDeviceSettingsSchema = z
 export type PushDeviceSettings = z.infer<typeof pushDeviceSettingsSchema>;
 
 export const PUSH_DEVICE_DEFAULT_SETTINGS: PushDeviceSettings = Object.freeze({
+  enabled: true,
   questions: true,
-  finished: "mine",
+  finished: true,
   messages: true,
   attention: true,
   insteadOfEmail: true,
@@ -49,15 +47,15 @@ export const PUSH_DEVICE_DEFAULT_SETTINGS: PushDeviceSettings = Object.freeze({
 export function readPushDeviceSettings(value: unknown): PushDeviceSettings {
   const record = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const settings = { ...PUSH_DEVICE_DEFAULT_SETTINGS };
-  for (const key of ["questions", "messages", "attention", "insteadOfEmail"] as const) if (typeof record[key] === "boolean") settings[key] = record[key];
-  if ((PUSH_FINISHED_MODES as readonly unknown[]).includes(record.finished)) settings.finished = record.finished as PushFinishedMode;
+  for (const key of ["enabled", "questions", "finished", "messages", "attention", "insteadOfEmail"] as const) if (typeof record[key] === "boolean") settings[key] = record[key];
   return settings;
 }
 
-/** Whether a device with these settings takes pushes of `kind`: for `finished`, of any chat (`mine` or `asked`). */
+/** Whether a device with these settings takes pushes of `kind`. */
 export function pushSettingsTake(settings: PushDeviceSettings, kind: PushKind): boolean {
+  if (!settings.enabled) return false;
   if (kind === "question") return settings.questions;
-  if (kind === "finished") return settings.finished !== "never";
+  if (kind === "finished") return settings.finished;
   if (kind === "message") return settings.messages;
   return settings.attention;
 }

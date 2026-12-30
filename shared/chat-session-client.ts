@@ -1,4 +1,4 @@
-import type { ChatNotificationPreference, ChatSession } from "./chat-session";
+import type { ChatMutePreference, ChatSession } from "./chat-session";
 import type { ResponseNode } from "./conversation";
 import type { UserMessagePayload } from "./user-message";
 import type { SendChatSessionMessageAck } from "./chat-send";
@@ -276,8 +276,7 @@ export class ChatSessionClient {
   private pinning = new Map<string, boolean>();
   /** Counts this client's pins and unpins as they start and end: a poll that was in flight across one keeps the pins it left. */
   private pinChanges = 0;
-  private notification: OptimisticPreference<boolean>;
-  private notificationListeners = new Set<(view: PreferenceView<boolean>) => void>();
+  private mute: OptimisticPreference<boolean>;
   /** Revision of the last server conversation applied to the view. */
   private syncRevision: number;
   /** Increases whenever a server response replaces or patches the view. */
@@ -377,23 +376,16 @@ export class ChatSessionClient {
     this.state = { ...initial, conversation: this.normalize(initial.conversation) };
     this.through = this.state.conversation.window.path.through;
     this.syncRevision = session.conversation.revision ?? 0;
-    this.notification = new OptimisticPreference<boolean>({
-      confirmed: { value: this.state.sendEmailNotification, revision: this.state.notificationRevision ?? 0 },
+    this.mute = new OptimisticPreference<boolean>({
+      confirmed: { value: this.state.muted ?? false, revision: this.state.muteRevision ?? 0 },
       now: options.now,
-      write: async (enabled) => {
-        const receipt = await this.request("/notification", "PUT", { enabled }) as Partial<ChatNotificationPreference>;
-        // A server from before revisioned receipts answers `{ success: true }`
-        // during blue-green overlap: its success still confirms the absolute value.
-        return typeof receipt.enabled === "boolean" && typeof receipt.revision === "number"
-          ? { value: receipt.enabled, revision: receipt.revision }
-          : { value: enabled, revision: this.notification.view().revision };
+      write: async (muted) => {
+        const receipt = await this.request("/mute", "PUT", { muted }) as ChatMutePreference;
+        return { value: receipt.muted, revision: receipt.revision };
       },
-      onChange: (view) => {
-        this.set({ ...this.state, sendEmailNotification: view.value, notificationRevision: view.revision });
-        for (const listener of this.notificationListeners) listener(view);
-      },
+      onChange: (view) => this.set({ ...this.state, muted: view.value, muteRevision: view.revision }),
       onError: (error, attempted) => this.fail(new Error(
-        `Could not ${attempted ? "turn on" : "turn off"} completion notifications: ${error instanceof Error ? error.message : String(error)}. The switch shows the saved setting; try again.`,
+        `Could not ${attempted ? "mute" : "unmute"} the chat: ${error instanceof Error ? error.message : String(error)}. The switch shows the saved setting; try again.`,
       )),
     });
     // Only the owner's transport resends an unacknowledged message; a team
@@ -572,9 +564,9 @@ export class ChatSessionClient {
   private publish(next: WindowedChatSession, source: ChatSession) {
     if (!this.stopRequest && !next.agentRunning && ["idle", "stopped", "aborted", "error", "paused"].includes(next.status?.status ?? "")) this.stopRequested = false;
     // Confirmed state follows the snapshot only if it is not older; pending intent keeps overlaying it.
-    this.notification.observe({ value: source.sendEmailNotification, revision: source.notificationRevision ?? 0 });
-    const preference = this.notification.view();
-    const visible = { ...next, sendEmailNotification: preference.value, notificationRevision: preference.revision, queuedMessages: this.queuedView(next.queuedMessages), pins: this.pinsView(next.pins) };
+    this.mute.observe({ value: source.muted ?? false, revision: source.muteRevision ?? 0 });
+    const mute = this.mute.view();
+    const visible = { ...next, muted: mute.value, muteRevision: mute.revision, queuedMessages: this.queuedView(next.queuedMessages), pins: this.pinsView(next.pins) };
     const shown = keepUnchanged(this.state, this.stopRequested ? { ...visible, status: { status: "stopping" } } : visible);
     if (shown !== this.state) this.set(shown);
   }
@@ -790,7 +782,7 @@ export class ChatSessionClient {
   /** What a poll can change: the view's revision and the versioned session facts. */
   private changeMark() {
     const state = this.state;
-    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.notificationRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${(state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",")}:${(state.pins ?? []).map((pin) => pin.itemId).join(",")}`;
+    return `${this.syncRevision}:${state.statusVersion ?? ""}:${state.queueVersion?.revision ?? ""}:${state.muteRevision ?? ""}:${state.status?.status ?? ""}:${state.workerLabel ?? ""}:${(state.drafts ?? []).map((draft) => `${draft.id}.${draft.revision}`).join(",")}:${(state.pins ?? []).map((pin) => pin.itemId).join(",")}`;
   }
   /**
    * Show the branch through `itemId` (a branch alternative), keeping the shared
@@ -1463,19 +1455,15 @@ export class ChatSessionClient {
       });
   }
   /**
-   * Optimistic, latest-intent-wins completion-email preference: the
+   * Optimistic, latest-intent-wins Mute chat: the
    * switch changes immediately, writes are serialized absolute values, an
    * immediate revert is treated as an accidental double-click, and a failed
    * write rolls back to the last confirmed server state with an error.
    */
-  setSendEmailNotification(enabled: boolean) {
-    this.notification.set(enabled);
+  setMuted(muted: boolean) {
+    this.mute.set(muted);
   }
-  getNotificationPreference(): PreferenceView<boolean> {
-    return this.notification.view();
-  }
-  onNotificationPreference(listener: (view: PreferenceView<boolean>) => void) {
-    this.notificationListeners.add(listener);
-    return () => { this.notificationListeners.delete(listener); };
+  getMutePreference(): PreferenceView<boolean> {
+    return this.mute.view();
   }
 }

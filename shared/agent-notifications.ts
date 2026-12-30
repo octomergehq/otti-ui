@@ -1,7 +1,5 @@
-/** Agent notification emails, stopped-chat emails, question emails and
- * shared-chat emails: the account preferences and the limits r5d enforces. Pure
- * constants and helpers, shared by the runtime, the settings API and the
- * Settings page. */
+/** The emails a chat sends: the account's switches and the limits the server enforces. Pure constants and helpers,
+ * shared by the runtime, the settings API and the Settings page. */
 
 /** `user.settings` is JSON text; anything unreadable counts as no preferences. */
 export function parseAccountSettings(value: unknown): unknown {
@@ -13,28 +11,22 @@ export function parseAccountSettings(value: unknown): unknown {
   }
 }
 
-/** Emails from agents are on unless the account turned them off. */
-export function agentEmailNotificationsEnabled(settings: unknown): boolean {
-  return !(settings && typeof settings === "object" && "agentEmailNotifications" in settings && settings.agentEmailNotifications === false);
-}
+/** The kinds of emails a chat sends, each by the account setting that turns it on and off: an agent asks something, an
+ * agent's own message, a finished task, a chat that stopped without being asked to, and a chat that someone shared. */
+export const CHAT_EMAIL_KINDS = ["questionEmails", "agentEmailNotifications", "finishedChatEmails", "stoppedChatEmails", "sharedChatEmails"] as const;
+export type ChatEmailKind = (typeof CHAT_EMAIL_KINDS)[number];
 
-/** Emails about a chat that stopped without the user asking are on
- * unless the account turned them off. */
-export function stoppedChatEmailsEnabled(settings: unknown): boolean {
-  return !(settings && typeof settings === "object" && "stoppedChatEmails" in settings && settings.stoppedChatEmails === false);
-}
+const setting = (settings: unknown, name: string): unknown => (settings && typeof settings === "object" ? (settings as Record<string, unknown>)[name] : undefined);
 
-/** Emails about an agent asking the user something are on unless the
- * account turned them off. */
-export function questionEmailsEnabled(settings: unknown): boolean {
-  return !(settings && typeof settings === "object" && "questionEmails" in settings && settings.questionEmails === false);
-}
-
-/** Emails that tell someone a chat was shared with them are on unless the
- * account turned them off. */
-export function sharedChatEmailsEnabled(settings: unknown): boolean {
-  return !(settings && typeof settings === "object" && "sharedChatEmails" in settings && settings.sharedChatEmails === false);
-}
+/** The switch over all emails from chats, on until the account turned it off. Off, a chat emails nothing, and the kinds'
+ * own switches keep what they say for when it is on again. */
+export const chatEmailsEnabled = (settings: unknown): boolean => setting(settings, "chatEmails") !== false;
+/** What a kind's own switch says, whatever the one over all of them does: Settings shows it. Each is on until the account
+ * turned it off, but the one for finished tasks, which is off until the account turned it on. */
+export const chatEmailKindOn = (settings: unknown, kind: ChatEmailKind): boolean =>
+  kind === "finishedChatEmails" ? setting(settings, kind) === true : setting(settings, kind) !== false;
+/** Whether the account gets the emails of a kind: its switch and the one over all of them are on. */
+export const chatEmailKindEnabled = (settings: unknown, kind: ChatEmailKind): boolean => chatEmailsEnabled(settings) && chatEmailKindOn(settings, kind);
 
 /** A request to the user is emailed once it has been open this long:
  * a user who answers at once gets no email. */
@@ -56,8 +48,10 @@ export const AGENT_NOTIFICATION_LIMITS = {
   duplicateWindowMs: 24 * 60 * 60_000,
 } as const;
 
-/** A "Notify me on completion" email is not sent when an agent notification
- * from the same run was sent at most this long before the run finished. */
+/** A finished task is emailed once its chat has gone unseen for this long after it: whoever watches it gets no email. */
+export const FINISHED_EMAIL_GRACE_MS = 60_000;
+/** Nor is it when an agent notification from the same run was sent at most
+ * this long before the run finished: that message stands for the run. */
 export const AGENT_NOTIFICATION_COMPLETION_WINDOW_MS = 10 * 60_000;
 
 /** Query parameter on a conversation URL that opens an agent notification modal. */

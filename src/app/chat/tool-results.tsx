@@ -1843,7 +1843,9 @@ function ReportPlatformBugResultView({ result }: { result: ReportPlatformBugResu
 const NOTIFICATION_NOT_SENT: Record<Extract<SendNotificationResult, { status: "not_sent" }>["reason"], string> = {
   email_unavailable: `email is not configured for this ${PRODUCT_NAME} installation`,
   no_verified_email: "your account has no verified email address",
-  disabled: "agent notification emails are turned off in Settings",
+  paused: "no chat sends emails right now",
+  disabled: "these emails are turned off in Settings",
+  muted: "you muted this chat",
   subagent: "sub-agents report to the agent that started them",
   duplicate: "the same notification was already sent from this chat",
   rate_limited: "the notification limit was reached",

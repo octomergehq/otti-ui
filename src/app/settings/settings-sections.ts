@@ -116,7 +116,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
       { id: "appearance", title: "Appearance", path: APP_ROUTE_PATHS.settingsAppearance, icon: SunMoon, summary: "Light, dark or system color mode" },
       // Beside the chats, not in their place: the page shows what it changes.
       { id: "sidebar", title: "Sidebar", path: APP_ROUTE_PATHS.sidebar, icon: PanelLeft, summary: "How your chats are laid out", keywords: ["inbox", "sections", "layout"] },
-      { id: "notifications", title: "Notifications", path: APP_ROUTE_PATHS.settingsNotifications, icon: Bell, summary: "Emails from agents and stopped chats" },
+      { id: "notifications", title: "Notifications", path: APP_ROUTE_PATHS.settingsNotifications, icon: Bell, summary: "Emails and phones" },
       {
         id: "sign-in-methods",
         title: "Sign-in methods",

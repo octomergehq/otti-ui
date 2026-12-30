@@ -2612,8 +2612,12 @@ const settingsSchema = z.object({
   // (`custom`, null: none), else the sign-in's name and verified email
   // (`signIn`, null without a verified email).
   gitIdentity: z.object({ custom: gitIdentitySchema.nullable(), signIn: gitIdentitySchema.nullable() }).optional(),
+  // The switch over all emails from chats, on by default. Off, the ones below keep what they say and nothing is sent.
+  chatEmails: z.boolean().default(true),
   // Agents may email the signed-in user through send_notification. On by default.
   agentEmailNotifications: z.boolean().default(true),
+  // r5d emails the user when a task finished and they haven't looked at its chat. Off by default.
+  finishedChatEmails: z.boolean().default(false),
   // r5d emails the owner when a chat stops without being asked to. On by default.
   stoppedChatEmails: z.boolean().default(true),
   // r5d emails the owner when an agent asks them something. On by default.
@@ -2653,6 +2657,10 @@ const settingsSchema = z.object({
   // renders the new-project sources, Settings → Git and a project's remote from them.
   installation: z.object({
     email: z.boolean(),
+    // Whether chats email people now: an administrator can turn that off for everybody.
+    chatEmails: z.boolean().default(true),
+    // Whether it notifies the phones people signed in on.
+    push: z.boolean().default(false),
     internalHosts: z.boolean(),
     gitCoAuthor: z.object({ name: z.string(), email: z.string() }).nullable(),
     gitProviders: z.array(gitProviderDescriptorSchema),
@@ -2996,8 +3004,8 @@ const chatSessionSchema = z.object({
   status: agentStatusSchema,
   statusVersion: z.number().int().nonnegative(),
   streaming: streamingStateSchema,
-  sendEmailNotification: z.boolean(),
-  notificationRevision: z.number().int().nonnegative().default(0),
+  muted: z.boolean().default(false),
+  muteRevision: z.number().int().nonnegative().default(0),
   queuedMessages: z.array(queuedMessageSchema),
   queueVersion: queueVersionSchema,
   hasPendingTools: z.boolean(),
@@ -6763,7 +6771,9 @@ export const contract = defineContract({
       r5dCoAuthorEnabled: z.boolean().optional(),
       // The account's Git identity (Settings → Git); null goes back to the sign-in's name and verified email.
       gitIdentity: gitIdentityInputSchema.nullable().optional(),
+      chatEmails: z.boolean().optional(),
       agentEmailNotifications: z.boolean().optional(),
+      finishedChatEmails: z.boolean().optional(),
       stoppedChatEmails: z.boolean().optional(),
       questionEmails: z.boolean().optional(),
       sharedChatEmails: z.boolean().optional(),
@@ -8922,14 +8932,15 @@ export const contract = defineContract({
       [Status.BadRequest]: z.object({ error: z.string() }),
     },
   },
-  setChatSessionNotification: {
+  // Mute chat: nothing of the chat and its sub-agents reaches its owner by email or on their phones. In the app only.
+  setChatSessionMute: {
     type: "standard",
     method: "PUT",
-    path: "/sessions/:sessionId/notification",
+    path: "/sessions/:sessionId/mute",
     params: z.object({ sessionId: z.string() }),
-    body: z.object({ enabled: z.boolean() }),
+    body: z.object({ muted: z.boolean() }).strict(),
     responses: {
-      [Status.OK]: z.object({ success: z.boolean() }),
+      [Status.OK]: z.object({ muted: z.boolean(), revision: z.number().int().nonnegative() }),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),

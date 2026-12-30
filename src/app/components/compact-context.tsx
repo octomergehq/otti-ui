@@ -43,7 +43,7 @@ export function useCompactingNow(sessionId: string): boolean {
   const query = api.getChatSession.useQuery({
     // Only without the chat's transport; a chat this tab deleted, whose transport went with it, isn't asked for again.
     ...chatSessionQueryOptions(sessionId, { enabled: !live }),
-    // What it does now, not when its window was last read (Notify me on completion reads the same query).
+    // What it does now, not when its window was last read (Mute chat reads the same query).
     staleTime: 0,
   });
   const status = live ? liveStatus : query.data?.status === 200 ? query.data.payload.status?.status : undefined;

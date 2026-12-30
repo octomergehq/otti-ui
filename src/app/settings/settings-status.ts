@@ -10,6 +10,7 @@ import { formatShortDate, planName } from "@/app/billing/billing-format";
 import { authClient } from "@/platform-lib/auth-client";
 import { useThemeState } from "@/platform-hooks/use-theme";
 import { parseThemePreference, themePreferenceLabel } from "@/platform-lib/theme";
+import { CHAT_EMAIL_KINDS } from "../../../shared/agent-notifications";
 import { modelLabel } from "../../../shared/model-catalog";
 import { signInMethodList } from "../../../shared/signup";
 import type { SettingsPageId } from "./settings-sections";
@@ -166,22 +167,18 @@ export function useSettingsStatus({ poll }: { poll: boolean }): Partial<Record<S
   }
 
   if (settings.data?.status === 200) {
-    const { agentEmailNotifications, stoppedChatEmails, questionEmails, sharedChatEmails, installation, theme: rawTheme } = settings.data.payload;
+    const { payload } = settings.data;
+    const { installation, theme: rawTheme } = payload;
     const theme = parseThemePreference(rawTheme) ?? "system";
     status.appearance = {
       text: theme === "system" ? `System · ${systemTheme === "dark" ? "Dark" : "Light"}` : themePreferenceLabel(theme),
       tone: "muted",
     };
-    const emails = [agentEmailNotifications, stoppedChatEmails, questionEmails, sharedChatEmails];
-    const on = emails.filter(Boolean).length;
+    const emails = payload.chatEmails && CHAT_EMAIL_KINDS.some((kind) => payload[kind]);
     // Mail off for the whole installation: the account's choices don't matter.
     status.notifications = installation?.email === false
       ? { text: "Installation sends no email", tone: "muted" }
-      : on === emails.length
-        ? { text: "Emails on", tone: "muted" }
-        : on
-          ? { text: "Some emails on", tone: "muted" }
-          : { text: "Emails off", tone: "muted" };
+      : { text: emails ? "Emails on" : "Emails off", tone: "muted" };
     // Help improve r5d, where the installation records usage analytics.
     const { usageAnalytics } = settings.data.payload;
     if (usageAnalytics.offered) status.privacy = { text: usageAnalytics.share ? `Help improve ${PRODUCT_NAME}: on` : `Help improve ${PRODUCT_NAME}: off`, tone: "muted" };
