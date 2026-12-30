@@ -27,10 +27,10 @@ folded away with them, while it works and afterwards. Showing them changes nothi
 next step.
 
 Opus 5.6 and Sonnet 5.6 write short updates as ordinary text, which shows on any connection. Only their longer
-updates come as thinking blocks, and an Anthropic API key connection doesn't ask Anthropic to fill those in. With
-these models you see most of their notes whatever the connection. What's left is getting Claude to write them, and to
-keep them short. Anthropic notes that Opus 5.6 can start calling tools before it tells you its plan, and that Sonnet
-5.6 can make many tool calls before it says anything.
+updates come as thinking blocks, and an Anthropic API key connection asks Anthropic to fill those in too. With these
+models you see their notes on either connection, the longer ones as a summary. What's left is getting Claude to write
+them, and to keep them short. Anthropic notes that Opus 5.6 can start calling tools before it tells you its plan, and
+that Sonnet 5.6 can make many tool calls before it says anything.
 
 ## Two percent
 
