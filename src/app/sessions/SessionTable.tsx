@@ -100,10 +100,12 @@ const PAGE = 50;
 const NO_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state: null };
 const EMPTY_PAGES: ReadonlyMap<string, number> = new Map();
 const EMPTY_IDS: ReadonlySet<string> = new Set();
-/** A group read alone: its row, how many of its rows it lists, and whether it was opened at every level (Alt-click),
- * which keeps it read until its groups open. */
-type GroupRequest = { key: string; count: number; deep?: boolean };
+/** A group read alone: its row, how many of its rows it lists, when the page it was missing from had been read
+ * (`pageAt`), and whether it was opened at every level (Alt-click), which keeps it read until its groups open. */
+type GroupRequest = { key: string; count: number; pageAt: number; deep?: boolean };
 const NO_REQUESTS: ReadonlyArray<GroupRequest> = [];
+/** The keys of the rows whose groups are open. */
+const openRows = (lines: readonly TableLine[]) => lines.flatMap((line) => (line.type === "row" && line.open ? [line.key] : []));
 
 /** A plain column's header. */
 function Header({ children, className }: { children?: ReactNode; className: string }) {
@@ -321,36 +323,45 @@ export function SessionTable({
   const { lines, missing } = useMemo(() => tableLines(stableStore, isOpen, need), [stableStore, isOpen, need]);
 
   // What the page holds by itself: a group read alone is read until the page, read again since, holds it and every open
-  // group under it (`pageNeeds`: the groups it doesn't, and the rows above them).
+  // group under it. `pageNeeds`: the open groups the page's answer, laid out alone, lists without their rows or doesn't
+  // list at all, and the rows above them.
+  const pageAt = query.dataUpdatedAt;
   const pageStore = useMemo(() => tableStore(data, 0, []), [data]);
   const pageNeeds = useMemo(() => {
+    const page = tableLines(pageStore, isOpen, need);
+    const lacks = new Set(page.missing.map(({ key }) => key));
+    const lists = new Set(openRows(page.lines));
+    for (const key of openRows(lines)) if (!lists.has(key)) lacks.add(key);
     const needs = new Set<string>();
-    for (const { key } of tableLines(pageStore, isOpen, need).missing)
-      for (let at: string | null = key; at && !needs.has(at); at = rowsByKey.get(at)?.parentKey ?? null) needs.add(at);
+    for (const key of lacks) for (let at: string | null = key; at && !needs.has(at); at = rowsByKey.get(at)?.parentKey ?? null) needs.add(at);
     return needs;
-  }, [pageStore, isOpen, need, rowsByKey]);
+  }, [pageStore, isOpen, need, lines, rowsByKey]);
   useEffect(() => {
     if (!tree || placeholder) return;
     setRequested((current) => {
       const list = current.key === scopeKey ? current.list : NO_REQUESTS;
-      const shownOpen = new Set(lines.flatMap((line) => (line.type === "row" && line.open ? [line.key] : [])));
+      // The rows shown whose groups were opened, also one that has no rows any more by its own answer: without that answer
+      // the page's older one would show the group open again, without its rows.
+      const opened = new Set(lines.flatMap((line) => (line.type === "row" && isOpen(line.row) ? [line.key] : [])));
       let changed = current.key !== scopeKey;
-      // A group read with every level under it (Alt-click) stays until its groups are open.
+      // While a group stays open, only a page read after it was asked for lets go of it: dropped on the page it was missing
+      // from, it would be missing again and asked for again, without end, until React stops the whole page. A group read
+      // with every level under it (Alt-click) stays until its groups are open.
       const next = list.filter((group) => {
-        const keep = shownOpen.has(group.key) && (pageNeeds.has(group.key) || !!group.deep);
+        const keep = opened.has(group.key) && (group.pageAt === pageAt || pageNeeds.has(group.key) || !!group.deep);
         if (!keep) changed = true;
         return keep;
       });
       for (const wanted of missing) {
         const index = next.findIndex((group) => group.key === wanted.key);
-        if (index === -1) next.push(wanted);
-        else if (next[index]!.count < wanted.count) next[index] = { ...next[index]!, count: wanted.count };
+        if (index === -1) next.push({ ...wanted, pageAt });
+        else if (next[index]!.count < wanted.count) next[index] = { ...next[index]!, count: wanted.count, pageAt };
         else continue;
         changed = true;
       }
       return changed ? { key: scopeKey, list: next } : current;
     });
-  }, [tree, placeholder, scopeKey, lines, missing, pageNeeds]);
+  }, [tree, placeholder, scopeKey, isOpen, lines, missing, pageNeeds, pageAt]);
 
   // The rows shown, and the user's own matches among them (and those of their teams' own): what can be checked, in the
   // order shown.
@@ -451,7 +462,7 @@ export function SessionTable({
       setRequested((current) => {
         const list = current.key === scopeKey ? current.list : NO_REQUESTS;
         const index = list.findIndex((group) => group.key === key);
-        if (index === -1) return deepRead ? { key: scopeKey, list: [...list, { key, count, deep: true }] } : current;
+        if (index === -1) return deepRead ? { key: scopeKey, list: [...list, { key, count, pageAt, deep: true }] } : current;
         return { key: scopeKey, list: list.map((group, at) => (at === index ? { ...group, deep: deepRead } : group)) };
       });
     markDeep(true);
