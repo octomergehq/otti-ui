@@ -3041,6 +3041,8 @@ const chatSessionSchema = z.object({
   // Which agent of Your agents may run the next turn (shared/cli-binding.ts); a team member learns only that one runs it
   // in a session of its own, which can't go back, and never on which computer.
   cliBinding: cliBindingSchema.optional(),
+  // It goes on with an agent of Your agents, whose own session has its context, so nobody else can compact it.
+  agentKeepsContext: z.boolean().optional(),
   // The teammate with prompt access who took it back to the point it continues from, until its next message.
   headMovedBy: z.object({ userId: z.string(), name: z.string(), handle: z.string() }).nullable().optional(),
   // The drafts saved in it instead of sent, newest first: by its owner, a teammate with prompt access or an agent with

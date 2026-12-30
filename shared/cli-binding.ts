@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AGENT_LABELS, type AgentKind } from "./agent-hosts";
+import { AGENT_LABELS, agentOfModel, type AgentKind } from "./agent-hosts";
 
 /**
  * Which agent of Your agents may run a conversation's next turn (one session
@@ -124,4 +124,13 @@ export function cliDeletionRefusal(binding: CliBinding | null | undefined): stri
   if (binding?.state !== "bound") return null;
   const label = AGENT_LABELS[binding.agent];
   return `${label} runs this chat in its own session, which keeps what is deleted here.`;
+}
+
+/** Why a conversation isn't compacted whose latest message or Resume names `model`: an agent of Your agents keeps the
+ * context in its own session, and the server compacts for API models alone. One that names no model goes on with the agent
+ * it is bound to. Null when it can be compacted. */
+export function cliCompactionRefusal(binding: CliBinding | null | undefined, model: string | undefined): string | null {
+  const agent = model ? agentOfModel(model) : binding?.state === "bound" ? binding.agent : null;
+  if (!agent) return null;
+  return cliBindingRefusal(binding, agent) ?? `${AGENT_LABELS[agent]} keeps this chat's context in its own session, and makes room in it by itself.`;
 }

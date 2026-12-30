@@ -111,6 +111,9 @@ export type ChatSession = {
    * computer: a teammate with prompt access can't go back in such a chat either.
    */
   cliBinding?: import("./cli-binding").CliBinding;
+  /** It goes on with an agent of Your agents, whose own session has its context: nobody else can compact it
+   * (`cliCompactionRefusal`, shared/cli-binding.ts). Only the owner's read has it. */
+  agentKeepsContext?: boolean;
   /**
    * The teammate with prompt access who took the conversation back to the
    * point it continues from, until its next message; null when its owner did,

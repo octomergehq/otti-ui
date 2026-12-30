@@ -10,7 +10,8 @@
  * The item is in the menu of the user's own sessions only (`ChatActionsMenu`: a teammate's session has its own menu
  * and a read-only view), in each of them: a row's, the header's at every width (beside a large desktop's sidebar, whose
  * Usage tab has it too as Compact now…) and Latest's preview's. It is left out for an archived branch's chat, which
- * takes no input until its branch is unarchived, and disabled while the session compacts.
+ * takes no input until its branch is unarchived, and for one that goes on with an agent of Your agents, which compacts
+ * its own context; and disabled while the session compacts.
  */
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FoldVertical, Loader2 } from "lucide-react";
@@ -25,37 +26,46 @@ import { useArchivedBranch } from "@/app/archive/use-archive";
 import { chatSessionQueryOptions, connectedChatSessionClient } from "@/app/chat/chat-session-registry";
 import { formatCount } from "@/app/chat/transcript-words";
 import { MenuItem } from "@/app/sidebar/menu";
+import type { ChatSession } from "../../../shared/chat-session";
 import type { SessionTarget } from "../../../shared/session-target";
 import { COMPACTION_INSTRUCTIONS_MAX_CHARS, type SessionCompactionReceipt } from "@ricsam/r5d-api/context-compaction";
 
 const LABEL = "Compact context…";
 
 /**
- * Whether the session is compacting its context now (the chat's `compacting` status). The chat this tab shows knows
- * at once, from its transport; any other session's status is read when the menu opens (the menu mounts its items only
- * while it is open, so rows don't read every session). A request that races a compaction anyway is answered
- * `already_compacting` and records nothing. The large desktop's Usage tab reads it too, for its Compact now….
+ * Something about the chat. The chat this tab shows knows it at once, from its transport; any other session is read when
+ * the menu opens (the menu mounts its items only while it is open, so rows don't read every session).
  */
-export function useCompactingNow(sessionId: string): boolean {
+function useChatFact<Fact extends string | boolean | undefined>(sessionId: string, fact: (chat: ChatSession) => Fact): Fact | undefined {
   const live = connectedChatSessionClient(sessionId);
   const subscribe = useCallback((listener: () => void) => (live ? live.subscribe(listener) : () => {}), [live]);
-  const liveStatus = useSyncExternalStore(subscribe, () => live?.getState().status?.status);
+  const liveFact = useSyncExternalStore(subscribe, () => (live ? fact(live.getState()) : undefined));
   const query = api.getChatSession.useQuery({
     // Only without the chat's transport; a chat this tab deleted, whose transport went with it, isn't asked for again.
     ...chatSessionQueryOptions(sessionId, { enabled: !live }),
     // What it does now, not when its window was last read (Mute chat reads the same query).
     staleTime: 0,
   });
-  const status = live ? liveStatus : query.data?.status === 200 ? query.data.payload.status?.status : undefined;
-  return status === "compacting";
+  return live ? liveFact : query.data?.status === 200 ? fact(query.data.payload) : undefined;
 }
+
+/**
+ * Whether the session is compacting its context now (the chat's `compacting` status). A request that races a compaction
+ * anyway is answered `already_compacting` and records nothing. The large desktop's Usage tab reads it too, for its
+ * Compact now….
+ */
+export const useCompactingNow = (sessionId: string): boolean => useChatFact(sessionId, (chat) => chat.status?.status) === "compacting";
+
+/** Whether the chat goes on with an agent of Your agents, which makes room in its context by itself. */
+export const useAgentKeepsContext = (sessionId: string): boolean => useChatFact(sessionId, (chat) => chat.agentKeepsContext) === true;
 
 /** The menu's item; `onSelect` opens `CompactContextDialog`. */
 export function CompactContextMenuItem({ chat, onSelect }: { chat: { id: string; target: SessionTarget }; onSelect: () => void }) {
   const project = chat.target.type === "project" ? chat.target : null;
   const archived = useArchivedBranch(project?.projectId, project?.branchName);
   const compacting = useCompactingNow(chat.id);
-  if (archived) return null;
+  const itsOwn = useAgentKeepsContext(chat.id);
+  if (archived || itsOwn) return null;
   return (
     <MenuItem icon={<FoldVertical />} reason={compacting ? "The chat is compacting its context now." : null} onSelect={onSelect}>
       {LABEL}

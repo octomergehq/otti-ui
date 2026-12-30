@@ -21,7 +21,7 @@ import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import { useArchivedBranch } from "@/app/archive/use-archive";
-import { CompactContextDialog, useCompactingNow } from "@/app/components/compact-context";
+import { CompactContextDialog, useAgentKeepsContext, useCompactingNow } from "@/app/components/compact-context";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useReaderSessionInfo } from "@/app/teams/shared-session-info";
 import { useReaderSessionNavigation } from "@/app/teams/reader-navigation";
@@ -165,8 +165,8 @@ export function UsageTab({ sessionId, displayName, team = null }: UsageTabProps)
 
 /**
  * Compact now…: the chat menu's Compact context… (compact-context.tsx) under the context it shrinks. Like the menu's
- * item, it isn't there for a conversation that takes no input (its branch or itself archived), and waits while the
- * session compacts.
+ * item, it isn't there for a conversation that takes no input (its branch or itself archived) or goes on with an agent of Your
+ * agents, and waits while the session compacts.
  */
 function CompactNow({ sessionId, displayName }: { sessionId: string; displayName: string }) {
   const [open, setOpen] = useState(false);
@@ -175,7 +175,8 @@ function CompactNow({ sessionId, displayName }: { sessionId: string; displayName
   const project = session?.target.type === "project" ? session.target : null;
   const archivedBranch = useArchivedBranch(project?.projectId, project?.branchName);
   const compacting = useCompactingNow(sessionId);
-  if (!session || archivedBranch || session.archive) return null;
+  const itsOwn = useAgentKeepsContext(sessionId);
+  if (!session || archivedBranch || session.archive || itsOwn) return null;
   return (
     <>
       <Button
