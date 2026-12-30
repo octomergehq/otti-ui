@@ -69,7 +69,7 @@ function TeamBillingContent({ view }: { view: TeamBillingView }) {
 
 /** Each member's limits in a sentence. */
 function limitsText(plan: TeamPlanView): string {
-  return `${plan.limits.maxParallelRuns.toLocaleString("en-US")} agents at once and a workspace of ${formatWorkspaceBytes(plan.limits.workspaceBytes)} and ${formatWorkspaceFiles(plan.limits.workspaceFiles)} each, with ${formatWorkspaceBytes(plan.limits.projectHistoryBytes)} of history per project`;
+  return `a workspace of ${formatWorkspaceBytes(plan.limits.workspaceBytes)} and ${formatWorkspaceFiles(plan.limits.workspaceFiles)} each, with ${formatWorkspaceBytes(plan.limits.projectHistoryBytes)} of history per project`;
 }
 
 /** Manage billing: Polar's customer portal for the team, opened as one of its billing managers, made per click. */

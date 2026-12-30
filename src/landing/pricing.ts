@@ -66,10 +66,10 @@ export type HostedPlans = Defaults & { free: FreePlan; plans: readonly BillingPl
 export type PlanCards = { front: string; all: string; limits: string };
 
 const number = (value: number) => value.toLocaleString("en-US");
-const agents = (limits: BillingPlanLimits) => `${number(limits.maxParallelRuns)} agents at once`;
 const storage = (limits: BillingPlanLimits, { workspace }: Defaults) => `${formatSize(limits.workspaceMaxBytes ?? workspace.bytes)} of storage`;
 
-/** The limits the cards leave out, each with its value on a plan. */
+/** The limits the cards leave out, each with its value on a plan. How many agents run at once is no plan's limit: the
+ * page says it below the table (`src/site/pages/pricing.md`). */
 const LIMITS: readonly { name: string; value: (limits: BillingPlanLimits, defaults: Defaults) => string }[] = [
   { name: "Files, each counted once", value: (limits, { workspace }) => number(limits.workspaceMaxFiles ?? workspace.files) },
   { name: "Projects", value: (limits) => (limits.maxProjects === null ? "No limit" : number(limits.maxProjects)) },
@@ -115,7 +115,7 @@ const freeCard = (free: FreePlan, defaults: Defaults) =>
     ...free,
     variant: "tier--free",
     price: price(formatUsd(0)),
-    lines: [TEAM_SHARES, item("i-bot", agents(free.limits)), item("i-database", storage(free.limits, defaults)), COMPUTERS],
+    lines: [TEAM_SHARES, item("i-database", storage(free.limits, defaults)), COMPUTERS],
     cta: cta(CTA.free, "Get started"),
   });
 
@@ -127,7 +127,7 @@ const planCard = (plan: BillingPlan, defaults: Defaults) =>
     ...(plan.trialDays
       ? { note: `<p class="tier__offer">${icon("i-sparkles")}<span><strong>${escapeHtml(`${plan.trialDays} days free`)}</strong>. Your card is charged after that, unless you cancel.</span></p>` }
       : {}),
-    lines: [TEAM_SHARES, item("i-bot", agents(plan.limits)), item("i-database", storage(plan.limits, defaults)), COMPUTERS],
+    lines: [TEAM_SHARES, item("i-database", storage(plan.limits, defaults)), COMPUTERS],
     cta: cta(planCta(plan), plan.trialDays ? `Start ${plan.trialDays}-day free trial` : `Choose ${plan.name}`),
   });
 
@@ -139,7 +139,6 @@ const teamCard = (team: TeamPlan, defaults: Defaults) =>
     price: price(formatUsd(team.seatPrices.month), "per person per month", `or ${formatUsd(team.seatPrices.year)} per person per year`),
     lines: [
       item("i-users", "Share any number of chats, whole branches and whole projects"),
-      item("i-bot", `${agents(team.limits)} for each person`),
       item("i-database", `${storage(team.limits, defaults)} for each person`),
       item("i-user-round-plus", "The bill follows as people join and leave"),
     ],

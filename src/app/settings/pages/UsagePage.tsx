@@ -982,7 +982,10 @@ function AgentsSection({ usage }: { usage: UsageView }) {
           agents.limit === 0 ? "Your account's limit is 0: it starts no agents until an administrator raises it" : null,
           agents.limit > 0 && agents.running >= agents.limit ? "At your limit: new agents wait until one of yours ends" : null,
           waiting,
-          `Limit: ${limitSourceLabel(agents.source === "administrator" ? "default" : agents.source, plan)}`,
+          // The same on every plan: what the server gives one account.
+          agents.source === "plan"
+            ? `This server runs ${formatCount(agents.serverLimit)} agents at once for everyone, and up to ${formatCount(agents.limit)} for one account`
+            : `Limit: ${limitSourceLabel(agents.source === "administrator" ? "default" : agents.source, plan)}`,
         ]
           .filter(Boolean)
           .join(" · ")}

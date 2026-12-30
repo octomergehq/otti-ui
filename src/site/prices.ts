@@ -18,7 +18,6 @@ export const siteFigures = (hosted: object | null): SiteFigures => ({
   billing: hosted !== null,
   values: {
     "free chats": String(FREE_TEAM_SHARED_SESSIONS),
-    "free agents": String(FREE_PLAN.limits.maxParallelRuns),
     "free storage": formatSize(FREE_PLAN.limits.workspaceMaxBytes ?? 0),
     "team price": `${formatUsd(TEAM_PLAN.seatPrices.month)} per person per month`,
   },

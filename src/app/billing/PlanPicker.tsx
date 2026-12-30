@@ -144,16 +144,17 @@ function PlanCard({
   );
 }
 
-/** What every plan has, the prices' currency and tax, the merchant of record, the free trial where one is offered and
- * the guarantee. */
-function PlanFinePrint({ trialDays = null }: { trialDays?: number | null }) {
+/** What every plan has, with how many agents of one person run at once (`agents`), the prices' currency and tax, the
+ * merchant of record, the free trial where one is offered and the guarantee. */
+function PlanFinePrint({ agents, trialDays = null }: { agents: number | null; trialDays?: number | null }) {
+  const includes = [...(agents === null ? [] : [`Up to ${agents.toLocaleString("en-US")} agents at once for each person`]), ...EVERY_PLAN_INCLUDES];
   const legal = typeof __R5D_LEGAL_PAGES__ === "boolean" ? __R5D_LEGAL_PAGES__ : false;
   return (
     <div className="min-w-0 space-y-4">
       <div className="min-w-0 rounded-lg border bg-muted/30 px-4 py-3">
         <p className="text-sm font-medium">Every plan includes</p>
         <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
-          {EVERY_PLAN_INCLUDES.map((item) => (
+          {includes.map((item) => (
             <li key={item} className="inline-flex items-center gap-1.5">
               <Check aria-hidden className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               {item}
@@ -544,7 +545,7 @@ function PersonalPlans({
           />
         ))}
       </div>
-      <PlanFinePrint trialDays={trialDays} />
+      <PlanFinePrint agents={view.freePlan?.limits.maxParallelRuns ?? null} trialDays={trialDays} />
     </div>
   );
 }
@@ -588,7 +589,7 @@ export function PlanPicker({ surface }: { surface: BillingSurface }) {
       {audience === "team" ? (
         <>
           <TeamPlanPanel view={view} surface={surface} interval={period} onInterval={setPeriod} />
-          <PlanFinePrint />
+          <PlanFinePrint agents={view.teamPlan.limits.maxParallelRuns} />
         </>
       ) : (
         forYou

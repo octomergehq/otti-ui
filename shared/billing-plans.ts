@@ -9,6 +9,8 @@
  * 10 GiB and 200,000 files, `WORKSPACE_LIMITS`; the archive quota's 50 GiB,
  * `ARCHIVE_QUOTA_BYTES`; a project's history store's 1 GiB, storage's
  * `STORAGE_LIMITS.storeBytes`): the server resolves it before the cards show it.
+ * No plan limits how many agents run at once: every account gets the same share
+ * of the server.
  * Sizes are binary (GiB), as the workspace limits count them. History is kept
  * on every plan.
  *
@@ -25,7 +27,8 @@ export type BillingInterval = (typeof BILLING_INTERVALS)[number];
 
 /** An account's limits on a plan: `account_limits`' columns. Null is the installation's default. */
 export type BillingPlanLimits = {
-  maxParallelRuns: number;
+  /** How many agents run at once. Null, as on every plan: what the server gives one account. */
+  maxParallelRuns: number | null;
   /** How many more agents wait to start. Null: as many as it likes. */
   maxWaitingRuns: number | null;
   /** The plan's storage: what its workspace and its conversations hold together.
@@ -70,7 +73,7 @@ export const BILLING_PLANS: readonly BillingPlan[] = Object.freeze([
     trialDays: 7,
     // 10 GiB of storage for the workspace and the conversations together, named rather than the installation's
     // default so that they share it.
-    limits: Object.freeze({ maxParallelRuns: 10, maxWaitingRuns: null, workspaceMaxBytes: 10 * GIB, workspaceMaxFiles: null, archiveMaxBytes: null, projectHistoryMaxBytes: null, maxProjects: null, historyRetentionDays: null }),
+    limits: Object.freeze({ maxParallelRuns: null, maxWaitingRuns: null, workspaceMaxBytes: 10 * GIB, workspaceMaxFiles: null, archiveMaxBytes: null, projectHistoryMaxBytes: null, maxProjects: null, historyRetentionDays: null }),
   }),
   Object.freeze({
     id: "pro",
@@ -80,7 +83,7 @@ export const BILLING_PLANS: readonly BillingPlan[] = Object.freeze([
     trialDays: null,
     // 1,000,000 files, storage's maximum (`STORAGE_LIMITS.workspace.maxFiles`), possible since Linux workers watch
     // large workspaces. A project's history store: 2 GiB, Standard's (the installation's default) 1 GiB.
-    limits: Object.freeze({ maxParallelRuns: 25, maxWaitingRuns: null, workspaceMaxBytes: 50 * GIB, workspaceMaxFiles: 1_000_000, archiveMaxBytes: 250 * GIB, projectHistoryMaxBytes: 2 * GIB, maxProjects: null, historyRetentionDays: null }),
+    limits: Object.freeze({ maxParallelRuns: null, maxWaitingRuns: null, workspaceMaxBytes: 50 * GIB, workspaceMaxFiles: 1_000_000, archiveMaxBytes: 250 * GIB, projectHistoryMaxBytes: 2 * GIB, maxProjects: null, historyRetentionDays: null }),
   }),
 ] satisfies BillingPlan[]);
 
@@ -115,7 +118,7 @@ export const FREE_PLAN: FreePlan = Object.freeze({
   // all of an account's histories together is how many projects it makes. 100 waiting agents bound the runner's queue,
   // which it reads every second.
   limits: Object.freeze({
-    maxParallelRuns: 3, maxWaitingRuns: 100, workspaceMaxBytes: GIB, workspaceMaxFiles: 50_000, archiveMaxBytes: GIB, projectHistoryMaxBytes: null, maxProjects: 20, historyRetentionDays: null,
+    maxParallelRuns: null, maxWaitingRuns: 100, workspaceMaxBytes: GIB, workspaceMaxFiles: 50_000, archiveMaxBytes: GIB, projectHistoryMaxBytes: null, maxProjects: 20, historyRetentionDays: null,
   }),
 } satisfies FreePlan);
 

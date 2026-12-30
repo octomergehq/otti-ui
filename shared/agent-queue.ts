@@ -10,7 +10,8 @@ export type QueuedFor = {
   reason: "account" | "free_places" | "server";
   /** The limit that holds it. */
   limit: number;
-  /** Its account is on Free, so a plan would let it start sooner. */
+  /** Its account is on Free and a plan would let it start sooner: not at the account's own limit, which is the same on
+   * every plan. */
   free: boolean;
   /** In a team's own chat, the member it works for: the limits are theirs. */
   person?: string;
@@ -25,9 +26,7 @@ export function queuedForText(queued: QueuedFor): { label: string; detail: strin
       ? { label: "Waiting", detail: "An administrator stopped this account's agents. This one starts once they run again." }
       : {
           label: "Waiting for another agent to finish",
-          detail: queued.person
-            ? `It works for ${queued.person}, whose plan runs ${agents(queued.limit)} at once. This one starts by itself.`
-            : `${queued.free ? FREE_PLAN.name : "This account"} runs ${agents(queued.limit)} at once. This one starts by itself.`,
+          detail: `${queued.person ? `It works for ${queued.person}, whose account` : "This account"} runs ${agents(queued.limit)} at once. This one starts by itself.`,
         };
   if (queued.reason === "free_places")
     return {

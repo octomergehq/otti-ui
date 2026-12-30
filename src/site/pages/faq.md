@@ -46,7 +46,7 @@ Yes, if they run on a computer that stays on, such as a server. Sign in to Claud
 <!-- if billing -->
 ## What is free, and what does a team pay?
 
-One person pays nothing, for {free agents} agents at once and {free storage} of storage. A team shares up to {free chats} chats at a time for free. To share more, or a whole branch or project, it pays {team price}. You bring the computers and the models yourself.
+One person pays nothing and gets {free storage} of storage. A team shares up to {free chats} chats at a time for free. To share more, or a whole branch or project, it pays {team price}. You bring the computers and the models yourself.
 <!-- end if -->
 
 ## Can I run it on my own servers?

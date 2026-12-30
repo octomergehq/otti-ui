@@ -19,7 +19,7 @@ Prices are in US dollars. VAT is included where it applies, and sales tax in the
 
 {limits}
 
-On Team, each person has these limits. On Free, an agent may have to wait for a place on the server, and then starts by itself.
+On Team, each person has these limits. No plan limits how many agents run at once. One person can use up to half of the server's places, and when none is free, an agent waits and starts by itself. On Free it may wait longer.
 <!-- end if -->
 
 ## What you bring yourself

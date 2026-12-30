@@ -209,7 +209,7 @@ function BillingContent({ view }: { view: BillingView }) {
         {endsOn && view.freePlan ? (
           <>
             <p className="text-sm text-muted-foreground">
-              You go on with Free after {endsOn}: {view.freePlan.limits.maxParallelRuns} agents at once and {formatWorkspaceBytes(view.freePlan.limits.workspaceBytes)} of storage.
+              You go on with Free after {endsOn}, with {formatWorkspaceBytes(view.freePlan.limits.workspaceBytes)} of storage.
             </p>
             <OverFreeStorage view={view} from={endsOn} />
           </>
