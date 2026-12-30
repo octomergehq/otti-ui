@@ -342,9 +342,10 @@ export function singlePart(block: ChatOutlineWork): boolean {
 
 const gapRowKey = (gap: ChatOutlineGap) => `g:${gap.from}:${gap.to}`;
 
-/** The row of an item in a work block. */
+/** The row of an item in a work block, by its place in the block: a deletion changes the depths of all that follows it, and
+ * rows with other keys would be measured anew and push what is above them. */
 export function workRowKey(block: ChatOutlineWork, depth: number): string {
-  return `w:${block.first.id}:${block.first.index}:${depth}`;
+  return `w:${block.first.id}:${block.first.index}:${depth - block.first.depth}`;
 }
 
 /** The work after the last visible item: what the live segment shows while the agent works. */
