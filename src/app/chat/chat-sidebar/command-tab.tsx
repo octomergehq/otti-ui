@@ -83,7 +83,8 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
   );
 
   if (!current || !title) {
-    // Its worker no longer keeps it (404), or the command could not be read now (a worker not reporting, the network).
+    // Its worker no longer keeps it or it was deleted from the chat (404), or the command could not be read now (a worker
+    // not reporting, the network).
     const gone = isErrorResponse(lookup.error) && lookup.error.status === 404;
     const failed = lookup.isError && !gone;
     const reason = isErrorResponse(lookup.error) ? (lookup.error.payload as { error?: unknown } | null)?.error : lookup.error?.message;
@@ -92,9 +93,7 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
         <ChatSidebarHead title={<><Terminal aria-hidden="true" className="size-[15px] shrink-0 text-muted-foreground" />Command</>} actions={close} />
         <ChatSidebarBody>
           {gone ? (
-            <ChatSidebarPlaceholder>
-              This command is no longer listed: its worker keeps the commands that ended last, and this one is no longer among them.
-            </ChatSidebarPlaceholder>
+            <ChatSidebarPlaceholder>This command is no longer listed.</ChatSidebarPlaceholder>
           ) : failed ? (
             <p role="alert" className="px-4 py-6 text-sm text-destructive">
               The command could not be read{typeof reason === "string" && reason ? `: ${reason}` : ". Try again in a moment."}
