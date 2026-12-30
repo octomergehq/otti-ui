@@ -7,6 +7,7 @@
 import type { AgentCapacityView, WorkerCapacityView, WorkerLoadView } from "../../../contract";
 import { FREE_PLAN } from "../../../shared/billing-plans";
 import { formatAge } from "../../../shared/external-freshness";
+import { startsLeftOnFree } from "../../../shared/free-places";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 /** Older releases of r5d-worker, from before command slots were chosen per worker, run this many, whatever the owner chooses. */
@@ -213,10 +214,13 @@ export type AgentCapacitySummary = {
  * only while `tone` is `busy` or `full`. */
 export function agentCapacitySummary(view: AgentCapacityView): AgentCapacitySummary {
   const mineLimit = view.mine.limit ?? null;
-  // What accounts on Free share runs out before the server does, for one of them.
-  const shared = view.free && view.free.limit - view.free.running < view.limit - view.running ? view.free : { running: view.running, limit: view.limit };
-  const onFree = shared === view.free;
-  const free = shared.limit - shared.running;
+  // What accounts on Free share runs out before the server does, for one of them: the last places are for accounts that
+  // run fewer agents.
+  const serverFree = view.limit - view.running;
+  const freeStarts = view.free ? startsLeftOnFree(view.mine.running, view.free.running, view.free.limit) : Infinity;
+  const onFree = freeStarts < serverFree;
+  const shared = onFree && view.free ? view.free : { running: view.running, limit: view.limit };
+  const free = Math.min(freeStarts, serverFree);
   const mineFree = mineLimit === null ? Infinity : mineLimit - view.mine.running;
   const starts = Math.max(0, Math.min(free, mineFree));
   const serverBusy = shared.running > 0 && free <= Math.max(1, Math.floor(shared.limit / 10));
@@ -225,7 +229,7 @@ export function agentCapacitySummary(view: AgentCapacityView): AgentCapacitySumm
   const state =
     mineLimit === 0 ? "Your account's limit is 0: it starts no new agents until the limit is raised."
     : mineFree <= 0 ? "A new agent waits until one of yours ends."
-    : free <= 0 ? (onFree ? "A new agent waits until one of them ends." : "A new agent waits until one ends.")
+    : free <= 0 ? (!onFree ? "A new agent waits until one ends." : shared.running < shared.limit ? "A new agent waits: the last places are for accounts that run fewer agents." : "A new agent waits until one of them ends.")
     : tone === "busy" ? `Only ${starts} more ${plural(starts, "agent starts", "agents start")} right away.`
     : "";
   const mine = `${view.mine.running} running${view.mine.queued ? `, ${view.mine.queued} waiting` : ""}`;

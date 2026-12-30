@@ -13,6 +13,8 @@ export type QueuedFor = {
   /** Its account is on Free and a plan would let it start sooner: not at the account's own limit, which is the same on
    * every plan. */
   free: boolean;
+  /** Of the places that accounts on Free share, some are open, for accounts that run fewer agents than this one. */
+  kept?: boolean;
   /** In a team's own chat, the member it works for: the limits are theirs. */
   person?: string;
 };
@@ -33,7 +35,7 @@ export function queuedForText(queued: QueuedFor): { label: string; detail: strin
       label: "Waiting for a place",
       detail: queued.limit === 0
         ? `Agents on ${FREE_PLAN.name} are paused right now. This one starts by itself when they run again.`
-        : `The accounts on ${FREE_PLAN.name} share a limited number of places, and all are taken right now. This agent starts by itself when one opens.`,
+        : `The accounts on ${FREE_PLAN.name} share a limited number of places, and ${queued.kept ? "the last ones are for accounts that run fewer agents" : "all are taken right now"}. This agent starts by itself when ${queued.kept ? "more open" : "one opens"}.`,
     };
   return { label: "Waiting for a place", detail: "The server runs as many agents as it can right now. This one starts by itself when another finishes." };
 }
