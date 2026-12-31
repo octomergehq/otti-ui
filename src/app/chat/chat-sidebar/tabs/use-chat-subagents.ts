@@ -207,9 +207,3 @@ function useTeamSubagents(team: string, sessionId: string, enabled: boolean): Ch
     };
   }, [enabled, info, tree, team]);
 }
-
-/** What Agents' place in the strip says: how many sub-agents at any depth, and whether one asks or works. */
-export function useChatAgentsBadge({ sessionId, team }: { sessionId: string; team?: string | null }): AgentsBadge {
-  const { subagents } = useChatSubagents({ sessionId, team });
-  return useMemo(() => agentsBadgeOf(subagents), [subagents]);
-}

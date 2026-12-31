@@ -44,8 +44,7 @@ import { ChatSidebarBody, ChatSidebarHead } from "./chat-sidebar-head";
 import { SidebarTabDialog } from "./tab-dialog";
 import { useChatProcessRuns, type ProcessRun } from "./commands/process-runs";
 import { useNow } from "./commands/time";
-import { subagentPhase, useChatAgentsBadge, useChatSubagents, type ChatSubagent } from "./tabs/use-chat-subagents";
-import type { AgentsBadge } from "./types";
+import { subagentPhase, useChatSubagents, type ChatSubagent } from "./tabs/use-chat-subagents";
 import { isPublicReadTeam } from "../../../../shared/public-sessions";
 import { useReaderSessionNavigation } from "@/app/teams/reader-navigation";
 
@@ -245,12 +244,6 @@ export function AgentsDialog({
       <AgentsTab sessionId={sessionId} team={team} onNavigate={onNavigate} onOpened={opened} />
     </SidebarTabDialog>
   );
-}
-
-/** What Agents' place in the strip says: how many sub-agents at any depth, and whether one asks or works; null
- * without sub-agents. It reads only what the header reads. */
-export function useAgentsBadge(options: { sessionId: string; team?: string | null }): AgentsBadge {
-  return useChatAgentsBadge(options);
 }
 
 /** One of the head's counts, \"2 working\": its status icon and how many; nothing for none. */

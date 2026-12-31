@@ -1,17 +1,17 @@
 /**
- * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (To-dos while the user has something to do
- * in the chat, Plan, Commands, Agents, Files, Usage, and Pinned while a message is pinned), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat
- * has none, a teammate's shared session Git and Code), and the closable tabs while they are open (a file, a command),
- * each with × when pointed at. Each is an
- * icon with its name as its tooltip, the open one marked; while the sidebar is folded none is. The badges say what each
- * tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
+ * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (To-dos while the user has something
+ * to do in the chat, Plan while the chat shows a plan, Commands, Agents while it has sub-agents, Files, Usage, and Pinned
+ * while a message is pinned), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a
+ * teammate's shared session Git and Code), and the closable tabs while they are open (a file, a command), each with × when
+ * pointed at. Each is an icon with its name as its tooltip, the open one marked; while the sidebar is folded none is. The
+ * badges say what each tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
  *
  * - Questions: how many of the agent's questions have no answer yet, in violet (`QuestionsBadge`, open-questions.tsx).
  * - To-dos: how many things the user has to do in the chat, in violet; none while all of them are snoozed.
  * - Plan: the plan's progress as a ring (green once done) (`usePlanBadge`).
  * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed; with none running, how many are on
  *   a worker that isn't reporting, in amber (`useCommandsBadge`).
- * - Agents: how many sub-agents, cyan while one works, violet while one asks (`useAgentsBadge`).
+ * - Agents: how many sub-agents, cyan while one works, violet while one asks (`agentsBadgeOf`).
  * - Usage: the context's fill in percent, amber over 80% as the composer's meter (`useUsageBadge`).
  * - Pinned: how many messages are pinned.
  * - Git: what the header's Git button said (`gitButtonState`): ↑ the commits not pushed (↓ the remote's), else a dot
@@ -23,9 +23,9 @@
  *
  * On a phone the same tabs are a bar along the bottom of the chat's modal (`bar`), each its icon, its badge and its name,
  * a finger wide: what was opened from the chat first (a file, a command), then the branch's Git and Code, and the rest,
- * which the bar scrolls to.
+ * which the bar scrolls to. It has Plan and Agents also while they are empty.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { ArrowDown, ArrowUp, Bot, Check, Circle, FileImage, FileText, Files, Gauge, Inbox, ListChecks, MessageCircleQuestion, Pin, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -34,12 +34,12 @@ import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
 import { useBranchChats, useBranchFacts, useBranchGitView, useBranchRemote, useBranchRepositoryState } from "@/app/branch/use-branch-data";
 import { TONE } from "@/app/sidebar/tones";
 import { cn } from "@/lib/utils";
-import { type ChatSidebarControl, type PanelPlace } from "../chat-side-panel";
+import { useOptionalChatSidePanel, type ChatSidebarControl, type PanelPlace } from "../chat-side-panel";
 import { useShownFileName } from "../worker-file-viewer";
-import { useAgentsBadge } from "./agents-tab";
 import { CHAT_SIDEBAR_PANEL_ID, chatSidebarTabId } from "./chat-sidebar";
 import { useCommandsBadge } from "./commands-tab";
 import { usePlanBadge } from "./plan-tab";
+import { agentsBadgeOf, useChatSubagents } from "./tabs/use-chat-subagents";
 import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type QuestionsBadge, type TodosBadge, type UsageBadge } from "./types";
 import { useUsageBadge } from "./usage-tab";
 
@@ -393,6 +393,16 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
   tabs[next]?.focus();
 }
 
+/** Tells the sidebar which of Plan and Agents have nothing to show, before it is painted, and that the chat has gone
+ * when it goes (`reportEmptyTabs`). */
+function useReportedEmptyTabs(noPlan: boolean, noAgents: boolean) {
+  const reportEmptyTabs = useOptionalChatSidePanel()?.reportEmptyTabs;
+  useLayoutEffect(() => {
+    reportEmptyTabs?.([...(noPlan ? ["plan" as const] : []), ...(noAgents ? ["agents" as const] : [])]);
+  }, [noAgents, noPlan, reportEmptyTabs]);
+  useLayoutEffect(() => () => reportEmptyTabs?.(null), [reportEmptyTabs]);
+}
+
 export function ChatSidebarStrip({
   sidebar,
   bar = false,
@@ -427,8 +437,14 @@ export function ChatSidebarStrip({
 }) {
   const plan = usePlanBadge({ sessionId, team, planPath, agentRunning });
   const commands = useCommandsBadge({ sessionId, team });
-  const agents = useAgentsBadge({ sessionId, team });
+  const family = useChatSubagents({ sessionId, team });
+  const agents = useMemo(() => agentsBadgeOf(family.subagents), [family.subagents]);
   const usage = useUsageBadge({ sessionId });
+  // Plan and Agents are empty without a plan and without sub-agents (one a teammate can't read counts). While the
+  // sub-agents are still read, Agents is not known to be empty, and is in the strip only as the sidebar's tab.
+  const hasPlan = planPath !== null;
+  const hasAgents = family.subagents.length > 0 || family.unreadable > 0;
+  useReportedEmptyTabs(!hasPlan, !hasAgents && !family.loading);
   // The owner's branch, from the queries the header keeps; a teammate's comes from the team's read of it (`teamGit`).
   const ownGit = team === null && sidebar.branchTabs.includes("git");
   const ownerGit = useChatBranchGit(sessionId, ownGit ? projectId : undefined, ownGit ? branchName : undefined);
@@ -504,41 +520,40 @@ export function ChatSidebarStrip({
           },
         ]
       : []),
-    {
-      tab: "plan",
-      name: CHAT_SIDEBAR_TAB_NAMES.plan,
-      label: planWords(plan),
-      face: plan ? (
-        <>
-          <ProgressRing done={plan.done} total={plan.total} />
-          <CONVERSATION_ICONS.plan className={bar ? "!size-3.5" : "size-[13px]"} aria-hidden="true" />
-        </>
-      ) : (
-        <CONVERSATION_ICONS.plan className="size-4" aria-hidden="true" />
-      ),
-      card: (
-        <TabCard icon={CONVERSATION_ICONS.plan} title="Plan" meta={plan ? `${plan.done}/${plan.total}` : undefined} footer={footer("plan")}>
-          {plan ? (
-            <>
-              <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{plan.name}</p>
-              <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div className={cn("h-full rounded-full", plan.done >= plan.total ? "bg-emerald-500" : "bg-primary")} style={{ width: `${plan.total ? Math.min(100, (plan.done / plan.total) * 100) : 0}%` }} />
-              </div>
-              {plan.current ? (
-                <p className="flex min-w-0 items-baseline gap-1.5">
-                  <span className={cn("shrink-0", agentRunning && TONE.liveText)}>{agentRunning ? "Now" : "Next"}</span>
-                  <span className="min-w-0 truncate text-foreground">{plan.current}</span>
-                </p>
-              ) : (
-                <p>Every task is done.</p>
-              )}
-            </>
-          ) : (
-            <p>No plan shown.</p>
-          )}
-        </TabCard>
-      ),
-    },
+    ...(bar || hasPlan
+      ? [
+          {
+            tab: "plan" as const,
+            name: CHAT_SIDEBAR_TAB_NAMES.plan,
+            label: planWords(plan),
+            face: plan ? (
+              <>
+                <ProgressRing done={plan.done} total={plan.total} />
+                <CONVERSATION_ICONS.plan className={bar ? "!size-3.5" : "size-[13px]"} aria-hidden="true" />
+              </>
+            ) : (
+              <CONVERSATION_ICONS.plan className="size-4" aria-hidden="true" />
+            ),
+            // No card for a plan that doesn't render (yet): the tooltip is just "Plan", and the tab says why.
+            card: plan ? (
+              <TabCard icon={CONVERSATION_ICONS.plan} title="Plan" meta={`${plan.done}/${plan.total}`} footer={footer("plan")}>
+                <p className="line-clamp-2 font-medium text-foreground [overflow-wrap:anywhere]">{plan.name}</p>
+                <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className={cn("h-full rounded-full", plan.done >= plan.total ? "bg-emerald-500" : "bg-primary")} style={{ width: `${plan.total ? Math.min(100, (plan.done / plan.total) * 100) : 0}%` }} />
+                </div>
+                {plan.current ? (
+                  <p className="flex min-w-0 items-baseline gap-1.5">
+                    <span className={cn("shrink-0", agentRunning && TONE.liveText)}>{agentRunning ? "Now" : "Next"}</span>
+                    <span className="min-w-0 truncate text-foreground">{plan.current}</span>
+                  </p>
+                ) : (
+                  <p>Every task is done.</p>
+                )}
+              </TabCard>
+            ) : undefined,
+          },
+        ]
+      : []),
     {
       tab: "commands",
       name: CHAT_SIDEBAR_TAB_NAMES.commands,
@@ -581,17 +596,21 @@ export function ChatSidebarStrip({
         </TabCard>
       ),
     },
-    {
-      tab: "agents",
-      name: CHAT_SIDEBAR_TAB_NAMES.agents,
-      label: agentsWords(agents),
-      face: (
-        <>
-          <CONVERSATION_ICONS.agents className="size-4" aria-hidden="true" />
-          {agents ? <Badge tone={agents.state === "asking" ? "ask" : agents.state === "working" ? "live" : "neutral"}>{agents.count}</Badge> : null}
-        </>
-      ),
-    },
+    ...(bar || hasAgents || shown === "agents"
+      ? [
+          {
+            tab: "agents" as const,
+            name: CHAT_SIDEBAR_TAB_NAMES.agents,
+            label: agentsWords(agents),
+            face: (
+              <>
+                <CONVERSATION_ICONS.agents className="size-4" aria-hidden="true" />
+                {agents ? <Badge tone={agents.state === "asking" ? "ask" : agents.state === "working" ? "live" : "neutral"}>{agents.count}</Badge> : null}
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       tab: "files",
       name: CHAT_SIDEBAR_TAB_NAMES.files,

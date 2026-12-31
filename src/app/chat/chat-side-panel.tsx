@@ -145,7 +145,7 @@ const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
  */
 export type ChatSidebarControl = {
   /** The tab shown, or marked while the sidebar is folded: the address's (`?view=`), else To-dos where one was due, else the
-   * last tab used in this browser, else Plan (on a published chat the one its page names, `setDefaultTab`). */
+   * last tab used in this browser, else Plan, else Commands (on a published chat the one its page names, `setDefaultTab`). */
   tab: ChatSidebarTab;
   /** Its place (Code's file, Settings' section, the file's or the command's). */
   place: PanelPlace;
@@ -254,6 +254,9 @@ type ChatSidePanelContextValue = {
   /** The chat shown says which of its messages are pinned, or null once it has gone: Pinned is among the tabs while one
    * is, and when the last one is unpinned the sidebar returns to the tab it showed before. */
   reportPins: (pins: readonly ChatPin[] | null) => void;
+  /** The chat shown says which of its tabs have nothing to show (Plan without a plan, Agents without sub-agents), or
+   * null once it has gone: the sidebar passes over them, to the tab shown before. A phone's modal has them all. */
+  reportEmptyTabs: (tabs: readonly ChatSidebarTab[] | null) => void;
 };
 
 const ChatSidePanelContext = createContext<ChatSidePanelContextValue | null>(null);
@@ -304,8 +307,9 @@ function rememberedTab(value: string | null): ChatSidebarTab | null {
 
 /** What the sidebar of the published chat at `path` opens at by itself (`setDefaultTab`). */
 type DefaultTab = { path: string; tab: ChatSidebarTab };
-/** What unfolding a sidebar that has nothing to show by itself opens. */
-const UNFOLDED_TAB: ChatSidebarTab = "commands";
+/** A tab that is always there: what shows without a plan, and what unfolding a sidebar that has nothing to show by
+ * itself opens. */
+const FALLBACK_TAB: ChatSidebarTab = "commands";
 
 /** The question requests the chat at `path` reports open (`reportQuestions`). */
 type ReportedQuestions = { path: string; ids: readonly string[]; caughtUp: boolean };
@@ -322,6 +326,9 @@ type Opened = { path: string; todos: readonly string[] | null };
 /** The pinned messages the chat at `path` reports (`reportPins`). */
 type ReportedPins = { path: string; pins: readonly ChatPin[] };
 const NO_PINS: readonly ChatPin[] = [];
+/** The tabs the chat at `path` reports as having nothing to show (`reportEmptyTabs`). */
+type ReportedEmptyTabs = { path: string; tabs: readonly ChatSidebarTab[] };
+const NO_TABS: readonly ChatSidebarTab[] = [];
 
 const sameIds = (left: readonly string[], right: readonly string[]) => left.length === right.length && left.every((id, index) => id === right[index]);
 
@@ -338,11 +345,12 @@ const NO_PLACE: PanelPlace = {};
  *
  * On an owner's chat or a teammate's shared session (`sidebar`) where the page beside the app's sidebar is at least
  * `LARGE_PAGE` wide, the chat's sidebar shows instead: the address names its tab the same way
- * (`?view=plan`, `?view=command&run=…`); without one the last tab used in this browser shows, else Plan. Whether
- * it is folded and the last tab used are kept in this browser (its width too, by `ChatSidebar`); the File and Command
- * tabs stay in its strip while another tab shows, until their ×. A published chat never opens at a Plan without a plan,
- * which is all that its visitors would see of the sidebar: its page names the tab in Plan's place (`setDefaultTab`), and
- * with nothing to show the sidebar rests folded, whatever is kept, until the reader opens a tab.
+ * (`?view=plan`, `?view=command&run=…`); without one the last tab used in this browser shows, else Plan, else Commands.
+ * Whether it is folded and the last tab used are kept in this browser (its width too, by `ChatSidebar`); the File and
+ * Command tabs stay in its strip while another tab shows, until their ×. Plan is there only while the chat shows a plan
+ * and Agents only while it has sub-agents (`reportEmptyTabs`): the sidebar passes over an empty one, whatever names it.
+ * A published chat's page names the tab it opens at (`setDefaultTab`), and with nothing to show the sidebar rests
+ * folded, whatever is kept, until the reader opens a tab.
  *
  * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A chat that opens with
  * open requests shows it, unless the address names a branch's view, a file or a command. A request that comes while the
@@ -455,6 +463,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   useEffect(() => {
     setReported((previous) => (previous && previous.path !== pathname ? null : previous));
     setReportedTodos((previous) => (previous && previous.path !== pathname ? null : previous));
+    setReportedEmpty((previous) => (previous && previous.path !== pathname ? null : previous));
     setOpened((previous) => (previous?.path === pathname ? previous : null));
   }, [pathname]);
 
@@ -490,15 +499,32 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     setReportedPins((previous) => (next === null ? (previous?.path === path ? null : previous) : { path, pins: next }));
   }, []);
 
+  // And the tabs it has nothing to show in; none while it hasn't said.
+  const [reportedEmpty, setReportedEmpty] = useState<ReportedEmptyTabs | null>(null);
+  const emptyTabs = reportedEmpty && reportedEmpty.path === pathname ? reportedEmpty.tabs : NO_TABS;
+  const reportEmptyTabs = useCallback((tabs: readonly ChatSidebarTab[] | null) => {
+    const path = window.location.pathname;
+    setReportedEmpty((previous) => {
+      if (tabs === null) return previous?.path === path ? null : previous;
+      return previous && previous.path === path && sameIds(previous.tabs, tabs) ? previous : { path, tabs };
+    });
+  }, []);
+
   // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
   // session only Git and Code, a command needs its run, Questions an open request, To-dos something to do, Pinned a pinned
-  // message), else To-dos where one was due (`leads`), else the last tab used in this browser, else Plan, in whose place a
-  // published chat's page names its own. Questions the agent no longer asks gives way to the tab shown before it, and so does Pinned
-  // once nothing is pinned.
+  // message, Plan a plan and Agents sub-agents), else To-dos where one was due (`leads`), else the last tab used in this
+  // browser, else Plan, in whose place a published chat's page names its own, else Commands. Questions the agent no longer
+  // asks gives way to the tab shown before it, and so do Pinned once nothing is pinned, and an emptied Plan or Agents.
   const available = useCallback(
-    (tab: ChatSidebarTab, run: string | null) =>
-      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : tab === "todos" ? hasTodos && !inModal : tab === "pinned" ? hasPins : true,
-    [branchTabs, hasPins, hasTodos, inModal, questionsOpen],
+    (tab: ChatSidebarTab, run: string | null) => {
+      if (isBranchPanelView(tab)) return branchTabs.includes(tab);
+      if (tab === "command") return run !== null;
+      if (tab === "questions") return questionsOpen && !inModal;
+      if (tab === "todos") return hasTodos && !inModal;
+      if (tab === "pinned") return hasPins;
+      return inModal || !emptyTabs.includes(tab);
+    },
+    [branchTabs, emptyTabs, hasPins, hasTodos, inModal, questionsOpen],
   );
   // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
   // return to the one before it.
@@ -519,13 +545,14 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   let resting = false;
   if (sidebarShown) {
     if (request && available(request.view, commandRun)) shown = request;
-    else if ((request?.view === "questions" && questionIds) || (request?.view === "pinned" && knownPins)) shown = tabBefore(request.view, (tab) => available(tab, commandRun));
+    else if (request && ((request.view === "questions" && questionIds) || (request.view === "pinned" && knownPins) || emptyTabs.includes(request.view)))
+      shown = tabBefore(request.view, (tab) => available(tab, commandRun));
     if (!shown) {
       const used = lastTab && available(lastTab, commandRun) ? lastTab : null;
       const named = defaultTab?.path === pathname && available(defaultTab.tab, null) ? defaultTab.tab : null;
-      const opensAt = todosLead ? "todos" : sidebarPage !== "published" ? (used ?? "plan") : used && used !== "plan" ? used : named;
+      const opensAt = todosLead ? "todos" : (used ?? (sidebarPage === "published" ? named : available("plan", null) ? "plan" : FALLBACK_TAB));
       resting = opensAt === null;
-      shown = { view: opensAt ?? UNFOLDED_TAB, place: NO_PLACE };
+      shown = { view: opensAt ?? FALLBACK_TAB, place: NO_PLACE };
     }
   }
   const restingRef = useRef(resting);
@@ -673,7 +700,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     [insteadOfShown, openPanel, setFolded],
   );
   const toggleFolded = useCallback(() => {
-    if (restingRef.current) openPanel(UNFOLDED_TAB);
+    if (restingRef.current) openPanel(FALLBACK_TAB);
     else setFolded(!foldedRef.current);
   }, [openPanel, setFolded]);
 
@@ -855,8 +882,9 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       reportTodos,
       pins,
       reportPins,
+      reportEmptyTabs,
     }),
-    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, setDefaultTab, reportQuestions, reportTodos, pins, reportPins],
+    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, setDefaultTab, reportQuestions, reportTodos, pins, reportPins, reportEmptyTabs],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }

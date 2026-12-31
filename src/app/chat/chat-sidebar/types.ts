@@ -1,16 +1,17 @@
 /**
  * The chat's sidebar on a large desktop: one sidebar, full height beside the top bar, with a
  * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the agent's open questions
- * (Questions, there only while the agent asks), the conversation's (To-dos, there only while the user has something to do in
- * the chat, Plan, Commands, Agents, Files, Usage, and Pinned, there only while a message is pinned), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
- * closable ones (a file opened from the chat, a command expanded from Commands).
+ * (Questions, there only while the agent asks), the conversation's (To-dos, Plan, Commands, Agents, Files, Usage, and
+ * Pinned; To-dos only while the user has something to do in the chat, Plan while it shows a plan, Agents while it has
+ * sub-agents, Pinned while a message is pinned), its branch's (today's Git, Shell, Code and Settings views, unchanged) and
+ * two closable ones (a file opened from the chat, a command expanded from Commands).
  */
 import type { BranchPanelView } from "../chat-side-panel";
 
 /** The agent's open questions: in the strip only while the agent asks (open-questions.tsx). */
 export type QuestionsTab = "questions";
-/** The conversation's tabs. To-dos is in the strip only while the user has something to do in the conversation, and Pinned while
- * it has pinned messages. */
+/** The conversation's tabs. To-dos, Plan, Agents and Pinned are in the strip only while the conversation has something to
+ * do for its user, shows a plan, has sub-agents or has pinned messages. */
 export type ConversationTab = "todos" | "plan" | "commands" | "agents" | "files" | "usage" | "pinned";
 /** The branch's tabs: today's views of the branch. */
 export type BranchTab = BranchPanelView;
