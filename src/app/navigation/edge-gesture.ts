@@ -5,8 +5,8 @@
  * a phone, where each of them is a step that Back takes (app-history.ts), a finger that starts at the edge and moves
  * inwards is out of reach of whatever on the page would cancel it, an editor or a terminal included.
  *
- * The first page, which pulls the sidebar in with such a finger (sidebar-edge.tsx), listens on the window as well, so it
- * still hears it.
+ * A page that pulls the sidebar in with such a finger (sidebar-edge.tsx) listens on the window as well, so it still hears
+ * it.
  */
 
 /** The gesture starts within this many pixels of the edge. */

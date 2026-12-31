@@ -1,24 +1,30 @@
 /**
- * The left edge of a phone's screen on the first page, where a swipe pulls the sidebar in: it follows the finger, and
- * opens or slides back once the finger lets go. From any other page the browser's own gesture goes back
- * (navigation/app-history.ts), and it takes the same finger, so there is none of this there: nor on a first page that has
- * another site or document beneath it in a browser, whose gesture leads to that.
+ * The left edge of a phone's screen on the first page and, in the iPhone app, on the pages opened from the sidebar
+ * (`usePullsSidebar`): a swipe from there pulls the sidebar in. It follows the finger, and opens or slides back once the
+ * finger lets go. A slight swipe opens it (`opens`).
+ *
+ * From any other page the browser's own gesture goes back (navigation/app-history.ts), and it takes the same finger, so
+ * there is none of this there: nor on a first page that has another site or document beneath it in a browser, whose gesture
+ * leads to that. From a page opened from the sidebar it leads to the sidebar too, and in a browser it is the only one that
+ * does. The app keeps it away there, since on iOS it hardly ever gets there at a slow or a slight swipe: iOS reckons how the
+ * finger brakes, so one that rests before it lets go counts as on its way back, however far it came.
  *
  * Nothing lies over the page there: a tap clicks what it meets, and a finger that moves up or down scrolls it, as
  * everywhere. The page only watches a finger that comes down at the edge, and keeps its moves once it goes sideways
  * (`preventDefault`), so that nothing scrolls along with the sidebar.
  *
- * In the iPhone app an earlier document can lie beneath (the sign-in's, before this one), which is no place to go back to. So
- * the first page keeps the swipe to itself (phone/integration.tsx), and the app keeps the web view's away. An older app does
- * that only beside the page, and the web view's starts as soon as the finger moves: with such an app the page keeps the
- * finger as it comes down, over the page as over the sidebar, and has to pass its tap on; nothing scrolls under it.
+ * In the iPhone app the page keeps the swipe to itself (phone/integration.tsx), and the app keeps the web view's away.
+ * Beneath the first page an earlier document can lie there (the sign-in's, before this one), which is no place to go back to.
+ * An older app keeps the web view's swipe away only beside the page, and it starts as soon as the finger moves: with such an
+ * app the first page keeps the finger as it comes down, over the page as over the sidebar, and has to pass its tap on;
+ * nothing scrolls under it. On its other pages the web view's swipe stays.
  *
  * On a phone held sideways the page ends clear of the notch, and the screen's edge lies beside it, where the page gets no
  * touches. There the app says where the finger is: the sidebar follows it from where it comes into the page.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import { showSidebar, SIDEBAR_SLIDE_MS } from "@/app/navigation/app-history";
-import { useEntryMark } from "@/app/navigation/use-app-history";
+import { useEntryMark, usePullsSidebar } from "@/app/navigation/use-app-history";
 import { appKeepsWholeEdge, inPhoneApp, phone } from "@/app/phone/bridge";
 import { cn } from "@/lib/utils";
 
@@ -26,20 +32,44 @@ import { cn } from "@/lib/utils";
 const EDGE_PX = 16;
 /** A move this long says which way the finger goes. */
 const DECIDE_PX = 6;
-/** Pulled past this share of its width, or let go faster than this towards it (px/ms), the sidebar opens. */
-const OPEN_SHARE = 0.35;
-const OPEN_SPEED = 0.35;
+/** Pulled this far in, the sidebar opens, however slowly the finger came and also when it rests before it lets go. */
+const OPEN_PX = 32;
+/** The app tells of a finger beside the page once it has come this far. */
+const TOLD_PX = 15;
+/** A finger on its way back at this speed (px/ms) takes the sidebar along. */
+const BACK_SPEED = 0.1;
+/** Its speed is that of its last moments (ms), not of its last move: a finger rolls a little as it lifts. */
+const LAST_MS = 100;
 
-/** `id`: the finger's touch, or `app` for one beside the page. */
-type Pull = { id: number | "app"; x: number; y: number; pulling: boolean; lastX: number; lastTime: number; speed: number };
+type Place = { x: number; time: number };
+/** `id`: the finger's touch, or `app` for one beside the page. `x`, `y`: where it came down. `at`: where the sidebar's edge
+ * meets it. `far`: the furthest it came in. `trail`: where it has been. */
+type Pull = { id: number | "app"; x: number; y: number; at: number; far: number; trail: Place[]; pulling: boolean };
+
+/** How fast a finger that lets go now went in its last moments. One that rested has no speed. */
+function lastSpeed(trail: Place[], { x, time }: Place): number {
+  // Where it was as they began.
+  const before = trail.findLast((place) => time - place.time >= LAST_MS) ?? trail[0];
+  return before ? (x - before.x) / Math.min(LAST_MS, Math.max(1, time - before.time)) : 0;
+}
+
+/** Whether the sidebar opens once the finger lets go. From the screen's very edge inwards means nothing else, so a slight
+ * swipe is enough. It slides back when the finger had come back a quarter of its way or was still on its way back, or when
+ * it went up or down after all (`along`: how far). */
+function opens({ x, far, trail }: Pull, end: Place, along: number): boolean {
+  const pulled = end.x - x;
+  return pulled >= Math.max(OPEN_PX, far * 0.75, along / 2) && lastSpeed(trail, end) > -BACK_SPEED;
+}
 
 /** `shown`: the sidebar is the screen, and there is nothing to pull in. */
 export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement | null>; shown: boolean }) {
   const { step, alone } = useEntryMark();
   const keeps = inPhoneApp && step === 0 && !alone && !appKeepsWholeEdge;
-  const pulls = !shown && step === 0 && (alone || inPhoneApp);
+  const pulls = usePullsSidebar() && !shown;
   const mark = useRef<HTMLDivElement>(null);
   const pull = useRef<Pull | null>(null);
+  /** The sidebar slides the rest of its way, in or back. */
+  const slide = useRef<{ open: boolean; timer: number } | null>(null);
 
   const place = (offset: number, animated: boolean) => {
     const element = sidebar.current;
@@ -57,28 +87,27 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
     const element = sidebar.current;
     if (!element) return;
     place(open ? 0 : -element.offsetWidth, true);
-    window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
+      slide.current = null;
       if (!open) return release();
       showSidebar({ slid: true });
       // Once it is the screen, its own styles hold it where the finger left it.
       requestAnimationFrame(release);
     }, SIDEBAR_SLIDE_MS + 20);
+    slide.current = { open, timer };
   };
-  /** The sidebar's edge follows the finger. */
-  const follow = (current: Pull, x: number, time: number) => {
+  /** The sidebar's edge follows the finger, also from its way back. */
+  const follow = (current: Pull, to: Place) => {
     const width = sidebar.current?.offsetWidth ?? 0;
     if (!width) return;
-    const passed = time - current.lastTime;
-    if (passed > 0) current.speed = (x - current.lastX) / passed;
-    current.lastX = x;
-    current.lastTime = time;
-    place(Math.min(0, x - current.x - width), false);
-  };
-  const finish = (current: Pull, x: number, time: number) => {
-    const width = sidebar.current?.offsetWidth ?? 1;
-    // A finger that stopped before it let go has no speed.
-    const speed = time - current.lastTime > 80 ? 0 : current.speed;
-    letGo(speed > OPEN_SPEED || (speed > -OPEN_SPEED && (x - current.x) / width > OPEN_SHARE));
+    // A keyboard goes as the sidebar comes: iOS moved the page up for it, which would cut the sidebar off at its top.
+    if (!current.pulling && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    current.pulling = true;
+    window.clearTimeout(slide.current?.timer);
+    slide.current = null;
+    current.far = Math.max(current.far, to.x - current.x);
+    current.trail.push(to);
+    place(Math.min(0, to.x - current.at - width), false);
   };
   const cancel = () => {
     if (pull.current?.pulling) letGo(false);
@@ -109,9 +138,7 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
         kept = true;
       }
       event.preventDefault();
-      if (!pulls) return;
-      current.pulling = true;
-      follow(current, finger.clientX, event.timeStamp);
+      if (pulls) follow(current, { x: finger.clientX, time: event.timeStamp });
     };
     const end = (event: TouchEvent) => {
       const current = pull.current;
@@ -119,7 +146,7 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
       if (!current || !finger) return;
       unwatch();
       pull.current = null;
-      if (current.pulling) return finish(current, finger.clientX, event.timeStamp);
+      if (current.pulling) return letGo(opens(current, { x: finger.clientX, time: event.timeStamp }, Math.abs(finger.clientY - current.y)));
       if (!keeps || kept || Math.hypot(finger.clientX - current.x, finger.clientY - current.y) > DECIDE_PX) return;
       let under: Element | null | undefined = document.elementsFromPoint(finger.clientX, finger.clientY).find((other) => other !== element);
       // An icon has no click of its own.
@@ -131,11 +158,12 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
       if (event.touches.length > 1 && pull.current?.pulling) return;
       drop();
       const finger = event.changedTouches[0];
-      if (!finger || event.touches.length > 1 || pull.current) return;
+      if (!finger || event.touches.length > 1 || pull.current || slide.current?.open) return;
       // Menus and dialogs lie outside the page (portals), over its edge.
       if (finger.clientX >= EDGE_PX || !element.parentElement?.contains(event.target as Node)) return;
       kept = false;
-      pull.current = { id: finger.identifier, x: finger.clientX, y: finger.clientY, pulling: false, lastX: finger.clientX, lastTime: event.timeStamp, speed: 0 };
+      const { identifier: id, clientX: x, clientY: y } = finger;
+      pull.current = { id, x, y, at: x, far: 0, trail: [{ x, time: event.timeStamp }], pulling: false };
       const watch = new AbortController();
       unwatch = () => watch.abort();
       const options = { capture: true, passive: false, signal: watch.signal };
@@ -166,11 +194,12 @@ export function SidebarEdge({ sidebar, shown }: { sidebar: RefObject<HTMLElement
   useEffect(() => {
     if (!pulls || !phone) return;
     const stop = phone.on((event) => {
-      if (event.type !== "edge" || (pull.current && pull.current.id !== "app")) return;
+      if (event.type !== "edge" || slide.current?.open || (pull.current && pull.current.id !== "app")) return;
       if (event.phase === "cancel") return cancel();
-      pull.current ??= { id: "app", x: 0, y: 0, pulling: true, lastX: event.x, lastTime: event.time, speed: 0 };
-      if (event.phase === "move") return follow(pull.current, event.x, event.time);
-      finish(pull.current, event.x, event.time);
+      const { x, time } = event;
+      pull.current ??= { id: "app", x: x - TOLD_PX, y: 0, at: 0, far: 0, trail: [{ x, time }], pulling: false };
+      if (event.phase === "move") return follow(pull.current, { x, time });
+      letGo(opens(pull.current, { x, time }, 0));
       pull.current = null;
     });
     return () => {

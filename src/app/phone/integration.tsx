@@ -4,7 +4,7 @@
  */
 import { useEffect } from "react";
 import { useRouter } from "@richie-router/react";
-import { useEntryMark } from "@/app/navigation/use-app-history";
+import { useEntryMark, usePullsSidebar } from "@/app/navigation/use-app-history";
 import { phone, type PhoneEvent } from "./bridge";
 
 /** Before the first render, inside the iPhone app only: marks the page for the app's web view. */
@@ -24,8 +24,8 @@ function serverPath(path: string): string | null {
   }
 }
 
-/** Follows the app's events while the web app runs inside it, and keeps the first page's swipe from the screen's edge.
- * `sidebar`: the page has the sidebar. Renders nothing. */
+/** Follows the app's events while the web app runs inside it, and keeps the swipe from the screen's edge where it leads to
+ * the sidebar. `sidebar`: the page has the sidebar. Renders nothing. */
 export function PhoneIntegration({ sidebar = false }: { sidebar?: boolean }) {
   const router = useRouter();
   useEffect(() => {
@@ -38,9 +38,11 @@ export function PhoneIntegration({ sidebar = false }: { sidebar?: boolean }) {
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
   }, [router]);
-  // From the first page the swipe leads to the sidebar (sidebar/sidebar-edge.tsx). The web view would take it to an earlier
-  // document, such as the sign-in's.
-  const keeps = useEntryMark().step === 0 && sidebar;
+  // Where the swipe leads to the sidebar the page follows it (sidebar/sidebar-edge.tsx). From the first page the web view
+  // would take it to an earlier document, such as the sign-in's, on any width.
+  const first = useEntryMark().step === 0;
+  const pulls = usePullsSidebar();
+  const keeps = sidebar && (first || pulls);
   useEffect(() => {
     if (!keeps) return;
     const keep = (kept: boolean) => void (phone?.keepWholeEdge ?? phone?.keepEdge)?.(kept).catch(() => {});
