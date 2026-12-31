@@ -11,7 +11,6 @@ import { Chat } from "@/app/chat/chat";
 import { Onboarding } from "@/app/chat/onboarding";
 import { ProductNavbar } from "@/app/components/ProductNavbar";
 import { ProjectCreationProvider, ProjectCreationStatus } from "@/app/project-creation";
-import { NeedsYouProvider } from "@/app/sidebar/NeedsYou";
 import { Sidebar } from "@/app/sidebar/Sidebar";
 import { SidebarControlsProvider, type SidebarControls } from "@/app/sidebar/sidebar-context";
 import { useSidebarTab } from "@/app/components/SidebarTabs";
@@ -336,8 +335,6 @@ export function RootLayout() {
         openChatId={isChatRoute ? sessionId : undefined}
         chatOnScreen={pageVisible && !sidebarScreen}
       >
-      {/* How many chats need the user: the sidebar's list counts them, its buttons and the phone's way back say it. */}
-      <NeedsYouProvider>
       {/* A click on a session chip in a prompt editor previews that session over the page. */}
       <SessionMentionPreviewProvider activeSessionId={isChatRoute ? sessionId : undefined}>
       <SidebarControlsProvider value={sidebarControls}>
@@ -482,7 +479,6 @@ export function RootLayout() {
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>
-      </NeedsYouProvider>
       </ChatAttentionProvider>
       </ArchiveDialogsProvider>
       </OwnSharesProvider>

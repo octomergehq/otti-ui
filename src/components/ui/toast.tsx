@@ -9,18 +9,20 @@
  *
  * A click on a toast isn't a click outside an open dialog or menu: closing the message leaves the dialog open. An error
  * raised in a dialog that has a place for it (`DialogErrors`) shows there, above its buttons, and not at the edge of the
- * window, where it would lie on the very button to press again.
+ * window, where it would lie on the very button to press again. A sheet from the bottom, a dialog and a menu lie over what was
+ * said before they opened (`OverToasts`), which is back once they close.
  */
-import { useId, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType } from "react";
-import { CircleAlert, CircleCheck, X } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType } from "react";
+import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "error" | "info";
 /** An action a toast offers: its words, an icon, and `primary` for the one it suggests (an outlined button). */
 export type ToastAction = { label: string; onClick: () => void; icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; primary?: boolean };
-/** `dialog`: the open dialog that shows it, null for the edge of the window. `topic`: what it is about. */
-type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string };
+/** `dialog`: the open dialog that shows it, null for the edge of the window. `topic`: what it is about. `covered`: something
+ * that opened after it lies over it. */
+type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string; covered?: boolean };
 
 /** How long a toast that isn't an error stays. */
 const TOAST_MS = 5000;
@@ -99,15 +101,72 @@ function subscribe(listener: () => void) {
 
 /** Holds a toast while the pointer or the focus is on it; lets it go a few seconds after both left. */
 function hold(entry: ToastEntry, held: boolean) {
-  if (!entries.some((current) => current.id === entry.id)) return;
+  const current = entries.find(({ id }) => id === entry.id);
+  if (!current || current.covered) return;
   if (held) clearTimer(entry.id);
   else schedule(entry);
+}
+
+const overlap = (one: DOMRect, other: DOMRect) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom;
+/** What is open and lies over the toasts from before it (those before the ID `next`): a sheet over all of them, a dialog or a
+ * menu over what its `frame` touches. */
+type Cover = { next: number; frame?: Element };
+let covers: Cover[] = [];
+/** Puts the toasts under what is open, and brings back those that nothing lies over any more, for their whole time. One that is
+ * covered keeps its place unseen, to tell whether the next that opens touches it: a menu's sheet closes as its dialog opens. */
+function coverToasts() {
+  const under = (entry: ToastEntry) => {
+    const card = document.querySelector(`[data-toast="${entry.id}"]`)?.getBoundingClientRect();
+    return covers.some(({ next, frame }) => entry.id < next && (!frame || (!!card && overlap(frame.getBoundingClientRect(), card))));
+  };
+  const before = entries;
+  entries = entries.map((entry) => {
+    const covered = entry.dialog === null && under(entry);
+    return covered === !!entry.covered ? entry : { ...entry, covered };
+  });
+  if (entries.every((entry, index) => entry === before[index])) return;
+  entries.forEach((entry, index) => {
+    if (entry === before[index]) return;
+    if (entry.covered) clearTimer(entry.id);
+    else schedule(entry);
+  });
+  emit();
+}
+
+/** In a sheet at the bottom of the window, a dialog or a menu: while it is open, what was said before doesn't lie on it. What is
+ * said meanwhile shows over it. `frame`: a selector of a dialog's or a menu's frame, under which only what it touches goes. */
+export function OverToasts({ frame }: { frame?: string }) {
+  useEffect(() => {
+    const next = nextId;
+    let cover: Cover | undefined;
+    const lie = (over: Cover) => {
+      cover = over;
+      covers = [...covers, over];
+      coverToasts();
+    };
+    // A dialog or a menu has its place a moment after it opened.
+    const timer = frame
+      ? window.setTimeout(() => {
+          const open = [...document.querySelectorAll(`${frame}[data-state="open"]`)].at(-1);
+          if (open) lie({ next, frame: open });
+        }, 50)
+      : undefined;
+    if (!frame) lie({ next });
+    return () => {
+      window.clearTimeout(timer);
+      if (!cover) return;
+      covers = covers.filter((other) => other !== cover);
+      coverToasts();
+    };
+  }, [frame]);
+  return null;
 }
 
 /** A toast's words, its actions and Dismiss. `className`: its frame, at the edge of the window or in a dialog. */
 function ToastCard({ entry, className }: { entry: ToastEntry; className: string }) {
   return (
     <div
+      data-toast={entry.id}
       role={entry.tone === "error" ? "alert" : "status"}
       onPointerEnter={() => hold(entry, true)}
       onPointerLeave={(event) => !event.currentTarget.contains(document.activeElement) && hold(entry, false)}
@@ -117,8 +176,10 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
     >
       {entry.tone === "error" ? (
         <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      ) : entry.tone === "info" ? (
+        <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       ) : (
-        <CircleCheck aria-hidden className={cn("mt-0.5 size-4 shrink-0", entry.tone === "success" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} />
+        <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       )}
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <p className={cn("font-medium", entry.tone === "error" && "text-destructive")}>{entry.title}</p>
@@ -160,14 +221,16 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
   );
 }
 
-/** The bars of buttons at the window's bottom edge that toasts stand above. */
+/** The bars at the window's bottom edge that toasts stand above. A tall one still leaves them room in the window. */
 const bars = new Set<HTMLElement>();
+const TALLEST_BAR = 0.6;
 function placeAboveBars() {
   const tops = [...bars].filter((bar) => bar.getClientRects().length).map((bar) => bar.getBoundingClientRect().top);
-  document.documentElement.style.setProperty("--toasts-bottom", `${Math.max(0, window.innerHeight - Math.min(window.innerHeight, ...tops))}px`);
+  const above = window.innerHeight - Math.min(window.innerHeight, ...tops);
+  document.documentElement.style.setProperty("--toasts-bottom", `${Math.round(Math.max(0, Math.min(above, window.innerHeight * TALLEST_BAR)))}px`);
 }
-/** A ref for a bar of buttons at the window's bottom edge: while it is there toasts stand above it, so that what a button
- * did doesn't cover the next one. */
+/** A ref for a bar at the window's bottom edge, of buttons or a chat's composer: while it is there toasts stand above it, so
+ * that what a button did doesn't cover the next one, or what is typed. */
 export function toastsAbove(bar: HTMLElement | null) {
   if (!bar) return;
   bars.add(bar);
@@ -191,7 +254,7 @@ export function Toaster() {
       aria-live="polite"
       className="pointer-events-none fixed bottom-[var(--toasts-bottom,0px)] left-0 right-[var(--scrollbar-compensation)] z-[100] flex flex-col items-center gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:left-auto md:items-end md:p-5"
     >
-      {current.map((entry) => (entry.dialog === null ? <ToastCard key={entry.id} entry={entry} className="pointer-events-auto max-w-md bg-background shadow-lg slide-in-from-bottom-2" /> : null))}
+      {current.map((entry) => (entry.dialog === null ? <ToastCard key={entry.id} entry={entry} className={cn("pointer-events-auto max-w-md bg-background shadow-lg slide-in-from-bottom-2", entry.covered && "invisible")} /> : null))}
     </DismissableLayer.Branch>
   );
 }

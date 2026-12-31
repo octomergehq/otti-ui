@@ -33,9 +33,9 @@ const TEAM_FILTER_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["running", "an agent is working, starting or stopping"],
   ["waiting", "an agent waits for a timer, its sub-agents or the model provider"],
   ["stopped", "an agent stopped before finishing"],
-  ["done", "the main agent finished its task"],
+  ["finished", "the main agent finished its task"],
   ["asking or stopped", "either"],
-  ["webhook and not done", "the name contains webhook, and it isn't done"],
+  ["webhook and not finished", "the name contains webhook, and it isn't finished"],
 ];
 
 /**

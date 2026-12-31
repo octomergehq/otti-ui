@@ -128,7 +128,7 @@ export function AppSection() {
         )}
         <SwitchRow
           label="Badge on the app icon"
-          note={`The number of chats that need you, on the app's icon and in the ${tray}.`}
+          note={`How many things need you, on the app's icon and in the ${tray}.`}
           checked={settings.badge}
           disabled={saving !== null}
           onChange={(value) => void save("badge", value)}

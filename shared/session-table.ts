@@ -25,7 +25,7 @@ import { z } from "zod";
 
 /** What a session's agent does (`STATUS_SQL` in catalog.ts, `executionChatStatuses` in chat-filter.ts), and `idle`:
  * none of them, such as a chat that never ran. */
-export const SESSION_TABLE_STATUSES = ["asking", "running", "waiting", "stopped", "done", "idle"] as const;
+export const SESSION_TABLE_STATUSES = ["asking", "running", "waiting", "stopped", "finished", "idle"] as const;
 export type SessionTableStatus = (typeof SESSION_TABLE_STATUSES)[number];
 /** The statuses a session's facts hold; `idle` is having none of them. */
 export type SessionTableActiveStatus = Exclude<SessionTableStatus, "idle">;
@@ -276,7 +276,7 @@ export function sessionTableSearchMatches(words: readonly string[], texts: Reado
 
 /** The order of statuses in the Status column: what needs the user first, then what works, then what rests. A session
  * with several (asking while it works) sorts by the first of them. */
-const STATUS_ORDER: readonly SessionTableActiveStatus[] = ["asking", "running", "waiting", "stopped", "done"];
+const STATUS_ORDER: readonly SessionTableActiveStatus[] = ["asking", "running", "waiting", "stopped", "finished"];
 export function sessionTableStatusRank(statuses: ReadonlySet<SessionTableActiveStatus>): number {
   const index = STATUS_ORDER.findIndex((status) => statuses.has(status));
   return index === -1 ? STATUS_ORDER.length : index;

@@ -46,7 +46,7 @@ const STATUS_ICON: Record<ChatStatus, ReactNode> = {
   running: <LoaderCircle className={TONE.live} />,
   waiting: <Watch className={TONE.warn} />,
   stopped: <CircleStop className={TONE.dim} />,
-  done: <CircleCheck className={TONE.ok} />,
+  finished: <CircleCheck className={TONE.ok} />,
 };
 
 /** The user's projects, then those teammates share, each by the name the list has for it. A rule names a team's by its

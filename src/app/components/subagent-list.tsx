@@ -68,7 +68,7 @@ function SubagentStatus({ subagent, className }: { subagent: SessionExecutionRow
   return (
     <SessionExecutionIcon
       session={subagent}
-      options={{ done: true }}
+      options={{ finished: true }}
       className={cn(className, "text-muted-foreground")}
       fallback={<Bot className={cn("shrink-0 text-muted-foreground", className)} aria-hidden="true" />}
     />

@@ -20,7 +20,8 @@ import { ChatActionsMenu } from "@/app/components/ChatActionsMenu";
 import { SessionStatusIcon, WorkingBadge } from "@/app/components/SessionExecutionIndicator";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, listedBranchRow, teammateGitMark, UNKNOWN_BRANCH_ROW, type BranchGitMark, type BranchRowState } from "@/app/sidebar/branch-state";
-import { sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
+import { ownStatusIndicator, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
+import { useChatTodos } from "@/app/todos/todos";
 import { MenuButton, useRowMenu } from "@/app/sidebar/menu";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import type { Icon } from "@/app/sidebar/project-icons";
@@ -29,7 +30,7 @@ import { useRows, type BranchFacts } from "@/app/sidebar/rows-context";
 import { TeammateSessionMenu } from "@/app/sidebar/TeammateSessionMenu";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
 import { AppLink, shortRelativeTime, teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
-import { sessionExecutionOf, sessionStatusIndicator, sessionStatusWords, type SessionIndicatorKind } from "../../../shared/session-execution";
+import { sessionExecutionOf, sessionStatusWords, type SessionIndicatorKind } from "../../../shared/session-execution";
 import { teamBranchPath } from "../../../shared/teams";
 import { transcriptLinkSearch, type TranscriptLink } from "../../../shared/transcript-link";
 import type { TableFamily, TableParent, TableRow } from "./table-tree";
@@ -38,14 +39,15 @@ import type { TableFamily, TableParent, TableRow } from "./table-tree";
  * team's own naming the member it works for. */
 export function useRowStatus(session: ListSession) {
   const viewerId = useViewerId();
+  // What the user has to do in it: a main chat's alone.
+  const todos = useChatTodos(session.kind === "own" ? session.id : undefined);
   if (session.kind === "teammate") {
     const presentation = teamStatusPresentation(session, viewerId);
     return { indicator: presentation.indicator, words: presentation.words };
   }
   const execution = sessionExecutionOf(session);
-  const reader = statusReader(session);
-  const indicator = sessionStatusIndicator(execution, { done: true, ...reader });
-  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: reader.ownerName }) };
+  const indicator = ownStatusIndicator(session, todos?.status);
+  return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: worksForOther(session)?.name }) };
 }
 
 /** What the timeline colours: work going on, a wait it ends by itself, a question to the user; else nothing live. */

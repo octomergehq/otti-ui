@@ -11,9 +11,12 @@
  *   bug, "fix the bug"   the main chat's title contains the text, ignoring
  *                        case
  *   needs-you            the user's own conversation that is theirs to act
- *                        on: an agent of it asked them something, its main
- *                        chat is unseen, or its recovery waits for them (also
+ *                        on: it has a to-do for them that is due, an agent of
+ *                        it asked them something, its recovery waits for them,
+ *                        or it failed and they haven't opened it (also
  *                        is:needs-you); never a teammate's
+ *   done                 a conversation that stands in Done: it has nothing
+ *                        left for the user (also is:done)
  *   unseen, seen         unseen or seen chats (also is:unseen, is:seen,
  *                        is:unread, is:read)
  *   draft                a chat of the conversation, the main chat or a
@@ -30,8 +33,8 @@
  *   stopped              ... stopped before finishing: the user stopped it,
  *                        its model failed, or its recovery waits for the
  *                        user (also is:stopped)
- *   done                 the main chat's agent finished its task: its last
- *                        run completed and it asks nothing (also is:done);
+ *   finished             the main chat's agent finished its task: its last
+ *                        run completed and it asks nothing (also is:finished);
  *                        unlike the statuses above, its subagents don't
  *                        count
  *   pr:open              the pull request of the main chat's branch is open,
@@ -61,8 +64,8 @@
 import type { BranchReview } from "./branch-state";
 import { SESSION_TABLE_PERIOD_MS, SESSION_TABLE_PERIODS } from "./session-table";
 
-/** What a conversation's agents do, as the list filters by it. `done` is the main chat's alone. */
-export const CHAT_STATUSES = ["asking", "running", "waiting", "stopped", "done"] as const;
+/** What a conversation's agents do, as the list filters by it. `finished` is the main chat's alone. */
+export const CHAT_STATUSES = ["asking", "running", "waiting", "stopped", "finished"] as const;
 export type ChatStatus = (typeof CHAT_STATUSES)[number];
 /** The pull request of a chat's branch, as the list filters by it: `open` takes drafts too, `none` is a chat without one. */
 export const CHAT_REVIEW_STATES = ["open", "draft", "merged", "closed", "none"] as const;
@@ -75,6 +78,7 @@ export type ChatPeriod = (typeof CHAT_PERIODS)[number];
 export type ChatFilterTerm =
   | { type: "text"; text: string }
   | { type: "needs-you" }
+  | { type: "done" }
   | { type: "unseen" }
   | { type: "draft" }
   | { type: "status"; status: ChatStatus }
@@ -108,6 +112,8 @@ const OPERATORS = new Set(["and", "or", "not"]);
 const STATES = new Map<string, ChatFilter>([
   ["needs-you", { type: "needs-you" }],
   ["is:needs-you", { type: "needs-you" }],
+  ["done", { type: "done" }],
+  ["is:done", { type: "done" }],
   ["unseen", { type: "unseen" }],
   ["is:unseen", { type: "unseen" }],
   ["is:unread", { type: "unseen" }],
@@ -128,7 +134,7 @@ function wordToken(raw: string): Token {
   const state = STATES.get(word);
   if (state) return { kind: "term", filter: state };
   if (word.startsWith("is:"))
-    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:needs-you, is:unseen, is:seen, is:draft, is:asking, is:running, is:waiting, is:stopped or is:done, or quote it to search for it`);
+    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:needs-you, is:done, is:unseen, is:seen, is:draft, is:asking, is:running, is:waiting, is:stopped or is:finished, or quote it to search for it`);
   return { kind: "term", filter: { type: "text", text: raw } };
 }
 
@@ -337,7 +343,17 @@ const mentions = (filter: ChatFilter | null, ...types: ChatFilterTerm["type"][])
 
 /** Whether the filter depends on what the user has seen. */
 export function chatFilterUsesSeen(filter: ChatFilter | null): boolean {
-  return mentions(filter, "unseen", "needs-you");
+  return mentions(filter, "unseen", "needs-you", "done");
+}
+
+/** Whether the filter asks which chats are done. */
+export function chatFilterUsesDone(filter: ChatFilter | null): boolean {
+  return mentions(filter, "done");
+}
+
+/** Whether the filter asks where chats stand: which are done, or which need the user. */
+export function chatFilterUsesStanding(filter: ChatFilter | null): boolean {
+  return mentions(filter, "needs-you", "done");
 }
 
 /** Whether the filter depends on the user's drafts. */
@@ -393,6 +409,7 @@ export type ChatFilterFacts = {
   name: string | null;
   /** The user's to act on (`needs-you`): never a teammate's. */
   needsYou: boolean;
+  done: boolean;
   unseen: boolean;
   draft: boolean;
   statuses: ReadonlySet<ChatStatus>;
@@ -421,6 +438,8 @@ export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFa
       return !!facts.name?.toLowerCase().includes(filter.text.toLowerCase());
     case "needs-you":
       return facts.needsYou;
+    case "done":
+      return facts.done;
     case "unseen":
       return facts.unseen;
     case "draft":
@@ -461,8 +480,8 @@ export function executionNeedsOwner(execution: StatusFacts): boolean {
  * (`STATUS_SQL`) reads them from runtime facts:
  * asking while requests to the user are open; running while it works,
  * starts, stops or recovers; waiting on a wait it ends by itself; stopped
- * after a Stop, a model failure or a recovery that waits for its owner; done
- * when its last run completed and it asks nothing. `done` counts for a
+ * after a Stop, a model failure or a recovery that waits for its owner;
+ * finished when its last run completed and it asks nothing. `finished` counts for a
  * conversation only on its main session (`root`).
  */
 export function executionChatStatuses(execution: StatusFacts, { root }: { root: boolean }): Set<ChatStatus> {
@@ -472,6 +491,6 @@ export function executionChatStatuses(execution: StatusFacts, { root }: { root: 
   if (execution.status === "running" || execution.status === "queued" || execution.status === "recovering" || execution.status === "stopping") statuses.add("running");
   if (execution.status === "waiting" && execution.waitKind !== "interactive") statuses.add("waiting");
   if (execution.status === "stopped" || (execution.status === "paused" && execution.pauseReason === "recovery")) statuses.add("stopped");
-  if (root && execution.status === "completed" && !asking) statuses.add("done");
+  if (root && execution.status === "completed" && !asking) statuses.add("finished");
   return statuses;
 }

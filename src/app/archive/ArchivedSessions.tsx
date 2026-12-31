@@ -331,7 +331,7 @@ export function ArchivedSessionsTab({
           if (row.kind === "own") {
             const { session } = row;
             const execution = sessionExecutionOf({ execution: session.execution });
-            const status = sessionStatusIndicator(session.asks ? { ...execution, requests: Math.max(1, execution.requests ?? 0) } : execution, { done: true });
+            const status = sessionStatusIndicator(session.asks ? { ...execution, requests: Math.max(1, execution.requests ?? 0) } : execution, { finished: true });
             const indicator = session.asks ? { ...status, description: "It asks you something: unarchive it to answer." } : status;
             return (
               <>
@@ -563,7 +563,7 @@ export function ArchivedSessionsTab({
           {suggestions.total > 0 ? (
             <SuggestionBanner review={`Review ${suggestions.total.toLocaleString()}`} onReview={() => setReviewing({ kind: "idle" })}>
               <span className="font-medium">
-                {suggestions.total === 1 ? "1 chat is" : `${suggestions.total.toLocaleString()} chats are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been touched for{" "}
+                {suggestions.total === 1 ? "1 chat is" : `${suggestions.total.toLocaleString()} chats are`} finished and {suggestions.total === 1 ? "hasn't" : "haven't"} been touched for{" "}
                 {suggestions.days} days.
               </span>{" "}
               <span className="text-muted-foreground">Nothing is archived by itself.</span>
@@ -684,7 +684,7 @@ export function ArchivedSessionsTab({
           title="Archive chats you're done with?"
           description={
             <>
-              {suggestions.total === 1 ? "This chat is" : `These ${suggestions.total.toLocaleString()} chats are`} done and {suggestions.total === 1 ? "hasn't" : "haven't"} been
+              {suggestions.total === 1 ? "This chat is" : `These ${suggestions.total.toLocaleString()} chats are`} finished and {suggestions.total === 1 ? "hasn't" : "haven't"} been
               touched for {suggestions.days} days. Archiving takes them off your list, read-only, with everything kept; unarchive any of them whenever you like.
               {suggestions.total > suggestions.sessions.length ? ` The ${suggestions.sessions.length.toLocaleString()} untouched the longest are listed.` : ""}
             </>

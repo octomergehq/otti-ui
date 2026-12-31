@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "@richie-router/react";
+import { someUnseen } from "@/app/todos/seen";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { entryMark, keepOwnPlace, leavePanel, pushPanelAddress, stepBack } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
@@ -13,8 +14,8 @@ import { isClosableTab, isConversationTab, type ChatSidebarTab, type ClosableTab
  * The chat's side panel (the sidebar design, section 6): the branch's views that open beside a chat from its
  * header, Git, Shell, Code and Settings, and a previewed file, opened from the chat's messages. On a large
  * desktop the chat's sidebar takes its place: the same views and the file as tabs of one
- * sidebar beside the top bar, with the conversation's own tabs (Plan, Commands, Agents, Files, Usage, and Pinned while a
- * message is pinned), a command's, and
+ * sidebar beside the top bar, with the conversation's own tabs (To-dos while the user has something to do in the chat, Plan,
+ * Commands, Agents, Files, Usage, and Pinned while a message is pinned), a command's, and
  * the agent's open questions while it asks (Questions). On a phone, which has no room beside the chat, the same tabs are a
  * modal over it (`ChatModalControl`).
  */
@@ -64,6 +65,7 @@ const VIEW_PARAM = "view";
 /** Each view's place in the address. The file's are its own page's (`workerFilePageHref`). */
 const PLACE_PARAMS: Record<ChatSidebarTab, readonly string[]> = {
   questions: [],
+  todos: [],
   plan: [],
   commands: [],
   agents: [],
@@ -118,6 +120,8 @@ const samePlace = (left: PanelPlace, right: PanelPlace) => {
 type PanelOpenOptions = {
   /** A person opened it: the panel's head takes the focus once it shows. */
   focus?: boolean;
+  /** A folded sidebar opens for this visit of the chat alone: that it is folded is still the reader's choice. */
+  visit?: boolean;
 };
 
 /** Which chat's page shows the sidebar on a large desktop: an owner's project chat, with its branch's tabs, an owner's
@@ -140,8 +144,8 @@ const PAGE_BRANCH_TABS: Record<ChatSidebarPage, readonly BranchPanelView[]> = {
  * chat knows; the page renders the rest.
  */
 export type ChatSidebarControl = {
-  /** The tab shown, or marked while the sidebar is folded: the address's (`?view=`), else the last tab used in this
-   * browser, else Plan (on a published chat the one its page names, `setDefaultTab`). */
+  /** The tab shown, or marked while the sidebar is folded: the address's (`?view=`), else To-dos where one was due, else the
+   * last tab used in this browser, else Plan (on a published chat the one its page names, `setDefaultTab`). */
   tab: ChatSidebarTab;
   /** Its place (Code's file, Settings' section, the file's or the command's). */
   place: PanelPlace;
@@ -149,7 +153,7 @@ export type ChatSidebarControl = {
    * teammate's shared session, none on a workspace chat. */
   branchTabs: readonly BranchPanelView[];
   /** Only the strip shows: the reader's choice, kept in this browser, or a published chat has nothing to show by
-   * itself. A folded sidebar opens by itself for a chat's unseen questions, until that chat is left. */
+   * itself. A folded sidebar opens by itself for a chat's unseen questions and to-dos, until that chat is left. */
   folded: boolean;
   toggleFolded: () => void;
   /** A tab's button in the strip: opens its tab (unfolding the sidebar), or folds the sidebar when its tab is open. */
@@ -160,6 +164,8 @@ export type ChatSidebarControl = {
   command: string | null;
   /** The agent asks: Questions is in the strip, at its top (`reportQuestions`). */
   questions: boolean;
+  /** The user has something to do in the chat, due or snoozed: To-dos is in the strip (`reportTodos`). */
+  todos: boolean;
   /** The chat's pinned messages, how many Pinned's place in the strip says; none, and the strip has no Pinned
    * (`reportPins`). */
   pins: readonly ChatPin[];
@@ -240,6 +246,9 @@ type ChatSidePanelContextValue = {
    * is, it shows as a chat with one opens, a new one opens it over the conversation's tabs, and when the last one closes
    * the sidebar returns to the tab it showed before. */
   reportQuestions: (ids: readonly string[] | null, caughtUp?: boolean) => void;
+  /** The chat shown says what its user has to do in it, now and once it is back from a snooze, or null while it doesn't know or
+   * has gone: To-dos is among the tabs while something is, and the one the sidebar opens at by itself while something is due. */
+  reportTodos: (todos: ChatTodoIds | null) => void;
   /** The pinned messages of the chat shown (`reportPins`): its header's menu leads to them where the page has no sidebar. */
   pins: readonly ChatPin[];
   /** The chat shown says which of its messages are pinned, or null once it has gone: Pinned is among the tabs while one
@@ -284,8 +293,9 @@ function readSeenQuestions(): readonly string[] {
 const seenQuestionKey = (path: string, id: string) => `${path} ${id}`;
 
 /** Whether a tab is this chat's alone: the closable ones, whose file or command is its, Questions, there only while its
- * agent asks, and Pinned, there only while one of its messages is pinned. */
-const ofThisChat = (tab: ChatSidebarTab) => isClosableTab(tab) || tab === "questions" || tab === "pinned";
+ * agent asks, To-dos, there only while its user has something to do in it, and Pinned, there only while one of its messages is
+ * pinned. */
+const ofThisChat = (tab: ChatSidebarTab) => isClosableTab(tab) || tab === "questions" || tab === "todos" || tab === "pinned";
 
 /** A tab the sidebar can open by itself on another chat. */
 function rememberedTab(value: string | null): ChatSidebarTab | null {
@@ -299,6 +309,16 @@ const UNFOLDED_TAB: ChatSidebarTab = "commands";
 
 /** The question requests the chat at `path` reports open (`reportQuestions`). */
 type ReportedQuestions = { path: string; ids: readonly string[]; caughtUp: boolean };
+/** What the user has to do in a chat, by the to-dos' IDs. */
+export type ChatTodoIds = { due: readonly string[]; snoozed: readonly string[] };
+const allTodos = (todos: ChatTodoIds | null): readonly string[] => (todos ? [...todos.due, ...todos.snoozed] : []);
+/** What the chat at `path` reports of it (`reportTodos`). `leads`: it is the tab the sidebar shows by itself, since something was due
+ * as the chat opened, or became due while the reader wasn't at a view of the branch, a file or a command, whose place it doesn't
+ * take, or since the reader opened the tab. */
+type ReportedTodos = ChatTodoIds & { path: string; leads: boolean };
+/** A sidebar that its reader keeps folded opened by itself in the chat at `path`, for this visit: for its questions, or for these
+ * of its to-dos (`todos`). It folds again with the last of them. */
+type Opened = { path: string; todos: readonly string[] | null };
 /** The pinned messages the chat at `path` reports (`reportPins`). */
 type ReportedPins = { path: string; pins: readonly ChatPin[] };
 const NO_PINS: readonly ChatPin[] = [];
@@ -327,10 +347,16 @@ const NO_PLACE: PanelPlace = {};
  * Questions (`?view=questions`) is in the strip while the chat's agent asks (`reportQuestions`). A chat that opens with
  * open requests shows it, unless the address names a branch's view, a file or a command. A request that comes while the
  * chat is open opens it only over one of the conversation's tabs. A folded sidebar stays folded, except as one's own chat
- * opens with requests not seen in this browser: then it opens for that chat, and the reader's choice is kept for others.
+ * opens with requests or to-dos not seen in this browser: then it opens for that chat, and the reader's choice is kept for
+ * others. The requests come first; once they are answered, unseen to-dos keep it open.
  * When the last open request closes, the address returns to the tab shown before it, and a sidebar opened for the
  * requests folds again. So the address does from Pinned (`?view=pinned`), there while a message of the chat is pinned
  * (`reportPins`), once none is.
+ *
+ * To-dos (`?view=todos`) is there while the user has something to do in the chat, due or snoozed (`reportTodos`). A chat with
+ * something due opens at it where the address names no tab, and once nothing is left the last tab used shows again. What becomes
+ * due meanwhile takes the place of a tab that shows by itself too, but not of a view of the branch, a file or a command: the
+ * strip's count says it. On a phone the to-dos stand over the message box, and the modal has no tab for them.
  *
  * On a phone the chat has the tabs in a modal instead (`modal`), open while the address names one of them. What opens in
  * it adds a history entry, so that Back takes it back; its tabs change in place. Questions keep their own dialog there.
@@ -373,11 +399,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // written on each choice (another browser tab keeps its own until it opens again).
   const [foldedByReader, setFoldedState] = useState(() => readStored(FOLDED_KEY) === "1");
   const foldedRef = useRef(foldedByReader);
-  // The chat whose questions opened the folded sidebar, until the reader folds it or leaves the chat.
-  const [openedPath, setOpenedPath] = useState<string | null>(null);
+  // The chat that opened the folded sidebar, until the reader folds it or leaves the chat.
+  const [opened, setOpened] = useState<Opened | null>(null);
   const setFolded = useCallback((next: boolean) => {
     setFoldedState(next);
-    setOpenedPath(null);
+    setOpened(null);
     writeStored(FOLDED_KEY, next ? "1" : "0");
   }, []);
   const [lastTab, setLastTab] = useState(() => rememberedTab(readStored(TAB_KEY)));
@@ -428,8 +454,31 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // What a chat left brought goes with it: its report, which it makes anew when opened again, and the opened sidebar.
   useEffect(() => {
     setReported((previous) => (previous && previous.path !== pathname ? null : previous));
-    setOpenedPath((previous) => (previous === pathname ? previous : null));
+    setReportedTodos((previous) => (previous && previous.path !== pathname ? null : previous));
+    setOpened((previous) => (previous?.path === pathname ? previous : null));
   }, [pathname]);
+
+  // What the user has to do in the chat shown, as it reports it, the same way.
+  const [reportedTodos, setReportedTodos] = useState<ReportedTodos | null>(null);
+  const knownTodos = reportedTodos && reportedTodos.path === pathname ? reportedTodos : null;
+  const hasTodos = !!knownTodos && (knownTodos.due.length > 0 || knownTodos.snoozed.length > 0);
+  // The latest report at once: what the chat asks for beside it, before this renders again, goes by it.
+  const todosRef = useRef<ChatTodoIds | null>(null);
+  const todosLead = hasTodos && knownTodos.leads;
+  const reportTodos = useCallback((todos: ChatTodoIds | null) => {
+    const path = window.location.pathname;
+    todosRef.current = todos;
+    const tab = foldedRef.current ? undefined : shownRef.current?.view;
+    const free = !tab || !(isBranchPanelView(tab) || isClosableTab(tab));
+    setReportedTodos((previous) => {
+      const before = previous?.path === path ? previous : null;
+      if (!todos) return before ? null : previous;
+      const due = todos.due.length > 0;
+      return { ...todos, path, leads: before ? before.leads || (due && free) : due };
+    });
+    // What comes while the sidebar is open for to-dos is one of them.
+    if (todos && openedRef.current?.todos) setOpened((previous) => previous?.todos ? { path, todos: [...new Set([...previous.todos, ...allTodos(todos)])] } : previous);
+  }, []);
 
   // The pinned messages the chat shown reports, the same way.
   const [reportedPins, setReportedPins] = useState<ReportedPins | null>(null);
@@ -442,13 +491,14 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
 
   // The tab the sidebar shows: the address's where this chat has it (a workspace chat has no branch's tabs, a shared
-  // session only Git and Code, a command needs its run, Questions an open request, Pinned a pinned message), else the
-  // last tab used in this browser, else Plan, in whose place a published chat's page names its own. Questions the agent
-  // no longer asks gives way to the tab shown before it, and so does Pinned once nothing is pinned.
+  // session only Git and Code, a command needs its run, Questions an open request, To-dos something to do, Pinned a pinned
+  // message), else To-dos where one was due (`leads`), else the last tab used in this browser, else Plan, in whose place a
+  // published chat's page names its own. Questions the agent no longer asks gives way to the tab shown before it, and so does Pinned
+  // once nothing is pinned.
   const available = useCallback(
     (tab: ChatSidebarTab, run: string | null) =>
-      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : tab === "pinned" ? hasPins : true,
-    [branchTabs, hasPins, inModal, questionsOpen],
+      isBranchPanelView(tab) ? branchTabs.includes(tab) : tab === "command" ? run !== null : tab === "questions" ? questionsOpen && !inModal : tab === "todos" ? hasTodos && !inModal : tab === "pinned" ? hasPins : true,
+    [branchTabs, hasPins, hasTodos, inModal, questionsOpen],
   );
   // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
   // return to the one before it.
@@ -473,15 +523,19 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     if (!shown) {
       const used = lastTab && available(lastTab, commandRun) ? lastTab : null;
       const named = defaultTab?.path === pathname && available(defaultTab.tab, null) ? defaultTab.tab : null;
-      const opensAt = sidebarPage !== "published" ? (used ?? "plan") : used && used !== "plan" ? used : named;
+      const opensAt = todosLead ? "todos" : sidebarPage !== "published" ? (used ?? "plan") : used && used !== "plan" ? used : named;
       resting = opensAt === null;
       shown = { view: opensAt ?? UNFOLDED_TAB, place: NO_PLACE };
     }
   }
   const restingRef = useRef(resting);
   restingRef.current = resting;
-  const folded = (foldedByReader && openedPath !== pathname) || resting;
+  // For its to-dos it is open while one of those is left, or while it shows another tab, which the reader opened.
+  const openedHere = opened?.path === pathname && (!opened.todos || (request !== null && request.view !== "todos") || opened.todos.some((id) => knownTodos && allTodos(knownTodos).includes(id)));
+  const folded = (foldedByReader && !openedHere) || resting;
   foldedRef.current = folded;
+  const openedRef = useRef(opened);
+  openedRef.current = openedHere ? opened : null;
   // The modal is open while the address names one of its tabs; closed, it is at the tab it opens at.
   const modalOpen = inModal && request !== null && available(request.view, commandRun);
   if (inModal) shown = modalOpen ? request : { view: lastTab && available(lastTab, null) ? lastTab : branchTabs.includes("git") ? "git" : "files", place: NO_PLACE };
@@ -536,8 +590,14 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       setFocusPending(!!options?.focus);
       // On a large desktop the tab opens unfolded, and becomes the one a chat opens at without `?view=`.
       if (sidebarShownRef.current) {
-        if (foldedRef.current) setFolded(false);
+        if (foldedRef.current) {
+          if (options?.visit) setOpened({ path: window.location.pathname, todos: view === "todos" ? allTodos(todosRef.current) : null });
+          else setFolded(false);
+        }
         rememberTab(view);
+        // The tab for the rest of the visit, also where the address loses it: a link to the chat, as a to-do's on the user's
+        // list, names none.
+        if (view === "todos") setReportedTodos((previous) => (previous?.path === window.location.pathname ? { ...previous, leads: true } : previous));
       }
     },
     [placeKey, rememberTab, setFolded, write],
@@ -634,10 +694,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     // The chat is opening until its questions were met as they are now: one read before shows those of then first.
     // A published chat's questions aren't its reader's to answer.
     const opening = !before?.caughtUp && sidebarPage !== "published";
-    if (foldedRef.current) {
+    // One that opened for to-dos as the chat opened gives way to requests not seen before, as one that is folded does.
+    if (foldedRef.current || (opening && openedRef.current?.todos)) {
       const seen = readSeenQuestions();
       if (!opening || sidebarPage === "shared" || added.every((id) => seen.includes(seenQuestionKey(pathname, id)))) return;
-      setOpenedPath(pathname);
+      setOpened({ path: pathname, todos: null });
     } else if (!isConversationTab(tab) && !(opening && requestRef.current?.view !== tab)) return;
     write({ view: "questions", place: NO_PLACE });
   }, [pathname, questionIds, questionsCaughtUp, sidebarPage, sidebarShown, write]);
@@ -660,10 +721,28 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   // sidebar shows meanwhile), so that a later request opens Questions only by the rule above.
   useEffect(() => {
     if (!questionIds || questionIds.length || request?.view !== "questions") return;
-    // Opened for these questions, the sidebar folds again with the last of them.
-    setOpenedPath(null);
-    write(sidebarShownRef.current ? tabBefore("questions", (tab) => available(tab, commandRunRef.current)) : null);
+    // Opened for these questions, the sidebar folds again with the last of them, unless there are to-dos not seen yet: it
+    // goes on to those. One that opened for to-dos before the questions came is theirs still.
+    const by = openedRef.current;
+    const goesOn = !!by && !by.todos && someUnseen(todosRef.current?.due ?? []);
+    if (goesOn) setOpened({ path: by.path, todos: allTodos(todosRef.current) });
+    else if (!by?.todos) setOpened(null);
+    if (goesOn) write({ view: "todos", place: NO_PLACE });
+    else write(sidebarShownRef.current ? tabBefore("questions", (tab) => available(tab, commandRunRef.current)) : null);
   }, [available, questionIds, request, tabBefore, write]);
+
+  // A folded sidebar opens at To-dos as one's own chat opens with some that were on no screen of this browser yet, before the
+  // chat is painted. Those that come while it is open only count in the strip.
+  const metTodos = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (metTodos.current !== pathname) metTodos.current = null;
+    if (!sidebarShown || !knownTodos || metTodos.current) return;
+    metTodos.current = pathname;
+    if (!foldedRef.current || sidebarPage === "shared" || sidebarPage === "published" || !someUnseen(knownTodos.due)) return;
+    setOpened({ path: pathname, todos: allTodos(knownTodos) });
+    // What the address names was folded away.
+    if (requestRef.current) write(null);
+  }, [knownTodos, pathname, sidebarPage, sidebarShown, write]);
 
   // So does Pinned, once the chat has no pinned message left. A phone's modal goes back past what it showed.
   useEffect(() => {
@@ -671,6 +750,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     if (inModalRef.current && leavePanel()) return;
     write(sidebarShownRef.current ? tabBefore("pinned", (tab) => available(tab, commandRunRef.current)) : null);
   }, [available, knownPins, request, tabBefore, write]);
+
+  // To-dos has gone from the address once nothing is left to do: an Undo shows it again by itself, as something due does.
+  useEffect(() => {
+    if (knownTodos && !hasTodos && request?.view === "todos") write(null);
+  }, [hasTodos, knownTodos, request, write]);
 
   // The room goes (the window narrows, the sidebar widens): a view of the branch that is open closes. A previewed
   // file stays: its viewer shows it in a dialog meanwhile. The sidebar's own tabs stay in the address, unseen, for when
@@ -714,7 +798,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
   }, []);
 
   const shownPlace = shown?.place ?? null;
-  const tabs = useMemo<Omit<ChatSidebarControl, "folded" | "toggleFolded" | "questions" | "closeTab"> | null>(
+  const tabs = useMemo<Omit<ChatSidebarControl, "folded" | "toggleFolded" | "questions" | "todos" | "closeTab"> | null>(
     () =>
       shownTab && shownPlace
         ? { tab: shownTab, place: shownPlace, branchTabs, selectTab, file: fileTab, command: commandRun, pins, tabPanel, setTabPanel, strip, setStrip }
@@ -722,8 +806,8 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     [shownTab, shownPlace, branchTabs, selectTab, fileTab, commandRun, pins, tabPanel, strip],
   );
   const sidebar = useMemo<ChatSidebarControl | null>(
-    () => (tabs && sidebarShown ? { ...tabs, folded, toggleFolded, questions: questionsOpen, closeTab } : null),
-    [tabs, sidebarShown, folded, toggleFolded, questionsOpen, closeTab],
+    () => (tabs && sidebarShown ? { ...tabs, folded, toggleFolded, questions: questionsOpen, todos: hasTodos, closeTab } : null),
+    [tabs, sidebarShown, folded, toggleFolded, questionsOpen, hasTodos, closeTab],
   );
   const modalSteps = useEntryMark().panel ?? 0;
   const modal = useMemo<ChatModalControl | null>(() => {
@@ -734,6 +818,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       folded: !modalOpen,
       toggleFolded: modalOpen ? closeModal : show,
       questions: false,
+      todos: false,
       closeTab: closeModal,
       open: modalOpen,
       closing,
@@ -767,10 +852,11 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       setBranchless,
       setDefaultTab,
       reportQuestions,
+      reportTodos,
       pins,
       reportPins,
     }),
-    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, setDefaultTab, reportQuestions, pins, reportPins],
+    [enabled, request, activePanel, room, large, sidebar, modal, openPanel, insteadOfShown, togglePanel, closePanel, setPanelPlace, focusPending, focusTaken, filePanel, setMainColumn, mainColumn, setBranchless, setDefaultTab, reportQuestions, reportTodos, pins, reportPins],
   );
   return <ChatSidePanelContext.Provider value={value}>{children}</ChatSidePanelContext.Provider>;
 }

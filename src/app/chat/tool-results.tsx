@@ -16,6 +16,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
   AlertTriangle,
+  Check,
   CheckCircle,
   ChevronDown,
   ChevronRight,
@@ -66,6 +67,8 @@ import type {
   ReportPlatformBugResult,
   SendNotificationResult,
   NameSessionResult,
+  UserTodosResult,
+  MarkUnreadResult,
   ConfirmWorkspaceRemediationResult,
   RecheckWorkspaceResult,
   McpLookupResult,
@@ -94,10 +97,11 @@ import { WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/
 import { artifactFileUrl } from "@/lib/worker-file";
 import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { storedImageUrl, useImageSources, useSessionMediaBase } from "./stored-images";
-import { getToolInputFilePath } from "./tool-call-display";
+import { getToolInputFilePath, userTodosDetails } from "./tool-call-display";
 import { ChatExpansionScope, useChatExpansion } from "./chat-expansion-state";
 import { CappedPreview } from "./capped-preview";
 import { TypedText } from "./user-message-content";
+import { TodoDetails } from "@/app/todos/TodoDetails";
 import { InvalidTool, isToolRecord, toolEntries, toolItemKey, ToolRenderBoundary } from "./invalid-tool";
 import { McpToolResultView } from "./mcp-apps/tool-result";
 import { WorkspaceResultView } from "./workspace-result";
@@ -335,6 +339,10 @@ export function ToolResultView({
       return <SendNotificationResultView result={toolResult.result} toolInput={toolInput} />;
     case "name_session":
       return isNameSessionResult(toolResult.result) ? <NameSessionResultView result={toolResult.result} /> : <InvalidTool kind="result" value={toolResult} />;
+    case "user_todos":
+      return isUserTodosResult(toolResult.result) ? <UserTodosResultView result={toolResult.result} toolInput={toolInput} /> : <InvalidTool kind="result" value={toolResult} />;
+    case "mark_unread":
+      return <PartNote icon={<Check />}>{toolResult.result.status === "not_recorded" ? NOT_THE_SUBAGENTS : "The chat is unread for you once the turn ends"}</PartNote>;
     case "confirm_workspace_remediation":
       return <ConfirmWorkspaceRemediationResultView result={toolResult.result} />;
     case "recheck_workspace":
@@ -1645,6 +1653,34 @@ function NameSessionResultView({ result }: { result: NameSessionResult }) {
   return (
     <PartNote icon={<PencilLine />}>
       Named the chat “{result.name}”{result.previousName ? <span className="text-muted-foreground"> (was “{result.previousName}”)</span> : null}
+    </PartNote>
+  );
+}
+
+const NOT_THE_SUBAGENTS = "Nothing was recorded: a sub-agent's chat belongs to its parent's";
+
+function isUserTodosResult(result: UserTodosResult | MarkUnreadResult): result is UserTodosResult {
+  return result.type === "user_todos" && (result.status === "not_recorded" || (Array.isArray(result.open) && result.open.every((todo) => isToolRecord(todo) && typeof todo.text === "string")));
+}
+
+/** user_todos: what the agent left on the user's to-do list then. What the call added has its details here too, which nothing else
+ * shows once it is ticked off. */
+function UserTodosResultView({ result, toolInput }: { result: UserTodosResult; toolInput?: unknown }) {
+  if (result.status === "not_recorded") return <PartNote icon={<Check />}>{NOT_THE_SUBAGENTS}</PartNote>;
+  if (!result.open.length) return <PartNote icon={<Check />}>Nothing left on your list from this chat</PartNote>;
+  const details = userTodosDetails(toolInput);
+  return (
+    <PartNote icon={<ListChecks />}>
+      On your list from this chat then:
+      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+        {result.open.map((todo, index) => (
+          <li key={index}>
+            {todo.text}
+            {typeof todo.untilMerged === "string" ? <span className="text-muted-foreground"> until {todo.untilMerged} is merged or closed</span> : null}
+            {details.has(todo.text) ? <TodoDetails text={details.get(todo.text)!} /> : null}
+          </li>
+        ))}
+      </ul>
     </PartNote>
   );
 }

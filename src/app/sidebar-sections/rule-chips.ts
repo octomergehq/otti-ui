@@ -3,7 +3,7 @@
  * which fits, or with `not` none of them ("Status is Running or Waiting", "Project is not web"), and all of them must fit
  * or any. What isn't in that shape, such as `(a b) or c`, stays text (`chipsOfRule` answers null).
  */
-import { allOfChatFilters, anyOfChatFilters, type ChatFilter, type ChatFilterTerm, type ChatPeriod, type ChatReviewState, type ChatStatus } from "../../../shared/chat-filter";
+import { allOfChatFilters, anyOfChatFilters, chatFilterUsesDone, type ChatFilter, type ChatFilterTerm, type ChatPeriod, type ChatReviewState, type ChatStatus } from "../../../shared/chat-filter";
 import { SECTION_NAME_MAX_LENGTH } from "../../../shared/sidebar-sections";
 
 export type RuleField = "needs-you" | "status" | "review" | "project" | "branch" | "name" | "active" | "created" | "unseen" | "draft";
@@ -54,6 +54,8 @@ function termChip(term: ChatFilterTerm): RuleChip {
       return { id, field: "branch", values: [term.text] };
     case "period":
       return { id, field: term.of, within: term.within };
+    case "done":
+      throw new Error("No condition says that a chat is done");
     default:
       return { id, field: term.type };
   }
@@ -85,9 +87,10 @@ function chipOf(filter: ChatFilter): RuleChip | null {
   return chip && !chip.not ? { ...chip, not: true } : null;
 }
 
-/** A rule as conditions; null for one that conditions can't say. */
+/** A rule as conditions; null for one that conditions can't say, or that no section can have. */
 export function chipsOfRule(filter: ChatFilter | null): RuleChips | null {
   if (!filter) return { join: "and", chips: [] };
+  if (chatFilterUsesDone(filter)) return null;
   if (filter.type === "and") {
     const chips = filter.operands.map(chipOf);
     return chips.every((chip) => chip !== null) ? { join: "and", chips } : null;
@@ -127,7 +130,7 @@ export function chipRule(chip: RuleChip): ChatFilter | null {
 /** The rule its complete conditions make; null when none is. */
 export const ruleOfChips = ({ join, chips }: RuleChips): ChatFilter | null => (join === "and" ? allOfChatFilters : anyOfChatFilters)(chips.map(chipRule));
 
-export const STATUS_WORDS: Record<ChatStatus, string> = { asking: "Asking", running: "Running", waiting: "Waiting", stopped: "Stopped", done: "Done" };
+export const STATUS_WORDS: Record<ChatStatus, string> = { asking: "Asking", running: "Running", waiting: "Waiting", stopped: "Stopped", finished: "Finished" };
 export const REVIEW_WORDS: Record<ChatReviewState, string> = { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed", none: "None" };
 export const PERIOD_WORDS: Record<ChatPeriod, string> = { today: "today", "1h": "the last hour", "1d": "the last 24 hours", "7d": "the last 7 days", "30d": "the last 30 days", "90d": "the last 90 days" };
 

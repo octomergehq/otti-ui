@@ -36,6 +36,8 @@ import { useAccount } from "@/app/account-scope";
 import { useViewerId } from "@/app/teams/team-ui";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
 import { ArchivedSessionNotice } from "@/app/archive/session-archive";
+import { ChatTodos } from "@/app/todos/ChatTodos";
+import { toastsAbove } from "@/components/ui/toast";
 import { useArchivedBranch } from "@/app/archive/use-archive";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshChatLists } from "@/app/components/ChatActionsMenu";
@@ -457,7 +459,9 @@ export function Chat({
                   // Nor to an archived conversation: Unarchive brings the composer back.
                   <ArchivedSessionNotice sessionId={sessionId} archive={sessionArchive} />
                 ) : (
-                <>
+                // Toasts stand above all of it: its lines have buttons as the composer has, and ticking one to-do off
+                // mustn't cover the next.
+                <div ref={toastsAbove}>
                 {/* Readers' requests for prompt access, and who may prompt this chat. */}
                 {team ? null : <PromptAccessBanner sessionId={sessionId} target={target} />}
                 <PendingRequestsBanner
@@ -496,6 +500,7 @@ export function Chat({
                     })
                   }
                 />
+                <ChatTodos sessionId={sessionId} />
                 {/* Links in the composer area keep their ordinary behaviour; artifact previews open in the viewer. */}
                 <WorkerFileLinkContext.Provider value={null}>
                 <Prompt
@@ -534,7 +539,7 @@ export function Chat({
                   onComposerChoiceChange={setComposerChoice}
                 />
                 </WorkerFileLinkContext.Provider>
-                </>
+                </div>
                 )}
               </div>
             </div>

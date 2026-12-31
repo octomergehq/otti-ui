@@ -70,7 +70,7 @@ export type TeamStatusPresentation = { indicator: SessionStatusIndicator; words:
 export function teamStatusPresentation(session: Pick<TeamSession, "execution" | "agentRunning" | "agentWaiting" | "status" | "owner" | "archived"> & Partial<Pick<TeamSession, "teamChat">>, viewerId: string | null): TeamStatusPresentation {
   const person = personOfSession(session);
   const ownerName = viewerId !== null && person.id === viewerId ? undefined : person.name;
-  const options = { ownerName, member: !!session.teamChat, done: true };
+  const options = { ownerName, member: !!session.teamChat, finished: true };
   const execution = sessionExecutionOf(session);
   const shown = sessionStatusIndicator(execution, options);
   const indicator = shown.kind === "idle" && session.status === "completed" ? sessionStatusIndicator({ status: "completed" }, options) : shown;

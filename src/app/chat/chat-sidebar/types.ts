@@ -1,23 +1,24 @@
 /**
  * The chat's sidebar on a large desktop: one sidebar, full height beside the top bar, with a
  * strip of tabs at the window's edge and the open tab's panel to its left. Its tabs are the agent's open questions
- * (Questions, there only while the agent asks), the conversation's (Plan, Commands, Agents, Files, Usage, and Pinned,
- * there only while a message is pinned), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
+ * (Questions, there only while the agent asks), the conversation's (To-dos, there only while the user has something to do in
+ * the chat, Plan, Commands, Agents, Files, Usage, and Pinned, there only while a message is pinned), its branch's (today's Git, Shell, Code and Settings views, unchanged) and two
  * closable ones (a file opened from the chat, a command expanded from Commands).
  */
 import type { BranchPanelView } from "../chat-side-panel";
 
 /** The agent's open questions: in the strip only while the agent asks (open-questions.tsx). */
 export type QuestionsTab = "questions";
-/** The conversation's tabs. Pinned is in the strip only while the conversation has pinned messages. */
-export type ConversationTab = "plan" | "commands" | "agents" | "files" | "usage" | "pinned";
+/** The conversation's tabs. To-dos is in the strip only while the user has something to do in the conversation, and Pinned while
+ * it has pinned messages. */
+export type ConversationTab = "todos" | "plan" | "commands" | "agents" | "files" | "usage" | "pinned";
 /** The branch's tabs: today's views of the branch. */
 export type BranchTab = BranchPanelView;
 /** Opened from the chat or from Commands, and closed with their ×. */
 export type ClosableTab = "file" | "command";
 export type ChatSidebarTab = QuestionsTab | ConversationTab | BranchTab | ClosableTab;
 
-export const CONVERSATION_TABS: readonly ConversationTab[] = ["plan", "commands", "agents", "files", "usage", "pinned"];
+export const CONVERSATION_TABS: readonly ConversationTab[] = ["todos", "plan", "commands", "agents", "files", "usage", "pinned"];
 export const CLOSABLE_TABS: readonly ClosableTab[] = ["file", "command"];
 
 export function isConversationTab(tab: string): tab is ConversationTab {
@@ -31,6 +32,7 @@ export function isClosableTab(tab: string): tab is ClosableTab {
 /** Each tab's name: its tooltip in the strip, and what assistive technology calls it. */
 export const CHAT_SIDEBAR_TAB_NAMES: Record<ChatSidebarTab, string> = {
   questions: "Questions",
+  todos: "To-dos",
   plan: "Plan",
   commands: "Commands",
   agents: "Agents",
@@ -44,6 +46,10 @@ export const CHAT_SIDEBAR_TAB_NAMES: Record<ChatSidebarTab, string> = {
   file: "File",
   command: "Command",
 };
+
+/** What To-dos' place in the strip says: what the user has to do in the chat now, and how much of it they snoozed; null without
+ * any. */
+export type TodosBadge = { due: readonly string[]; snoozed: number } | null;
 
 /** What Plan's place in the strip says: the shown plan's name, progress and current task; null without a renderable
  * plan. */

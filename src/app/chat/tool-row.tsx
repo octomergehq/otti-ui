@@ -37,7 +37,7 @@ import type { ToolCall } from "../../../shared/conversation";
 import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { TransferProgress } from "../../../shared/artifact-transfer-progress";
 import type { StreamingToolCall } from "./use-chat";
-import { formatBrowserMediaEmulation, getToolDisplayMeta, mcpLookupDetail, type ToolDisplayIcon } from "./tool-call-display";
+import { formatBrowserMediaEmulation, getToolDisplayMeta, mcpLookupDetail, userTodosWords, type ToolDisplayIcon } from "./tool-call-display";
 import { shortShellRunId } from "../../../shared/shell-display";
 import { shellDescriptionLabel } from "../../../shared/shell-description";
 import { toolCallLineStats } from "../../../shared/chat-outline";
@@ -674,6 +674,12 @@ function describeCall(
         code: false,
         outcome: out?.status === "kept" ? [muted("name kept")] : [],
       };
+    case "user_todos": {
+      const { did, doing, argument, besides } = userTodosWords(input, out);
+      return { verb: tense(did, doing), argument: argument ?? undefined, code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : besides ? [muted(`${besides} ticked off`)] : [] };
+    }
+    case "mark_unread":
+      return { verb: tense("Marked the chat as unread", "Marking the chat as unread"), code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : [] };
     case "confirm_workspace_remediation": {
       const hash = str(out?.commitHash);
       // Whom the confirmation's messages reached; results before it carry none.

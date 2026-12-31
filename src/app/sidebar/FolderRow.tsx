@@ -57,8 +57,8 @@ export const FolderRow = memo(function FolderRow({
   /** The projects in it, as the list has them. */
   projects: number;
   hides: Hidden | null;
-  /** How many more would be under it, but are in sections. */
-  elsewhere?: number;
+  /** Where the chats are that would be under it otherwise, in words. */
+  elsewhere?: string;
   /** Whole columns of indent. */
   level: number;
   /** The list shows this folder alone. */

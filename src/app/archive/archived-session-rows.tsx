@@ -90,7 +90,7 @@ export function ArchivedSessionRow({
   const name = sessionName(session);
   // What it still asks shows as the question icon (open and silent while archived), answered once it is unarchived.
   const execution = sessionExecutionOf({ execution: session.execution });
-  const status = sessionStatusIndicator(session.asks ? { ...execution, requests: Math.max(1, execution.requests ?? 0) } : execution, { done: true });
+  const status = sessionStatusIndicator(session.asks ? { ...execution, requests: Math.max(1, execution.requests ?? 0) } : execution, { finished: true });
   const indicator = session.asks ? { ...status, description: "It asks you something: unarchive it to answer." } : status;
   const where = session.target.type === "project" ? (
     <>

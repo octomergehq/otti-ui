@@ -1,37 +1,24 @@
 /**
- * Needs you: the user's chats that ask them something, have a result they haven't seen, or wait for them to go on. The
- * sidebar's list counts them (`useReportNeedsYou`), and every place that says how many reads that one count: the button
- * over the list, or in its head on a phone, which narrows the list to them, the hidden sidebar's, the phone's Chats tab,
- * and beside the phone's way back the ones that aren't the chat it leaves (`useNeedsYou`).
+ * How many things the user has to do (src/app/todos): the count of the to-do list that Needs you shows. Every place that says
+ * how many reads it: the button over the list, or in its head on a phone, which puts the to-do list in the chats' place, the
+ * hidden sidebar's, the phone's Chats tab, and beside the phone's way back those that aren't of the chat it leaves
+ * (`useNeedsYou`).
  */
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { useTodos } from "@/app/todos/todos";
 
-/** How many chats need the user; null until the list has answered. */
+/** How many; null until the server has answered. */
 export type NeedsYouTotal = number | null;
-type NeedsYouCounts = { count: NeedsYouTotal; /** All but the open one. */ others: number };
 
-const NONE: NeedsYouCounts = { count: null, others: 0 };
-const CountsContext = createContext<NeedsYouCounts>(NONE);
-const ReportContext = createContext<(counts: NeedsYouCounts | null) => void>(() => {});
-
-/** Round everything that says how many chats need the user, and the list that counts them. */
-export function NeedsYouProvider({ children }: { children: ReactNode }) {
-  const [counts, setCounts] = useState(NONE);
-  const report = useCallback((next: NeedsYouCounts | null) => setCounts((previous) => (next === null ? NONE : previous.count === next.count && previous.others === next.others ? previous : next)), []);
-  return (
-    <ReportContext.Provider value={report}>
-      <CountsContext.Provider value={counts}>{children}</CountsContext.Provider>
-    </ReportContext.Provider>
-  );
+/** How many there are, and how many of them (`others`) are not of the chat `openChatId`, by the session open in it. */
+export function useNeedsYou({ openChatId, enabled = true }: { openChatId?: string; enabled?: boolean } = {}): { count: NeedsYouTotal; others: number } {
+  const { entries, count } = useTodos(enabled);
+  const here = openChatId ? entries.filter((entry) => !entry.snoozedUntil && (entry.chatId === openChatId || entry.opens.sessionId === openChatId)).length : 0;
+  return { count, others: Math.max(0, (count ?? 0) - here) };
 }
 
-export const useNeedsYou = () => useContext(CountsContext);
-/** The list's: its count, or null as it goes. Keeps its identity. */
-export const useReportNeedsYou = () => useContext(ReportContext);
-
-export const NEEDS_YOU_TITLE = "Chats that ask you something, have a result you haven't seen, or wait for you to resume them";
-export const needsYouLabel = (count: NeedsYouTotal) => (count === null ? "Needs you" : `Needs you, ${count} ${count === 1 ? "chat" : "chats"}`);
+export const NEEDS_YOU_TITLE = "What your agents need you for";
+export const needsYouLabel = (count: NeedsYouTotal) => (count === null ? "Needs you" : `Needs you, ${count} to do`);
 
 export const shownCount = (count: number) => (count > 99 ? "99+" : String(count));
 /** White on the darker cyan in light, dark on the lighter one in dark: 4.5:1 in both. */
@@ -50,5 +37,29 @@ export function NeedsYouBadge({ count, className }: { count: NeedsYouTotal; clas
     <span aria-hidden="true" className={cn("pointer-events-none absolute flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none tabular-nums ring-2 ring-background", NEEDS_YOU_TONE, className)}>
       {shownCount(count)}
     </span>
+  );
+}
+
+/** Its button on a phone, beside the name of the Chats tab (`PhoneSidebarHead`), whose bar has no room for the number on the
+ * narrowest phones: the tab says it too. */
+export function PhoneNeedsYou({ on = false, onToggle }: { on?: boolean; onToggle: () => void }) {
+  const { count } = useNeedsYou();
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={needsYouLabel(count)}
+      title={NEEDS_YOU_TITLE}
+      onClick={onToggle}
+      className={cn(
+        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 @max-[19.5rem]/head:pr-3",
+        on ? "border-cyan-600/50 bg-cyan-600/10 dark:border-cyan-400/50 dark:bg-cyan-400/10" : "border-border hover:bg-muted",
+      )}
+    >
+      Needs you
+      <span className="@max-[19.5rem]/head:hidden">
+        <NeedsYouCount count={count} />
+      </span>
+    </button>
   );
 }

@@ -36,7 +36,7 @@ export function rowAge(at: string | null | undefined, now: Date): string {
 }
 
 /** The same in words, for assistive technology: "active 2 hours ago". */
-export function rowAgeWords(at: string | null | undefined, now: Date, what: "active" | "created" = "active"): string {
+export function rowAgeWords(at: string | null | undefined, now: Date, what: "active" | "created" | "added" = "active"): string {
   const age = ageOf(at, now);
   return age === null ? "" : age === "now" ? `${what} just now` : `${what} ${age.count} ${age.word}${age.count === 1 ? "" : "s"} ago`;
 }

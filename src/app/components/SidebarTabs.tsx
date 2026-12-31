@@ -47,6 +47,7 @@ import { userDocsUrl } from "@/app/user-docs";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
 import { NeedsYouBadge, useNeedsYou } from "@/app/sidebar/NeedsYou";
+import { toastsAbove } from "@/components/ui/toast";
 import { useSidebarPage } from "@/app/sidebar/sidebar-page";
 import { DiscordMark } from "./DiscordMark";
 
@@ -190,7 +191,7 @@ function TabMark({ tab, needsYou, invitations }: { tab: SidebarTab; needsYou: nu
 }
 
 function tabLabel(tab: SidebarTab, label: string, needsYou: number, invitations: number) {
-  if (tab === "list" && needsYou > 0) return `${label}, ${needsYou} ${needsYou === 1 ? "needs" : "need"} you`;
+  if (tab === "list" && needsYou > 0) return `${label}, ${needsYou} to do`;
   if (tab === "teams" && invitations > 0) return `${label}, ${invitations} team invitation${invitations === 1 ? "" : "s"}`;
   return label;
 }
@@ -227,11 +228,11 @@ export function PhoneSidebarHead({ tab, find, children }: { tab: SidebarTab; fin
 }
 
 /** The phone's sidebar's tabs, along the bottom of its screen: each its icon, with its mark, over its name. */
-export function PhoneSidebarTabs({ tab, onTabChange }: { tab: SidebarTab; onTabChange: (tab: SidebarTab) => void }) {
+export function PhoneSidebarTabs({ tab, shown, onTabChange }: { tab: SidebarTab; /** The sidebar is on the screen: toasts stand above the tabs. */ shown: boolean; onTabChange: (tab: SidebarTab) => void }) {
   const needsYou = useNeedsYou().count ?? 0;
   const invitations = useTeamInvitationCount();
   return (
-    <div role="tablist" aria-label="Sidebar" className="flex shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+    <div ref={shown ? toastsAbove : undefined} role="tablist" aria-label="Sidebar" className="flex shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
       {TABS.map(({ id, label, icon: Icon }) => {
         const selected = tab === id;
         return (
@@ -264,9 +265,10 @@ export function PhoneSidebarTabs({ tab, onTabChange }: { tab: SidebarTab; onTabC
 }
 
 /** New chat on a phone: a button over the sidebar's end, within the thumb's reach whichever tab shows. */
-export function PhoneNewChat({ onNewChat }: { onNewChat: () => void }) {
+export function PhoneNewChat({ shown, onNewChat }: { shown: boolean; onNewChat: () => void }) {
   return (
     <button
+      ref={shown ? toastsAbove : undefined}
       type="button"
       onClick={onNewChat}
       className="absolute bottom-4 right-4 z-10 flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-lg shadow-black/20 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

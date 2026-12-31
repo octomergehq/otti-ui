@@ -3,6 +3,8 @@
  * the user's own (shared/sidebar-sections.ts), each with its name and its rule. A page of its own rather than one of
  * Settings', whose list stands where the chats would: the sidebar beside it shows every change as it is made.
  *
+ * Under them, for every layout, after how many quiet days a chat goes to Done by itself (DoneAfter.tsx).
+ *
  * A change saves at once, for every device, and Undo takes back the last one, an agent's with `otti sidebar` too.
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -21,6 +23,7 @@ import { useListReorder } from "@/app/components/use-list-reorder";
 import { writeNewChatDraft } from "@/app/chat/new-chat-drafts";
 import { useOpenNewChat } from "@/app/chat/new-chat-selection";
 import { ErrorState, LoadingState, SettingsPage } from "@/app/settings/settings-ui";
+import { DoneAfter } from "@/app/todos/DoneAfter";
 import { changeHead, useHeadState, type ListGrouping } from "@/app/sidebar/head-state";
 import { addSection, changeSections, moveSection, removeSection, useOwnSections, useSectionChats } from "@/app/sidebar/own-sections";
 import { formatChatFilter, parseChatFilter } from "../../../shared/chat-filter";
@@ -85,6 +88,7 @@ export function SidebarPage() {
             <AskAgent />
           </>
         )}
+        {payload ? <DoneAfter days={payload.doneAfterDays} /> : null}
       </SettingsPage>
     </main>
   );

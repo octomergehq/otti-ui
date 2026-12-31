@@ -134,7 +134,7 @@ export function AgentsTab({ sessionId, team = null, onNavigate, onOpened }: Agen
               <span className="sr-only">:</span>
               <PhaseCount count={working} label="working" icon={<Loader2 className="size-3 text-cyan-600 dark:text-cyan-400" aria-hidden="true" />} />
               <PhaseCount count={count("asking")} label="asking" icon={<MessageCircleQuestion className="size-3 text-violet-600 dark:text-violet-400" aria-hidden="true" />} />
-              <PhaseCount count={count("done")} label="done" icon={<CircleCheck className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />} />
+              <PhaseCount count={count("done")} label="finished" icon={<CircleCheck className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />} />
             </>
           ) : null
         }
@@ -351,7 +351,7 @@ function AgentRow({
   const phase = subagentPhase(subagent);
   const runningCommands = commands.filter((run) => !isStaleRun(run)).length;
   const staleCommands = staleRunsText(commands);
-  const indicator = sessionStatusIndicator(sessionExecutionOf(subagent.execution), { done: true, ...(ownerName ? { ownerName } : {}) });
+  const indicator = sessionStatusIndicator(sessionExecutionOf(subagent.execution), { finished: true, ...(ownerName ? { ownerName } : {}) });
   const cost = costText(node);
   const { place } = subagent;
   // How long a working or asking one has run; when a finished one finished.
@@ -359,7 +359,7 @@ function AgentRow({
     phase === "working" || phase === "asking"
       ? subagent.createdAt && { text: shortRelativeTime(subagent.createdAt), title: `Started ${new Date(subagent.createdAt).toLocaleString()}`, at: subagent.createdAt }
       : subagent.activeAt && {
-          text: `${phase === "done" ? "done " : phase === "stopped" ? "stopped " : ""}${relativeTime(subagent.activeAt)}`,
+          text: `${phase === "done" ? "finished " : phase === "stopped" ? "stopped " : ""}${relativeTime(subagent.activeAt)}`,
           title: new Date(subagent.activeAt).toLocaleString(),
           at: subagent.activeAt,
         };

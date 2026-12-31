@@ -2,6 +2,7 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { useOverlayOpen } from "@/app/navigation/use-app-history"
+import { OverToasts } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 /** On a phone Back closes it (`useOverlayOpen`). */
@@ -78,6 +79,7 @@ function DrawerContent({
       >
         <div className="bg-muted mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
         <div className="flex min-h-0 flex-1 flex-col in-data-cramped:overflow-y-auto">{children}</div>
+        <OverToasts />
       </DrawerPrimitive.Content>
     </DrawerPortal>
   )

@@ -2,6 +2,7 @@ import * as React from "react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 
+import { OverToasts } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 function DropdownMenu({
@@ -49,6 +50,7 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   onKeyDownCapture,
+  children,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -65,7 +67,10 @@ function DropdownMenuContent({
           className
         )}
         {...props}
-      />
+      >
+        {children}
+        <OverToasts frame='[data-slot="dropdown-menu-content"]' />
+      </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
   )
 }

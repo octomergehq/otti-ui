@@ -323,6 +323,18 @@ type NameSessionToolCall = {
   };
 };
 
+type UserTodosToolCall = {
+  id: string;
+  name: "user_todos";
+  input: {
+    add?: Array<{ text: string; details?: string | null; continues?: boolean | null; until_merged?: string | null }> | null;
+    /** The IDs of those that are done. */
+    done?: string[] | null;
+  };
+};
+
+type MarkUnreadToolCall = { id: string; name: "mark_unread"; input: Record<string, never> };
+
 /** r5d's MCP tools: a lookup of the conversation's MCP servers and
  * their tools, and a call of one of them by its server and name. */
 type McpLookupToolCall = {
@@ -426,6 +438,8 @@ export type ToolCall =
   | ReportPlatformBugToolCall
   | SendNotificationToolCall
   | NameSessionToolCall
+  | UserTodosToolCall
+  | MarkUnreadToolCall
   | McpLookupToolCall
   | McpCallToolCall
   | BrowserToolsLookupCall

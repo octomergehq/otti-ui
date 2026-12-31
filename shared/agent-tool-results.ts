@@ -539,6 +539,16 @@ export type NameSessionResult =
       message: string;
     };
 
+/** A to-do that is open for the user in the agent's conversation. */
+export type UserTodoResultEntry = { id: string; text: string; continues?: true; /** The pull request whose merge or close ticks it off. */ untilMerged?: string; snoozedUntil?: string };
+/** user_todos: what is on the user's to-do list from the agent's conversation, after the call, and what the call ticked off.
+ * `updated`: those it named that were on the list already, which took what else it said of them. */
+export type UserTodosResult =
+  | { type: "user_todos"; status: "updated"; open: UserTodoResultEntry[]; updated?: Array<{ id: string; text: string }>; done?: Array<{ id: string; text: string }>; /** IDs the call marked done that weren't open. */ notOpen?: string[]; message: string }
+  | { type: "user_todos"; status: "not_recorded"; reason: "subagent"; message: string };
+/** mark_unread: the conversation is unread for the user once the turn ends. */
+export type MarkUnreadResult = { type: "mark_unread"; status: "marked"; message: string } | { type: "mark_unread"; status: "not_recorded"; reason: "subagent"; message: string };
+
 /** One of the own tool calls of an agent of Your agents,
  * as the agent reported its result: the text it returned, and the agent's own
  * details. */
@@ -591,6 +601,8 @@ export type ToolResult =
   | ReportPlatformBugResult
   | SendNotificationResult
   | NameSessionResult
+  | UserTodosResult
+  | MarkUnreadResult
   | BrowserResult
   | import("./computer-tool").ComputerToolResult
   | CliToolResult

@@ -170,7 +170,7 @@ export function WhoseMenu({ value, onChange, teams }: { value: string; onChange:
 const MORE_STATUSES: Array<{ id: MoreStatus; label: string; icon: ReactNode }> = [
   { id: "waiting", label: "Waiting", icon: <Watch className={TONE.warn} /> },
   { id: "stopped", label: "Stopped", icon: <CircleStop className={TONE.dim} /> },
-  { id: "done", label: "Done", icon: <CircleCheck className={TONE.ok} /> },
+  { id: "finished", label: "Finished", icon: <CircleCheck className={TONE.ok} /> },
   { id: "draft", label: "Draft", icon: <FilePen className={TONE.t3} /> },
 ];
 
@@ -336,22 +336,23 @@ export function MoreFilters({
 const OWN_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["sidebar bug", "the name contains both words"],
   ['"fix the bug"', "the name contains the phrase"],
-  ["needs-you", "it asks you something, has a result you haven't seen, or waits for you to resume it"],
+  ["needs-you", "it has something for you to do"],
+  ["done", "it stands in Done"],
   ["unseen", "unseen; seen for the others"],
   ["draft", "you saved a draft"],
   ["asking", "an agent asked you something"],
   ["running", "an agent is working, starting or stopping"],
   ["waiting", "an agent waits for a timer, its sub-agents or the model provider"],
   ["stopped", "an agent stopped before finishing"],
-  ["done", "the main agent finished its task"],
+  ["finished", "the main agent finished its task"],
   ["pr:open", "its branch has an open pull request; also pr:draft, pr:merged, pr:closed and pr:none"],
   ["project:web", "it is in the project; project:none for no project"],
   ["branch:login", "its branch's name contains the word"],
   ["active:7d", "active in the last 7 days; also today, 1h, 1d, 30d and 90d"],
   ["created:today", "created today; also the other times"],
-  ["not done", "the main agent hasn't finished its task (also -done)"],
+  ["not finished", "the main agent hasn't finished its task (also -finished)"],
   ["asking or stopped", "either"],
-  ["(ios or android) not done", "grouped with parentheses"],
+  ["(ios or android) not finished", "grouped with parentheses"],
 ];
 
 /** How to write a filter: of a list with the user's own sessions (names, unseen, drafts and statuses), or, with a page's
@@ -377,12 +378,12 @@ export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [st
         </dl>
         {owner ? (
           <p className="text-muted-foreground">
-            Words match anywhere in a chat's name. To search for a keyword (needs-you, unseen, seen, draft, asking, running, waiting, stopped, done, and,
+            Words match anywhere in a chat's name. To search for a keyword (needs-you, done, unseen, seen, draft, asking, running, waiting, stopped, finished, and,
             or, not), put it in quotes. not binds tightest, then and, then or. needs-you, unseen and draft are about your own chats.
           </p>
         ) : (
           <p className="text-muted-foreground">
-            Words match anywhere in a chat's name. To search for a keyword (asking, running, waiting, stopped, done, and, or, not), put it in quotes. not binds
+            Words match anywhere in a chat's name. To search for a keyword (asking, running, waiting, stopped, finished, and, or, not), put it in quotes. not binds
             tightest, then and, then or.
           </p>
         )}

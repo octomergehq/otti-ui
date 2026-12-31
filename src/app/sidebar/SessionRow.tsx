@@ -9,6 +9,9 @@
  * `context` says what the row's heading already says, and so what it adds: under a project its branch's git mark
  * (`project`), under a branch heading nothing (`branch`), and without a project row above it the git mark and its
  * project's tile (`flat`). A sub-agent adds a git mark only where it works on another branch than its parent (`gitNew`).
+ * A chat with something for the user to do has a circle for its icon once its agent is at rest (`ownStatusIndicator`), and what
+ * it is in the tooltip of its name; one where that is snoozed has a clock, and ends with the day it is back. One that is done and
+ * still open keeps its place, dimmed, as an archived one does, with "Done" where its git mark would be.
  * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
  * don't give it.
  *
@@ -32,12 +35,16 @@ import { cancelChatPrefetch, prefetchChat, prefetchChatOnRest } from "@/app/chat
 import { ChatActionsMenu, InlineChatRename, type ChatMenuSubagent } from "@/app/components/ChatActionsMenu";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { subagentLocation } from "@/app/components/session-family";
+import { doneNow } from "@/app/folders/folders";
+import { bringChatsBack, moveChatsToDone } from "@/app/todos/done-chats";
+import { backShort } from "@/app/todos/times";
+import { useChatTodos } from "@/app/todos/todos";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { Chevron, Highlighted, TreeLines } from "@/app/sessions/table-row-parts";
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
-import { sessionExecutionOf, sessionStatusIndicator, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
+import { sessionExecutionOf, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
 import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, type BranchRowState } from "./branch-state";
-import { namesInWords, sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
+import { namesInWords, ownStatusIndicator, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
 import { ChosenMenu } from "./list-selection";
 import { MenuButton, useRowMenu } from "./menu";
 import { branchProcessKey, useProcessCounts } from "./processes";
@@ -109,7 +116,7 @@ export type SessionRowState = {
 /** How far in a rename field's text starts: its border and padding. */
 const RENAME_INSET = 13;
 
-const CALM_KINDS = new Set<SessionIndicatorKind>(["idle", "stopped", "done"]);
+const CALM_KINDS = new Set<SessionIndicatorKind>(["idle", "stopped", "finished", "snoozed"]);
 const NO_WORDS: readonly string[] = [];
 
 /**
@@ -166,20 +173,21 @@ export const SessionRowView = memo(function SessionRowView(props: SessionRowProp
   return props.session.kind === "own" ? <OwnSessionRow {...props} session={props.session} /> : <TeammateRow {...props} session={props.session} />;
 }, sameRow);
 
-/** Keys a row answers to itself: Enter opens its session, the menu key (or Shift+F10) opens its menu, and E archives
+/** Keys a row answers to itself: Enter opens its session, the menu key (or Shift+F10) opens its menu, E archives
  * (or unarchives) one of the user's own conversations, or a teammate's for the user alone
- * (Archive for me). */
-function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement | null, openMenu: () => void, archiveKey?: () => void) {
+ * (Archive for me), and D moves one of their own to Done, or brings it back. */
+function rowKeys(event: KeyboardEvent<HTMLDivElement>, link: HTMLAnchorElement | null, openMenu: () => void, letters: { e?: () => void; d?: () => void }) {
   if (event.target !== event.currentTarget) return;
+  const letter = event.altKey || event.ctrlKey || event.metaKey ? undefined : letters[event.key.toLowerCase() as keyof typeof letters];
   if (event.key === "Enter") {
     event.preventDefault();
     link?.click();
   } else if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
     event.preventDefault();
     openMenu();
-  } else if (archiveKey && (event.key === "e" || event.key === "E") && !event.altKey && !event.ctrlKey && !event.metaKey) {
+  } else if (letter) {
     event.preventDefault();
-    archiveKey();
+    letter();
   }
 }
 
@@ -218,8 +226,8 @@ function places({ age, project, initial, git, subagents, team = false }: { age: 
 const TEAM_MARK_ICON = 16;
 /** The team archive mark with its team's name, cut where it is long (`TeamArchiveChip`). */
 const TEAM_MARK_WIDTH = 48;
-/** "Archived" in the git mark's place: 44 px at 10.5 px in Inter, and a little to spare. */
-const ARCHIVED_WIDTH = 46;
+/** A word in the git mark's place ("Archived", "Done", "Wednesday"), at 10.5 px in Inter: the widest of them fits. */
+const wordWidth = (word: string) => Math.ceil(word.length * 6.6 + 2);
 
 /** The end of a row in the sidebar's list: its project's tile, where no row above it names the project, and its age. */
 function EndMarks({ marks, project, age }: { marks: ReturnType<typeof places>; project: RowProject | undefined; age: string | undefined }) {
@@ -286,8 +294,8 @@ function RowStart({ level, tree, name, icon, onToggle }: { level: number; tree: 
   );
 }
 
-/** What stands before a session's name: its status, with the dot of something unseen, or the archive's icon. Null before
- * one that never ran: a sub-agent without its session above it then has the bot. */
+/** What stands before a session's name: its status, with the dot of something unseen, or the archive's icon. Null before one
+ * that never ran: a sub-agent without its session above it then has the bot. */
 function rowIcon({ archived = false, indicator, unseen = false, alone = false, grey = false }: { archived?: boolean; indicator: SessionStatusIndicator; unseen?: boolean; alone?: boolean; grey?: boolean }): ReactNode {
   if (archived) return <Archive className={cn(ROW_ICON, TONE.dim)} aria-label="Archived" />;
   if (indicator.kind === "idle") return unseen ? <UnseenMark onIcon={false} /> : alone ? <Bot className={cn(ROW_ICON, TONE.dim)} aria-label="Sub-agent" /> : null;
@@ -315,14 +323,16 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
   // An archived conversation is listed only while it is the open chat (the list's Keep rule):
   // dimmed, with the archive icon and "Archived" where its git mark would be.
   const archived = !!session.archive;
-  const execution = sessionExecutionOf(session);
   // A team's own chat that works for another member: what it asks is theirs to answer, and the row carries their initial.
   const other = worksForOther(session);
-  const indicator = sessionStatusIndicator(execution, { done: true, ...statusReader(session) });
+  const todos = useChatTodos(isMain ? session.id : undefined);
+  const indicator = ownStatusIndicator(session, todos?.status);
   const calm = !unseen && CALM_KINDS.has(indicator.kind);
+  // Done while it is open: it goes to the others that are once another chat opens.
+  const doneHere = !archived && !!session.done && !session.inDone;
   // A main session's git mark, but under its branch's heading; a sub-agent's only where it works on another branch than
   // its parent.
-  const git = archived ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
+  const git = archived || doneHere || indicator.kind === "snoozed" ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
   // The mark of a closed group: what it hides of the sub-agents at work below it.
   const mark = !tree.open && work ? work : undefined;
   // E archives the user's own top-level sessions (a sub-agent archives with its main session), and unarchives an
@@ -332,7 +342,15 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
     if (actions.archiveChosen(session.id)) return;
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
-  const marks = places({ age, project: !!project, initial: !nested && !!other, git: archived ? ARCHIVED_WIDTH : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
+  const toggleDone = () => {
+    if (actions.moveChosenDone(session.id)) return;
+    const change = session.done || doneNow(session.id) ? bringChatsBack : moveChatsToDone;
+    change([{ id: session.id, name }]);
+  };
+  // What stands where the git mark would be, in a word: that it is archived or done, or when what there is to do comes back.
+  const word = archived ? "Archived" : doneHere ? "Done" : indicator.kind === "snoozed" ? backShort(todos!.snoozed[0]!.snoozedUntil!) : null;
+  const shownAge = indicator.kind === "snoozed" ? undefined : age;
+  const marks = places({ age: shownAge, project: !!project, initial: !nested && !!other, git: word ? wordWidth(word) : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
   const destination =
     session.target.type === "project"
       ? { to: APP_ROUTE_PATHS.branchChat, params: { projectId: session.target.projectId, branchName: session.target.branchName, sessionId: session.id } }
@@ -352,8 +370,8 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       aria-level={ariaLevel ?? level + 1}
       aria-selected={chosen > 0 || active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, other ? `works for ${other.name}` : null, archived ? "archived" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark, other ? `${other.name}'s answer` : undefined) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
-      aria-keyshortcuts={archivable ? "E" : undefined}
+      aria-label={[name, other ? `works for ${other.name}` : null, archived ? "archived" : session.done ? "done" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark, other ? `${other.name}'s answer` : undefined) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
+      aria-keyshortcuts={archivable ? (archived ? "E" : "E D") : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
@@ -373,13 +391,13 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       onBlur={() => cancelChatPrefetch(session.id)}
       onPointerEnter={(event) => {
         if (!mouseEnteredRow(event)) return;
-        showWholeName(event.currentTarget, link.current, name);
+        showWholeName(event.currentTarget, link.current, name, indicator.kind === "todo" || indicator.kind === "snoozed" ? [indicator.description, ...todos!.snoozed.slice(0, 1).map((todo) => (indicator.kind === "snoozed" ? todo.text : null))].filter(Boolean).join("\n") : undefined);
         if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
       onPointerLeave={() => cancelChatPrefetch(session.id)}
       onKeyDown={(event) => {
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
-        rowKeys(event, link.current, () => menu.onOpenChange(true), archivable ? toggleArchive : undefined);
+        rowKeys(event, link.current, () => menu.onOpenChange(true), archivable ? { e: toggleArchive, d: archived ? undefined : toggleDone } : {});
       }}
       onClick={(event) => edgeTap(event, level, tree, toggle, link.current)}
     >
@@ -404,8 +422,8 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       <RowStart level={level} tree={tree} name={name} icon={rowIcon({ archived, indicator, unseen, alone: !isMain && !nested })} onToggle={toggle} />
       {/* One weight for every row: the selected background says which is open, the dot what is unseen, and the
           name's tone what is at rest; a name that turned bold reflowed its row on every switch. An archived row is
-          dimmed, also while it is open. */}
-      <RowName className={archived ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1}>
+          dimmed, also while it is open, and so is one that is done in its place. */}
+      <RowName className={archived || doneHere ? QUIET_TEXT : !active && (nested || calm) ? TONE.t2 : TONE.t1}>
         <Highlighted text={name} words={marked} />
       </RowName>
       {other && !nested ? (
@@ -413,9 +431,9 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
           <OwnerInitial name={other.name} />
         </Mark>
       ) : null}
-      {archived && marks.git ? (
+      {word && marks.git ? (
         <Mark place={marks.git} align="end" last={marks.gitLast}>
-          <span className={cn("min-w-0 truncate text-[10.5px]", QUIET_TEXT)}>Archived</span>
+          <span className={cn("min-w-0 truncate text-[10.5px]", QUIET_TEXT)}>{word}</span>
         </Mark>
       ) : null}
       {git && marks.git ? (
@@ -430,7 +448,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
           <SubagentsMarkButton active={mark.active} running={mark.running} asking={mark.asking} grey={false} onToggle={() => actions.openWork(session)} label={`Show ${subagentsWords(mark)}`} />
         </Mark>
       ) : null}
-      <EndMarks marks={marks} project={project} age={age} />
+      <EndMarks marks={marks} project={project} age={shownAge} />
       {menu.mounted && several ? (
         <ChosenMenu label={`Chat actions for ${name} and the others selected`} open={menu.open} onOpenChange={menu.onOpenChange} onActiveChange={menu.setActive} />
       ) : menu.mounted ? (
@@ -575,7 +593,7 @@ function TeammateRow({ session, marked = NO_WORDS, level, ariaLevel, apart, cont
       onPointerEnter={(event) => mouseEnteredRow(event) && showWholeName(event.currentTarget, link.current, name)}
       onKeyDown={(event) => {
         if (tree.children > 0 && openCloseKeys(event, tree.open, () => toggle(false))) return;
-        rowKeys(event, link.current, () => menu.onOpenChange(true), toggleForMe);
+        rowKeys(event, link.current, () => menu.onOpenChange(true), { e: toggleForMe });
       }}
       onClick={(event) => edgeTap(event, level, tree, toggle, link.current)}
     >

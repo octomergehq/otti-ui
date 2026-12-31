@@ -1,6 +1,6 @@
 /**
  * What the chat renders into its sidebar on a large desktop: the strip's tabs with their badges
- * (`ChatSidebarStrip`), and the open tab when it is one of the conversation's (Plan, Commands, Agents, Files, Usage,
+ * (`ChatSidebarStrip`), and the open tab when it is one of the conversation's (To-dos, Plan, Commands, Agents, Files, Usage,
  * Pinned) or a command's, with what they need from the chat: the plan it shows and whether its agent works, the composer's context
  * meter (`SessionContextMeterContext`, around this in `Chat`: the Usage tab's context and its badge read it) and its file
  * viewer (around this too, outside the composer's links: a file the Files tab opens shows in the File tab, as a link in a
@@ -31,8 +31,10 @@ import { CommandsTab } from "./commands-tab";
 import { FilesTab } from "./files-tab";
 import { PinnedTab } from "./pinned-tab";
 import { PlanTab } from "./plan-tab";
+import { TodosTab } from "./todos-tab";
 import { UsageTab } from "./usage-tab";
-import type { QuestionsBadge } from "./types";
+import type { QuestionsBadge, TodosBadge } from "./types";
+import { useChatTodos } from "@/app/todos/todos";
 import { readerFileSource } from "@/lib/worker-file-cache";
 
 /** The chat's name as its header shows it, from the same rows. */
@@ -110,11 +112,17 @@ export const ChatSidebarTabs = memo(function ChatSidebarTabs({
           },
     [name, ownerName, sessionId, target, team],
   );
+  // The reader's own to-dos are none of a shared session's.
+  const chatTodos = useChatTodos(sessionId, sidebar !== null && team === null);
+  const todos = useMemo<TodosBadge>(() => (chatTodos ? { due: chatTodos.due.map((todo) => todo.text), snoozed: chatTodos.snoozed.length } : null), [chatTodos]);
   if (!sidebar) return null;
 
   let content: ReactNode = null;
   if (!sidebar.folded && sidebar.tabPanel) {
     switch (sidebar.tab) {
+      case "todos":
+        content = <TodosTab sessionId={sessionId} />;
+        break;
       case "plan":
         content = <PlanTab sessionId={sessionId} team={team} planPath={planPath} agentRunning={agentRunning} />;
         break;
@@ -154,6 +162,7 @@ export const ChatSidebarTabs = memo(function ChatSidebarTabs({
               planPath={planPath}
               agentRunning={agentRunning}
               questions={questions}
+              todos={todos}
             />,
             sidebar.strip,
           )

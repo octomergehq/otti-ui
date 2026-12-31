@@ -1,7 +1,7 @@
 /**
  * A project's line in All projects (ProjectsTab.tsx): 32 px (44 on a phone), its tile, as the sidebar's list has it, its
  * name in 12.5 px, when it was last active and, in its last place, what it holds of the user's own work: a question, then
- * work, then something unseen. A project not active this week has the lighter name. A click opens the project's page at
+ * something for them to do, then work, then something unseen. A project not active this week has the lighter name. A click opens the project's page at
  * Sessions; the line is marked while a page of the project shows.
  *
  * On hover (and while the keyboard is on it or its menu is open) `+`, New chat in the project, and `⋯`, its menu, take
@@ -18,7 +18,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@richie-router/react";
-import { GitBranch, GitBranchPlus, ListTree, Loader2, LoaderCircle, MessageCircleQuestion, MessageSquarePlus, MessagesSquare, MoreHorizontal, Plus, Settings, TriangleAlert } from "lucide-react";
+import { Circle, GitBranch, GitBranchPlus, ListTree, Loader2, LoaderCircle, MessageCircleQuestion, MessageSquarePlus, MessagesSquare, MoreHorizontal, Plus, Settings, TriangleAlert } from "lucide-react";
 import { api, queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -51,6 +51,7 @@ const LATEST_BRANCHES = 5;
 const MARK_WORDS = {
   archiving: "its branches are being archived",
   asking: "a chat asks for your answer",
+  todo: "something for you to do",
   working: "work in progress",
   unseen: "something you haven't seen",
 } as const;
@@ -62,6 +63,8 @@ function LineMark({ mark }: { mark: keyof typeof MARK_WORDS }) {
       return <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-hidden="true" />;
     case "asking":
       return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-hidden="true" />;
+    case "todo":
+      return <Circle className={cn("size-3", TONE.ask)} aria-hidden="true" />;
     case "working":
       return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-hidden="true" />;
     case "unseen":

@@ -11,7 +11,7 @@ import type { TeamGrouping } from "./team-list-data";
 
 export type TeamQuick = "asking" | "running";
 /** More's statuses on a team page: not Draft, which is its owner's. */
-export const TEAM_MORE_STATUSES = ["waiting", "stopped", "done"] as const satisfies readonly MoreStatus[];
+export const TEAM_MORE_STATUSES = ["waiting", "stopped", "finished"] as const satisfies readonly MoreStatus[];
 export type TeamMoreStatus = (typeof TEAM_MORE_STATUSES)[number];
 
 export type TeamHeadState = {

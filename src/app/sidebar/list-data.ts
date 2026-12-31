@@ -22,7 +22,7 @@ import type { ReaderPlace, SessionListGroup, SessionListOwnRow, SessionListRespo
 import { getDisplayChatSessionName } from "../../../shared/chat-session-display";
 import type { SessionTarget } from "../../../shared/session-target";
 import type { WorkItem } from "../../../shared/work-items";
-import type { IndicatorOptions, SessionExecutionWire } from "../../../shared/session-execution";
+import { sessionExecutionOf, sessionStatusIndicator, type IndicatorOptions, type SessionExecutionWire, type SessionStatusIndicator } from "../../../shared/session-execution";
 
 export type { ReaderPlace, SessionListGroup, SessionListResponse };
 
@@ -38,8 +38,8 @@ export type SessionListParams = {
   branches?: ReadonlyMap<string, number>;
   branchOpen?: ReadonlyArray<readonly [group: string, branchName: string, count: number]>;
   order: "activity" | "created" | "name";
-  /** The sections the list is in (`formatSections`), and the one the open chat stays in while it is open, which is not part
-   * of the query's key: which list it is doesn't follow from it. */
+  /** The sections the list is in (`formatSections`), and the one the open chat stays in while it is open, or that it is with
+   * those that are done (`KEPT_DONE`), which is not part of the query's key: which list it is doesn't follow from it. */
   sections?: string;
   kept?: string;
   /** When the day began here, for a filter or a rule that asks what is of today. */
@@ -131,6 +131,8 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
   forgetOldAnswers();
   const query = {
     open: encodeCounts(params.open),
+    // The chats that are done are a group of their own in every layout.
+    done: "true" as const,
     byBranch: params.byBranch ? ("true" as const) : undefined,
     branches: params.byBranch ? encodeCounts(params.branches) : undefined,
     branchOpen: params.byBranch ? encodeBranchOpen(params.branchOpen) : undefined,
@@ -207,6 +209,11 @@ export function namesInWords(names: readonly string[]): string {
 
 export const ownSession = (row: SessionListOwnRow | Omit<OwnListSession, "kind">): OwnListSession => ({ kind: "own", ...row });
 export const teammateSession = (row: SessionListTeammateRow | Omit<TeammateListSession, "kind">): TeammateListSession => ({ kind: "teammate", ...row });
+
+/** What a row of one of the user's own sessions, or of a team's, shows it as: what its agent does or asks and, once that is at
+ * rest, what the user has to do in the chat (`todos`, src/app/todos). */
+export const ownStatusIndicator = (session: Pick<OwnListSession, "teamChat"> & Parameters<typeof sessionExecutionOf>[0], todos?: Pick<IndicatorOptions, "todo" | "snoozed">): SessionStatusIndicator =>
+  sessionStatusIndicator(sessionExecutionOf(session), { finished: true, ...statusReader(session), ...todos });
 
 /** The name a row shows: the chat header's ("New Chat" for a chat without a name or mode). */
 export function sessionDisplayName(session: Pick<ListSession, "id" | "name" | "fixedMode" | "updatedAt">): string {

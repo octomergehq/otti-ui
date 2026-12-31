@@ -1,0 +1,259 @@
+/**
+ * Needs you: the user's to-do list, in the place of their chats while its button is on. It is a tree, as theirs is: a chat stands
+ * in it once, and under it what they have to do in it, in its agent's words, also what an agent asks there. A to-do's circle
+ * ticks it off, its clock snoozes it, and the rest of it is its link to the chat. The chat with the newest is first; the snoozed
+ * ones stand under them all, closed, the next to come back first. The field over it finds a to-do by its words, its chat's name
+ * or its project's.
+ */
+import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Link } from "@richie-router/react";
+import { ChevronRight, TextAlignStart } from "lucide-react";
+import { api } from "@/api/client";
+import { useChatAttention } from "@/app/components/chat-attention";
+import { PhoneSidebarHead } from "@/app/components/SidebarTabs";
+import { PhoneViewRoom } from "@/app/sidebar/ChatsHead";
+import { FindField, upToField, useFindKey } from "@/app/sidebar/FindField";
+import { PhoneNeedsYou } from "@/app/sidebar/NeedsYou";
+import { projectIcons, type Icon } from "@/app/sidebar/project-icons";
+import { projectLabels } from "@/app/sidebar/project-names";
+import { NoProjectTile, ProjectTile } from "@/app/sidebar/ProjectTile";
+import { rowAge, rowAgeWords, useMinuteClock } from "@/app/sidebar/row-age";
+import { ROW_HEIGHT, UnseenMark } from "@/app/sidebar/row-parts";
+import { SELECTED_ROW } from "@/app/sidebar/tones";
+import { cn } from "@/lib/utils";
+import { markdownPlainLines } from "../../../shared/markdown-text";
+import { sessionTableSearchWords } from "../../../shared/session-table";
+import type { TodoEntry } from "../../../shared/user-todos";
+import { selectTodo } from "./details";
+import { useKeyboardStays } from "./keyboard";
+import { SnoozeButton } from "./SnoozeMenu";
+import { backShort, backWords } from "./times";
+import { dropDoubleClick, ENTRY_BUTTON, MarkedText, sessionDestination, TodoCircle, TodoMenuButton } from "./TodoParts";
+import { useTodos } from "./todos";
+
+const NO_NAME = "New Chat";
+
+/** Its columns are the ones of the list of chats (row-parts.tsx), which it takes the place of: a chat's row is a project's, and what
+ * is under it stands where a project's chats do. `--inset`: from a row's edge to its first column, as in that list on a phone
+ * (list.css). On a computer that list's rows have none; here the row of the open chat is framed, and its icon would touch the
+ * frame, so the rows reach that much further out. */
+const LIST = "[--inset:4px] max-md:[--inset:8px]";
+const ROW = "group/row relative flex rounded-md hover:bg-muted md:-mx-1";
+
+/** The entries of each chat, the chats in the order of their first. */
+function byChat(entries: readonly TodoEntry[]): TodoEntry[][] {
+  const chats = new Map<string, TodoEntry[]>();
+  for (const entry of entries) {
+    const chat = chats.get(entry.chatId);
+    if (chat) chat.push(entry);
+    else chats.set(entry.chatId, [entry]);
+  }
+  return [...chats.values()];
+}
+
+export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone: boolean; /** It shows, and `/` is its field's. */ finds: boolean; activeSessionId?: string; /** Shows the chats again. */ onClose: () => void }) {
+  const { entries, count } = useTodos();
+  const attention = useChatAttention();
+  const now = useMinuteClock(true);
+  const projectsQuery = api.getProjects.useQuery({ queryKey: ["getProjects"], queryData: {} });
+  const projects = useMemo(() => projectsQuery.data?.payload ?? [], [projectsQuery.data]);
+  const label = useMemo(() => projectLabels(projects), [projects]);
+  const icons = useMemo(() => projectIcons(projects), [projects]);
+  const [search, setSearch] = useState("");
+  const [showsSnoozed, setShowsSnoozed] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  useFindKey(field, finds);
+
+  const words = sessionTableSearchWords(search);
+  const found = words.length
+    ? entries.filter((entry) => {
+        const text = `${entry.text} ${entry.details ?? ""} ${entry.name ?? NO_NAME} ${entry.projectId === null ? "" : label(entry.projectId)}`.toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+    : entries;
+  const due = byChat(found.filter((entry) => !entry.snoozedUntil)), snoozed = found.filter((entry) => entry.snoozedUntil);
+  // A chat stands where the newest it had here put it: it stays there while its to-dos are ticked off one after the other.
+  const places = useRef(new Map<string, string>()).current;
+  for (const { chatId, at, snoozedUntil } of entries) if (!snoozedUntil && at > (places.get(chatId) ?? "")) places.set(chatId, at);
+  due.sort((left, right) => places.get(right[0]!.chatId)!.localeCompare(places.get(left[0]!.chatId)!));
+  // What is looked for shows wherever it is.
+  const opened = showsSnoozed || (words.length > 0 && snoozed.length > 0);
+
+  const onFocus = useKeyboardStays(list, entries, field);
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (upToField(event, field, list) || (event.key !== "ArrowDown" && event.key !== "ArrowUp") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-list-row]")];
+    const at = rows.findIndex((row) => row.closest("[data-row]")?.contains(event.target as Node));
+    const next = at < 0 ? undefined : rows[at + (event.key === "ArrowDown" ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
+  const chat = (entries: TodoEntry[]) => {
+    const { chatId, projectId } = entries[0]!;
+    return (
+      <Chat
+        key={chatId}
+        entries={entries}
+        icon={projectId === null ? null : (icons.get(projectId) ?? null)}
+        project={projectId === null ? null : label(projectId)}
+        unseen={attention.isUnseen(chatId)}
+        active={activeSessionId !== undefined && (activeSessionId === chatId || entries.some(({ opens }) => opens.sessionId === activeSessionId))}
+        now={now}
+      />
+    );
+  };
+  const find = (
+    <FindField
+      field={field}
+      list={list}
+      listId={listId}
+      value={search}
+      onValue={setSearch}
+      onEnter={() => (phone ? field.current?.blur() : list.current?.querySelector<HTMLElement>("[data-list-row]")?.click())}
+      enterKeyHint={phone ? "search" : "go"}
+      placeholder="Find something to do"
+      label="Find something to do"
+      folds={phone}
+      className="md:h-7 md:rounded-md md:px-2"
+    />
+  );
+  return (
+    <section aria-label="Needs you" className="flex min-h-0 flex-1 flex-col">
+      {phone ? (
+        <PhoneSidebarHead tab="list" find={find}>
+          <PhoneNeedsYou on onToggle={onClose} />
+          <PhoneViewRoom />
+        </PhoneSidebarHead>
+      ) : (
+        <div className="flex shrink-0 px-2 pt-1.5 pb-0.5">{find}</div>
+      )}
+      <div ref={list} id={listId} onClickCapture={dropDoubleClick} onKeyDown={onKeyDown} onFocus={onFocus} className={cn(LIST, "min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-3 max-md:pb-20")}>
+        {due.length ? (
+          <ul aria-label="To do" className="space-y-2 touch:space-y-3">
+            {due.map(chat)}
+          </ul>
+        ) : count === null ? null : (
+          <p className="px-2 py-3 text-xs text-muted-foreground">{words.length ? (snoozed.length ? "Only something snoozed matches." : `Nothing matches “${search.trim()}”.`) : "Nothing to do."}</p>
+        )}
+        {snoozed.length ? (
+          <div className="mt-2">
+            <button
+              type="button"
+              aria-expanded={opened}
+              onClick={() => setShowsSnoozed(!opened)}
+              className={cn("flex w-full cursor-pointer items-center gap-1 rounded-md pr-1.5 max-md:pl-2 text-[11px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset", ROW_HEIGHT.heading)}
+            >
+              <span className="pl-0.5">Snoozed</span>
+              <ChevronRight aria-hidden="true" className={cn("size-3 transition-transform motion-reduce:transition-none", opened && "rotate-90")} />
+              <span className="flex-1 text-right font-normal tabular-nums">{snoozed.length}</span>
+            </button>
+            {opened ? (
+              <ul aria-label="Snoozed" className="space-y-2 touch:space-y-3">
+                {byChat(snoozed).map(chat)}
+              </ul>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** A chat and what there is to do in it: its project's tile, with the dot of an unread one, its name, and how old the newest is. */
+function Chat({ entries, icon, project, unseen, active, now }: { entries: TodoEntry[]; icon: Icon | null; project: string | null; unseen: boolean; active: boolean; now: Date }) {
+  const { chatId, projectId, branchName, at, name: named, snoozedUntil } = entries[0]!;
+  const name = named?.trim() || NO_NAME;
+  return (
+    <li>
+      <div data-row="chat" className={cn(ROW, "min-w-0 items-center gap-2 pr-1.5 pl-(--inset) md:pr-2.5", ROW_HEIGHT.project, active && SELECTED_ROW)}>
+        <span className="relative flex size-4 shrink-0 items-center justify-center">
+          {/* On the tile's very corner: its letters stay whole. */}
+          {unseen ? (
+            <span className="absolute -top-0.5 -left-0.5">
+              <UnseenMark onIcon />
+            </span>
+          ) : null}
+          {icon ? <ProjectTile icon={icon} size={14} /> : projectId === null ? <NoProjectTile /> : null}
+        </span>
+        <Link
+          {...sessionDestination({ sessionId: chatId, projectId, branchName })}
+          aria-current={active ? "page" : undefined}
+          data-list-row=""
+          title={project === null ? name : `${name}, in ${project}`}
+          className={cn("list-caps min-w-0 flex-1 truncate text-[12.5px] font-medium outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-inset max-md:text-sm", snoozedUntil && "text-muted-foreground")}
+        >
+          {name}
+          {unseen ? <span className="sr-only">, unseen</span> : null}
+        </Link>
+        {snoozedUntil ? null : (
+          <span className="list-caps shrink-0 text-[10.5px] text-muted-foreground tabular-nums">
+            <span aria-hidden="true">{rowAge(at, now)}</span>
+            <span className="sr-only">{rowAgeWords(at, now, "added")}</span>
+          </span>
+        )}
+      </div>
+      <ul>
+        {/* In the order the agent added them, as over the chat's message box; snoozed ones as they come back. */}
+        {(snoozedUntil ? entries : [...entries].sort((left, right) => left.at.localeCompare(right.at))).map((entry) => (
+          <Entry key={entry.id} entry={entry} now={now} />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+/** One thing to do, a column in from its chat, its circle under the chat's name. */
+function Entry({ entry, now }: { entry: TodoEntry; now: Date }) {
+  const link = useRef<HTMLAnchorElement>(null), words = useRef<HTMLSpanElement>(null), buttons = useRef<HTMLSpanElement>(null);
+  const until = entry.snoozedUntil;
+  // The tooltip has the words where the row cuts them, or its buttons cover their end, and the details.
+  const showWhole = () => {
+    if (!link.current || !words.current || !buttons.current) return;
+    const text = document.createRange();
+    text.selectNodeContents(words.current);
+    const end = [...text.getClientRects()].at(-1), cover = buttons.current.getBoundingClientRect();
+    const cut = words.current.scrollHeight > words.current.clientHeight + 1 || (end && end.right > cover.left && end.bottom > cover.top);
+    link.current.title = [cut ? entry.text : null, entry.details ? markdownPlainLines(entry.details) : null].filter(Boolean).join("\n\n");
+  };
+  return (
+    <li data-row="todo" className={cn(ROW, "items-start gap-1.5 py-[5px] pr-2.5 pl-[calc(var(--inset)+22px)] text-xs leading-[18px] has-[:focus-visible]:bg-muted has-[[data-state=open]]:bg-muted touch:gap-0 touch:py-2.5 touch:pr-0 touch:pl-[calc(var(--inset)+14px)] touch:text-sm touch:leading-5")}>
+      <TodoCircle entry={entry} className="-my-px touch:-my-2 touch:-mr-0.5" />
+      <div className="flex min-w-0 flex-1 gap-2 touch:flex-col touch:gap-0">
+        <Link
+          ref={link}
+          {...sessionDestination(entry.opens)}
+          data-list-row=""
+          onPointerEnter={showWhole}
+          onClick={() => selectTodo(entry.id)}
+          className={cn("min-w-0 flex-1 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-inset", until && "text-muted-foreground")}
+        >
+          <span ref={words} className="line-clamp-4 [overflow-wrap:anywhere]">
+            {entry.details ? <MarkedText text={entry.text} mark={<TextAlignStart aria-label="with details" className="ml-0.5 inline-block size-3 align-[-0.1em] text-muted-foreground" />} /> : entry.text}
+          </span>
+        </Link>
+        {until ? (
+          <span className="shrink-0 text-[10.5px] text-muted-foreground tabular-nums mouse:group-hover/row:invisible mouse:group-has-[:focus-visible]/row:invisible mouse:group-has-[[data-state=open]]/row:invisible touch:text-xs">
+            <span aria-hidden="true">{backShort(until, now)}</span>
+            <span className="sr-only">{`Snoozed ${backWords(until, now)}`}</span>
+          </span>
+        ) : null}
+      </div>
+      {/* With a mouse they show while the row is pointed at, over the end of its last line: the words have its whole width, and
+          nothing moves. */}
+      <span
+        ref={buttons}
+        className={cn(
+          "z-10 flex shrink-0 touch:-my-2",
+          "mouse:pointer-events-none mouse:absolute mouse:right-2 mouse:bottom-0.5 mouse:bg-muted mouse:opacity-0 mouse:before:absolute mouse:before:inset-y-0 mouse:before:right-full mouse:before:w-4 mouse:before:bg-linear-to-l mouse:before:from-muted",
+          "mouse:group-hover/row:pointer-events-auto mouse:group-hover/row:opacity-100 mouse:group-has-[:focus-visible]/row:pointer-events-auto mouse:group-has-[:focus-visible]/row:opacity-100 mouse:group-has-[[data-state=open]]/row:pointer-events-auto mouse:group-has-[[data-state=open]]/row:opacity-100",
+        )}
+      >
+        <SnoozeButton entry={entry} row={link} className={ENTRY_BUTTON} />
+        <TodoMenuButton entry={entry} row={link} />
+      </span>
+    </li>
+  );
+}

@@ -151,11 +151,13 @@ export type SessionIndicatorKind =
   | "questionRunning"
   | "draft"
   | "draftRunning"
+  | "todo"
+  | "snoozed"
   | "stopped"
-  | "done"
+  | "finished"
   | "idle";
-export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "stop" | "done" | "none";
-/** active: work in progress; attention: needs the user or is blocked; input: waiting for the user's answer; draft: the user's saved draft; done: a finished task; muted: informational. */
+export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "todo" | "snoozed" | "stop" | "done" | "none";
+/** active: work in progress; attention: needs the user or is blocked; input: waiting for the user's answer, or something for them to do; draft: the user's saved draft; done: a finished task; muted: informational. */
 export type SessionIndicatorTone = "active" | "attention" | "input" | "draft" | "done" | "muted" | "none";
 export type SessionStatusIndicator = {
   kind: SessionIndicatorKind;
@@ -205,8 +207,10 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     label: "Draft saved, agent working",
     description: "A draft waits here, and the agent is working. Open the chat to read and send it.",
   },
+  todo: { kind: "todo", icon: "todo", tone: "input", animated: false, label: "To do", description: "The agent left you something to do. Open the chat to see it." },
+  snoozed: { kind: "snoozed", icon: "snoozed", tone: "muted", animated: false, label: "Snoozed", description: "What you have to do here is snoozed." },
   stopped: { kind: "stopped", icon: "stop", tone: "muted", animated: false, label: "Stopped", description: "The agent stopped before finishing. Open the chat to resume." },
-  done: { kind: "done", icon: "done", tone: "done", animated: false, label: "Done", description: "The agent finished its task." },
+  finished: { kind: "finished", icon: "done", tone: "done", animated: false, label: "Finished", description: "The agent finished its task." },
   idle: { kind: "idle", icon: "none", tone: "none", animated: false, label: "Idle", description: "No agent work is in progress." },
 };
 
@@ -223,10 +227,13 @@ type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReaso
  * - `member`: the session is a team's own and the reader is in that team.
  *   Every member answers its questions, resumes it and has its drafts, also
  *   while the agent works for somebody else (`ownerName`).
- * - `done`: a finished task shows the done check. Without it, a finished
+ * - `finished`: a finished task shows its check. Without it, a finished
  *   task looks idle, as the owner's chat page shows it.
+ * - `todo`: what the reader has to do in the chat, in words, and `snoozed`,
+ *   until when it is snoozed where nothing is due. Either shows once the
+ *   agent is at rest and nothing else is asked of the reader.
  */
-export type IndicatorOptions = { ownerName?: string; member?: boolean; done?: boolean };
+export type IndicatorOptions = { ownerName?: string; member?: boolean; finished?: boolean; todo?: string; snoozed?: string };
 
 /** The name a status calls someone by: their first name ("Priya" of "Priya Shah"). */
 export function personFirstName(name: string): string {
@@ -282,22 +289,27 @@ const WORKING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["running", "pa
 /** Whether the session's drafts are the reader's too. */
 const readsDrafts = (options: IndicatorOptions) => !options.ownerName || !!options.member;
 
+/** An agent at rest: what the reader has to do in its chat shows in place of these. */
+const RESTING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["idle", "stopped", "finished"]);
+
 /** The indicator of a session: open requests to the user show the
  * question icon whatever the agent does; otherwise the owner's draft
  * shows the draft icon whatever the agent does, unless someone else reads it
- * (`ownerName`, but for a `member`); otherwise its execution decides. */
+ * (`ownerName`, but for a `member`); otherwise its execution decides, and what
+ * the reader has to do once it is at rest (`todo`, `snoozed`). */
 export function sessionIndicatorKind(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionIndicatorKind {
   const kind = executionIndicatorKind(execution, options);
   if (kind === "question") return kind;
   if (execution.requests) return WORKING_KINDS.has(kind) ? "questionRunning" : "question";
   if (execution.draft && readsDrafts(options)) return WORKING_KINDS.has(kind) ? "draftRunning" : "draft";
+  if (RESTING_KINDS.has(kind)) return options.todo !== undefined ? "todo" : options.snoozed !== undefined ? "snoozed" : kind;
   return kind;
 }
 
 /** The indicator of the execution alone, without its open requests or draft:
  * what the deletion guard explains, and the status the tooltip of an asking
- * session or of a draft adds. A finished task is `done` only with `done`. */
-export function executionIndicatorKind(execution: Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser">, options: Pick<IndicatorOptions, "done"> = {}): SessionIndicatorKind {
+ * session or of a draft adds. A finished task is `finished` only with `finished`. */
+export function executionIndicatorKind(execution: Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser">, options: Pick<IndicatorOptions, "finished"> = {}): SessionIndicatorKind {
   switch (execution.status) {
     case "running":
       return execution.pauseReason === "worker_update" ? "pausing" : execution.pauseReason === "maintenance" ? "maintenancePausing" : "running";
@@ -315,9 +327,9 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
     case "stopped":
       return "stopped";
     // The chat page shows a finished task exactly like an idle one; lists
-    // that mark finished work ask for `done`.
+    // that mark finished work ask for `finished`.
     case "completed":
-      return options.done ? "done" : "idle";
+      return options.finished ? "finished" : "idle";
     case "idle":
       return "idle";
   }
@@ -326,13 +338,17 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
 export function sessionStatusIndicator(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionStatusIndicator {
   const kind = sessionIndicatorKind(execution, options);
   const indicator = options.member ? memberIndicator(kind, options.ownerName) : options.ownerName ? readerIndicator(kind, options.ownerName) : indicators[kind];
+  if (kind === "todo" || kind === "snoozed") {
+    const label = kind === "todo" ? `To do: ${options.todo}` : `Snoozed ${options.snoozed}`;
+    return { ...indicator, label, description: label };
+  }
   const asking = kind === "question" || kind === "questionRunning";
   if (!asking && kind !== "draft" && kind !== "draftRunning") return indicator;
   // The tooltip of an asking session or of a draft also says what its agent
   // is doing, unless that is the plain wait for the answer or the work the
   // badge shows; an asking session's also that its owner saved a draft.
   const underlying = executionIndicatorKind(execution, options);
-  const status = underlying === "question" || underlying === "idle" || underlying === "done" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
+  const status = underlying === "question" || underlying === "idle" || underlying === "finished" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
   const draft = asking && execution.draft && readsDrafts(options) ? " A draft waits here too." : "";
   // An asking session that is stopped (a Stop or a model failure holds it) says so in its label too, as its words do
   // (`sessionStatusWords`): "Stopped, waiting for your answer". A list row's link covers its icon, so the row reads
@@ -343,7 +359,7 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
 
 /**
  * A session's status in words, for the line under its name in the sidebar:
- * "working", "waiting for Priya", "done", "not started". Written for
+ * "working", "waiting for Priya", "finished", "not started". Written for
  * the reader as the indicator is (`ownerName`, IndicatorOptions); `neverRan`
  * says an idle session never ran, so it has not started rather than being
  * idle. `stopped` says its execution is stopped (status `stopped`): one that
@@ -383,10 +399,14 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
     }
     case "draft":
       return "draft saved";
+    case "todo":
+      return "something to do";
+    case "snoozed":
+      return "snoozed";
     case "stopped":
       return "stopped";
-    case "done":
-      return "done";
+    case "finished":
+      return "finished";
     case "idle":
       return options.neverRan ? "not started" : "idle";
   }

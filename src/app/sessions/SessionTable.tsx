@@ -39,7 +39,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, FolderInput, Loader2, SquareCheck, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, CheckCheck, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, FolderInput, Loader2, SquareCheck, Trash2, Undo2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -63,6 +63,7 @@ import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { countChats, countChatsAndSubagents, countSubagents, countTogether, deleteLabel, deleteTitle } from "@/app/chat-counts";
 import { MarkAllSeenLine, QuickChips, WhoseMenu } from "@/app/sidebar/ListHead";
+import { allDone, moveOrBringBack } from "@/app/todos/done-chats";
 import type { QuickFilter } from "@/app/sidebar/head-state";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { useStableById, useStableCallback } from "@/app/sidebar/list-stability";
@@ -385,6 +386,13 @@ export function SessionTable({
   const archiveSelected = () => {
     const ids = selectedMains.filter((row) => !archivedRow(row)).map((row) => row.session.id);
     void sessionArchive.archive(ids).then(clearSelection);
+  };
+  // The user's own ones that aren't archived: all of them done, they can only come back.
+  const movable = selectedMains.flatMap(({ session }) => (session.kind === "own" && !session.archive ? [{ id: session.id, name: sessionDisplayName(session), done: session.done }] : []));
+  const bringsBack = allDone(movable);
+  const moveSelected = () => {
+    moveOrBringBack(movable);
+    clearSelection();
   };
   const unarchiveSelected = () => void sessionArchive.unarchive(selectedArchived.map((row) => row.session.id)).then(clearSelection);
   const archiveTitle = !selectedMains.length
@@ -997,6 +1005,12 @@ export function SessionTable({
             <EyeOff />
             Mark as unread
           </Button>
+          {unarchiveSelection ? null : (
+            <Button variant="ghost" size="xs" disabled={!movable.length} title={movable.length ? undefined : "Sub-agents go to Done with their chat"} onClick={moveSelected}>
+              {bringsBack ? <Undo2 /> : <CheckCheck />}
+              {bringsBack ? "Bring back" : "Move to Done"}
+            </Button>
+          )}
           <Button variant="ghost" size="xs" disabled={!selectedMains.length} title={archiveTitle} onClick={unarchiveSelection ? unarchiveSelected : archiveSelected}>
             {unarchiveSelection ? <ArchiveRestore /> : <Archive />}
             {unarchiveSelection ? "Unarchive" : "Archive"}
@@ -1029,7 +1043,7 @@ export function SessionTable({
           </span>
           {(
             [
-              { label: "Seen", icon: <Eye />, title: "Mark the chats as seen", disabled: !selectedMains.length, onClick: () => attention.markSeen(selectedMains.map((row) => row.session.id)) },
+              { label: bringsBack ? "Back" : "Done", icon: bringsBack ? <Undo2 /> : <CheckCheck />, title: bringsBack ? "Bring the chats back" : "Move the chats to Done", disabled: !movable.length, onClick: moveSelected },
               { label: "Unread", icon: <EyeOff />, title: "Mark the chats as unread", disabled: !selectedMains.length, onClick: () => attention.markUnseen(selectedMains.map((row) => row.session.id)) },
               unarchiveSelection
                 ? { label: "Unarchive", icon: <ArchiveRestore />, title: archiveTitle, disabled: false, onClick: unarchiveSelected }

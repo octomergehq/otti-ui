@@ -25,7 +25,7 @@ import { PhoneSidebarHead } from "@/app/components/SidebarTabs";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { openFolderDialog } from "@/app/folders/folder-dialogs";
 import { focusTaken, MenuItem, RowMenu, useKeyboardFocusBack } from "./menu";
-import { NEEDS_YOU_TITLE, needsYouLabel, NeedsYouCount, useNeedsYou } from "./NeedsYou";
+import { PhoneNeedsYou } from "./NeedsYou";
 import { TONE } from "./tones";
 import { SESSION_TABLE_SEARCH_MAX_LENGTH } from "../../../shared/session-table";
 
@@ -47,7 +47,7 @@ const STATUSES: ReadonlyArray<Option<ListStatus>> = [
   { value: "running", label: "Running", icon: <LoaderCircle className={TONE.live} aria-hidden="true" /> },
   { value: "waiting", label: "Waiting", icon: <Watch className={TONE.warn} aria-hidden="true" /> },
   { value: "stopped", label: "Stopped", icon: <CircleStop className={TONE.dim} aria-hidden="true" /> },
-  { value: "done", label: "Done", icon: <CircleCheck className={TONE.ok} aria-hidden="true" /> },
+  { value: "finished", label: "Finished", icon: <CircleCheck className={TONE.ok} aria-hidden="true" /> },
   { value: "draft", label: "Draft", icon: <FilePen className={TONE.t3} aria-hidden="true" /> },
 ];
 
@@ -74,7 +74,7 @@ export function ChatsHead({
   head: HeadState;
   /** Keeps its identity, so that a name being typed applies after its pause however often the list refreshes. */
   onChange: (change: Partial<HeadState>) => void;
-  /** Shows every chat again: Needs you, the one folder and View's filters off. */
+  /** Shows every chat again: the one folder and View's filters off. */
   onClear: () => void;
   /** The user's teams: with none there is no choice of whose chats to list. */
   teams: ReadonlyArray<{ slug: string; name: string }>;
@@ -87,7 +87,7 @@ export function ChatsHead({
   shown: string | null;
   /** The rows under it are still those from before the last choice, whose answer takes a while. */
   loading: boolean;
-  /** What Mark all as seen would mark, while the list is of what is unseen or needs the user. */
+  /** What Mark all as seen would mark, while the list is of what is unseen. */
   unseen: MarkAllSeenProps | null;
   /** The line for the chats chosen in the list (list-selection.tsx); null while there are none, as always on a phone. */
   chosen: ReactNode;
@@ -106,7 +106,7 @@ export function ChatsHead({
             {says}
           </span>
           {unseen ? <MarkAllSeen {...unseen} /> : null}
-          {head.needsYou || head.folder !== null || filtersOn > 0 ? (
+          {head.folder !== null || filtersOn > 0 ? (
             <button type="button" aria-label="Clear filters" onClick={onClear} className={cn(HEAD_BUTTON, "text-[11px] max-md:h-8 max-md:text-xs")}>
               Clear
             </button>
@@ -119,7 +119,7 @@ export function ChatsHead({
     return (
       <>
         <PhoneSidebarHead tab="list" find={field}>
-          <PhoneNeedsYou on={head.needsYou} onToggle={() => onChange({ needsYou: !head.needsYou })} />
+          <PhoneNeedsYou onToggle={() => onChange({ needsYou: true })} />
           {view}
         </PhoneSidebarHead>
         <div className="shrink-0 px-2">{holds}</div>
@@ -185,30 +185,6 @@ function FindChats({ phone, applied, onFind, find: { field, list, listId, onType
   );
 }
 
-/** Beside the tab's name (`PhoneSidebarHead`), whose bar has no room for the number on the narrowest phones: the Chats tab
- * says it too. */
-function PhoneNeedsYou({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  const { count } = useNeedsYou();
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      aria-label={needsYouLabel(count)}
-      title={NEEDS_YOU_TITLE}
-      onClick={onToggle}
-      className={cn(
-        "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border pr-1.5 pl-3 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 @max-[19.5rem]/head:pr-3",
-        on ? "border-cyan-600/50 bg-cyan-600/10 dark:border-cyan-400/50 dark:bg-cyan-400/10" : "border-border hover:bg-muted",
-      )}
-    >
-      Needs you
-      <span className="@max-[19.5rem]/head:hidden">
-        <NeedsYouCount count={count} />
-      </span>
-    </button>
-  );
-}
-
 function NewMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -238,12 +214,22 @@ function NewMenu() {
   );
 }
 
+const VIEW_BUTTON = cn(HEAD_BUTTON, "data-[state=open]:bg-muted max-md:h-10 max-md:rounded-full");
+/** The room of View in a phone's title bar, while the user's to-do list stands in the chats' place: Needs you stays where it
+ * was tapped. */
+export const PhoneViewRoom = () => (
+  <span aria-hidden="true" className={cn(VIEW_BUTTON, "invisible")}>
+    View
+    <span className="size-4" />
+  </span>
+);
+
 function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: boolean; head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; filtersOn: number; error: string | null }) {
   const [open, setOpen] = useState(false);
   // The ring on the trigger is the keyboard's: a pointer's close doesn't give the trigger the focus back.
   const focusBack = useKeyboardFocusBack();
   const trigger = (
-    <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={cn(HEAD_BUTTON, "data-[state=open]:bg-muted max-md:h-10 max-md:rounded-full")}>
+    <button type="button" aria-label={filtersOn ? `View, ${filtersOn} ${filtersOn === 1 ? "filter" : "filters"} on` : "View"} className={VIEW_BUTTON}>
       {/* On the line of the field's text beside it. */}
       <span className="list-caps">View</span>
       {/* One place for the arrow and, with filters on, their number (at most 9): the open popover hangs on this button, so

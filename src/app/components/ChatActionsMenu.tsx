@@ -1,7 +1,7 @@
 /**
  * The one chat menu: on every session row of the sidebar's list, in the chat's
- * header and in Latest's preview. Rename, Pin, Mark as unread/read, Archive chat (E; a main session's,
- * with its sub-agents), Preview, Details (what a row leaves out of its session, on the rows of the sidebar, the branch
+ * header and in Latest's preview. Rename, Pin, Mark as unread/read, Move to Done (D; Bring back for one that is there) and Archive chat
+ * (E), a main session's with its sub-agents, Preview, Details (what a row leaves out of its session, on the rows of the sidebar, the branch
  * page and the team page: `SessionDetails.tsx`), Sub-agents (n) (a wide
  * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork chat, New chat in same
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
@@ -15,7 +15,7 @@
  * shared session has its own (`TeammateSessionMenu`), without what would prompt or change it.
  *
  * An archived session's menu has Unarchive chat in Archive chat's place, on the same key, and leaves
- * out what would change or prompt it: Pin, Mark as unread, Preview, Compact context…, New chat in same branch,
+ * out what would change or prompt it: Pin, Mark as unread, Move to Done, Preview, Compact context…, New chat in same branch,
  * Detach from parent…, Share…, Mute chat and its branch's group. Fork chat stays: a fork is a
  * conversation of its own.
  *
@@ -44,6 +44,7 @@ import {
   ArchiveRestore,
   ArrowUpRight,
   Check,
+  CheckCheck,
   EllipsisVertical,
   FileText,
   Files,
@@ -63,6 +64,7 @@ import {
   Share2,
   Users,
   Trash2,
+  Undo2,
   Unlink,
   X,
 } from "lucide-react";
@@ -111,7 +113,8 @@ import { HOVER_BUTTON } from "@/app/sidebar/row-parts";
 import { subagentsSummary } from "@/app/sidebar/subagent-tree";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSessionArchive } from "@/app/archive/session-archive";
-import { folderOfChatNow } from "@/app/folders/folders";
+import { doneNow, folderOfChatNow } from "@/app/folders/folders";
+import { bringChatsBack, moveChatsToDone } from "@/app/todos/done-chats";
 import { ChatFolderMenu } from "@/app/folders/MoveToFolder";
 import { coarsePointer } from "@/app/takeover/device";
 import type { SessionArchiveView } from "@/app/archive/session-archive-model";
@@ -129,6 +132,8 @@ export type ChatMenuChat = {
   archive?: SessionArchiveView | null;
   /** One of a team's own: whether the user may delete it, as the one who started it or an admin of the team. */
   teamChat?: { deletable: boolean } | null;
+  /** It is done, where the caller knows it: the menu offers Bring back. The sidebar's list is asked too. */
+  done?: boolean;
 };
 
 /** The phone's top bar menu; MobileChatHeader builds it. */
@@ -316,6 +321,7 @@ export function ChatActionsMenu({
   // What Mark as read acts on: a main chat. Subagents are never unseen.
   const mainTargets = listed ? [chat.id] : [];
   const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
+  const done = isMain && (chat.done || (open && doneNow(chat.id)));
   const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
   // A workspace chat is shared by session alone, with no code or Git.
   const shareTarget = { kind: "session" as const, sessionId: chat.id, projectId: projectTarget?.projectId ?? null, branchName: projectTarget?.branchName ?? null, name: chat.name };
@@ -526,7 +532,12 @@ export function ChatActionsMenu({
           {anyUnseen ? "Mark as read" : "Mark as unread"}
         </MenuItem>
       ) : null}
-      {/* A main session archives with its sub-agents; a sub-agent has no Archive of its own. */}
+      {/* A main session moves to Done and archives with its sub-agents; a sub-agent has neither of its own. */}
+      {isMain && !archived ? (
+        <MenuItem icon={done ? <Undo2 /> : <CheckCheck />} shortcut="D" onSelect={() => (done ? bringChatsBack : moveChatsToDone)([{ id: chat.id, name: displayName }])}>
+          {done ? "Bring back" : "Move to Done"}
+        </MenuItem>
+      ) : null}
       {listed ? (
         archived ? (
           <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void sessionArchive.unarchive([chat.id])}>

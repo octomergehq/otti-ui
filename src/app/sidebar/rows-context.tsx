@@ -66,8 +66,9 @@ export type RowsContext = {
    * page's rows can't be chosen. */
   chosen?: Chosen;
   choose?: (keys: ClickKeys, rowKey: string) => boolean;
-  /** Archives them all, where E is pressed on one of several; false otherwise. */
+  /** Archives them all, where E is pressed on one of several, or with D moves them to Done; false otherwise. */
   archiveChosen?: (sessionId: string) => boolean;
+  moveChosenDone?: (sessionId: string) => boolean;
 };
 
 /** What rows call: the same object for as long as its provider is mounted. */
@@ -79,6 +80,7 @@ export type RowActions = {
   projectSlug: (projectId: string) => string | undefined;
   choose: (keys: ClickKeys, rowKey: string) => boolean;
   archiveChosen: (sessionId: string) => boolean;
+  moveChosenDone: (sessionId: string) => boolean;
 };
 
 const EMPTY_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state: null };
@@ -106,6 +108,7 @@ const ActionsContext = createContext<RowActions>({
   projectSlug: () => undefined,
   choose: () => false,
   archiveChosen: () => false,
+  moveChosenDone: () => false,
 });
 
 /** The whole value: for a row's open menu and its Details, which show while they are mounted. */
@@ -131,6 +134,7 @@ function Provider({ value, children }: { value: RowsContext; children: ReactNode
       projectSlug: (projectId) => latest.current.projectSlug(projectId),
       choose: (keys, rowKey) => latest.current.choose?.(keys, rowKey) ?? false,
       archiveChosen: (sessionId) => latest.current.archiveChosen?.(sessionId) ?? false,
+      moveChosenDone: (sessionId) => latest.current.moveChosenDone?.(sessionId) ?? false,
     }),
     [],
   );

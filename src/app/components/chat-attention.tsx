@@ -42,6 +42,10 @@ export type ChatAttention = {
 
 const ChatAttentionContext = createContext<ChatAttention | null>(null);
 
+let openChat: string | undefined;
+/** The user's own chat open in the main area now, if any, also for what runs outside a component. */
+export const openChatNow = () => openChat;
+
 /** Whether the page is visible (another tab or a minimized window is not). */
 export function usePageVisible() {
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
@@ -57,6 +61,15 @@ function patchUnseen(update: (data: UnseenData["payload"]) => UnseenData["payloa
   queryClient.setQueryData<UnseenData>([...UNSEEN_QUERY_KEY], (previous) =>
     previous?.status === 200 ? { ...previous, payload: update(previous.payload) } : previous,
   );
+}
+
+/** Takes the unseen marks of chats away, until what is unseen is read again: they were moved to Done. */
+export async function hideUnseen(sessionIds: readonly string[]) {
+  await queryClient.cancelQueries({ queryKey: [...UNSEEN_QUERY_KEY] });
+  patchUnseen((data) => {
+    const sessions = data.sessions.filter((session) => !sessionIds.includes(session.id));
+    return { count: Math.max(0, data.count - (data.sessions.length - sessions.length)), sessions };
+  });
 }
 
 /** What is unseen changed: refresh it, and Latest's lists filtered by it (keyed under "seen"). */
@@ -78,6 +91,12 @@ export function ChatAttentionProvider({
   chatOnScreen: boolean;
   children: ReactNode;
 }) {
+  useEffect(() => {
+    openChat = openChatId;
+    return () => {
+      openChat = undefined;
+    };
+  }, [openChatId]);
   // The change feed refreshes it when a run ends or another device sees a chat.
   const query = api.getUnseenChats.useQuery({ queryKey: [...UNSEEN_QUERY_KEY], queryData: {}, enabled });
   const payload = query.data?.status === 200 ? query.data.payload : null;
@@ -208,6 +227,6 @@ export function useChatAttention(): ChatAttention {
 /** The unseen mark at a chat row's left edge. */
 export function UnseenDot({ className }: { className?: string }) {
   return (
-    <span className={cn("size-2 shrink-0 rounded-full bg-sky-500 dark:bg-sky-400", className)} role="img" aria-label="Unseen" title="Unseen: the agent finished or asked you something since you last looked" />
+    <span className={cn("size-2 shrink-0 rounded-full bg-sky-500 dark:bg-sky-400", className)} role="img" aria-label="Unseen" title="Unseen: there is something new for you since you last looked" />
   );
 }

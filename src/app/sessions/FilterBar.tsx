@@ -65,7 +65,7 @@ export const STATUS: Record<SessionTableStatus, { label: string; icon: ReactNode
   running: { label: "Running", icon: <LoaderCircle className={TONE.live} />, hint: "at work, starting or stopping" },
   waiting: { label: "Waiting", icon: <Watch className={TONE.warn} />, hint: "for a timer, its sub-agents or the model" },
   stopped: { label: "Stopped", icon: <CircleStop className={TONE.dim} />, hint: "stopped before finishing" },
-  done: { label: "Done", icon: <CircleCheck className={TONE.ok} />, hint: "finished its task" },
+  finished: { label: "Finished", icon: <CircleCheck className={TONE.ok} />, hint: "finished its task" },
   idle: { label: "Idle", icon: <Circle className={TONE.dim} />, hint: "none of these, such as a chat that never ran" },
 };
 

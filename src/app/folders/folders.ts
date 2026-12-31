@@ -24,6 +24,7 @@ import {
   type SidebarFolder,
   type SidebarFolders,
 } from "../../../shared/sidebar-folders";
+import { sectionGroupKey, DONE_GROUP } from "../../../shared/sidebar-sections";
 
 const FOLDERS_KEY = ["r5dctlFoldersList"];
 const LIST_KEY = ["getRecentChats", "seen", "list"];
@@ -312,10 +313,42 @@ function chatsOf(list: ListAnswer, order: ListOrder = "activity") {
   return { rows, before, branch, on: (name: string, roots: readonly string[]) => roots.filter((id) => branch(id) === name).sort(before) };
 }
 
+/** The group a chat's row is in: its section's, else its folder's or its project's; `done` for one that stands there. */
+const groupOfRow = (row: ListedRow): string => (row.inDone ? DONE_GROUP : row.sectionId ? sectionGroupKey(row.sectionId) : row.folderId ? folderGroupKey(row.folderId) : projectGroup(row));
+
 /** The list with chats moved to a folder, or out of theirs, as the server's next answer will have it: their rows' groups,
  * with their numbers. A chat it doesn't hold moves with that answer. */
 export function withChatsMoved(list: ListAnswer, chats: ReadonlySet<string>, folderId: string | null, order?: ListOrder): ListAnswer {
-  const { rows, before, on } = chatsOf(list, order);
+  const placed = [...list.sessions, ...list.teammates].filter((row) => chats.has(row.id) && (row.folderId ?? null) !== folderId);
+  if (!placed.length) return list;
+  // A chat in a section, or one that is done, stays there, whatever its folder is.
+  const moves = placed.flatMap((row) => (row.sectionId || row.inDone ? [] : [{ row, from: groupOfRow(row), to: folderId ? folderGroupKey(folderId) : projectGroup(row) }]));
+  return { ...list, ...placedRows(list, chats, folderId), groups: regrouped(list, moves, order), ...(moves.length ? { moving: true } : {}) };
+}
+
+/** The list with chats moved to Done, as the server's next answer will have it: they stand with those that are, but the open one
+ * (`stays`), which keeps its place. */
+export function withChatsDone(list: ListAnswer, chats: ReadonlySet<string>, stays: string | undefined, order?: ListOrder): ListAnswer {
+  const rows = list.sessions.filter((row) => chats.has(row.id) && !row.done);
+  if (!rows.length) return list;
+  const moves = rows.flatMap((row) => (row.id === stays || row.inDone ? [] : [{ row, from: groupOfRow(row), to: DONE_GROUP }]));
+  const goes = new Set(moves.map(({ row }) => row.id)), ids = new Set(rows.map((row) => row.id));
+  return {
+    ...list,
+    sessions: list.sessions.map((row) => {
+      if (!ids.has(row.id)) return row;
+      const { unseen: _unseen, sectionId, ...rest } = row;
+      return { ...rest, done: true as const, ...(goes.has(row.id) ? { inDone: true as const } : sectionId ? { sectionId } : {}) };
+    }),
+    groups: regrouped(list, moves, order),
+    counts: { ...list.counts, unseen: Math.max(0, list.counts.unseen - rows.filter((row) => row.unseen).length) },
+    ...(moves.length ? { moving: true } : {}),
+  };
+}
+
+/** The groups of the list with chats in others than they were in, with their numbers. */
+function regrouped(list: ListAnswer, moves: ReadonlyArray<{ row: ListedRow; from: string; to: string }>, order?: ListOrder): ListAnswer["groups"] {
+  const { before, on } = chatsOf(list, order);
   const groups = new Map(list.groups.map((group) => [group.key, group]));
   /** The branches `group` lists once one more (`by`: 1) or one less (-1) of `row`'s is among its `roots`: that branch where
    * its first chat stands, as the server orders them, and gone with its last. */
@@ -329,29 +362,20 @@ export function withChatsMoved(list: ListAnswer, chats: ReadonlySet<string>, fol
     const at = after < 0 ? others.length : after;
     return { branches: [...others.slice(0, at), { branchName: name, total }, ...others.slice(at)], branchTotal: (group.branchTotal ?? 0) + (known ? 0 : 1) };
   };
-  let moved = false, placed = false;
-  for (const id of chats) {
-    const row = rows.get(id);
-    if (!row || (row.folderId ?? null) === folderId) continue;
-    placed = true;
-    // A chat in a section stays there, where its rule has it, whatever its folder is.
-    if (row.sectionId) continue;
-    const [from, to] = [row.folderId ? folderGroupKey(row.folderId) : projectGroup(row), folderId ? folderGroupKey(folderId) : projectGroup(row)];
-    const source = groups.get(from);
+  for (const { row, from, to } of moves) {
+    const { id } = row, source = groups.get(from);
     if (source) {
       const roots = source.roots.filter((root) => root !== id);
       groups.set(from, { ...source, roots, total: Math.max(0, source.total - 1), ...branchesWith(source, roots, row, -1) });
     }
     const target = groups.get(to) ?? {
-      key: to, kind: "folder" as const, projectId: null, roots: [], total: 0, asking: false, running: false, unseen: false, archivedBranches: 0, archivedSessions: 0, archivedTeammates: 0,
+      key: to, kind: to === DONE_GROUP ? ("done" as const) : ("folder" as const), projectId: null, roots: [], total: 0, asking: false, running: false, unseen: false, todo: false, archivedBranches: 0, archivedSessions: 0, archivedTeammates: 0,
       teams: [], hiddenTeams: [], repositoryKey: null, activeAt: null, name: null,
     };
     const roots = target.roots.includes(id) ? target.roots : [...target.roots, id].sort(before);
     groups.set(to, { ...target, roots, total: target.total + 1, ...branchesWith(target, roots, row, 1) });
-    moved = true;
   }
-  if (!placed) return list;
-  return { ...list, ...placedRows(list, chats, folderId), groups: [...groups.values()], ...(moved ? { moving: true } : {}) };
+  return [...groups.values()];
 }
 
 /** How the groups grew once chats moved, over what `query`, the list's key's, asks for: a page lists what shows and no more,
@@ -414,14 +438,31 @@ function rowsAnswers(): Array<{ key: readonly unknown[]; answer: RowsAnswer; sho
     });
 }
 
-/** The folder a chat is in as the app read it last, by its main session: null in none, undefined where no answer holds the
- * chat. */
-export function folderOfChatNow(chatId: string): string | null | undefined {
+/** A chat's row as the app read it last, by its main session; undefined where no answer holds the chat. */
+function rowNow(chatId: string): ListedRow | undefined {
   for (const { answer } of rowsAnswers()) {
     const row: ListedRow | undefined = answer.payload.sessions.find((session) => session.id === chatId) ?? answer.payload.teammates.find((session) => session.id === chatId);
-    if (row) return row.folderId ?? null;
+    if (row) return row;
   }
   return undefined;
+}
+/** The folder a chat is in as the app read it last: null in none, undefined where no answer holds the chat. */
+export function folderOfChatNow(chatId: string): string | null | undefined {
+  const row = rowNow(chatId);
+  return row && (row.folderId ?? null);
+}
+/** Whether a chat of the user's is done, as the sidebar's list had it last; a table's rows say it themselves. */
+export function doneNow(chatId: string): boolean {
+  return rowsAnswers().some(({ answer }) => "groups" in answer.payload && answer.payload.sessions.some((row) => row.id === chatId && row.done));
+}
+
+/** Shows chats moved to Done in the list's answers at hand, before the server's next one. `stays`: the open chat. */
+export async function moveToDoneInLists(chats: ReadonlySet<string>, stays: string | undefined) {
+  await stopLists();
+  for (const { key, answer } of rowsAnswers()) {
+    const { payload } = answer;
+    if ("groups" in payload) queryClient.setQueryData(key, { ...answer, payload: withChatsDone(payload, chats, stays, (key[3] as { order?: ListOrder } | undefined)?.order) });
+  }
 }
 
 /** The view of the list a key's query is a page of (`useSessionListQuery`). */

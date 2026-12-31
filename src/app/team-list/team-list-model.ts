@@ -142,7 +142,7 @@ function conversationRows({ items, families, filter, now = new Date(), groups, f
     const shown = new Set<string>();
     if (!filter) return shown;
     const facts: ChatFilterFacts = {
-      name: root.name, needsYou: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }), review: branchOf(item)?.review ?? null,
+      name: root.name, needsYou: false, done: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }), review: branchOf(item)?.review ?? null,
       projects: teamProjectFilterNames(repositoryKey), branch: branchName, activeAt: Date.parse(sessionActiveAt(root)), createdAt: Date.parse(root.createdAt ?? ""),
     };
     if (chatFilterMatches(filter, facts, clock)) return shown;

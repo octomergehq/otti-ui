@@ -223,6 +223,28 @@ const renderedStringFields = new Map<string, readonly string[]>([
   ["call_browser_tool", ["tool"]],
 ]);
 
+const todoTexts = (value: unknown): string[] => (Array.isArray(value) ? value.flatMap((todo) => (isToolRecord(todo) && typeof todo.text === "string" ? [todo.text] : [])) : []);
+/** The details a call of user_todos gave, by the to-do's text as its result names it. */
+export function userTodosDetails(input: unknown): ReadonlyMap<string, string> {
+  const add = isToolRecord(input) && Array.isArray(input.add) ? input.add : [];
+  return new Map(add.flatMap((todo) => (isToolRecord(todo) && typeof todo.text === "string" && typeof todo.details === "string" && todo.details.trim() ? [[todo.text.replace(/\s+/g, " ").trim(), todo.details] as const] : [])));
+}
+/** What a call of user_todos changes, in the words its row starts with, which to-dos it names, and how many it ticked off
+ * besides. Its input has only the IDs of those, and its result what they say, and which of the to-dos it names were on the list
+ * already. */
+export function userTodosWords(input: unknown, result?: unknown): { did: string; doing: string; argument: string | null; besides: number } {
+  const { add, done } = (isToolRecord(input) ? input : {}) as { add?: unknown; done?: unknown };
+  const added = todoTexts(add), finished = Array.isArray(done) ? done.length : 0;
+  if (added.length) {
+    const fresh = added.length - (isToolRecord(result) ? todoTexts(result.updated).length : 0);
+    return { did: fresh < 1 ? "Updated on your list" : added.length === 1 ? "Added to your list" : `Added ${fresh} to your list`, doing: "Adding to your list", argument: added.join(", "), besides: finished };
+  }
+  const ticked = isToolRecord(result) ? todoTexts(result.done) : [];
+  if (ticked.length) return { did: ticked.length === 1 ? "Ticked off" : `Ticked off ${ticked.length}`, doing: "Ticking off", argument: ticked.join(", "), besides: 0 };
+  if (finished) return { did: finished === 1 ? "Ticked off a to-do" : `Ticked off ${finished} to-dos`, doing: finished === 1 ? "Ticking off a to-do" : `Ticking off ${finished} to-dos`, argument: null, besides: 0 };
+  return { did: "Looked up your to-dos", doing: "Looking up your to-dos", argument: null, besides: 0 };
+}
+
 /** Validate rendered fields, not execution requirements: streaming and compact history inputs can be partial. */
 function hasRenderableInput(toolCall: ToolCallLike): boolean {
   if (!isToolRecord(toolCall) || typeof toolCall.name !== "string" || !isToolRecord(toolCall.input)) return false;
@@ -738,6 +760,12 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
         detail: getToolInputString(toolCall.input, "name"),
         animateIcon: isStreaming,
       };
+    case "user_todos": {
+      const { did, doing, argument } = userTodosWords(toolCall.input);
+      return { variant: "inline", icon: "clipboard-check", label: isStreaming ? doing : did, detail: argument ?? undefined, animateIcon: isStreaming };
+    }
+    case "mark_unread":
+      return { variant: "inline", icon: "mail", label: isStreaming ? "Marking the chat as unread" : "Marked the chat as unread", animateIcon: isStreaming };
     case "show_plan": {
       // A null path stops showing a plan.
       const path = getToolInputString(toolCall.input, "path");

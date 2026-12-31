@@ -5,6 +5,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { XIcon } from "lucide-react"
 
 import { useOverlayOpen } from "@/app/navigation/use-app-history"
+import { OverToasts } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 
 /** On a phone Back closes it (`useOverlayOpen`), as it closes a drawer and a confirmation. */
@@ -77,6 +78,7 @@ function DialogContent({
         )}
         {...props}
       >
+        <OverToasts frame='[data-slot="dialog-content"]' />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close

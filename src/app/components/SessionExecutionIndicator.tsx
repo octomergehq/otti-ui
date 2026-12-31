@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CircleCheck, CircleStop, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
+import { Circle, CircleCheck, CircleStop, Clock, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   groupStatusIndicator,
@@ -25,6 +25,9 @@ const ICONS: Record<Exclude<SessionIndicatorIcon, "none">, LucideIcon> = {
   question: MessageCircleQuestion,
   // The icon of drafts wherever the app shows them: Save draft, the draft's Edit.
   draft: FilePen,
+  // What the user has to do in the chat, and when that is snoozed.
+  todo: Circle,
+  snoozed: Clock,
   stop: CircleStop,
   // A finished task, where a list marks one.
   done: CircleCheck,

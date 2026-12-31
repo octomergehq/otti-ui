@@ -3,8 +3,8 @@
  * (ChatsHead.tsx): how the list is grouped and sorted, whose sessions it holds, their statuses and the written filter; and
  * the one folder it shows, if the user chose to see it alone. The device remembers View's; the field starts empty, Needs you
  * off, and the whole list shows, so that the list a person comes back to holds everything. `listFilter` turns it into the
- * filter language (shared/chat-filter.ts) that the server reads: Needs you, the statuses any-of, and the written filter, all
- * of which must match. The name isn't part of it: its words are looked for as they are (`getSessionList`'s `search`). Nor is
+ * filter language (shared/chat-filter.ts) that the server reads: the statuses any-of, and the written filter, both of
+ * which must match. The name isn't part of it: its words are looked for as they are (`getSessionList`'s `search`). Nor is
  * Whose: the head's counts are of what Whose lets in, whatever the filters.
  */
 import { useSyncExternalStore } from "react";
@@ -17,11 +17,11 @@ export type ListOrder = "activity" | "created" | "name";
 /** The statuses a team page and the session table offer as chips beside their list, with how many sessions each has. */
 export type QuickFilter = "unseen" | "asking" | "running";
 /** The other statuses, and the user's drafts. */
-export type MoreStatus = "waiting" | "stopped" | "done" | "draft";
+export type MoreStatus = "waiting" | "stopped" | "finished" | "draft";
 export type ListStatus = QuickFilter | MoreStatus;
 
 export type HeadState = {
-  /** Only the sessions that need the user. Not remembered. */
+  /** The user's to-do list in the chats' place. Not remembered. */
   needsYou: boolean;
   /** Show only this folder of the user's (its ID). Not remembered either. */
   folder: string | null;
@@ -38,10 +38,10 @@ export type HeadState = {
 
 export const INITIAL_HEAD: HeadState = { needsYou: false, folder: null, search: "", whose: "all", statuses: [], text: "", grouping: "project", order: "activity" };
 /** What Clear turns off: everything that narrows the list, nothing of how it is grouped and sorted. */
-export const NOTHING_NARROWS = { needsYou: false, folder: null, search: "", whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
+export const NOTHING_NARROWS = { folder: null, search: "", whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
 
 const STORAGE_KEY = "r5d:list-head";
-const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "done", "draft"];
+const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "finished", "draft"];
 const GROUPINGS: readonly ListGrouping[] = ["project", "branch", "inbox", "own"];
 const ORDERS: readonly ListOrder[] = ["activity", "created", "name"];
 
@@ -69,8 +69,8 @@ function readHead(): HeadState {
 
 export type HeadChange = Partial<HeadState> | ((state: HeadState) => Partial<HeadState>);
 
-/** Needs you is of every chat, as its number is, and one folder alone is of that folder: turning on one leaves the other. */
-const settled = (next: HeadState, change: Partial<HeadState>): HeadState => (change.needsYou && next.folder !== null ? { ...next, folder: null } : change.folder && next.needsYou ? { ...next, needsYou: false } : next);
+/** What narrows the list shows the list: it takes the to-do list's place again. */
+const settled = (next: HeadState, change: Partial<HeadState>): HeadState => (change.folder && next.needsYou ? { ...next, needsYou: false } : next);
 
 let state: HeadState | null = null;
 const listeners = new Set<() => void>();
@@ -105,7 +105,7 @@ const STATUS_TERM: Record<ListStatus, ChatFilter> = {
   running: { type: "status", status: "running" },
   waiting: { type: "status", status: "waiting" },
   stopped: { type: "status", status: "stopped" },
-  done: { type: "status", status: "done" },
+  finished: { type: "status", status: "finished" },
   draft: { type: "draft" },
 };
 
@@ -119,8 +119,8 @@ export function writtenFilter(text: string): { filter: ChatFilter | null; error:
 }
 
 /** The filter the server reads, in the language's canonical text (`formatChatFilter`). */
-export function listFilter(state: Pick<HeadState, "needsYou" | "statuses">, written: ChatFilter | null): ChatFilter | null {
-  return allOfChatFilters([state.needsYou ? { type: "needs-you" } : null, statusFilter(state.statuses), written]);
+export function listFilter(state: Pick<HeadState, "statuses">, written: ChatFilter | null): ChatFilter | null {
+  return allOfChatFilters([statusFilter(state.statuses), written]);
 }
 
 /** How many of a head's own filters are on, its statuses and its written filter: what its button says. */

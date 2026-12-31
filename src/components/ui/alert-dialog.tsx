@@ -2,6 +2,7 @@ import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
 import { useOverlayOpen } from "@/app/navigation/use-app-history"
+import { OverToasts } from "@/components/ui/toast"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
 
@@ -50,6 +51,7 @@ function AlertDialogOverlay({
 /** No taller than the window: what doesn't fit scrolls inside it, as in a dialog (`DialogContent`). */
 function AlertDialogContent({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   return (
@@ -62,7 +64,10 @@ function AlertDialogContent({
           className
         )}
         {...props}
-      />
+      >
+        <OverToasts frame='[data-slot="alert-dialog-content"]' />
+        {children}
+      </AlertDialogPrimitive.Content>
     </AlertDialogPortal>
   )
 }

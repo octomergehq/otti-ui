@@ -39,12 +39,14 @@ export function mouseEnteredRow(event: PointerEvent<Element>): boolean {
 /**
  * A row's whole name in its tooltip while the row cuts it: set as the mouse enters, when the name has the room it keeps
  * beside the row's buttons. A name that fits has no tooltip, which would only repeat it. The row's `link` carries it, as
- * it covers the name; the name is the element marked `data-row-name`.
+ * it covers the name; the name is the element marked `data-row-name`. `more`: what else it says, whether or not the name is
+ * cut.
  */
-export function showWholeName(row: Element, link: HTMLElement | null, name: string) {
+export function showWholeName(row: Element, link: HTMLElement | null, name: string, more?: string) {
   const shown = row.querySelector("[data-row-name]");
   if (!link || !shown) return;
-  if (shown.scrollWidth > shown.clientWidth) link.title = name;
+  const title = [shown.scrollWidth > shown.clientWidth ? name : null, more].filter(Boolean).join("\n");
+  if (title) link.title = title;
   else link.removeAttribute("title");
 }
 

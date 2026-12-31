@@ -13,7 +13,7 @@
  * Hidden, it stays mounted (on a phone inert, under the page), so its tab, scroll position and pages survive leaving it
  * and coming back, and it still marks the page the person came from (sidebar-page.tsx).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ import { ResizableDesktopSidebar, type SidebarWidthProps } from "@/app/component
 import { PhoneNewChat, PhoneSidebarHead, PhoneSidebarTabs, SidebarMoreTab, sidebarPanelId, sidebarTabId, useSidebarTab, type SidebarTab, type SidebarUser } from "@/app/components/SidebarTabs";
 import type { SidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useMacTitlebar } from "@/app/desktop/titlebar";
+import { NeedsYouList } from "@/app/todos/NeedsYouList";
 import { leaveSidebar } from "@/app/navigation/app-history";
 import { useHeadState } from "./head-state";
 import { ProjectsTab } from "./ProjectsTab";
@@ -81,6 +82,24 @@ function useActiveSession() {
 }
 
 const HIDDEN_PANEL = "invisible pointer-events-none opacity-0";
+
+/** The user's chats or, while Needs you is on, their to-do list in the chats' place. The chats stay mounted under it, so that
+ * they are as they were once it goes. */
+function Chats({ phone, finds, ...list }: ComponentProps<typeof SessionList> & { phone: boolean }) {
+  const { head, onHeadChange, activeSessionId } = list;
+  return (
+    <div className="relative min-h-0 flex-1">
+      <div inert={head.needsYou} className={cn("absolute inset-0 flex flex-col", head.needsYou && HIDDEN_PANEL)}>
+        <SessionList {...list} finds={finds && !head.needsYou} />
+      </div>
+      {head.needsYou ? (
+        <div className="absolute inset-0 flex flex-col">
+          <NeedsYouList phone={phone} finds={finds} activeSessionId={activeSessionId} onClose={() => onHeadChange({ needsYou: false })} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- beside the page
 
@@ -144,7 +163,7 @@ function DesktopSidebar({ shown, onToggle, user, width, maxWidth, onWidthChange 
           <div className="relative min-h-0 flex-1">
             <div inert={inSettings} className={cn("absolute inset-0 flex flex-col", inSettings && HIDDEN_PANEL)}>
               <SidebarNav onlyNeedsYou={head.needsYou} onNeedsYou={() => setHead((state) => ({ needsYou: !state.needsYou }))} onHide={onHide} />
-              <SessionList {...active} head={head} onHeadChange={setHead} finds={finds} />
+              <Chats {...active} phone={false} head={head} onHeadChange={setHead} finds={finds} />
             </div>
             {inSettings ? (
               <div className="absolute inset-0 flex flex-col">
@@ -184,7 +203,8 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
   const openTab = (next: SidebarTab) => {
     if (next !== tab) return onTabChange(next);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(sidebarPanelId(next))?.querySelector(".overflow-y-auto")?.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
+    // The chats lie unseen under the user's to-do list while Needs you is on.
+    document.getElementById(sidebarPanelId(next))?.querySelector(".overflow-y-auto:not([inert] *)")?.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
   };
 
   // Coming to it moves the focus into it, onto the selected tab; leaving it returns the focus to what led there, unless
@@ -248,7 +268,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
         <div data-desktop-sidebar={macTitlebar ? "inline" : undefined} className="flex h-full w-full min-w-0 flex-shrink-0 flex-col bg-background">
           <div className="relative min-h-0 flex-1">
             <SidebarTabPanel tab="list" active={tab === "list"}>
-              <SessionList {...active} head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
+              <Chats {...active} phone head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
             </SidebarTabPanel>
             <SidebarTabPanel tab="projects" active={tab === "projects"}>
               <ProjectsTab active={tab === "projects" && shown} />
@@ -265,9 +285,9 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
                 <SidebarMoreTab user={user} onOpenUsage={openUsage} />
               </div>
             </SidebarTabPanel>
-            <PhoneNewChat onNewChat={() => void navigate({ to: APP_ROUTE_PATHS.newChat })} />
+            <PhoneNewChat shown={shown} onNewChat={() => void navigate({ to: APP_ROUTE_PATHS.newChat })} />
           </div>
-          <PhoneSidebarTabs tab={tab} onTabChange={openTab} />
+          <PhoneSidebarTabs tab={tab} shown={shown} onTabChange={openTab} />
         </div>
       </div>
       <SidebarEdge sidebar={element} shown={shown} />

@@ -67,7 +67,7 @@ export function ProductNavbar({
   onBack,
   showSignIn = true,
 }: ProductNavbarProps) {
-  const { others } = useNeedsYou();
+  const { others } = useNeedsYou({ openChatId: sessionId, enabled: isLoggedIn });
   const [isScrolled, setIsScrolled] = useState(false);
   const showChatHeader = showAppContextHeader && Boolean(sessionId);
   // Every page of a branch has the branch header: a chat's, or the branch's own on
@@ -82,7 +82,7 @@ export function ProductNavbar({
   // button; several (Google, Apple and GitHub on r5d.dev) open the /signin chooser.
   const providers = useSignInProviders(signInShown);
   const onlyChoice = onlySignInChoice(providers.data);
-  // The phone's way back counts the other chats that need the user.
+  // The phone's way back counts what the user has to do in other chats.
   const needsYou = isLoggedIn ? others : 0;
 
   useEffect(() => {

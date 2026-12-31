@@ -22,17 +22,17 @@ import { AlertCircle, Archive, ArrowDown, ArrowUp, Bot, ChartGantt, CloudDownloa
 import { cn } from "@/lib/utils";
 import { formatDay } from "@/app/archive/archive-model";
 import { useRelabelledWorkItems, WorkItemIcon } from "@/app/components/WorkItemLinks";
-import { readingWords, relativeTime, teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
+import { readingWords, relativeTime, useViewerId } from "@/app/teams/team-ui";
 import { useSessionMembers, useSessionShares } from "@/app/teams/share-indicators";
-import { sessionExecutionOf, sessionStatusIndicator, sessionStatusWords } from "../../../shared/session-execution";
 import type { BranchReview } from "../../../shared/branch-state";
 import { teamProjectName } from "../../../shared/teams";
 import { workItemShortLabel, type WorkItem } from "../../../shared/work-items";
 import type { TeamArchiveRef } from "../../../contract";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { sessionFamilyHref } from "@/app/sessions/table-link";
+import { useRowStatus } from "@/app/sessions/table-row-parts";
 import { branchGitLines, branchGitMark, branchReviewOf, listedBranchRow, useBranchRowState, type GitLine } from "./branch-state";
-import { namesInWords, sessionActiveAt, sessionDisplayName, sessionPlace, statusReader, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "./list-data";
+import { namesInWords, sessionActiveAt, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "./list-data";
 import { useProcessCounts } from "./processes";
 import { GitMarkView, REVIEW_MARK_ICON, REVIEW_MARK_TONE } from "./row-parts";
 import { useRows } from "./rows-context";
@@ -252,13 +252,10 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
   const processCounts = useProcessCounts(projectId, own);
   const families = own ? rows.ownFamilies : rows.teammateFamilies;
   const descendants = families.descendantsOf(session.id);
-  const reader = session.kind === "teammate" ? teamStatusPresentation(session, viewerId) : null;
-  const execution = sessionExecutionOf(session);
   // One of a team's own chats: whom it works for, who is named where it waits for them.
   const teamChat = session.kind === "own" ? session.teamChat : undefined;
   const other = session.kind === "own" ? worksForOther(session) : null;
-  const indicator = reader ? reader.indicator : sessionStatusIndicator(execution, { done: true, ...(session.kind === "own" ? statusReader(session) : {}) });
-  const words = reader ? reader.words : sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: other?.name });
+  const { indicator, words } = useRowStatus(session);
   const at = sessionActiveAt(session);
   // Who reads the user's own session: teams, through a share of it, of a session above it, of its branch or of its
   // project, and the members it, or a session above it, is shared with.
@@ -289,7 +286,7 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
       <div id={`${id}-head`}>
         <div className="px-2 pt-1.5 pb-1 text-[12.5px] font-semibold leading-[17px] text-foreground [overflow-wrap:anywhere] touch:text-sm">{sessionDisplayName(session)}</div>
         <Line icon={<SessionStatusIcon indicator={indicator} palette="list" grey={!own} fallback={<span className={cn("size-1.5 rounded-full bg-current", TONE.dim)} />} />}>
-          <span className="text-foreground">{capitalized(words)}</span> {at ? <span className="ml-1 text-muted-foreground">{since(indicator.kind, at)}</span> : null}
+          <span className="text-foreground">{indicator.kind === "todo" || indicator.kind === "snoozed" ? indicator.label : capitalized(words)}</span> {at ? <span className="ml-1 text-muted-foreground">{since(indicator.kind, at)}</span> : null}
         </Line>
         {/* The team archives that cover it: a teammate's on its conversation's main row (a sub-agent goes with it). */}
         {session.kind === "own" ? (
