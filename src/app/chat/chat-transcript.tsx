@@ -771,11 +771,12 @@ function RowLine({
         )}
         <span className="shrink-0 text-slate-600 dark:text-slate-300">{summary.verb}</span>
         {argument ? (
-          // The argument gives way first: a short outcome ("exit 1", "351.3 KB") keeps its words.
+          // The argument gives way first: a short outcome ("exit 1", "351.3 KB") keeps its words. By this much, since an
+          // outcome squeezed by a fraction of a pixel already ends with an ellipsis.
           <span
             title={argument}
             dir={pathLike ? "rtl" : undefined}
-            className={cn("min-w-0 shrink-[1000] truncate", summary.argumentCode ? "font-mono text-xs text-slate-700 dark:text-slate-200" : "text-muted-foreground")}
+            className={cn("min-w-0 shrink-[100000] truncate", summary.argumentCode ? "font-mono text-xs text-slate-700 dark:text-slate-200" : "text-muted-foreground")}
           >
             {pathLike ? <bdi dir="ltr">{argument}</bdi> : argument}
           </span>

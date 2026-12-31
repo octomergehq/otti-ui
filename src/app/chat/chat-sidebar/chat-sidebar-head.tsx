@@ -43,23 +43,26 @@ export function ChatModalClose({ className }: { className?: string }) {
  * (`ChatSidebarBody`); the branch's views keep the head they have today (`BranchViewPanel`). In a dialog
  * (`ChatSidebarDialogContext`) the head names the dialog and ends with Close, or Minimize where the dialog only hides
  * what it holds. `metaClassName` lets what it says at a
- * glance take the room between the title and the actions (the Questions tab's progress bar).
+ * glance take the room between the title and the actions (the Questions tab's progress bar), and `titleClassName` says how
+ * much of that room a title takes that may be long (a command's name).
  */
 export function ChatSidebarHead({
   title,
   meta,
   actions,
   className,
+  titleClassName,
   metaClassName,
 }: {
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
   className?: string;
+  titleClassName?: string;
   metaClassName?: string;
 }) {
   const dialog = useContext(ChatSidebarDialogContext);
-  const headingClass = "flex min-w-0 shrink items-center gap-2 truncate text-[13.5px] font-semibold tracking-tight";
+  const headingClass = cn("flex min-w-0 shrink items-center gap-2 truncate text-[13.5px] font-semibold tracking-tight", titleClassName);
   const heading = dialog?.titleId ? (
     <h2 id={dialog.titleId} className={headingClass}>
       {title}

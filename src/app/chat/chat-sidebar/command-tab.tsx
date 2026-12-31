@@ -121,6 +121,8 @@ export function CommandTab({ sessionId, team = null, runId, onClose }: CommandTa
             <span className={cn("min-w-0 truncate", title.isCommand && "font-mono text-[12.5px] font-medium")} title={title.text}>{title.text}</span>
           </>
         }
+        // The name takes the room that the time and the exit code leave; they give way only once it is down to its first words.
+        titleClassName="max-w-max shrink-0 grow basis-20"
         meta={
           stale ? (
             <LastReported run={current} short className="min-w-0 truncate" />

@@ -603,7 +603,7 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
         variant: "code",
         icon: "terminal",
         label: isStreaming ? "Running shell command" : "Shell command",
-        // One line of at most 40 characters, however long the agent wrote it.
+        // One line, however many the agent wrote.
         detail: description === undefined ? undefined : shellDescriptionLabel(description) || undefined,
         animateIcon: isStreaming,
       };

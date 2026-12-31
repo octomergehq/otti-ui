@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-/** The length a shell command's label is shown at; a longer description is cut there. */
-export const SHELL_DESCRIPTION_MAX_LENGTH = 40;
+/** The longest label a shell command has, in characters. An agent is asked for about 40, so this only bounds a text that
+ * is no label. The server keeps a little more of a description, so that a label cut here says so. */
+export const SHELL_DESCRIPTION_MAX_LENGTH = 160;
 
 /** The label a shell description shows as: one line (line breaks and runs of
- * whitespace become one space) of at most 40 characters, a longer one cut with
- * an ellipsis. Empty when the description holds no text. */
+ * whitespace become one space), whole. What shows it cuts it to the room it
+ * has; here only a text over the longest length is cut, with an ellipsis.
+ * Empty when the description holds no text. */
 export function shellDescriptionLabel(value: string): string {
   const line = value.replace(/\s+/g, " ").trim();
   return line.length > SHELL_DESCRIPTION_MAX_LENGTH ? `${line.slice(0, SHELL_DESCRIPTION_MAX_LENGTH - 1).trimEnd()}…` : line;

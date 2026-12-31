@@ -251,9 +251,8 @@ function ProcessDetails({
         <BackButton onClick={onBack}>Back to commands</BackButton>
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-base leading-normal" title={title}>
-              {title}
-            </DialogTitle>
+            {/* The one place about this command alone: its name shows whole, on more lines where one is too short. */}
+            <DialogTitle className="text-base leading-normal break-words">{title}</DialogTitle>
             <DialogDescription className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
               {agentLabel && (
                 <>
