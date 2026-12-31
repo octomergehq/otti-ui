@@ -208,8 +208,12 @@ function moveTab(event: KeyboardEvent<HTMLButtonElement>, id: SidebarTab, onTabC
   event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`#${sidebarTabId(nextTab.id)}`)?.focus();
 }
 
-/** What the open field of a title bar lies over: it goes as the field opens, and comes back as it folds. */
-const UNDER_FIND = "transition-[opacity,visibility] duration-150 group-has-[[data-find=open]]/head:invisible group-has-[[data-find=open]]/head:opacity-0";
+/** What the open field of a title bar lies over: it goes as the field opens, and comes back as it folds. Its visibility has a
+ * transition only while the field is open. It inherits its tab's visibility too, and with a transition at all times it would
+ * follow that a frame late: Safari doesn't draw clipped text that turns visible after what is around it, so the tab's name
+ * would be missing. */
+const UNDER_FIND =
+  "transition-opacity duration-150 group-has-[[data-find=open]]/head:invisible group-has-[[data-find=open]]/head:opacity-0 group-has-[[data-find=open]]/head:transition-[opacity,visibility]";
 
 /** The title bar of a tab of the phone's sidebar: the tab's name, what the tab has beside it, and last the field that finds
  * something in its list, folded into its icon (`FindField`'s `folds`), which opens over all of it. In the desktop app on a
