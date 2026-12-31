@@ -17,6 +17,7 @@
  */
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { toastsAbove } from "@/components/ui/toast";
 import { roomUnder, scrollIntoScroller } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 import { isBranchPanelView, useChatSidePanel, type BranchPanelView, type ChatModalControl } from "../chat-side-panel";
@@ -140,8 +141,10 @@ function OpenModal({ modal, branchView }: { modal: ChatModalControl; branchView?
               <div key={tab === "file" ? "file" : "chat"} ref={tab === "file" ? setFilePanel : modal.setTabPanel} className="flex min-h-0 min-w-0 flex-1 flex-col" />
             )}
           </section>
-          {/* Its foot: the tabs, which the chat renders here with their badges (`ChatSidebarStrip`). */}
-          <div ref={modal.setStrip} className={cn("min-h-14 shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]", keyboard && "hidden")} />
+          {/* Its foot: the tabs, which the chat renders here with their badges (`ChatSidebarStrip`). Toasts stand above it. */}
+          <div ref={toastsAbove} className="shrink-0">
+            <div ref={modal.setStrip} className={cn("min-h-14 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]", keyboard && "hidden")} />
+          </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

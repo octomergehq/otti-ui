@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDownIcon } from "lucide-react";
 import { useNavigate } from "@richie-router/react";
 import { api, client } from "@/api/client";
@@ -38,6 +38,7 @@ import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
 import { ArchivedSessionNotice } from "@/app/archive/session-archive";
 import { ChatTodos } from "@/app/todos/ChatTodos";
 import { toastsAbove } from "@/components/ui/toast";
+import { useChatModal } from "./chat-side-panel";
 import { useArchivedBranch } from "@/app/archive/use-archive";
 import { apiErrorMessage } from "@/api/api-error";
 import { refreshChatLists } from "@/app/components/ChatActionsMenu";
@@ -461,7 +462,7 @@ export function Chat({
                 ) : (
                 // Toasts stand above all of it: its lines have buttons as the composer has, and ticking one to-do off
                 // mustn't cover the next.
-                <div ref={toastsAbove}>
+                <ComposerArea>
                 {/* Readers' requests for prompt access, and who may prompt this chat. */}
                 {team ? null : <PromptAccessBanner sessionId={sessionId} target={target} />}
                 <PendingRequestsBanner
@@ -539,7 +540,7 @@ export function Chat({
                   onComposerChoiceChange={setComposerChoice}
                 />
                 </WorkerFileLinkContext.Provider>
-                </div>
+                </ComposerArea>
                 )}
               </div>
             </div>
@@ -566,4 +567,11 @@ export function Chat({
       </WorkerFileViewer>
     </TransferProgressProvider>
   );
+}
+
+/** What stands at the page's bottom. Toasts stand above it, but not while a phone's modal lies over it: then above the
+ * modal's tabs (chat-sidebar-modal.tsx). */
+function ComposerArea({ children }: { children: ReactNode }) {
+  const covered = useChatModal()?.open ?? false;
+  return <div ref={covered ? undefined : toastsAbove}>{children}</div>;
 }

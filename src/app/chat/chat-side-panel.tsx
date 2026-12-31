@@ -364,7 +364,8 @@ const NO_PLACE: PanelPlace = {};
  * To-dos (`?view=todos`) is there while the user has something to do in the chat, due or snoozed (`reportTodos`). A chat with
  * something due opens at it where the address names no tab, and once nothing is left the last tab used shows again. What becomes
  * due meanwhile takes the place of a tab that shows by itself too, but not of a view of the branch, a file or a command: the
- * strip's count says it. On a phone the to-dos stand over the message box, and the modal has no tab for them.
+ * strip's count says it. On a phone they are one line over the message box (ChatTodos.tsx), which opens their tab in the modal;
+ * the modal closes once nothing is left there.
  *
  * On a phone the chat has the tabs in a modal instead (`modal`), open while the address names one of them. What opens in
  * it adds a history entry, so that Back takes it back; its tabs change in place. Questions keep their own dialog there.
@@ -520,11 +521,12 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       if (isBranchPanelView(tab)) return branchTabs.includes(tab);
       if (tab === "command") return run !== null;
       if (tab === "questions") return questionsOpen && !inModal;
-      if (tab === "todos") return hasTodos && !inModal;
+      // The modal stays for the moment it slides away with the last of them.
+      if (tab === "todos") return inModal ? !!knownTodos : hasTodos;
       if (tab === "pinned") return hasPins;
       return inModal || !emptyTabs.includes(tab);
     },
-    [branchTabs, emptyTabs, hasPins, hasTodos, inModal, questionsOpen],
+    [branchTabs, emptyTabs, hasPins, hasTodos, inModal, knownTodos, questionsOpen],
   );
   // The tabs shown on this chat, the latest last: a closable tab's ×, and Questions once the agent asks nothing more,
   // return to the one before it.
@@ -778,10 +780,13 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
     write(sidebarShownRef.current ? tabBefore("pinned", (tab) => available(tab, commandRunRef.current)) : null);
   }, [available, knownPins, request, tabBefore, write]);
 
-  // To-dos has gone from the address once nothing is left to do: an Undo shows it again by itself, as something due does.
+  // To-dos has gone from the address once nothing is left to do: an Undo shows it again by itself, as something due does. A
+  // phone's modal closes with it.
   useEffect(() => {
-    if (knownTodos && !hasTodos && request?.view === "todos") write(null);
-  }, [hasTodos, knownTodos, request, write]);
+    if (!knownTodos || hasTodos || request?.view !== "todos") return;
+    if (inModal) closeModal();
+    else write(null);
+  }, [closeModal, hasTodos, inModal, knownTodos, request, write]);
 
   // The room goes (the window narrows, the sidebar widens): a view of the branch that is open closes. A previewed
   // file stays: its viewer shows it in a dialog meanwhile. The sidebar's own tabs stay in the address, unseen, for when
@@ -845,7 +850,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       folded: !modalOpen,
       toggleFolded: modalOpen ? closeModal : show,
       questions: false,
-      todos: false,
+      todos: hasTodos,
       closeTab: closeModal,
       open: modalOpen,
       closing,
@@ -853,7 +858,7 @@ export function ChatSidePanelProvider({ enabled, sidebar: sidebarPage = null, ch
       close: closeModal,
       back: modalOpen && modalSteps > 1 ? () => stepBack() : null,
     };
-  }, [tabs, inModal, modalOpen, closeModal, openPanel, closing, modalSteps]);
+  }, [tabs, inModal, modalOpen, hasTodos, closeModal, openPanel, closing, modalSteps]);
 
   const activePanel = !hasTabs && room && request && (isBranchPanelView(request.view) || request.view === "file") ? request.view : null;
   const value = useMemo(

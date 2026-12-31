@@ -378,7 +378,7 @@ function TabBar({ children }: { children: ReactNode }) {
 }
 
 /** The bar's order on a phone: what the chat's links open first. */
-const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "plan", "commands", "agents", "files", "usage", "pinned", "settings"];
+const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "todos", "plan", "commands", "agents", "files", "usage", "pinned", "settings"];
 
 /** The arrow keys, Home and End move between the tabs; the tab to open is chosen with Enter or Space. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {

@@ -88,6 +88,8 @@ export function toast(title: string, options: { description?: string; tone?: Toa
   for (const old of entries) if (!kept.includes(old)) clearTimer(old.id);
   entries = [...kept, entry];
   schedule(entry);
+  // Where the bars are now: one may have moved without changing its size, as one in a sheet that slid up.
+  placeAboveBars();
   emit();
   return entry.id;
 }

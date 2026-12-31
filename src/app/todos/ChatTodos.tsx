@@ -2,13 +2,15 @@
  * What the user has to do in a chat, however many messages came after the one that asked for it: each with its circle, its clock
  * and its menu, as on their list (NeedsYouList.tsx), and with its details, which fold. The snoozed ones stand under the others,
  * dimmed, with when they are back. They stand over the chat's message box or, on a large desktop, in the To-dos tab of the chat's
- * sidebar instead (chat-sidebar/todos-tab.tsx), as its plan does.
+ * sidebar instead (chat-sidebar/todos-tab.tsx), as its plan does. On a phone, where a list would take the chat's room, they are
+ * one line over the message box (`TodosBanner`), which opens that tab in the chat's modal.
  */
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { useOptionalChatSidePanel } from "@/app/chat/chat-side-panel";
+import { TONE } from "@/app/sidebar/tones";
 import type { TodoEntry } from "../../../shared/user-todos";
 import { selectedShown, unfold, useSelectedTodo, useUnfolded } from "./details";
 import { useKeyboardStays } from "./keyboard";
@@ -37,15 +39,37 @@ export function ChatTodos({ sessionId }: { sessionId: string }) {
   useLayoutEffect(() => () => reportTodos?.(null), [reportTodos]);
 
   // One selected in Needs you is shown where the to-dos are.
-  const inSidebar = !!panels?.sidebar;
+  const inSidebar = !!panels?.sidebar, inModal = !!panels?.modal;
   const selected = useSelectedTodo();
   const here = !!todos && [...todos.due, ...todos.snoozed].some((entry) => entry.id === selected);
   useEffect(() => {
-    if (here && inSidebar) openPanel?.("todos", undefined, { visit: true });
-  }, [here, inSidebar, openPanel]);
+    if (here && (inSidebar || inModal)) openPanel?.("todos", undefined, { visit: true });
+  }, [here, inModal, inSidebar, openPanel]);
 
   if (!todos || inSidebar) return null;
+  if (inModal) return <TodosBanner todos={todos} onOpen={() => openPanel?.("todos")} />;
   return <TodoList todos={todos} className="mb-2 max-h-40 min-w-0 overflow-y-auto rounded-lg border border-border bg-background text-xs has-[[data-details]]:max-h-[min(22rem,45dvh)]" />;
+}
+
+/** On a phone, over the message box: how many there are and the first, the whole line opening them all. */
+function TodosBanner({ todos: { due, snoozed }, onOpen }: { todos: Todos; onOpen: () => void }) {
+  // With nothing to do now, what comes back first.
+  const all = due.length ? due : snoozed, first = all[0]!;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      // As the plan's banner (plan-banner.tsx); the hover tint is opaque: the transcript scrolls under it.
+      className="mb-2 flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-xs transition-colors hover:bg-[color-mix(in_oklab,var(--muted)_40%,var(--background))] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+    >
+      <Inbox aria-hidden="true" className={cn("size-4 shrink-0", due.length ? TONE.ask : TONE.dim)} />
+      <span className="shrink-0 text-muted-foreground tabular-nums">{due.length ? (due.length > 1 ? `${due.length} to-dos` : "To-do") : snoozed.length > 1 ? `${snoozed.length} snoozed` : "Snoozed"}</span>
+      <span className={cn("min-w-0 flex-1 truncate font-semibold", due.length ? "text-foreground" : "text-muted-foreground")}>{first.text}</span>
+      {first.snoozedUntil ? <span className="shrink-0 text-muted-foreground tabular-nums">{backShort(first.snoozedUntil)}</span> : null}
+      <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+    </button>
+  );
 }
 
 /** `unfolded`: their details show until somebody folds them. */

@@ -2,8 +2,8 @@
  * Needs you: the user's to-do list, in the place of their chats while its button is on. It is a tree, as theirs is: a chat stands
  * in it once, and under it what they have to do in it, in its agent's words, also what an agent asks there. A to-do's circle
  * ticks it off, its clock snoozes it, and the rest of it is its link to the chat. The chat with the newest is first; the snoozed
- * ones stand under them all, closed, the next to come back first. The field over it finds a to-do by its words, its chat's name
- * or its project's.
+ * ones stand under them all, closed, the next to come back first. A chat's arrow folds its to-dos away, and then says how many
+ * there are. The field over it finds a to-do by its words, its chat's name or its project's.
  */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "@richie-router/react";
@@ -19,11 +19,13 @@ import { NoProjectTile, ProjectTile } from "@/app/sidebar/ProjectTile";
 import { rowAge, rowAgeWords, useMinuteClock } from "@/app/sidebar/row-age";
 import { ROW_HEIGHT, UnseenMark } from "@/app/sidebar/row-parts";
 import { SELECTED_ROW } from "@/app/sidebar/tones";
+import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { cn } from "@/lib/utils";
 import { markdownPlainLines } from "../../../shared/markdown-text";
 import { sessionTableSearchWords } from "../../../shared/session-table";
 import type { TodoEntry } from "../../../shared/user-todos";
 import { selectTodo } from "./details";
+import { useFoldedChats } from "./folded";
 import { useKeyboardStays } from "./keyboard";
 import { SnoozeButton } from "./SnoozeMenu";
 import { backShort, backWords } from "./times";
@@ -60,6 +62,7 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
   const icons = useMemo(() => projectIcons(projects), [projects]);
   const [search, setSearch] = useState("");
   const [showsSnoozed, setShowsSnoozed] = useState(false);
+  const [folded, toggleFolded] = useFoldedChats();
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -91,10 +94,14 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
     next.focus();
   };
   const chat = (entries: TodoEntry[]) => {
-    const { chatId, projectId } = entries[0]!;
+    const { chatId, projectId, snoozedUntil } = entries[0]!;
+    // A chat folds apart among the snoozed ones.
+    const foldKey = snoozedUntil ? `snoozed ${chatId}` : chatId;
     return (
       <Chat
         key={chatId}
+        // What is looked for shows: nothing folds it away meanwhile.
+        folds={words.length ? null : { folded: folded.includes(foldKey), toggle: () => toggleFolded(foldKey) }}
         entries={entries}
         icon={projectId === null ? null : (icons.get(projectId) ?? null)}
         project={projectId === null ? null : label(projectId)}
@@ -160,13 +167,16 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
   );
 }
 
-/** A chat and what there is to do in it: its project's tile, with the dot of an unread one, its name, and how old the newest is. */
-function Chat({ entries, icon, project, unseen, active, now }: { entries: TodoEntry[]; icon: Icon | null; project: string | null; unseen: boolean; active: boolean; now: Date }) {
+/** A chat and what there is to do in it: its project's tile, with the dot of an unread one, its name, how old the newest is (folded,
+ * how many there are), and its arrow. */
+function Chat({ entries, folds, icon, project, unseen, active, now }: { entries: TodoEntry[]; folds: { folded: boolean; toggle: () => void } | null; icon: Icon | null; project: string | null; unseen: boolean; active: boolean; now: Date }) {
   const { chatId, projectId, branchName, at, name: named, snoozedUntil } = entries[0]!;
   const name = named?.trim() || NO_NAME;
+  const open = !folds?.folded;
+  const fold = `${open ? "Hide" : "Show"} the to-dos of ${name}`;
   return (
     <li>
-      <div data-row="chat" className={cn(ROW, "min-w-0 items-center gap-2 pr-1.5 pl-(--inset) md:pr-2.5", ROW_HEIGHT.project, active && SELECTED_ROW)}>
+      <div data-row="chat" className={cn(ROW, "min-w-0 items-center gap-2 pl-(--inset)", folds ? "pr-2 touch:pr-0" : "pr-1.5 md:pr-2.5", ROW_HEIGHT.project, active && SELECTED_ROW)}>
         <span className="relative flex size-4 shrink-0 items-center justify-center">
           {/* On the tile's very corner: its letters stay whole. */}
           {unseen ? (
@@ -180,25 +190,38 @@ function Chat({ entries, icon, project, unseen, active, now }: { entries: TodoEn
           {...sessionDestination({ sessionId: chatId, projectId, branchName })}
           aria-current={active ? "page" : undefined}
           data-list-row=""
+          onKeyDown={(event) => folds && openCloseKeys(event, open, folds.toggle)}
           title={project === null ? name : `${name}, in ${project}`}
           className={cn("list-caps min-w-0 flex-1 truncate text-[12.5px] font-medium outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-inset max-md:text-sm", snoozedUntil && "text-muted-foreground")}
         >
           {name}
           {unseen ? <span className="sr-only">, unseen</span> : null}
         </Link>
-        {snoozedUntil ? null : (
+        {!open ? (
+          <span className="list-caps shrink-0 text-[10.5px] text-muted-foreground tabular-nums">
+            {entries.length}
+            <span className="sr-only">{entries.length === 1 ? " to-do" : " to-dos"}</span>
+          </span>
+        ) : snoozedUntil ? null : (
           <span className="list-caps shrink-0 text-[10.5px] text-muted-foreground tabular-nums">
             <span aria-hidden="true">{rowAge(at, now)}</span>
             <span className="sr-only">{rowAgeWords(at, now, "added")}</span>
           </span>
         )}
+        {folds ? (
+          <button type="button" aria-expanded={open} aria-label={fold} title={fold} onClick={folds.toggle} className={cn(ENTRY_BUTTON, "-ml-1.5")}>
+            <ChevronRight aria-hidden="true" className={cn("transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+          </button>
+        ) : null}
       </div>
-      <ul>
-        {/* In the order the agent added them, as over the chat's message box; snoozed ones as they come back. */}
-        {(snoozedUntil ? entries : [...entries].sort((left, right) => left.at.localeCompare(right.at))).map((entry) => (
-          <Entry key={entry.id} entry={entry} now={now} />
-        ))}
-      </ul>
+      {open ? (
+        <ul>
+          {/* In the order the agent added them, as over the chat's message box; snoozed ones as they come back. */}
+          {(snoozedUntil ? entries : [...entries].sort((left, right) => left.at.localeCompare(right.at))).map((entry) => (
+            <Entry key={entry.id} entry={entry} now={now} />
+          ))}
+        </ul>
+      ) : null}
     </li>
   );
 }
