@@ -10,7 +10,7 @@
 import { createContext, useContext, useId, useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, ChevronUp, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { endlessWordClass } from "@/lib/endless-words";
+import { endlessWordClass, shortAddress } from "@/lib/endless-words";
 import { useChatExpansion } from "./chat-expansion-state";
 import { ansiLines, renderAnsiSegments } from "./ansi-output";
 import { rawToolJson } from "./invalid-tool";
@@ -107,6 +107,8 @@ function splitTextLines(text: string): string[] {
 export type CodeBoxProps = {
   /** Plain text; ignored when `rows` are given. */
   text?: string;
+  /** What a plain `text` reads as until "Show all": with its long addresses cut (`shortAddress`). */
+  folded?: string;
   /** Read terminal colors and rewrites in `text`. */
   ansi?: boolean;
   /** Prepared lines: diffs, numbered file lines. */
@@ -131,9 +133,10 @@ export type CodeBoxProps = {
 /**
  * A code box: 1 px border, 8 px radius, muted at 45% behind 12/19 px Fira
  * Code (slate-800, dark slate-200), 9 × 12 px padding. Longer text shows its
- * first `lines` lines (or its first and last ones) and "Show all N lines".
+ * first `lines` lines (or its first and last ones) and "Show all N lines"; a
+ * text that is only cut within its lines (`folded`) says "Show all".
  */
-export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "end", expansionKey = "code", label, wrap = true, className }: CodeBoxProps): ReactNode {
+export function CodeBox({ text = "", folded = text, ansi = false, rows, lines = 12, elide = "end", expansionKey = "code", label, wrap = true, className }: CodeBoxProps): ReactNode {
   const [expanded, setExpanded] = useChatExpansion(`code-box:${expansionKey}`);
   const id = useId();
   const allRows = useMemo<CodeRow[]>(() => {
@@ -144,10 +147,14 @@ export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "en
   const endless = useMemo(() => endlessWordClass(rows ? rows.map(({ content }) => (typeof content === "string" ? content : "")).join("\n") : text), [rows, text]);
   const streaming = useStreamingBody();
   const limit = streaming ? Infinity : Math.max(2, lines);
-  const long = allRows.length > limit;
+  const manyLines = allRows.length > limit;
+  const cut = !streaming && folded !== text;
+  const long = manyLines || cut;
   let shown: Array<CodeRow | "elided"> = allRows;
   if (long && !expanded) {
-    if (elide === "middle") {
+    if (cut) {
+      shown = folded.split("\n", limit).map((line) => ({ content: line }));
+    } else if (elide === "middle") {
       const head = Math.ceil((limit - 1) / 3);
       const tail = limit - 1 - head;
       shown = [...allRows.slice(0, head), "elided", ...allRows.slice(allRows.length - tail)];
@@ -194,7 +201,7 @@ export function CodeBox({ text = "", ansi = false, rows, lines = 12, elide = "en
       {long ? (
         <PartLinkButton aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? <ChevronUp aria-hidden className="size-3" /> : <ChevronDown aria-hidden className="size-3" />}
-          {expanded ? "Show fewer lines" : `Show all ${allRows.length.toLocaleString("en-US")} lines`}
+          {expanded ? (manyLines ? "Show fewer lines" : "Show less") : manyLines ? `Show all ${allRows.length.toLocaleString("en-US")} lines` : "Show all"}
         </PartLinkButton>
       ) : null}
     </div>
@@ -321,15 +328,17 @@ function fieldValue(key: string, value: number | boolean | null): string {
   return String(value);
 }
 
-/** Complete JSON in a code box: the raw payload behind a readable view. */
+/** Complete JSON in a code box: the raw payload behind a readable view. Until "Show all" its long addresses are cut. */
 export function JsonBox({ value, expansionKey = "json", label, lines = 12 }: { value: unknown; expansionKey?: string; label?: string; lines?: number }) {
-  return <CodeBox text={rawToolJson(value)} expansionKey={expansionKey} label={label} lines={lines} />;
+  const [text, folded] = useMemo(() => [rawToolJson(value), rawToolJson(value, shortAddress)], [value]);
+  return <CodeBox text={text} folded={folded} expansionKey={expansionKey} label={label} lines={lines} />;
 }
 
 /**
  * A record's fields as label/values (short scalars) and code boxes (text
- * with line breaks or longer than a line, and nested values as JSON). For
- * inputs and results without a dedicated view. `renderValue` gives a field a
+ * with line breaks or longer than a line, and nested values as JSON). A long
+ * address, such as a page's, shows its start until "Show all". For inputs and
+ * results without a dedicated view. `renderValue` gives a field a
  * view of its own among the label/values, such as a path as a link to its file
  * (tool-file-link.tsx); where it answers undefined or null, the field shows as
  * above.
@@ -356,7 +365,7 @@ export function RecordFields({
       continue;
     }
     if (typeof entry === "string") {
-      if (entry.includes("\n") || entry.length > 160) boxes.push(<CodeBox key={key} label={label} text={entry} expansionKey={`${expansionKey}:${key}`} />);
+      if (entry.includes("\n") || entry.length > 160) boxes.push(<CodeBox key={key} label={label} text={entry} folded={shortAddress(entry)} expansionKey={`${expansionKey}:${key}`} />);
       else details.push([label, entry === "" ? '""' : entry]);
     } else if (typeof entry === "number" || typeof entry === "boolean" || entry === null) {
       details.push([label, fieldValue(key, entry)]);

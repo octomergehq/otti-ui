@@ -52,6 +52,7 @@ import { modelWithEffort } from "./model-selection";
 import { useStartedTransfer, useTransfers } from "./transfer-progress";
 import { useTransferCallOf } from "./saved-file-preview";
 import { replierOf, useChatAccess, useNamesWorkers, type ChatAccess } from "./chat-access";
+import { shortAddress } from "@/lib/endless-words";
 import { COMPUTER_TOOL, computerHits, computerStepPhrase, computerStepWords, ComputerToolResult, readComputerCall } from "../../../shared/computer-tool";
 import {
   downloadFilename,
@@ -429,6 +430,9 @@ function describeCall(
   access?: ChatAccess,
 ): Described {
   const path = str(input.path);
+  const address = str(input.url);
+  // The start of a long one: the row's tooltip would show pages of it.
+  const url = address && shortAddress(address);
   const out = isToolRecord(output) ? output : undefined;
   if (out?.type === "unknown_outcome") {
     const base = describeCall(name, input, undefined, tense, transfer, operationName, polled, namesWorkers);
@@ -542,7 +546,7 @@ function describeCall(
       const status = count(out?.statusCode);
       return {
         verb: tense("Fetched", "Fetching"),
-        argument: str(input.url),
+        argument: url,
         outcome: status !== undefined ? [muted(`HTTP ${status}`)] : [],
       };
     }
@@ -554,7 +558,7 @@ function describeCall(
         outcome: Array.isArray(out?.results) ? [muted(plural(out.results.length, "result"))] : [],
       };
     case "web_read":
-      return { verb: tense("Read web page", "Reading web page"), argument: str(input.url), outcome: out?.truncated === true ? [muted("truncated")] : [] };
+      return { verb: tense("Read web page", "Reading web page"), argument: url, outcome: out?.truncated === true ? [muted("truncated")] : [] };
     case "web_research":
       return {
         verb: tense("Researched the web", "Researching the web"),
@@ -728,7 +732,7 @@ function describeCall(
     }
     case "browser_open_tab":
       // A tab in an isolated browser session names it.
-      return { verb: tense("Opened browser tab", "Opening browser tab"), argument: str(input.session) ? `${str(input.url) ?? "about:blank"} in ${str(input.session)}` : str(input.url), outcome: browserOutcome(output) };
+      return { verb: tense("Opened browser tab", "Opening browser tab"), argument: str(input.session) ? `${url ?? "about:blank"} in ${str(input.session)}` : url, outcome: browserOutcome(output) };
     case "browser_create_session":
       return { verb: tense("Created browser session", "Creating browser session"), argument: str(input.name), outcome: browserOutcome(output) };
     case "browser_list_sessions":
@@ -736,7 +740,7 @@ function describeCall(
     case "browser_end_session":
       return { verb: tense("Ended browser session", "Ending browser session"), argument: str(input.session), outcome: browserOutcome(output) };
     case "browser_navigate":
-      return { verb: tense("Navigated", "Navigating"), argument: str(input.url), outcome: browserOutcome(output) };
+      return { verb: tense("Navigated", "Navigating"), argument: url, outcome: browserOutcome(output) };
     case "browser_close_tab":
       return { verb: tense("Closed browser tab", "Closing browser tab"), argument: str(input.tabId), outcome: browserOutcome(output) };
     case "browser_list_tabs":
@@ -794,7 +798,7 @@ function describeCall(
     case "browser_wait_for":
       return {
         verb: tense("Waited for page", "Waiting for page"),
-        argument: browserTarget(input) ?? str(input.url) ?? str(input.loadState),
+        argument: browserTarget(input) ?? url ?? str(input.loadState),
         outcome: browserOutcome(output),
       };
     case "browser_set_viewport": {

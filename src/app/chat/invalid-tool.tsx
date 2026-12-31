@@ -11,9 +11,10 @@ export function toolItemKey(value: unknown, index: number, field = "id"): string
   return isToolRecord(value) && typeof value[field] === "string" ? `${value[field]}:${index}` : `invalid:${index}`;
 }
 
-export function rawToolJson(value: unknown): string {
+/** A payload as indented JSON; `shown` says what each of its strings reads as. */
+export function rawToolJson(value: unknown, shown?: (text: string) => string): string {
   try {
-    return JSON.stringify(value, null, 2) ?? String(value);
+    return JSON.stringify(value, shown && ((_key: string, entry: unknown) => (typeof entry === "string" ? shown(entry) : entry)), 2) ?? String(value);
   } catch {
     // Persisted JSON cannot be cyclic, but the last-resort renderer must not throw either.
     return "Unable to serialize this tool payload as JSON.";

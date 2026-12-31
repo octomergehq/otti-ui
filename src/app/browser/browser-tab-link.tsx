@@ -21,6 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { toast } from "@/components/ui/toast";
 import type { BrowserTabLinkProps } from "@/components/ui/chat-links-context";
 import { cn } from "@/lib/utils";
+import { shortAddress } from "@/lib/endless-words";
 import { useChatAccess } from "@/app/chat/chat-access";
 import { QUIET_LINK_CLASS } from "@/app/chat/tool-file-link";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -30,6 +31,7 @@ import { browserComputer, browserTakeoverPath } from "../../../shared/browser-ta
 import { useDocumentTitle } from "@/app/document-title";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
+import { titleOf } from "./takeover-windows";
 
 type BrowserTab = Awaited<ReturnType<typeof client.getUserBrowserTab>>["payload"];
 
@@ -74,7 +76,7 @@ function usePresentBrowserTab(tabId: string, platform: string | null | undefined
             ? "The tab is selected and its window shown, but Windows kept another app in front, as it does while the PC is locked. Switch to Chrome to see it."
             : "The tab is selected and its window shown, but macOS kept another app in front. Switch to Chrome to see it.",
         );
-      else toast("Brought the tab to the front", { description: payload.title || payload.url || undefined });
+      else toast("Brought the tab to the front", { description: titleOf(payload.title, payload.url) || shortAddress(payload.url) || undefined });
     } catch (error) {
       if (apiErrorCode(error) === "browser_tab_not_found") setGone(true);
       toast.error(apiErrorMessage(error, "Couldn't bring the tab to the front."));
@@ -85,14 +87,26 @@ function usePresentBrowserTab(tabId: string, platform: string | null | undefined
   return { bringToFront, pending: present.isPending, gone };
 }
 
+/** Which tab it is: its title, unless that is only its address, and three lines of its address, which can be pages long.
+ * The address's tooltip has a few more. */
 function TabSummary({ tab, loading, failed }: { tab: BrowserTab | null; loading: boolean; failed: boolean }) {
   if (loading) return <p>Looking up this tab…</p>;
   if (!tab) return <p>{failed ? "Couldn't look up this tab." : "A browser tab."}</p>;
   const reason = unavailableReason(tab);
+  const title = titleOf(tab.title, tab.url ?? "");
+  const address = shortAddress(tab.url ?? "");
   return (
     <div className="space-y-1">
-      {tab.title ? <p className="font-medium break-words">{tab.title}</p> : null}
-      {tab.url ? <p className="font-mono break-all opacity-80">{tab.url}</p> : null}
+      {title ? (
+        <p className="line-clamp-2 font-medium break-words" title={title}>
+          {title}
+        </p>
+      ) : null}
+      {address ? (
+        <p className="line-clamp-3 font-mono break-all opacity-80" title={address}>
+          {address}
+        </p>
+      ) : null}
       {tab.unresponsive ? <p>Its page isn't responding; its window can still come to the front.</p> : null}
       {reason ? <p>{reason}</p> : null}
       {tab.status === "open" && !tab.takeover ? <p>Its browser is too old for remote takeover; it updates itself.</p> : null}

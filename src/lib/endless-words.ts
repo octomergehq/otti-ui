@@ -8,3 +8,15 @@ const ENDLESS_WORD = /(?<!\S)\S{500}/;
  * seconds. Without both it takes a hundredth of one.
  */
 export const endlessWordClass = (text: string): string | undefined => (ENDLESS_WORD.test(text) ? "[font-kerning:none] [font-variant-ligatures:none]" : undefined);
+
+/** An address, or another value of one word, such as a token: its start says which it is, and nobody reads the rest. The
+ * page that a `data:` address holds may have spaces. */
+const ADDRESS = /^(?:data:[^\s,]*,|[!-~]+$)/i;
+/** What shows of a long one: three lines of a tool call's box. */
+const ADDRESS_START = 240;
+/** What it has to be longer by, so that a line at least is left out. */
+const ADDRESS_REST = 80;
+
+/** A value as the chat shows it where it may be a page's address: the start of a long one and "…", anything else as it is. */
+export const shortAddress = (value: string): string =>
+  value.length > ADDRESS_START + ADDRESS_REST && ADDRESS.test(value) ? `${value.slice(0, ADDRESS_START)}…` : value;
