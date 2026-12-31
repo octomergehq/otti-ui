@@ -1,12 +1,12 @@
 /** What an entry of the user's to-do list is made of wherever it shows: the circle that ticks it off, and its menu. */
 import type { MouseEvent, RefObject } from "react";
-import { BellRing, Circle, CircleCheck, GitPullRequest, MessageCircleOff, MoreHorizontal } from "lucide-react";
-import { MenuItem, RowMenu, useRowMenu } from "@/app/sidebar/menu";
+import { BellRing, Circle, CircleCheck, GitPullRequest, MessageCircleCheck, MessageCircleMore, MessageCircleOff, MoreHorizontal, Trash2 } from "lucide-react";
+import { MenuItem, MenuSeparator, RowMenu, useRowMenu } from "@/app/sidebar/menu";
 import { TONE } from "@/app/sidebar/tones";
 import { cn } from "@/lib/utils";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import type { TodoEntry } from "../../../shared/user-todos";
-import { bringTodoBack, finishTodo } from "./todos";
+import { bringTodoBack, deleteTodo, finishTodo } from "./todos";
 
 /** A small button of an entry, above the link that covers its row. */
 export const ENTRY_BUTTON =
@@ -26,10 +26,11 @@ export function dropDoubleClick(event: MouseEvent) {
 }
 
 /** What ticking an entry off is called: what a chat asks by itself is only taken off the list, and stays open in the chat. */
-const tickWords = (entry: TodoEntry) => (entry.kind === "todo" ? "Mark as done" : "Take off your list");
+const tickWords = (entry: TodoEntry) => (entry.kind !== "todo" ? "Take off your list" : entry.continues ? "Mark as done and tell the agent" : "Mark as done");
 
-/** The circle that ticks an entry off. */
+/** The circle that ticks an entry off. Where that tells the agent, which then goes on, it is a speech bubble. */
 export function TodoCircle({ entry, className }: { entry: TodoEntry; className?: string }) {
+  const [Open, Ticked] = entry.continues ? [MessageCircleMore, MessageCircleCheck] : [Circle, CircleCheck];
   return (
     <button
       type="button"
@@ -40,11 +41,11 @@ export function TodoCircle({ entry, className }: { entry: TodoEntry; className?:
       // A key held down ticks one off, not all.
       onKeyDown={(event) => event.repeat && event.preventDefault()}
       aria-label={`${tickWords(entry)}: ${markdownPlainText(entry.text)}`}
-      title={entry.continues ? "Mark as done and tell the agent" : tickWords(entry)}
+      title={tickWords(entry)}
       className={cn("group/tick relative z-10 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:size-9", entry.snoozedUntil ? TONE.dim : TONE.ask, className)}
     >
-      <Circle aria-hidden="true" className="size-4 stroke-[1.75] group-hover/tick:hidden group-focus-visible/tick:hidden" />
-      <CircleCheck aria-hidden="true" className="hidden size-4 stroke-[1.75] group-hover/tick:block group-focus-visible/tick:block" />
+      <Open aria-hidden="true" className="size-4 stroke-[1.75] group-hover/tick:hidden group-focus-visible/tick:hidden" />
+      <Ticked aria-hidden="true" className="hidden size-4 stroke-[1.75] group-hover/tick:block group-focus-visible/tick:block" />
     </button>
   );
 }
@@ -61,7 +62,7 @@ export function TodoMenuButton({ entry, row }: { entry: TodoEntry; row: RefObjec
   if (!menu.mounted) return button;
   return (
     <RowMenu open={menu.open} onOpenChange={menu.onOpenChange} label={label} contentClassName="w-60" trigger={button}>
-      <MenuItem icon={<CircleCheck />} onSelect={() => finishTodo(entry)}>
+      <MenuItem icon={entry.continues ? <MessageCircleCheck /> : <CircleCheck />} onSelect={() => finishTodo(entry)}>
         {tickWords(entry)}
       </MenuItem>
       {entry.continues ? (
@@ -78,6 +79,14 @@ export function TodoMenuButton({ entry, row }: { entry: TodoEntry; row: RefObjec
         <MenuItem icon={<GitPullRequest />} href={entry.reviewUrl} external>
           Open pull request
         </MenuItem>
+      ) : null}
+      {entry.kind === "todo" ? (
+        <>
+          <MenuSeparator />
+          <MenuItem icon={<Trash2 />} destructive onSelect={() => deleteTodo(entry)}>
+            Delete
+          </MenuItem>
+        </>
       ) : null}
     </RowMenu>
   );

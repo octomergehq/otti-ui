@@ -1,7 +1,7 @@
 /**
  * The user's to-dos in the app: what Needs you lists (NeedsYou.tsx), the circles and clocks on their chats' rows, and the lines
  * over a chat's message box (ChatTodos.tsx) are all of one answer, which the change feed refreshes. What the user does to one
- * shows at once, with an Undo.
+ * shows at once, with an Undo; a reply to one (TodoReply.tsx) is a message of theirs in its chat.
  *
  * Ticking one off tells its agent only where the agent waits to go on after it. The server then sends the message a moment
  * later, so that an Undo comes in time, and refuses the tick where the agent can't be told: the to-do is back, and the toast says
@@ -10,9 +10,11 @@
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
+import { openChatNow } from "@/app/components/chat-attention";
+import { sidebarLayout } from "@/app/components/use-sidebar-layout";
 import { toast } from "@/components/ui/toast";
 import { markdownPlainText } from "../../../shared/markdown-text";
-import { todoOfMessage, type TodoEntry } from "../../../shared/user-todos";
+import { placeOf, todoOfMessage, type TodoEntry } from "../../../shared/user-todos";
 import type { IndicatorOptions } from "../../../shared/session-execution";
 import { selectTodo } from "./details";
 import { markUnseen } from "./seen";
@@ -22,6 +24,8 @@ const TODOS_KEY = ["getTodos"];
 type TodosAnswer = { status: 200; payload: { entries: TodoEntry[]; count: number } };
 
 const NONE: readonly TodoEntry[] = [];
+/** The order of what there is to do in a chat: as its agent added it, or put it. */
+export const byPlace = (left: TodoEntry, right: TodoEntry) => placeOf(left).localeCompare(placeOf(right));
 /** What the user has to do: the due entries, then the snoozed ones, and how many are due; null until the server has answered. */
 export function useTodos(enabled = true): { entries: readonly TodoEntry[]; count: number | null } {
   const query = api.getTodos.useQuery({ queryKey: TODOS_KEY, queryData: {}, enabled });
@@ -44,8 +48,7 @@ function todosByChat(entries: readonly TodoEntry[]): ReadonlyMap<string, ChatTod
     chats.set(entry.chatId, chat);
   }
   for (const chat of chats.values()) {
-    // In the order the agent added them.
-    chat.due.sort((left, right) => left.at.localeCompare(right.at));
+    chat.due.sort(byPlace);
     const [first, ...more] = chat.due;
     const words = first && markdownPlainText(first.text);
     chat.status = words !== undefined ? { todo: more.length ? `${words} (and ${more.length} more)` : words } : { snoozed: backWords(chat.snoozed[0]!.snoozedUntil!) };
@@ -102,6 +105,8 @@ const STAYS: Partial<Record<TodoEntry["kind"], string>> = {
   paused: "The chat stays paused.",
 };
 
+/** Says of an entry that it had left the list already, on another device or by an agent: nothing was done with it now. */
+const sayGone = (entry: TodoEntry) => toast("It is no longer on your list", { tone: "info", preview: entry.text, topic: topicOf(entry), chat: chatOf(entry) });
 /** Says that an entry was ticked off, with an Undo. */
 const sayDone = (entry: TodoEntry, description?: string) =>
   toast(entry.kind === "todo" ? "Done" : "Taken off your list", { preview: entry.kind === "todo" ? entry.text : undefined, description, actions: [{ label: "Undo", onClick: () => void reopen(entry) }], topic: topicOf(entry), chat: chatOf(entry) });
@@ -122,11 +127,24 @@ async function finish(entry: TodoEntry, tell: boolean) {
       toast("The agent could not be told", { tone: "error", description: outcome.error, topic: topicOf(entry), chat: chatOf(entry), actions: [{ label: "Mark as done", onClick: () => void finish(entry, false) }] });
       return;
     }
+    if (outcome?.status === "gone") return sayGone(entry);
     const tells = entry.kind === "todo" && entry.continues && tell;
     if (tells) told.set(entry.id, entry);
     sayDone(entry, tells ? "The agent goes on in a few seconds." : STAYS[entry.kind]);
   } catch (cause) {
     failed("Could not mark it as done", entry, cause);
+  }
+}
+
+async function remove(entry: TodoEntry) {
+  try {
+    await patch((entries) => entries.filter((other) => other.id !== entry.id));
+    const [outcome] = (await client.deleteTodos({ body: { ids: [entry.id] } })).payload.results;
+    void refresh();
+    if (outcome?.status === "gone") return sayGone(entry);
+    toast("Deleted", { preview: entry.text, description: entry.continues ? "The agent isn't told and doesn't go on." : undefined, actions: [{ label: "Undo", onClick: () => void reopen(entry) }], topic: topicOf(entry), chat: chatOf(entry) });
+  } catch (cause) {
+    failed("Could not delete it", entry, cause);
   }
 }
 
@@ -149,9 +167,10 @@ async function snooze(entry: TodoEntry, until: Date | null, undo = false) {
       const all = entries.map((other) => (other.id === entry.id ? changed : other));
       return [...all.filter((other) => !other.snoozedUntil), ...all.filter((other) => other.snoozedUntil).sort((left, right) => left.snoozedUntil!.localeCompare(right.snoozedUntil!))];
     });
-    await client.snoozeTodos({ body: { ids: [entry.id], until: back ?? null } });
-    if (back) markUnseen(entry.id);
+    const [outcome] = (await client.snoozeTodos({ body: { ids: [entry.id], until: back ?? null } })).payload.results;
     void refresh();
+    if (outcome?.status === "gone") return sayGone(entry);
+    if (back) markUnseen(entry.id);
     if (!undo) toast(back ? `Snoozed ${backWords(back)}` : "Back on your list", { preview: entry.text, actions: [{ label: "Undo", onClick: () => void snooze(changed, before ? new Date(before) : null, true) }], topic: topicOf(entry), chat: chatOf(entry) });
   } catch (cause) {
     failed(back ? "Could not snooze it" : "Could not bring it back", entry, cause);
@@ -160,6 +179,26 @@ async function snooze(entry: TodoEntry, until: Date | null, undo = false) {
 
 /** Ticks an entry off. `tell`: false to tell its agent nothing, also where it waits for it. */
 export const finishTodo = (entry: TodoEntry, tell = true) => void finish(entry, tell);
+/** Takes a to-do off the list that the user won't do. */
+export const deleteTodo = (entry: TodoEntry) => void remove(entry);
+/** Sends the agent of a to-do what the user writes to it, and says whether it got it. The same `requestId` again is the same
+ * message. */
+export async function replyToTodo(entry: TodoEntry, message: string, requestId: string): Promise<boolean> {
+  try {
+    const { result } = (await client.replyToTodo({ body: { id: entry.id, message, requestId } })).payload;
+    void refresh();
+    if (result.status !== "sent") {
+      refused("Could not be sent", entry, result.error ?? "The to-do is no longer on your list.");
+      return false;
+    }
+    // In the chat that is open the message shows by itself; a phone shows the list over it.
+    if (openChatNow() !== entry.chatId || sidebarLayout() === "phone") toast("Sent to the agent", { preview: message, topic: topicOf(entry), chat: chatOf(entry) });
+    return true;
+  } catch (cause) {
+    failed("Could not be sent", entry, cause);
+    return false;
+  }
+}
 /** Puts an entry away until then. */
 export const snoozeTodo = (entry: TodoEntry, until: Date) => void snooze(entry, until);
 /** Brings a snoozed entry back now. */

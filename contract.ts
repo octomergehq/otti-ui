@@ -3921,15 +3921,17 @@ const sessionListOwnRowSchema = chatSessionSummarySchema.extend({
 });
 /** One thing for the user to do, in Needs you: a to-do that an agent put on their list, or a chat itself (`kind`) while an agent
  * of it asks them something or waits for them to go on, or once it failed, until they open it. `chatId` is its chat's main
- * session, and `opens` the one to open for it. `continues`: its agent waits to go on after it, so ticking it off tells the
- * agent. `reviewUrl`: the pull request whose merge or close ticks it off. `snoozedUntil`: it is out of the list until then. */
+ * session, and `opens` the one to open for it. `place`: where an agent put it among the others, as if it had been added then
+ * (`at` otherwise). `continues`: its agent waits to go on after it, so ticking it off tells the agent. `working`: its chat's agent
+ * is at work. `reviewUrl`: the pull request whose merge or close ticks it off. `snoozedUntil`: it is out of the list until then. */
 const todoEntrySchema = z.object({
-  id: z.string(), kind: z.enum(TODO_ENTRY_KINDS), text: z.string(), details: z.string().optional(), fileOrigin: z.object({ nodeId: z.string(), worker: z.object({ label: z.string(), resourceId: z.string() }), cwd: z.string().optional() }).optional(), at: z.string(), chatId: z.string(), name: z.string().nullable(), projectId: z.string().nullable(), branchName: z.string().nullable(),
+  id: z.string(), kind: z.enum(TODO_ENTRY_KINDS), text: z.string(), details: z.string().optional(), fileOrigin: z.object({ nodeId: z.string(), worker: z.object({ label: z.string(), resourceId: z.string() }), cwd: z.string().optional() }).optional(), at: z.string(), place: z.string().optional(), chatId: z.string(), name: z.string().nullable(), projectId: z.string().nullable(), branchName: z.string().nullable(),
   opens: z.object({ sessionId: z.string(), projectId: z.string().nullable(), branchName: z.string().nullable() }),
-  continues: z.literal(true).optional(), reviewUrl: z.string().optional(), snoozedUntil: z.string().optional(),
+  continues: z.literal(true).optional(), working: z.literal(true).optional(), reviewUrl: z.string().optional(), snoozedUntil: z.string().optional(),
 });
-/** What became of an entry: `gone`, one that is no longer there; `refused`, one whose agent couldn't be told, which stays. */
-const todoOutcomeSchema = z.object({ id: z.string(), status: z.enum(["done", "open", "snoozed", "gone", "refused"]), error: z.string().optional(), code: z.string().optional() });
+/** What became of an entry: `sent`, one whose agent got the reply to it; `gone`, one that is no longer there; `refused`, one whose
+ * agent couldn't be told, which stays. */
+const todoOutcomeSchema = z.object({ id: z.string(), status: z.enum(["done", "deleted", "open", "snoozed", "sent", "gone", "refused"]), error: z.string().optional(), code: z.string().optional() });
 const todoOutcomes = { [Status.OK]: z.object({ results: z.array(todoOutcomeSchema) }) };
 const todoIds = z.array(z.string().min(1).max(300)).min(1).max(500);
 /** What became of a chat that was to be moved to Done, or brought back. */
@@ -9621,8 +9623,8 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ success: z.boolean(), count: z.number().int().nonnegative() }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }) },
   },
-  // What the user has to do, everywhere: the entries that are due, the newest first, then the snoozed ones, the next to come
-  // back first. `count`: how many are due, also beyond what `entries` lists.
+  // What the user has to do, everywhere: the entries that are due, the latest place first (the newest, where no agent ordered
+  // them), then the snoozed ones, the next to come back first. `count`: how many are due, also beyond what `entries` lists.
   getTodos: {
     type: "standard",
     method: "GET",
@@ -9639,13 +9641,34 @@ export const contract = defineContract({
     responses: todoOutcomes,
     errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
   },
-  // Put entries back that were ticked off. What the agent was told is taken back too, as long as it hasn't read it.
+  // Delete to-dos: they leave the list without being done, and nothing is sent to their agents. An agent hears of it with the
+  // user's next message, or when it looks at the list itself. What a chat asks by itself is no to-do (`gone`).
+  deleteTodos: {
+    type: "standard",
+    method: "POST",
+    path: "/todos/delete",
+    body: z.object({ ids: todoIds }),
+    responses: todoOutcomes,
+    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
+  },
+  // Put entries back that were ticked off or deleted. What the agent was told of a tick is taken back too, as long as it hasn't
+  // read it.
   reopenTodos: {
     type: "standard",
     method: "POST",
     path: "/todos/undo",
     body: z.object({ ids: todoIds }),
     responses: todoOutcomes,
+    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
+  },
+  // Reply to a to-do: its agent gets the message in the user's name, with the to-do quoted, and works on it at once. The to-do
+  // stays on the list. `requestId`: the same one again is the same message.
+  replyToTodo: {
+    type: "standard",
+    method: "POST",
+    path: "/todos/reply",
+    body: z.object({ id: z.string().min(1).max(300), message: z.string().trim().min(1), requestId: z.string().uuid() }),
+    responses: { [Status.OK]: z.object({ result: todoOutcomeSchema }) },
     errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
   },
   // Snooze entries until a time in the next year, or bring snoozed ones back now (null).

@@ -676,7 +676,7 @@ function describeCall(
       };
     case "user_todos": {
       const { did, doing, argument, besides } = userTodosWords(input, out);
-      return { verb: tense(did, doing), argument: argument ?? undefined, code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : besides ? [muted(`${besides} ticked off`)] : [] };
+      return { verb: tense(did, doing), argument: argument ?? undefined, code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : besides.map((what) => muted(what)) };
     }
     case "mark_unread":
       return { verb: tense("Marked the chat as unread", "Marking the chat as unread"), code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : [] };

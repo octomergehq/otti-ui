@@ -2,7 +2,7 @@
  * The user's to-dos: what the agents of their chats need them for, in Needs you.
  *
  * An entry is one thing for them to do: a to-do that an agent put on their list, or a chat itself, while it asks them something,
- * waits for them to go on or failed. A person ticks it off, or snoozes it until later.
+ * waits for them to go on or failed. A person ticks it off, snoozes it until later or, a to-do, deletes it.
  */
 import type { WorkerFileOrigin } from "./worker-file-reference";
 
@@ -31,6 +31,8 @@ export type TodoEntry = {
   fileOrigin?: WorkerFileOrigin;
   /** Since when it is on the list. */
   at: string;
+  /** Where an agent put it among the others (`placeOf`). */
+  place?: string;
   /** Its chat, by its main session, with its name (null while it has none), its project and its branch (null for a workspace chat). */
   chatId: string;
   name: string | null;
@@ -40,11 +42,21 @@ export type TodoEntry = {
   opens: { sessionId: string; projectId: string | null; branchName: string | null };
   /** The agent waits to go on after it: ticking it off tells the agent. */
   continues?: true;
+  /** Its chat's agent is at work. */
+  working?: true;
   /** The pull request whose merge or close ticks it off. */
   reviewUrl?: string;
   /** It is snoozed until then. */
   snoozedUntil?: string;
 };
+
+/** Where an entry stands: as if it had been added then. In a chat the earliest is first, and the chat with the latest is the first of
+ * the list. */
+export const placeOf = (entry: Pick<TodoEntry, "at" | "place">) => entry.place ?? entry.at;
+
+const saysOf = (text: string) => text.replace(/[.!\s]+$/, "").toLocaleLowerCase();
+/** Whether two to-dos say the same, in other case or with a full stop. */
+export const sameTodo = (left: string, right: string) => saysOf(left) === saysOf(right);
 
 const CHAT_ENTRY = "chat_";
 /** The ID of the entry a chat has by itself, by its main session. */

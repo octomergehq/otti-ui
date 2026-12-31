@@ -11,7 +11,7 @@
  * `ToolRenderBoundary`. Text keeps its contrast: secondary text uses
  * `muted-foreground`, never opacity.
  */
-import { useContext, useMemo, useState, type ReactNode, type SyntheticEvent } from "react";
+import { Fragment, useContext, useMemo, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
@@ -98,7 +98,7 @@ import { WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/
 import { artifactFileUrl } from "@/lib/worker-file";
 import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { storedImageUrl, useImageSources, useSessionMediaBase } from "./stored-images";
-import { getToolInputFilePath, userTodosDetails } from "./tool-call-display";
+import { getToolInputFilePath, todosNamed, userTodosDetails } from "./tool-call-display";
 import { ChatExpansionScope, useChatExpansion } from "./chat-expansion-state";
 import { CappedPreview } from "./capped-preview";
 import { TypedText } from "./user-message-content";
@@ -1664,25 +1664,67 @@ function isUserTodosResult(result: UserTodosResult | MarkUnreadResult): result i
   return result.type === "user_todos" && (result.status === "not_recorded" || (Array.isArray(result.open) && result.open.every((todo) => isToolRecord(todo) && typeof todo.text === "string")));
 }
 
-/** user_todos: what the agent left on the user's to-do list then. What the call added has its details here too, which nothing else
- * shows once it is ticked off. */
+/** What a call of user_todos did besides adding, by the field of its result that names it. */
+const TODO_CHANGES = [["notAdded", "Not added, since it was deleted before"], ["changed", "Changed"], ["deleted", "Deleted"], ["done", "Ticked off"], ["restored", "Put back"], ["awaited", "Not ticked off, since another agent goes on after it"]] as const;
+const TODO_LIST = "mt-1 list-disc space-y-0.5 pl-4";
+/** user_todos: what the agent did with the user's to-do list, and what was on it then: from its chat or, once the user asked it to go
+ * through all of it, from each. What the call added has its details here too, which nothing else shows once it is off the list. */
 function UserTodosResultView({ result, toolInput }: { result: UserTodosResult; toolInput?: unknown }) {
   if (result.status === "not_recorded") return <PartNote icon={<Check />}>{NOT_THE_SUBAGENTS}</PartNote>;
-  if (!result.open.length) return <PartNote icon={<Check />}>Nothing left on your list from this chat</PartNote>;
-  const details = userTodosDetails(toolInput);
+  const details = userTodosDetails(toolInput), all = result.allChats === true;
+  const changes = TODO_CHANGES.flatMap(([field, what]) => {
+    const todos = todosNamed(result[field]);
+    return todos.length ? [{ what, todos }] : [];
+  });
+  const chats = new Map<string, { name: string | null; todos: ReturnType<typeof todosNamed> }>();
+  for (const todo of todosNamed(result.open)) {
+    const chat = all && isToolRecord(todo.chat) ? todo.chat : null, key = String(chat?.id ?? "");
+    const group = chats.get(key) ?? { name: chat && (typeof chat.name === "string" ? chat.name : "New Chat"), todos: [] };
+    group.todos.push(todo);
+    chats.set(key, group);
+  }
   return (
-    <PartNote icon={<ListChecks />}>
-      On your list from this chat then:
-      <ul className="mt-1 list-disc space-y-0.5 pl-4">
-        {result.open.map((todo, index) => (
-          <li key={index}>
-            <InlineMarkdown text={todo.text} />
-            {typeof todo.untilMerged === "string" ? <span className="text-muted-foreground"> until {todo.untilMerged} is merged or closed</span> : null}
-            {details.has(todo.text) ? <TodoDetails text={details.get(todo.text)!} /> : null}
-          </li>
-        ))}
-      </ul>
-    </PartNote>
+    <div className="space-y-2">
+      {changes.map(({ what, todos }) => (
+        <PartNote key={what} icon={<ListChecks />}>
+          {what}:
+          <ul className={TODO_LIST}>
+            {todos.map((todo, index) => (
+              <li key={index}>
+                <InlineMarkdown text={todo.text} />
+                {typeof todo.was === "string" ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    (before: <InlineMarkdown text={todo.was} />)
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </PartNote>
+      ))}
+      {!result.open.length ? (
+        <PartNote icon={<Check />}>{all ? "Nothing left on your list" : "Nothing left on your list from this chat"}</PartNote>
+      ) : (
+        <PartNote icon={<ListChecks />}>
+          {all ? "On your list then:" : "On your list from this chat then:"}
+          {[...chats].map(([id, { name, todos }]) => (
+            <Fragment key={id}>
+              {name === null ? null : <p className="mt-1.5 text-muted-foreground">{name}</p>}
+              <ul className={TODO_LIST}>
+                {todos.map((todo, index) => (
+                  <li key={index}>
+                    <InlineMarkdown text={todo.text} />
+                    {typeof todo.untilMerged === "string" ? <span className="text-muted-foreground"> until {todo.untilMerged} is merged or closed</span> : null}
+                    {details.has(todo.text) ? <TodoDetails text={details.get(todo.text)!} /> : null}
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
+          ))}
+        </PartNote>
+      )}
+    </div>
   );
 }
 

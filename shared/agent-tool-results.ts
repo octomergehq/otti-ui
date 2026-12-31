@@ -539,12 +539,22 @@ export type NameSessionResult =
       message: string;
     };
 
-/** A to-do that is open for the user in the agent's conversation. */
-export type UserTodoResultEntry = { id: string; text: string; continues?: true; /** The pull request whose merge or close ticks it off. */ untilMerged?: string; snoozedUntil?: string };
-/** user_todos: what is on the user's to-do list from the agent's conversation, after the call, and what the call ticked off.
- * `updated`: those it named that were on the list already, which took what else it said of them. */
+/** A to-do that is open for the user in the agent's conversation or, in a look at all of theirs, in the one it names (`chat`). */
+export type UserTodoResultEntry = {
+  id: string; text: string; continues?: true; /** The pull request whose merge or close ticks it off. */ untilMerged?: string; snoozedUntil?: string;
+  addedAt?: string; details?: string; chat?: { id: string; name?: string; project?: string };
+};
+type NamedTodo = { id: string; text: string };
+/** user_todos: what is on the user's to-do list from the agent's conversation, or from all of theirs (`allChats`), after the call, and
+ * what the call did. `updated`: those it wanted to add that were on the list already, which took what else it said of them.
+ * `notAdded`: those that were deleted before, which the agent didn't know. `changed`: with what one said before. `awaited`: not ticked off, since another conversation's agent waits for them.
+ * `deletedMeanwhile`: what was deleted since the agent last heard of the list. `notOpen`: IDs it named that weren't open. */
 export type UserTodosResult =
-  | { type: "user_todos"; status: "updated"; open: UserTodoResultEntry[]; updated?: Array<{ id: string; text: string }>; done?: Array<{ id: string; text: string }>; /** IDs the call marked done that weren't open. */ notOpen?: string[]; message: string }
+  | {
+      type: "user_todos"; status: "updated"; allChats?: true; open: UserTodoResultEntry[];
+      updated?: NamedTodo[]; notAdded?: NamedTodo[]; changed?: Array<NamedTodo & { was?: string }>; done?: NamedTodo[]; deleted?: NamedTodo[]; restored?: NamedTodo[]; ordered?: true;
+      awaited?: NamedTodo[]; deletedMeanwhile?: NamedTodo[]; notOpen?: string[]; message: string;
+    }
   | { type: "user_todos"; status: "not_recorded"; reason: "subagent"; message: string };
 /** mark_unread: the conversation is unread for the user once the turn ends. */
 export type MarkUnreadResult = { type: "mark_unread"; status: "marked"; message: string } | { type: "mark_unread"; status: "not_recorded"; reason: "subagent"; message: string };

@@ -1,6 +1,6 @@
 /**
- * What the user has to do in a chat, however many messages came after the one that asked for it: each with its circle, its clock
- * and its menu, as on their list (NeedsYouList.tsx), and with its details, which fold. The snoozed ones stand under the others,
+ * What the user has to do in a chat, however many messages came after the one that asked for it: each with its circle, its reply,
+ * its clock and its menu, as on their list (NeedsYouList.tsx), and with its details, which fold. The snoozed ones stand under the others,
  * dimmed, with when they are back. They stand over the chat's message box or, on a large desktop, in the To-dos tab of the chat's
  * sidebar instead (chat-sidebar/todos-tab.tsx), as its plan does. On a phone, where a list would take the chat's room, they are
  * one line over the message box (`TodosBanner`), which opens that tab in the chat's modal.
@@ -20,6 +20,7 @@ import { SnoozeButton } from "./SnoozeMenu";
 import { backShort } from "./times";
 import { TodoDetails } from "./TodoDetails";
 import { dropDoubleClick, ENTRY_BUTTON, TodoCircle, TodoMenuButton } from "./TodoParts";
+import { useTodoReply } from "./TodoReply";
 import { useChatTodos, useTodos, type ChatTodos as Todos } from "./todos";
 
 const NONE: readonly TodoEntry[] = [];
@@ -49,7 +50,7 @@ export function ChatTodos({ sessionId }: { sessionId: string }) {
 
   if (!todos || inSidebar) return null;
   if (inModal) return <TodosBanner todos={todos} onOpen={() => openPanel?.("todos")} />;
-  return <TodoList todos={todos} className="mb-2 max-h-40 min-w-0 overflow-y-auto rounded-lg border border-border bg-background text-xs has-[[data-details]]:max-h-[min(22rem,45dvh)]" />;
+  return <TodoList todos={todos} className="mb-2 max-h-40 min-w-0 overflow-y-auto rounded-lg border border-border bg-background text-xs has-[[data-details],[data-reply]]:max-h-[min(22rem,45dvh)]" />;
 }
 
 /** On a phone, over the message box: how many there are and the first, the whole line opening them all. */
@@ -129,6 +130,7 @@ function Todo({ entry, unfolded }: { entry: TodoEntry; unfolded: boolean }) {
   const words = cn("min-w-0 py-1 [overflow-wrap:anywhere] touch:py-2.5", until && "text-muted-foreground");
   const open = useUnfolded(entry.id, unfolded) && !!details;
   const selected = useSelectedTodo() === entry.id;
+  const reply = useTodoReply(entry, "col-span-2 col-start-2 mr-1.5 mb-1.5 touch:mr-3 touch:mb-3");
   useEffect(() => {
     if (!selected || !row.current) return;
     bringIntoView(row.current);
@@ -154,6 +156,7 @@ function Todo({ entry, unfolded }: { entry: TodoEntry; unfolded: boolean }) {
       )}
       <span className="flex items-start">
         {until ? <span className="shrink-0 py-1 pr-1.5 text-[11px] text-muted-foreground tabular-nums touch:py-2.5">{backShort(until)}</span> : null}
+        {reply.button}
         <SnoozeButton entry={entry} row={row} className={ENTRY_BUTTON} />
         <TodoMenuButton entry={entry} row={row} />
       </span>
@@ -164,6 +167,7 @@ function Todo({ entry, unfolded }: { entry: TodoEntry; unfolded: boolean }) {
           </WorkerFileOriginContext.Provider>
         </div>
       ) : null}
+      {reply.field}
     </li>
   );
 }
