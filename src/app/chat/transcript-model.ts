@@ -32,6 +32,7 @@
  * is one row, about as tall as the rows it stands for: the page keeps its
  * height as a section takes its place.
  */
+import { agentOfModel } from "../../../shared/agent-hosts";
 import type { ResponseNode } from "../../../shared/conversation";
 import { loadedIdsByDepth, type ChatWindowItemMeta, type WindowedConversation } from "../../../shared/chat-window";
 import { shownSelectionOf, type ContextSelection } from "../../../shared/model-selection";
@@ -53,7 +54,8 @@ import {
   type ChatOutlineItem,
   type ChatOutlineWork,
 } from "../../../shared/chat-outline";
-import { toolEntries } from "../../../shared/tool-display-data";
+import { isToolRecord, toolEntries } from "../../../shared/tool-display-data";
+import { userRequestAgentDismissal } from "../../../shared/user-requests";
 import type { MessageGroup } from "./chat-state";
 
 /** A loaded item of the displayed path. */
@@ -146,9 +148,10 @@ export type TranscriptRow =
  * model ran on its scope's default one), and the worker of its latest item
  * that records one: an agent step or a tool result (`fileOrigin`). Messages,
  * answers, cards and notices record the turn's context but no worker, and
- * steps recorded before r5d recorded their worker name none either.
+ * steps recorded before r5d recorded their worker name none either. `ranModel`
+ * is the model that gave the turn's last answer, as far as it says.
  */
-export type TurnRun = { selection: ContextSelection; worker?: string };
+export type TurnRun = { selection: ContextSelection; worker?: string; ranModel?: string };
 
 /** The heights rows have about, before they are measured. */
 export const ROW_HEIGHT = { user: 84, item: 96, divider: 60, line: 28 } as const;
@@ -164,13 +167,19 @@ function rowsHeight(from: ChatOutlineCounts, to: ChatOutlineCounts): number {
   );
 }
 
-/** How many of a turn's last items its divider reads, at most, for the worker. */
+/** How many of a turn's last items its divider reads, at most, for the worker and the model that ran. */
 const TURN_RUN_ITEMS = 4;
 
 /** An item's recorded worker label; persisted items are untrusted display data. */
 export function recordedWorkerLabel(node: ResponseNode): string | undefined {
   const label = (node.fileOrigin as { worker?: { label?: unknown } } | undefined)?.worker?.label;
   return typeof label === "string" && label.trim() ? label : undefined;
+}
+
+/** The model that gave an answer, where it says so; persisted items are untrusted display data. */
+export function recordedRanModel(node: ResponseNode): string | undefined {
+  const model: unknown = node.type === "assistant_message" ? node.ranModel : undefined;
+  return typeof model === "string" && model.trim() ? model : undefined;
 }
 
 function movedWorkerLabel(node: ResponseNode): string | undefined {
@@ -181,6 +190,7 @@ function movedWorkerLabel(node: ResponseNode): string | undefined {
   return undefined;
 }
 
+/** The user's message, or their answers to the agent's questions, starts a turn. */
 function isTurnStarterNode(node: ResponseNode): boolean {
   if (node.type === "user_message") {
     return (
@@ -192,7 +202,54 @@ function isTurnStarterNode(node: ResponseNode): boolean {
       node.origin?.kind !== "platform"
     );
   }
+  if (node.type === "tool_result")
+    return toolEntries(node.toolResults).some((entry) => {
+      const result = isToolRecord(entry) && isToolRecord(entry.result) ? entry.result : undefined;
+      return result?.type === "ask_user_questions" && !userRequestAgentDismissal(result);
+    });
   return false;
+}
+
+/**
+ * What `said` reads from the item nearest to `depth` in the same loaded turn: from a message that starts the turn on,
+ * else from the items before it, then from those after it.
+ */
+function nearestInTurn<T>(items: TranscriptItems, depth: number, said: (node: ResponseNode) => T | undefined): T | undefined {
+  const node = items.at(depth)?.node;
+  if (!node) return undefined;
+  if (!isTurnStarterNode(node)) {
+    for (let i = depth - 1; i >= 0; i--) {
+      const candidate = items.at(i)?.node;
+      if (!candidate) break;
+      const found = said(candidate);
+      if (found !== undefined) return found;
+      if (isTurnStarterNode(candidate)) break;
+    }
+  }
+  for (let i = depth + 1; i < items.length; i++) {
+    const candidate = items.at(i)?.node;
+    if (!candidate || isTurnStarterNode(candidate)) return undefined;
+    const found = said(candidate);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** Whether two items ran on the same model, as their contexts name it: a Resume may go on with a turn on another one. */
+const onSameModel = (one: ResponseNode, other: ResponseNode) => one.context?.model === other.context?.model;
+
+/** The model that answered at `depth`: the item's own, else that of the nearest answer on the same model in the same loaded
+ * turn. Messages right behind one another have the same answer: the agent read them together. */
+export function itemRanModel(items: TranscriptItems, depth: number): string | undefined {
+  const node = items.at(depth)?.node;
+  if (!node) return undefined;
+  const startsTurnAt = (at: number) => {
+    const candidate = items.at(at)?.node;
+    return !!candidate && isTurnStarterNode(candidate);
+  };
+  let from = depth;
+  while (startsTurnAt(from) && startsTurnAt(from + 1)) from++;
+  return recordedRanModel(node) ?? nearestInTurn(items, from, (candidate) => (onSameModel(candidate, node) ? recordedRanModel(candidate) : undefined));
 }
 
 /**
@@ -212,48 +269,36 @@ export function itemWorkerLabel(items: TranscriptItems, depth: number): string |
   if (moved) return moved;
   const metaWorker = item.meta?.worker;
   if (typeof metaWorker === "string" && metaWorker.trim()) return metaWorker;
-
-  const forward = (): string | undefined => {
-    for (let i = depth + 1; i < items.length; i++) {
-      const candidate = items.at(i)?.node;
-      if (!candidate) return undefined;
-      if (isTurnStarterNode(candidate)) return undefined;
-      const worker = recordedWorkerLabel(candidate);
-      if (worker) return worker;
-    }
-    return undefined;
-  };
-
-  if (isTurnStarterNode(node)) return forward();
-  for (let i = depth - 1; i >= 0; i--) {
-    const candidate = items.at(i)?.node;
-    if (!candidate) break;
-    const worker = recordedWorkerLabel(candidate) ?? movedWorkerLabel(candidate);
-    if (worker) return worker;
-    if (isTurnStarterNode(candidate)) break;
-  }
-  return forward();
+  return nearestInTurn(items, depth, (candidate) => recordedWorkerLabel(candidate) ?? movedWorkerLabel(candidate));
 }
 
 /**
  * What the turn whose items are at depths `first`…`last` ran on, from its
- * last items, latest first: the selection of the latest loaded item and the
- * worker of the latest one that records a worker. Reading stops at an item
- * that is not loaded, which the divider then needs (`needs`), and after
- * `TURN_RUN_ITEMS` items, so a turn whose items record no worker never loads
- * more than those.
+ * last items, latest first: the selection of the latest loaded item, the
+ * worker of the latest one that records a worker and, for Claude Code, the
+ * model of the latest answer on that selection's model that says it. Reading
+ * stops at an item that is not loaded, which the divider needs (`needs`) only
+ * while it has no worker, and after `TURN_RUN_ITEMS` items, so a turn whose
+ * items record no worker never loads more than those.
  */
 export function turnRun(items: TranscriptItems, first: number, last: number): { run?: TurnRun; needs?: number } {
+  let latest: ResponseNode | undefined;
   let selection: ContextSelection | undefined;
-  const known = (): { run?: TurnRun } => (selection && (selection.model || namesRunOption(selection)) ? { run: { selection } } : {});
+  let worker: string | undefined;
+  let ranModel: string | undefined;
+  const known = (): { run?: TurnRun } =>
+    selection && (worker || selection.model || namesRunOption(selection)) ? { run: { selection, ...(worker ? { worker } : {}), ...(ranModel ? { ranModel } : {}) } } : {};
   for (let depth = last; depth >= Math.max(first, last - TURN_RUN_ITEMS + 1); depth--) {
     const item = items.at(depth);
-    if (!item) return { ...known(), needs: depth };
+    if (!item) return { ...known(), ...(worker ? {} : { needs: depth }) };
     const node = item.node;
+    latest ??= node;
     selection ??= shownSelectionOf(node.context);
     const metaWorker = item.meta?.worker;
-    const worker = recordedWorkerLabel(node) ?? (typeof metaWorker === "string" && metaWorker.trim() ? metaWorker : undefined);
-    if (worker) return { run: { selection, worker } };
+    worker ??= recordedWorkerLabel(node) ?? (typeof metaWorker === "string" && metaWorker.trim() ? metaWorker : undefined);
+    if (onSameModel(node, latest)) ranModel ??= recordedRanModel(node);
+    // Only a Claude Code alias needs the model that ran to be named.
+    if (worker && (ranModel || agentOfModel(selection.model ?? "") !== "claude-code")) break;
   }
   return known();
 }

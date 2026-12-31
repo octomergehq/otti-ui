@@ -1537,6 +1537,7 @@
   .app-shared,
   .app-agents,
   .app-box__bar .app-dot,
+  .app-box__bar .app-agent,
   .app-box__bar > .app-chip em,
   .app-box__bar > .app-chip > .app-down,
   .app-chip--computer > .i,

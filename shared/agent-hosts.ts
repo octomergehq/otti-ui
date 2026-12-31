@@ -122,6 +122,49 @@ export function agentOfModel(modelId: string): AgentKind | null {
   return /^antigravity(?:-|$)/.test(modelId) ? "antigravity" : null;
 }
 
+/** A Claude model's ID as Claude's API names it, also with a date after it: `claude-opus-5-6`. */
+const CLAUDE_MODEL_ID = /^claude-([a-z]{1,20})-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/;
+
+/** Whether an answer's model has one of Claude's own IDs. Only these are recorded and named: a gateway in somebody's own
+ * Claude Code settings can answer with a name of its own, which is nobody else's to read. */
+export const isClaudeModelId = (id: unknown): id is string => typeof id === "string" && CLAUDE_MODEL_ID.test(id);
+
+/** Such a model in short: "Opus 5.6". */
+function claudeModelName(id: string): string {
+  const [, family = "", major, minor] = CLAUDE_MODEL_ID.exec(id) ?? [];
+  return `${agentModelName(family)} ${major}${minor ? `.${minor}` : ""}`;
+}
+
+/** How many versions a name lists, the newest ones, before it only counts the others. */
+const NAMED_VERSIONS = 3;
+const byVersion = new Intl.Collator("en", { numeric: true }).compare;
+
+/** "Opus 5.6", "Opus 5.6 and Opus 5.7", "Opus 5.7, Opus 5.8, Opus 6 and 2 more". */
+function versionsText(ran: Iterable<string>): string {
+  const names = [...new Set(ran)].sort(byVersion);
+  const listed = names.length > NAMED_VERSIONS ? [...names.slice(-NAMED_VERSIONS), `${names.length - NAMED_VERSIONS} more`] : names;
+  return listed.length > 1 ? `${listed.slice(0, -1).join(", ")} and ${listed.at(-1)}` : (listed[0] ?? "");
+}
+
+/**
+ * A model of Your agents named by its ID alone: "Claude Code · Opus" for
+ * `claude-code-opus`, "Codex · GPT 6.2 Sol" for `codex-gpt-6.2-sol`. Null for
+ * any other ID. A Claude Code alias runs a newer model with a newer Claude
+ * Code: `ran` has the models that answered under it, by their own IDs, as its
+ * records say, and names them ("Claude Code · Opus 5.6"), unless one of those
+ * records doesn't say which it was.
+ */
+export function agentModelLabel(modelId: string, ran: Iterable<string | null | undefined> = []): string | null {
+  const agent = agentOfModel(modelId);
+  const model = agent && modelId.slice(agent.length + 1);
+  if (!agent || !model) return null;
+  const records = agent === "claude-code" ? [...new Set(ran)] : [];
+  // A record from before they said it has nothing, or the alias.
+  const said = records.filter(isClaudeModelId);
+  const own = said.length && said.length === records.length ? versionsText(said.map(claudeModelName)) : agentModelName(model);
+  return `${AGENT_LABELS[agent]} · ${own}`;
+}
+
 export type AgentHostView = {
   id: string;
   label: string;
@@ -141,6 +184,7 @@ export type AgentHostView = {
   createdAt: string;
   /** Its place in the order turns try hosts in, from 0. */
   position: number;
+  /** As its connector reported them, with Claude Code's models named by the version they run there where it is known ("Opus 5.6"). */
   agents: AgentReport[];
   /** Whether its connector checks its agents when asked (`POST /api/agent-hosts/check`): Settings offers Check again. */
   checksAgents: boolean;

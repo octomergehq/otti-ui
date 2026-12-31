@@ -442,7 +442,7 @@ export function SessionUsageModels({
             <div className="flex min-w-0 items-center gap-2">
               <ModelMakerMark maker={m.maker} reserve className="size-4 shrink-0" />
               <div className="min-w-0">
-                <div className="truncate text-xs font-medium text-foreground">{m.displayName}</div>
+                <div className="truncate text-xs font-medium text-foreground" title={m.displayName}>{m.displayName}</div>
                 <div className="text-[11px] tabular-nums text-muted-foreground">
                   {formatTokens(m.processedTokens)} · {formatInteger(m.steps)} {m.steps === 1 ? "step" : "steps"}
                 </div>
@@ -772,7 +772,7 @@ export function SessionUsageDialog({
                                   {node.primaryModel ? (
                                     <div className="flex min-w-0 items-center gap-1.5">
                                       <ModelMakerMark maker={node.primaryModel.maker} className="size-3.5 shrink-0" />
-                                      <span className="min-w-0 truncate text-foreground">{node.primaryModel.displayName}</span>
+                                      <span className="min-w-0 truncate text-foreground" title={node.primaryModel.displayName}>{node.primaryModel.displayName}</span>
                                       {node.primaryModel.effort ? (
                                         <span className="shrink-0 rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
                                           {node.primaryModel.effort}

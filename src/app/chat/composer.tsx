@@ -20,6 +20,8 @@
  * A wider box shows them as two chips, each with its own menu. The context
  * meter keeps its bar, unless the attachment chips beside it need its room:
  * then it shows its numbers alone ("15k/1M", `data-attachments-crowded`).
+ * Below 480px, which holds the largest phones too, one of Your agents' models
+ * shows its own name without the agent's ("Opus 5.6", model-selector.tsx).
  *
  * The model's and the worker's names share the bottom row's room at every
  * width, with no fixed cap (`NAME_CHIP_CLASS`): both show whole when they fit,

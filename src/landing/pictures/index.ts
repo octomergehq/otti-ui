@@ -203,10 +203,10 @@ const computers = () =>
   );
 
 /** The model menu with the agents people bring. */
-const CLAUDE_CODE: a.Model = { maker: "claude", name: "Claude Code · Opus", effort: "High", level: 3 };
+const CLAUDE_CODE: a.Model = { maker: "claude", name: "Claude Code · Opus 5.6", effort: "High", level: 3 };
 const agentsMenu = () =>
   picture(
-    "The model menu of a new chat. Your agents, from Octomerge Connect on your macbook: Claude Code with Opus, which is chosen, or with Sonnet, Codex and Antigravity. Under them a model of OpenAI, with an API key.",
+    "The model menu of a new chat. Your agents, from Octomerge Connect on your macbook: Claude Code with Opus 5.6, which is chosen, or with Sonnet 5.6, Codex and Antigravity. Under them a model of OpenAI, with an API key.",
     a.framed(
       a.app({
         side: a.sidebar({ rows: chats("New Chat", [{ state: "new", name: "New Chat", age: "now" }]), mac: true }),
@@ -226,8 +226,8 @@ const agentsMenu = () =>
                     name: "Your agents",
                     note: "Octomerge Connect · macbook",
                     models: [
-                      { maker: "claude", name: "Claude Code · Opus", efforts: "low–max", chosen: true },
-                      { maker: "claude", name: "Claude Code · Sonnet", efforts: "low–max" },
+                      { maker: "claude", name: "Claude Code · Opus 5.6", efforts: "low–max", chosen: true },
+                      { maker: "claude", name: "Claude Code · Sonnet 5.6", efforts: "low–max" },
                       { maker: "openai", name: "Codex · GPT 6.2 Sol", efforts: "low–max" },
                       { maker: "openai", name: "Codex · GPT 6.3 Astra", efforts: "low–max" },
                       { maker: "gemini", name: "Antigravity · Gemini 4 Neon", efforts: "low–xhigh" },
@@ -504,7 +504,7 @@ const yourAgents = () =>
         system: "macOS arm64",
         checked: "1 minute ago",
         agents: [
-          { model: { maker: "claude" }, name: "Claude Code", version: "2.1.354", account: "Claude", models: "Opus, Sonnet" },
+          { model: { maker: "claude" }, name: "Claude Code", version: "2.1.354", account: "Claude", models: "Opus 5.6, Sonnet 5.6" },
           { model: { maker: "openai" }, name: "Codex", version: "0.177.3", account: "ChatGPT", models: "GPT 6.2 Sol, GPT 6.3 Astra" },
           { model: { maker: "gemini" }, name: "Antigravity", version: "1.5.16", account: "Google", models: "Gemini 4 Carbon, Gemini 4 Neon" },
         ],

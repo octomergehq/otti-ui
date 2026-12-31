@@ -63,7 +63,7 @@ import { PartDisclosure } from "./tool-code-box";
 import type { StreamingToolCall } from "./use-chat";
 import type { AgentModelRequestStatus } from "./agent-start-status";
 import type { TranscriptItems, TranscriptPartRow, TranscriptRow } from "./transcript-model";
-import { hasStepText, itemWorkerLabel, stepThinking, workRowContent } from "./transcript-model";
+import { hasStepText, itemRanModel, itemWorkerLabel, stepThinking, workRowContent } from "./transcript-model";
 import { clockRange, clockTime, elapsedLabel, plainLine } from "./transcript-words";
 import { formatConversationTimestamp } from "./utils";
 import { isPublicReadTeam } from "../../../shared/public-sessions";
@@ -354,7 +354,7 @@ function ItemMenuHeader({ itemId, time }: { itemId: string; time?: string }) {
   const selection = item ? shownSelectionOf(item.node.context) : undefined;
   const shared = useSharedSessionModel(selection?.model);
   const stamp = time ? formatConversationTimestamp(time) : null;
-  const model = selection ? recordedModelChip(modelProviders, selection, shared) : null;
+  const model = selection ? recordedModelChip(modelProviders, selection, shared, item && itemRanModel(items, item.depth)) : null;
   const worker = namesWorkers && item ? itemWorkerLabel(items, item.depth) : undefined;
   if (!stamp && !model && !worker) return null;
   return (
@@ -1174,7 +1174,7 @@ export function TurnDivider({ row }: { row: Extract<TranscriptRow, { type: "divi
   const namesWorkers = useNamesWorkers();
   const stamp = formatConversationTimestamp(row.time);
   const duration = elapsedLabel(row.start, row.time);
-  const model = row.run ? recordedModelChip(modelProviders, row.run.selection, shared) : null;
+  const model = row.run ? recordedModelChip(modelProviders, row.run.selection, shared, row.run.ranModel) : null;
   const worker = namesWorkers ? row.run?.worker : undefined;
   return (
     <div className={cn("flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 pb-7 pt-3 text-xs text-muted-foreground", row.detached && DETACHED)}>

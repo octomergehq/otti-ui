@@ -412,7 +412,7 @@ function AgentRow({
         {node?.primaryModel ? (
           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11.5px] leading-4 text-muted-foreground">
             <ModelMakerMark maker={node.primaryModel.maker} className="size-3" />
-            <span className="min-w-0 truncate">{modelText(node.primaryModel)}</span>
+            <span className="min-w-0 truncate" title={modelText(node.primaryModel)}>{modelText(node.primaryModel)}</span>
             {node.modelCount > 1 ? <span className="shrink-0" title={`${node.modelCount} models`}>+{node.modelCount - 1}</span> : null}
           </p>
         ) : null}

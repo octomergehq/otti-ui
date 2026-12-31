@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MODEL_EFFORTS, MODEL_EFFORT_LABELS, isModelEffort, modelEffortSchema, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { settledRunOptions, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
+import { agentModelLabel, agentOfModel } from "./agent-hosts";
 import { modelCostRateSchema, parseModelCostRate, type ModelCostRate } from "./model-pricing";
 import type { AiProviderType } from "./model-selection";
 
@@ -180,6 +181,15 @@ export function freeModelId(modelId: string, taken: ReadonlySet<string>): string
 /** The model's name in menus: its display name, else its ID. */
 export function modelLabel(model: Pick<CatalogModel, "modelId" | "displayName">): string {
   return model.displayName?.trim() || model.modelId;
+}
+
+/**
+ * The model's name where a record has its ID: a past turn, or usage. Claude
+ * Code's models are named by what ran there (`ran`, `agentModelLabel`), never
+ * by the version their ID runs now, as the menu names them.
+ */
+export function recordedModelLabel(model: Pick<CatalogModel, "modelId" | "displayName">, ran?: Iterable<string | null | undefined>): string {
+  return (agentOfModel(model.modelId) === "claude-code" ? agentModelLabel(model.modelId, ran) : null) ?? modelLabel(model);
 }
 
 /** A model's efforts in short: `low–max`, one effort, or that it takes none. */

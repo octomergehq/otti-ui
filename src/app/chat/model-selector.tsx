@@ -47,6 +47,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { usePopoverRoom } from "./popover-room";
 import { MODEL_EFFORT_LABELS, type ModelEffort } from "@ricsam/r5d-api/model-efforts";
 import { MODEL_SPEED_LABELS, MODEL_SPEEDS, runOptionLabels, type ModelRunOptions } from "@ricsam/r5d-api/model-options";
+import { AGENT_LABELS } from "../../../shared/agent-hosts";
 import { effortSummary, modelLabel } from "../../../shared/model-catalog";
 import { sameConnection, type ModelSelection } from "../../../shared/model-selection";
 import {
@@ -140,18 +141,21 @@ function EffortMark({ efforts, effort, className }: { efforts: readonly ModelEff
   );
 }
 
+/** What stands before the own name of one of Your agents' models: "Claude Code · ". */
+const AGENT_PREFIXES = Object.values(AGENT_LABELS).map((agent) => `${agent} · `);
+
 /**
- * A model's name in a chip. Where options are named after it, a narrow
- * composer has no room for all of "Codex · GPT 6 Sol": it shows the model's
- * own part, the last. The chip's accessible name still has all of it.
+ * A model's name in a chip. A phone's composer has no room for all of
+ * "Claude Code · Opus 5.6": there, one of Your agents' models shows its own
+ * name, without the agent's. The chip's accessible name still has all of it.
  */
-function ChipName({ name, shortens }: { name: string; shortens: boolean }) {
-  const own = shortens ? name.lastIndexOf(" · ") : -1;
-  if (own < 0) return name;
+function ChipName({ name }: { name: string }) {
+  const agent = AGENT_PREFIXES.find((prefix) => name.startsWith(prefix));
+  if (!agent) return name;
   return (
     <>
-      <span className="@max-[400px]/composer:hidden">{name.slice(0, own + 3)}</span>
-      {name.slice(own + 3)}
+      <span className="@max-[480px]/composer:hidden">{agent}</span>
+      {name.slice(agent.length)}
     </>
   );
 }
@@ -196,7 +200,7 @@ export function ModelChipLabel({
     <span className={cn("flex min-w-0 items-baseline gap-1", className)}>
       {maker ? <ModelMakerMark maker={maker} className="self-center" /> : !effort ? <Box aria-hidden className="size-3.5 shrink-0 self-center" /> : null}
       <span className={cn("min-w-0 truncate", nameClassName)}>
-        <ChipName name={name} shortens={speed === "fast" || daybreak === true} />
+        <ChipName name={name} />
       </span>
       {effort ? (
         <span className="flex shrink-0 items-baseline gap-1">

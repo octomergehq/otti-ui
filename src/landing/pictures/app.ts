@@ -172,6 +172,11 @@ export const processes = (count: number) => `<p class="app-note app-note--runs">
 export const plan = ({ title, now, done, of }: { title: string; now: string; done: number; of: number }) =>
   `<div class="app-plan">${i("list-checks")}<p><span>Working on</span> <b>${escapeHtml(title)}</b><span class="app-count">${done}/${of} done</span></p><p><span>now</span> <b>${escapeHtml(now)}</b></p><i><i style="width:${(done / of) * 100}%"></i></i>${i("chevron-down")}</div>`;
 
+/** A model's name in the message box: the agent's in it ("Claude Code · ") has no room on a phone. */
+const boxName = (name: string) => {
+  const own = name.lastIndexOf(" · ") + 1;
+  return own ? `<span class="app-agent">${escapeHtml(name.slice(0, own + 2))}</span>${escapeHtml(name.slice(own + 2))}` : escapeHtml(name);
+};
 /** The message box: what is written in it, the model and the computer it goes to, and Stop while the agent works. `menu` is
  * the menu that hangs on one of the two. A team's own chat has no `browser`. */
 export type Box = { text?: string; mentions?: string; used: string; share: number; window?: string; model?: Model; computer?: string; browser?: boolean; button?: "stop" | "send" | "ready" | "idle"; menu?: { on: "model" | "computer"; html: string } };
@@ -186,7 +191,7 @@ export const box = ({ text, mentions: above = "", used, share, window = "1M", mo
   return `<div class="app-box${text ? " is-written" : ""}">${above}
   <p class="app-box__top">${i("paperclip")}<span class="app-used"><b>${used}</b><i><i style="width:${share}%"></i></i>/${window}</span></p>
   <p class="app-box__text" data-text>${text ? escapeHtml(text) : "Ask a question or describe a task..."}</p>
-  <div class="app-box__bar">${chip("model", `${maker(model.maker)}<b>${escapeHtml(model.name)}</b><span>${DOT}</span>${effort(model.level)}<em>${model.effort}</em>`)}${chip("computer", `${i("monitor")}${computer}`)}${browser ? `<span class="app-chip app-chip--browser">${i("app-window")}</span>` : ""}${buttons[button]}</div>
+  <div class="app-box__bar">${chip("model", `${maker(model.maker)}<b>${boxName(model.name)}</b><span>${DOT}</span>${effort(model.level)}<em>${model.effort}</em>`)}${chip("computer", `${i("monitor")}${computer}`)}${browser ? `<span class="app-chip app-chip--browser">${i("app-window")}</span>` : ""}${buttons[button]}</div>
 </div>`;
 };
 

@@ -522,6 +522,9 @@ export type AssistantResponseNodeData = {
   /** The turn ended here without text or a tool call, and no question to the
    * user says why: the transcript says so in the answer's place (`NO_REPLY_NOTE`). */
   noReply?: true;
+  /** The Claude model that answered, by Claude's own ID (`claude-opus-5-6`), where Claude Code said it: the model of the
+   * context is its alias (`claude-code-opus`), which runs a newer model with a newer Claude Code. */
+  ranModel?: string;
 };
 
 export interface InjectedContextFilesMetadata {
