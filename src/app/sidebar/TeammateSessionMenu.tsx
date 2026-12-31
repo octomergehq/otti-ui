@@ -60,7 +60,7 @@ const branchSubject = (session: TeammateMenuSession, branchName: string): Reader
 
 /** Whether the conversation is archived for the reader, for whatever reason: their own choice (the conversation's, or
  * its branch's), or the archives of every team they read it through. */
-const archivedForMe = (session: TeammateMenuSession) => session.place.archived;
+export const archivedForMe = (session: TeammateMenuSession) => session.place.archived;
 
 /**
  * Archive for me, or Unarchive for me where the conversation is archived for the reader (by their own choice, or by

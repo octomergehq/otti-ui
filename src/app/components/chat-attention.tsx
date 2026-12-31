@@ -42,10 +42,6 @@ export type ChatAttention = {
 
 const ChatAttentionContext = createContext<ChatAttention | null>(null);
 
-let openChat: string | undefined;
-/** The user's own chat open in the main area now, if any, also for what runs outside a component. */
-export const openChatNow = () => openChat;
-
 /** Whether the page is visible (another tab or a minimized window is not). */
 export function usePageVisible() {
   const [visible, setVisible] = useState(() => typeof document === "undefined" || document.visibilityState !== "hidden");
@@ -91,12 +87,6 @@ export function ChatAttentionProvider({
   chatOnScreen: boolean;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    openChat = openChatId;
-    return () => {
-      openChat = undefined;
-    };
-  }, [openChatId]);
   // The change feed refreshes it when a run ends or another device sees a chat.
   const query = api.getUnseenChats.useQuery({ queryKey: [...UNSEEN_QUERY_KEY], queryData: {}, enabled });
   const payload = query.data?.status === 200 ? query.data.payload : null;

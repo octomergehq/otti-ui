@@ -456,7 +456,8 @@ export function doneNow(chatId: string): boolean {
   return rowsAnswers().some(({ answer }) => "groups" in answer.payload && answer.payload.sessions.some((row) => row.id === chatId && row.done));
 }
 
-/** Shows chats moved to Done in the list's answers at hand, before the server's next one. `stays`: the open chat. */
+/** Shows chats moved to Done in the list's answers at hand, before the server's next one. `stays`: the chat the list marks,
+ * which keeps its place there until another opens. */
 export async function moveToDoneInLists(chats: ReadonlySet<string>, stays: string | undefined) {
   await stopLists();
   for (const { key, answer } of rowsAnswers()) {

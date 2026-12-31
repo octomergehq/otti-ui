@@ -1,15 +1,17 @@
 /**
- * Moving chats to Done from the app's controls, and bringing them back: a row's menu and its D key, the chat's own menu, and
- * several at once. A chat that is done stands with the others at the foot of the list until something new reaches it. It goes
- * there by itself once its agent finished, nothing in it is unread and none of its to-dos is open; by hand its to-dos are ticked
- * off with it. That stops nothing: one at work stays, and the toast says so. It shows at once in the list at hand, with an Undo.
+ * Moving chats to Done from the app's controls, and bringing them back: a row's menu and its D key, a swipe on a phone, the
+ * chat's own menu, and several at once. A chat that is done stands with the others at the foot of the list until something new
+ * reaches it. It goes there by itself once its agent finished, nothing in it is unread and none of its to-dos is open; by hand
+ * its to-dos are ticked off with it. That stops nothing: one at work stays, and the toast says so. It shows at once in the list
+ * at hand, with an Undo.
  */
 import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { countChats } from "@/app/chat-counts";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
-import { hideUnseen, openChatNow } from "@/app/components/chat-attention";
+import { hideUnseen } from "@/app/components/chat-attention";
 import { moveToDoneInLists } from "@/app/folders/folders";
+import { markedChatNow } from "@/app/sidebar/sidebar-page";
 import { toast } from "@/components/ui/toast";
 import type { SessionTarget } from "../../../shared/session-target";
 import { hideTodosOf } from "./todos";
@@ -53,7 +55,7 @@ async function undo(ids: readonly string[]) {
 async function move(chats: readonly MovingChat[]) {
   const ids = chats.map((chat) => chat.id), all = new Set(ids);
   try {
-    await Promise.all([moveToDoneInLists(all, openChatNow()), hideUnseen(ids), hideTodosOf(all)]);
+    await Promise.all([moveToDoneInLists(all, markedChatNow()), hideUnseen(ids), hideTodosOf(all)]);
     const results = await send(ids, "done");
     void refresh();
     const done = results.filter((result) => result.status === "done").map((result) => result.sessionId);
@@ -87,9 +89,9 @@ async function bringBack(chats: readonly MovingChat[]) {
 }
 
 /** Moves chats to Done, and says so with Undo. The open one keeps its place in the list while it is open. */
-export const moveChatsToDone = (chats: readonly MovingChat[]) => void move(chats);
+export const moveChatsToDone = (chats: readonly MovingChat[]) => move(chats);
 /** Brings chats back into the list, where only news moves them again. */
-export const bringChatsBack = (chats: readonly MovingChat[]) => void bringBack(chats);
+export const bringChatsBack = (chats: readonly MovingChat[]) => bringBack(chats);
 /** Whether several are all done: then Bring back is what there is to do with them. */
 export const allDone = (chats: ReadonlyArray<{ done?: boolean }>) => chats.length > 0 && chats.every((chat) => chat.done);
 /** Moves those of several that aren't done, or brings them all back where every one is. */

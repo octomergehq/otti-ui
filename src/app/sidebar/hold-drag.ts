@@ -16,8 +16,8 @@ import { useStableCallback } from "./list-stability";
 
 /** How long a finger holds a row before it comes up: a little less than the browsers' own long press. */
 const HOLD_MS = 400;
-/** A finger that goes further than this meanwhile scrolls. */
-const STILL_PX = 8;
+/** A finger that goes further than this meanwhile scrolls, or swipes the row (row-swipe.tsx). */
+export const STILL_PX = 8;
 /** A drag scrolls the list from this close to its top or end, and faster the further beyond it is: at this distance by so
  * many pixels a frame. Rows are low, so within the list they stand still under the finger, else a drop lands one row off. */
 const EDGE_PX = 10;
@@ -27,7 +27,7 @@ const EDGE_SPEED = 14;
 const ABOVE_PX = 22;
 /** A browser's click for the finger that let go comes within this. */
 const CLICK_MS = 350;
-const ASKED_BEFOREHAND = typeof CSS !== "undefined" && (CSS.supports("-webkit-touch-callout", "none") || CSS.supports("-moz-appearance", "none"));
+export const ASKED_BEFOREHAND = typeof CSS !== "undefined" && (CSS.supports("-webkit-touch-callout", "none") || CSS.supports("-moz-appearance", "none"));
 
 export type HoldDrag = {
   /** Whether a row may be moved at all. */
@@ -71,7 +71,7 @@ function rowAt(list: HTMLElement, y: number): HTMLElement | null {
 }
 
 /** The browser may take a finger that held for a tap, too: its click is dropped, and no later finger's. */
-function keepClick() {
+export function keepClick() {
   const kept = new AbortController();
   const drop = (event: Event) => {
     event.preventDefault();

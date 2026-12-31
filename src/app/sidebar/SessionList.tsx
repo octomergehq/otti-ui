@@ -90,6 +90,7 @@ import { BranchHeadingRow, ElsewhereRow, NewProjectRow, QuietRow, SearchMessages
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
+import { RowSwipe } from "./row-swipe";
 import { ListRowsProvider, type BranchFacts, type RowsContext } from "./rows-context";
 import { SessionRowView, type RowProject } from "./SessionRow";
 import { SkeletonRows } from "./SkeletonRows";
@@ -1101,7 +1102,7 @@ export function SessionList({
           onScroll={(event) => {
             scrolled.current = event.currentTarget.scrollTop;
           }}
-          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:overflow-x-hidden max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
         >
           {!model && !query.isError ? (
             // The first answer: rows in the shape of the list's (projects, or sessions without project rows).
@@ -1183,6 +1184,7 @@ export function SessionList({
           </ListRowsProvider>
         </div>
       </div>
+      {phone ? <RowSwipe list={surface} rows={rowByKey} families={ownFamilies} /> : null}
       {preview.element}
     </>
   );

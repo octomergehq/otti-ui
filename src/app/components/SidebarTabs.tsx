@@ -268,14 +268,16 @@ export function PhoneSidebarTabs({ tab, shown, onTabChange }: { tab: SidebarTab;
   );
 }
 
-/** New chat on a phone: a button over the sidebar's end, within the thumb's reach whichever tab shows. */
+/** New chat on a phone: a button over the sidebar's end, within the thumb's reach whichever tab shows. It makes room for the
+ * buttons of a chat that is swiped under it (`data-aside`, row-swipe.tsx). */
 export function PhoneNewChat({ shown, onNewChat }: { shown: boolean; onNewChat: () => void }) {
   return (
     <button
       ref={shown ? toastsAbove : undefined}
       type="button"
+      data-over-list=""
       onClick={onNewChat}
-      className="absolute bottom-4 right-4 z-10 flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-lg shadow-black/20 transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="absolute bottom-4 right-4 z-10 flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary pl-4 pr-5 text-[15px] font-semibold text-primary-foreground shadow-lg shadow-black/20 transition-[background-color,opacity] hover:bg-primary/90 data-[aside]:pointer-events-none data-[aside]:opacity-0 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <Plus className="size-5" aria-hidden="true" />
       New chat

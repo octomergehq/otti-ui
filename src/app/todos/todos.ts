@@ -10,8 +10,8 @@
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
-import { openChatNow } from "@/app/components/chat-attention";
 import { sidebarLayout } from "@/app/components/use-sidebar-layout";
+import { markedChatNow } from "@/app/sidebar/sidebar-page";
 import { toast } from "@/components/ui/toast";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { placeOf, todoOfMessage, type TodoEntry } from "../../../shared/user-todos";
@@ -192,7 +192,7 @@ export async function replyToTodo(entry: TodoEntry, message: string, requestId: 
       return false;
     }
     // In the chat that is open the message shows by itself; a phone shows the list over it.
-    if (openChatNow() !== entry.chatId || sidebarLayout() === "phone") toast("Sent to the agent", { preview: message, topic: topicOf(entry), chat: chatOf(entry) });
+    if (markedChatNow() !== entry.chatId || sidebarLayout() === "phone") toast("Sent to the agent", { preview: message, topic: topicOf(entry), chat: chatOf(entry) });
     return true;
   } catch (cause) {
     failed("Could not be sent", entry, cause);
