@@ -388,7 +388,7 @@ export function SessionTable({
     void sessionArchive.archive(ids).then(clearSelection);
   };
   // The user's own ones that aren't archived: all of them done, they can only come back.
-  const movable = selectedMains.flatMap(({ session }) => (session.kind === "own" && !session.archive ? [{ id: session.id, name: sessionDisplayName(session), done: session.done }] : []));
+  const movable = selectedMains.flatMap(({ session }) => (session.kind === "own" && !session.archive ? [{ id: session.id, name: sessionDisplayName(session), target: session.target, done: session.done }] : []));
   const bringsBack = allDone(movable);
   const moveSelected = () => {
     moveOrBringBack(movable);

@@ -2,6 +2,7 @@ import { browserTransferDetail, downloadFilename } from "./transfer-display";
 import { shortShellRunId, shellRunRemote } from "../../../shared/shell-display";
 import { ShellDescription, shellDescriptionLabel } from "../../../shared/shell-description";
 import { SHELL_POLL_DEFAULT_WAIT_MS, SHELL_POLL_MAX_WAIT_MS } from "../../../shared/shell-poll";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import type { ToolCall } from "../../../shared/conversation";
 import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import type { StreamingToolCall } from "./use-chat";
@@ -237,10 +238,10 @@ export function userTodosWords(input: unknown, result?: unknown): { did: string;
   const added = todoTexts(add), finished = Array.isArray(done) ? done.length : 0;
   if (added.length) {
     const fresh = added.length - (isToolRecord(result) ? todoTexts(result.updated).length : 0);
-    return { did: fresh < 1 ? "Updated on your list" : added.length === 1 ? "Added to your list" : `Added ${fresh} to your list`, doing: "Adding to your list", argument: added.join(", "), besides: finished };
+    return { did: fresh < 1 ? "Updated on your list" : added.length === 1 ? "Added to your list" : `Added ${fresh} to your list`, doing: "Adding to your list", argument: added.map(markdownPlainText).join(", "), besides: finished };
   }
   const ticked = isToolRecord(result) ? todoTexts(result.done) : [];
-  if (ticked.length) return { did: ticked.length === 1 ? "Ticked off" : `Ticked off ${ticked.length}`, doing: "Ticking off", argument: ticked.join(", "), besides: 0 };
+  if (ticked.length) return { did: ticked.length === 1 ? "Ticked off" : `Ticked off ${ticked.length}`, doing: "Ticking off", argument: ticked.map(markdownPlainText).join(", "), besides: 0 };
   if (finished) return { did: finished === 1 ? "Ticked off a to-do" : `Ticked off ${finished} to-dos`, doing: finished === 1 ? "Ticking off a to-do" : `Ticking off ${finished} to-dos`, argument: null, besides: 0 };
   return { did: "Looked up your to-dos", doing: "Looking up your to-dos", argument: null, besides: 0 };
 }

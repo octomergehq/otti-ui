@@ -42,6 +42,7 @@ import { useChatTodos } from "@/app/todos/todos";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { Chevron, Highlighted, TreeLines } from "@/app/sessions/table-row-parts";
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import { sessionExecutionOf, type SessionIndicatorKind, type SessionStatusIndicator } from "../../../shared/session-execution";
 import { branchGitMark, listedBranchRow, teammateGitMark, useBranchRowState, type BranchRowState } from "./branch-state";
 import { namesInWords, ownStatusIndicator, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type ReaderPlace, type TeammateListSession } from "./list-data";
@@ -345,7 +346,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
   const toggleDone = () => {
     if (actions.moveChosenDone(session.id)) return;
     const change = session.done || doneNow(session.id) ? bringChatsBack : moveChatsToDone;
-    change([{ id: session.id, name }]);
+    change([{ id: session.id, name, target: session.target }]);
   };
   // What stands where the git mark would be, in a word: that it is archived or done, or when what there is to do comes back.
   const word = archived ? "Archived" : doneHere ? "Done" : indicator.kind === "snoozed" ? backShort(todos!.snoozed[0]!.snoozedUntil!) : null;
@@ -391,7 +392,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       onBlur={() => cancelChatPrefetch(session.id)}
       onPointerEnter={(event) => {
         if (!mouseEnteredRow(event)) return;
-        showWholeName(event.currentTarget, link.current, name, indicator.kind === "todo" || indicator.kind === "snoozed" ? [indicator.description, ...todos!.snoozed.slice(0, 1).map((todo) => (indicator.kind === "snoozed" ? todo.text : null))].filter(Boolean).join("\n") : undefined);
+        showWholeName(event.currentTarget, link.current, name, indicator.kind === "todo" || indicator.kind === "snoozed" ? [indicator.description, ...todos!.snoozed.slice(0, 1).map((todo) => (indicator.kind === "snoozed" ? markdownPlainText(todo.text) : null))].filter(Boolean).join("\n") : undefined);
         if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
       onPointerLeave={() => cancelChatPrefetch(session.id)}

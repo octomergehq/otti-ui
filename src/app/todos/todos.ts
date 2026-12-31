@@ -9,9 +9,12 @@
  */
 import { api, client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
+import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { toast } from "@/components/ui/toast";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import { todoOfMessage, type TodoEntry } from "../../../shared/user-todos";
 import type { IndicatorOptions } from "../../../shared/session-execution";
+import { selectTodo } from "./details";
 import { markUnseen } from "./seen";
 import { backWords } from "./times";
 
@@ -44,7 +47,8 @@ function todosByChat(entries: readonly TodoEntry[]): ReadonlyMap<string, ChatTod
     // In the order the agent added them.
     chat.due.sort((left, right) => left.at.localeCompare(right.at));
     const [first, ...more] = chat.due;
-    chat.status = first ? { todo: more.length ? `${first.text} (and ${more.length} more)` : first.text } : { snoozed: backWords(chat.snoozed[0]!.snoozedUntil!) };
+    const words = first && markdownPlainText(first.text);
+    chat.status = words !== undefined ? { todo: more.length ? `${words} (and ${more.length} more)` : words } : { snoozed: backWords(chat.snoozed[0]!.snoozedUntil!) };
   }
   byChat.set(entries, chats);
   return chats;
@@ -70,11 +74,24 @@ async function patch(change: (entries: TodoEntry[]) => TodoEntry[]) {
 /** Takes the entries of chats away, until they are read again: they were moved to Done. */
 export const hideTodosOf = (chatIds: ReadonlySet<string>) => patch((entries) => entries.filter((entry) => !chatIds.has(entry.chatId)));
 
+/** A session's page, for an entry's links: its chat's, or that of the one that asks. */
+export function sessionDestination({ sessionId, projectId, branchName }: TodoEntry["opens"]) {
+  return projectId !== null && branchName !== null
+    ? ({ to: APP_ROUTE_PATHS.branchChat, params: { projectId, branchName, sessionId } } as const)
+    : ({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId } } as const);
+}
+
 /** What a toast is about: what is said next of the same entry takes its place. */
 const topicOf = (entry: TodoEntry) => `todo:${entry.id}`;
+/** A click on an entry's toast opens what its row does. */
+const chatOf = (entry: TodoEntry) => {
+  const { to, params } = sessionDestination(entry.opens);
+  return { href: resolveRoutePath(to, params)!, onOpen: () => selectTodo(entry.id) };
+};
+const refused = (what: string, entry: TodoEntry, why?: string) => toast(what, { tone: "error", description: why, topic: topicOf(entry), chat: chatOf(entry) });
 const failed = (what: string, entry: TodoEntry, cause: unknown) => {
   void refresh();
-  toast.error(what, apiErrorMessage(cause, "Please try again."), topicOf(entry));
+  refused(what, entry, apiErrorMessage(cause, "Please try again."));
 };
 
 /** What stays as it is where the user only took a chat's own entry off their list. */
@@ -87,7 +104,7 @@ const STAYS: Partial<Record<TodoEntry["kind"], string>> = {
 
 /** Says that an entry was ticked off, with an Undo. */
 const sayDone = (entry: TodoEntry, description?: string) =>
-  toast(entry.kind === "todo" ? `Done: ${entry.text}` : "Taken off your list", { description, actions: [{ label: "Undo", onClick: () => void reopen(entry) }], topic: topicOf(entry) });
+  toast(entry.kind === "todo" ? "Done" : "Taken off your list", { preview: entry.kind === "todo" ? entry.text : undefined, description, actions: [{ label: "Undo", onClick: () => void reopen(entry) }], topic: topicOf(entry), chat: chatOf(entry) });
 /** The to-dos ticked off here whose agents are told, by their IDs. */
 const told = new Map<string, TodoEntry>();
 /** The message that was to tell an agent of a tick was taken out of its chat's queue: the to-do stays done. */
@@ -102,7 +119,7 @@ async function finish(entry: TodoEntry, tell: boolean) {
     const [outcome] = (await client.finishTodos({ body: { ids: [entry.id], ...(tell ? {} : { tell }) } })).payload.results;
     void refresh();
     if (outcome?.status === "refused") {
-      toast("The agent could not be told", { tone: "error", description: outcome.error, topic: topicOf(entry), actions: [{ label: "Mark as done", onClick: () => void finish(entry, false) }] });
+      toast("The agent could not be told", { tone: "error", description: outcome.error, topic: topicOf(entry), chat: chatOf(entry), actions: [{ label: "Mark as done", onClick: () => void finish(entry, false) }] });
       return;
     }
     const tells = entry.kind === "todo" && entry.continues && tell;
@@ -116,7 +133,7 @@ async function finish(entry: TodoEntry, tell: boolean) {
 async function reopen(entry: TodoEntry) {
   try {
     const [outcome] = (await client.reopenTodos({ body: { ids: [entry.id] } })).payload.results;
-    if (outcome?.status === "refused") toast.error("Could not be undone", outcome.error, topicOf(entry));
+    if (outcome?.status === "refused") refused("Could not be undone", entry, outcome.error);
     await refresh();
   } catch (cause) {
     failed("Could not be undone", entry, cause);
@@ -135,7 +152,7 @@ async function snooze(entry: TodoEntry, until: Date | null, undo = false) {
     await client.snoozeTodos({ body: { ids: [entry.id], until: back ?? null } });
     if (back) markUnseen(entry.id);
     void refresh();
-    if (!undo) toast(back ? `Snoozed ${backWords(back)}` : "Back on your list", { description: entry.text, actions: [{ label: "Undo", onClick: () => void snooze(changed, before ? new Date(before) : null, true) }], topic: topicOf(entry) });
+    if (!undo) toast(back ? `Snoozed ${backWords(back)}` : "Back on your list", { preview: entry.text, actions: [{ label: "Undo", onClick: () => void snooze(changed, before ? new Date(before) : null, true) }], topic: topicOf(entry), chat: chatOf(entry) });
   } catch (cause) {
     failed(back ? "Could not snooze it" : "Could not bring it back", entry, cause);
   }

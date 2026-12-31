@@ -3,6 +3,8 @@
  * message at the bottom of the screen, announced to assistive technology, that
  * dismisses itself. Call `toast()` from anywhere; `<Toaster />` renders them once.
  *
+ * A toast about one chat opens it when clicked: anywhere on it but on its buttons.
+ *
  * A toast can offer actions (the session archive's Undo, Show in Archived, Archive branch…): buttons under its
  * words, each of which dismisses it once it has run. While the pointer is on it or the focus is in it, it doesn't
  * leave, so that its actions stay within reach; it leaves a few seconds after.
@@ -15,14 +17,18 @@
 import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType } from "react";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
+import { AppLink } from "@/app/teams/team-ui";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "error" | "info";
 /** An action a toast offers: its words, an icon, and `primary` for the one it suggests (an outlined button). */
 export type ToastAction = { label: string; onClick: () => void; icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; primary?: boolean };
-/** `dialog`: the open dialog that shows it, null for the edge of the window. `topic`: what it is about. `covered`: something
- * that opened after it lies over it. */
-type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string; covered?: boolean };
+/** The chat a toast is about: its page, and what else a click that opens it does. */
+export type ToastChat = { href: string; onOpen?: () => void };
+/** `preview`: the words it is about, such as a to-do's: Markdown, shown on one line. `dialog`: the open dialog that shows it,
+ * null for the edge of the window. `topic`: what it is about. `covered`: something that opened after it lies over it. */
+type ToastEntry = { id: number; title: string; preview?: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string; chat?: ToastChat; covered?: boolean };
 
 /** How long a toast that isn't an error stays. */
 const TOAST_MS = 5000;
@@ -78,9 +84,9 @@ export function clearDialogErrors() {
 
 /** Show a message. Errors stay until dismissed or replaced; others leave after a few seconds. The next message on the same
  * `topic` replaces it, so that an error doesn't outlast what it was about. */
-export function toast(title: string, options: { description?: string; tone?: ToastTone; actions?: ToastAction[]; topic?: string } = {}) {
+export function toast(title: string, options: { preview?: string; description?: string; tone?: ToastTone; actions?: ToastAction[]; topic?: string; chat?: ToastChat } = {}) {
   const { topic } = options, tone = options.tone ?? "success", dialog = dialogOnTop();
-  const entry: ToastEntry = { id: nextId++, title, description: options.description, tone, actions: options.actions ?? [], at: Date.now(), dialog: tone === "error" ? dialog : null, topic };
+  const entry: ToastEntry = { id: nextId++, title, preview: options.preview, description: options.description, tone, actions: options.actions ?? [], at: Date.now(), dialog: tone === "error" ? dialog : null, topic, chat: options.chat };
   // A dialog shows one error at a time: the next one, or a success, takes its place.
   if (dialog !== null && tone !== "info") entries = entries.filter((old) => old.dialog !== dialog);
   // Three at most: the newest replaces the oldest.
@@ -174,7 +180,7 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
       onPointerLeave={(event) => !event.currentTarget.contains(document.activeElement) && hold(entry, false)}
       onFocus={() => hold(entry, true)}
       onBlur={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && !event.currentTarget.matches(":hover") && hold(entry, false)}
-      className={cn("flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-sm animate-in fade-in-0", entry.tone === "error" && "border-destructive/40", className)}
+      className={cn("relative flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-sm animate-in fade-in-0 has-[[data-toast-chat]:hover]:bg-muted", entry.tone === "error" && "border-destructive/40", className)}
     >
       {entry.tone === "error" ? (
         <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -184,7 +190,30 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
         <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
       )}
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <p className={cn("font-medium", entry.tone === "error" && "text-destructive")}>{entry.title}</p>
+        <p className={cn("font-medium", entry.tone === "error" && "text-destructive")}>
+          {entry.chat ? (
+            // Its area is the whole card's, under the buttons.
+            <AppLink
+              href={entry.chat.href}
+              title="Open the chat"
+              data-toast-chat=""
+              onClick={() => {
+                entry.chat?.onOpen?.();
+                dismissAfterClick(entry.id);
+              }}
+              className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
+            >
+              {entry.title}
+            </AppLink>
+          ) : (
+            entry.title
+          )}
+        </p>
+        {entry.preview ? (
+          <p className="mt-0.5 truncate text-muted-foreground">
+            <InlineMarkdown text={entry.preview} />
+          </p>
+        ) : null}
         {entry.description ? <p className="mt-0.5 text-muted-foreground">{entry.description}</p> : null}
         {entry.actions.length ? (
           <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">
@@ -199,7 +228,7 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
                     action.onClick();
                   }}
                   className={cn(
-                    "inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
+                    "relative z-10 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-3.5 [&_svg]:shrink-0",
                     action.primary ? "border border-border bg-background shadow-xs hover:bg-muted" : "text-foreground hover:bg-muted",
                   )}
                 >
@@ -215,7 +244,7 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
         type="button"
         onClick={() => dismissAfterClick(entry.id)}
         aria-label="Dismiss"
-        className="-m-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="relative z-10 -m-2 flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <X className="size-4" />
       </button>

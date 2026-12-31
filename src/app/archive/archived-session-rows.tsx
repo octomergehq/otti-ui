@@ -8,11 +8,13 @@ import { Link } from "@richie-router/react";
 import { ArchiveRestore, Bot, GitMerge, Loader2, MessageSquare, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { OwnerInitial } from "@/app/sidebar/row-parts";
 import { AppLink, teamStatusPresentation } from "@/app/teams/team-ui";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import { sessionExecutionOf, sessionStatusIndicator } from "../../../shared/session-execution";
 import type { BranchReview } from "../../../shared/branch-state";
 import type { ArchivedSession, ArchivedTeammateSession } from "../../../contract";
@@ -59,8 +61,14 @@ export function RowExtra({ review, subagents, asks }: { review: BranchReview | n
     );
   if (asks)
     parts.push(
-      <span key="asks" className="truncate text-violet-700 dark:text-violet-400" title={asks.text}>
-        {asks.kind === "question" ? `Asks you: ${asks.text}` : asks.text}
+      <span key="asks" className="truncate text-violet-700 dark:text-violet-400" title={markdownPlainText(asks.text)}>
+        {asks.kind === "question" ? (
+          <>
+            Asks you: <InlineMarkdown text={asks.text} />
+          </>
+        ) : (
+          asks.text
+        )}
       </span>,
     );
   if (!parts.length) return null;

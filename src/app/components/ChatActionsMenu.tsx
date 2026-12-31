@@ -534,7 +534,7 @@ export function ChatActionsMenu({
       ) : null}
       {/* A main session moves to Done and archives with its sub-agents; a sub-agent has neither of its own. */}
       {isMain && !archived ? (
-        <MenuItem icon={done ? <Undo2 /> : <CheckCheck />} shortcut="D" onSelect={() => (done ? bringChatsBack : moveChatsToDone)([{ id: chat.id, name: displayName }])}>
+        <MenuItem icon={done ? <Undo2 /> : <CheckCheck />} shortcut="D" onSelect={() => (done ? bringChatsBack : moveChatsToDone)([{ id: chat.id, name: displayName, target: chat.target }])}>
           {done ? "Bring back" : "Move to Done"}
         </MenuItem>
       ) : null}

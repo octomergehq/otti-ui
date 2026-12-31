@@ -14,6 +14,7 @@
 import { useEffect, useRef, type DragEvent } from "react";
 import { folderWay, moveChats, moveFolder, moveProject, placeOfFolder, type MovableChat, type MovableProject } from "@/app/folders/folders";
 import { projectOrderScope } from "@/app/components/SidebarOrdering";
+import type { SessionTarget } from "../../../shared/session-target";
 import { folderGroupKey, holdsChatOf, moveFolderRefusal, moveProjectRefusal, type FolderParent, type FolderTree, type SidebarFolder } from "../../../shared/sidebar-folders";
 import type { HoldDrag } from "./hold-drag";
 import { sessionDisplayName } from "./list-data";
@@ -22,7 +23,7 @@ import { useStableCallback } from "./list-stability";
 
 /** A chat's row as something to move. `home`: the group it is in without a folder; `projectId`: the user's project it is in;
  * `own`: the user's, not a teammate's. */
-export type ListedChat = MovableChat & { key: string; folderId: string | null; home: string; projectId: string | null; own: boolean; done: boolean };
+export type ListedChat = MovableChat & { key: string; folderId: string | null; home: string; projectId: string | null; own: boolean; done: boolean; target?: SessionTarget };
 
 type Item =
   | { kind: "chats"; chats: readonly ListedChat[] }
@@ -60,7 +61,7 @@ export function chatOf(row: RowEntry): ListedChat | null {
   if (row.nested || session.parentSessionId || (session.kind === "own" && session.archive)) return null;
   const projectId = session.kind === "teammate" ? session.readerProjectId : session.target.type === "project" ? session.target.projectId : null;
   const home = session.kind === "teammate" ? (session.group ?? session.readerProjectId ?? WORKSPACE_GROUP) : (projectId ?? WORKSPACE_GROUP);
-  return { key: row.key, id: session.id, name: sessionDisplayName(session), folderId: session.folderId ?? null, home, projectId, own: session.kind === "own", done: session.kind === "own" && !!session.done };
+  return { key: row.key, id: session.id, name: sessionDisplayName(session), folderId: session.folderId ?? null, home, projectId, own: session.kind === "own", done: session.kind === "own" && !!session.done, target: session.kind === "own" ? session.target : undefined };
 }
 
 /** What a row is to a drag; null for one that isn't moved. */

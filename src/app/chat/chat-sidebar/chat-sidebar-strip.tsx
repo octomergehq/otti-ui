@@ -28,6 +28,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
 import { ArrowDown, ArrowUp, Bot, Check, Circle, FileImage, FileText, Files, Gauge, Inbox, ListChecks, MessageCircleQuestion, Pin, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
@@ -507,7 +508,9 @@ export function ChatSidebarStrip({
                     {todos.due.slice(0, CARD_ROWS).map((text, index) => (
                       <li key={index} className="flex min-w-0 items-center gap-1.5">
                         <Circle className={cn("size-3 shrink-0", TONE.ask)} aria-hidden="true" />
-                        <span className="min-w-0 truncate text-foreground">{text}</span>
+                        <span className="min-w-0 truncate text-foreground">
+                          <InlineMarkdown text={text} />
+                        </span>
                       </li>
                     ))}
                     {todos.due.length > CARD_ROWS ? <li className="pl-[18px]">and {todos.due.length - CARD_ROWS} more</li> : null}

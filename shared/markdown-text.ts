@@ -10,6 +10,8 @@
  *   text part of a question email.
  * - `parseMarkdown`: the syntax tree, for a renderer of its own (the question
  *   email's HTML part).
+ * - `quickTree`: the same tree for a text that has one in a moment, such as a
+ *   to-do's words on one line (src/components/ui/inline-markdown.tsx).
  */
 import { Lexer, type Token } from "marked";
 import { fromMarkdown } from "mdast-util-from-markdown";
@@ -88,7 +90,7 @@ export function formatsInAMoment(markdown: string): boolean {
 export const parseMarkdown = (markdown: string): MarkdownNode => fromMarkdown(markdown, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
 
 /** The syntax tree of a text that has one in a moment; null for any other, which reads as it was typed. */
-function quickTree(markdown: string): MarkdownNode | null {
+export function quickTree(markdown: string): MarkdownNode | null {
   if (!formatsInAMoment(markdown)) return null;
   try {
     return parseMarkdown(markdown);

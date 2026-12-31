@@ -92,6 +92,7 @@ import { requestQuestions } from "./pending-requests";
 import { describeMessageWorkerMove, withoutWorkerNames } from "../../../shared/message-origin";
 import { isMcpToolOutput } from "../../../shared/mcp-apps";
 import { remediationHeadLabel, workspaceIncidentKindProse } from "../../../shared/workspace-remediation";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { artifactFileUrl } from "@/lib/worker-file";
@@ -1675,7 +1676,7 @@ function UserTodosResultView({ result, toolInput }: { result: UserTodosResult; t
       <ul className="mt-1 list-disc space-y-0.5 pl-4">
         {result.open.map((todo, index) => (
           <li key={index}>
-            {todo.text}
+            <InlineMarkdown text={todo.text} />
             {typeof todo.untilMerged === "string" ? <span className="text-muted-foreground"> until {todo.untilMerged} is merged or closed</span> : null}
             {details.has(todo.text) ? <TodoDetails text={details.get(todo.text)!} /> : null}
           </li>

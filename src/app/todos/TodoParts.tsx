@@ -1,32 +1,16 @@
 /** What an entry of the user's to-do list is made of wherever it shows: the circle that ticks it off, and its menu. */
-import type { MouseEvent, ReactNode, RefObject } from "react";
+import type { MouseEvent, RefObject } from "react";
 import { BellRing, Circle, CircleCheck, GitPullRequest, MessageCircleOff, MoreHorizontal } from "lucide-react";
-import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { MenuItem, RowMenu, useRowMenu } from "@/app/sidebar/menu";
 import { TONE } from "@/app/sidebar/tones";
 import { cn } from "@/lib/utils";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import type { TodoEntry } from "../../../shared/user-todos";
 import { bringTodoBack, finishTodo } from "./todos";
 
 /** A small button of an entry, above the link that covers its row. */
 export const ENTRY_BUTTON =
   "relative z-10 flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground dark:text-slate-300 dark:hover:bg-foreground/[0.12] touch:size-9 [&_svg]:size-3.5 touch:[&_svg]:size-4";
-
-/** An entry's words with a mark after them, which stands on the line of the last word: alone on the next it would say nothing. A long
- * last word may break itself, and has the mark where it ends. */
-export function MarkedText({ text, mark }: { text: string; mark: ReactNode }) {
-  const last = text.lastIndexOf(" ") + 1, tied = text.length - last <= 18;
-  return (
-    <>
-      {tied ? text.slice(0, last) : text}
-      <span className="whitespace-nowrap">
-        {tied ? text.slice(last) : null}
-        {"\u00a0"}
-        {mark}
-      </span>
-    </>
-  );
-}
 
 /** A second click this soon, and this near the first, is a double-click's: the entry has gone, and what slid under the pointer in
  * its place wasn't meant. */
@@ -55,7 +39,7 @@ export function TodoCircle({ entry, className }: { entry: TodoEntry; className?:
       }}
       // A key held down ticks one off, not all.
       onKeyDown={(event) => event.repeat && event.preventDefault()}
-      aria-label={`${tickWords(entry)}: ${entry.text}`}
+      aria-label={`${tickWords(entry)}: ${markdownPlainText(entry.text)}`}
       title={entry.continues ? "Mark as done and tell the agent" : tickWords(entry)}
       className={cn("group/tick relative z-10 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 touch:size-9", entry.snoozedUntil ? TONE.dim : TONE.ask, className)}
     >
@@ -68,7 +52,7 @@ export function TodoCircle({ entry, className }: { entry: TodoEntry; className?:
 /** What there is to do with an entry, in words. `row`: what takes the focus back once the menu closes. */
 export function TodoMenuButton({ entry, row }: { entry: TodoEntry; row: RefObject<HTMLElement | null> }) {
   const menu = useRowMenu(row);
-  const label = `More for “${entry.text}”`;
+  const label = `More for “${markdownPlainText(entry.text)}”`;
   const button = (
     <button type="button" aria-label={label} aria-haspopup="menu" title="More" onClick={menu.mounted ? undefined : () => menu.onOpenChange(true)} className={ENTRY_BUTTON}>
       <MoreHorizontal />
@@ -97,11 +81,4 @@ export function TodoMenuButton({ entry, row }: { entry: TodoEntry; row: RefObjec
       ) : null}
     </RowMenu>
   );
-}
-
-/** A session's page, for an entry's links: its chat's, or that of the one that asks. */
-export function sessionDestination({ sessionId, projectId, branchName }: TodoEntry["opens"]) {
-  return projectId !== null && branchName !== null
-    ? ({ to: APP_ROUTE_PATHS.branchChat, params: { projectId, branchName, sessionId } } as const)
-    : ({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId } } as const);
 }

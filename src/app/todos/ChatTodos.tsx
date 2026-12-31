@@ -8,6 +8,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef } from "react";
 import { ChevronDown, ChevronRight, Inbox } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { useOptionalChatSidePanel } from "@/app/chat/chat-side-panel";
 import { TONE } from "@/app/sidebar/tones";
@@ -18,7 +19,7 @@ import { markSeen, SEEN_AFTER_MS } from "./seen";
 import { SnoozeButton } from "./SnoozeMenu";
 import { backShort } from "./times";
 import { TodoDetails } from "./TodoDetails";
-import { dropDoubleClick, ENTRY_BUTTON, MarkedText, TodoCircle, TodoMenuButton } from "./TodoParts";
+import { dropDoubleClick, ENTRY_BUTTON, TodoCircle, TodoMenuButton } from "./TodoParts";
 import { useChatTodos, useTodos, type ChatTodos as Todos } from "./todos";
 
 const NONE: readonly TodoEntry[] = [];
@@ -65,7 +66,9 @@ function TodosBanner({ todos: { due, snoozed }, onOpen }: { todos: Todos; onOpen
     >
       <Inbox aria-hidden="true" className={cn("size-4 shrink-0", due.length ? TONE.ask : TONE.dim)} />
       <span className="shrink-0 text-muted-foreground tabular-nums">{due.length ? (due.length > 1 ? `${due.length} to-dos` : "To-do") : snoozed.length > 1 ? `${snoozed.length} snoozed` : "Snoozed"}</span>
-      <span className={cn("min-w-0 flex-1 truncate font-semibold", due.length ? "text-foreground" : "text-muted-foreground")}>{first.text}</span>
+      <span className={cn("min-w-0 flex-1 truncate font-semibold", due.length ? "text-foreground" : "text-muted-foreground")}>
+        <InlineMarkdown text={first.text} />
+      </span>
       {first.snoozedUntil ? <span className="shrink-0 text-muted-foreground tabular-nums">{backShort(first.snoozedUntil)}</span> : null}
       <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
     </button>
@@ -142,10 +145,12 @@ function Todo({ entry, unfolded }: { entry: TodoEntry; unfolded: boolean }) {
           onClick={() => unfold(entry.id, !open)}
           className={cn(words, "w-full cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60")}
         >
-          <MarkedText text={entry.text} mark={<ChevronRight aria-hidden="true" className={cn("inline-block size-3.5 align-[-0.2em] text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />} />
+          <InlineMarkdown text={entry.text} mark={<ChevronRight aria-hidden="true" className={cn("inline-block size-3.5 align-[-0.2em] text-muted-foreground transition-transform motion-reduce:transition-none", open && "rotate-90")} />} />
         </button>
       ) : (
-        <p className={words}>{entry.text}</p>
+        <p className={words}>
+          <InlineMarkdown text={entry.text} />
+        </p>
       )}
       <span className="flex items-start">
         {until ? <span className="shrink-0 py-1 pr-1.5 text-[11px] text-muted-foreground tabular-nums touch:py-2.5">{backShort(until)}</span> : null}

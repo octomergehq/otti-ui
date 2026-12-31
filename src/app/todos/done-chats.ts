@@ -7,13 +7,15 @@
 import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { countChats } from "@/app/chat-counts";
+import { getChatSessionHref } from "@/app/chat/session-navigation";
 import { hideUnseen, openChatNow } from "@/app/components/chat-attention";
 import { moveToDoneInLists } from "@/app/folders/folders";
 import { toast } from "@/components/ui/toast";
+import type { SessionTarget } from "../../../shared/session-target";
 import { hideTodosOf } from "./todos";
 
-/** A chat to move, by its main session. */
-export type MovingChat = { id: string; name: string };
+/** A chat to move, by its main session; `target`: where it works, for a toast about it alone to open it. */
+export type MovingChat = { id: string; name: string; target?: SessionTarget };
 
 /** Everything that says which chats are done or need the user. The change feed refreshes it too, a moment later. */
 const refresh = () => Promise.all([["getRecentChats"], ["getUnseenChats"], ["getTodos"], ["getProjects"], ["getProject"], ["getProjectChats"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
@@ -29,6 +31,11 @@ async function send(ids: readonly string[], to: "done" | "listed" | "undo") {
 /** What a toast is about: what is said next of the same chats takes its place. */
 const topicOf = (ids: readonly string[]) => `done:${[...ids].sort().join(",")}`;
 const named = (chats: readonly MovingChat[], count = chats.length) => (count === 1 && chats.length === 1 ? chats[0]!.name : countChats(count));
+/** The chat a toast about one of them opens. */
+const chatOf = (chats: readonly MovingChat[], ids: readonly string[]) => {
+  const target = ids.length === 1 ? chats.find((chat) => chat.id === ids[0])?.target : undefined;
+  return target && { href: getChatSessionHref(target, ids[0]!) };
+};
 const failed = (what: string, ids: readonly string[], cause: unknown) => {
   void refresh();
   toast.error(what, apiErrorMessage(cause, "Please try again."), topicOf(ids));
@@ -58,9 +65,10 @@ async function move(chats: readonly MovingChat[]) {
         description: atWork.length ? `${countChats(atWork.length)} ${one ? "is" : "are"} still at work and ${one ? "stays" : "stay"}.` : undefined,
         actions: [{ label: "Undo", onClick: () => void undo(done) }],
         topic: topicOf(done),
+        chat: chatOf(chats, done),
       });
     else if (atWork.length)
-      toast(one ? `${chats.find((chat) => chat.id === atWork[0]!.sessionId)?.name ?? "The chat"} is still at work` : `${countChats(atWork.length)} are still at work`, { tone: "info", description: `Move ${one ? "it" : "them"} once ${one ? "its" : "their"} agents have finished.` });
+      toast(one ? `${chats.find((chat) => chat.id === atWork[0]!.sessionId)?.name ?? "The chat"} is still at work` : `${countChats(atWork.length)} are still at work`, { tone: "info", description: `Move ${one ? "it" : "them"} once ${one ? "its" : "their"} agents have finished.`, chat: chatOf(chats, atWork.map((result) => result.sessionId)) });
     if (refused) toast.error("A chat was not moved", refused.error);
   } catch (cause) {
     failed(`Could not move ${named(chats)} to Done`, ids, cause);
@@ -72,7 +80,7 @@ async function bringBack(chats: readonly MovingChat[]) {
   try {
     await send(ids, "listed");
     await refresh();
-    toast(`${named(chats)} ${chats.length === 1 ? "is" : "are"} back in your list`, { topic: topicOf(ids) });
+    toast(`${named(chats)} ${chats.length === 1 ? "is" : "are"} back in your list`, { topic: topicOf(ids), chat: chatOf(chats, ids) });
   } catch (cause) {
     failed(`Could not bring ${named(chats)} back`, ids, cause);
   }

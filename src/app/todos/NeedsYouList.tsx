@@ -20,8 +20,9 @@ import { rowAge, rowAgeWords, useMinuteClock } from "@/app/sidebar/row-age";
 import { ROW_HEIGHT, UnseenMark } from "@/app/sidebar/row-parts";
 import { SELECTED_ROW } from "@/app/sidebar/tones";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { cn } from "@/lib/utils";
-import { markdownPlainLines } from "../../../shared/markdown-text";
+import { markdownPlainLines, markdownPlainText } from "../../../shared/markdown-text";
 import { sessionTableSearchWords } from "../../../shared/session-table";
 import type { TodoEntry } from "../../../shared/user-todos";
 import { selectTodo } from "./details";
@@ -29,8 +30,8 @@ import { useFoldedChats } from "./folded";
 import { useKeyboardStays } from "./keyboard";
 import { SnoozeButton } from "./SnoozeMenu";
 import { backShort, backWords } from "./times";
-import { dropDoubleClick, ENTRY_BUTTON, MarkedText, sessionDestination, TodoCircle, TodoMenuButton } from "./TodoParts";
-import { useTodos } from "./todos";
+import { dropDoubleClick, ENTRY_BUTTON, TodoCircle, TodoMenuButton } from "./TodoParts";
+import { sessionDestination, useTodos } from "./todos";
 
 const NO_NAME = "New Chat";
 
@@ -71,7 +72,7 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
   const words = sessionTableSearchWords(search);
   const found = words.length
     ? entries.filter((entry) => {
-        const text = `${entry.text} ${entry.details ?? ""} ${entry.name ?? NO_NAME} ${entry.projectId === null ? "" : label(entry.projectId)}`.toLowerCase();
+        const text = `${markdownPlainText(entry.text)} ${entry.details ?? ""} ${entry.name ?? NO_NAME} ${entry.projectId === null ? "" : label(entry.projectId)}`.toLowerCase();
         return words.every((word) => text.includes(word));
       })
     : entries;
@@ -237,7 +238,7 @@ function Entry({ entry, now }: { entry: TodoEntry; now: Date }) {
     text.selectNodeContents(words.current);
     const end = [...text.getClientRects()].at(-1), cover = buttons.current.getBoundingClientRect();
     const cut = words.current.scrollHeight > words.current.clientHeight + 1 || (end && end.right > cover.left && end.bottom > cover.top);
-    link.current.title = [cut ? entry.text : null, entry.details ? markdownPlainLines(entry.details) : null].filter(Boolean).join("\n\n");
+    link.current.title = [cut ? markdownPlainText(entry.text) : null, entry.details ? markdownPlainLines(entry.details) : null].filter(Boolean).join("\n\n");
   };
   return (
     <li data-row="todo" className={cn(ROW, "items-start gap-1.5 py-[5px] pr-2.5 pl-[calc(var(--inset)+22px)] text-xs leading-[18px] has-[:focus-visible]:bg-muted has-[[data-state=open]]:bg-muted touch:gap-0 touch:py-2.5 touch:pr-0 touch:pl-[calc(var(--inset)+14px)] touch:text-sm touch:leading-5")}>
@@ -252,7 +253,7 @@ function Entry({ entry, now }: { entry: TodoEntry; now: Date }) {
           className={cn("min-w-0 flex-1 outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring/60 focus-visible:after:ring-inset", until && "text-muted-foreground")}
         >
           <span ref={words} className="line-clamp-4 [overflow-wrap:anywhere]">
-            {entry.details ? <MarkedText text={entry.text} mark={<TextAlignStart aria-label="with details" className="ml-0.5 inline-block size-3 align-[-0.1em] text-muted-foreground" />} /> : entry.text}
+            <InlineMarkdown text={entry.text} mark={entry.details ? <TextAlignStart aria-label="with details" className="ml-0.5 inline-block size-3 align-[-0.1em] text-muted-foreground" /> : undefined} />
           </span>
         </Link>
         {until ? (

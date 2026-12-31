@@ -19,6 +19,7 @@ import { Bot, CircleCheck, CornerLeftUp, ListTree, Loader2, MessageCircleQuestio
 import { api } from "@/api/client";
 import { useAccount } from "@/app/account-scope";
 import { Button } from "@/components/ui/button";
+import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { Progress } from "@/components/ui/progress";
 import { FEED_BACKUP_MS } from "@/lib/feed-backup";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ import { AppLink, relativeTime, shortRelativeTime } from "@/app/teams/team-ui";
 import { formatTokens, formatUsd } from "@/app/usage/format";
 import { usageAllUnpriced, useSessionUsageQuery } from "@/app/usage/SessionUsageDialog";
 import { MODEL_EFFORT_LABELS, isModelEffort } from "@ricsam/r5d-api/model-efforts";
+import { markdownPlainText } from "../../../../shared/markdown-text";
 import { validatePlan } from "../../../../shared/plan-parser";
 import { sessionExecutionOf, sessionStatusIndicator } from "../../../../shared/session-execution";
 import type { SessionTarget } from "../../../../shared/session-target";
@@ -498,8 +500,8 @@ function AskingLine({ subagent, readOnly, waitingFor, onOpen }: { subagent: Chat
     <div className="mt-1.5 space-y-1.5">
       <p className="flex min-w-0 items-baseline gap-1.5 text-xs leading-4">
         <span className="shrink-0 font-medium text-violet-700 dark:text-violet-400">Asks you</span>
-        <span className="min-w-0 truncate text-foreground" title={subagent.asks ?? undefined}>
-          {subagent.asks ?? "Waiting for your answer"}
+        <span className="min-w-0 truncate text-foreground" title={subagent.asks ? markdownPlainText(subagent.asks) : undefined}>
+          {subagent.asks ? <InlineMarkdown text={subagent.asks} /> : "Waiting for your answer"}
         </span>
       </p>
       <Button

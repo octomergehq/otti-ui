@@ -4,6 +4,7 @@ import { Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MenuCaption, MenuItem, RowMenu, useRowMenu } from "@/app/sidebar/menu";
+import { markdownPlainText } from "../../../shared/markdown-text";
 import { SNOOZE_MAX_DAYS, type TodoEntry } from "../../../shared/user-todos";
 import { backWords, clockTime, localInput, snoozeTimes } from "./times";
 import { snoozeTodo } from "./todos";
@@ -17,7 +18,7 @@ export function SnoozeButton({ entry, row, className }: { entry: TodoEntry; row:
   const button = (
     <button
       type="button"
-      aria-label={`Snooze “${entry.text}”`}
+      aria-label={`Snooze “${markdownPlainText(entry.text)}”`}
       aria-haspopup="menu"
       title={entry.snoozedUntil ? `Snoozed ${backWords(entry.snoozedUntil, now)}` : "Snooze"}
       onClick={menu.mounted ? undefined : () => menu.onOpenChange(true)}
