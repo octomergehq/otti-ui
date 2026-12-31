@@ -43,6 +43,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useLasting } from "@/platform-hooks/use-lasting";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { branchPageHref } from "@/app/branch/branch-views";
 import { chooseNewChatFolder, chooseNewChatSelection } from "@/app/chat/new-chat-selection";
 import { chatsListed, useChatGone } from "@/app/chat/deleted-chats";
 import { toast } from "@/components/ui/toast";
@@ -84,7 +85,7 @@ import { SectionRow } from "./SectionRow";
 import { useTodos } from "@/app/todos/todos";
 import { formatSections, KEPT_DONE, listSections, parseSections, REST_SECTION, sectionGroupKey, sectionOfGroup, DONE_GROUP } from "../../../shared/sidebar-sections";
 import { sessionTableSearchWords } from "../../../shared/session-table";
-import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamProjectGroupKey, teamProjectName, teamProjectNames, teamProjectOfGroup } from "../../../shared/teams";
+import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamBranchPath, teamProjectGroupKey, teamProjectName, teamProjectNames, teamProjectOfGroup } from "../../../shared/teams";
 import { BranchHeadingRow, ElsewhereRow, NewProjectRow, QuietRow, SearchMessagesRow, SubagentsMoreRow } from "./QuietRows";
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
@@ -209,7 +210,7 @@ export function SessionList({
   const activeTeamSessionId = activeTeamSession?.sessionId;
   const navigate = useNavigate();
   const openHref = useOpenHref();
-  const { pathname, left } = useSidebarPage();
+  const { pathname, params, left } = useSidebarPage();
   const phone = useSidebarLayout() === "phone";
   const attention = useChatAttention();
   const { entries: todos } = useTodos();
@@ -747,7 +748,11 @@ export function SessionList({
   // The list's one tab stop: the row the keyboard was last on, else the open session's, else the first.
   const rowByKey = useMemo(() => new Map((model?.rows ?? []).map((row) => [row.key, row])), [model]);
   const rowKeys = useMemo(() => (model?.rows ?? []).flatMap((row) => (isTreeRow(row) ? [row.key] : [])), [model]);
-  const activeKey = model?.rows.find((row) => row.kind === "session" && (row.session.id === activeSessionId || row.session.id === activeTeamSessionId))?.key;
+  // A branch's heading is the open one while its page or a view of it (Code, Git, Shell, Settings) shows; a chat on the
+  // branch marks its own row instead. A team's page of a branch is at `…/<repository key>/tree/<branch>`.
+  const branchShown = (row: RowEntry) =>
+    row.kind === "branch" && (row.team ? params._splat === `${row.team.repositoryKey}/tree/${row.branchName}` : params.projectId === row.projectId && params.branchName === row.branchName && !params.sessionId);
+  const activeKey = model?.rows.find((row) => (row.kind === "session" && (row.session.id === activeSessionId || row.session.id === activeTeamSessionId)) || branchShown(row))?.key;
   const keyboard = useRowsKeyboard(rowKeys, activeKey);
   const tabStopKey = keyboard.tabStopKey;
   // A row that leaves its place, put in a folder or deleted, leaves the keyboard to the row now there.
@@ -1015,6 +1020,8 @@ export function SessionList({
             tabStop={tabStop}
             projectId={row.projectId}
             branchName={row.branchName}
+            href={row.team ? teamBranchPath(row.team.slug, row.team.repositoryKey, row.branchName) : branchPageHref(row.projectId, row.branchName)}
+            current={branchShown(row)}
             own={row.own}
             facts={facts}
             branch={branchRowOf(row.branchName, facts)}

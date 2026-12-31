@@ -87,7 +87,8 @@ export type RowEntry =
     }
   /** A sub-agents' group's "n more": how many it shows of the rest (`count`, of `remaining`). */
   | { kind: "subagents-more"; key: string; parentKey: string; sessionId: string; level: number; tree: Pick<TreePlace, "depth" | "last">; count: number; remaining: number }
-  | { kind: "branch"; key: string; parentKey: string; level: number; projectId: string; branchName: string; own: boolean }
+  /** `team`: in a repository the user has no project for, the team whose page of the branch the heading opens. */
+  | { kind: "branch"; key: string; parentKey: string; level: number; projectId: string; branchName: string; own: boolean; team?: { slug: string; repositoryKey: string } }
   /** "n more": what it pages (`page`), how many it adds and how many are left. */
   | { kind: "more"; key: string; parentKey?: string; level: number; page: PageTarget; count: number; remaining: number }
   /** Says of an open group with nothing left in it where its chats are (`elsewhereWords`). */
@@ -426,7 +427,10 @@ export function buildListModel(input: ListModelInput): ListModel {
       for (const [branchName, sessions] of branches) {
         if (!sessions.length) continue;
         const heading = `${key}/b:${branchName}`;
-        rows.push({ kind: "branch", key: heading, parentKey: key, level, projectId, branchName, own: sessions.some((session) => session.kind === "own") });
+        // Without a project of the user's there is no branch page of theirs: the team its first chat is read through has one.
+        const mate = group.projectId === null ? sessions.find((session) => session.kind === "teammate") : undefined;
+        const team = mate && { slug: mate.team.slug, repositoryKey: mate.repositoryKey };
+        rows.push({ kind: "branch", key: heading, parentKey: key, level, projectId, branchName, own: sessions.some((session) => session.kind === "own"), team });
         for (const root of sessions) conversation(root, { level, context: "branch", keyPrefix: `${key}/`, parentKey: heading });
         // Paged by branch: each heading has its own "n more".
         const total = totals.get(branchName) ?? sessions.length;

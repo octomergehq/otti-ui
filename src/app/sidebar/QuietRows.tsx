@@ -1,8 +1,8 @@
 /**
  * The list's other rows: the quiet rows in the list's muted tone, with nothing on hover ("10 more", "Start a new chat",
  * "Search messages for …", and in All projects the archived projects' group, "All archived work…" and "New project"), and the heading of a
- * branch in the grouping by branch, the one place in the list where a branch's name is, with its git mark, New chat
- * and the branch's menu.
+ * branch in the grouping by branch, the one place in the list where a branch's name is, which opens the branch's page, with
+ * its git mark, New chat and the branch's menu.
  */
 import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { chooseNewChatSelection } from "@/app/chat/new-chat-selection";
+import { AppLink } from "@/app/teams/team-ui";
 import { BranchName } from "./BranchName";
 import { useBranchMenu } from "./BranchMenu";
 import { branchGitMark, type BranchRowState } from "./branch-state";
@@ -19,7 +20,7 @@ import { branchProcessKey, useProcessCounts } from "./processes";
 import { TreeLines } from "@/app/sessions/table-row-parts";
 import { COLUMN, GitMarkView, gitMarkWidth, HOVER_BUTTON, Indent, lineReach, Mark, PLACE, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, nameRoom, ownClick, roomStyle } from "./row-parts";
 import { useRowActions, type BranchFacts } from "./rows-context";
-import { QUIET_TEXT, TONE } from "./tones";
+import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { openCloseKeys } from "./tree-keyboard";
 
 type RowFocus = { rowKey: string; parentKey?: string; tabStop: boolean; onFocusRow: (key: string) => void };
@@ -230,7 +231,8 @@ const HEADING_HOVER_ROOM = 52;
 /**
  * A branch's heading in the grouping by branch: its name in the monospace face, shortened namespace-first
  * where it doesn't fit, and its git mark in the last place, from what the list knows of the branch (`branch`,
- * `facts`). On hover New chat, which opens the New chat page on the branch, and the branch's menu, mounted while it shows,
+ * `facts`). A click opens the branch's page (`href`), and the heading shows as the open one while that page does
+ * (`current`). On hover New chat, which opens the New chat page on the branch, and the branch's menu, mounted while it shows,
  * take the row's end, and the git mark gives way to them. A branch only teammates have here is a heading without
  * either.
  */
@@ -241,6 +243,8 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
   tabStop,
   projectId,
   branchName,
+  href,
+  current,
   own,
   facts,
   branch,
@@ -252,6 +256,9 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
   tabStop: boolean;
   projectId: string;
   branchName: string;
+  /** The branch's page: the user's own, or a team's in a repository they have no project for. */
+  href: string;
+  current: boolean;
   own: boolean;
   facts: BranchFacts;
   branch: BranchRowState;
@@ -259,6 +266,7 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
   const actions = useRowActions();
   const navigate = useNavigate();
   const element = useRef<HTMLDivElement>(null);
+  const link = useRef<HTMLAnchorElement>(null);
   const menu = useRowMenu(element);
   const git = own ? branchGitMark(branch, { working: facts.busy > 0 }) : null;
   const gitPlace = git ? { right: PLACE.git.right, width: gitMarkWidth(git) } : null;
@@ -272,29 +280,42 @@ export const BranchHeadingRow = memo(function BranchHeadingRow({
       ref={element}
       role="treeitem"
       aria-level={level + 1}
+      aria-selected={current}
       aria-label={[`Branch ${branchName}`, git?.label].filter(Boolean).join(", ")}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""
       data-row-key={rowKey}
       data-parent-key={parentKey}
+      data-selected={current || undefined}
       data-menu={menu.open ? "open" : undefined}
-      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "mt-1 first:mt-0", own && "touch:[--row-menu:62px]")}
+      className={cn(ROW_FRAME, ROW_HEIGHT.heading, "mt-1 first:mt-0", own && "touch:[--row-menu:62px]", current && SELECTED_ROW)}
       style={roomStyle(room, own ? Math.max(room, HEADING_HOVER_ROOM) : room)}
       onFocus={() => actions.onRowFocus(rowKey)}
+      // A tap on the row's own surface, outside its link: on a phone the list's padding is a transparent border of the
+      // row (list.css).
+      onClick={(event) => {
+        if (event.target === event.currentTarget) link.current?.click();
+      }}
       onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || !own) return;
-        if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter") {
+          event.preventDefault();
+          link.current?.click();
+        } else if (own && (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey))) {
           event.preventDefault();
           menu.onOpenChange(true);
         }
       }}
     >
+      <AppLink ref={link} href={href} tabIndex={-1} aria-hidden="true" draggable={false} title={branchName} aria-current={current ? "page" : undefined} className="absolute inset-0 rounded-md">
+        {null}
+      </AppLink>
       <Indent level={level} />
       <RowIcon>
         <GitBranch className={cn(ROW_ICON, TONE.dim)} aria-hidden="true" />
       </RowIcon>
-      <span className="min-w-0 flex-1 pl-0.5 pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] mouse:group-hover/row:pr-(--room-hover) mouse:group-focus-visible/row:pr-(--room-hover) mouse:group-data-[menu=open]/row:pr-(--room-hover)">
-        <BranchName name={branchName} className={cn("text-[11.5px] leading-4 max-md:text-xs", TONE.t2)} />
+      <span className="pointer-events-none min-w-0 flex-1 pl-0.5 pr-[calc(var(--room,6px)_+_var(--row-menu,0px))] mouse:group-hover/row:pr-(--room-hover) mouse:group-focus-visible/row:pr-(--room-hover) mouse:group-data-[menu=open]/row:pr-(--room-hover)">
+        <BranchName name={branchName} className={cn("text-[11.5px] leading-4 max-md:text-xs", current ? TONE.t1 : TONE.t2)} />
       </span>
       {git && gitPlace ? (
         <Mark place={gitPlace} align="end" last>
