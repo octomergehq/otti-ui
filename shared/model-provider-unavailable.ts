@@ -148,13 +148,25 @@ const TEAM_MODEL_GONE_DETAIL = "Whoever it worked for left the team, removed the
 export const TEAM_MODEL_GONE_STATUS = "Send a message or resume, and the chat goes on with a model of yours.";
 export const isTeamModelGoneNotice = (value: unknown): boolean => isModelProviderFailureNotice(value) && value.code === TEAM_MODEL_GONE;
 
+/** The codes with which the server itself refused a step of an agent of Your agents (agent/your-agents/channel.ts,
+ * shared/cli-binding.ts): its computer is away, it isn't signed in there, or it can't continue this chat. Nothing
+ * reached the agent, and the notice's `error` says what happened and what to do, in whole sentences. */
+const AGENT_REFUSAL_CODES: readonly string[] = ["agent_session_host_unavailable", "agent_host_unavailable", "agent_daybreak_unavailable", "cli_session_unavailable"];
+export const isAgentRefusalNotice = (value: unknown): value is ModelProviderFailureNotice & { reason: "invalid_request" } =>
+  isModelProviderFailureNotice(value) && value.reason === "invalid_request" && value.compaction === undefined && AGENT_REFUSAL_CODES.includes(value.code ?? "");
+const AGENT_REFUSAL_TITLE = "The agent couldn't answer";
+/** Such a chat, as its status line and its Resume say it: why is in the chat. */
+export const AGENT_REFUSAL_STATUS = "The agent couldn't answer. Resume or send a message to try again.";
+
 /** Whether a message continues a chat that this failure stopped, without a Resume. A safety refusal is the model's answer,
- * and in a team's own chat that works for nobody any more the message brings a model of its writer's. After any other
- * failure messages wait until someone resumes. */
-export const endsWithMessage = (notice: unknown): boolean => isSafetyRefusalNotice(notice) || isTeamModelGoneNotice(notice);
+ * in a team's own chat that works for nobody any more the message brings a model of its writer's, and an agent whose
+ * computer was away reached nobody: people write again once it is back. After any other failure messages wait until
+ * someone resumes. */
+export const endsWithMessage = (notice: unknown): boolean => isSafetyRefusalNotice(notice) || isTeamModelGoneNotice(notice) || isAgentRefusalNotice(notice);
 
 export function modelProviderFailureTitle(notice: Pick<ModelProviderFailureNotice, "reason" | "unanswered" | "code"> & { compaction?: unknown }): string {
   return notice.code === TEAM_MODEL_GONE ? TEAM_MODEL_GONE_TITLE
+    : AGENT_REFUSAL_CODES.includes(notice.code ?? "") ? AGENT_REFUSAL_TITLE
     : notice.compaction ? CONTEXT_SUMMARY_FAILURE_TITLE
     : notice.reason === "no_answer" ? unansweredText(notice).title
     : modelProviderUnavailableTitle(notice);
@@ -279,6 +291,7 @@ function failureOutcome(notice: ModelProviderFailureNotice): string {
  * HTTP status or provider token, then what happens next. */
 export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): string {
   if (notice.code === TEAM_MODEL_GONE) return TEAM_MODEL_GONE_DETAIL;
+  if (isAgentRefusalNotice(notice)) return notice.error;
   if (notice.compaction) return contextSummaryDetail(notice, notice.compaction);
   if (notice.reason === "safety_refusal") return `${safetyRefusalSummary(notice.safetyRefusal ?? {})} ${safetyRefusalAction(notice.safetyRefusal ?? {})}`;
   const status = modelProviderStatus(notice);
@@ -289,6 +302,7 @@ export function modelProviderFailureDetail(notice: ModelProviderFailureNotice): 
 /** The transcript text: the title once, then the detail. */
 export function modelProviderFailureText(notice: ModelProviderFailureNotice): string {
   if (notice.code === TEAM_MODEL_GONE) return `${TEAM_MODEL_GONE_TITLE}. ${TEAM_MODEL_GONE_DETAIL}`;
+  if (isAgentRefusalNotice(notice)) return `${AGENT_REFUSAL_TITLE}. ${notice.error}`;
   if (notice.compaction) return `${CONTEXT_SUMMARY_FAILURE_TITLE}: ${contextSummaryDetail(notice, notice.compaction)}`;
   if (notice.reason === "safety_refusal") return modelProviderFailureDetail(notice);
   const cause = modelProviderUnavailableDetail(notice);

@@ -67,9 +67,7 @@ export function platformText(platform: string): string {
 
 const isWindows = (platform: string) => /^win/i.test(platform.trim());
 
-/** Where somebody types an agent's command on a host: Octomerge Connect names a program on Windows as PowerShell takes it. */
-export const terminalOf = (platform: string) => (isWindows(platform) ? "PowerShell" : "a terminal");
-/** What stands before a command there. */
+/** What stands before a command in a host's terminal (`terminalOf`, shared/agent-hosts.ts). */
 export const promptOf = (platform: string) => (isWindows(platform) ? ">" : "$");
 
 /** Whether this browser runs on Windows: people mostly connect the computer they look at the page on. */

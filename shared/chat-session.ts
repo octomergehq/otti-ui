@@ -14,16 +14,19 @@ export type SessionResumeState =
       pendingToolNames?: string[];
       recovery?: { runId: string; revision: number; epoch: number };
       /** `model_failure`: the model provider's safety check stopped the last
-       * response, or the model of a team's own chat went with the member it
-       * worked for (`teamModelGone`). A message continues either by itself;
-       * after any other failure messages wait for a Resume
-       * (`messageContinues`). */
+       * response, the model of a team's own chat went with the member it
+       * worked for (`teamModelGone`), or an agent of Your agents could not
+       * take the turn, such as one whose computer is away (`agentRefused`). A
+       * message continues each of them by itself; after any other failure
+       * messages wait for a Resume (`messageContinues`). */
       safetyRefusal?: true;
       teamModelGone?: true;
+      agentRefused?: true;
     };
 
 /** Whether a message continues the stopped chat by itself, without a Resume. */
-export const messageContinues = (state: SessionResumeState): boolean => state.resumable && (state.safetyRefusal === true || state.teamModelGone === true);
+export const messageContinues = (state: SessionResumeState): boolean =>
+  state.resumable && (state.safetyRefusal === true || state.teamModelGone === true || state.agentRefused === true);
 
 /** Why a message cannot currently continue its recipient. No continuation authority is implied. */
 export type SessionMessageBlocker =

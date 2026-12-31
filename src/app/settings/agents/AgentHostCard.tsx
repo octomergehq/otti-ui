@@ -27,11 +27,11 @@ import { toast } from "@/components/ui/toast";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { KeepAwakeField } from "@/app/components/KeepAwakeField";
 import { cn } from "@/lib/utils";
-import { AGENT_ACCOUNTS, agentSignInCommand, type AgentHostView, type AgentReport } from "../../../../shared/agent-hosts";
+import { AGENT_ACCOUNTS, agentSignInCommand, terminalOf, type AgentHostView, type AgentReport } from "../../../../shared/agent-hosts";
 import { CopyCommand, DocsLink, formatDateTime, formatRelativeTime, RowMenu, StatusBadge, TOUCH_BUTTON } from "../settings-ui";
 import { shortVersion } from "../machines/client-info";
 import { agentHostsErrorMessage, checkAgentHosts, keepAgentHostAwake } from "./agent-hosts-api";
-import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, terminalOf, YOUR_AGENTS_DOCS } from "./agent-names";
+import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder, connectorText, connectorTitle, OTTI_CONNECT, platformText, runsOttiConnect, YOUR_AGENTS_DOCS } from "./agent-names";
 import { absentText, AgentDownloadButton } from "./AgentDownload";
 import { AgentNote, ConnectionDot, HostIcon, InlineCommand, isLongCommand } from "./agent-parts";
 

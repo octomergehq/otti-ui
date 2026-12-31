@@ -95,6 +95,9 @@ export function agentSignInCommand(agent: AgentReport): string | undefined {
   return named || AGENT_SIGN_IN_COMMANDS[agent.kind];
 }
 
+/** Where somebody types that command on a host: Octomerge Connect names a program on Windows as PowerShell takes it. */
+export const terminalOf = (platform: string) => (/^win/i.test(platform.trim()) ? "PowerShell" : "a terminal");
+
 const UPPERCASE_WORDS = new Set(["gpt", "ai", "acp", "sdk"]);
 
 /**

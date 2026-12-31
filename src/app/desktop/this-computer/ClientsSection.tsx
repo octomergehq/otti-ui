@@ -251,6 +251,7 @@ function ConnectInPowerShell() {
     <div className="min-w-0 space-y-2 border-t bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
       <p>Start it in PowerShell:</p>
       {data?.connectCommand ? <CopyCommand command={connectCommandHere(data.connectCommand)} label="connect command" className="text-foreground" /> : null}
+      <p className="text-xs">It needs Node.js 18 or newer.</p>
     </div>
   );
 }

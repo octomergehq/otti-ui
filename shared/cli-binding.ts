@@ -15,6 +15,8 @@ import { AGENT_LABELS, agentOfModel, type AgentKind } from "./agent-hosts";
  *   conversation started and nothing has moved past: that agent (any of its
  *   models) continues it, on `host`, the computer its session lives on. API
  *   models may take over, for good: the session then no longer matches.
+ *   `hostId` is that computer's ID, which stays when somebody renames it; a
+ *   chat is given `host` as the computer is called now.
  * - `none`: no agent's session matches the thread; API models only.
  *
  * The server computes it from the transcript:
@@ -29,13 +31,14 @@ const agentKindSchema = z.enum(["claude-code", "codex", "antigravity"]);
 
 export const cliBindingSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("fresh") }),
-  z.object({ state: z.literal("bound"), agent: agentKindSchema, host: z.string().max(200).optional() }),
+  z.object({ state: z.literal("bound"), agent: agentKindSchema, host: z.string().max(200).optional(), hostId: z.string().max(200).optional() }),
   z.object({
     state: z.literal("none"),
     reason: z.enum(CLI_UNAVAILABLE_REASONS),
     /** The agent whose session the conversation had, when one did. */
     agent: agentKindSchema.optional(),
     host: z.string().max(200).optional(),
+    hostId: z.string().max(200).optional(),
   }),
 ]);
 export type CliBinding = z.infer<typeof cliBindingSchema>;

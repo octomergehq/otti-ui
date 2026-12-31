@@ -1,6 +1,6 @@
 import type { AgentStatus, SessionResumeState } from "../../../shared/chat-session";
 import type { CascadeResumePlan } from "../../../shared/cascade-resume";
-import { SAFETY_REFUSAL_STATUS, TEAM_MODEL_GONE_STATUS } from "../../../shared/model-provider-unavailable";
+import { AGENT_REFUSAL_STATUS, SAFETY_REFUSAL_STATUS, TEAM_MODEL_GONE_STATUS } from "../../../shared/model-provider-unavailable";
 
 export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResumeSingle: boolean, resumeState: SessionResumeState): string | null {
   if (!plan.available || !plan.kind) return null;
@@ -14,6 +14,8 @@ export function getCascadeResumeBannerMessage(plan: CascadeResumePlan, canResume
         return `The model of ${count} agents in this job is gone. Send a message to continue, or resume all together on a model of yours${notices}${singleTail}`;
       if (resumeState.resumable && resumeState.safetyRefusal)
         return `A safety check stopped the last response, and ${count} agents in this job are stopped. Send a message to continue, or resume all together${notices}${singleTail}`;
+      if (resumeState.resumable && resumeState.agentRefused)
+        return `The agent couldn't answer, and ${count} agents in this job are stopped. Send a message to continue, or resume all together${notices}${singleTail}`;
       return `Model request failed across ${count} agents in this job. Resume all together${notices}${singleTail}`;
     case "family_stop":
       return `${count} agents in this job were stopped together. Resume all together${notices}${singleTail}`;
@@ -27,7 +29,10 @@ export function getResumeBannerMessage(resumeState: SessionResumeState, status: 
   if (!resumeState.resumable) return null;
   if (resumeState.reason === "recovery") return status.status === "paused" && status.message ? status.message : "Automatic recovery has stopped. Check the saved records again, or stop the task.";
   if (resumeState.reason === "model_failure")
-    return resumeState.safetyRefusal ? SAFETY_REFUSAL_STATUS : resumeState.teamModelGone ? TEAM_MODEL_GONE_STATUS : "Model request failed. No automatic retry is scheduled. Resume explicitly to continue.";
+    return resumeState.safetyRefusal ? SAFETY_REFUSAL_STATUS
+      : resumeState.teamModelGone ? TEAM_MODEL_GONE_STATUS
+      : resumeState.agentRefused ? AGENT_REFUSAL_STATUS
+      : "Model request failed. No automatic retry is scheduled. Resume explicitly to continue.";
   // A stop that names its cause, such as a run that found no usable worker,
   // says it: selecting a worker continues that chat, which a resume
   // alone cannot. Tool calls waiting for a replay keep their own warning.

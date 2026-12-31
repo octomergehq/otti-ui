@@ -64,8 +64,9 @@ export function InlineCommand({ children }: { children: string }) {
 }
 
 /**
- * A connector's note about an agent (`AgentReport.detail`: why it can't run, what to run), as text: what it puts
- * in backticks reads as a command. Untrusted text from the person's computer, never markup.
+ * A connector's note about an agent (`AgentReport.detail`: why it can't run, what to run), or the server's why one
+ * couldn't take a turn, as text: what it puts in backticks reads as a command. Untrusted text from the person's
+ * computer, never markup.
  */
 export function AgentNote({ text, className }: { text: string; className?: string }) {
   const parts = text.split("`");

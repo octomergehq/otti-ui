@@ -3027,6 +3027,7 @@ const chatSessionSchema = z.object({
       // A model failure that a message ends by itself, without a Resume.
       safetyRefusal: z.literal(true).optional(),
       teamModelGone: z.literal(true).optional(),
+      agentRefused: z.literal(true).optional(),
     }),
   ]),
   // Requests to the user open on the selected path.

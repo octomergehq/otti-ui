@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, CloudOff, ShieldAlert } from "lucide-react";
 import type { ModelProviderFailureNotice, ModelProviderUnavailableNotice } from "../../../shared/model-provider-unavailable";
 import {
+  isAgentRefusalNotice,
   isSafetyRefusalNotice,
   modelProviderFailureDetail,
   modelProviderFailureTitle,
@@ -9,6 +10,7 @@ import {
   safetyRefusalAction,
   safetyRefusalSummary,
 } from "../../../shared/model-provider-unavailable";
+import { AgentNote } from "../settings/agents/agent-parts";
 import { useChatExpansion } from "./chat-expansion-state";
 
 /** A provider's plain text with its web addresses as links: an explanation of a refusal often names a page about it. */
@@ -42,7 +44,8 @@ export function ModelFailureCard({ notice }: { notice: ModelProviderFailureNotic
         <div className="rounded-md bg-destructive/10 p-2 text-destructive"><Icon className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="font-medium text-foreground">{title}</p>
-          {paragraphs.map((paragraph) => (
+          {/* Why an agent of Your agents couldn't take the turn is the server's own text: a command in it stands in backticks. */}
+          {isAgentRefusalNotice(notice) ? <AgentNote text={notice.error} /> : paragraphs.map((paragraph) => (
             <p key={paragraph} className="whitespace-pre-wrap break-words text-xs text-muted-foreground"><TextWithLinks text={paragraph} /></p>
           ))}
           {notice.modelId && <p className="break-words font-mono text-xs text-muted-foreground">Model: {notice.modelId}</p>}
