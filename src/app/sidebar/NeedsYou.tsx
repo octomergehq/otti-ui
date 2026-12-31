@@ -40,7 +40,7 @@ export function NeedsYouBadge({ count, className }: { count: NeedsYouTotal; clas
   );
 }
 
-/** Its button on a phone, beside the name of the Chats tab (`PhoneSidebarHead`), whose bar has no room for the number on the
+/** Its button on a phone, in the title bar of the Chats tab (`PhoneSidebarHead`), which has no room for the number on the
  * narrowest phones: the tab says it too. */
 export function PhoneNeedsYou({ on = false, onToggle }: { on?: boolean; onToggle: () => void }) {
   const { count } = useNeedsYou();

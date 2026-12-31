@@ -11,7 +11,6 @@ import { ChevronRight, TextAlignStart } from "lucide-react";
 import { api } from "@/api/client";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { PhoneSidebarHead } from "@/app/components/SidebarTabs";
-import { PhoneViewRoom } from "@/app/sidebar/ChatsHead";
 import { FindField, upToField, useFindKey } from "@/app/sidebar/FindField";
 import { PhoneNeedsYou } from "@/app/sidebar/NeedsYou";
 import { projectIcons, type Icon } from "@/app/sidebar/project-icons";
@@ -125,7 +124,6 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
       {phone ? (
         <PhoneSidebarHead tab="list" find={find}>
           <PhoneNeedsYou on onToggle={onClose} />
-          <PhoneViewRoom />
         </PhoneSidebarHead>
       ) : (
         <div className="flex shrink-0 px-2 pt-1.5 pb-0.5">{find}</div>

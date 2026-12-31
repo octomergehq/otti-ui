@@ -7,9 +7,10 @@
  * While something narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are
  * the unseen.
  *
- * On a phone it is the title bar of the Chats tab: its name, Needs you, since nothing stands over the list there, View, which
- * opens as a sheet, and the field, folded into its icon. It has no `+`: New chat is a button of its own there, New project is on
- * the Projects tab, and New folder is in View.
+ * On a phone it is the title bar of the Chats tab: its name, View, which opens as a sheet, Needs you, since nothing stands over
+ * the list there, and the field, folded into its icon. The to-do list's bar has no View, so Needs you stands after it: the
+ * button stays where it was tapped, and nothing is left empty beside it. The bar has no `+`: New chat is a button of its own on
+ * a phone, New project is on the Projects tab, and New folder is in View.
  */
 import { useEffect, useId, useState, type ReactNode, type RefObject } from "react";
 import { Link, useNavigate } from "@richie-router/react";
@@ -119,8 +120,8 @@ export function ChatsHead({
     return (
       <>
         <PhoneSidebarHead tab="list" find={field}>
-          <PhoneNeedsYou onToggle={() => onChange({ needsYou: true })} />
           {view}
+          <PhoneNeedsYou onToggle={() => onChange({ needsYou: true })} />
         </PhoneSidebarHead>
         <div className="shrink-0 px-2">{holds}</div>
       </>
@@ -215,14 +216,6 @@ function NewMenu() {
 }
 
 const VIEW_BUTTON = cn(HEAD_BUTTON, "data-[state=open]:bg-muted max-md:h-10 max-md:rounded-full");
-/** The room of View in a phone's title bar, while the user's to-do list stands in the chats' place: Needs you stays where it
- * was tapped. */
-export const PhoneViewRoom = () => (
-  <span aria-hidden="true" className={cn(VIEW_BUTTON, "invisible")}>
-    View
-    <span className="size-4" />
-  </span>
-);
 
 function ViewMenu({ phone, head, onChange, teams, filtersOn, error }: { phone: boolean; head: HeadState; onChange: (change: Partial<HeadState>) => void; teams: ReadonlyArray<{ slug: string; name: string }>; filtersOn: number; error: string | null }) {
   const [open, setOpen] = useState(false);
