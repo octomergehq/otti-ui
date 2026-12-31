@@ -350,7 +350,7 @@ function InstallCommands({ browser }: { browser: ActiveBrowser }) {
         </div>
       ))}
       <p className="text-xs text-muted-foreground">
-        Needs Google Chrome, Bun 1.3+ and Node.js 18+ with npm, on a Mac, a Windows PC (in PowerShell) or Linux. Leave step 3 running while agents work: it updates itself, and starting it again later
+        Needs Google Chrome, Bun 1.4+ and Node.js 18+ with npm, on a Mac, a Windows PC (in PowerShell) or Linux. Leave step 3 running while agents work: it updates itself, and starting it again later
         needs only that command. On a computer that is signed in already, step 2 adds Browser access to that sign-in. Step 2 works once, for 15 minutes, and needs
         step 1.
       </p>

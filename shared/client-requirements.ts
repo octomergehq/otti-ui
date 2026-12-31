@@ -10,9 +10,7 @@
  */
 import { WORKER_MINIMUM_BUN_TEXT, WORKER_MINIMUM_GIT_TEXT } from "@ricsam/r5d-api/worker-state";
 
-/** Bun, which installs the CLIs and runs a browser. */
-export const BUN_REQUIREMENT = "Bun 1.3+";
-/** The Bun a worker runs on (`WORKER_MINIMUM_BUN`). */
+/** The Bun a worker runs on (`WORKER_MINIMUM_BUN`), and a browser: on Windows it needs that one, too. */
 export const WORKER_BUN_REQUIREMENT = `Bun ${WORKER_MINIMUM_BUN_TEXT}+`;
 /** Node.js with npm, which runs the CLIs' launchers and installs automatic updates. */
 export const NODE_REQUIREMENT = "Node.js 18+ with npm";
@@ -22,4 +20,4 @@ export const WORKER_REQUIREMENTS = [WORKER_BUN_REQUIREMENT, NODE_REQUIREMENT, WO
 /** The same in a sentence. */
 export const WORKER_PREREQUISITES = `${WORKER_BUN_REQUIREMENT}, ${NODE_REQUIREMENT}, and ${WORKER_GIT_REQUIREMENT}`;
 /** What the computer that runs a browser needs: the Connect a browser dialog's chips. */
-export const BROWSER_REQUIREMENTS = ["Google Chrome", BUN_REQUIREMENT, NODE_REQUIREMENT] as const;
+export const BROWSER_REQUIREMENTS = ["Google Chrome", WORKER_BUN_REQUIREMENT, NODE_REQUIREMENT] as const;
