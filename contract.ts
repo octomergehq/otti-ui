@@ -2781,6 +2781,8 @@ const agentStatusSchema = z.union([
         originBranchName: z.string().nullable().optional(),
       })
       .optional(),
+    // `worker_offline`, while it waits for its agent's computer alone: that agent. A message with another model goes on at once.
+    waitsForAgent: z.enum(AGENT_KINDS).optional(),
   }),
   z.object({
     status: z.literal("starting"),

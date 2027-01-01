@@ -30,14 +30,24 @@ const DELIVERIES: readonly MessageDeliveryInfo[] = [
 const DELIVERIES_WHILE_STOPPED = DELIVERIES.map((option): MessageDeliveryInfo =>
   option.id === "force" ? { ...option, label: "Send now", description: "Send without retrying the interrupted step" } : option,
 );
+/** Nor in one that is paused and goes on by itself, where every message waits until then. */
+const DELIVERIES_WHILE_PAUSED: readonly MessageDeliveryInfo[] = [
+  { id: "queue", label: "Queue", description: "Send once the chat goes on and the agent finishes its current turn", icon: Clock },
+  { id: "steer", label: "Steer", description: "Send at the agent's next step once the chat goes on", icon: CornerDownRight },
+  { id: "force", label: "Send first", description: "Send before anything else once the chat goes on", icon: Zap },
+];
 
-/** The deliveries, in the order the menu has them. `stopped`: the chat's turn is unfinished and the agent isn't at work on it. */
-export function messageDeliveryOptions(stopped = false): readonly MessageDeliveryInfo[] {
-  return stopped ? DELIVERIES_WHILE_STOPPED : DELIVERIES;
+/** What the agent does with the chat's unfinished turn: it is at work on it, it isn't, or it will be by itself once what
+ * the chat waits for is back. */
+export type DeliveryPace = "working" | "stopped" | "paused";
+
+/** The deliveries, in the order the menu has them. */
+export function messageDeliveryOptions(pace: DeliveryPace = "working"): readonly MessageDeliveryInfo[] {
+  return pace === "paused" ? DELIVERIES_WHILE_PAUSED : pace === "stopped" ? DELIVERIES_WHILE_STOPPED : DELIVERIES;
 }
 
-export function getMessageDeliveryInfo(delivery: MessageDelivery | undefined, stopped = false): MessageDeliveryInfo {
-  const options = messageDeliveryOptions(stopped);
+export function getMessageDeliveryInfo(delivery: MessageDelivery | undefined, pace: DeliveryPace = "working"): MessageDeliveryInfo {
+  const options = messageDeliveryOptions(pace);
   return options.find((option) => option.id === delivery) ?? options[0]!;
 }
 
@@ -86,22 +96,21 @@ export function SendWithDelivery({
   send,
   delivery,
   setDelivery,
-  stopped,
+  pace,
   disabled,
   action,
 }: {
   send: ReactNode;
   delivery: MessageDelivery;
   setDelivery: (delivery: MessageDelivery) => void;
-  /** The agent isn't at work on the chat's unfinished turn (`messageDeliveryOptions`). */
-  stopped?: boolean;
+  pace?: DeliveryPace;
   disabled?: boolean;
   /** The last item, which isn't a delivery: Save as draft. */
   action?: SendAction;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const room = usePopoverRoom(isOpen);
-  const current = getMessageDeliveryInfo(delivery, stopped);
+  const current = getMessageDeliveryInfo(delivery, pace);
   const Icon = action?.pending ? Loader2 : current.icon;
   // What the second half offers, in its tooltip and its accessible name.
   const offers = `Choose how your message reaches the agent${action ? `, or ${action.label.toLowerCase()}` : ""}`;
@@ -144,7 +153,7 @@ export function SendWithDelivery({
             returnFocus();
           }}
         >
-          {messageDeliveryOptions(stopped).map((option) => (
+          {messageDeliveryOptions(pace).map((option) => (
             <SendMenuItem
               key={option.id}
               icon={option.icon}

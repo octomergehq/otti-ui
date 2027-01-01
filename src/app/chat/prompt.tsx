@@ -65,7 +65,7 @@ import { forwardRef, Suspense, useCallback, useDeferredValue, useEffect, useImpe
 import type { ResponseNode } from "../../../shared/conversation";
 import type { SendChatSessionMessageAck } from "../../../shared/chat-send";
 import type { MessageDelivery, UserMessagePayload } from "../../../shared/user-message";
-import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type SendAction } from "./delivery-selector";
+import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type DeliveryPace, type SendAction } from "./delivery-selector";
 import { useRememberDelivery, useRememberedDelivery } from "./delivery-preference";
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { messageContinues, type ChatSession } from "../../../shared/chat-session";
@@ -82,9 +82,9 @@ import { usePromptWorkers } from "./use-prompt-workers";
 import type { SkillSource } from "./skill-data";
 import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, repairedWorkerNotice, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatMoveLock, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
-import { boundSelection, cliModelNote, scopeProvidersToBinding } from "./cli-availability";
+import { boundSelection, cliModelNote, contextAgent, scopeProvidersToBinding } from "./cli-availability";
 import { cliBindingAgent } from "../../../shared/cli-binding";
-import { QueuedMessages } from "./queued-messages";
+import { QueuedMessages, queueGate } from "./queued-messages";
 import { api, queryClient } from "@/api/client";
 import { useAccount, type AccountTeam } from "@/app/account-scope";
 import type { SessionTarget } from "../../../shared/session-target";
@@ -1554,10 +1554,15 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // that a message continues, such as one the model provider's safety check stopped. A remediation's chat takes none
   // without its worker.
   const agentAtWork = agentRunning || state.status.status === "waiting";
+  // While the chat waits for its agent's computer, a message with another model goes on with that at once.
+  const awaitedAgent = state.status.status === "synchronizing" ? state.status.waitsForAgent : undefined;
+  const endsWait = !!awaitedAgent && !!selection && contextAgent(modelProviders, state.cliBinding, selection) !== awaitedAgent;
   const deliverySelectable =
-    agentAtWork ||
-    (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !messageContinues(state.resumeState) && !remediationOver && !remediationAway);
-  const deliveryInfo = getMessageDeliveryInfo(delivery, !agentAtWork);
+    !endsWait &&
+    (agentAtWork ||
+      (state.resumeState.resumable && state.resumeState.reason !== "queued_messages" && !messageContinues(state.resumeState) && !remediationOver && !remediationAway));
+  const pace: DeliveryPace = queueGate(state) === "held" ? "paused" : agentAtWork ? "working" : "stopped";
+  const deliveryInfo = getMessageDeliveryInfo(delivery, pace);
   // Send shows, alone or beside Stop, unless the chat is stopping, or it runs or is blocked and the box holds nothing
   // it can send: Stop is alone then.
   const sendShown = state.status.status !== "stopping" && (canSend || isSending || (!agentRunning && !agentBlocked));
@@ -1596,7 +1601,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
         send={send}
         delivery={delivery}
         setDelivery={selectDelivery}
-        stopped={!agentAtWork}
+        pace={pace}
         disabled={composerBusy}
         action={draftOffered ? saveDraftAction : undefined}
       />
@@ -1977,7 +1982,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 target={target ?? undefined}
                 sessionWorkerLabel={state.workerLabel}
                 workerFixed={isWorkspaceRemediationMode(state.fixedMode)}
-                agentBusy={deliverySelectable}
+                pace={deliverySelectable ? pace : null}
                 artifacts={availableArtifacts}
                 cliBinding={state.cliBinding}
                 actions={draftActions}
@@ -2099,8 +2104,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                         disabled={composerBusy || tooLong !== null || !hasConfiguredProvider}
                         size="sm"
                         className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
-                        aria-label={`${deliveryInfo.label} message`}
-                        title={`${deliveryInfo.label}: ${deliveryInfo.description}`}
+                        aria-label={deliverySelectable ? `${deliveryInfo.label} message` : "Send"}
+                        title={deliverySelectable ? `${deliveryInfo.label}: ${deliveryInfo.description}` : undefined}
                       >
                         {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                       </Button>,

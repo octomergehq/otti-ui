@@ -28,6 +28,7 @@ import { ContextMeter, useSessionMeter } from "@/app/chat/context-panel";
 import { ModelChipLabel } from "@/app/chat/model-selector";
 import { modelWithEffort, recordedModelChip } from "@/app/chat/model-selection";
 import { getMessageDeliveryInfo, SEND_SPLIT_END_CLASS, SEND_SPLIT_START_CLASS, SendWithAction, SendWithDelivery, type SendAction } from "@/app/chat/delivery-selector";
+import { queueGate } from "@/app/chat/queued-messages";
 import { StopAgentControl } from "@/app/chat/stop-agent-control";
 import { ContinueChoicePopover } from "@/app/chat/session-choices-ui";
 import { continuePlanAsks, type ContinueChoicePlan, type ContinueChoices } from "../../../shared/session-choices";
@@ -122,7 +123,8 @@ export function SharedSessionComposer({
     const timer = setTimeout(() => void refreshPromptAccess(), Math.max(0, left) + 1_000);
     return () => clearTimeout(timer);
   }, [grant.expiresAt]);
-  const deliveryInfo = getMessageDeliveryInfo(delivery);
+  const pace = queueGate(chat.state) === "held" ? "paused" : "working";
+  const deliveryInfo = getMessageDeliveryInfo(delivery, pace);
   const busy = sending || isUploading;
   const hasContent = !!text.trim() || hasPendingFiles;
   const tooLong = useMemo(() => excessMessageLength(text.trim()), [text]);
@@ -309,7 +311,7 @@ export function SharedSessionComposer({
             target={chat.state.target}
             sessionWorkerLabel={null}
             workerFixed={false}
-            agentBusy={deliverySelectable}
+            pace={deliverySelectable ? pace : null}
             actions={draftActions}
             teammate={{ editing, viewerId, ownerName, delivery: waiting }}
             onClose={() => setDraftInBox(null)}
@@ -399,7 +401,7 @@ export function SharedSessionComposer({
                 // While the agent is busy, Send's second half chooses how the message reaches it, its menu ending in Save
                 // as draft; else Save as draft is Send's first half, as in the owner's composer.
                 return deliverySelectable ? (
-                  <SendWithDelivery send={sendButton} delivery={delivery} setDelivery={setDelivery} disabled={busy} action={hasContent ? saveDraftAction : undefined} />
+                  <SendWithDelivery send={sendButton} delivery={delivery} setDelivery={setDelivery} pace={pace} disabled={busy} action={hasContent ? saveDraftAction : undefined} />
                 ) : (
                   <SendWithAction send={sendButton} action={saveDraftAction} />
                 );

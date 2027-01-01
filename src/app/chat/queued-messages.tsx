@@ -213,7 +213,7 @@ export function describeSendTime(delivery: PendingDelivery | "force", gate: Queu
 }
 
 /** The action that sends an item at once: Stop and send, or Send now where the chat has nothing to stop. */
-export const sendNowInfo = (gate: QueueGate) => getMessageDeliveryInfo("force", gate !== null);
+export const sendNowInfo = (gate: QueueGate) => getMessageDeliveryInfo("force", gate === null ? "working" : "stopped");
 
 /**
  * What that action does to this item, distinct from how the item waits: it
@@ -757,7 +757,7 @@ export function QueuedDeliveryLegend({ id, gate }: { id: string; gate: QueueGate
   const idleMinutes = Math.round(QUEUED_EDIT_IDLE_MS / 60_000);
   return (
     <dl id={id} className="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 rounded-md bg-muted/40 p-2 text-xs text-muted-foreground">
-      {messageDeliveryOptions(gate !== null).map((option) => {
+      {messageDeliveryOptions(gate === null ? "working" : "stopped").map((option) => {
         const Icon = option.icon;
         return [
           <dt key={`${option.id}-term`} className="flex items-center gap-1 font-medium text-foreground">

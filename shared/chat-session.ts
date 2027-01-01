@@ -4,6 +4,7 @@ import type { QueueVersion, QueuedMessages, StreamingState } from "./chat-queue"
 import type { SessionTarget } from "./session-target";
 import type { RemediationNeed, RemediationNeedingUser } from "./workspace-remediation";
 import type { QueuedFor } from "./agent-queue";
+import type { AgentKind } from "./agent-hosts";
 
 export type SessionResumeState =
   | { resumable: false }
@@ -186,6 +187,9 @@ export type AgentStatus =
       /** `workspace_remediation`: what that remediation needs the session's owner for, with its chat, while no agent
        * works on it. Only the owner reads it: `message` says the wait to everyone. */
       remediation?: RemediationNeedingUser;
+      /** `worker_offline`: the agent of Your agents whose computer is all that it waits for. A message with another model
+       * goes on at once. */
+      waitsForAgent?: AgentKind;
     }
   | {
       status: "starting";

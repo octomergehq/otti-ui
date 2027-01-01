@@ -51,7 +51,7 @@ import { ChipStrip, type AvailableArtifact } from "./composer";
 import { attachmentReferenceText } from "./composer-handle";
 import { MessageEditor, type MessageEditorResult, type TeammateEditing } from "./message-editor";
 import { messageModelFields } from "./model-selection";
-import { getMessageDeliveryInfo } from "./delivery-selector";
+import { getMessageDeliveryInfo, type DeliveryPace } from "./delivery-selector";
 import { useRememberedDelivery } from "./delivery-preference";
 import { TypedText } from "./user-message-content";
 import { formatConversationTimestamp } from "./utils";
@@ -387,7 +387,7 @@ export function OpenDraft({
   target,
   sessionWorkerLabel,
   workerFixed,
-  agentBusy,
+  pace,
   artifacts,
   cliBinding,
   actions,
@@ -404,8 +404,8 @@ export function OpenDraft({
   target?: SessionTarget;
   sessionWorkerLabel: string | null;
   workerFixed: boolean;
-  /** The agent runs or its turn is unfinished: sending delivers with the composer's Queue or Steer. */
-  agentBusy: boolean;
+  /** While the agent runs or its turn is unfinished, sending delivers with the composer's Queue or Steer; null otherwise. */
+  pace: DeliveryPace | null;
   artifacts?: readonly AvailableArtifact[];
   cliBinding?: CliBinding;
   actions: DraftActions;
@@ -423,8 +423,8 @@ export function OpenDraft({
   const [base, setBase] = useState(draft);
   const changedElsewhere = !current || current.revision !== base.revision;
   const rememberedDelivery = useRememberedDelivery();
-  const delivery = agentBusy ? (teammate ? teammate.delivery : rememberedDelivery) : undefined;
-  const deliveryInfo = delivery ? getMessageDeliveryInfo(delivery) : null;
+  const delivery = pace ? (teammate ? teammate.delivery : rememberedDelivery) : undefined;
+  const deliveryInfo = delivery && pace ? getMessageDeliveryInfo(delivery, pace) : null;
 
   const contentOf = (edit: MessageEditorResult): DraftContent => ({
     message: edit.message,
