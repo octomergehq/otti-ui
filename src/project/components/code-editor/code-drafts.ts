@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { holdReload } from "@/platform-lib/frontend-release";
+import { guardDrafts } from "@/platform-lib/unsaved-drafts";
 
 /**
  * The code editor's unsaved edits, by file, for as long as the tab lives: a file
@@ -10,6 +10,7 @@ import { holdReload } from "@/platform-lib/frontend-release";
 export type CodeDraft = { content: string; baseSha256: string };
 
 const drafts = new Map<string, CodeDraft>();
+const guardPage = guardDrafts(drafts);
 const listeners = new Set<() => void>();
 /** Changes with every set, so `useSyncExternalStore` sees a new snapshot. */
 let revision = 0;
@@ -32,27 +33,6 @@ export function setCodeDraft(key: string, draft: CodeDraft | null) {
   revision++;
   guardPage();
   for (const listener of listeners) listener();
-}
-
-/**
- * While any file has unsaved edits, leaving or reloading the page asks first, and a new release doesn't reload the tab
- * by itself, wherever the drafts' editor is (or isn't) shown.
- */
-let releaseHold: (() => void) | null = null;
-const askBeforeUnload = (event: BeforeUnloadEvent) => {
-  event.preventDefault();
-  event.returnValue = "";
-};
-function guardPage() {
-  if (typeof window === "undefined") return;
-  if (drafts.size > 0 && !releaseHold) {
-    releaseHold = holdReload("unsaved");
-    window.addEventListener("beforeunload", askBeforeUnload);
-  } else if (drafts.size === 0 && releaseHold) {
-    releaseHold();
-    releaseHold = null;
-    window.removeEventListener("beforeunload", askBeforeUnload);
-  }
 }
 
 /** The paths of a branch's files with unsaved edits. */

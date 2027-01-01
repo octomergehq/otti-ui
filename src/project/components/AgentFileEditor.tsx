@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { configureMonacoWorkers } from "@/platform-lib/monaco-workers";
 import { useMonacoTheme } from "@/platform-hooks/use-monaco-theme";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
+import { guardDrafts } from "@/platform-lib/unsaved-drafts";
 import { AGENT_FILE_WRITE_BYTES, type AgentFile, type AgentFileScope } from "../../../shared/agent-files";
 import { PRIVATE_INSTRUCTIONS_BYTES, projectInstructionsDirectory } from "../../../shared/project-instructions";
 import { TextFilePreview, type MarkdownRenderOptions } from "./TextFilePreview";
@@ -15,7 +16,15 @@ import { agentScopeKey, scopeQuery } from "./agent-file-source";
 import { hasPendingAgentMutation, pendingAgentWrite, runAgentFileMutation, useAgentFileUser, agentMutationKey, agentFileConflict, type AgentFileConflict } from "./agent-file-operation";
 import { apiErrorMessage } from "@/api/api-error";
 
-const drafts = new Map<string, { draft: string; file: AgentFile | null }>();
+type Draft = { draft: string; file: AgentFile | null };
+/** The unsaved drafts, by file, for as long as the tab lives: a file left for another, and its editor closed and opened again,
+ * find theirs. */
+const drafts = new Map<string, Draft>();
+const guardPage = guardDrafts(drafts);
+function keepDraft(key: string, draft: Draft | null) {
+  if (draft) drafts.set(key, draft); else drafts.delete(key);
+  guardPage();
+}
 
 /** The same checked, canonical file editor serves settings, branch instructions, skills and a project's private AGENTS.md.
  * `markdown` overrides how its preview renders Markdown, for example quieter headings. */
@@ -69,18 +78,18 @@ function ScopedAgentFileEditor({ scope, path, onSaved, markdown, userId, mutatio
   const pending = hasPendingAgentMutation(key);
   useEffect(() => {
     if (!loaded) return;
-    if (dirty) drafts.set(key, { draft, file }); else drafts.delete(key);
+    keepDraft(key, dirty ? { draft, file } : null);
   }, [key, draft, file, loaded, dirty]);
+  // During a save, too, leaving the page asks first and a new release waits.
   useEffect(() => {
-    const beforeUnload = (event: BeforeUnloadEvent) => { if (dirty || busy) { event.preventDefault(); event.returnValue = ""; } };
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (busy) { event.preventDefault(); event.returnValue = ""; } };
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty, busy]);
-  // A new release never reloads this tab over an unsaved draft or a save in flight.
-  useReloadHold((dirty || busy) && "unsaved");
+  }, [busy]);
+  useReloadHold(busy && "unsaved");
   const reload = () => {
     if (dirty && !window.confirm("Discard your unsaved draft and reload the current file?")) return;
-    drafts.delete(key);
+    keepDraft(key, null);
     setVersion(value => value + 1);
   };
   /** Saves the draft over the version `basis` (the loaded one by default):
@@ -98,7 +107,7 @@ function ScopedAgentFileEditor({ scope, path, onSaved, markdown, userId, mutatio
       setBusy(false);
       return;
     }
-    drafts.delete(key);
+    keepDraft(key, null);
     try {
       // The saved file's new version is the conflict token of the next save.
       const { payload } = await client.readAgentFile({ query: { ...scopeQuery(scope), path } });
