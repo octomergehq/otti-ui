@@ -20,8 +20,9 @@ export type PushPermission = (typeof PUSH_PERMISSIONS)[number];
 export const PUSH_KINDS = ["question", "finished", "message", "attention"] as const;
 export type PushKind = (typeof PUSH_KINDS)[number];
 
-/** Of these, what the desktop app asks the server for (`GET /api/desktop/notices`): what agents ask is in its chat list. */
-export const DESKTOP_NOTICE_KINDS = ["message", "finished", "attention"] as const satisfies readonly PushKind[];
+/** What the desktop app asks the server for (`GET /api/desktop/notices`): the same, and what the user has to do (`todo`), which
+ * the phones hear of as a question. */
+export const DESKTOP_NOTICE_KINDS = [...PUSH_KINDS, "todo"] as const;
 export type DesktopNoticeKind = (typeof DESKTOP_NOTICE_KINDS)[number];
 export const desktopNoticeSchema = z.object({
   /** The same whenever the notice is told again. */
@@ -30,10 +31,13 @@ export const desktopNoticeSchema = z.object({
   sessionId: z.string(),
   /** The chat's name. */
   title: z.string(),
-  /** The agent's message, the start of its last reply, or why the chat stopped: plain text, of several lines at times. */
+  /** The question, what there is to do ("To do: …"), the agent's message, the start of its last reply, or why the chat
+   * stopped: plain text, of several lines at times. */
   body: z.string(),
   /** The agent's message, which its chat shows in full when it is opened with it (`?notification=`). */
   notificationId: z.string().optional(),
+  /** The to-do it tells of, which its chat shows unfolded when it is opened with it. */
+  todoId: z.string().optional(),
 });
 export type DesktopNotice = z.infer<typeof desktopNoticeSchema>;
 

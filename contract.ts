@@ -7023,17 +7023,18 @@ export const contract = defineContract({
       [Status.Forbidden]: z.object({ error: z.string() }),
     },
   },
-  // What happened in the user's chats that the desktop app notifies them of on their computer, beside what agents ask,
-  // which is in the chat list: what became due since `after`, the `at` of the last answer (without it, only what
-  // follows), of the `kinds` named, separated by commas (all without them). `nextInMs`: how long until the next one is
-  // due, null while none waits; the app also asks when something in the chats changed.
+  // What happened in the user's chats that the desktop app notifies them of on their computer: what became due since
+  // `after`, the `at` of the last answer (without it, only what follows), of the `kinds` named, separated by commas (all
+  // without them). `nextInMs`: how long until the next one is due, null while none waits; the app also asks when something
+  // in the chats changed. `kinds`: those that this server tells of, so that the app finds out itself what an earlier one
+  // doesn't (what agents ask, from the chat list).
   getDesktopNotices: {
     type: "standard",
     method: "GET",
     path: "/desktop/notices",
     query: z.object({ after: z.string().datetime().optional(), kinds: z.string().max(200).optional() }),
     responses: {
-      [Status.OK]: z.object({ at: z.string(), notices: z.array(desktopNoticeSchema), nextInMs: z.number().int().nonnegative().nullable() }),
+      [Status.OK]: z.object({ at: z.string(), notices: z.array(desktopNoticeSchema), nextInMs: z.number().int().nonnegative().nullable(), kinds: z.array(z.string()).readonly() }),
     },
     errorResponses: {
       [Status.BadRequest]: z.object({ error: z.string() }),
@@ -9625,10 +9626,12 @@ export const contract = defineContract({
   },
   // What the user has to do, everywhere: the entries that are due, the latest place first (the newest, where no agent ordered
   // them), then the snoozed ones, the next to come back first. `count`: how many are due, also beyond what `entries` lists.
+  // `plain`: their words without their Markdown, for what shows plain text, such as the desktop app's menu.
   getTodos: {
     type: "standard",
     method: "GET",
     path: "/todos",
+    query: z.object({ plain: z.literal("true").optional() }),
     responses: { [Status.OK]: z.object({ entries: z.array(todoEntrySchema), count: z.number().int().nonnegative() }) },
   },
   // Tick entries off. Where an agent waits to go on after a to-do, it is told in the user's name, unless `tell` is false; where

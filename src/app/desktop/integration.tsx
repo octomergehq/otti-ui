@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { useNavigate } from "@richie-router/react";
 import { queryClient } from "@/api/client";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
+import { selectTodo } from "@/app/todos/details";
 import { toast } from "@/components/ui/toast";
 import { frontendRelease } from "@/platform-lib/frontend-release";
 import { AGENT_NOTIFICATION_LINK_PARAM } from "../../../shared/agent-notifications";
@@ -83,6 +84,8 @@ export function DesktopIntegration() {
       onDesktopEvent((event: DesktopEvent) => {
         if (event.type === "navigate") {
           const to = event.to;
+          // A to-do of the app's menu or of a notification: its chat shows it as when it is selected in Needs you.
+          if (to.view === "session" && to.todoId) selectTodo(to.todoId);
           if (to.view === "session")
             void navigate({ to: APP_ROUTE_PATHS.workspaceChat, params: { sessionId: to.sessionId }, search: to.notificationId ? { [AGENT_NOTIFICATION_LINK_PARAM]: to.notificationId } : undefined });
           else if (to.view === "new-chat") void navigate({ to: APP_ROUTE_PATHS.newChat });
