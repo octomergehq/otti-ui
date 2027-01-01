@@ -11,6 +11,7 @@ import { WORKER_MINIMUM_GIT, WORKER_MINIMUM_GIT_TEXT } from "@ricsam/r5d-api/wor
 import { queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { DesktopPlatform } from "@/app/desktop/bridge";
+import { FirstPlaceSelect } from "@/app/desktop/client-place";
 import { WorkerFolderLine } from "@/app/desktop/worker-folder";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { CopyCommand } from "@/app/settings/settings-ui";
@@ -111,6 +112,7 @@ export function ComputerHere({ here, facts }: { here: SetupHere; facts: Onboardi
     return (
       <Trouble title="This computer didn't connect" actions={<TryAgain onClick={start} />}>
         <p className="select-text break-words">{problem}</p>
+        <FirstPlaceSelect className="mt-2" />
         <WorkerFolderLine status={status} className="mt-1" />
       </Trouble>
     );
@@ -120,6 +122,7 @@ export function ComputerHere({ here, facts }: { here: SetupHere; facts: Onboardi
         <Monitor aria-hidden />
         Use this computer
       </Button>
+      <FirstPlaceSelect />
       <WorkerFolderLine status={status} />
     </div>
   );

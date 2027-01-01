@@ -38,10 +38,16 @@ function DesktopThisComputerPage() {
   const info = useDesktopInfo();
   const { hash } = useLocation();
 
-  // What the app knows changes outside this page (its permission dialog, the tray, a worker started by hand).
+  // What the app knows changes outside this page (its permission dialog, the tray, a worker started by hand, a Linux that
+  // is installed in WSL): it is read again as the person comes back to the window.
   useEffect(() => {
-    refreshClients();
-    refreshAppSettings();
+    const refresh = () => {
+      refreshClients();
+      refreshAppSettings();
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
 
   // The app's About opens `#about`: scroll there once the section is on the page.

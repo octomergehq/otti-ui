@@ -29,9 +29,9 @@ export function useChooseWorkerFolder() {
 }
 
 /** The folder that the worker's first start puts the projects in, for the person to change before; null once it started
- * there, and where the app has no such choice. */
+ * there, and where the app has no such choice: in WSL it is always the same. */
 export const folderToChoose = (status: LocalClientStatus | null): string | null =>
-  status?.folder && !status.folder.used && !clientBusy(status) && !clientRuns(status) ? status.folder.path : null;
+  status?.folder && !status.folder.used && !status.place?.wsl && !clientBusy(status) && !clientRuns(status) ? status.folder.path : null;
 
 /** That folder, and Change…, beside what starts the worker; `small`: in a menu or a notice. */
 export function WorkerFolderLine({ status, small = false, className }: { status: LocalClientStatus | null; small?: boolean; className?: string }) {

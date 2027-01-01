@@ -26,6 +26,7 @@ import { promptWorkers, type PromptWorker } from "@/app/chat/worker-selection";
 import type { LocalClientKind, LocalClientStatus } from "../bridge";
 import { clientBusy, clientOutside, clientRuns, clientStartProblem, clientStateLabel, clientStoppedNote, clientUnavailable, startClient, workerIsRemote } from "../clients";
 import { useDesktopAccount, useDesktopCapability, useDesktopInfo, useDesktopState, useLocalClient } from "../state";
+import { FirstPlaceSelect, placeToChoose } from "../client-place";
 import { folderToChoose, WorkerFolderLine } from "../worker-folder";
 import { useMenuRefresh } from "./this-computer";
 
@@ -261,7 +262,7 @@ const UNDER_ROW = "mb-2 ml-7 mr-2.5";
 export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop<OwnKind>>, agents: number | null, both: boolean, onNavigate: () => void): OwnRow {
   const note = row.says ? null : stopNote(row.worker, own.remote ? null : agents);
   const asking = stopping.asked === own.kind && note !== null;
-  const folder = !own.needsFullAccess && folderToChoose(own.status);
+  const first = !own.needsFullAccess && !own.remote && (folderToChoose(own.status) || placeToChoose(own.status));
   // None for one the app neither starts nor stops (another process runs it, or it can't run here), so that the row lays
   // out its check and actions as any other row does.
   const controlled = !clientOutside(own.status) && !clientUnavailable(own.status);
@@ -271,8 +272,11 @@ export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, s
     control: asking || !controlled ? null : <Control own={own} onStop={() => stopping.stop(own.kind, note)} focusStop={stopping.returnFocus === own.kind} onNavigate={onNavigate} />,
     under: asking ? (
       <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={() => stopping.agree(own.kind)} onCancel={() => stopping.cancel(own.kind)} className={UNDER_ROW} />
-    ) : folder ? (
-      <WorkerFolderLine small status={own.status} className={UNDER_ROW} />
+    ) : first ? (
+      <div className={cn("grid min-w-0 justify-items-start gap-0.5", UNDER_ROW)}>
+        <FirstPlaceSelect small />
+        <WorkerFolderLine small status={own.status} />
+      </div>
     ) : null,
   };
 }

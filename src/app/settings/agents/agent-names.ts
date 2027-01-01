@@ -8,11 +8,11 @@
  */
 import { AGENT_HOST_CLIENT, CREDENTIAL_CLIENT_LABELS } from "@ricsam/r5d-api/credential-scopes";
 import { MODEL_MAKER_NAMES, type ModelMaker } from "../../../../shared/model-maker";
-import { AGENT_KINDS, AGENT_LABELS, agentModelName, CONNECTOR_PROTOCOL_VERSION, type AgentKind } from "../../../../shared/agent-hosts";
+import { AGENT_KINDS, AGENT_LABELS, agentModelName, CONNECTOR_PROTOCOL_VERSION, wslDistributionOf, type AgentKind } from "../../../../shared/agent-hosts";
 export { agentModelName };
 import { PRODUCT_NAME } from "@/app/product-name";
 import type { DocsTarget } from "../settings-ui";
-import { shortVersion, systemName } from "../machines/client-info";
+import { shortVersion, systemName, wslName } from "../machines/client-info";
 
 /** Octomerge Connect: the connector the page offers, by its name and the device sign-in's client name it reports (`HOST_API_CLIENT`). */
 export const OTTI_CONNECT = { name: CREDENTIAL_CLIENT_LABELS[AGENT_HOST_CLIENT], client: AGENT_HOST_CLIENT } as const;
@@ -59,8 +59,10 @@ export function byAgentOrder<T extends { kind: AgentKind }>(items: readonly T[])
   return [...items].sort((left, right) => rank(left.kind) - rank(right.kind) || left.kind.localeCompare(right.kind));
 }
 
-/** "macOS arm64" for the connector's "darwin arm64". */
+/** "macOS arm64" for the connector's "darwin arm64", and "Ubuntu (WSL)" for a host in a PC's Linux. */
 export function platformText(platform: string): string {
+  const wsl = wslDistributionOf(platform);
+  if (wsl) return wslName(wsl);
   const [system = "", ...rest] = platform.trim().split(/\s+/);
   return [systemName(system) ?? system, ...rest].filter(Boolean).join(" ");
 }
@@ -82,12 +84,12 @@ export const connectCommandHere = (command: string) => (windowsHere() ? command.
 /** Where somebody types that command on a computer like this one. */
 export const terminalHere = () => (windowsHere() ? "PowerShell" : "a terminal");
 
-/** What the agents download on a computer like this one, in MB: the lightest alone, and all three together. Antigravity's
- * program for Windows isn't packed. */
-export const agentsDownloadHere = () => (windowsHere() ? { least: 180, most: 610 } : { least: 100, most: 470 });
+/** What the agents download on a computer like this one, or in the Linux of a PC, in MB: the lightest alone, and all three
+ * together. Antigravity's program for Windows isn't packed. */
+export const agentsDownloadHere = (inWsl = false) => (windowsHere() && !inWsl ? { least: 180, most: 610 } : { least: 100, most: 470 });
 
-/** Whether a host is a Mac, PC or laptop (a laptop's mark) rather than a server. */
-export const isServerPlatform = (platform: string) => /^linux\b/i.test(platform.trim());
+/** Whether a host is a server rather than a Mac, PC or laptop (a laptop's mark). */
+export const isServerPlatform = (platform: string) => /^linux\b/i.test(platform.trim()) && !wslDistributionOf(platform);
 
 /** Whether a host runs Octomerge Connect, rather than another connector. */
 export const runsOttiConnect = (connector: { name: string }) => connector.name === OTTI_CONNECT.client || connector.name === OTTI_CONNECT.name;

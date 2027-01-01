@@ -40,6 +40,7 @@ import {
 } from "../clients";
 import { StopQuestion, useOwnStop, useOwnStopNote } from "../menus/this-computers-worker";
 import { desktopState, setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
+import { ClientPlaceSelect } from "../client-place";
 import { useChooseWorkerFolder } from "../worker-folder";
 import { Row, Rows, SwitchRow } from "./parts";
 
@@ -211,7 +212,8 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
                 checked={status.autoStart}
                 onChange={(value) => void setClientAutoStart(kind, value)}
               />
-              {status.folder ? <FolderRow folder={status.folder.path} inUse={busy || outside || clientRuns(status)} /> : null}
+              {status.place ? <PlaceRow status={status} name={name} inUse={busy || outside || clientRuns(status)} /> : null}
+              {status.folder ? <FolderRow folder={status.folder.path} inWsl={!!status.place?.wsl} inUse={busy || outside || clientRuns(status)} /> : null}
               <Row
                 label="Log"
                 note="Its latest output."
@@ -230,19 +232,33 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   );
 }
 
-/** Where the worker keeps the projects, in an app that lets the person choose: another folder only while it is stopped. */
-function FolderRow({ folder, inUse }: { folder: string; inUse: boolean }) {
+/** Where it runs on a Windows computer with WSL: somewhere else only while it is stopped. */
+function PlaceRow({ status, name, inUse }: { status: LocalClientStatus; name: string; inUse: boolean }) {
+  return (
+    <Row
+      label="Runs in"
+      title={inUse ? `Stop ${status.kind === "connect" ? name : `the ${name.toLowerCase()}`} to change it` : undefined}
+      control={<ClientPlaceSelect kinds={[status.kind]} status={status} disabled={inUse} label={`${name} runs in`} />}
+    />
+  );
+}
+
+/** Where the worker keeps the projects, in an app that lets the person choose: another folder only while it is stopped. In
+ * WSL it is always the app's. */
+function FolderRow({ folder, inWsl, inUse }: { folder: string; inWsl: boolean; inUse: boolean }) {
   const { choosing, choose } = useChooseWorkerFolder();
   return (
     <Row
       label="Folder for your projects"
-      title={inUse ? "Stop the worker to change it" : undefined}
+      title={inUse && !inWsl ? "Stop the worker to change it" : undefined}
       note={<span className="select-text break-all font-mono text-xs">{folder}</span>}
       control={
-        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={choosing || inUse} onClick={() => void choose()}>
-          {choosing ? <Loader2 aria-hidden className="animate-spin" /> : null}
-          Change…
-        </Button>
+        inWsl ? null : (
+          <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={choosing || inUse} onClick={() => void choose()}>
+            {choosing ? <Loader2 aria-hidden className="animate-spin" /> : null}
+            Change…
+          </Button>
+        )
       }
     />
   );

@@ -34,6 +34,7 @@ import { useHold } from "./hold";
 import { desktopSignInShowsChats, type ChatAccessRefusal } from "./session";
 import { setDesktopState, useDesktopAccount, useDesktopCapability, useDesktopSignIn, useLocalClient } from "./state";
 import { WaitingForBrowser } from "./waiting-for-browser";
+import { FirstPlaceSelect } from "./client-place";
 import { WorkerFolderLine } from "./worker-folder";
 
 const hostOf = (origin: string) => {
@@ -132,7 +133,12 @@ function AgentsWorkHereBox({ checked, onChange }: { checked: boolean; onChange: 
           <p className="mt-2">This starts a worker, now and whenever the app starts. On your first computer it also starts a browser for your agents.</p>
         </InfoPopover>
       </div>
-      {checked ? <WorkerFolderLine status={worker} className="pl-6" /> : null}
+      {checked ? (
+        <>
+          <FirstPlaceSelect className="ml-6" />
+          <WorkerFolderLine status={worker} className="pl-6" />
+        </>
+      ) : null}
     </div>
   );
 }

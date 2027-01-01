@@ -11,6 +11,7 @@ import { gitMissing } from "@/app/onboarding/desktop/client-log";
 import { useSetupHere } from "@/app/onboarding/desktop/setup-here";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { inDesktop } from "./bridge";
+import { FirstPlaceSelect, placeToChoose } from "./client-place";
 import { useDesktopInfo } from "./state";
 import { folderToChoose, WorkerFolderLine } from "./worker-folder";
 
@@ -49,7 +50,19 @@ export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
   if (phase === "installing" || phase === "starting" || phase === "running") return <ChatBanner type="info" role="status" message="Connecting this computer, which takes a minute or two." />;
   const failed = phase === "failed", text = failed ? `This computer didn't connect.${problem ? ` ${problem}` : ""}` : "Your agents need a computer to work on.";
   return (
-    <ComposerNotice text={folderToChoose(status) ? <>{text} <WorkerFolderLine small status={status} className="mt-0.5" /></> : text}>
+    <ComposerNotice
+      text={
+        folderToChoose(status) || placeToChoose(status) ? (
+          <>
+            {text}
+            <FirstPlaceSelect small className="my-1" />
+            <WorkerFolderLine small status={status} className="mt-0.5" />
+          </>
+        ) : (
+          text
+        )
+      }
+    >
       <Button type="button" size="sm" className={COMPOSER_ACTION} disabled={phase === "stopping"} onClick={start}>
         {failed ? "Try again" : "Use this computer"}
       </Button>

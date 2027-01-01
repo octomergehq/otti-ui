@@ -44,6 +44,9 @@ export type DesktopCapability =
   /** `LocalClientStatus.folder` and `chooseWorkerFolder`: the person can choose where the worker keeps their projects. Only
    * on Windows. */
   | "worker-folder"
+  /** `LocalClientStatus.place` and `chooseClientPlace`: the worker, the remote and Octomerge Connect can run in a WSL
+   * distribution. Only on Windows. */
+  | "wsl"
   /** The browser opens its Chrome when an agent first needs it, not when the browser starts. */
   | "chrome-when-needed"
   /** `AppSettings.chatNotifications`: what the app notifies of in the chats, kind by kind. */
@@ -247,6 +250,9 @@ export interface LocalClientStatus {
   /** The worker's status only (capability "worker-folder"): the folder it keeps its copy of the projects in, and whether it
    * has started there (`used`). Until it has, what starts it shows the folder, so that the person can choose first. */
   folder?: { path: string; used: boolean };
+  /** Of the worker, the remote and Octomerge Connect (capability "wsl"), where this computer has a WSL distribution for them:
+   * the one it runs in, or null for Windows itself, and those it can run in, the default one first. */
+  place?: { wsl: string | null; choices: string[] };
 }
 
 /** What the person chose beside the sign-in's button. */
@@ -406,6 +412,9 @@ export interface OttiDesktopBridge {
   /** Lets the person choose the folder where the worker keeps their projects, in the app's own dialog, while it doesn't run
    * (capability "worker-folder"). Resolves with the worker's status, unchanged when they closed the dialog. */
   chooseWorkerFolder(): Promise<LocalClientStatus>;
+  /** Has clients run in a WSL distribution of this computer, or in Windows itself (null), from their next start on, while
+   * none of them runs (capability "wsl"). It takes the person's click or key press. */
+  chooseClientPlace(kinds: LocalClientKind[], wsl: string | null): Promise<LocalClientStatus[]>;
   /** The client's recent output (the last lines of its log). */
   clientLog(kind: LocalClientKind): Promise<string>;
 

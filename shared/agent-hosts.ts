@@ -95,8 +95,11 @@ export function agentSignInCommand(agent: AgentReport): string | undefined {
   return named || AGENT_SIGN_IN_COMMANDS[agent.kind];
 }
 
-/** Where somebody types that command on a host: Octomerge Connect names a program on Windows as PowerShell takes it. */
-export const terminalOf = (platform: string) => (/^win/i.test(platform.trim()) ? "PowerShell" : "a terminal");
+/** The WSL distribution that a host runs in, which its connector names after its system: "linux x64 WSL Ubuntu". */
+export const wslDistributionOf = (platform: string): string | null => /\sWSL ([A-Za-z0-9._-]{1,60})$/.exec(platform.trim())?.[1] ?? null;
+/** Where somebody types that command on a host: Octomerge Connect names a program on Windows as PowerShell takes it, and one
+ * in WSL as its Linux does. */
+export const terminalOf = (platform: string) => wslDistributionOf(platform) ?? (/^win/i.test(platform.trim()) ? "PowerShell" : "a terminal");
 
 const UPPERCASE_WORDS = new Set(["gpt", "ai", "acp", "sdk"]);
 

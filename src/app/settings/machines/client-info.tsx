@@ -40,6 +40,9 @@ export function systemName(platform: string | null): string | null {
   return ({ darwin: "macOS", linux: "Linux", win32: "Windows" } as Record<string, string>)[platform] ?? platform;
 }
 
+/** What people call a Linux distribution in WSL on their PC. */
+export const wslName = (distribution: string): string => `${distribution} (WSL)`;
+
 /** "macOS arm64", or null: the system by its name, as the worker menus' dialogs show it. */
 export function systemText(hostInfo: Record<string, unknown> | null | undefined): string | null {
   return [systemName(hostInfoString(hostInfo, "platform")), hostInfoString(hostInfo, "arch")].filter(Boolean).join(" ") || null;

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ModelMakerMark } from "@/app/components/ModelMakerMark";
 import { openInBrowser } from "@/app/desktop/browser-only";
 import type { DesktopPlatform } from "@/app/desktop/bridge";
+import { ClientPlaceSelect, commandInWsl } from "@/app/desktop/client-place";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { deviceAuthorizationPath } from "@/app/device-authorization-code";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -130,7 +131,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
   const { phase, status, problem, start } = here.connect;
   const agents = agentsState(here, hosts);
   // The first time: one agent alone, or all three where it finds none here.
-  const download = agentsDownloadHere();
+  const download = agentsDownloadHere(!!status?.place?.wsl);
   const reported = agents.host?.agents ?? null;
   const followed = useFollowed(phase);
   // Whoever signs an agent in, in a terminal, sees it here within moments.
@@ -148,6 +149,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
             host={agents.host}
             report={reported?.find((agent) => agent.kind === kind) ?? null}
             platform={here.platform}
+            wsl={status?.place?.wsl ?? null}
           />
         ))}
       </ul>
@@ -158,6 +160,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
       ) : phase === "failed" && !agents.host ? (
         <Trouble title="Your agents didn't connect" actions={<TryAgain onClick={start} />}>
           <p className="select-text break-words">{problem}</p>
+          <ClientPlaceSelect kinds={["connect"]} status={status} label="Where your agents run" className="mt-2" />
         </Trouble>
       ) : agents.unread ? (
         <Callout
@@ -195,6 +198,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
               Downloads {download.least} to {download.most} MB
             </p>
           )}
+          {status?.version ? null : <ClientPlaceSelect kinds={["connect"]} status={status} label="Where your agents run" />}
         </div>
       )}
     </div>
@@ -228,6 +232,7 @@ function AgentRow({
   host,
   report,
   platform,
+  wsl = null,
 }: {
   kind: AgentKind;
   download: AgentDownload | null;
@@ -235,9 +240,12 @@ function AgentRow({
   host: AgentHostView | null;
   report: AgentReport | null;
   platform: DesktopPlatform;
+  /** The WSL distribution that the app runs them in. */
+  wsl?: string | null;
 }) {
   const [showing, setShowing] = useState(false);
-  const command = report?.installed && report.signedIn === false ? agentSignInCommand(report) : undefined;
+  const signIn = report?.installed && report.signedIn === false ? agentSignInCommand(report) : undefined;
+  const command = signIn && wsl !== null ? commandInWsl(wsl, signIn) : signIn;
   const models = report?.installed && report.signedIn !== false ? (report.models ?? []).map(agentModelName).join(", ") : "";
   return (
     <li className="min-w-0 px-4 py-3">
@@ -259,7 +267,11 @@ function AgentRow({
         <div className="mt-2 min-w-0 space-y-1.5 text-sm text-muted-foreground">
           <p>
             Run this in {platform === "darwin" ? "Terminal" : platform === "win32" ? "PowerShell" : "a terminal"} on this computer.{" "}
-            {kind === "antigravity" ? "Open the link it shows, and paste the code from that page there." : "It opens your browser."}
+            {kind === "antigravity"
+              ? "Open the link it shows, and paste the code from that page there."
+              : kind === "claude-code" && wsl !== null
+                ? "If your browser doesn't open, open the link it shows, and paste the code from that page there."
+                : "It opens your browser."}
           </p>
           <CopyCommand command={command} label="sign-in command" />
         </div>
