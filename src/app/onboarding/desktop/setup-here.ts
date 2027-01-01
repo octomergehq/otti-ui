@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { desktop, desktopErrorText, type DesktopPlatform, type LocalClientKind, type LocalClientStatus } from "@/app/desktop/bridge";
 import { useComing } from "@/app/desktop/after-sign-in";
-import { applyStatus, refreshAppSettings, workerIsRemote } from "@/app/desktop/clients";
+import { applyStatus, clientUnavailable, refreshAppSettings, workerIsRemote } from "@/app/desktop/clients";
 import { useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
 import { connectProgress, latestRun, startBegan } from "./client-log";
 
@@ -47,6 +47,9 @@ export type SetupHere = {
   platform: DesktopPlatform;
   /** Whether the app's worker keeps the account's projects here, which a chat needs (`workerIsRemote`). */
   keepsProjects: boolean;
+  /** Whether the app runs the agents' connector here. An app for Windows until 0.1.18 doesn't: the person starts it there, in
+   * PowerShell. */
+  connects: boolean;
   /** The name its agents connect under unless the person gives them another: the computer's own. */
   name: string;
   /** Whether the app's sign-in has Full access, which a worker here takes, and reading which agents are signed in. */
@@ -190,5 +193,15 @@ export function useSetupHere(): SetupHere | null {
   const connect = useClientHere("connect", capable);
   const asks = useAsks();
   if (!info || !capable) return null;
-  return { platform: info.platform, keepsProjects: !workerIsRemote(), name: info.hostname.replace(/\.local\.?$/i, ""), fullAccess: account?.canRunWorker !== false, asks, worker, browser, connect };
+  return {
+    platform: info.platform,
+    keepsProjects: !workerIsRemote(),
+    connects: !clientUnavailable(connect.status),
+    name: info.hostname.replace(/\.local\.?$/i, ""),
+    fullAccess: account?.canRunWorker !== false,
+    asks,
+    worker,
+    browser,
+    connect,
+  };
 }

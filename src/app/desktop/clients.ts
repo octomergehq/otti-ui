@@ -31,10 +31,11 @@ export function workerIsRemote(): boolean {
 /** Whether it is the app's worker or its remote: otti-worker, which runs agents' commands under a label. */
 export const isWorkerClient = (kind: LocalClientKind): kind is "worker" | "remote" => kind === "worker" || kind === "remote";
 
-/** The clients that run on this computer, in words: "worker, remote, browser and Octomerge Connect", or on Windows, where
- * Octomerge Connect doesn't run, "worker, remote and browser". */
+/** The clients that run on this computer, in words: "worker, remote, browser and Octomerge Connect", or "worker, remote and
+ * browser" in an app for Windows until 0.1.18, which doesn't run Octomerge Connect. */
 export function clientsInWords(): string {
-  const names = [...(workerIsRemote() ? ["remote"] : ["worker", ...(runsRemote() ? ["remote"] : [])]), "browser", ...(desktopState().info?.platform === "win32" ? [] : [NAMES.connect])];
+  const connect = desktopState().clients.find((client) => client.kind === "connect");
+  const names = [...(workerIsRemote() ? ["remote"] : ["worker", ...(runsRemote() ? ["remote"] : [])]), "browser", ...(clientUnavailable(connect) ? [] : [NAMES.connect])];
   return `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
 }
 
@@ -87,7 +88,8 @@ export function chromeMissing(status: LocalClientStatus | null | undefined): boo
   return status?.kind === "browser" && !clientRuns(status) && !clientBusy(status) && /Google Chrome (?:could not be found|isn['’]t installed)|Install stable Google Chrome/i.test(status.lastError ?? "");
 }
 
-/** It can't run on this computer (the app says why in `lastError`, such as Octomerge Connect on Windows): no Start. */
+/** It can't run on this computer (the app says why in `lastError`, such as Octomerge Connect on Windows until 0.1.18): no
+ * Start. */
 export function clientUnavailable(status: LocalClientStatus | null | undefined): boolean {
   if (!status || chromeMissing(status)) return false;
   if (status.state === "unavailable") return true;

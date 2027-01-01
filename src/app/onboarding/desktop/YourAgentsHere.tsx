@@ -30,10 +30,10 @@ export function YourAgentsHere({ children }: { children: ReactNode }) {
       <SettingsSection id="this-computer" title="This computer">
         {!here ? (
           <LoadingState label="Looking at this computer…" />
-        ) : here.platform === "win32" ? (
-          <WindowsAgents host={agents?.host ?? null} command={data?.connectCommand ?? null} />
-        ) : (
+        ) : here.connects ? (
           <AgentsHere here={here} hosts={hosts} approvalOpened={approvalOpened} />
+        ) : (
+          <WindowsAgents host={agents?.host ?? null} command={data?.connectCommand ?? null} />
         )}
       </SettingsSection>
       {others.length ? (

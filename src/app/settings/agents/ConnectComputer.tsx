@@ -27,7 +27,7 @@ export function ConnectSteps({ connectCommand }: { connectCommand: string }) {
         <CopyCommand command={connectCommandHere(connectCommand)} label="connect command" />
         <p className="text-xs text-muted-foreground">
           {needsNode ? "It needs Node.js 18 or newer. " : null}
-          The first start downloads the agents you use, up to {agentsDownloadHere()}; later starts reuse them.
+          The first start downloads the agents you use, up to {agentsDownloadHere().most} MB; later starts reuse them.
         </p>
         <p className="text-xs text-muted-foreground">
           It keeps running: leave it open while chats use the computer&apos;s agents. On a computer that is always on, you can run it in Docker instead.{" "}

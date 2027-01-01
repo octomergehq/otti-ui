@@ -213,18 +213,17 @@ function ModelsHere({ ctx, here }: { ctx: StepContext; here: SetupHere }) {
   const agents = agentsState(here, hosts);
   // A server that doesn't connect agents has the API key alone.
   const connectsAgents = ctx.agentHosts?.available !== false;
-  const windows = here.platform === "win32";
   return (
     <div className="min-w-0 space-y-5">
       <StepLead>
-        {windows
-          ? `${PRODUCT_NAME} runs on the coding agents or the API key you already have.`
-          : "Use the coding agents you already have. Their sign-ins stay on this computer."}
+        {here.connects
+          ? "Use the coding agents you already have. Their sign-ins stay on this computer."
+          : `${PRODUCT_NAME} runs on the coding agents or the API key you already have.`}
       </StepLead>
       <div className="min-w-0 max-w-xl space-y-5">
         {connectsAgents ? (
           <>
-            {windows ? <WindowsAgents host={agents.host} command={ctx.agentHosts?.connectCommand ?? null} /> : <AgentsHere here={here} hosts={hosts} approvalOpened={ctx.approvalOpened} />}
+            {here.connects ? <AgentsHere here={here} hosts={hosts} approvalOpened={ctx.approvalOpened} /> : <WindowsAgents host={agents.host} command={ctx.agentHosts?.connectCommand ?? null} />}
             <OrDivider />
           </>
         ) : null}

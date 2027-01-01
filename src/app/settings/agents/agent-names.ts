@@ -82,8 +82,9 @@ export const connectCommandHere = (command: string) => (windowsHere() ? command.
 /** Where somebody types that command on a computer like this one. */
 export const terminalHere = () => (windowsHere() ? "PowerShell" : "a terminal");
 
-/** What the three agents download together on a computer like this one: Antigravity's program for Windows isn't packed. */
-export const agentsDownloadHere = () => (windowsHere() ? "610 MB" : "470 MB");
+/** What the agents download on a computer like this one, in MB: the lightest alone, and all three together. Antigravity's
+ * program for Windows isn't packed. */
+export const agentsDownloadHere = () => (windowsHere() ? { least: 180, most: 610 } : { least: 100, most: 470 });
 
 /** Whether a host is a Mac, PC or laptop (a laptop's mark) rather than a server. */
 export const isServerPlatform = (platform: string) => /^linux\b/i.test(platform.trim());

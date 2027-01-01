@@ -32,10 +32,13 @@ const PACKAGES = {
 const PLATFORM_NAMES = { mac: "Mac", linux: "Linux", windows: "Windows" } as const;
 /** The processor where the browser doesn't tell: what most of them have. */
 const USUAL: Record<keyof typeof PACKAGES, Architecture> = { mac: "arm", linux: "x86", windows: "x86" };
-/** The first app for Windows whose worker keeps projects. The setup in an earlier one leads back to a terminal. */
+/** The first app for Windows whose worker keeps projects, and the first that also runs the agents. The setup in an earlier
+ * one leads back to a terminal. */
 const WINDOWS_SINCE = "0.1.18";
+const WINDOWS_AGENTS_SINCE = "0.1.19";
 
-export type AppOffer = { platform: keyof typeof PACKAGES; architecture: Architecture };
+/** `agents`: the app connects the coding agents here too. */
+export type AppOffer = { platform: keyof typeof PACKAGES; architecture: Architecture; agents: boolean };
 
 /** The computer this browser runs on, when the app can connect it. An iPad says it is a Mac, but has a touch screen. */
 function thisPlatform(): AppOffer["platform"] | null {
@@ -53,15 +56,16 @@ async function thisArchitecture(): Promise<Architecture | null> {
   return architecture === "arm" || architecture === "x86" ? architecture : /aarch64|arm64/.test(navigator.userAgent) ? "arm" : null;
 }
 
-/** Whether the server has an app that sets such a computer up. */
-async function hasApp(platform: AppOffer["platform"]): Promise<boolean> {
+/** What the server's app does on such a computer; null where there is none that sets it up. */
+async function appFor(platform: AppOffer["platform"]): Promise<Pick<AppOffer, "agents"> | null> {
   if (platform === "windows") {
     const { latestAppVersion } = (await client.getDesktopBootstrap({})).payload.desktop;
-    return latestAppVersion !== null && latestAppVersion.localeCompare(WINDOWS_SINCE, undefined, { numeric: true }) >= 0;
+    const since = (version: string) => latestAppVersion !== null && latestAppVersion.localeCompare(version, undefined, { numeric: true }) >= 0;
+    return since(WINDOWS_SINCE) ? { agents: since(WINDOWS_AGENTS_SINCE) } : null;
   }
   // The links lead on to the release's files; a server without them answers that there is no such page.
   const { type } = await fetch(`${DOWNLOADS}release.json`, { method: "HEAD", redirect: "manual" });
-  return type === "opaqueredirect";
+  return type === "opaqueredirect" ? { agents: true } : null;
 }
 
 /** The app to offer here, or null: while `wanted` is false, on another computer, and where the server has none. */
@@ -69,7 +73,10 @@ export function useAppOffer(wanted: boolean): AppOffer | null {
   const platform = thisPlatform();
   const offer = useQuery({
     queryKey: ["desktopAppOffer"],
-    queryFn: async (): Promise<AppOffer | null> => (platform && (await hasApp(platform)) ? { platform, architecture: (await thisArchitecture()) ?? USUAL[platform] } : null),
+    queryFn: async (): Promise<AppOffer | null> => {
+      const app = platform && (await appFor(platform));
+      return app ? { platform, architecture: (await thisArchitecture()) ?? USUAL[platform], ...app } : null;
+    },
     enabled: wanted && platform !== null,
     staleTime: Infinity,
     retry: false,
@@ -87,7 +94,7 @@ function nextStep(file: string): string {
 }
 
 /** The app first, with `children`, the prompt for a coding harness, right under it. */
-export function AppDownload({ offer: { platform, architecture }, children }: { offer: AppOffer; children: ReactNode }) {
+export function AppDownload({ offer: { platform, architecture, agents }, children }: { offer: AppOffer; children: ReactNode }) {
   const { file, detail, other }: Package = PACKAGES[platform][architecture];
   const [downloaded, setDownloaded] = useState<string | null>(null);
   const computer = platform === "mac" ? "Mac" : "computer";
@@ -96,8 +103,7 @@ export function AppDownload({ offer: { platform, architecture }, children }: { o
       <div className="space-y-0.5">
         <h2 className="text-sm font-semibold leading-snug">Set up this {computer} with the desktop app</h2>
         <p className="text-[13px] leading-relaxed text-muted-foreground">
-          {/* On Windows the agents themselves connect from WSL. */}
-          It {platform === "windows" ? "gets this computer ready for your agents" : `connects your agents and this ${computer}`}, without a terminal.
+          It {agents ? `connects your agents and this ${computer}` : "gets this computer ready for your agents"}, without a terminal.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

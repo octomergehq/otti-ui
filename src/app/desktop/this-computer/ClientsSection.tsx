@@ -3,8 +3,8 @@
  * server's release, Start or Stop (which asks first while agents work on the worker), whether it starts with the app,
  * and its log. The worker card is the app's own worker: workers started with otti-worker are separate. While another
  * process holds the app's worker's state ("external"), its card says so and has no Start or Stop. A client that can't run
- * on this computer only says why, and Octomerge Connect on Windows how it is started. Under them, whether this computer is kept awake while agents work on it, which is one
- * setting for all of them.
+ * on this computer only says why, and Octomerge Connect in an app for Windows until 0.1.18 how it is started. Under them,
+ * whether this computer is kept awake while agents work on it, which is one setting for all of them.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Chromium, Loader2, Monitor, Play, Plug, RefreshCw, ScrollText, Server, Square, type LucideIcon } from "lucide-react";
@@ -134,8 +134,9 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
   const stopping = useOwnStop(() => void run("stop"));
   const asking = stopping.asked === kind && stopNote !== null;
   const unavailable = clientUnavailable(status);
-  // The app doesn't start it on Windows yet, but the person can.
-  const inPowerShell = unavailable && kind === "connect" && desktopState().info?.platform === "win32";
+  const connectOnWindows = kind === "connect" && desktopState().info?.platform === "win32";
+  // An app until 0.1.18 doesn't start it on Windows, but the person can.
+  const inPowerShell = connectOnWindows && unavailable;
   const outside = clientOutside(status);
   const busy = clientBusy(status) || pending !== null;
   const problem = pending ? null : clientStartProblem(status);
@@ -190,9 +191,8 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
       {asking ? <StopQuestion large note={stopNote} noun={name.toLowerCase()} onStop={() => stopping.agree(kind)} onCancel={() => stopping.cancel(kind)} className="border-t px-4 py-3" /> : null}
       {status ? (
         <>
-          {inPowerShell ? (
-            <ConnectInPowerShell />
-          ) : unavailable ? (
+          {connectOnWindows && !busy && !clientRuns(status) && !problem ? <ConnectInPowerShell appStartsIt={!unavailable} /> : null}
+          {inPowerShell ? null : unavailable ? (
             <Notice>{status.lastError ?? `${name} can't run on this computer.`}</Notice>
           ) : problem ? (
             <Notice tone="error">{problem}</Notice>
@@ -262,11 +262,16 @@ function AgentsApproval() {
 /** How often the card reads whether Octomerge Connect was started in PowerShell. */
 const CONNECT_POLL_MS = 5_000;
 
-/** Octomerge Connect on Windows, which the app doesn't start there yet: the person does, in PowerShell. */
-function ConnectInPowerShell() {
+/** Octomerge Connect on Windows while the app doesn't run it: that the person started it in PowerShell, or, in an app that
+ * doesn't start it there (until 0.1.18), how they do. */
+function ConnectInPowerShell({ appStartsIt }: { appStartsIt: boolean }) {
   const here = useSetupHere();
-  const { data } = useAgentHosts({ refetchInterval: CONNECT_POLL_MS });
-  if (here && agentsState(here, data?.hosts ?? []).host) return <Notice>It runs on this computer, started in PowerShell.</Notice>;
+  const [since] = useState(() => Date.now());
+  const { data, dataUpdatedAt } = useAgentHosts({ refetchInterval: CONNECT_POLL_MS });
+  // What was read before may still name the one that the app has just stopped.
+  const known = !appStartsIt || dataUpdatedAt >= since;
+  if (known && here && agentsState(here, data?.hosts ?? []).host) return <Notice>It runs on this computer, started in PowerShell.{appStartsIt ? " Stop it there to start it here." : ""}</Notice>;
+  if (appStartsIt) return null;
   return (
     <div className="min-w-0 space-y-2 border-t bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
       <p>Start it in PowerShell:</p>

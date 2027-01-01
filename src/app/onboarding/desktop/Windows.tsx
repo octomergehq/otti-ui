@@ -1,8 +1,8 @@
 /**
- * The setup inside the desktop app on Windows, where one click isn't enough: the app doesn't start the agents' connector
- * there yet, and an app until 0.1.17 connects the computer as one that runs agents' commands and holds no projects. So the
- * steps say what a chat needs, and lead to the ways that give it: the connector in PowerShell, and a worker that is started
- * in a terminal, on this computer or on a server.
+ * The setup inside an earlier desktop app on Windows, where one click isn't enough: an app until 0.1.18 doesn't start the
+ * agents' connector there, and one until 0.1.17 connects the computer as one that runs agents' commands and holds no
+ * projects. So the steps say what a chat needs, and lead to the ways that give it: the connector in PowerShell, and a worker
+ * that is started in a terminal, on this computer or on a server.
  */
 import { connectCommandHere } from "@/app/settings/agents/agent-names";
 import { DocsLink, CopyCommand } from "@/app/settings/settings-ui";

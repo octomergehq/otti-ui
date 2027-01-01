@@ -13,7 +13,7 @@ import type { DesktopPlatform } from "@/app/desktop/bridge";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { deviceAuthorizationPath } from "@/app/device-authorization-code";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
-import { AGENT_MAKERS, agentLabel, agentModelName, byAgentOrder } from "@/app/settings/agents/agent-names";
+import { AGENT_MAKERS, agentLabel, agentModelName, agentsDownloadHere, byAgentOrder } from "@/app/settings/agents/agent-names";
 import { SIGN_IN_CHECK_MS, useAgentChecks } from "@/app/settings/agents/agent-hosts-api";
 import { absentText, AgentDownloadButton } from "@/app/settings/agents/AgentDownload";
 import { CopyCommand } from "@/app/settings/settings-ui";
@@ -22,9 +22,6 @@ import { Callout, STEP_BUTTON } from "../onboarding-ui";
 import { connectProgress, type AgentDownload, type ConnectProgress } from "./client-log";
 import { Tasks, Trouble, TryAgain, useFollowed } from "./parts";
 import type { SetupHere } from "./setup-here";
-
-/** What the connector downloads the first time: from the lightest agent alone to all three, where it finds none here. */
-const DOWNLOAD_MB = "100 to 470 MB";
 
 const NONE_SIGNED_IN = "None of them is signed in yet. Sign in to the one you use, and it shows here within seconds.";
 
@@ -46,9 +43,9 @@ export type AgentsState = {
 };
 
 /**
- * Whether a computer that runs agents is this PC. The app doesn't start the connector on Windows yet: the person did, in
- * PowerShell, so the app knows the PC by the name it connects under, which gets `-windows` after it where the Linux in it
- * (WSL) had the name first.
+ * Whether a computer that runs agents is this PC, where the app doesn't run the connector itself: until 0.1.18 the person
+ * started it, in PowerShell, and may still do so. The app knows the PC by the name it connects under, which gets `-windows`
+ * after it where the Linux in it (WSL) had the name first.
  */
 export const isThisPc = (here: SetupHere, host: AgentHostView): boolean =>
   here.platform === "win32" && /^win/i.test(host.platform) && (host.label === here.name || host.label === `${here.name}-windows`);
@@ -132,6 +129,8 @@ export function ApproveAgents({ code, opened: byItself = false }: { code: string
 export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; hosts: readonly AgentHostView[]; approvalOpened: string | null }) {
   const { phase, status, problem, start } = here.connect;
   const agents = agentsState(here, hosts);
+  // The first time: one agent alone, or all three where it finds none here.
+  const download = agentsDownloadHere();
   const reported = agents.host?.agents ?? null;
   const followed = useFollowed(phase);
   // Whoever signs an agent in, in a terminal, sees it here within moments.
@@ -156,7 +155,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
         <ApproveAgents key={agents.code} code={agents.code} opened={approvalOpened === agents.code} />
       ) : agents.underWay ? (
         <Tasks label="Connecting your agents" tasks={[{ state: "now", text: here.connect.coming ? "Connecting" : workingText(phase, agents.progress) }]} />
-      ) : phase === "failed" ? (
+      ) : phase === "failed" && !agents.host ? (
         <Trouble title="Your agents didn't connect" actions={<TryAgain onClick={start} />}>
           <p className="select-text break-words">{problem}</p>
         </Trouble>
@@ -193,7 +192,7 @@ export function AgentsHere({ here, hosts, approvalOpened }: { here: SetupHere; h
               className="text-sm text-muted-foreground"
               title={`${PRODUCT_NAME} runs copies of its own, which it downloads once, and leaves yours as they are: of the agents you use on this computer, or of all three when it finds none.`}
             >
-              Downloads {DOWNLOAD_MB}
+              Downloads {download.least} to {download.most} MB
             </p>
           )}
         </div>
