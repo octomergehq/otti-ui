@@ -25,6 +25,8 @@ type PauseReason = "scrolling" | "navigation" | "field";
 
 /** How long after the reader's last upward wheel or key a scroll may still be theirs (smooth scrolling, momentum). */
 const INPUT_QUIET_MS = 500;
+/** For so long after a place the page has left, Safari on iOS may still report it (`isLateReport`). */
+const LATE_REPORT_MS = 500;
 
 /**
  * How much collapsing a phone's chat input (composer.css) would shorten the page: its bars, which fold away,
@@ -142,16 +144,32 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     // reports that place once more after the page has left it, for a few
     // frames: past the end, but no rubber band, for which following would wait.
     let formerPlace = -Infinity;
+    // Where it has stood lately, and when last.
+    let stood: { top: number; at: number }[] = [];
+    const standsAt = (top: number) => {
+      const at = performance.now();
+      stood = [...stood.filter((place) => place.top !== top && at - place.at < LATE_REPORT_MS), { top, at }];
+    };
     const lookedAt = (now: ScrollPosition) => {
       if (now.height < previous.height && previous.top > maxScrollTop(now)) formerPlace = previous.top;
+      standsAt(now.top);
       previous = now;
     };
     const atFormerPlace = (now: ScrollPosition) => isElasticScroll(now) && Math.abs(now.top - formerPlace) <= 1;
     // The reader's input that can move the page up: a pointer down (the
     // scrollbar, a selection dragged past the edge), an upward wheel or key
-    // (touch sets touchScrolling).
+    // (touch sets touchScrolling, and a finger that moves `dragged`).
     let pointerDown = false;
     let upwardInputAt = -Infinity;
+    let dragged = false;
+    /** With a pointer, the wheel or a key, right now. */
+    const movedByHand = () => pointerDown || performance.now() - upwardInputAt <= INPUT_QUIET_MS;
+    // Safari on iOS also reports a place higher up once more that following has
+    // just left, some 10 to 200ms later: what it says about the page was under
+    // way as the script moved it, above all while the keyboard closes after
+    // Send. Nobody has scrolled up then.
+    const isLateReport = (now: ScrollPosition) =>
+      follow && now.top < previous.top - 1 && !dragged && !movedByHand() && stood.some(({ top, at }) => Math.abs(now.top - top) <= 1 && performance.now() - at < LATE_REPORT_MS);
     const noteInput = (event: Event) => {
       if (event.type === "pointerdown") pointerDown = true;
       else if (event.type === "pointerup" || event.type === "pointercancel") pointerDown = false;
@@ -215,6 +233,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       }
     };
     const scrollToBottom = () => {
+      standsAt(position().top);
       const moved = toPageEnd();
       // Record the actual clamped offset, not a one-frame 'programmatic' flag.
       // Its eventual scroll event must not be interpreted as reader navigation.
@@ -236,7 +255,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
     // in place what it had in view (Chromium). Not reading back; following goes
     // on to the new bottom.
     const layoutCorrection = (next: ScrollPosition) =>
-      !touchScrolling && !pointerDown && performance.now() - upwardInputAt > INPUT_QUIET_MS && isAtEnd(previous) && next.height !== previous.height;
+      !touchScrolling && !movedByHand() && isAtEnd(previous) && next.height !== previous.height;
     // Within the frame that changes the page, before it is painted. A page that
     // has otherwise moved since the last look, but not to its end, was
     // scrolled, and the scroll event that says so is still to come: it decides
@@ -278,7 +297,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
         return;
       }
       elasticTop = null;
-      touchScrolling = false;
+      touchScrolling = dragged = false;
       touchBouncedAtBottom = false;
       // The page got shorter under a reader, and Safari left it past its end,
       // where it shows nothing.
@@ -302,7 +321,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       // else looks at the page at this event, such as an open menu that keeps
       // clear of the header, finds both where the screen shows them. The
       // screen never left, so there is nothing to keep drawn (`movePage`).
-      if (atFormerPlace(next) && !touchScrolling && !shouldSuspendAutoScroll()) {
+      if (((atFormerPlace(next) && !touchScrolling) || isLateReport(next)) && !shouldSuspendAutoScroll()) {
         window.scrollTo({ top: maxScrollTop(next), behavior: "instant" });
         next = position();
       }
@@ -313,6 +332,10 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
         if (following && !follow) resume();
         else if (!following && follow && !layoutCorrection(next)) pause("scrolling");
         schedule();
+      } else if (!follow && dragged && resolveAutoScrollState({ current: follow, previous, next })) {
+        // Above a phone's keyboard Safari moves the page as well. There only a
+        // finger brings the reader back to the end, or its momentum.
+        resume();
       }
       stayWithField();
       lookedAt(next);
@@ -365,6 +388,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       if (event.target instanceof Element && event.target.closest("[role='dialog'], [role='alertdialog']")) return;
       touching = true;
       touchScrolling = true;
+      dragged = false;
       const next = position();
       touchBouncedAtBottom = next.top > maxScrollTop(next) + 1;
       touchY = event.touches.length === 1 ? event.touches[0]!.clientY : null;
@@ -374,6 +398,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       const next = position();
       if (next.top > maxScrollTop(next) + 1) touchBouncedAtBottom = true;
       if (touchY !== null && nextY !== null && nextY !== touchY) {
+        dragged = true;
         // A finger moving down pulls the page toward older messages, unless it
         // only reverses a pull past the end.
         const reversingBounce = touchBouncedAtBottom && next.top >= maxScrollTop(next) - 1;
