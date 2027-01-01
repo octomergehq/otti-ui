@@ -2,7 +2,7 @@
  * The sidebar's one list: its head (ChatsHead.tsx) over the user's sessions and their teammates' shared ones, in one tree
  * grouped by project (and by branch), or in sections (shared/sidebar-sections.ts), the inbox's or the user's own, with
  * pinned sessions and projects first. What narrows, lays out and sorts it is the sidebar's (`head`), whose Needs you puts the
- * user's to-do list in its place (src/app/todos/NeedsYouList.tsx).
+ * chats that need the user in its place (src/app/needs-you/NeedsYouList.tsx).
  *
  * - **One query.** `getSessionList` holds the rows, the head's counts, each project's marks, how much it has archived
  *   (which the empty list uses to say where the sessions are) and what the rows show of their branches; the change
@@ -16,8 +16,6 @@
  * - **Open and closed** groups are remembered on the device; a group starts closed, but for the first ones on a device
  *   that remembers none, and the open session's group opens for it, with the folders it is in. A section starts open.
  * - **Sections**: a chat is in the first whose rule it fits, which the server decides; it stays there while it is open.
- * - **Done**: the chats with nothing left for the user, a section of their own at the foot of every layout, closed until
- *   it is opened. The server decides which; the open chat goes there only once another opens.
  * - **Folders** (src/app/folders/) hold chats, projects and each other: the list's model places them (list-model.ts), a
  *   drag moves what is in them (list-drag.ts), and so do the rows' menus.
  * - **Rendering**: the rows are memoized on what they show (`list-stability.ts` keeps
@@ -32,7 +30,7 @@
  *   and "n more", remembered on the device (subagent-groups.ts); everything it needs is in the response, so opening a
  *   group, "n more" and the mark answer at once.
  * - Latest's preview goes through the user's own conversations the list shows.
- * - **Selection**: on a desktop, several chats at once, to move, put in Done, archive or mark as seen (list-selection.tsx). Other bulk
+ * - **Selection**: on a desktop, several chats at once, to move, flag, snooze or archive (list-selection.tsx). Other bulk
  *   work is the session table's (All chats, a project's Chats page).
  */
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -51,7 +49,6 @@ import { countChats } from "@/app/chat-counts";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { archivedSessionsHref, useOpenHref } from "@/app/archive/session-archive-model";
 import { useSharedSessionInfo } from "@/app/teams/shared-session-info";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { projectOrderScope, sidebarOrderScope, useSidebarOrder, useSidebarOrders } from "@/app/components/SidebarOrdering";
 import { groupsTo } from "@/app/folders/folder-dialogs";
@@ -59,22 +56,23 @@ import { growOnly, NO_GROWTH, useFolderTree, useListMoves, type ListAnswer } fro
 import { buildSessionFamilies, type SessionFamilies } from "@/app/components/session-family";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { folderGroupKey, folderOfGroup, type SidebarFolder } from "../../../shared/sidebar-folders";
-import { chatFilterPeriods, chatFilterUsesDraft, chatFilterUsesReview, chatFilterUsesSeen, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
-import { listedBranchRow, UNKNOWN_BRANCH_ROW, type BranchRowState } from "./branch-state";
+import { chatFilterPeriods, chatFilterUsesDraft, chatFilterUsesNeeds, chatFilterUsesReview, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
+import { UNKNOWN_BRANCH_ROW } from "./branch-state";
 import { ChatsHead } from "./ChatsHead";
 import { ChatSwipe } from "./chat-swipe";
 import { upToField, useFindKey } from "./FindField";
 import { FolderRow } from "./FolderRow";
 import { filterCount, listFilter, NOTHING_NARROWS, writtenFilter, type HeadChange, type HeadState } from "./head-state";
 import { branchPageKey, ownSession, sessionActiveAt, teammateSession, useSessionListQuery, type ListSession, type OwnListSession, type SessionListResponse } from "./list-data";
-import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, conversationStatuses, deviceClock, GROUP_FIRST, GROUP_MORE, groupOfRow, isTeamProject, DONE_FIRST, DONE_MORE, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
+import { BRANCHES_FIRST, BRANCHES_MORE, buildListModel, conversationStatuses, deviceClock, GROUP_FIRST, GROUP_MORE, groupOfRow, isTeamProject, WORKSPACE_GROUP, type ListAsked, type ListModel, type PageTarget, type RowEntry } from "./list-model";
 import { useHoldDrag } from "./hold-drag";
 import { chatOf, useListDrag } from "./list-drag";
 import { ChosenBar, useListSelection } from "./list-selection";
 import { useListPreview } from "./list-preview";
 import { useKeyboardPlace, type PlacedRow } from "./keyboard-place";
 import { revealInList, useListReveal } from "./list-reveal";
-import { derivedOnce, useStableById, useStableCallback } from "./list-stability";
+import { useStableById, useStableCallback } from "./list-stability";
+import { branchRowOf, useListedBranches } from "./listed-branches";
 import { ProjectRow, TeamProjectRow, teamProjectIcon, WorkspaceRow, type ListProject, type ListTeamProject } from "./ProjectRow";
 import { projectOfPath } from "./projects-model";
 import { projectIcons } from "./project-icons";
@@ -83,15 +81,15 @@ import { useNearRows } from "./near-rows";
 import { useSidebarPage } from "./sidebar-page";
 import { layoutSections, reportSectionChats, reportTeamProjects, useClosedSections, useOwnSections } from "./own-sections";
 import { SectionRow } from "./SectionRow";
-import { useTodos } from "@/app/todos/todos";
-import { formatSections, KEPT_DONE, listSections, parseSections, REST_SECTION, sectionGroupKey, sectionOfGroup, DONE_GROUP } from "../../../shared/sidebar-sections";
+import { useNeedsYouChats } from "@/app/needs-you/needs-you";
+import { formatSections, listSections, parseSections, REST_SECTION, sectionGroupKey, sectionOfGroup } from "../../../shared/sidebar-sections";
 import { sessionTableSearchWords } from "../../../shared/session-table";
 import { isTeamWorkspaceKey, TEAM_PROJECT_GROUP_PREFIX, teamBranchPath, teamProjectGroupKey, teamProjectName, teamProjectNames, teamProjectOfGroup } from "../../../shared/teams";
 import { BranchHeadingRow, ElsewhereRow, NewProjectRow, QuietRow, SearchMessagesRow, SubagentsMoreRow } from "./QuietRows";
-import { ListCaption, ROW_ICON } from "./row-parts";
+import { LIST_SURFACE, ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
-import { ListRowsProvider, type BranchFacts, type RowsContext } from "./rows-context";
+import { ListRowsProvider, type RowsContext } from "./rows-context";
 import { SessionRowView, type RowProject } from "./SessionRow";
 import { SkeletonRows } from "./SkeletonRows";
 import { LIST_SUBAGENTS_KEY, useSubagentGroups } from "./subagent-groups";
@@ -113,7 +111,6 @@ const LATE_MS = 250;
 type ProjectSummary = ListProject & { updatedAt: string };
 /** A team project in the list's order, by its teammates' latest activity. */
 type OrderedTeamProject = ListTeamProject & { activeAt: string | null };
-type ListedBranch = SessionListResponse["branches"][number];
 
 const OPEN_STORAGE_KEY = "r5d:list-groups";
 
@@ -176,22 +173,6 @@ type Paging = {
 };
 const freshPaging = (key: string): Paging => ({ key, pages: new Map(), branches: new Map(), branchPages: new Map() });
 
-/** What a listed branch's row reads (`BranchFacts`), once per response object (which keeps its identity while unchanged). */
-const FACTS = new WeakMap<ListedBranch, BranchFacts>();
-const factsOf = (branch: ListedBranch): BranchFacts =>
-  derivedOnce(FACTS, branch, (listed) => ({
-    sessions: listed.sessions,
-    busy: listed.busy,
-    archiving: listed.archiving,
-    state: listed.state,
-    branch: { id: listed.branchId, deletion: listed.deletion, primaryBranch: listed.primaryBranch },
-  }));
-/** The branch a row shows (its git mark, its menu's branch group), once per facts object. */
-const BRANCH_ROWS = new WeakMap<BranchFacts, BranchRowState>();
-const branchRowOf = (branchName: string, facts: BranchFacts) => derivedOnce(BRANCH_ROWS, facts, (known) => listedBranchRow(branchName, known) ?? UNKNOWN_BRANCH_ROW);
-/** A branch the response doesn't describe (none of its sessions is listed). */
-const NO_FACTS: BranchFacts = { sessions: null, busy: 0, archiving: false, state: null };
-
 export function SessionList({
   head,
   onHeadChange,
@@ -213,12 +194,7 @@ export function SessionList({
   const openHref = useOpenHref();
   const { pathname, params, left } = useSidebarPage();
   const phone = useSidebarLayout() === "phone";
-  const attention = useChatAttention();
-  const { entries: todos } = useTodos();
-  const hasTodo = useMemo(() => {
-    const chats = new Set(todos.flatMap((entry) => (entry.kind === "todo" && !entry.snoozedUntil ? [entry.chatId] : [])));
-    return (sessionId: string) => chats.has(sessionId);
-  }, [todos]);
+  const { chats: needs } = useNeedsYouChats();
   const pins = useSidebarPins();
   const groups = useOpenGroups();
   const now = useMinuteClock(true);
@@ -323,10 +299,10 @@ export function SessionList({
   // asks for both (`keep`) wherever Whose lets the user's own sessions in, from the moment a chat opens, so a refresh
   // that no longer holds one among its group's first (newer sessions came, or it was opened from elsewhere) never
   // takes it out (else it would go, and come back once the next response kept it), and swapping between two chats moves
-  // no rows. Under a filter of what is unseen, drafted or done, of pull requests or of when, only the open chat, once a
-  // response listed it, so that seeing it, sending its draft, answering it or merging it doesn't take it out under the user;
+  // no rows. Under a filter of what needs the user or is drafted, of pull requests or of when, only the open chat, once a
+  // response listed it, so that unflagging it, sending its draft, answering it or merging it doesn't take it out under the user;
   // under other filters, and while a name is looked for, none. Under a team the user's chats are never in the list.
-  const keepsOpenChat = chatFilterUsesSeen(filter) || chatFilterUsesDraft(filter) || chatFilterUsesStatus(filter) || chatFilterUsesReview(filter) || chatFilterPeriods(filter).size > 0;
+  const keepsOpenChat = chatFilterUsesNeeds(filter) || chatFilterUsesDraft(filter) || chatFilterUsesStatus(filter) || chatFilterUsesReview(filter) || chatFilterPeriods(filter).size > 0;
   /** What let the open chat in: the filter, with the name looked for. */
   const letInBy = [filterText, search].join("\u0000");
   const [listedUnder, setListedUnder] = useState<{ filter: string; sessionId: string } | null>(null);
@@ -344,13 +320,12 @@ export function SessionList({
         : [];
   const keepKey = keep.join(",");
   // While a chat is open it stays in the section it was opened in, also when it stops fitting its rule: one that needed the
-  // user is seen as it opens, and would go from under the pointer. It goes where it fits once another opens, and when what
+  // user is unflagged there, and would go from under the pointer. It goes where it fits once another opens, and when what
   // its agents do changes (`statuses`): one that starts to work goes to what is at work. `section` is null while the list is
-  // asked where it is then. In every layout one that was opened in Done stays there, and any other isn't put
-  // there while it is open: one that was unread is done as it is opened.
+  // asked where it is then.
   const [openedIn, setOpenedIn] = useState<{ chat: string; statuses: string; section: string | null } | null>(null);
-  const stays = !activeSessionId ? null : `${activeSessionId}\u0000${sectionsText ?? ""}`;
-  const kept = stays === null ? KEPT_DONE : openedIn?.chat === stays ? (openedIn.section ?? undefined) : undefined;
+  const stays = sectionsText === undefined || !activeSessionId ? null : `${activeSessionId}\u0000${sectionsText}`;
+  const kept = stays !== null && openedIn?.chat === stays ? (openedIn.section ?? undefined) : undefined;
 
   const open = new Map<string, number>();
   const branches = new Map<string, number>();
@@ -362,7 +337,6 @@ export function SessionList({
   } else {
     open.set("*", 0);
     for (const key of sectionKeys) if (isOpen(key)) open.set(key, page.pages.get(key) ?? GROUP_FIRST);
-    if (isOpen(DONE_GROUP)) open.set(DONE_GROUP, page.pages.get(DONE_GROUP) ?? DONE_FIRST);
     // A team project's group (`repo:…`) is asked for once opened; the server answers only the ones it has.
     for (const key of byProject ? groups.open : [])
       if (liveById.has(key) || key === WORKSPACE_GROUP || key.startsWith(TEAM_PROJECT_GROUP_PREFIX) || folders.byId.has(folderOfGroup(key) ?? "")) open.set(key, page.pages.get(key) ?? GROUP_FIRST);
@@ -379,7 +353,7 @@ export function SessionList({
   // with it (`useListMoves`), while the list stays the same one. A closed group it was put in has its rows at hand then.
   const moves = useListMoves();
   const growth = moves.growth.get(pagingKey) ?? NO_GROWTH;
-  const pagesByBranch = (group: string) => byBranch && group !== WORKSPACE_GROUP && group !== DONE_GROUP && folderOfGroup(group) === null;
+  const pagesByBranch = (group: string) => byBranch && group !== WORKSPACE_GROUP && folderOfGroup(group) === null;
   const atHand = !byProject || narrowed ? [] : moves.groups.filter((group) => !open.has(group)).map((group) => [group, page.pages.get(group) ?? GROUP_FIRST] as const);
   const openMoved = new Map([...open, ...atHand].map(([group, count]) => [group, count && !pagesByBranch(group) ? count + (growth.chats.get(group) ?? 0) : count]));
   const branchesMoved = new Map(branches);
@@ -439,7 +413,6 @@ export function SessionList({
     (row) => row.id,
   );
   const stableGroups = useStableById(data?.groups ?? [], (group) => group.key);
-  const listedBranches = useStableById(data?.branches ?? [], (branch) => `${branch.projectId}\u0000${branch.branchName}`);
   // The team projects: repositories the user reads teammates' sessions on and
   // has no project for, each named as shortly as the user's projects and the others leave it.
   const teamProjects = useMemo(() => {
@@ -552,16 +525,15 @@ export function SessionList({
         : undefined;
   // The section it is in, the inbox's Earlier too; none where it stands in its folder or project.
   const activeSection = (activeMain ?? activeMate)?.sectionId;
-  const inDone = !!(activeMain ?? activeMate)?.inDone;
   const activeStatuses = activeMain ? conversationStatuses(activeMain, ownFamilies.descendantsOf(activeMain.id)) : "";
   useEffect(() => {
     if (stays === null || !settled || !activeMain) return;
-    if (openedIn?.chat !== stays) setOpenedIn({ chat: stays, statuses: activeStatuses, section: inDone ? KEPT_DONE : (activeSection ?? REST_SECTION) });
+    if (openedIn?.chat !== stays) setOpenedIn({ chat: stays, statuses: activeStatuses, section: activeSection ?? REST_SECTION });
     else if (openedIn.statuses !== activeStatuses) setOpenedIn({ chat: stays, statuses: activeStatuses, section: null });
-  }, [stays, settled, activeMain, activeStatuses, activeSection, inDone, openedIn]);
-  // Once no chat is open, the last one goes where it belongs: to Done, or to another section. Only another
-  // answer says so (`kept`), and nothing else may ask for one.
-  const lingers = !activeSessionId && ((sections !== null && openedIn !== null) || ownRows.some((row) => row.done && !row.inDone));
+  }, [stays, settled, activeMain, activeStatuses, activeSection, openedIn]);
+  // Once no chat is open, the last one goes to the section where it belongs. Only another answer says which (`kept`), and
+  // nothing else may ask for one.
+  const lingers = !activeSessionId && sections !== null && openedIn !== null;
   useEffect(() => {
     if (!lingers) return;
     setOpenedIn(null);
@@ -606,10 +578,9 @@ export function SessionList({
   useEffect(() => {
     if (!revealKey || !activeGroups || foldersPending || revealed.current === revealKey) return;
     revealed.current = revealKey;
-    if (inDone) return;
     if (activeSection) closedSections.open(sectionGroupKey(activeSection));
     else groups.reveal(activeGroups.split("\n"));
-  }, [revealKey, activeGroups, activeSection, inDone, foldersPending, groups, closedSections.open]);
+  }, [revealKey, activeGroups, activeSection, foldersPending, groups, closedSections.open]);
 
   // While a page loads (a project just opened, an "n more"), the response shown is the previous one: the model puts
   // skeleton rows where what this request asks for will be. A filter's or a team's pages are a new list.
@@ -656,8 +627,7 @@ export function SessionList({
             ownFacts,
             teammateFacts,
             activePath,
-            isUnseen: attention.isUnseen,
-            hasTodo,
+            needs,
             projectOf,
             ownFamilies,
             teammateFamilies,
@@ -670,9 +640,9 @@ export function SessionList({
         : null,
     // The orders' items are new arrays every render; their IDs say what changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stableData, projectsPending, head.grouping, JSON.stringify(sections), head.order, filter, words, whoseTeamName, folders, within, [...orderedProjects].map(([folderId, items]) => [folderId, ...items.map((project) => project.id)].join()).join("\n"), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, attention.isUnseen, hasTodo, projectOf, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
+    [stableData, projectsPending, head.grouping, JSON.stringify(sections), head.order, filter, words, whoseTeamName, folders, within, [...orderedProjects].map(([folderId, items]) => [folderId, ...items.map((project) => project.id)].join()).join("\n"), pinnedOrder.items.map((project) => project.id).join(), pinnedSessionIds.join(), projects.length, isOpen, groupStep, subagentGroups, ownFacts, teammateFacts, activePath, needs, projectOf, ownFamilies, teammateFamilies, ownById, teammateById, loading, asked],
   );
-  const shown = useRef<Shown>({ model: null, words: null, nothing: null, looked: "", marked: NO_WORDS, listsUnseen: false });
+  const shown = useRef<Shown>({ model: null, words: null, nothing: null, looked: "", marked: NO_WORDS });
   if (!awaited) {
     const looked = head.search.trim();
     shown.current = {
@@ -692,14 +662,12 @@ export function SessionList({
               : null,
       looked: searching ? looked : "",
       marked: words,
-      listsUnseen: head.statuses.includes("unseen"),
     };
   }
   const { model, marked } = shown.current;
 
-  // What the rows read of their branches: one object per listed branch, the same while it is unchanged.
-  const factsByKey = useMemo(() => new Map(listedBranches.map((branch) => [`${branch.projectId}\u0000${branch.branchName}`, factsOf(branch)])), [listedBranches]);
-  const branchFacts = useCallback((projectId: string, branchName: string): BranchFacts => factsByKey.get(`${projectId}\u0000${branchName}`) ?? NO_FACTS, [factsByKey]);
+  // What the rows read of their branches.
+  const branchFacts = useListedBranches(data);
   const repositoryKeys = useMemo(() => new Map(stableGroups.flatMap((group) => (group.projectId ? [[group.projectId, group.repositoryKey] as const] : []))), [stableGroups]);
   const slugs = useMemo(() => new Map(projects.map((project) => [project.id, project.slug])), [projects]);
 
@@ -773,6 +741,11 @@ export function SessionList({
     while (row?.kind === "session" && row.nested) row = rowByKey.get(row.parentKey ?? "");
     return row?.key;
   };
+  /** The chat of a row that a phone swipes: a sub-agent's has nothing to do with it, as it goes where its chat goes. */
+  const swipedChat = (key: string) => {
+    const row = rowByKey.get(key);
+    return row?.kind === "session" && !row.nested && !row.session.parentSessionId ? row.session : undefined;
+  };
   const selection = useListSelection({ rows: chatRows, mainRow, enabled: !phone, openId: activeSessionId ?? activeTeamSessionId, openPath: activePath, view: pagingKey });
   const chosen = useMemo(() => ({ chats: selection.chats, clear: selection.clear }), [selection.chats, selection.clear]);
 
@@ -806,9 +779,9 @@ export function SessionList({
       chosen,
       choose: selection.choose,
       archiveChosen: selection.archive,
-      moveChosenDone: selection.moveDone,
+      flagChosen: selection.flag,
     }),
-    [chosen, selection.choose, selection.archive, selection.moveDone, activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, tabStopKey, setFocusedKey, teams, repositoryKeys],
+    [chosen, selection.choose, selection.archive, selection.flag, activeSessionId, activeTeamSessionId, groupLabel, slugs, ownFamilies, teammateFamilies, branchFacts, toggleSubagents, openWork, showMore, openPreview, preview.disabled, tabStopKey, setFocusedKey, teams, repositoryKeys],
   );
 
   // "n more": the page it names grows, from the page the list has now.
@@ -820,7 +793,7 @@ export function SessionList({
       switch (target.kind) {
         case "group": {
           // A folder or project found by its name has the pages it has without one.
-          const [first, step] = searching && data?.groups.some((group) => group.key === target.group && group.found) ? [GROUP_FIRST, GROUP_MORE] : target.group === DONE_GROUP && !narrowed ? [DONE_FIRST, DONE_MORE] : [groupPage, groupStep];
+          const [first, step] = searching && data?.groups.some((group) => group.key === target.group && group.found) ? [GROUP_FIRST, GROUP_MORE] : [groupPage, groupStep];
           return { ...current, pages: new Map(current.pages).set(target.group, (current.pages.get(target.group) ?? first) + step) };
         }
         case "branch": {
@@ -900,7 +873,7 @@ export function SessionList({
           </ListCaption>
         );
       case "section":
-        return <SectionRow key={row.key} rowKey={row.key} id={sectionOfGroup(row.group) ?? ""} own={head.grouping === "own" && row.group !== DONE_GROUP} groupKey={row.group} tabStop={tabStop} name={row.name} open={row.open} onToggle={toggleGroup} count={row.count} hides={row.hides} className={spaced} />;
+        return <SectionRow key={row.key} rowKey={row.key} id={sectionOfGroup(row.group) ?? ""} own={head.grouping === "own"} groupKey={row.group} tabStop={tabStop} name={row.name} open={row.open} onToggle={toggleGroup} count={row.count} hides={row.hides} className={spaced} />;
       case "folder":
         return (
           <FolderRow
@@ -1002,7 +975,8 @@ export function SessionList({
             draggable={draggable(row) && !row.nested && !session.parentSessionId}
             active={active}
             onScreen={active && !left}
-            unseen={own && !session.parentSessionId && attention.isUnseen(session.id)}
+            flagged={(own && needs.get(session.id)?.flagged) || false}
+            snoozedUntil={(own && needs.get(session.id)?.snoozedUntil) || null}
             tabStop={tabStop}
             chosen={!row.nested && selection.ids.has(session.id) ? selection.ids.size : 0}
             facts={facts}
@@ -1088,21 +1062,15 @@ export function SessionList({
           find={{ field, list: tree, listId: treeId, onTyped, onEnter }}
           shown={shown.current.words}
           loading={late}
-          unseen={
-            shown.current.listsUnseen && attention.count > 0
-              ? { count: attention.count, narrowed: searching || filtersOn > (head.statuses.includes("unseen") ? 1 : 0), pending: attention.markAllPending, onMarkAll: () => attention.markAllSeen() }
-              : null
-          }
           chosen={selection.chats.length ? <ChosenBar chosen={chosen} /> : null}
         />
-        {/* The scrollbar's thumb keeps one colour: one set on hover would restyle every row, as its custom property is inherited. */}
         <div
           ref={surface}
           data-list-surface
           onScroll={(event) => {
             scrolled.current = event.currentTarget.scrollTop;
           }}
-          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:overflow-x-hidden max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20"
+          className={LIST_SURFACE}
         >
           {!model && !query.isError ? (
             // The first answer: rows in the shape of the list's (projects, or sessions without project rows).
@@ -1184,7 +1152,7 @@ export function SessionList({
           </ListRowsProvider>
         </div>
       </div>
-      {phone ? <ChatSwipe list={surface} rows={rowByKey} families={ownFamilies} /> : null}
+      {phone ? <ChatSwipe list={surface} rows={rowByKey} chatOf={swipedChat} /> : null}
       {preview.element}
     </>
   );
@@ -1200,8 +1168,6 @@ type Shown = {
   /** The name looked for, as typed, and its words, which the rows mark. */
   looked: string;
   marked: readonly string[];
-  /** It is of what is unseen. */
-  listsUnseen: boolean;
 };
 
 /** "3 of 120 chats"; of a team in Whose alone, "12 chats from Acme"; of one folder alone, "12 chats in Launch week". */

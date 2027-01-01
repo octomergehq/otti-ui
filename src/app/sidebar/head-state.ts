@@ -15,13 +15,13 @@ import { allOfChatFilters, anyOfChatFilters, parseChatFilter, type ChatFilter } 
 export type ListGrouping = "project" | "branch" | "inbox" | "own";
 export type ListOrder = "activity" | "created" | "name";
 /** The statuses a team page and the session table offer as chips beside their list, with how many sessions each has. */
-export type QuickFilter = "unseen" | "asking" | "running";
+export type QuickFilter = "flagged" | "asking" | "running";
 /** The other statuses, and the user's drafts. */
 export type MoreStatus = "waiting" | "stopped" | "finished" | "draft";
 export type ListStatus = QuickFilter | MoreStatus;
 
 export type HeadState = {
-  /** The user's to-do list in the chats' place. Not remembered. */
+  /** The chats that need the user, in the place of all. Not remembered. */
   needsYou: boolean;
   /** Show only this folder of the user's (its ID). Not remembered either. */
   folder: string | null;
@@ -41,7 +41,7 @@ export const INITIAL_HEAD: HeadState = { needsYou: false, folder: null, search: 
 export const NOTHING_NARROWS = { folder: null, search: "", whose: "all", statuses: [], text: "" } satisfies Partial<HeadState>;
 
 const STORAGE_KEY = "r5d:list-head";
-const STATUSES: readonly ListStatus[] = ["unseen", "asking", "running", "waiting", "stopped", "finished", "draft"];
+const STATUSES: readonly ListStatus[] = ["flagged", "asking", "running", "waiting", "stopped", "finished", "draft"];
 const GROUPINGS: readonly ListGrouping[] = ["project", "branch", "inbox", "own"];
 const ORDERS: readonly ListOrder[] = ["activity", "created", "name"];
 
@@ -56,7 +56,8 @@ function readHead(): HeadState {
       folder: null,
       search: "",
       whose: typeof stored.whose === "string" && (stored.whose === "all" || stored.whose === "mine" || stored.whose.startsWith("team:")) ? stored.whose : "all",
-      statuses: strings(stored.statuses).filter((item): item is ListStatus => STATUSES.includes(item as ListStatus)),
+      // Until 2027-01-01 a chat with a dot was called unseen.
+      statuses: strings(stored.statuses).map((item) => (item === "unseen" ? "flagged" : item)).filter((item): item is ListStatus => STATUSES.includes(item as ListStatus)),
       text: typeof stored.text === "string" ? stored.text.slice(0, 300) : "",
       // Until 2026-12-28 the list could be grouped by status, or not at all: the inbox is both.
       grouping: GROUPINGS.includes(stored.grouping as ListGrouping) ? (stored.grouping as ListGrouping) : stored.grouping === "status" || stored.grouping === "none" ? "inbox" : "project",
@@ -69,7 +70,7 @@ function readHead(): HeadState {
 
 export type HeadChange = Partial<HeadState> | ((state: HeadState) => Partial<HeadState>);
 
-/** What narrows the list shows the list: it takes the to-do list's place again. */
+/** What narrows the list shows the list: it takes the place of what needs the user again. */
 const settled = (next: HeadState, change: Partial<HeadState>): HeadState => (change.folder && next.needsYou ? { ...next, needsYou: false } : next);
 
 let state: HeadState | null = null;
@@ -100,7 +101,7 @@ export function useHeadState() {
 }
 
 const STATUS_TERM: Record<ListStatus, ChatFilter> = {
-  unseen: { type: "unseen" },
+  flagged: { type: "flagged" },
   asking: { type: "status", status: "asking" },
   running: { type: "status", status: "running" },
   waiting: { type: "status", status: "waiting" },

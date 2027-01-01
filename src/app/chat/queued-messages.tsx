@@ -39,8 +39,6 @@ import type { ModelMaker } from "../../../shared/model-maker";
 import { messageModelFields, recordedSelectionLabel, type ModelProviders } from "./model-selection";
 import { contextSelectionOf, shownSelectionOf } from "../../../shared/model-selection";
 import { cliBindingRefusal, type CliBinding } from "../../../shared/cli-binding";
-import { isTodoMessage } from "../../../shared/user-todos";
-import { notTold } from "@/app/todos/todos";
 import { contextAgent } from "./cli-availability";
 import { ChatBanner } from "./chat-banner";
 import { MessageEditor, type MessageEditorResult, type TeammateEditing } from "./message-editor";
@@ -141,15 +139,14 @@ export function getPendingDelivery(entry: QueuedMessageEntry): PendingDelivery |
  * How holds show on each queued message (shared/queued-message-hold.ts): `editing`, the one this tab's editor holds;
  * `held`, one held elsewhere (another tab or device, or, for a teammate, its owner's editor); `waits`, a Queue or
  * Steer message after either, which the agent doesn't get until the edit is saved or cancelled. One that a stop kept
- * from being sent at once doesn't wait. `soon`: what ticking off a to-do sends, for the few seconds in which it can be
- * undone.
+ * from being sent at once doesn't wait.
  */
-export type QueuedHoldState = "editing" | "held" | "waits" | "soon" | null;
+export type QueuedHoldState = "editing" | "held" | "waits" | null;
 export function queuedHoldStates(entries: readonly QueuedMessageEntry[], editingKey: string | null): QueuedHoldState[] {
   let heldAbove = false;
   return entries.map((entry) => {
     const hold: QueuedHoldState =
-      entry.key === editingKey ? "editing" : entry.heldUntil ? (isTodoMessage(entry.key) ? "soon" : "held") : heldAbove && getPendingDelivery(entry) !== "force" ? "waits" : null;
+      entry.key === editingKey ? "editing" : entry.heldUntil ? "held" : heldAbove && getPendingDelivery(entry) !== "force" ? "waits" : null;
     if (hold === "editing" || hold === "held") heldAbove = true;
     return hold;
   });
@@ -320,10 +317,7 @@ export function queuedItemHandlers(entry: QueuedMessageEntry, actions: QueuedMes
       void actions.editQueuedMessage(entry.key, { delivery }).catch(() => undefined);
     },
     onSendNow: () => actions.sendNowMessage(entry.key),
-    onRemove: () => {
-      actions.dequeueMessage(entry.key);
-      if (isTodoMessage(entry.key)) notTold(entry.key);
-    },
+    onRemove: () => actions.dequeueMessage(entry.key),
   };
 }
 
@@ -372,7 +366,7 @@ export interface QueuedMessageItemProps {
   reader?: { ownerName: string | null; viewerId?: string | null };
   /** In a team's own chat, the member at the page: their messages read "You". */
   viewer?: string | null;
-  /** How a hold shows on it (`queuedHoldStates`): held by an editor elsewhere, waiting for one above it, or sent in a moment. */
+  /** How a hold shows on it (`queuedHoldStates`): held by an editor elsewhere, or waiting for one above it. */
   hold?: QueuedHoldState;
   /** Absent: it doesn't move (a read-only queue, a queue of one). */
   reorder?: QueuedMessageItemReorder;
@@ -536,7 +530,6 @@ export function QueuedMessageItem({
               ) : null}
               {time}
               {held ? <EditingChip reader={!!reader} /> : null}
-              {hold === "soon" ? <span className="shrink-0">Sent in a few seconds</span> : null}
               {actions ? (
                 <span className="flex">
                   {reorder ? <MoveHandle reorder={reorder} /> : null}

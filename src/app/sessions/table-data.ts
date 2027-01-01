@@ -16,7 +16,7 @@
  *   card of the run or the wait the pointer rests on shows, and by a click on one (`fetchTimelineLink`), for where its
  *   chat shows it.
  *
- * Every query is keyed under the sidebar's list (`["getRecentChats", "seen", "list", "table", …]`), so everything that
+ * Every query is keyed under the sidebar's list (`["getRecentChats", "list", "table", …]`), so everything that
  * refreshes the list refreshes them too: the change feed's families (sessions, what the user has seen, drafts,
  * teammates' sessions, branches, projects) and the app's own invalidations after a rename, a deletion or a new chat.
  * Nothing polls. The page stays on screen while another page, order or filter loads (`keepPreviousData`).
@@ -61,7 +61,7 @@ function scopeQuery(scope: SessionTableScope) {
   };
 }
 
-const TABLE_KEY = ["getRecentChats", "seen", "list", "table"] as const;
+const TABLE_KEY = ["getRecentChats", "list", "table"] as const;
 const RESULT_PROPS = ["data", "isPending", "isError", "isPlaceholderData", "isFetching"] as const;
 
 /** The page: `limit` top-level rows of `kind` (the tree, or the flat Sub-agents list), with the open groups' rows. */

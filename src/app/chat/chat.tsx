@@ -36,7 +36,8 @@ import { useAccount } from "@/app/account-scope";
 import { useViewerId } from "@/app/teams/team-ui";
 import { ArchivedComposerNotice } from "@/app/archive/archived-branch-notices";
 import { ArchivedSessionNotice } from "@/app/archive/session-archive";
-import { ChatTodos } from "@/app/todos/ChatTodos";
+import { ChatFlag } from "@/app/needs-you/ChatFlag";
+import { useChatSeen } from "@/app/components/chat-seen";
 import { toastsAbove } from "@/components/ui/toast";
 import { useChatModal } from "./chat-side-panel";
 import { useArchivedBranch } from "@/app/archive/use-archive";
@@ -202,6 +203,13 @@ export function Chat({
     [agentRunning, availableArtifacts, listedWorker],
   );
   const agentExecutionActive = agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting";
+  // The end of a turn on screen is seen there.
+  const { turnEnded } = useChatSeen();
+  const worked = useRef(agentRunning);
+  useEffect(() => {
+    if (worked.current && !agentRunning) turnEnded(sessionId);
+    worked.current = agentRunning;
+  }, [agentRunning, sessionId, turnEnded]);
   // What the transcript and the sidebar show as work going on; the composer reads an interrupted run by its status.
   const agentWorking = agentExecutionActive || isRecoveringStatus(state.status);
   // A conversation a CLI agent runs in its own session can't move its head: that session holds exactly the
@@ -460,8 +468,7 @@ export function Chat({
                   // Nor to an archived conversation: Unarchive brings the composer back.
                   <ArchivedSessionNotice sessionId={sessionId} archive={sessionArchive} />
                 ) : (
-                // Toasts stand above all of it: its lines have buttons as the composer has, and ticking one to-do off
-                // mustn't cover the next.
+                // Toasts stand above all of it: its lines have buttons as the composer has.
                 <ComposerArea>
                 {/* Readers' requests for prompt access, and who may prompt this chat. */}
                 {team ? null : <PromptAccessBanner sessionId={sessionId} target={target} />}
@@ -501,7 +508,7 @@ export function Chat({
                     })
                   }
                 />
-                <ChatTodos sessionId={sessionId} />
+                <ChatFlag chat={{ id: sessionId }} away={detached} />
                 {/* Links in the composer area keep their ordinary behaviour; artifact previews open in the viewer. */}
                 <WorkerFileLinkContext.Provider value={null}>
                 <Prompt

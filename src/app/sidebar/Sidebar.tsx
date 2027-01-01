@@ -25,7 +25,7 @@ import { ResizableDesktopSidebar, type SidebarWidthProps } from "@/app/component
 import { PhoneNewChat, PhoneSidebarHead, PhoneSidebarTabs, SidebarMoreTab, sidebarPanelId, sidebarTabId, useSidebarTab, type SidebarTab, type SidebarUser } from "@/app/components/SidebarTabs";
 import type { SidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useMacTitlebar } from "@/app/desktop/titlebar";
-import { NeedsYouList } from "@/app/todos/NeedsYouList";
+import { NeedsYouList } from "@/app/needs-you/NeedsYouList";
 import { leaveSidebar } from "@/app/navigation/app-history";
 import { useHeadState } from "./head-state";
 import { ProjectsTab } from "./ProjectsTab";
@@ -83,7 +83,7 @@ function useActiveSession() {
 
 const HIDDEN_PANEL = "invisible pointer-events-none opacity-0";
 
-/** The user's chats or, while Needs you is on, their to-do list in the chats' place. The chats stay mounted under it, so that
+/** The user's chats or, while Needs you is on, those that need them in their place. The chats stay mounted under it, so that
  * they are as they were once it goes. */
 function Chats({ phone, finds, ...list }: ComponentProps<typeof SessionList> & { phone: boolean }) {
   const { head, onHeadChange, activeSessionId } = list;
@@ -203,7 +203,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
   const openTab = (next: SidebarTab) => {
     if (next !== tab) return onTabChange(next);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // The chats lie unseen under the user's to-do list while Needs you is on.
+    // The chats lie unseen under those that need the user while Needs you is on.
     document.getElementById(sidebarPanelId(next))?.querySelector(".overflow-y-auto:not([inert] *)")?.scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
   };
 

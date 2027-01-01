@@ -26,7 +26,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { sessionDisplayName } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
 import { QUIET_TEXT, TONE } from "@/app/sidebar/tones";
@@ -513,13 +512,12 @@ export function TimelineBar({
 /** A row of the timeline: its tree row on the left, its bar on the right, whose event the pointer rests on it lifts and
  * reports (`onPoint`, `onPointEnd`), and opens in the session's chat when it is clicked. */
 export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, last, expandable, open, position, setSize, words, selected, selectMode, tabStop, from, to, now, runs, onFocusRow, onToggle, onToggleGroup, onPoint, onPointEnd }: TimelineRowProps) {
-  const attention = useChatAttention();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { key, session, subagents } = row;
   const { element, link, menu } = useRowElement();
-  const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, person, unseen } = facts;
+  const facts = useRowFacts(row);
+  const { own, name, person, flagged } = facts;
   const status = useRowStatus(session);
   const live = liveStateOf(status.indicator.kind);
   const context = !row.match;
@@ -653,7 +651,7 @@ export const TimelineRow = memo(function TimelineRow({ row, parentRow, depth, la
         <span className="relative flex min-w-0 flex-1 items-center self-stretch" style={{ paddingLeft: depth * TREE_STEP }}>
           <TreeLines depth={depth} last={last} stem={open && row.children > 0} step={TREE_STEP} elbow="15px" />
           <Chevron expandable={expandable} open={open} onToggle={toggleGroup} label={`the sub-agents of ${name}`} size={TREE_STEP} masked />
-          <RowStatusIcon row={row} unseen={unseen} className="relative z-[1] mr-1.5" />
+          <RowStatusIcon row={row} flagged={flagged} className="relative z-[1] mr-1.5" />
           <span className={cn("min-w-0 shrink truncate pr-1 text-[12px] leading-[17px]", context ? QUIET_TEXT : depth === 0 && own ? cn("text-[12.5px] font-medium", TONE.t1) : TONE.t2)} title={name}>
             <Highlighted text={name} words={context ? NO_WORDS : words} />
           </span>

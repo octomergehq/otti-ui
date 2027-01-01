@@ -20,9 +20,9 @@
   }
 }
 
-/* Above a phone's keyboard there is no room for the jump button. */
+/* Above a phone's keyboard there is no room for the jump button, nor for a flagged chat's buttons (ChatFlag.tsx). */
 @media (max-width: 767px) and (pointer: coarse) {
-  .chat-page:has(:is(input, textarea, [contenteditable="true"]):focus) .chat-scroll-to-latest {
+  .chat-page:has(:is(input, textarea, [contenteditable="true"]):focus) :is(.chat-scroll-to-latest, .chat-flag) {
     visibility: hidden;
   }
 }

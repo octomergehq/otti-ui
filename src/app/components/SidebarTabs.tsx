@@ -191,7 +191,7 @@ function TabMark({ tab, needsYou, invitations }: { tab: SidebarTab; needsYou: nu
 }
 
 function tabLabel(tab: SidebarTab, label: string, needsYou: number, invitations: number) {
-  if (tab === "list" && needsYou > 0) return `${label}, ${needsYou} to do`;
+  if (tab === "list" && needsYou > 0) return `${label}, ${needsYou} ${needsYou === 1 ? "needs" : "need"} you`;
   if (tab === "teams" && invitations > 0) return `${label}, ${invitations} team invitation${invitations === 1 ? "" : "s"}`;
   return label;
 }

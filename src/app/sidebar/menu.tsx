@@ -488,7 +488,8 @@ export function MenuSeparator() {
 }
 
 /**
- * A submenu: a dropdown's sub-menu, or a section of the sheet that opens in place. `count` follows the label.
+ * A submenu: a dropdown's sub-menu, or a section of the menu that opens in place, in a sheet and in a dropdown on a phone, which has
+ * no room for a second menu beside it. `count` follows the label.
  * `contentClassName` sizes the dropdown's sub-menu (the sub-agents' is wider, `subagent-list.tsx`). `describedBy`: the IDs
  * of the text in it, which assistive technology then reads with its name: a menu's keyboard reaches its items alone.
  */
@@ -508,16 +509,37 @@ export function MenuSub({
   describedBy?: string;
 }) {
   const surface = useContext(SurfaceContext);
+  const phone = useSidebarLayout() === "phone";
   const [open, setOpen] = useState(false);
   const id = useId();
-  if (surface.kind === "sheet")
+  if (surface.kind === "sheet" || phone) {
+    const toggle = () => setOpen((value) => !value);
+    const words = (
+      <>
+        {icon}
+        <span className="min-w-0 flex-1">{label}</span>
+        {open ? <ChevronDown /> : <ChevronRight />}
+      </>
+    );
     return (
       <div>
-        <button type="button" role="menuitem" aria-expanded={open} aria-controls={id} disabled={disabled} className={SHEET_ITEM} onClick={() => setOpen((value) => !value)}>
-          {icon}
-          <span className="min-w-0 flex-1">{label}</span>
-          {open ? <ChevronDown /> : <ChevronRight />}
-        </button>
+        {surface.kind === "sheet" ? (
+          <button type="button" role="menuitem" aria-expanded={open} aria-controls={id} disabled={disabled} className={SHEET_ITEM} onClick={toggle}>
+            {words}
+          </button>
+        ) : (
+          <DropdownMenuItem
+            aria-expanded={open}
+            aria-controls={id}
+            disabled={disabled}
+            onSelect={(event) => {
+              event.preventDefault();
+              toggle();
+            }}
+          >
+            {words}
+          </DropdownMenuItem>
+        )}
         {open ? (
           <div id={id} role="group" className="ml-4 border-l border-border pl-2">
             {children}
@@ -525,6 +547,7 @@ export function MenuSub({
         ) : null}
       </div>
     );
+  }
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={disabled}>

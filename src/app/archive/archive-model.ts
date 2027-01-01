@@ -199,7 +199,7 @@ export function refreshAfterArchiveChange(projectIds: Iterable<string>, deleted:
     queryClient.invalidateQueries({ queryKey: ["getProjects"] }),
     refreshProjectFolders(),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+    queryClient.invalidateQueries({ queryKey: ["getNeedsYou"] }),
     queryClient.invalidateQueries({ queryKey: ["getUsage"] }),
     queryClient.invalidateQueries({ queryKey: ["getUsageByProject"] }),
     queryClient.invalidateQueries({ queryKey: ["getArchivedSessions"] }),

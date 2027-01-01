@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Circle, CircleAlert, CircleArrowUp, CircleCheck, CircleStop, Clock, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
+import { CircleAlert, CircleArrowUp, CircleCheck, CircleStop, Clock, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   groupStatusIndicator,
@@ -28,8 +28,7 @@ const ICONS: Record<Exclude<SessionIndicatorIcon, "none">, LucideIcon> = {
   // A new chat's first message: it is being sent, or that stopped.
   sending: CircleArrowUp,
   unsent: CircleAlert,
-  // What the user has to do in the chat, and when that is snoozed.
-  todo: Circle,
+  // A chat that the user snoozed.
   snoozed: Clock,
   stop: CircleStop,
   // A finished task, where a list marks one.

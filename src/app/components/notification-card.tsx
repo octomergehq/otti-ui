@@ -14,6 +14,8 @@ import { TOUCH_SWITCH } from "@/app/settings/settings-ui";
 export const NOTIFICATION_KINDS = {
   question: "When an agent asks me something",
   message: "When an agent sends me a notification",
+  /** The same where a flagged chat is told of too: on phones and computers. */
+  messageOrFlag: "When an agent flags a chat or sends me a notification",
   finished: "When a task finishes",
   stopped: "When a chat stops unexpectedly",
   shared: "When someone shares a chat with me",

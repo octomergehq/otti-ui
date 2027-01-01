@@ -4,11 +4,10 @@
  * holds (for someone in a team), what their agents do, and a filter written in the list's language; and the way to the page
  * where the user makes a layout of their own. View says how many of its filters are on. Beside it, `+` starts a chat or
  * makes a folder or a project. While several chats are chosen, what can be done with them takes the line's place (`chosen`).
- * While something narrows the list, a line under it says how many chats show, with Clear, and Mark all as seen where they are
- * the unseen.
+ * While something narrows the list, a line under it says how many chats show, with Clear.
  *
  * On a phone it is the title bar of the Chats tab: its name, View, which opens as a sheet, Needs you, since nothing stands over
- * the list there, and the field, folded into its icon. The to-do list's bar has no View, so Needs you stands after it: the
+ * the list there, and the field, folded into its icon. The bar of what needs the user has no View, so Needs you stands after it: the
  * button stays where it was tapped, and nothing is left empty beside it. The bar has no `+`: New chat is a button of its own on
  * a phone, New project is on the Projects tab, and New folder is in View.
  */
@@ -21,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import type { HeadState, ListGrouping, ListOrder, ListStatus } from "./head-state";
 import { FindField } from "./FindField";
-import { FilterHelp, MarkAllSeen, type MarkAllSeenProps } from "./ListHead";
+import { FilterHelp } from "./ListHead";
 import { PhoneSidebarHead } from "@/app/components/SidebarTabs";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { openFolderDialog } from "@/app/folders/folder-dialogs";
@@ -43,7 +42,7 @@ const ORDERS: ReadonlyArray<Option<ListOrder>> = [
 ];
 /** Each with the mark the rows show for it, so that View is also the list's legend. */
 const STATUSES: ReadonlyArray<Option<ListStatus>> = [
-  { value: "unseen", label: "Unseen", icon: <span aria-hidden="true" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" /> },
+  { value: "flagged", label: "Flagged", icon: <span aria-hidden="true" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" /> },
   { value: "asking", label: "Asking", icon: <MessageCircleQuestion className={TONE.ask} aria-hidden="true" /> },
   { value: "running", label: "Running", icon: <LoaderCircle className={TONE.live} aria-hidden="true" /> },
   { value: "waiting", label: "Waiting", icon: <Watch className={TONE.warn} aria-hidden="true" /> },
@@ -68,7 +67,6 @@ export function ChatsHead({
   find,
   shown,
   loading,
-  unseen,
   chosen,
 }: {
   phone: boolean;
@@ -88,8 +86,6 @@ export function ChatsHead({
   shown: string | null;
   /** The rows under it are still those from before the last choice, whose answer takes a while. */
   loading: boolean;
-  /** What Mark all as seen would mark, while the list is of what is unseen. */
-  unseen: MarkAllSeenProps | null;
   /** The line for the chats chosen in the list (list-selection.tsx); null while there are none, as always on a phone. */
   chosen: ReactNode;
 }) {
@@ -106,7 +102,6 @@ export function ChatsHead({
           <span aria-hidden="true" className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground tabular-nums max-md:text-xs">
             {says}
           </span>
-          {unseen ? <MarkAllSeen {...unseen} /> : null}
           {head.folder !== null || filtersOn > 0 ? (
             <button type="button" aria-label="Clear filters" onClick={onClear} className={cn(HEAD_BUTTON, "text-[11px] max-md:h-8 max-md:text-xs")}>
               Clear

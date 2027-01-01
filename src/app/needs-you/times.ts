@@ -1,4 +1,4 @@
-/** When a snoozed to-do comes back: the times the app offers, and how it says them. */
+/** When a snoozed chat is back: the times the app offers, and how it says them. */
 import { formatDay } from "@/app/archive/archive-model";
 
 const DAY_MS = 86_400_000;
@@ -27,10 +27,10 @@ export function snoozeTimes(now: Date): SnoozeTime[] {
   ].filter((time): time is SnoozeTime => time !== null);
 }
 
-/** When it comes back, as short as a row's end has room for: "18:00", "Tomorrow", "Monday", "11 Jan". */
+/** When it is back, as short as the age that stands at a row's end: "18:00", "Mon", "11 Jan". */
 export function backShort(until: string, now = new Date()): string {
   const date = new Date(until), days = daysUntil(date, now);
-  return days <= 0 ? clockTime(date) : days === 1 ? "Tomorrow" : days < 7 ? weekday(date) : formatDay(until);
+  return days <= 0 ? clockTime(date) : days < 7 ? date.toLocaleDateString("en-US", { weekday: "short" }) : formatDay(until);
 }
 /** The same in words, with its hour: "until 18:00", "until tomorrow, 08:00", "until Monday, 08:00". */
 export function backWords(until: string, now = new Date()): string {

@@ -36,6 +36,7 @@ import { forgetSentPrompt } from "./prompt-history";
 import { promptTargetFields, type PromptTarget } from "./prompt-target";
 import { acquireChatSessionClient, chatSessionQueryKey, teamChatSessionQueryKey } from "./chat-session-registry";
 import { isChatGone } from "./deleted-chats";
+import { flagAnswered } from "@/app/needs-you/needs-you";
 import { isBlockedStatus, useBlockedFailureEnds } from "./chat-blocked";
 import { apiErrorMessage } from "@/api/api-error";
 import { PRODUCT_NAME } from "@/app/product-name";
@@ -262,6 +263,8 @@ export function useChat({
 
         client.applyMessageAcknowledgement(response.payload);
         setError(response.payload.error ?? null);
+        // What they write takes the chat's flag off; a request they close without the agent hearing of it doesn't.
+        if (!(payload.reply && "quiet" in payload.reply && payload.reply.quiet)) flagAnswered(sessionId);
         return response.payload;
       } catch (sendError) {
         // A continuation that left a choice open: the control that sent it asks.
@@ -280,7 +283,7 @@ export function useChat({
         throw unsent ? new Error(`Can't reach ${PRODUCT_NAME}. This goes out by itself as soon as it can.`, { cause: sendError }) : sendError;
       }
     },
-    [client, setError],
+    [client, sessionId, setError],
   );
 
   /** Dismiss the conversation's error banner; a later failure shows it again. */

@@ -16,7 +16,7 @@
  *
  * - **Toolbar**: the page's heading, where the page gives one (`heading`: All chats' stands first in the row on a
  *   desktop and on a line of its own above the search on a phone); the search (each word found in a session's name,
- *   its branch or, on All chats, its project); Unseen, Asking and Running with the scope's counts, the
+ *   its branch or, on All chats, its project); Flagged, Asking and Running with the scope's counts, the
  *   list's quick filters, which put their chips on (Asking and Running as values of one Status chip) or take them
  *   off; the view; the Table's kind; Whose (for someone in a team); the order (Tree, Timeline); Filter; the
  *   timeline's range; and how many there are, or match.
@@ -27,7 +27,7 @@
  *   or a sub-agents' count opens or closes its group; Alt-click every level under it too. A group lists its first
  *   rows and "Show n more". A group opened since the page was read is read alone (`useTableGroups`), at once.
  * - **Selection**: the user's own rows that match have a checkbox (Shift checks a range of the rows shown, the
- *   header's checks every own match shown); the bar under the table marks them seen or unread, or
+ *   header's checks every own match shown); the bar under the table flags them or takes their flags off, or
  *   deletes them. A deleted session's sub-agents become chats of their own.
  * - Its page's address can be a link to it (table-link.ts): what it shows in `getSessionTable`'s parameters, applied
  *   and then taken out of the address, by its own page's table only. The sub-agents menus link a session with its
@@ -39,7 +39,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Archive, ArchiveRestore, CheckCheck, ChevronsDownUp, ChevronsUpDown, Eye, EyeOff, FolderInput, Loader2, SquareCheck, Trash2, Undo2, X } from "lucide-react";
+import { AlertTriangle, Archive, ArchiveRestore, ChevronsDownUp, ChevronsUpDown, Flag, FlagOff, FolderInput, Loader2, SquareCheck, Trash2, X } from "lucide-react";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,13 +57,12 @@ import { useHeld } from "@/hooks/use-held";
 import { useProjects } from "@/app/branch/use-branch-data";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { ChatsFolderMenu } from "@/app/folders/MoveToFolder";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { deleteChatsInOrder } from "@/app/components/delete-chats";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { countChats, countChatsAndSubagents, countSubagents, countTogether, deleteLabel, deleteTitle } from "@/app/chat-counts";
-import { MarkAllSeenLine, QuickChips, WhoseMenu } from "@/app/sidebar/ListHead";
-import { allDone, moveOrBringBack } from "@/app/todos/done-chats";
+import { allFlagged, flagOrUnflag, useNeedsYouChats } from "@/app/needs-you/needs-you";
+import { QuickChips, WhoseMenu } from "@/app/sidebar/ListHead";
 import type { QuickFilter } from "@/app/sidebar/head-state";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { useStableById, useStableCallback } from "@/app/sidebar/list-stability";
@@ -209,7 +208,7 @@ export function SessionTable({
   const kind: SessionTableKind = view === "table" ? state.kind : "all";
   const tree = kind === "all";
   const now = useMinute();
-  const attention = useChatAttention();
+  const { chats: needs } = useNeedsYouChats();
   const pins = useSidebarPins();
   const projects = useProjects();
   const queryClient = useQueryClient();
@@ -387,13 +386,10 @@ export function SessionTable({
     const ids = selectedMains.filter((row) => !archivedRow(row)).map((row) => row.session.id);
     void sessionArchive.archive(ids).then(clearSelection);
   };
-  // The user's own ones that aren't archived: all of them done, they can only come back.
-  const movable = selectedMains.flatMap(({ session }) => (session.kind === "own" && !session.archive ? [{ id: session.id, name: sessionDisplayName(session), target: session.target, done: session.done }] : []));
-  const bringsBack = allDone(movable);
-  const moveSelected = () => {
-    moveOrBringBack(movable);
-    clearSelection();
-  };
+  // The user's own ones that aren't archived.
+  const flaggable = selectedMains.flatMap(({ session }) => (session.kind === "own" && !session.archive ? [{ id: session.id, name: sessionDisplayName(session), target: session.target }] : []));
+  const unflags = allFlagged(flaggable, needs);
+  const flagSelected = () => void flagOrUnflag(flaggable, needs);
   const unarchiveSelected = () => void sessionArchive.unarchive(selectedArchived.map((row) => row.session.id)).then(clearSelection);
   const archiveTitle = !selectedMains.length
     ? "Sub-agents are archived with their chat"
@@ -537,19 +533,19 @@ export function SessionTable({
   );
   const filterContext = useMemo<FilterContext>(() => ({ counts: data?.counts, names, projectLabel }), [data?.counts, names, projectLabel]);
 
-  // Unseen, Asking and Running, the list's quick filters with the scope's counts: Unseen is its own chip, Asking and
+  // Flagged, Asking and Running, the list's quick filters with the scope's counts: Flagged is its own chip, Asking and
   // Running values of the first Status chip that isn't turned around (any of them, as the list's are).
   const statusChip = state.chips.find((chip): chip is Extract<ChipCondition, { field: "status" }> => chip.field === "status" && !chip.not);
-  const unseenChip = state.chips.find((chip) => chip.field === "unseen" && !chip.not);
-  const quickPressed = new Set<QuickFilter>([...(statusChip?.values.filter((value): value is "asking" | "running" => value === "asking" || value === "running") ?? []), ...(unseenChip ? ["unseen" as const] : [])]);
+  const flaggedChip = state.chips.find((chip) => chip.field === "flagged" && !chip.not);
+  const quickPressed = new Set<QuickFilter>([...(statusChip?.values.filter((value): value is "asking" | "running" => value === "asking" || value === "running") ?? []), ...(flaggedChip ? ["flagged" as const] : [])]);
   const toggleQuick = (quick: QuickFilter) =>
     setState((current) => {
       // A new chip only where the server reads it (at most SESSION_TABLE_MAX_CONDITIONS).
       const room = current.chips.length < SESSION_TABLE_MAX_CONDITIONS;
-      if (quick === "unseen") {
-        const existing = current.chips.find((chip) => chip.field === "unseen" && !chip.not);
+      if (quick === "flagged") {
+        const existing = current.chips.find((chip) => chip.field === "flagged" && !chip.not);
         if (existing) return { chips: current.chips.filter((chip) => chip !== existing) };
-        return room ? { chips: [...current.chips, { id: newChipId(), field: "unseen" }] } : {};
+        return room ? { chips: [...current.chips, { id: newChipId(), field: "flagged" }] } : {};
       }
       const existing = current.chips.find((chip): chip is Extract<ChipCondition, { field: "status" }> => chip.field === "status" && !chip.not);
       if (!existing) return room ? { chips: [...current.chips, { id: newChipId(), field: "status", values: [quick] }] } : {};
@@ -891,15 +887,13 @@ export function SessionTable({
 
   const quickChips = (
     <QuickChips
-      unseen={!whose.startsWith("team:")}
+      flagged={!whose.startsWith("team:")}
       pressed={quickPressed}
       onToggle={toggleQuick}
-      counts={{ unseen: data?.counts.unseen ?? 0, asking: data?.counts.asking ?? 0, running: data?.counts.running ?? 0 }}
+      counts={{ flagged: data?.counts.flagged ?? 0, asking: data?.counts.asking ?? 0, running: data?.counts.running ?? 0 }}
       subagents
     />
   );
-  // The unseen sessions Mark all as seen sees: all of the user's (which the app knows at once), or the project's.
-  const unseenShown = whose.startsWith("team:") ? 0 : allSessions ? attention.count : (data?.counts.unseen ?? 0);
   const addFilter = (
     <AddFilter project={!allSessions} chips={state.chips} context={filterContext} onAdd={(chip) => setState((current) => ({ chips: [...current.chips, chip] }))} onChange={updateChip} onRemove={removeChip} compact={phone} />
   );
@@ -939,7 +933,7 @@ export function SessionTable({
         <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Search and filter the chats" aria-busy={busy}>
           {heading ? <div className="shrink-0 pr-2">{heading}</div> : null}
           <SearchField value={searchText} onChange={setSearchText} label={searchLabel} />
-          {/* One group, so that the chips wrap together (apart, at the narrowest desktop width, Unseen stays beside the search and the other two drop under it). */}
+          {/* One group, so that the chips wrap together (apart, at the narrowest desktop width, Flagged stays beside the search and the other two drop under it). */}
           <div className="flex items-center gap-1.5">{quickChips}</div>
           <ViewSwitch value={view} onChange={(next) => setState({ view: next })} />
           {view === "table" ? <KindSwitch value={state.kind} onChange={(next) => setState({ kind: next })} /> : null}
@@ -968,10 +962,6 @@ export function SessionTable({
         onClear={() => setState({ chips: [] })}
         context={filterContext}
       />
-      {/* While Unseen is on, Mark all as seen: every unseen session of the user's, or of this project's. */}
-      {unseenChip && unseenShown > 0 ? (
-        <MarkAllSeenLine count={unseenShown} narrowed={!!search || state.chips.length > 1} pending={attention.markAllPending} onMarkAll={() => attention.markAllSeen(projectId)} />
-      ) : null}
       {phone ? (
         <div className="flex min-h-8 items-center justify-between pt-1 text-xs text-muted-foreground">
           <span role="status" className="tabular-nums">
@@ -985,30 +975,10 @@ export function SessionTable({
       {phone && selecting ? <div aria-hidden="true" className="h-[calc(66px_+_max(1rem,env(safe-area-inset-bottom)))]" /> : null}
       {selectedRows.length && !phone ? (
         <DataTableSelectionBar mode="sticky" count={selectedRows.length} ariaLabel="Selected chats" onClear={clearSelection}>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={!selectedMains.length}
-            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`} as seen` : "Sub-agents are never unseen"}
-            onClick={() => attention.markSeen(selectedMains.map((row) => row.session.id))}
-          >
-            <Eye />
-            Mark as seen
-          </Button>
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={!selectedMains.length}
-            title={selectedMains.length ? `Mark ${selectedMains.length === 1 ? "it" : `the ${selectedMains.length} chats`} as unread` : "Sub-agents are never unseen"}
-            onClick={() => attention.markUnseen(selectedMains.map((row) => row.session.id))}
-          >
-            <EyeOff />
-            Mark as unread
-          </Button>
           {unarchiveSelection ? null : (
-            <Button variant="ghost" size="xs" disabled={!movable.length} title={movable.length ? undefined : "Sub-agents go to Done with their chat"} onClick={moveSelected}>
-              {bringsBack ? <Undo2 /> : <CheckCheck />}
-              {bringsBack ? "Bring back" : "Move to Done"}
+            <Button variant="ghost" size="xs" disabled={!flaggable.length} title={flaggable.length ? undefined : "Only your own chats can be flagged"} onClick={flagSelected}>
+              {unflags ? <FlagOff /> : <Flag />}
+              {unflags ? "Unflag" : "Flag"}
             </Button>
           )}
           <Button variant="ghost" size="xs" disabled={!selectedMains.length} title={archiveTitle} onClick={unarchiveSelection ? unarchiveSelected : archiveSelected}>
@@ -1043,8 +1013,7 @@ export function SessionTable({
           </span>
           {(
             [
-              { label: bringsBack ? "Back" : "Done", icon: bringsBack ? <Undo2 /> : <CheckCheck />, title: bringsBack ? "Bring the chats back" : "Move the chats to Done", disabled: !movable.length, onClick: moveSelected },
-              { label: "Unread", icon: <EyeOff />, title: "Mark the chats as unread", disabled: !selectedMains.length, onClick: () => attention.markUnseen(selectedMains.map((row) => row.session.id)) },
+              { label: unflags ? "Unflag" : "Flag", icon: unflags ? <FlagOff /> : <Flag />, title: unflags ? "Take the chats' flags off" : "Flag the chats", disabled: !flaggable.length, onClick: flagSelected },
               unarchiveSelection
                 ? { label: "Unarchive", icon: <ArchiveRestore />, title: archiveTitle, disabled: false, onClick: unarchiveSelected }
                 : { label: "Archive", icon: <Archive />, title: archiveTitle, disabled: !selectedMains.length, onClick: archiveSelected },

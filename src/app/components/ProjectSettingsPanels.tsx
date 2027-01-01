@@ -39,7 +39,7 @@ const refreshRenamedProject = async (projectId: string) => {
     queryClient.invalidateQueries({ queryKey: ["getProjectBranches", projectId] }),
     queryClient.invalidateQueries({ queryKey: ["getProjectChats", projectId] }),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+    queryClient.invalidateQueries({ queryKey: ["getNeedsYou"] }),
   ]);
 };
 

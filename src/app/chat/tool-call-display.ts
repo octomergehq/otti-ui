@@ -2,8 +2,6 @@ import { browserTransferDetail, downloadFilename } from "./transfer-display";
 import { shortShellRunId, shellRunRemote } from "../../../shared/shell-display";
 import { ShellDescription, shellDescriptionLabel } from "../../../shared/shell-description";
 import { SHELL_POLL_DEFAULT_WAIT_MS, SHELL_POLL_MAX_WAIT_MS } from "../../../shared/shell-poll";
-import { markdownPlainText } from "../../../shared/markdown-text";
-import { sameTodo } from "../../../shared/user-todos";
 import type { ToolCall } from "../../../shared/conversation";
 import { runOptionLabels, runOptionsOf } from "@ricsam/r5d-api/model-options";
 import type { StreamingToolCall } from "./use-chat";
@@ -25,6 +23,7 @@ export type ToolDisplayIcon =
   | "eye"
   | "file-code"
   | "file-text"
+  | "flag"
   | "flask"
   | "globe"
   | "git-branch"
@@ -224,47 +223,6 @@ const renderedStringFields = new Map<string, readonly string[]>([
   ["list_browser_tools", ["query"]],
   ["call_browser_tool", ["tool"]],
 ]);
-
-/** The to-dos that a list of a user_todos call or its result names, by their words. */
-export const todosNamed = (value: unknown): Array<{ text: string } & Record<string, unknown>> => (Array.isArray(value) ? value.flatMap((todo) => (isToolRecord(todo) && typeof todo.text === "string" ? [{ ...todo, text: todo.text }] : [])) : []);
-const todoTexts = (value: unknown): string[] => todosNamed(value).map((todo) => todo.text);
-/** The details a call of user_todos gave, by the to-do's text as its result names it. */
-export function userTodosDetails(input: unknown): ReadonlyMap<string, string> {
-  const add = isToolRecord(input) && Array.isArray(input.add) ? input.add : [];
-  return new Map(add.flatMap((todo) => (isToolRecord(todo) && typeof todo.text === "string" && typeof todo.details === "string" && todo.details.trim() ? [[todo.text.replace(/\s+/g, " ").trim(), todo.details] as const] : [])));
-}
-/** What a call of user_todos does, in the words its row starts with, which to-dos it names, and what it does `besides`, each in a
- * few words. Its input has only the IDs of most, and its result what they say, and which of those it adds were on the list
- * already. */
-export function userTodosWords(input: unknown, result?: unknown): { did: string; doing: string; argument: string | null; besides: string[] } {
-  const asked: Record<string, unknown> = isToolRecord(input) ? input : {}, answered = isToolRecord(result) && result.status === "updated" ? result : null;
-  /** How many of the to-dos that it names by their IDs it did something with, and what they say. */
-  const acted = (key: string, done: string) => {
-    const texts = answered ? todoTexts(answered[done]) : [];
-    return { texts, count: answered ? texts.length : Array.isArray(asked[key]) ? asked[key].length : 0 };
-  };
-  // Those that were deleted before weren't added again.
-  const kept = answered ? todoTexts(answered.notAdded) : [], added = todoTexts(asked.add).filter((text) => !kept.some((one) => sameTodo(one, text)));
-  const fresh = added.length - (answered ? todoTexts(answered.updated).length : 0);
-  const changed = acted("change", "changed"), deleted = acted("delete", "deleted"), done = acted("done", "done"), restored = acted("restore", "restored");
-  const ordered = answered ? answered.ordered === true : Array.isArray(asked.order) && asked.order.length > 0;
-  const some = (count: number) => (count === 1 ? "a to-do" : `${count} to-dos`);
-  const parts = [
-    { count: added.length, texts: added, did: fresh < 1 ? "Updated on your list" : added.length === 1 ? "Added to your list" : `Added ${fresh} to your list`, doing: "Adding to your list", besides: "" },
-    { count: kept.length, texts: kept, did: "Didn't add again to your list", doing: "Adding to your list", besides: `${kept.length} not added` },
-    { ...changed, did: changed.count === 1 ? "Changed on your list" : `Changed ${changed.count} on your list`, doing: "Changing your list", besides: `${changed.count} changed` },
-    { ...deleted, did: deleted.count === 1 ? "Deleted from your list" : `Deleted ${deleted.count} from your list`, doing: "Deleting from your list", besides: `${deleted.count} deleted` },
-    { ...done, did: !done.texts.length ? `Ticked off ${some(done.count)}` : done.count === 1 ? "Ticked off" : `Ticked off ${done.count}`, doing: `Ticking off ${some(done.count)}`, besides: `${done.count} ticked off` },
-    { ...restored, did: restored.count === 1 ? "Put back on your list" : `Put ${restored.count} back on your list`, doing: "Putting back on your list", besides: `${restored.count} put back` },
-    { count: ordered ? 1 : 0, texts: [], did: "Reordered your list", doing: "Reordering your list", besides: "reordered" },
-  ].filter((part) => part.count > 0);
-  const [first, ...more] = parts;
-  if (first) return { did: first.did, doing: first.doing, argument: first.texts.length ? first.texts.map(markdownPlainText).join(", ") : null, besides: more.map((part) => part.besides) };
-  if (["change", "delete", "done", "restore", "order"].some((key) => Array.isArray(asked[key]) && asked[key].length)) return { did: "Changed nothing on your list", doing: "Changing your list", argument: null, besides: [] };
-  return asked.all_chats === true
-    ? { did: "Looked up your to-dos in all chats", doing: "Looking up your to-dos in all chats", argument: null, besides: [] }
-    : { did: "Looked up your to-dos", doing: "Looking up your to-dos", argument: null, besides: [] };
-}
 
 /** Validate rendered fields, not execution requirements: streaming and compact history inputs can be partial. */
 function hasRenderableInput(toolCall: ToolCallLike): boolean {
@@ -781,12 +739,10 @@ export function getToolDisplayMeta(toolCall: ToolCallLike, state: ToolDisplaySta
         detail: getToolInputString(toolCall.input, "name"),
         animateIcon: isStreaming,
       };
-    case "user_todos": {
-      const { did, doing, argument } = userTodosWords(toolCall.input);
-      return { variant: "inline", icon: "clipboard-check", label: isStreaming ? doing : did, detail: argument ?? undefined, animateIcon: isStreaming };
+    case "flag_chat": {
+      const off = isToolRecord(toolCall.input) && toolCall.input.flagged === false;
+      return { variant: "inline", icon: "flag", label: isStreaming ? (off ? "Unflagging the chat" : "Flagging the chat") : off ? "Unflagged the chat" : "Flagged the chat", animateIcon: isStreaming };
     }
-    case "mark_unread":
-      return { variant: "inline", icon: "mail", label: isStreaming ? "Marking the chat as unread" : "Marked the chat as unread", animateIcon: isStreaming };
     case "show_plan": {
       // A null path stops showing a plan.
       const path = getToolInputString(toolCall.input, "path");

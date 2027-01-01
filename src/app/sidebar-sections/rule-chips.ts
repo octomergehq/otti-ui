@@ -3,14 +3,14 @@
  * which fits, or with `not` none of them ("Status is Running or Waiting", "Project is not web"), and all of them must fit
  * or any. What isn't in that shape, such as `(a b) or c`, stays text (`chipsOfRule` answers null).
  */
-import { allOfChatFilters, anyOfChatFilters, chatFilterUsesDone, type ChatFilter, type ChatFilterTerm, type ChatPeriod, type ChatReviewState, type ChatStatus } from "../../../shared/chat-filter";
+import { allOfChatFilters, anyOfChatFilters, type ChatFilter, type ChatFilterTerm, type ChatPeriod, type ChatReviewState, type ChatStatus } from "../../../shared/chat-filter";
 import { SECTION_NAME_MAX_LENGTH } from "../../../shared/sidebar-sections";
 
-export type RuleField = "needs-you" | "status" | "review" | "project" | "branch" | "name" | "active" | "created" | "unseen" | "draft";
+export type RuleField = "needs-you" | "flagged" | "snoozed" | "status" | "review" | "project" | "branch" | "name" | "active" | "created" | "draft";
 
 /** One condition; without a value or a period it isn't one yet. */
 export type RuleChip = { id: string; not?: boolean } & (
-  | { field: "needs-you" | "unseen" | "draft" }
+  | { field: "needs-you" | "flagged" | "snoozed" | "draft" }
   | { field: "status"; values: ChatStatus[] }
   | { field: "review"; values: ChatReviewState[] }
   /** Projects by the names the list gives them; null: no project. */
@@ -28,7 +28,8 @@ export function newChip(field: RuleField): RuleChip {
   const id = newId();
   switch (field) {
     case "needs-you":
-    case "unseen":
+    case "flagged":
+    case "snoozed":
     case "draft":
       return { id, field };
     case "active":
@@ -54,8 +55,6 @@ function termChip(term: ChatFilterTerm): RuleChip {
       return { id, field: "branch", values: [term.text] };
     case "period":
       return { id, field: term.of, within: term.within };
-    case "done":
-      throw new Error("No condition says that a chat is done");
     default:
       return { id, field: term.type };
   }
@@ -87,10 +86,9 @@ function chipOf(filter: ChatFilter): RuleChip | null {
   return chip && !chip.not ? { ...chip, not: true } : null;
 }
 
-/** A rule as conditions; null for one that conditions can't say, or that no section can have. */
+/** A rule as conditions; null for one that conditions can't say. */
 export function chipsOfRule(filter: ChatFilter | null): RuleChips | null {
   if (!filter) return { join: "and", chips: [] };
-  if (chatFilterUsesDone(filter)) return null;
   if (filter.type === "and") {
     const chips = filter.operands.map(chipOf);
     return chips.every((chip) => chip !== null) ? { join: "and", chips } : null;
@@ -143,8 +141,10 @@ export function chipWords(chip: RuleChip): { lead: string; values: string } {
   switch (chip.field) {
     case "needs-you":
       return { lead: "", values: not ? "Doesn't need you" : "Needs you" };
-    case "unseen":
-      return { lead: "", values: not ? "Seen" : "Unseen" };
+    case "flagged":
+      return { lead: "", values: not ? "Not flagged" : "Flagged" };
+    case "snoozed":
+      return { lead: "", values: not ? "Not snoozed" : "Snoozed" };
     case "draft":
       return { lead: "", values: not ? "No draft of yours" : "Has your draft" };
     case "status":

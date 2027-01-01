@@ -17,7 +17,7 @@ import type { UserRequestSummary } from "./user-requests";
  * whatever its status: an agent that asked and goes on working,
  * waits, ended its turn or was stopped. A session with open requests shows
  * the question icon, also while its agent works: its label says so. In the
- * lists of the person it asks, one whose requests they all put aside
+ * lists of the person it asks, one whose requests they all snoozed
  * (`aside`) looks like a session that asks nothing.
  *
  * `draft` marks a session that holds one of its owner's drafts (saved by the
@@ -78,10 +78,10 @@ export type SessionExecution = {
   /** Requests to the user open in the session (questions, environment values,
    * an MCP server's request), whatever its status. Absent when none. */
   requests?: number;
-  /** The reader put everything it asks aside in Needs you: they snoozed it
-   * `until` then, or took it off their list for good (null). Its status and
-   * `requests` are those of a session that asks nothing, though its chat still
-   * does. Only the lists of the person it asks set it; absent otherwise. */
+  /** The reader snoozed everything it asks `until` then (null: for good, as
+   * could be done before). Its status and `requests` are those of a session
+   * that asks nothing, though its chat still does. Only the lists of the
+   * person it asks set it; absent otherwise. */
   aside?: { until: string | null };
   /** The session holds one of its owner's drafts (saved by the owner or by an
    * agent), whatever its status. Only the owner's catalog lists set it; absent otherwise. */
@@ -174,13 +174,12 @@ export type SessionIndicatorKind =
   | "draftRunning"
   | "sending"
   | "unsent"
-  | "todo"
   | "snoozed"
   | "stopped"
   | "finished"
   | "idle";
-export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "sending" | "unsent" | "todo" | "snoozed" | "stop" | "done" | "none";
-/** active: work in progress; attention: needs the user or is blocked; input: waiting for the user's answer, or something for them to do; draft: the user's saved draft; done: a finished task; muted: informational. */
+export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "sending" | "unsent" | "snoozed" | "stop" | "done" | "none";
+/** active: work in progress; attention: needs the user or is blocked; input: waiting for the user's answer; draft: the user's saved draft; done: a finished task; muted: informational. */
 export type SessionIndicatorTone = "active" | "attention" | "input" | "draft" | "done" | "muted" | "none";
 export type SessionStatusIndicator = {
   kind: SessionIndicatorKind;
@@ -229,8 +228,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   },
   sending: { kind: "sending", icon: "sending", tone: "active", animated: true, label: "Sending the first message", description: "The first message is being sent from the browser it was written in." },
   unsent: { kind: "unsent", icon: "unsent", tone: "attention", animated: false, label: "Not sent", description: "The first message isn't sent. The browser it was written in goes on with it, or open the chat to send it from here." },
-  todo: { kind: "todo", icon: "todo", tone: "input", animated: false, label: "To do", description: "The agent left you something to do. Open the chat to see it." },
-  snoozed: { kind: "snoozed", icon: "snoozed", tone: "muted", animated: false, label: "Snoozed", description: "What you have to do here is snoozed." },
+  snoozed: { kind: "snoozed", icon: "snoozed", tone: "muted", animated: false, label: "Snoozed", description: "You snoozed this chat." },
   stopped: { kind: "stopped", icon: "stop", tone: "muted", animated: false, label: "Stopped", description: "The agent stopped before finishing. Open the chat to resume." },
   finished: { kind: "finished", icon: "done", tone: "done", animated: false, label: "Finished", description: "The agent finished its task." },
   idle: { kind: "idle", icon: "none", tone: "none", animated: false, label: "Idle", description: "No agent work is in progress." },
@@ -251,11 +249,10 @@ type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReaso
  *   while the agent works for somebody else (`ownerName`).
  * - `finished`: a finished task shows its check. Without it, a finished
  *   task looks idle, as the owner's chat page shows it.
- * - `todo`: what the reader has to do in the chat, in words, and `snoozed`,
- *   until when it is snoozed where nothing is due. Either shows once the
- *   agent is at rest and nothing else is asked of the reader.
+ * - `snoozed`: until when the reader snoozed the chat, in words. It shows
+ *   once the agent is at rest and nothing else is asked of the reader.
  */
-export type IndicatorOptions = { ownerName?: string; member?: boolean; finished?: boolean; todo?: string; snoozed?: string };
+export type IndicatorOptions = { ownerName?: string; member?: boolean; finished?: boolean; snoozed?: string };
 
 /** The name a status calls someone by: their first name ("Priya" of "Priya Shah"). */
 export function personFirstName(name: string): string {
@@ -311,7 +308,7 @@ const WORKING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["running", "pa
 /** Whether the session's drafts are the reader's too. */
 const readsDrafts = (options: IndicatorOptions) => !options.ownerName || !!options.member;
 
-/** An agent at rest: what the reader has to do in its chat shows in place of these. */
+/** An agent at rest: that the reader snoozed its chat shows in place of these. */
 const RESTING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["idle", "stopped", "finished"]);
 
 /** The indicator of a session: open requests to the user show the
@@ -319,16 +316,14 @@ const RESTING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["idle", "stopp
  * shows the draft icon whatever the agent does, unless someone else reads it
  * (`ownerName`, but for a `member`), and a first message on its way shows how
  * far it is unless somebody set the agent to work already; otherwise its
- * execution decides, and what the reader has to do once it is at rest (`todo`,
- * `snoozed`). */
+ * execution decides, and once it is at rest that the chat is `snoozed`. */
 export function sessionIndicatorKind(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionIndicatorKind {
   const kind = executionIndicatorKind(execution, options);
   if (kind === "question") return kind;
   if (execution.requests) return WORKING_KINDS.has(kind) ? "questionRunning" : "question";
   if (execution.arriving && readsDrafts(options) && !WORKING_KINDS.has(kind)) return execution.arriving === "sending" ? "sending" : "unsent";
   if (execution.draft && readsDrafts(options)) return WORKING_KINDS.has(kind) ? "draftRunning" : "draft";
-  if (RESTING_KINDS.has(kind)) return options.todo !== undefined ? "todo" : options.snoozed !== undefined ? "snoozed" : kind;
-  return kind;
+  return options.snoozed !== undefined && RESTING_KINDS.has(kind) ? "snoozed" : kind;
 }
 
 /** The indicator of the execution alone, without its open requests or draft:
@@ -363,8 +358,8 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
 export function sessionStatusIndicator(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionStatusIndicator {
   const kind = sessionIndicatorKind(execution, options);
   const indicator = options.member ? memberIndicator(kind, options.ownerName) : options.ownerName ? readerIndicator(kind, options.ownerName) : indicators[kind];
-  if (kind === "todo" || kind === "snoozed") {
-    const label = kind === "todo" ? `To do: ${options.todo}` : `Snoozed ${options.snoozed}`;
+  if (kind === "snoozed") {
+    const label = `Snoozed ${options.snoozed}`;
     return { ...indicator, label, description: label };
   }
   const asking = kind === "question" || kind === "questionRunning";
@@ -430,8 +425,6 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
       return "sending the first message";
     case "unsent":
       return "not sent";
-    case "todo":
-      return "something to do";
     case "snoozed":
       return "snoozed";
     case "stopped":

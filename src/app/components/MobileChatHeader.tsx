@@ -7,6 +7,7 @@
 import { ChevronLeft } from "lucide-react";
 import { goBack } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
+import { countChats } from "@/app/chat-counts";
 import { shownCount } from "@/app/sidebar/NeedsYou";
 import { useSidebarLayout } from "./use-sidebar-layout";
 import { cn } from "@/lib/utils";
@@ -50,9 +51,9 @@ export const TOP_BAR_ICON_BUTTON =
 
 /**
  * The way back, at the start of every page's top bar on a phone: one step back, to the page before, and from the first
- * page to the sidebar (navigation/app-history.ts). It counts the chats not seen yet, which the sidebar lists.
+ * page to the sidebar (navigation/app-history.ts). It counts the other chats that need the user.
  */
-export function BackButton({ onBack, needsYou = 0, className }: { onBack?: () => void; /** How many things the user has to do in other chats. */ needsYou?: number; className?: string }) {
+export function BackButton({ onBack, needsYou = 0, className }: { onBack?: () => void; /** How many other chats need the user. */ needsYou?: number; className?: string }) {
   const { step, fromSidebar } = useEntryMark();
   const name = step === 0 || fromSidebar ? "Back to the sidebar" : "Back";
   return (
@@ -64,7 +65,7 @@ export function BackButton({ onBack, needsYou = 0, className }: { onBack?: () =>
         needsYou ? "pr-2.5" : null,
         className,
       )}
-      aria-label={needsYou ? `${name}, ${needsYou} to do` : name}
+      aria-label={needsYou ? `${name}, ${countChats(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` : name}
     >
       <ChevronLeft className="size-6" aria-hidden="true" />
       {needsYou ? (

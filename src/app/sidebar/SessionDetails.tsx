@@ -75,9 +75,9 @@ function DetailsItem({ icon, children, href, external, stay, onSelect }: { icon:
 }
 
 const WORKING = new Set(["running", "starting", "recovering", "stopping", "pausing", "maintenancePausing", "questionRunning", "draftRunning"]);
-/** What a status's words leave out, its label says: the to-do, until when it is snoozed, and that an agent works on while it asks
- * or while a draft waits. */
-const SAID_BY_LABEL = new Set(["todo", "snoozed", "questionRunning", "draftRunning"]);
+/** What a status's words leave out, its label says: until when it is snoozed, and that an agent works on while it asks or while
+ * a draft waits. */
+const SAID_BY_LABEL = new Set(["snoozed", "questionRunning", "draftRunning"]);
 
 /** How long a status has lasted: "12 min" while it works, "2 h ago" otherwise. */
 function since(kind: string, at: string): string {

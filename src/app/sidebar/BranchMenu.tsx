@@ -251,7 +251,7 @@ export function DeleteBranchDialog({
       void Promise.all([
         queryClient.invalidateQueries({ queryKey: ["getProjectChats", target.projectId] }),
         queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
-        queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+        queryClient.invalidateQueries({ queryKey: ["getNeedsYou"] }),
       ]);
       onClose();
       // On a phone the project's page takes the place of the branch's, which Back would lead to.

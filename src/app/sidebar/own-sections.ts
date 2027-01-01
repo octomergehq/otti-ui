@@ -144,8 +144,8 @@ const readClosed = (): ReadonlySet<string> => {
   }
 };
 
-/** The sections closed on this device, by their layout and group: every other one is open. */
-export function useClosedSections(grouping: ListGrouping) {
+/** The sections closed on this device, by their layout, or the list they are in, and their group: every other one is open. */
+export function useClosedSections(grouping: ListGrouping | "needs-you") {
   const [closed, setClosed] = useState(readClosed);
   const set = useCallback(
     (group: string, close: (was: boolean) => boolean) =>

@@ -1,8 +1,8 @@
 /**
  * The team page's head, made of the sidebar head's parts (ListHead.tsx): Asking and
  * Running with their counts, a member in Whose's place, More (Waiting, Stopped, Done and a name; not Draft,
- * which is its owner's), and the grouping: by repository, member, branch or status. There is no Unseen: what is
- * unseen is each member's own. Asking is the filter a lead acts on: sessions that wait for their owner.
+ * which is its owner's), and the grouping: by repository, member, branch or status. There is no Flagged: what is
+ * flagged is each member's own. Asking is the filter a lead acts on: sessions that wait for their owner.
  *
  * One row, as the sidebar's head: where it is too narrow for the grouping's words beside the other parts (a
  * phone), the grouping shows as its icon.
@@ -25,7 +25,7 @@ const TEAM_GROUPINGS: ReadonlyArray<{ id: TeamGrouping; label: string; caption: 
   { id: "status", label: "Status", caption: "By status" },
 ];
 
-/** How to write a filter on a team page: by name and what the agents do, never unseen or a draft. */
+/** How to write a filter on a team page: by name and what the agents do, never flagged or a draft. */
 const TEAM_FILTER_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["retry queue", "the name contains both words"],
   ['"fix the bug"', "the name contains the phrase"],
@@ -147,10 +147,10 @@ export function TeamHead({
   return (
     <div ref={toolbar} data-compact={compact} className="group/toolbar flex min-w-0 items-center gap-1.5" role="toolbar" aria-label="Filter and group the team's chats">
       <QuickChips
-        unseen={false}
+        flagged={false}
         pressed={new Set(head.quick)}
         onToggle={(quick) => {
-          if (quick === "unseen") return;
+          if (quick === "flagged") return;
           onChange((state) => ({ quick: state.quick.includes(quick) ? state.quick.filter((other) => other !== quick) : [...state.quick, quick as TeamQuick] }));
         }}
         counts={counts}

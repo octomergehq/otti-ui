@@ -136,7 +136,7 @@ const not = z.boolean().optional();
  * One condition, a chip on the page:
  *
  * - `status`: what the session's agent does, any of `values`;
- * - `unseen`: a main chat whose result or question the user hasn't seen (a sub-agent never is);
+ * - `flagged`: a main chat that is flagged for the user (a sub-agent never is);
  * - `draft`: the user saved a draft in it;
  * - `project`: it works in one of the projects (IDs; `workspace` for the workspace chats);
  * - `branch`: its branch's name contains one of `values`, ignoring case;
@@ -147,11 +147,11 @@ const not = z.boolean().optional();
  * - `archived`: in a conversation the user archived. The table leaves archived
  *   conversations out unless a condition names this field: then they are in its scope, and this one matches them.
  *
- * `not` turns it around: none of the values, seen, no draft, not within the period, live.
+ * `not` turns it around: none of the values, not flagged, no draft, not within the period, live.
  */
 export const sessionTableConditionSchema = z.discriminatedUnion("field", [
   z.object({ field: z.literal("status"), not, values: z.array(z.enum(SESSION_TABLE_STATUSES)).min(1).max(SESSION_TABLE_STATUSES.length) }),
-  z.object({ field: z.literal("unseen"), not }),
+  z.object({ field: z.literal("flagged"), not }),
   z.object({ field: z.literal("draft"), not }),
   z.object({ field: z.literal("archived"), not }),
   z.object({ field: z.literal("project"), not, values: z.array(value).min(1).max(100) }),
@@ -222,7 +222,7 @@ export type SessionTableFacts = {
    * main session. */
   ancestors: readonly string[];
   statuses: ReadonlySet<SessionTableActiveStatus>;
-  unseen: boolean;
+  flagged: boolean;
   draft: boolean;
   /** In a conversation the user archived (a teammate's never is: its owner's archive is the owner's own). */
   archived: boolean;
@@ -238,8 +238,8 @@ function conditionMatches(condition: SessionTableCondition, facts: SessionTableF
   switch (condition.field) {
     case "status":
       return condition.values.some((status) => (status === "idle" ? facts.statuses.size === 0 : facts.statuses.has(status)));
-    case "unseen":
-      return facts.unseen;
+    case "flagged":
+      return facts.flagged;
     case "draft":
       return facts.draft;
     case "archived":

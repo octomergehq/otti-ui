@@ -1,7 +1,7 @@
 /**
  * The one chat menu: on every session row of the sidebar's list, in the chat's
- * header and in Latest's preview. Rename, Pin, Mark as unread/read, Move to Done (D; Bring back for one that is there) and Archive chat
- * (E), a main session's with its sub-agents, Preview, Details (what a row leaves out of its session, on the rows of the sidebar, the branch
+ * header and in Latest's preview. Rename, Pin, Flag or Unflag (F), Snooze where the chat needs the user (Bring back now while it
+ * is snoozed) and Archive chat (E), a main session's with its sub-agents, Preview, Details (what a row leaves out of its session, on the rows of the sidebar, the branch
  * page and the team page: `SessionDetails.tsx`), Sub-agents (n) (a wide
  * submenu, on a phone the Agents dialog: `subagent-list.tsx`), Compact context…, Fork chat, New chat in same
  * branch (New Chat with the chat's project and branch chosen), Detach from parent… (subagents), Copy link (the chat's
@@ -15,7 +15,7 @@
  * shared session has its own (`TeammateSessionMenu`), without what would prompt or change it.
  *
  * An archived session's menu has Unarchive chat in Archive chat's place, on the same key, and leaves
- * out what would change or prompt it: Pin, Mark as unread, Move to Done, Preview, Compact context…, New chat in same branch,
+ * out what would change or prompt it: Pin, Flag, Snooze, Preview, Compact context…, New chat in same branch,
  * Detach from parent…, Share…, Mute chat and its branch's group. Fork chat stays: a fork is a
  * conversation of its own.
  *
@@ -43,8 +43,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
+  BellRing,
   Check,
-  CheckCheck,
   EllipsisVertical,
   FileText,
   Files,
@@ -52,8 +52,8 @@ import {
   Link as LinkIcon,
   ListChevronsUpDown,
   Loader2,
-  Mail,
-  MailOpen,
+  Flag,
+  FlagOff,
   MoreHorizontal,
   PenLine,
   Plus,
@@ -64,7 +64,6 @@ import {
   Share2,
   Users,
   Trash2,
-  Undo2,
   Unlink,
   X,
 } from "lucide-react";
@@ -91,7 +90,6 @@ import { PinnedDialog, PinnedMenuItem, type PinnedTabProps } from "@/app/chat/ch
 import { showTranscriptItem } from "@/app/chat/transcript-link";
 import { CHAT_WINDOW_QUERY } from "../../../shared/chat-window";
 import type { SessionTarget } from "../../../shared/session-target";
-import { useChatAttention } from "./chat-attention";
 import { useExpandAllToolWork } from "@/app/chat/chat-expansion-state";
 import { useChatSearchControl } from "@/app/chat/chat-search-state";
 import { ChatMuteMenuItem } from "./ChatMuteMenuItem";
@@ -114,8 +112,9 @@ import { HOVER_BUTTON } from "@/app/sidebar/row-parts";
 import { subagentsSummary } from "@/app/sidebar/subagent-tree";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { useSessionArchive } from "@/app/archive/session-archive";
-import { doneNow, folderOfChatNow } from "@/app/folders/folders";
-import { bringChatsBack, moveChatsToDone } from "@/app/todos/done-chats";
+import { folderOfChatNow } from "@/app/folders/folders";
+import { bringBack, flagChats, isDue, snoozeChats, unflagChats, useNeedsYouChats } from "@/app/needs-you/needs-you";
+import { SnoozeSub } from "@/app/needs-you/SnoozeMenu";
 import { ChatFolderMenu } from "@/app/folders/MoveToFolder";
 import { coarsePointer } from "@/app/takeover/device";
 import type { SessionArchiveView } from "@/app/archive/session-archive-model";
@@ -133,8 +132,6 @@ export type ChatMenuChat = {
   archive?: SessionArchiveView | null;
   /** One of a team's own: whether the user may delete it, as the one who started it or an admin of the team. */
   teamChat?: { deletable: boolean } | null;
-  /** It is done, where the caller knows it: the menu offers Bring back. The sidebar's list is asked too. */
-  done?: boolean;
   /** What its list says of it: a chat whose first message is on its way is neither deleted nor archived. */
   execution?: SessionExecutionWire | null;
 };
@@ -194,7 +191,7 @@ export async function refreshChatLists(target: SessionTarget) {
       ? queryClient.invalidateQueries({ queryKey: ["getProjectChats", target.projectId] })
       : queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] }),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+    queryClient.invalidateQueries({ queryKey: ["getNeedsYou"] }),
   ]);
 }
 
@@ -286,7 +283,7 @@ export function ChatActionsMenu({
   const openNewChat = useOpenNewChat();
   const onPhone = useSidebarLayout() === "phone";
   const pins = useSidebarPins();
-  const attention = useChatAttention();
+  const needs = useNeedsYouChats().chats.get(chat.id);
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen ?? uncontrolledOpen;
   const search = useChatSearchControl();
@@ -323,10 +320,7 @@ export function ChatActionsMenu({
   const deleteWords = isMain ? "Delete chat" : "Delete sub-agent";
   // The chat that repairs a team's worker has no project, and no list has it: nothing to file, to mark or to archive.
   const listed = isMain && !(team && !projectTarget);
-  // What Mark as read acts on: a main chat. Subagents are never unseen.
-  const mainTargets = listed ? [chat.id] : [];
-  const anyUnseen = mainTargets.some((sessionId) => attention.isUnseen(sessionId));
-  const done = isMain && (chat.done || (open && doneNow(chat.id)));
+  const marked = [{ id: chat.id, name: displayName, target: chat.target }];
   const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
   // A workspace chat is shared by session alone, with no code or Git.
   const shareTarget = { kind: "session" as const, sessionId: chat.id, projectId: projectTarget?.projectId ?? null, branchName: projectTarget?.branchName ?? null, name: chat.name };
@@ -532,17 +526,19 @@ export function ChatActionsMenu({
       ) : null}
       {/* A chat goes into a folder with its sub-agents, as it is archived. */}
       {listed && !archived ? <ChatFolderMenu chat={{ id: chat.id, name: displayName, projectId: projectTarget?.projectId ?? null }} /> : null}
-      {mainTargets.length && !archived ? (
-        <MenuItem icon={anyUnseen ? <MailOpen /> : <Mail />} onSelect={() => (anyUnseen ? attention.markSeen(mainTargets) : attention.markUnseen(mainTargets))}>
-          {anyUnseen ? "Mark as read" : "Mark as unread"}
+      {/* A chat is flagged, snoozed and archived with its sub-agents; a sub-agent has none of its own. */}
+      {!listed || archived ? null : needs?.snoozedUntil ? (
+        <MenuItem icon={<BellRing />} onSelect={() => void bringBack(marked)}>
+          Bring back now
         </MenuItem>
-      ) : null}
-      {/* A main session moves to Done and archives with its sub-agents; a sub-agent has neither of its own. */}
-      {isMain && !archived ? (
-        <MenuItem icon={done ? <Undo2 /> : <CheckCheck />} shortcut="D" onSelect={() => (done ? bringChatsBack : moveChatsToDone)([{ id: chat.id, name: displayName, target: chat.target }])}>
-          {done ? "Bring back" : "Move to Done"}
-        </MenuItem>
-      ) : null}
+      ) : (
+        <>
+          <MenuItem icon={needs?.flagged ? <FlagOff /> : <Flag />} shortcut="F" onSelect={() => void (needs?.flagged ? unflagChats : flagChats)(marked)}>
+            {needs?.flagged ? "Unflag" : "Flag"}
+          </MenuItem>
+          {isDue(needs) ? <SnoozeSub onSnooze={(until) => void snoozeChats(marked, until)} onDone={() => setOpen(false)} /> : null}
+        </>
+      )}
       {listed ? (
         archived ? (
           <MenuItem icon={<ArchiveRestore />} shortcut="E" onSelect={() => void sessionArchive.unarchive([chat.id])}>

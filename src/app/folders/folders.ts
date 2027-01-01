@@ -24,10 +24,10 @@ import {
   type SidebarFolder,
   type SidebarFolders,
 } from "../../../shared/sidebar-folders";
-import { sectionGroupKey, DONE_GROUP } from "../../../shared/sidebar-sections";
+import { sectionGroupKey } from "../../../shared/sidebar-sections";
 
 const FOLDERS_KEY = ["r5dctlFoldersList"];
-const LIST_KEY = ["getRecentChats", "seen", "list"];
+const LIST_KEY = ["getRecentChats", "list"];
 /** The group of the chats without a project, in the list. */
 const WORKSPACE_GROUP = "workspace";
 
@@ -313,37 +313,17 @@ function chatsOf(list: ListAnswer, order: ListOrder = "activity") {
   return { rows, before, branch, on: (name: string, roots: readonly string[]) => roots.filter((id) => branch(id) === name).sort(before) };
 }
 
-/** The group a chat's row is in: its section's, else its folder's or its project's; `done` for one that stands there. */
-const groupOfRow = (row: ListedRow): string => (row.inDone ? DONE_GROUP : row.sectionId ? sectionGroupKey(row.sectionId) : row.folderId ? folderGroupKey(row.folderId) : projectGroup(row));
+/** The group a chat's row is in: its section's, else its folder's or its project's. */
+const groupOfRow = (row: ListedRow): string => (row.sectionId ? sectionGroupKey(row.sectionId) : row.folderId ? folderGroupKey(row.folderId) : projectGroup(row));
 
 /** The list with chats moved to a folder, or out of theirs, as the server's next answer will have it: their rows' groups,
  * with their numbers. A chat it doesn't hold moves with that answer. */
 export function withChatsMoved(list: ListAnswer, chats: ReadonlySet<string>, folderId: string | null, order?: ListOrder): ListAnswer {
   const placed = [...list.sessions, ...list.teammates].filter((row) => chats.has(row.id) && (row.folderId ?? null) !== folderId);
   if (!placed.length) return list;
-  // A chat in a section, or one that is done, stays there, whatever its folder is.
-  const moves = placed.flatMap((row) => (row.sectionId || row.inDone ? [] : [{ row, from: groupOfRow(row), to: folderId ? folderGroupKey(folderId) : projectGroup(row) }]));
+  // A chat in a section stays there, whatever its folder is.
+  const moves = placed.flatMap((row) => (row.sectionId ? [] : [{ row, from: groupOfRow(row), to: folderId ? folderGroupKey(folderId) : projectGroup(row) }]));
   return { ...list, ...placedRows(list, chats, folderId), groups: regrouped(list, moves, order), ...(moves.length ? { moving: true } : {}) };
-}
-
-/** The list with chats moved to Done, as the server's next answer will have it: they stand with those that are, but the open one
- * (`stays`), which keeps its place. */
-export function withChatsDone(list: ListAnswer, chats: ReadonlySet<string>, stays: string | undefined, order?: ListOrder): ListAnswer {
-  const rows = list.sessions.filter((row) => chats.has(row.id) && !row.done);
-  if (!rows.length) return list;
-  const moves = rows.flatMap((row) => (row.id === stays || row.inDone ? [] : [{ row, from: groupOfRow(row), to: DONE_GROUP }]));
-  const goes = new Set(moves.map(({ row }) => row.id)), ids = new Set(rows.map((row) => row.id));
-  return {
-    ...list,
-    sessions: list.sessions.map((row) => {
-      if (!ids.has(row.id)) return row;
-      const { unseen: _unseen, sectionId, ...rest } = row;
-      return { ...rest, done: true as const, ...(goes.has(row.id) ? { inDone: true as const } : sectionId ? { sectionId } : {}) };
-    }),
-    groups: regrouped(list, moves, order),
-    counts: { ...list.counts, unseen: Math.max(0, list.counts.unseen - rows.filter((row) => row.unseen).length) },
-    ...(moves.length ? { moving: true } : {}),
-  };
 }
 
 /** The groups of the list with chats in others than they were in, with their numbers. */
@@ -369,7 +349,7 @@ function regrouped(list: ListAnswer, moves: ReadonlyArray<{ row: ListedRow; from
       groups.set(from, { ...source, roots, total: Math.max(0, source.total - 1), ...branchesWith(source, roots, row, -1) });
     }
     const target = groups.get(to) ?? {
-      key: to, kind: to === DONE_GROUP ? ("done" as const) : ("folder" as const), projectId: null, roots: [], total: 0, asking: false, running: false, unseen: false, todo: false, archivedBranches: 0, archivedSessions: 0, archivedTeammates: 0,
+      key: to, kind: "folder" as const, projectId: null, roots: [], total: 0, asking: false, flagged: false, running: false, archivedBranches: 0, archivedSessions: 0, archivedTeammates: 0,
       teams: [], hiddenTeams: [], repositoryKey: null, activeAt: null, name: null,
     };
     const roots = target.roots.includes(id) ? target.roots : [...target.roots, id].sort(before);
@@ -451,21 +431,6 @@ export function folderOfChatNow(chatId: string): string | null | undefined {
   const row = rowNow(chatId);
   return row && (row.folderId ?? null);
 }
-/** Whether a chat of the user's is done, as the sidebar's list had it last; a table's rows say it themselves. */
-export function doneNow(chatId: string): boolean {
-  return rowsAnswers().some(({ answer }) => "groups" in answer.payload && answer.payload.sessions.some((row) => row.id === chatId && row.done));
-}
-
-/** Shows chats moved to Done in the list's answers at hand, before the server's next one. `stays`: the chat the list marks,
- * which keeps its place there until another opens. */
-export async function moveToDoneInLists(chats: ReadonlySet<string>, stays: string | undefined) {
-  await stopLists();
-  for (const { key, answer } of rowsAnswers()) {
-    const { payload } = answer;
-    if ("groups" in payload) queryClient.setQueryData(key, { ...answer, payload: withChatsDone(payload, chats, stays, (key[3] as { order?: ListOrder } | undefined)?.order) });
-  }
-}
-
 /** The view of the list a key's query is a page of (`useSessionListQuery`). */
 const viewOf = (key: readonly unknown[]) => String(key[LIST_KEY.length + 1]);
 /** The other pages of `key`'s view on the screen whose first answer is still on its way: `key`'s shows meanwhile. */
@@ -488,7 +453,7 @@ function moveInLists(chats: ReadonlySet<string>, folderId: string | null) {
       queryClient.setQueryData(key, { ...answer, payload: { ...payload, ...placedRows(payload, chats, folderId) } });
       continue;
     }
-    const query = (key[3] ?? {}) as { order?: ListOrder } & ListPages;
+    const query = (key[LIST_KEY.length] ?? {}) as { order?: ListOrder } & ListPages;
     const moved = withChatsMoved(payload, chats, folderId, query.order);
     if (shows) growth.set(viewOf(key), grownWith(payload, moved, query, growth.get(viewOf(key)) ?? NO_GROWTH, named));
     queryClient.setQueryData(key, { ...answer, payload: awaited ? { ...moved, moving: true } : moved });

@@ -8,7 +8,7 @@
  * merge, emerald done, amber what asks for attention, grey people and whatever is someone else's.
  */
 export const TONE = {
-  /** Names; a project; a selected or unseen session. */
+  /** Names; a project; a selected or flagged session. */
   t1: "text-foreground",
   /** A shade lighter: done, stopped and idle sessions' names, sub-agents, branch headings. */
   t2: "text-slate-600 dark:text-slate-300",

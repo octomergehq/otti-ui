@@ -38,7 +38,7 @@ function DeviceCard({ device, emails, onChange, onRemove, busy }: { device: Push
       onChange={(on) => onChange({ enabled: on }, `${device.deviceName}: ${on ? "on" : "off"}`)}
     >
       {toggle("questions", NOTIFICATION_KINDS.question)}
-      {toggle("messages", NOTIFICATION_KINDS.message)}
+      {toggle("messages", NOTIFICATION_KINDS.messageOrFlag)}
       {toggle("finished", NOTIFICATION_KINDS.finished)}
       {toggle("attention", NOTIFICATION_KINDS.stopped)}
       {/* Without emails from chats there is nothing to stand in for. */}

@@ -51,9 +51,8 @@
   bottom: 0;
 }
 
-/* A row swiped to the left on a phone (row-swipe.tsx), a chat's or a to-do's of Needs you, goes as far as the finger does, with
-   its buttons at its end, outside its box: nothing of a chat's is cut there meanwhile, though it may be a row that is near or
-   animates (below). */
+/* A chat's row swiped to the left on a phone (row-swipe.tsx) goes as far as the finger does, with its buttons at its end, outside
+   its box: nothing of it is cut there meanwhile, though it may be a row that is near or animates (below). */
 [data-row-key][data-swiped] {
   translate: calc(-1 * var(--swiped, 0px));
 }

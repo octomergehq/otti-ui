@@ -1,24 +1,23 @@
 /**
- * How many things the user has to do (src/app/todos): the count of the to-do list that Needs you shows. Every place that says
- * how many reads it: the button over the list, or in its head on a phone, which puts the to-do list in the chats' place, the
- * hidden sidebar's, the phone's Chats tab, and beside the phone's way back those that aren't of the chat it leaves
- * (`useNeedsYou`).
+ * How many chats need the user (src/app/needs-you). Every place that says how many reads it: the button over the list, or in its
+ * head on a phone, which shows those chats in the list's place, the hidden sidebar's, the phone's Chats tab, and beside the
+ * phone's way back the other ones than the chat it leaves (`useNeedsYou`).
  */
+import { countChats } from "@/app/chat-counts";
+import { isDue, useNeedsYouChats } from "@/app/needs-you/needs-you";
 import { cn } from "@/lib/utils";
-import { useTodos } from "@/app/todos/todos";
 
 /** How many; null until the server has answered. */
 export type NeedsYouTotal = number | null;
 
-/** How many there are, and how many of them (`others`) are not of the chat `openChatId`, by the session open in it. */
+/** How many there are, and how many of them (`others`) besides the chat `openChatId`, by its main session. */
 export function useNeedsYou({ openChatId, enabled = true }: { openChatId?: string; enabled?: boolean } = {}): { count: NeedsYouTotal; others: number } {
-  const { entries, count } = useTodos(enabled);
-  const here = openChatId ? entries.filter((entry) => !entry.snoozedUntil && (entry.chatId === openChatId || entry.opens.sessionId === openChatId)).length : 0;
-  return { count, others: Math.max(0, (count ?? 0) - here) };
+  const { chats, count } = useNeedsYouChats(enabled);
+  return { count, others: Math.max(0, (count ?? 0) - (openChatId && isDue(chats.get(openChatId)) ? 1 : 0)) };
 }
 
-export const NEEDS_YOU_TITLE = "What your agents need you for";
-export const needsYouLabel = (count: NeedsYouTotal) => (count === null ? "Needs you" : `Needs you, ${count} to do`);
+export const NEEDS_YOU_TITLE = "Flagged chats and questions";
+export const needsYouLabel = (count: NeedsYouTotal) => (count === null ? "Needs you" : `Needs you, ${countChats(count)}`);
 
 export const shownCount = (count: number) => (count > 99 ? "99+" : String(count));
 /** White on the darker cyan in light, dark on the lighter one in dark: 4.5:1 in both. */

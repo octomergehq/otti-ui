@@ -4,7 +4,7 @@
  * (`useTeammateSessions`, the project's Branches page and the branch page), the branches archived for the reader's
  * teams and the reader's own choices about branches, the teams that read
  * work on a branch and what the user may do for each, and a session's owner line. A teammate's session opens
- * read-only and live on its team page (`/t/<team>/s/<id>`); it has none of its owner's actions or unseen marks,
+ * read-only and live on its team page (`/t/<team>/s/<id>`); it has none of its owner's actions or flags,
  * and its status is worded for the reader: "Priya Shah · waiting for Priya".
  */
 import { useMemo } from "react";

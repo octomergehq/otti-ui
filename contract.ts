@@ -81,7 +81,6 @@ import {
 } from "./shared/session-choices";
 import { CHAT_FILTER_MAX_LENGTH } from "./shared/chat-filter";
 import { SECTION_ID_MAX_LENGTH, SECTIONS_MAX_LENGTH } from "./shared/sidebar-sections";
-import { DONE_DAYS_MAX, TODO_ENTRY_KINDS } from "./shared/user-todos";
 import { MEMBER_SHARES_MAX, TEAM_SIDEBAR_HIDDEN_MAX, TEAM_SIDEBAR_KEY_MAX_LENGTH } from "./shared/teams";
 import { SESSION_TABLE_FILTER_MAX_LENGTH, SESSION_TABLE_KINDS, SESSION_TABLE_OPEN_MAX_LENGTH, SESSION_TABLE_SEARCH_MAX_LENGTH, SESSION_TABLE_SORTS } from "./shared/session-table";
 import { STARTED_CHATS_MAX, STARTED_CHATS_SHOWN } from "./shared/started-chats";
@@ -2562,11 +2561,9 @@ const projectSchema = z.object({
   execution: sessionExecutionSchema.optional(), // The project's most significant session execution
   // The sessions whose status marks the project, which `execution` summarizes.
   activeSessions: z.array(z.object({ id: z.string(), execution: sessionExecutionSchema })).optional(),
-  // The project holds one of the user's main chats they haven't seen, as the sidebar list's groups count it:
-  // the Projects tab's last place shows it after a question and work. Set by getProjects and getProject.
-  unseen: z.boolean().optional(),
-  // A chat of the user's in the project has a to-do for them that is due, as the sidebar list's groups say it. Set as `unseen` is.
-  todo: z.boolean().optional(),
+  // A chat of the user's in the project is flagged for them, as the sidebar list's groups say it: the Projects tab's last place
+  // shows it. Set by getProjects and getProject.
+  flagged: z.boolean().optional(),
   repositoryConnectionSummary: repositoryConnectionSummarySchema,
   // The model (with its effort) and worker the launch dialog preselects for
   // this project when a launch link names none; null leaves the
@@ -2645,8 +2642,6 @@ const settingsSchema = z.object({
   // last change, absent until there was one.
   sidebarSections: namedSectionsSchema.nullable().optional(),
   sidebarSectionsBefore: namedSectionsSchema.nullable().optional(),
-  // After how many quiet days a chat goes to Done by itself; null for never, as it is until the account chooses.
-  doneAfterDays: z.number().int().positive().nullable().optional(),
   // The setup checklist: whether this installation offers it, where the
   // account left it, the steps it skipped and whether it closed it.
   onboarding: onboardingSettingsSchema,
@@ -3901,7 +3896,7 @@ export type ReaderPlace = z.infer<typeof readerPlaceSchema>;
 export type TeamArchiveRef = z.infer<typeof teamArchiveRefSchema>;
 
 /** What a row says of a chat on a team's own workers, in which every member works as in one of theirs: its team, and the
- * member it works for, who wrote last (null once their account is gone). It asks the user, and is unseen, only when that is
+ * member it works for, who wrote last (null once their account is gone). It asks the user only when that is
  * them (`yours`). `deletable`: whether the user may delete it, as who started it or as one of the team's admins. */
 const teamChatRowSchema = z.object({
   team: z.object({ slug: z.string(), name: z.string() }), worksFor: teamPersonSchema.nullable(), yours: z.boolean(), deletable: z.boolean(),
@@ -3920,32 +3915,17 @@ const teamChatRowSchema = z.object({
  * created, a message accepted, a run started or ended. `teamArchives`: the
  * archives of the user's teams that cover it (its conversation's, or its
  * branch's), which never take the user's own work out of their lists: Details in
- * its menu says them, for the teams that read it. `unseen`: a main session its owner
- * hasn't seen, as this answer's counts take it; absent on the others. `folderId`: the folder of the user's sidebar a
+ * its menu says them, for the teams that read it. `folderId`: the folder of the user's sidebar a
  * main session's conversation is in; absent in none. `sectionId`: the section of the request it is in, `rest` where those
- * no rule fits are one list; absent in none. `done`: its conversation is done, also where the row stands elsewhere, as
- * the open chat's does; `inDone`: it stands in the group of those that are. */
+ * no rule fits are one list; absent in none. Which of them are flagged, `getNeedsYou` says. */
 const sessionListOwnRowSchema = chatSessionSummarySchema.extend({
-  activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), unseen: z.literal(true).optional(), folderId: z.string().optional(), sectionId: z.string().optional(),
-  teamChat: teamChatRowSchema.optional(), done: z.literal(true).optional(), inDone: z.literal(true).optional(),
+  activeAt: z.string(), teamArchives: z.array(teamArchiveRefSchema).optional(), folderId: z.string().optional(), sectionId: z.string().optional(),
+  teamChat: teamChatRowSchema.optional(),
 });
-/** One thing for the user to do, in Needs you: a to-do that an agent put on their list, or a chat itself (`kind`) while an agent
- * of it asks them something or waits for them to go on, or once it failed, until they open it. `chatId` is its chat's main
- * session, and `opens` the one to open for it. `place`: where an agent put it among the others, as if it had been added then
- * (`at` otherwise). `continues`: its agent waits to go on after it, so ticking it off tells the agent. `working`: its chat's agent
- * is at work. `reviewUrl`: the pull request whose merge or close ticks it off. `snoozedUntil`: it is out of the list until then. */
-const todoEntrySchema = z.object({
-  id: z.string(), kind: z.enum(TODO_ENTRY_KINDS), text: z.string(), details: z.string().optional(), fileOrigin: z.object({ nodeId: z.string(), worker: z.object({ label: z.string(), resourceId: z.string() }), cwd: z.string().optional() }).optional(), at: z.string(), place: z.string().optional(), chatId: z.string(), name: z.string().nullable(), projectId: z.string().nullable(), branchName: z.string().nullable(),
-  opens: z.object({ sessionId: z.string(), projectId: z.string().nullable(), branchName: z.string().nullable() }),
-  continues: z.literal(true).optional(), working: z.literal(true).optional(), reviewUrl: z.string().optional(), snoozedUntil: z.string().optional(),
-});
-/** What became of an entry: `sent`, one whose agent got the reply to it; `gone`, one that is no longer there; `refused`, one whose
- * agent couldn't be told, which stays. */
-const todoOutcomeSchema = z.object({ id: z.string(), status: z.enum(["done", "deleted", "open", "snoozed", "sent", "gone", "refused"]), error: z.string().optional(), code: z.string().optional() });
-const todoOutcomes = { [Status.OK]: z.object({ results: z.array(todoOutcomeSchema) }) };
-const todoIds = z.array(z.string().min(1).max(300)).min(1).max(500);
-/** What became of a chat that was to be moved to Done, or brought back. */
-const chatMoveOutcomeSchema = z.object({ sessionId: z.string(), chatId: z.string(), status: z.enum(["done", "listed", "at_work", "refused"]), error: z.string().optional(), code: z.string().optional() });
+/** A chat that needs the user (`NeedsYouChat`, shared/chat-flags.ts). */
+const needsYouChatSchema = z.object({ id: z.string(), flagged: z.boolean(), asks: z.boolean(), snoozedUntil: z.string().nullable() });
+/** Chats by their sessions, a sub-agent's standing for its chat. */
+const chatIds = z.array(z.string().min(1)).min(1).max(1000);
 /** A teammate's shared session, with the list's group its conversation
  * is in (`group`): the reader's project for its main session's repository
  * (`readerProjectId`), or that repository's team project group
@@ -3966,7 +3946,6 @@ const sessionListTeammateRowSchema = readerTeamSessionSchema.extend({
   group: z.string(),
   folderId: z.string().optional(),
   sectionId: z.string().optional(),
-  inDone: z.literal(true).optional(),
   activeAt: z.string(),
   manage: z.array(z.string()),
   manageSession: z.array(z.string()),
@@ -3979,13 +3958,12 @@ const sessionListTeammateRowSchema = readerTeamSessionSchema.extend({
  * folders say), or a section of the request, whose chats are in no other
  * group either: the sections come first, in the request's order, also those
  * without a chat, and after them, where the chats no rule fits are one list,
- * that one; or, the last of all with `done`, the chats that are done,
- * which are in no other group. `key` names it in `open` and in `branches`: the project's ID,
+ * that one. `key` names it in `open` and in `branches`: the project's ID,
  * `workspace`, `repo:<repository key>`, `folder:<folder ID>`,
- * `section:<section ID>` (`section:rest`), or `done`. */
+ * or `section:<section ID>` (`section:rest`). */
 const sessionListGroupSchema = z.object({
   key: z.string(),
-  kind: z.enum(["project", "workspace", "repository", "folder", "section", "done"]),
+  kind: z.enum(["project", "workspace", "repository", "folder", "section"]),
   projectId: z.string().nullable(),
   /** The conversations the group lists, own and teammates' merged in the
    * list's order: as many as `open` asked for, and the kept conversation. */
@@ -3993,13 +3971,11 @@ const sessionListGroupSchema = z.object({
   /** The conversations the group has that Whose and the filter let in. */
   total: z.number().int().nonnegative(),
   /** What the group holds of the user's own work, whatever the filters: a
-   * question to the user that they didn't put aside, work in progress, a chat
-   * they haven't seen. A closed project shows the first of them. */
+   * question to the user that they didn't snooze, a chat that is flagged for
+   * them, work in progress. A closed project shows the first of them. */
   asking: z.boolean(),
+  flagged: z.boolean(),
   running: z.boolean(),
-  unseen: z.boolean(),
-  /** One of them has a to-do for the user that is due. */
-  todo: z.boolean(),
   /** What was put away: the user's archived branches;
    * `archivedSessions`, the user's own conversations in the project archived
    * on their own; and `archivedTeammates`,
@@ -4074,21 +4050,18 @@ const sessionListSchema = z.object({
   groups: z.array(sessionListGroupSchema),
   /** With sections before the folders and projects: how many conversations of each, by its group's key, are in a section. */
   inSections: z.record(z.string(), z.number().int().positive()).optional(),
-  /** With `done`: how many conversations of each folder and project are in the group of those that are done. */
-  inDone: z.record(z.string(), z.number().int().positive()).optional(),
   /** `limit`: the conversations listed across groups, in the list's order. */
   roots: z.array(z.string()),
   /** `limit`: how many conversations Whose and the filter let in. */
   total: z.number().int().nonnegative(),
   /** The head's counts: conversations Whose lets in that ask for an
-   * answer, that are at work, whose main chat the user hasn't seen (their
-   * own), and all of them, whatever the other filters. `needsYou`: how many
-   * things the user has to do, whatever Whose: the count of `getTodos`, which
-   * the apps' badges take from here. */
+   * answer, that are at work, that are flagged for the user, and all of
+   * them, whatever the other filters. `needsYou`: how many need the user,
+   * whatever Whose: the count of `getNeedsYou`. */
   counts: z.object({
     asking: z.number().int().nonnegative(),
     running: z.number().int().nonnegative(),
-    unseen: z.number().int().nonnegative(),
+    flagged: z.number().int().nonnegative(),
     needsYou: z.number().int().nonnegative(),
     scope: z.number().int().nonnegative(),
   }),
@@ -4276,7 +4249,7 @@ const sessionArchiveErrorResponses = {
  */
 /** A session's sub-agents (any depth) in the table's tree: how many, how many
  * at work (running, waiting or asking), how many running, and whether one asks
- * for the user's answer. A question that the user put aside in Needs you is none. */
+ * for the user's answer. A question that the user snoozed is none. */
 const sessionTableFamilySchema = z.object({
   total: z.number().int().nonnegative(),
   atWork: z.number().int().nonnegative(),
@@ -4356,7 +4329,7 @@ const sessionTableSchema = z.object({
   /** The scope's sessions (the project, which sessions and whose), whatever
    * the search and the filter: all of them, how many of them are chats (as
    * the sidebar's list counts them: the others are sub-agents), each status,
-   * the unseen main chats and those with the user's draft. */
+   * the flagged main chats and those with the user's draft. */
   counts: z.object({
     scope: z.number().int().nonnegative(),
     chats: z.number().int().nonnegative(),
@@ -4366,7 +4339,7 @@ const sessionTableSchema = z.object({
     stopped: z.number().int().nonnegative(),
     finished: z.number().int().nonnegative(),
     idle: z.number().int().nonnegative(),
-    unseen: z.number().int().nonnegative(),
+    flagged: z.number().int().nonnegative(),
     draft: z.number().int().nonnegative(),
   }),
   /** The user's teams, with their role. */
@@ -5198,7 +5171,7 @@ export const contract = defineContract({
   // - `member`: one member's conversations (Whose's place on the team page).
   //   `counts` are of what it lets in, whatever `filter`.
   // - `filter`: the list's filter language (shared/chat-filter.ts), matched
-  //   by what the page shows of a conversation; never `unseen` or `draft`,
+  //   by what the page shows of a conversation; never `flagged` or `draft`,
   //   which are their owners'. `project:` takes a repository by any of its
   //   names (`api`, `acme/api`, `github.com/acme/api`), and `project:none` the
   //   members' chats without a project. `today`: when the caller's day began
@@ -6852,7 +6825,6 @@ export const contract = defineContract({
       // (`sections_changed`).
       sidebarSections: namedSectionsInput.nullable().optional(),
       sidebarSectionsFrom: namedSectionsInput.nullable().optional(),
-      doneAfterDays: z.number().int().min(1).max(DONE_DAYS_MAX).nullable().optional(),
       // Changes to the setup checklist's progress; the rest of it is kept.
       onboarding: onboardingUpdateSchema.optional(),
       // Help improve r5d: false forgets the account's usage analytics and records no more.
@@ -9274,13 +9246,13 @@ export const contract = defineContract({
   // its visible subagents (any depth), so a family is never split across
   // pages. `filter` keeps the conversations whose main chat matches it, in
   // the language of shared/chat-filter.ts (text in the title,
-  // unseen/seen, draft, asking, running, waiting, stopped, the branch's pull
+  // flagged, draft, asking, running, waiting, stopped, the branch's pull
   // request, the project, the branch, when it was active or created, not, and,
   // or, parentheses); an invalid one is a 400. `today`, an ISO time, is when
   // the user's day began, for the filter's `today`; by default the day in UTC.
   // `keep`, a chat ID, lists that
   // chat's conversation even when it no longer matches, so the chat open on
-  // screen stays in a list filtered by what the user has seen, by drafts or
+  // screen stays in a list filtered by what needs the user, by drafts or
   // by what the agents do.
   getRecentChats: {
     type: "standard",
@@ -9324,7 +9296,7 @@ export const contract = defineContract({
   // - `filter`: Latest's filter language (shared/chat-filter.ts). A
   //   teammate's session matches by what the list shows of it, `project:` by
   //   the name of the project it is listed in, a team project's also by its
-  //   repository (`acme/api`, `github.com/acme/api`); never `unseen` or
+  //   repository (`acme/api`, `github.com/acme/api`); never `flagged` or
   //   `draft`, which are the owner's. `today`, an ISO time: when the user's day began,
   //   for `today` in the filter and in the sections' rules; by default the
   //   day in UTC.
@@ -9353,11 +9325,7 @@ export const contract = defineContract({
   //   there, and counts there, also once it no longer fits, or fits one before
   //   it. `rest`: with the conversations no rule fits. Without it, or where
   //   the request has no such section, the chat goes where it fits. With it
-  //   `keep`'s first may be a teammate's. `~done`: with those that are done.
-  // - `done=true`: the conversations that are done are a group of their own,
-  //   `done`, the last one, and in no other: whatever section, folder or
-  //   project they would be in. The open chat, `keep`'s first, is in it only
-  //   with `kept` `~done`; without, it stays where it would be otherwise.
+  //   `keep`'s first may be a teammate's.
   // - `keep`: sessions whose conversations stay listed in their groups beyond
   //   the page (comma-separated, at most two: the open chat and the one open
   //   before it), as for `getRecentChats`; `moved`: the conversations put in
@@ -9385,7 +9353,6 @@ export const contract = defineContract({
       search: z.string().max(SESSION_TABLE_SEARCH_MAX_LENGTH).optional(),
       sections: z.string().max(SECTIONS_MAX_LENGTH).optional(),
       kept: z.string().max(SECTION_ID_MAX_LENGTH).optional(),
-      done: z.enum(["true", "false"]).optional(),
       keep: z.string().min(1).max(200).optional(),
       moved: z.string().max(10_000).optional(),
       include: z.string().max(20_000).optional(),
@@ -9455,7 +9422,7 @@ export const contract = defineContract({
   //   or, without `project`, its project's name or slug.
   // - `filter`: the filter's JSON (`formatSessionTableFilter`): conditions
   //   all or any of which match; an invalid one is a 400. A teammate's
-  //   session never matches unseen or a draft, which are its owner's.
+  //   session never matches flagged or a draft, which are its owner's.
   //   `parent` (a sub-agent at any depth of one of the sessions) and
   //   `family` (one of the sessions or such a sub-agent) name sessions by
   //   ID; `named` answers what those are called. The page's address takes
@@ -9574,21 +9541,14 @@ export const contract = defineContract({
     responses: { [Status.OK]: sessionTableWaitSchema },
     errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }), [Status.NotFound]: z.object({ error: z.string() }) },
   },
-  // The user's unseen main chats, newest first: since they saw them, their
-  // latest run failed, or finished an answer to a person or what its agent
-  // marked as news; or they marked them unread. Not those they moved to Done.
-  // `count` counts all of them; `sessions` lists at most 500, each with
-  // its project (null: a workspace chat).
-  getUnseenChats: {
+  // The chats that need the user, by their main sessions: flagged by their agent or by the user, or an agent of them asks the
+  // user something; and after them those that will once what the user snoozed is back (`snoozedUntil`). `count`: how many need
+  // them now, also beyond the at most 500 that `chats` lists.
+  getNeedsYou: {
     type: "standard",
     method: "GET",
-    path: "/chats/unseen",
-    responses: {
-      [Status.OK]: z.object({
-        count: z.number().int().nonnegative(),
-        sessions: z.array(z.object({ id: z.string(), at: z.string().nullable(), projectId: z.string().nullable() })),
-      }),
-    },
+    path: "/chats/needs-you",
+    responses: { [Status.OK]: z.object({ count: z.number().int().nonnegative(), chats: z.array(needsYouChatSchema) }) },
   },
   // The chats the user started in the app, newest first: New Chat's list, the
   // same on each of their devices. Those from New Chat or a launch link (and
@@ -9612,95 +9572,33 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ success: z.boolean() }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
   },
-  // Mark chats seen (opened, Mark as read) or unread (Mark as unread), one or
-  // a selection of them.
-  updateChatsSeen: {
+  // Flag chats, take their flags off, or put back flags that were just taken off (`undo`). Nothing is sent to an agent, and no
+  // chat moves. The answer names the chats it did it to.
+  flagChats: {
+    type: "standard",
+    method: "POST",
+    path: "/chats/flag",
+    body: z.object({ sessionIds: chatIds, to: z.enum(["flagged", "unflagged", "undo"]) }),
+    responses: { [Status.OK]: z.object({ sessionIds: z.array(z.string()) }) },
+    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
+  },
+  // Snooze all that chats need the user for, flags and questions, until a time in the next year, or bring what is snoozed back
+  // now (null). What the chats need the user for anew is not snoozed.
+  snoozeChats: {
+    type: "standard",
+    method: "POST",
+    path: "/chats/snooze",
+    body: z.object({ sessionIds: chatIds, until: z.string().datetime({ offset: true }).nullable() }),
+    responses: { [Status.OK]: z.object({ sessionIds: z.array(z.string()) }) },
+    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
+  },
+  // The user looked at chats. That marks nothing in their lists: their devices aren't told of an answer that they have seen.
+  markChatsSeen: {
     type: "standard",
     method: "POST",
     path: "/chats/seen",
-    body: z.object({ sessionIds: z.array(z.string().min(1)).min(1).max(1000), seen: z.boolean() }),
+    body: z.object({ sessionIds: chatIds }),
     responses: { [Status.OK]: z.object({ success: z.boolean() }) },
-    errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
-  },
-  // Mark all as seen: every chat of the user's that is unseen now, or
-  // every one of a project's (`projectId`, its ID or slug), is seen; `count`
-  // says how many. A chat whose run ends afterwards is unseen again.
-  markAllChatsSeen: {
-    type: "standard",
-    method: "POST",
-    path: "/chats/seen/all",
-    body: z.object({ projectId: z.string().min(1).max(200).optional() }),
-    responses: { [Status.OK]: z.object({ success: z.boolean(), count: z.number().int().nonnegative() }) },
-    errorResponses: { [Status.NotFound]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // What the user has to do, everywhere: the entries that are due, the latest place first (the newest, where no agent ordered
-  // them), then the snoozed ones, the next to come back first. `count`: how many are due, also beyond what `entries` lists.
-  // `plain`: their words without their Markdown, for what shows plain text, such as the desktop app's menu.
-  getTodos: {
-    type: "standard",
-    method: "GET",
-    path: "/todos",
-    query: z.object({ plain: z.literal("true").optional() }),
-    responses: { [Status.OK]: z.object({ entries: z.array(todoEntrySchema), count: z.number().int().nonnegative() }) },
-  },
-  // Tick entries off. Where an agent waits to go on after a to-do, it is told in the user's name, unless `tell` is false; where
-  // it can't be, the to-do stays (`refused`). A chat's own entry is only put aside: what it asks stays open in the chat.
-  finishTodos: {
-    type: "standard",
-    method: "POST",
-    path: "/todos/done",
-    body: z.object({ ids: todoIds, tell: z.boolean().optional() }),
-    responses: todoOutcomes,
-    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // Delete to-dos: they leave the list without being done, and nothing is sent to their agents. An agent hears of it with the
-  // user's next message, or when it looks at the list itself. What a chat asks by itself is no to-do (`gone`).
-  deleteTodos: {
-    type: "standard",
-    method: "POST",
-    path: "/todos/delete",
-    body: z.object({ ids: todoIds }),
-    responses: todoOutcomes,
-    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // Put entries back that were ticked off or deleted. What the agent was told of a tick is taken back too, as long as it hasn't
-  // read it.
-  reopenTodos: {
-    type: "standard",
-    method: "POST",
-    path: "/todos/undo",
-    body: z.object({ ids: todoIds }),
-    responses: todoOutcomes,
-    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // Reply to a to-do: its agent gets the message in the user's name, with the to-do quoted, and works on it at once. The to-do
-  // stays on the list. `requestId`: the same one again is the same message.
-  replyToTodo: {
-    type: "standard",
-    method: "POST",
-    path: "/todos/reply",
-    body: z.object({ id: z.string().min(1).max(300), message: z.string().trim().min(1), requestId: z.string().uuid() }),
-    responses: { [Status.OK]: z.object({ result: todoOutcomeSchema }) },
-    errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // Snooze entries until a time in the next year, or bring snoozed ones back now (null).
-  snoozeTodos: {
-    type: "standard",
-    method: "POST",
-    path: "/todos/snooze",
-    body: z.object({ ids: todoIds, until: z.string().datetime({ offset: true }).nullable() }),
-    responses: todoOutcomes,
-    errorResponses: { [Status.BadRequest]: z.object({ error: z.string() }), [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
-  },
-  // Move chats to Done, which ticks off what is left to do in them, or bring them back: one that is done stands with the others
-  // at the foot of the sidebar's list until something new reaches it. `listed` brings one back, and nothing but that moves it
-  // again; `undo` takes the last such choice back. It stops nothing: one at work isn't moved (`at_work`).
-  moveChats: {
-    type: "standard",
-    method: "POST",
-    path: "/chats/done",
-    body: z.object({ sessionIds: z.array(z.string().min(1)).min(1).max(1000), to: z.enum(["done", "listed", "undo"]) }),
-    responses: { [Status.OK]: z.object({ results: z.array(chatMoveOutcomeSchema) }) },
     errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
   },
   // The account's phone app devices, for Settings → Notifications: each with its
@@ -9743,7 +9641,7 @@ export const contract = defineContract({
     params: z.object({ id: z.string() }),
     responses: {
       // `done`: a main chat of the user's that is done, as the sidebar's list says it.
-      [Status.OK]: z.array(chatSessionSummarySchema.extend({ branchId: z.string().nullable(), activeAt: z.string(), teamChat: teamChatRowSchema.optional(), done: z.literal(true).optional() })),
+      [Status.OK]: z.array(chatSessionSummarySchema.extend({ branchId: z.string().nullable(), activeAt: z.string(), teamChat: teamChatRowSchema.optional() })),
     },
     errorResponses: {
       [Status.NotFound]: z.object({ error: z.string() }),

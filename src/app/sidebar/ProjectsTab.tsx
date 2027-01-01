@@ -8,7 +8,7 @@
  *   it), and the order: Recent (pinned, then This week and Earlier by the latest session) or Name.
  * - **Its lines** (ProjectLine.tsx) open the project's page at Branches; the line of the project whose page shows is
  *   marked. Archived projects are a group at the end, closed until opened, and only here; New project is last.
- * - **One query:** `getProjects`, which the change feed refreshes (a session's status, a chat seen, a project
+ * - **One query:** `getProjects`, which the change feed refreshes (a session's status, a chat's flag, a project
  *   changed). Pins and their order are the session list's (`sidebarOrderScope("pins")`).
  * - **The keyboard** as in the session list (tree-keyboard.ts): one stop in the tab order, Up and Down, Home and End,
  *   Enter, the menu key; Right and Left open and close the archived projects' group, and Up from the first line goes
@@ -24,7 +24,6 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { isArchivedProject } from "@/app/archive/archive-model";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
 import { sidebarOrderScope, useSidebarOrder } from "@/app/components/SidebarOrdering";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
@@ -112,7 +111,6 @@ export function ProjectsTab({ active }: { active: boolean }) {
   const navigate = useNavigate();
   const { pathname } = useSidebarPage();
   const phone = useSidebarLayout() === "phone";
-  const attention = useChatAttention();
   const pins = useSidebarPins();
   const [settings, setSettings] = useTabSettings();
   const [query, setQuery] = useState("");
@@ -148,8 +146,6 @@ export function ProjectsTab({ active }: { active: boolean }) {
   const rowKeys = useMemo(() => model.rows.flatMap((row) => (row.kind === "caption" ? [] : [row.key])), [model]);
   const selectedKey = model.rows.find((row) => (row.kind === "project" || row.kind === "archived-project") && row.project.id === selectedId)?.key;
   const keyboard = useRowsKeyboard(rowKeys, selectedKey);
-  // The unseen mark shows only while the user has something unseen: the bell's count follows a chat seen at once.
-  const unseenShown = attention.count > 0;
 
   useFindKey(field, active);
 
@@ -186,7 +182,6 @@ export function ProjectsTab({ active }: { active: boolean }) {
             calm={row.calm}
             pinned={row.pinned}
             selected={row.project.id === selectedId}
-            unseen={unseenShown}
             now={now}
           />
         );

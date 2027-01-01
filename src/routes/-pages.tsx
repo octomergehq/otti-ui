@@ -25,7 +25,7 @@ import { SidebarPinsProvider } from "@/app/components/sidebar-pins";
 import { OwnSharesProvider } from "@/app/teams/share-indicators";
 import { TeamProjectDialogHost } from "@/app/teams/team-project-dialog";
 import { FolderDialogHost } from "@/app/folders/folder-dialogs";
-import { ChatAttentionProvider, usePageVisible } from "@/app/components/chat-attention";
+import { ChatSeenProvider, usePageVisible } from "@/app/components/chat-seen";
 import { ProjectSettingsPage as ProjectSettingsView } from "@/app/components/ProjectSettingsPage";
 import { ProjectAccount } from "@/app/project/ProjectAccount";
 import { useProjectTeam } from "@/app/project/project-team";
@@ -328,9 +328,8 @@ export function RootLayout() {
       <OwnSharesProvider enabled={isLoggedIn}>
       {/* The archive dialogs, opened from the sidebar, the branch pages and the Archived view. */}
       <ArchiveDialogsProvider>
-      {/* Unseen chats: the owner's open chat is seen while it is on screen,
-          not while the phone's sidebar covers it. */}
-      <ChatAttentionProvider
+      {/* The user's open chat is seen while it is on screen, not while the phone's sidebar covers it. */}
+      <ChatSeenProvider
         enabled={isLoggedIn}
         openChatId={isChatRoute ? sessionId : undefined}
         chatOnScreen={pageVisible && !sidebarScreen}
@@ -479,7 +478,7 @@ export function RootLayout() {
         <Toaster />
       </SidebarControlsProvider>
       </SessionMentionPreviewProvider>
-      </ChatAttentionProvider>
+      </ChatSeenProvider>
       </ArchiveDialogsProvider>
       </OwnSharesProvider>
       </SidebarPinsProvider>

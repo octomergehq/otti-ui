@@ -1,63 +1,29 @@
-/** Until when to put something away that the user has to do: this evening, tomorrow, Monday or a date of their own. */
-import { useRef, useState, type RefObject } from "react";
+/** Until when to snooze a chat: this evening, tomorrow, Monday or a date of the user's own. */
+import { useRef, useState, type ReactNode } from "react";
 import { Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MenuCaption, MenuItem, RowMenu, useRowMenu } from "@/app/sidebar/menu";
-import { markdownPlainText } from "../../../shared/markdown-text";
-import { SNOOZE_MAX_DAYS, type TodoEntry } from "../../../shared/user-todos";
-import { backWords, clockTime, localInput, snoozeTimes } from "./times";
-import { snoozeTodo } from "./todos";
+import { MenuCaption, MenuItem, MenuSub, RowMenu } from "@/app/sidebar/menu";
+import { SNOOZE_MAX_DAYS } from "../../../shared/chat-flags";
+import { clockTime, localInput, snoozeTimes } from "./times";
 
-/** Opens the menu of the clock in an entry's row, as a tap on it does. */
-export const openSnooze = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-snooze]")?.click();
-
-/** The clock of an entry, with its menu. `row`: what takes the focus back once the menu closes. */
-export function SnoozeButton({ entry, row, className }: { entry: TodoEntry; row: RefObject<HTMLElement | null>; className: string }) {
-  const menu = useRowMenu(row);
+/** The times, in a menu. */
+function SnoozeTimes({ onChoose }: { onChoose: (until: Date) => void }) {
   const [picking, setPicking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const now = new Date();
-  const button = (
-    <button
-      type="button"
-      data-snooze=""
-      aria-label={`Snooze “${markdownPlainText(entry.text)}”`}
-      aria-haspopup="menu"
-      title={entry.snoozedUntil ? `Snoozed ${backWords(entry.snoozedUntil, now)}` : "Snooze"}
-      onClick={menu.mounted ? undefined : () => menu.onOpenChange(true)}
-      className={className}
-    >
-      <Clock />
-    </button>
-  );
-  if (!menu.mounted) return button;
-  const until = (at: Date) => {
-    menu.onOpenChange(false);
-    snoozeTodo(entry, at);
-  };
   const pick = () => {
     const input = field.current;
     if (!input) return;
     const at = new Date(input.value);
     // The menu may have been open for a while: what was still to come then can be over.
     if (at.getTime() <= Date.now()) input.setCustomValidity("Choose a time that is still to come.");
-    if (input.reportValidity()) until(at);
+    if (input.reportValidity()) onChoose(at);
   };
   return (
-    <RowMenu
-      open={menu.open}
-      onOpenChange={(open) => {
-        if (!open) setPicking(false);
-        menu.onOpenChange(open);
-      }}
-      label="Snooze until"
-      contentClassName="w-56"
-      trigger={button}
-    >
-      <MenuCaption>Snooze until</MenuCaption>
+    <>
       {snoozeTimes(now).map(({ label, at }) => (
-        <MenuItem key={label} onSelect={() => until(at)}>
+        <MenuItem key={label} onSelect={() => onChoose(at)}>
           <span className="flex items-baseline gap-3">
             <span className="min-w-0 flex-1">{label}</span>
             <span className="text-xs text-muted-foreground tabular-nums">{clockTime(at)}</span>
@@ -84,6 +50,35 @@ export function SnoozeButton({ entry, row, className }: { entry: TodoEntry; row:
           Pick a date…
         </MenuItem>
       )}
+    </>
+  );
+}
+
+/** They stand in the menu of something else. `onDone`: the menu closes, also where a date was picked. */
+export function SnoozeSub({ onSnooze, onDone }: { onSnooze: (until: Date) => void; onDone: () => void }) {
+  return (
+    <MenuSub icon={<Clock />} label="Snooze" contentClassName="w-56">
+      <SnoozeTimes
+        onChoose={(until) => {
+          onDone();
+          onSnooze(until);
+        }}
+      />
+    </MenuSub>
+  );
+}
+
+/** A menu of their own, on `trigger`. */
+export function SnoozeMenu({ open, onOpenChange, trigger, onSnooze, side, align }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactNode; onSnooze: (until: Date) => void; side?: "top"; align?: "start" | "end" }) {
+  return (
+    <RowMenu open={open} onOpenChange={onOpenChange} label="Snooze until" side={side} align={align} focusBack="keyboard" contentClassName="w-56" trigger={trigger}>
+      <MenuCaption>Snooze until</MenuCaption>
+      <SnoozeTimes
+        onChoose={(until) => {
+          onOpenChange(false);
+          onSnooze(until);
+        }}
+      />
     </RowMenu>
   );
 }

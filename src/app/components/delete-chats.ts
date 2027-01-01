@@ -44,7 +44,7 @@ export async function deleteChatsInOrder<T extends ChatToDelete>(
     ...[...projectIds].map((projectId) => queryClient.invalidateQueries({ queryKey: ["getProjectChats", projectId] })),
     queryClient.invalidateQueries({ queryKey: ["getWorkspaceSessions"] }),
     queryClient.invalidateQueries({ queryKey: ["getRecentChats"] }),
-    queryClient.invalidateQueries({ queryKey: ["getUnseenChats"] }),
+    queryClient.invalidateQueries({ queryKey: ["getNeedsYou"] }),
   ]);
   return { deleted, failed, error };
 }

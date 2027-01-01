@@ -1,25 +1,25 @@
 /**
- * Several chats at once in the sidebar's list, on a desktop: to put them in a folder, move them to Done, archive them or mark them as
- * seen together.
+ * Several chats at once in the sidebar's list, on a desktop: to put them in a folder, flag, snooze or archive them together.
  *
  * Shift and a click choose the rows from the one clicked last, or else the open chat's, to this one; a sub-agent's row
  * stands for its chat. ⌘ or Ctrl and a click add a chat or take one out while some are chosen; before, such a click opens
  * the chat in a tab, as a link's does. On the keyboard, Shift with Up or Down goes on from its row, and Space adds the
- * row's chat or takes it out. A click that opens a chat ends it, as do Escape, another filter or grouping, and moving
- * them to Done. Only chats that show are chosen: one whose group closes, or that is archived, isn't any more.
+ * row's chat or takes it out. A click that opens a chat ends it, as do Escape and another filter or grouping. Only chats
+ * that show are chosen: one whose group closes, or that is archived, isn't any more.
  *
  * What can be done with them is in the line over the list, in its head's place (`ChosenBar`), and in the menu of any of
- * them (`ChosenMenu`); dragging one of them takes all along (list-drag.ts), E archives them all, and D moves them to Done.
+ * them (`ChosenMenu`); dragging one of them takes all along (list-drag.ts), E archives them all, and F flags them or
+ * takes their flags off.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Archive, CheckCheck, Eye, FolderInput, MoreHorizontal, Undo2, X } from "lucide-react";
+import { Archive, BellRing, Clock, Flag, FlagOff, FolderInput, MoreHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { isApplePlatform } from "@/app/chat/chat-sidebar/shortcuts";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { ChatsFolderChoices, ChatsFolderMenu } from "@/app/folders/MoveToFolder";
-import { allDone, moveOrBringBack } from "@/app/todos/done-chats";
+import { allFlagged, bringBack, flagOrUnflag, isDue, snoozeChats, useNeedsYouChats } from "@/app/needs-you/needs-you";
+import { SnoozeMenu, SnoozeSub } from "@/app/needs-you/SnoozeMenu";
 import { countChats } from "@/app/chat-counts";
 import { cn } from "@/lib/utils";
 import type { ListedChat } from "./list-drag";
@@ -135,11 +135,10 @@ export function useListSelection({ rows, mainRow, enabled, openId, openPath, vie
   const archiveAll = () => {
     if (chosen.every((chat) => chat.own)) void sessionArchive.archive(chosen.map((chat) => chat.id));
   };
-  /** And S. */
-  const moveAll = () => {
-    if (!chosen.every((chat) => chat.own)) return;
-    moveOrBringBack(chosen);
-    clear();
+  /** And F. */
+  const { chats: needs } = useNeedsYouChats();
+  const flagAll = () => {
+    if (chosen.every((chat) => chat.own)) void flagOrUnflag(chosen, needs);
   };
   const forAll = (act: () => void) => (id: string) => {
     if (chosen.length < 2 || !ids.has(id)) return false;
@@ -147,13 +146,13 @@ export function useListSelection({ rows, mainRow, enabled, openId, openPath, vie
     return true;
   };
   const archive = useStableCallback(forAll(archiveAll));
-  const moveDone = useStableCallback(forAll(moveAll));
-  // Escape, E and D wherever the focus is, as a click with Shift leaves it where it was: but where a key is text, and on a row
-  // of the list, which answers E and D itself. What uses Escape itself says so.
+  const flag = useStableCallback(forAll(flagAll));
+  // Escape, E and F wherever the focus is, as a click with Shift leaves it where it was, such as on the link of the row clicked
+  // before: but where a key is text, and on a row of the list itself, which answers E and F. What uses Escape itself says so.
   const onKey = useStableCallback((event: globalThis.KeyboardEvent) => {
     if (event.defaultPrevented || document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
     const key = event.key.toLowerCase(), target = event.target instanceof Element ? event.target : null;
-    const act = key === "escape" ? clear : event.altKey || event.ctrlKey || event.metaKey || target?.closest("input,textarea,select,[contenteditable],[data-list-row]") ? null : key === "e" ? archiveAll : key === "d" ? moveAll : null;
+    const act = key === "escape" ? clear : event.altKey || event.ctrlKey || event.metaKey || target?.closest("input,textarea,select,[contenteditable]") || target?.matches("[data-list-row]") ? null : key === "e" ? archiveAll : key === "f" ? flagAll : null;
     if (!act) return;
     event.preventDefault();
     act();
@@ -165,35 +164,35 @@ export function useListSelection({ rows, mainRow, enabled, openId, openPath, vie
     return () => document.removeEventListener("keydown", onKey);
   }, [some, onKey]);
 
-  return { chats: chosen, ids, choose, clear, archive, moveDone, onKeyDown };
+  return { chats: chosen, ids, choose, clear, archive, flag, onKeyDown };
 }
 
 /** What can be done with them besides moving. */
-function useChosenActions({ chats, clear }: Chosen) {
+function useChosenActions({ chats }: Chosen) {
   const sessionArchive = useSessionArchive();
-  const attention = useChatAttention();
-  const unseen = chats.filter((chat) => attention.isUnseen(chat.id)).map((chat) => chat.id);
+  const { chats: needs } = useNeedsYouChats();
+  const due = chats.filter((chat) => isDue(needs.get(chat.id))), own = chats.every((chat) => chat.own);
   return {
-    /** Null where they are. */
-    seen: unseen.length ? () => attention.markSeen(unseen) : null,
-    done: allDone(chats),
-    move: () => {
-      moveOrBringBack(chats);
-      clear();
-    },
+    flagged: allFlagged(chats, needs),
+    flag: () => void flagOrUnflag(chats, needs),
+    /** Null where none of them needs the user now. */
+    snooze: due.length ? (until: Date) => void snoozeChats(due, until) : null,
+    /** Null but where all of them are snoozed. */
+    back: chats.length && chats.every((chat) => needs.get(chat.id)?.snoozedUntil) ? () => void bringBack(chats) : null,
     // Archived, they leave the list, and with it the choice; those that ask first stay until they are.
     archive: () => void sessionArchive.archive(chats.map((chat) => chat.id)),
-    /** Why they aren't archived or moved to Done together: a teammate's chat is archived for its reader alone, and goes to Done by itself. */
-    keeps: chats.every((chat) => chat.own) ? null : "Archive a teammate's chat in its own menu.",
-    others: chats.every((chat) => chat.own) ? null : "You can move only your own chats to Done.",
+    /** Why they aren't archived or flagged together: a teammate's chat is archived for its reader alone, and is never flagged. */
+    keeps: own ? null : "Archive a teammate's chat in its own menu.",
+    others: own ? null : "You can flag only your own chats.",
   };
 }
 
 /** What stands over the list while chats are chosen: in its head's line and as high as it (`ChatsHead`), so that no row
  * moves or goes out of sight, and filled as the chosen rows are. */
 export function ChosenBar({ chosen }: { chosen: Chosen }) {
-  const { seen, archive, keeps, done, move, others } = useChosenActions(chosen);
+  const { flagged, flag, snooze, archive, keeps, others } = useChosenActions(chosen);
   const { chats, clear } = chosen;
+  const [snoozing, setSnoozing] = useState(false);
   return (
     <div role="region" aria-label="Selected chats" className={cn("@container/chosen flex h-7 min-w-0 items-center gap-0.5 rounded-md px-0.5", CHOSEN_FILL)}>
       <Button variant="ghost" size="icon-xs" aria-label="Deselect all" title="Deselect all" onClick={clear}>
@@ -204,16 +203,23 @@ export function ChosenBar({ chosen }: { chosen: Chosen }) {
         {/* The narrowest sidebar has room for the number. */}
         <span className="@max-[15.5rem]/chosen:sr-only"> selected</span>
       </span>
-      {seen ? (
-        <Button variant="ghost" size="icon-xs" aria-label="Mark as seen" title="Mark as seen" onClick={seen}>
-          <Eye />
-        </Button>
-      ) : null}
-      <span title={others ?? (done ? "Bring back" : "Move to Done")} className="flex shrink-0">
-        <Button variant="ghost" size="icon-xs" aria-label={done ? "Bring back" : "Move to Done"} disabled={!!others} onClick={move}>
-          {done ? <Undo2 /> : <CheckCheck />}
+      <span title={others ?? (flagged ? "Unflag" : "Flag")} className="flex shrink-0">
+        <Button variant="ghost" size="icon-xs" aria-label={flagged ? "Unflag" : "Flag"} disabled={!!others} onClick={flag}>
+          {flagged ? <FlagOff /> : <Flag />}
         </Button>
       </span>
+      {snooze ? (
+        <SnoozeMenu
+          open={snoozing}
+          onOpenChange={setSnoozing}
+          onSnooze={snooze}
+          trigger={
+            <Button variant="ghost" size="icon-xs" aria-label="Snooze" title="Snooze">
+              <Clock />
+            </Button>
+          }
+        />
+      ) : null}
       <span title={keeps ?? "Archive"} className="flex shrink-0">
         <Button variant="ghost" size="icon-xs" aria-label="Archive" disabled={!!keeps} onClick={archive}>
           <Archive />
@@ -241,7 +247,7 @@ export function ChosenMenu({ label, open, onOpenChange, onActiveChange }: { labe
   const held = useRef(chosen);
   if (chosen && chosen.chats.length > 1) held.current = chosen;
   const shown = held.current ?? { chats: NO_CHATS, clear: () => {} };
-  const { seen, archive, keeps, done, move, others } = useChosenActions(shown);
+  const { flagged, flag, snooze, back, archive, keeps, others } = useChosenActions(shown);
   useEffect(() => {
     onActiveChange(open);
   }, [open, onActiveChange]);
@@ -259,14 +265,15 @@ export function ChosenMenu({ label, open, onOpenChange, onActiveChange }: { labe
     >
       <MenuCaption>{countChats(shown.chats.length)}</MenuCaption>
       <ChatsFolderChoices chats={shown.chats} onMoved={shown.clear} />
-      {seen ? (
-        <MenuItem icon={<Eye />} onSelect={seen}>
-          Mark as seen
+      <MenuItem icon={flagged ? <FlagOff /> : <Flag />} shortcut="F" reason={others} onSelect={flag}>
+        {flagged ? "Unflag" : "Flag"}
+      </MenuItem>
+      {snooze ? <SnoozeSub onSnooze={snooze} onDone={() => onOpenChange(false)} /> : null}
+      {back ? (
+        <MenuItem icon={<BellRing />} onSelect={back}>
+          Bring back now
         </MenuItem>
       ) : null}
-      <MenuItem icon={done ? <Undo2 /> : <CheckCheck />} shortcut="D" reason={others} onSelect={move}>
-        {done ? "Bring back" : "Move to Done"}
-      </MenuItem>
       <MenuItem icon={<Archive />} shortcut="E" reason={keeps} onSelect={archive}>
         Archive
       </MenuItem>

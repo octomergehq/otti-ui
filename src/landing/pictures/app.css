@@ -354,7 +354,7 @@
   font-size: 10.5px;
   text-align: right;
 }
-.app-row.is-unseen,
+.app-row.is-asking,
 .app-row.is-open {
   color: var(--a-fg);
 }

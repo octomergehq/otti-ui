@@ -20,6 +20,7 @@ import {
   Eye,
   FileCode,
   FileText,
+  Flag,
   FlaskConical,
   GitBranch,
   Globe,
@@ -37,7 +38,7 @@ import type { ToolCall } from "../../../shared/conversation";
 import type { ToolResultNode } from "../../../shared/agent-tool-results";
 import type { TransferProgress } from "../../../shared/artifact-transfer-progress";
 import type { StreamingToolCall } from "./use-chat";
-import { formatBrowserMediaEmulation, getToolDisplayMeta, mcpLookupDetail, userTodosWords, type ToolDisplayIcon } from "./tool-call-display";
+import { formatBrowserMediaEmulation, getToolDisplayMeta, mcpLookupDetail, type ToolDisplayIcon } from "./tool-call-display";
 import { shortShellRunId } from "../../../shared/shell-display";
 import { shellDescriptionLabel } from "../../../shared/shell-description";
 import { toolCallLineStats } from "../../../shared/chat-outline";
@@ -153,6 +154,7 @@ export const TOOL_ICONS: Record<ToolDisplayIcon, LucideIcon> = {
   eye: Eye,
   "file-code": FileCode,
   "file-text": FileText,
+  flag: Flag,
   flask: FlaskConical,
   globe: Globe,
   "git-branch": GitBranch,
@@ -678,12 +680,12 @@ function describeCall(
         code: false,
         outcome: out?.status === "kept" ? [muted("name kept")] : [],
       };
-    case "user_todos": {
-      const { did, doing, argument, besides } = userTodosWords(input, out);
-      return { verb: tense(did, doing), argument: argument ?? undefined, code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : besides.map((what) => muted(what)) };
+    case "flag_chat": {
+      // A flag that the user set themselves stays, and a sub-agent's chat has none.
+      if (out?.status === "kept") return { verb: "Left the chat flagged", code: false, outcome: [muted("you flagged it")] };
+      if (out?.status === "not_recorded") return { verb: "Couldn't flag the chat", code: false, outcome: [muted("it is a sub-agent's")] };
+      return { verb: input.flagged === false ? tense("Unflagged the chat", "Unflagging the chat") : tense("Flagged the chat", "Flagging the chat"), code: false, outcome: [] };
     }
-    case "mark_unread":
-      return { verb: tense("Marked the chat as unread", "Marking the chat as unread"), code: false, outcome: out?.status === "not_recorded" ? [muted("not recorded")] : [] };
     case "confirm_workspace_remediation": {
       const hash = str(out?.commitHash);
       // Whom the confirmation's messages reached; results before it carry none.

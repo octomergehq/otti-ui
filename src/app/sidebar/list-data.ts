@@ -2,8 +2,8 @@
  * The list's data: `getSessionList`, the one query that holds the user's conversations and their teammates' shared
  * ones, and the shapes rows read.
  *
- * The query is keyed under `getRecentChats` and `seen` (`["getRecentChats", "seen", "list", …]`): every change
- * feed family that refreshes recent chats refreshes the list too (sessions, drafts, what the user has seen,
+ * The query is keyed under `getRecentChats` (`["getRecentChats", "list", …]`): every change
+ * feed family that refreshes recent chats refreshes the list too (sessions, drafts, flags,
  * remediation, worker switches, maintenance), and so do the app's own invalidations after a rename, a deletion or a
  * new chat. The server's `teamSessions` family names the key as well, for teammates' sessions.
  *
@@ -38,8 +38,8 @@ export type SessionListParams = {
   branches?: ReadonlyMap<string, number>;
   branchOpen?: ReadonlyArray<readonly [group: string, branchName: string, count: number]>;
   order: "activity" | "created" | "name";
-  /** The sections the list is in (`formatSections`), and the one the open chat stays in while it is open, or that it is with
-   * those that are done (`KEPT_DONE`), which is not part of the query's key: which list it is doesn't follow from it. */
+  /** The sections the list is in (`formatSections`), and the one the open chat stays in while it is open, which is not part of
+   * the query's key: which list it is doesn't follow from it. */
   sections?: string;
   kept?: string;
   /** When the day began here, for a filter or a rule that asks what is of today. */
@@ -110,7 +110,7 @@ function countIn(text: string | undefined, group: string): number {
  * nothing. */
 const LIST_RESULT_PROPS = ["data", "isPending", "isError", "isPlaceholderData"] as const;
 
-const LIST_KEY = ["getRecentChats", "seen", "list"] as const;
+const LIST_KEY = ["getRecentChats", "list"] as const;
 /** The sidebar's list's own answers: a table of chats keeps its pages under the same key, with a name after it. */
 const isListAnswer = (key: readonly unknown[]) => LIST_KEY.every((part, index) => key[index] === part) && typeof key[LIST_KEY.length] === "object";
 
@@ -131,8 +131,6 @@ export function useSessionListQuery(params: SessionListParams, enabled = true) {
   forgetOldAnswers();
   const query = {
     open: encodeCounts(params.open),
-    // The chats that are done are a group of their own in every layout.
-    done: "true" as const,
     byBranch: params.byBranch ? ("true" as const) : undefined,
     branches: params.byBranch ? encodeCounts(params.branches) : undefined,
     branchOpen: params.byBranch ? encodeBranchOpen(params.branchOpen) : undefined,
@@ -211,9 +209,9 @@ export const ownSession = (row: SessionListOwnRow | Omit<OwnListSession, "kind">
 export const teammateSession = (row: SessionListTeammateRow | Omit<TeammateListSession, "kind">): TeammateListSession => ({ kind: "teammate", ...row });
 
 /** What a row of one of the user's own sessions, or of a team's, shows it as: what its agent does or asks and, once that is at
- * rest, what the user has to do in the chat (`todos`, src/app/todos). */
-export const ownStatusIndicator = (session: Pick<OwnListSession, "teamChat"> & Parameters<typeof sessionExecutionOf>[0], todos?: Pick<IndicatorOptions, "todo" | "snoozed">): SessionStatusIndicator =>
-  sessionStatusIndicator(sessionExecutionOf(session), { finished: true, ...statusReader(session), ...todos });
+ * rest, that the user snoozed the chat (`snoozed`: until when, in words). */
+export const ownStatusIndicator = (session: Pick<OwnListSession, "teamChat"> & Parameters<typeof sessionExecutionOf>[0], snoozed?: string): SessionStatusIndicator =>
+  sessionStatusIndicator(sessionExecutionOf(session), { finished: true, ...statusReader(session), snoozed });
 
 /** The name a row shows: the chat header's ("New Chat" for a chat without a name or mode). */
 export function sessionDisplayName(session: Pick<ListSession, "id" | "name" | "fixedMode" | "updatedAt">): string {

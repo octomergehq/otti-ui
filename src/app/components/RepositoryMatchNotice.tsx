@@ -33,7 +33,7 @@ export const urlWords = (url: string) => url.replace(/^https?:\/\//, "").replace
 /** What changed on the project's side, for the views that read it: its remote, its branches' states and reviews, its
  * list of remote branches and the project lists that name it. */
 function refreshAfterSync(projectId: string) {
-  for (const key of [["getProjectRepoConnection", projectId], ["getProjects"], ["getProject"], ["getProjectBranches", projectId], ["getProjectRemoteBranches", projectId], ["getRecentChats", "seen", "list"]])
+  for (const key of [["getProjectRepoConnection", projectId], ["getProjects"], ["getProject"], ["getProjectBranches", projectId], ["getProjectRemoteBranches", projectId], ["getRecentChats", "list"]])
     void queryClient.invalidateQueries({ queryKey: key });
 }
 

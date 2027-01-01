@@ -6,7 +6,8 @@ import { queryClient } from "@/api/client";
 import type { SessionListResponse } from "../../../contract";
 
 export function latestSessionList(): SessionListResponse | undefined {
-  const lists = queryClient.getQueryCache().findAll({ queryKey: ["getRecentChats", "seen", "list"] });
+  // Its own answers, not those of a table of chats, of Needs you or of New Chat, which have a name for their key.
+  const lists = queryClient.getQueryCache().findAll({ queryKey: ["getRecentChats", "list"], predicate: ({ queryKey }) => typeof queryKey[2] === "object" });
   const latest = lists.reduce<(typeof lists)[number] | undefined>((last, list) => (list.state.data && list.state.dataUpdatedAt >= (last?.state.dataUpdatedAt ?? 0) ? list : last), undefined);
   return (latest?.state.data as { payload?: SessionListResponse } | undefined)?.payload;
 }

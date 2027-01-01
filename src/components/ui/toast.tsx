@@ -18,17 +18,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useSyncExternalStore, type C
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
 import { AppLink } from "@/app/teams/team-ui";
-import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { cn } from "@/lib/utils";
 
 export type ToastTone = "success" | "error" | "info";
 /** An action a toast offers: its words, an icon, and `primary` for the one it suggests (an outlined button). */
 export type ToastAction = { label: string; onClick: () => void; icon?: ComponentType<{ className?: string; "aria-hidden"?: boolean }>; primary?: boolean };
-/** The chat a toast is about: its page, and what else a click that opens it does. */
-export type ToastChat = { href: string; onOpen?: () => void };
-/** `preview`: the words it is about, such as a to-do's: Markdown, shown on one line. `dialog`: the open dialog that shows it,
- * null for the edge of the window. `topic`: what it is about. `covered`: something that opened after it lies over it. */
-type ToastEntry = { id: number; title: string; preview?: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string; chat?: ToastChat; covered?: boolean };
+/** `dialog`: the open dialog that shows it, null for the edge of the window. `topic`: what it is about. `chat`: the page of the one
+ * chat it is about. `covered`: something that opened after it lies over it. */
+type ToastEntry = { id: number; title: string; description?: string; tone: ToastTone; actions: ToastAction[]; at: number; dialog: string | null; topic?: string; chat?: { href: string }; covered?: boolean };
 
 /** How long a toast that isn't an error stays. */
 const TOAST_MS = 5000;
@@ -84,9 +81,9 @@ export function clearDialogErrors() {
 
 /** Show a message. Errors stay until dismissed or replaced; others leave after a few seconds. The next message on the same
  * `topic` replaces it, so that an error doesn't outlast what it was about. */
-export function toast(title: string, options: { preview?: string; description?: string; tone?: ToastTone; actions?: ToastAction[]; topic?: string; chat?: ToastChat } = {}) {
+export function toast(title: string, options: { description?: string; tone?: ToastTone; actions?: ToastAction[]; topic?: string; chat?: { href: string } } = {}) {
   const { topic } = options, tone = options.tone ?? "success", dialog = dialogOnTop();
-  const entry: ToastEntry = { id: nextId++, title, preview: options.preview, description: options.description, tone, actions: options.actions ?? [], at: Date.now(), dialog: tone === "error" ? dialog : null, topic, chat: options.chat };
+  const entry: ToastEntry = { id: nextId++, title, description: options.description, tone, actions: options.actions ?? [], at: Date.now(), dialog: tone === "error" ? dialog : null, topic, chat: options.chat };
   // A dialog shows one error at a time: the next one, or a success, takes its place.
   if (dialog !== null && tone !== "info") entries = entries.filter((old) => old.dialog !== dialog);
   // Three at most: the newest replaces the oldest.
@@ -197,10 +194,7 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
               href={entry.chat.href}
               title="Open the chat"
               data-toast-chat=""
-              onClick={() => {
-                entry.chat?.onOpen?.();
-                dismissAfterClick(entry.id);
-              }}
+              onClick={() => dismissAfterClick(entry.id)}
               className="outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/60"
             >
               {entry.title}
@@ -209,11 +203,6 @@ function ToastCard({ entry, className }: { entry: ToastEntry; className: string 
             entry.title
           )}
         </p>
-        {entry.preview ? (
-          <p className="mt-0.5 truncate text-muted-foreground">
-            <InlineMarkdown text={entry.preview} />
-          </p>
-        ) : null}
         {entry.description ? <p className="mt-0.5 text-muted-foreground">{entry.description}</p> : null}
         {entry.actions.length ? (
           <div className="-ml-2 mt-2 flex flex-wrap items-center gap-1">

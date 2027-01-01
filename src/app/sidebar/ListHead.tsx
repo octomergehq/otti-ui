@@ -1,20 +1,20 @@
 /**
  * The parts that filter and group a list of sessions, from which the team page's head (TeamHead.tsx) and the session
- * table's toolbar (SessionTable.tsx) are made: Unseen, Asking and Running, each the rows' own mark with how many
+ * table's toolbar (SessionTable.tsx) are made: Flagged, Asking and Running, each the rows' own mark with how many
  * sessions it matches, toggled any-of; Whose, for someone in a team; More, the other statuses and a name, where a filter
- * can still be written; Mark all as seen; and how a list is grouped and sorted, in words where they fit and as an icon
+ * can still be written; and how a list is grouped and sorted, in words where they fit and as an icon
  * where the row is narrow. On a phone the chips are 32 px, and More and the menus open as sheets. The sidebar's own head
  * (ChatsHead.tsx) has one menu in words instead, with the filter's help from here (`FilterHelp`).
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { Check, CheckCheck, ChevronDown, CircleCheck, CircleHelp, CircleStop, FilePen, Layers, ListFilter, LoaderCircle, MessageCircleQuestion, UserRound, Users, Watch } from "lucide-react";
+import { Check, ChevronDown, CircleCheck, CircleHelp, CircleStop, FilePen, Layers, ListFilter, LoaderCircle, MessageCircleQuestion, UserRound, Users, Watch } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DIALOG_BODY } from "@/components/ui/dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { countChats, countTogether } from "@/app/chat-counts";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
-import type { ListOrder, MoreStatus } from "./head-state";
+import type { ListOrder, MoreStatus, QuickFilter } from "./head-state";
 import { MenuCaption, MenuItem, MenuSeparator, RowMenu, useKeyboardFocusBack } from "./menu";
 import { TONE } from "./tones";
 
@@ -63,34 +63,34 @@ export function HeadChip({
   );
 }
 
-/** Unseen, Asking and Running: the rows' own marks with their counts. `unseen` absent leaves it out (a team page).
+/** Flagged, Asking and Running: the rows' own marks with their counts. Without `flagged` it is left out (a team page).
  * `subagents`: Asking and Running count sub-agents for themselves too (the table's), rather than with their chat. */
 export function QuickChips({
   pressed,
   onToggle,
   counts,
-  unseen = true,
+  flagged = true,
   subagents = false,
 }: {
-  pressed: ReadonlySet<"unseen" | "asking" | "running">;
-  onToggle: (quick: "unseen" | "asking" | "running") => void;
-  counts: { unseen?: number; asking: number; running: number };
-  unseen?: boolean;
+  pressed: ReadonlySet<QuickFilter>;
+  onToggle: (quick: QuickFilter) => void;
+  counts: { flagged?: number; asking: number; running: number };
+  flagged?: boolean;
   subagents?: boolean;
 }) {
   const count = subagents ? countTogether : countChats;
   const which = subagents ? "chats and sub-agents" : "chats";
   return (
     <>
-      {unseen ? (
+      {flagged ? (
         <HeadChip
-          data-part="unseen"
+          data-part="flagged"
           icon={<span aria-hidden="true" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />}
-          count={counts.unseen ?? 0}
-          pressed={pressed.has("unseen")}
-          onClick={() => onToggle("unseen")}
-          label={`Unseen, ${countChats(counts.unseen ?? 0)}`}
-          title="Unseen: yours with a result you haven't seen, or a question you haven't opened"
+          count={counts.flagged ?? 0}
+          pressed={pressed.has("flagged")}
+          onClick={() => onToggle("flagged")}
+          label={`Flagged, ${countChats(counts.flagged ?? 0)}`}
+          title="Flagged: chats that wait for you to open them"
         />
       ) : null}
       <HeadChip
@@ -336,9 +336,9 @@ export function MoreFilters({
 const OWN_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["sidebar bug", "the name contains both words"],
   ['"fix the bug"', "the name contains the phrase"],
-  ["needs-you", "it has something for you to do"],
-  ["done", "it stands in Done"],
-  ["unseen", "unseen; seen for the others"],
+  ["needs-you", "it is flagged, asks you something or waits for you"],
+  ["flagged", "it is flagged for you"],
+  ["snoozed", "you snoozed it"],
   ["draft", "you saved a draft"],
   ["asking", "an agent asked you something"],
   ["running", "an agent is working, starting or stopping"],
@@ -355,7 +355,7 @@ const OWN_EXAMPLES: ReadonlyArray<readonly [string, string]> = [
   ["(ios or android) not finished", "grouped with parentheses"],
 ];
 
-/** How to write a filter: of a list with the user's own sessions (names, unseen, drafts and statuses), or, with a page's
+/** How to write a filter: of a list with the user's own sessions (names, what needs the user, drafts and statuses), or, with a page's
  * own `examples`, of others' (names and statuses). */
 export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [string, string]> }) {
   const owner = !examples;
@@ -378,8 +378,8 @@ export function FilterHelp({ examples }: { examples?: ReadonlyArray<readonly [st
         </dl>
         {owner ? (
           <p className="text-muted-foreground">
-            Words match anywhere in a chat's name. To search for a keyword (needs-you, done, unseen, seen, draft, asking, running, waiting, stopped, finished, and,
-            or, not), put it in quotes. not binds tightest, then and, then or. needs-you, unseen and draft are about your own chats.
+            Words match anywhere in a chat's name. To search for a keyword (needs-you, flagged, snoozed, draft, asking, running, waiting, stopped, finished, and,
+            or, not), put it in quotes. not binds tightest, then and, then or. needs-you, flagged, snoozed and draft are about your own chats.
           </p>
         ) : (
           <p className="text-muted-foreground">
@@ -455,38 +455,5 @@ export function GroupingMenu<G extends string>({
         </MenuItem>
       ))}
     </RowMenu>
-  );
-}
-
-/** What Mark all as seen is about: how many are unseen, whether other filters are on too, and the change under way. */
-export type MarkAllSeenProps = { count: number; narrowed: boolean; pending: boolean; onMarkAll: () => void };
-
-/** Mark all as seen: it sees every unseen session, also those other filters leave out of the list (its title says so). */
-export function MarkAllSeen({ count, narrowed, pending, onMarkAll }: MarkAllSeenProps) {
-  return (
-    <button
-      type="button"
-      onClick={onMarkAll}
-      disabled={pending}
-      title={narrowed ? `Mark all ${count} unseen as seen, also those the other filters hide` : `Mark all ${count} unseen as seen`}
-      className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-default disabled:opacity-50 max-md:h-8 max-md:px-2.5 max-md:text-xs dark:text-slate-300 [&_svg]:size-3.5"
-    >
-      <CheckCheck aria-hidden="true" />
-      Mark all as seen
-    </button>
-  );
-}
-
-/** How many are unseen, with Mark all as seen, under a list's head while the list is narrowed to what is unseen and something
- * is. */
-export function MarkAllSeenLine({ className, ...unseen }: MarkAllSeenProps & { className?: string }) {
-  return (
-    <div className={cn("flex min-h-7 items-center gap-2 text-[11px] text-muted-foreground max-md:min-h-9 max-md:text-xs", className)}>
-      <span className="flex min-w-0 flex-1 items-center gap-1.5 tabular-nums" role="status">
-        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-cyan-600 dark:bg-cyan-400" />
-        <span className="truncate">{unseen.count} unseen</span>
-      </span>
-      <MarkAllSeen {...unseen} />
-    </div>
   );
 }

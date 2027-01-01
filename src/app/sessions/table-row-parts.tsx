@@ -21,7 +21,8 @@ import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, listedBranchRow, teammateGitMark, UNKNOWN_BRANCH_ROW, type BranchGitMark, type BranchRowState } from "@/app/sidebar/branch-state";
 import { ownStatusIndicator, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
-import { useRowTodos } from "@/app/todos/todos";
+import { useNeedsYouChats } from "@/app/needs-you/needs-you";
+import { backWords } from "@/app/needs-you/times";
 import { MenuButton, useRowMenu } from "@/app/sidebar/menu";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import type { Icon } from "@/app/sidebar/project-icons";
@@ -39,14 +40,15 @@ import type { TableFamily, TableParent, TableRow } from "./table-tree";
  * team's own naming the member it works for. */
 export function useRowStatus(session: ListSession) {
   const viewerId = useViewerId();
-  // What the user has to do in it.
-  const todos = useRowTodos(session.kind === "own" ? session : undefined);
+  const { chats: needs } = useNeedsYouChats();
   if (session.kind === "teammate") {
     const presentation = teamStatusPresentation(session, viewerId);
     return { indicator: presentation.indicator, words: presentation.words };
   }
   const execution = sessionExecutionOf(session);
-  const indicator = ownStatusIndicator(session, todos?.status);
+  // A main chat is snoozed as a whole, and of a sub-agent what it asks itself.
+  const until = session.parentSessionId ? execution.aside?.until : needs.get(session.id)?.snoozedUntil;
+  const indicator = ownStatusIndicator(session, until ? backWords(until) : undefined);
   return { indicator, words: sessionStatusWords(indicator.kind, { neverRan: execution.status === "idle", stopped: execution.status === "stopped", ownerName: worksForOther(session)?.name }) };
 }
 
@@ -80,10 +82,11 @@ export function liveStateOf(kind: SessionIndicatorKind): LiveState {
 }
 
 /** The facts a row of any view reads of its session: its name, where it works, its branch's state and git mark, whose
- * it is, and whether it is unseen. `person`: who is named beside it, a teammate or the member one of a team's own chats
+ * it is, and whether it is flagged. `person`: who is named beside it, a teammate or the member one of a team's own chats
  * works for; null where that is the user. `whose` says it in words, for assistive technology. */
-export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
+export function useRowFacts(row: TableRow) {
   const rows = useRows();
+  const { chats: needs } = useNeedsYouChats();
   const { session } = row;
   const own = session.kind === "own";
   const place = sessionPlace(session);
@@ -105,8 +108,8 @@ export function useRowFacts(row: TableRow, isUnseen: (id: string) => boolean) {
     whose,
     projectName: rows.projectLabel(place.projectId),
     projectIcon: place.projectId ? rows.projectIcon?.(place.projectId) : null,
-    // Unseen is a main session's, and its owner's, or in a team's own the member's it works for.
-    unseen: own && !sub && isUnseen(session.id),
+    // Only a main session is.
+    flagged: own && !sub && !!needs.get(session.id)?.flagged,
   };
 }
 
@@ -389,11 +392,11 @@ export function openSession(navigate: ReturnType<typeof useNavigate>, session: L
  * branch, a checkbox, the menu's button. */
 export const TO_ROW_LINK = "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_[role=button]]:pointer-events-auto";
 
-/** The status icon a row starts with (the unseen dot before it, or on its corner where the row's chevron holds the
+/** The status icon a row starts with (the dot of a flagged one before it, or on its corner where the row's chevron holds the
  * column before it): the session's own status, in its colour on a context row too, as without the search or the
  * filter (only a context row's name and cells are dimmed: greyed, a parent's Done check read as the Stopped icon of
  * the sub-agent that matched under it); grey on a teammate's. */
-export function RowStatusIcon({ row, unseen, className }: { row: TableRow; unseen: boolean; className?: string }) {
+export function RowStatusIcon({ row, flagged, className }: { row: TableRow; flagged: boolean; className?: string }) {
   const { session } = row;
   const status = useRowStatus(session);
   const own = session.kind === "own";
@@ -401,7 +404,7 @@ export function RowStatusIcon({ row, unseen, className }: { row: TableRow; unsee
   const AppearanceIcon = appearance?.icon;
   return (
     <span className={cn("relative flex size-4 shrink-0 items-center justify-center", className)}>
-      {unseen ? <UnseenDot onIcon={row.children > 0} /> : null}
+      {flagged ? <FlagDot onIcon={row.children > 0} /> : null}
       <SessionStatusIcon
         indicator={status.indicator}
         palette="list"
@@ -420,9 +423,9 @@ export function RowStatusIcon({ row, unseen, className }: { row: TableRow; unsee
   );
 }
 
-/** The unseen dot before a row's icon. On a row with sub-agents its chevron holds the column before the icon, so the dot
- * sits on the icon's top-left corner, ringed in the background, as the sidebar's `UnseenMark` does (`onIcon`). */
-function UnseenDot({ onIcon }: { onIcon: boolean }) {
+/** The dot before the icon of a flagged row. On a row with sub-agents its chevron holds the column before the icon, so the dot
+ * sits on the icon's top-left corner, ringed in the background, as the sidebar's `FlagMark` does (`onIcon`). */
+function FlagDot({ onIcon }: { onIcon: boolean }) {
   return (
     <span
       aria-hidden="true"

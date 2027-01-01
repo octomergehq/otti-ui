@@ -3,10 +3,10 @@
  * A heading over its sessions by its place (the tile's column, its sessions indented under it) and half a step of
  * size and weight, not by bold: closed projects stack as one quiet list, and an open one stands apart from the next.
  * Open, it names its team (the chip); closed, it says how many sessions it holds and what it hides of the user's own
- * work, a question first, then something for them to do, then work, then something unseen. While it is pointed at
+ * work, a question first, then a flagged chat, then work. While it is pointed at
  * or focused, an arrow takes the tile's place, and `+` (New chat) and its menu the row's end: New chat, New branch…, Sessions,
  * Manage in All chats (All chats with the project's chip: other bulk work than the list's own is the table's),
- * Branches, Settings; Mark all as seen (while one of its sessions is unseen), Pin, Share…, Move up or down;
+ * Branches, Settings; Pin, Change icon…, Share…, Move up or down;
  * Archive project…, Delete project…. The chats without a project are a group like a project, and so is a team project
  * (`TeamProjectRow`: a repository the user reads teammates' sessions on and has no project for, or a member's account
  * workspace whose chats they share). An archived project is a dimmed row in All projects' archived projects'
@@ -21,7 +21,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  Circle,
   EyeOff,
   ExternalLink,
   FolderGit2,
@@ -56,7 +55,7 @@ import { openTeamProjectDialog } from "@/app/teams/team-project-dialog";
 import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, useRowMenu } from "./menu";
 import { automaticIcon, type Icon } from "./project-icons";
 import { NoProjectTile, ProjectTile } from "./ProjectTile";
-import { ClosedGroupMarks, closedGroupRoom, GroupCell, HOVER_BUTTON, Indent, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, ownClick, roomStyle } from "./row-parts";
+import { ClosedGroupMarks, closedGroupRoom, FlagMark, GroupCell, HOVER_BUTTON, Indent, Mark, MENU_ROOM, ROW_FRAME, ROW_HEIGHT, ROW_ICON, RowIcon, RowName, ownClick, roomStyle } from "./row-parts";
 import { useRowActions } from "./rows-context";
 import { ownTeamEntry, TeamChip, teamChipWidth, useProjectTeams } from "./TeamChip";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
@@ -98,22 +97,25 @@ export const PHONE_BUTTONS = "touch:[--row-menu:62px]";
 /** The end of a project whose archive is under way. */
 const ARCHIVING_PLACE = { right: 6, width: 12 };
 
-/** What a closed group hides of the user's own work: a question first, then something for them to do, then work, then something
- * unseen. */
-export type Hidden = "asking" | "todo" | "running" | "unseen";
+/** What a closed group hides of the user's own work: a question first, then a flagged chat, then work. */
+export type Hidden = "asking" | "flagged" | "running";
 
 export function HiddenMark({ hides }: { hides: Hidden | null }) {
   if (hides === "asking") return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-label="A chat asks for your answer" />;
-  if (hides === "todo") return <Circle className={cn("size-3", TONE.ask)} aria-label="Something for you to do" />;
+  if (hides === "flagged")
+    return (
+      <span role="img" aria-label="A chat is flagged" className="flex">
+        <FlagMark onIcon={false} />
+      </span>
+    );
   if (hides === "running") return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-label="Work in progress" />;
-  if (hides === "unseen") return <span role="img" aria-label="Something you haven't seen" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
   return null;
 }
 
 /** Of a closed group: its chats, or with none left, where they are (`elsewhere`). */
 export const countWords = (count: number, elsewhere?: string) => `closed, ${(!count && elsewhere) || countChats(count)}`;
 
-const HIDDEN_WORDS: Record<Hidden, string> = { asking: "a chat asks for your answer", todo: "something for you to do", running: "work in progress", unseen: "something you haven't seen" };
+const HIDDEN_WORDS: Record<Hidden, string> = { asking: "a chat asks for your answer", flagged: "a chat is flagged", running: "work in progress" };
 export const hiddenWords = (hides: Hidden | null): string | null => (hides ? HIDDEN_WORDS[hides] : null);
 
 /** A project's name with the words of the name looked for (`marked`) in it. Where its repository's name alone has one of them,
@@ -296,7 +298,7 @@ function ProjectMenu({
   const navigate = useNavigate();
   const { tree } = useFolderTree();
   const [branchDialog, setBranchDialog] = useState(false);
-  // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
+  // Pin, Change icon…, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
   // A page of the project.
   const go = (to: typeof APP_ROUTE_PATHS.projectSessions | typeof APP_ROUTE_PATHS.projectBranches | typeof APP_ROUTE_PATHS.projectSettings) => {

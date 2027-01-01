@@ -4,7 +4,7 @@
  * Beside the page, on a wide window, that is the page shown. On a phone the sidebar is a screen of its own, and the page
  * shown under it is no page at all (navigation/app-history.ts): there it stays the one the person came from, as they left it.
  */
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useRef, type ReactNode } from "react";
 import { useLocation, useMatches } from "@richie-router/react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useSidebarScreen } from "@/app/navigation/use-app-history";
@@ -18,11 +18,6 @@ export type SidebarPage = {
 };
 
 const SidebarPageContext = createContext<SidebarPage | null>(null);
-
-let markedChat: string | undefined;
-/** The user's own chat that the list marks, and keeps in its place when it is done: the open one, and on a phone's sidebar the
- * one the person came from. For what runs outside a component. */
-export const markedChatNow = () => markedChat;
 
 /** The route on screen, its path and its params, both from the router's matches: a navigation names its location before
  * it has resolved them. */
@@ -39,13 +34,6 @@ export function SidebarPageProvider({ children }: { children: ReactNode }) {
   const last = useRef(route);
   if (!left) last.current = route;
   const page = left ? { ...last.current, left } : route;
-  const chat = page.params.team ? undefined : page.params.sessionId;
-  useEffect(() => {
-    markedChat = chat;
-    return () => {
-      markedChat = undefined;
-    };
-  }, [chat]);
   return <SidebarPageContext.Provider value={page}>{children}</SidebarPageContext.Provider>;
 }
 

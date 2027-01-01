@@ -86,7 +86,7 @@ export type TeamListModel = {
 };
 
 /** The grouping by status: 1 waits for its owner (asks, or a recovery waits for them), 2 works, 3 the rest.
- * Nothing on a team page is unseen, so the reader's own sessions that wait for them are in the first too. */
+ * Nothing on a team page is flagged, so the reader's own sessions that wait for them are in the first too. */
 export type StatusBucket = 1 | 2 | 3;
 export const STATUS_CAPTIONS: Record<StatusBucket, string> = { 1: "Waiting for an answer", 2: "Working", 3: "Done and idle" };
 
@@ -142,7 +142,7 @@ function conversationRows({ items, families, filter, now = new Date(), groups, f
     const shown = new Set<string>();
     if (!filter) return shown;
     const facts: ChatFilterFacts = {
-      name: root.name, needsYou: false, done: false, unseen: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }), review: branchOf(item)?.review ?? null,
+      name: root.name, needsYou: false, flagged: false, snoozed: false, draft: false, statuses: executionChatStatuses(sessionExecutionOf(root), { root: true }), review: branchOf(item)?.review ?? null,
       projects: teamProjectFilterNames(repositoryKey), branch: branchName, activeAt: Date.parse(sessionActiveAt(root)), createdAt: Date.parse(root.createdAt ?? ""),
     };
     if (chatFilterMatches(filter, facts, clock)) return shown;

@@ -1,8 +1,8 @@
 /**
  * A project's line in All projects (ProjectsTab.tsx): 32 px (44 on a phone), its tile, as the sidebar's list has it, its
  * name in 12.5 px, when it was last active and, in its last place, what it holds of the user's own work: a question, then
- * something for them to do, then work, then something unseen. A project not active this week has the lighter name. A click opens the project's page at
- * Sessions; the line is marked while a page of the project shows.
+ * a flagged chat, then work. A project not active this week has the lighter name. A click opens the project's page at
+ * Chats; the line is marked while a page of the project shows.
  *
  * On hover (and while the keyboard is on it or its menu is open) `+`, New chat in the project, and `⋯`, its menu, take
  * the line's end: the time gives way and the mark steps aside past them, as an open project's team chip does in the
@@ -13,12 +13,11 @@
  * that branch chosen; the five newest branches only on its remote and not merged, each started: added to r5d under its
  * name, then New Chat opens on it; All n branches…, On a new branch…); New branch…; Chats, Manage in All
  * chats (All chats with the project's chip), Branches, Settings; then the project's own actions
- * (project-actions.tsx: Mark all as seen while one of its sessions is unseen, Pin or Unpin, Change icon…, Share…; Archive
- * project…, Delete project…). No manual order: the tab orders projects by itself.
+ * (project-actions.tsx: Pin or Unpin, Change icon…, Share…; Archive project…, Delete project…). No manual order: the tab orders projects by itself.
  */
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@richie-router/react";
-import { Circle, GitBranch, GitBranchPlus, ListTree, Loader2, LoaderCircle, MessageCircleQuestion, MessageSquarePlus, MessagesSquare, MoreHorizontal, Plus, Settings, TriangleAlert } from "lucide-react";
+import { GitBranch, GitBranchPlus, ListTree, Loader2, LoaderCircle, MessageCircleQuestion, MessageSquarePlus, MessagesSquare, MoreHorizontal, Plus, Settings, TriangleAlert } from "lucide-react";
 import { api, queryClient } from "@/api/client";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
@@ -32,7 +31,7 @@ import { MenuButton, MenuCaption, MenuItem, MenuSeparator, MenuSub, RowMenu, use
 import { projectAge, projectAgeWords, projectMark, type Found, type Hit, type TabProject } from "./projects-model";
 import type { Icon } from "./project-icons";
 import { ProjectTile } from "./ProjectTile";
-import { HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowIcon, RowName, roomStyle } from "./row-parts";
+import { FlagMark, HOVER_BUTTON, Mark, ROW_FRAME, ROW_HEIGHT, RowIcon, RowName, roomStyle } from "./row-parts";
 import { QUIET_TEXT, SELECTED_ROW, TONE } from "./tones";
 import { useRemoteBranchAdd, useRemoteBranchRead, useRemoteBranches } from "@/app/branch/remote-branches-data";
 
@@ -51,9 +50,8 @@ const LATEST_BRANCHES = 5;
 const MARK_WORDS = {
   archiving: "its branches are being archived",
   asking: "a chat asks for your answer",
-  todo: "something for you to do",
+  flagged: "a chat is flagged",
   working: "work in progress",
-  unseen: "something you haven't seen",
 } as const;
 
 /** What the line shows in its last place (`projectMark`). */
@@ -63,12 +61,10 @@ function LineMark({ mark }: { mark: keyof typeof MARK_WORDS }) {
       return <LoaderCircle className={cn("size-3 animate-spin", TONE.dim)} aria-hidden="true" />;
     case "asking":
       return <MessageCircleQuestion className={cn("size-3", TONE.ask)} aria-hidden="true" />;
-    case "todo":
-      return <Circle className={cn("size-3", TONE.ask)} aria-hidden="true" />;
+    case "flagged":
+      return <FlagMark onIcon={false} />;
     case "working":
       return <LoaderCircle className={cn("size-3 animate-spin", TONE.live)} aria-hidden="true" />;
-    case "unseen":
-      return <span aria-hidden="true" className="size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400" />;
   }
 }
 
@@ -106,7 +102,6 @@ export function ProjectLine({
   calm,
   pinned,
   selected,
-  unseen,
   now,
   rowKey,
   tabStop,
@@ -123,8 +118,6 @@ export function ProjectLine({
   pinned: boolean;
   /** A page of the project shows. */
   selected: boolean;
-  /** Whether the unseen mark may show (`projectMark`). */
-  unseen: boolean;
   now: Date;
   rowKey: string;
   tabStop: boolean;
@@ -135,7 +128,7 @@ export function ProjectLine({
   const element = useRef<HTMLDivElement>(null);
   // Its menu mounts only while it shows (`useRowMenu`): the tab's lines hold no sheet or menu hooks until then.
   const menu = useRowMenu(element);
-  const mark = projectMark(project, unseen);
+  const mark = projectMark(project);
   const age = projectAge(project.updatedAt, now);
   const newChat = () => openNewChat({ projectId: project.id, branchName: "" });
   return (
@@ -248,7 +241,7 @@ function ProjectLineMenu({
   const [branchDialog, setBranchDialog] = useState(false);
   // New branch… keeps its dialog mounted while it creates, also once closed (new-branch-dialog.tsx).
   const [creatingBranch, setCreatingBranch] = useState(false);
-  // Mark all as seen, Pin, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
+  // Pin, Change icon…, Share…, Archive project… and Delete project…, with their dialogs: the project's own actions (project-actions.tsx).
   const projectMenu = useProjectMenu({ project, label });
   const openNewChat = useOpenNewChat();
   const active = open || branchDialog || creatingBranch || projectMenu.active;

@@ -293,7 +293,7 @@ export function useBranchGitView(input: {
               onCreate: async (title) => {
                 const { payload } = await mutation.mutateAsync({ params: { projectId, branchName }, body: { title } });
                 void queryClient.invalidateQueries({ queryKey: ["getProjectBranches", projectId] });
-                void queryClient.invalidateQueries({ queryKey: ["getRecentChats", "seen", "list"] });
+                void queryClient.invalidateQueries({ queryKey: ["getRecentChats", "list"] });
                 return reviewFromRecord(payload.review);
               },
             }

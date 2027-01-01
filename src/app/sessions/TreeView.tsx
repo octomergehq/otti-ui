@@ -19,7 +19,6 @@ import { memo, useEffect, useRef, useState, type KeyboardEvent, type ReactNode }
 import { ChevronDown } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { GitMarkView } from "@/app/sidebar/row-parts";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
@@ -34,7 +33,7 @@ export const TREE_STEP = 20;
 export const PHONE_STEP = 16;
 export const PHONE_CAP = 5;
 /** Where a phone row's tree lines start: its 8 px padding, so that a sub-agent hangs from the centre of its parent's
- * icon (the chevron's column, then the icon; an unseen dot on a row with a chevron sits on the icon's corner). */
+ * icon (the chevron's column, then the icon; the dot of a flagged row with a chevron sits on the icon's corner). */
 const PHONE_OFFSET = 8;
 const NO_WORDS: readonly string[] = [];
 
@@ -118,11 +117,10 @@ export const TreeRowView = memo(function TreeRowView({
   onToggle,
   onToggleGroup,
 }: TreeRowProps) {
-  const attention = useChatAttention();
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
-  const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, person, unseen, git, projectName, projectIcon } = facts;
+  const facts = useRowFacts(row);
+  const { own, name, person, flagged, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -143,7 +141,7 @@ export const TreeRowView = memo(function TreeRowView({
       menu.onOpenChange(true);
     }
   };
-  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, flagged ? "flagged" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const at = time === "created" && session.createdAt ? session.createdAt : null;
@@ -194,12 +192,12 @@ export const TreeRowView = memo(function TreeRowView({
       <span className={cn("relative flex min-w-0 flex-1 items-center self-stretch", TO_ROW_LINK)} style={{ paddingLeft: depth * TREE_STEP }}>
         <TreeLines depth={depth} last={last} stem={open && row.children > 0} step={TREE_STEP} elbow={top ? "18px" : "15px"} />
         <Chevron expandable={expandable} open={open} onToggle={toggleGroup} label={`the sub-agents of ${name}`} size={TREE_STEP} masked />
-        <RowStatusIcon row={row} unseen={unseen} className="relative z-[1] mr-1.5" />
+        <RowStatusIcon row={row} flagged={flagged} className="relative z-[1] mr-1.5" />
         <span
           className={cn(
             "min-w-0 shrink truncate pr-0.5",
             top ? "text-[13px] font-medium tracking-[-0.003em]" : "text-[12.5px]",
-            context ? QUIET_TEXT : unseen ? "font-semibold text-foreground" : top && own ? TONE.t1 : TONE.t2,
+            context ? QUIET_TEXT : flagged ? "font-semibold text-foreground" : top && own ? TONE.t1 : TONE.t2,
           )}
           title={name}
         >
@@ -259,11 +257,10 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
   onToggle,
   onToggleGroup,
 }: PhoneTreeRowProps) {
-  const attention = useChatAttention();
   const { key, session, subagents, parent } = row;
   const { element, link, menu } = useRowElement();
-  const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, person, unseen, git, projectName, projectIcon } = facts;
+  const facts = useRowFacts(row);
+  const { own, name, person, flagged, git, projectName, projectIcon } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -303,7 +300,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
       onToggle(key, false);
     }
   };
-  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, unseen ? "unseen" : null, familyLabel]
+  const label = [name, facts.whose, context ? "shown as the way to matches under it" : null, status.words, flagged ? "flagged" : null, familyLabel]
     .filter(Boolean)
     .join(", ");
   const fresh = (
@@ -374,7 +371,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
           {selecting && selectable ? (
             <Checkbox tabIndex={-1} checked={selected} aria-label={`Select ${name}`} className="pointer-events-none size-4 rounded-[4px] shadow-none" />
           ) : (
-            <RowStatusIcon row={row} unseen={unseen} />
+            <RowStatusIcon row={row} flagged={flagged} />
           )}
         </span>
         <span className="min-w-0 flex-1">
@@ -383,7 +380,7 @@ export const PhoneTreeRow = memo(function PhoneTreeRow({
               className={cn(
                 "line-clamp-2 min-w-0 flex-1 leading-[18px] [overflow-wrap:anywhere]",
                 top ? "text-[14.5px] font-medium tracking-[-0.005em]" : "text-[14px]",
-                context ? QUIET_TEXT : unseen ? "font-semibold text-foreground" : top && own ? TONE.t1 : TONE.t2,
+                context ? QUIET_TEXT : flagged ? "font-semibold text-foreground" : top && own ? TONE.t1 : TONE.t2,
               )}
             >
               <Highlighted text={name} words={context ? NO_WORDS : words} />

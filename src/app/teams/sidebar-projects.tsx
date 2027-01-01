@@ -38,7 +38,7 @@ type ProjectChange = { key: string; shown: boolean };
 
 export const teamSidebarQueryKey = (slug: string) => ["getTeamSidebar", slug] as const;
 /** The sidebar's list (keyed under recent chats, list-data.ts), which a choice changes. */
-const LIST_QUERY_KEY = ["getRecentChats", "seen", "list"] as const;
+const LIST_QUERY_KEY = ["getRecentChats", "list"] as const;
 
 /** What a hidden project means, in the words every place uses. */
 export const HIDDEN_PROJECT_HINT = "Hidden projects stay on the team page. Your own chats always show.";

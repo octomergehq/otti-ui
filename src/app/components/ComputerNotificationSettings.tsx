@@ -38,7 +38,7 @@ export function ComputerNotificationSettings() {
         onChange={(on) => void save({ enabled: on })}
       >
         {kind("questions", NOTIFICATION_KINDS.question)}
-        {kind("messages", NOTIFICATION_KINDS.message)}
+        {kind("messages", NOTIFICATION_KINDS.messageOrFlag)}
         {kind("finished", NOTIFICATION_KINDS.finished)}
         {kind("attention", NOTIFICATION_KINDS.stopped)}
       </NotificationCard>

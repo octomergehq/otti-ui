@@ -41,7 +41,7 @@ import type { TableLink } from "./table-link";
 /** A chip: a condition, possibly still without its values or period. */
 export type ChipCondition =
   | { id: string; field: "status"; not?: boolean; values: SessionTableStatus[] }
-  | { id: string; field: "unseen" | "draft" | "archived"; not?: boolean }
+  | { id: string; field: "flagged" | "draft" | "archived"; not?: boolean }
   | { id: string; field: "project" | "branch" | "parent" | "family"; not?: boolean; values: string[] }
   | { id: string; field: "active" | "created"; not?: boolean; within: SessionTablePeriod | null };
 
@@ -95,13 +95,13 @@ export function tableFilter(state: Pick<TableState, "join" | "chips">): SessionT
 
 export const tableFilterText = (state: Pick<TableState, "join" | "chips">) => formatSessionTableFilter(tableFilter(state));
 
-/** A new chip of a field, before its values are chosen (Unseen and Draft need none). */
+/** A new chip of a field, before its values are chosen (Flagged and Draft need none). */
 export function emptyChip(field: SessionTableField): ChipCondition {
   const id = newChipId();
   switch (field) {
     case "status":
       return { id, field, values: [] };
-    case "unseen":
+    case "flagged":
     case "draft":
     case "archived":
       return { id, field };

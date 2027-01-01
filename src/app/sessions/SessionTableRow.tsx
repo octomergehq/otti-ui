@@ -5,7 +5,7 @@
  * | Column | What it shows |
  * | --- | --- |
  * | Select | its checkbox: the user's own sessions that match; a teammate's can't be marked by the reader, and a context row (the way to matches) has none |
- * | Name | its chevron (its group open or closed; an empty column for a row without one, so that icons align), its status icon (the unseen dot before it, or on its corner beside a chevron), its name and its sub-agents' count, which opens and closes its group too; under it, only for a top-level sub-agent, "↳" and the session that started it, and where the table is narrow its branch (and project) |
+ * | Name | its chevron (its group open or closed; an empty column for a row without one, so that icons align), its status icon (the dot of a flagged one before it, or on its corner beside a chevron), its name and its sub-agents' count, which opens and closes its group too; under it, only for a top-level sub-agent, "↳" and the session that started it, and where the table is narrow its branch (and project) |
  * | Status | its status in words; a teammate's with whose it is, and a team's own with the member it works for |
  * | Project | All chats only: the project it works in, or No project |
  * | Branch | its branch, which opens the branch's page (a teammate's in their team) |
@@ -22,7 +22,6 @@
 import { memo, type KeyboardEvent } from "react";
 import { DATA_TABLE_ROW_CLASS, DataTableCheckbox } from "@/components/ui/data-table";
 import { cn } from "@/lib/utils";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { GitMarkView, OwnerInitial } from "@/app/sidebar/row-parts";
 import { sessionDisplayName, sessionPlace } from "@/app/sidebar/list-data";
 import { openCloseKeys } from "@/app/sidebar/tree-keyboard";
@@ -108,11 +107,10 @@ export const SessionTableRow = memo(function SessionTableRow({
   onToggle,
   onToggleGroup,
 }: SessionTableRowProps) {
-  const attention = useChatAttention();
   const { session, subagents, parent, key } = row;
   const { element, link, menu } = useRowElement();
-  const facts = useRowFacts(row, attention.isUnseen);
-  const { own, name, place, git, person, projectName, projectIcon, unseen } = facts;
+  const facts = useRowFacts(row);
+  const { own, name, place, git, person, projectName, projectIcon, flagged } = facts;
   const status = useRowStatus(session);
   const context = !row.match;
   const selectable = own && !context;
@@ -127,7 +125,7 @@ export const SessionTableRow = memo(function SessionTableRow({
     facts.whose,
     context ? "shown as the way to matches under it" : null,
     status.words,
-    unseen ? "unseen" : null,
+    flagged ? "flagged" : null,
     showProject ? projectName : null,
     place.branchName,
     git?.label ?? null,
@@ -191,11 +189,11 @@ export const SessionTableRow = memo(function SessionTableRow({
             <Chevron expandable={expandable} open={open} onToggle={toggleGroup} label={`the sub-agents of ${name}`} className="mr-1" />
           </>
         ) : null}
-        <RowStatusIcon row={row} unseen={unseen} className="mr-2" />
+        <RowStatusIcon row={row} flagged={flagged} className="mr-2" />
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
           <span className="flex min-w-0 items-center gap-1">
             <span
-              className={cn("min-w-0 truncate text-[12.5px] leading-[17px]", context ? QUIET_TEXT : unseen ? "font-semibold text-foreground" : own ? (session.parentSessionId ? TONE.t2 : TONE.t1) : TONE.t2)}
+              className={cn("min-w-0 truncate text-[12.5px] leading-[17px]", context ? QUIET_TEXT : flagged ? "font-semibold text-foreground" : own ? (session.parentSessionId ? TONE.t2 : TONE.t1) : TONE.t2)}
               title={name}
             >
               <Highlighted text={name} words={context ? NO_WORDS : words} />

@@ -22,6 +22,7 @@ import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type { ChatHeaderSessionLink } from "@/app/components/MobileChatHeader";
 import { BranchName } from "@/app/sidebar/BranchName";
+import { FlagMark } from "@/app/sidebar/row-parts";
 import { MenuItem, MenuSeparator } from "@/app/sidebar/menu";
 import { cn } from "@/lib/utils";
 import type { WorkItem } from "../../../shared/work-items";
@@ -49,6 +50,8 @@ export type BranchHeaderProps = {
   title: string;
   /** The title is the branch's name: in the monospace face, its namespace giving way first. */
   titleIsBranch?: boolean;
+  /** A chat that is flagged for the user: its dot before the title. */
+  flagged?: boolean;
   /** A mark after the title: an archived session's Archived chip. */
   titleMark?: ReactNode;
   /** The line under the title. */
@@ -137,7 +140,7 @@ function CompactMenuDetails(props: BranchHeaderProps) {
 
 /** The title and its context: the compact bar's, and the wide header's. */
 function TitleBlock({ props, compact }: { props: BranchHeaderProps; compact: boolean }) {
-  const { title, titleIsBranch, titleMark, context, contextText, parentSession, onNavigateToSession } = props;
+  const { title, titleIsBranch, flagged, titleMark, context, contextText, parentSession, onNavigateToSession } = props;
   return (
     <div className="min-w-0 overflow-x-clip text-left" title={`${title} — ${contextText}`}>
       {titleIsBranch ? (
@@ -148,8 +151,13 @@ function TitleBlock({ props, compact }: { props: BranchHeaderProps; compact: boo
           namespaceClassName=""
           className={cn("font-semibold tracking-tight text-foreground", compact ? "text-[15px] leading-5" : "text-[13px] leading-4")}
         />
-      ) : titleMark ? (
+      ) : titleMark || flagged ? (
         <div data-header-line="" className="flex min-w-0 items-center gap-1.5">
+          {flagged ? (
+            <span role="img" aria-label="Flagged" title="Flagged" className="flex shrink-0">
+              <FlagMark onIcon={false} />
+            </span>
+          ) : null}
           <p className={cn("min-w-0 truncate font-semibold tracking-tight text-foreground", compact ? "text-base leading-5" : "text-sm leading-4")}>{title}</p>
           {titleMark}
         </div>
@@ -178,6 +186,7 @@ export function BranchHeader(props: BranchHeaderProps) {
   const fold = useHeaderFold(
     JSON.stringify([
       props.title,
+      !!props.flagged,
       !!props.titleMark,
       props.contextText,
       props.parentSession?.name ?? null,

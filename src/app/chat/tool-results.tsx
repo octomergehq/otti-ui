@@ -11,7 +11,7 @@
  * `ToolRenderBoundary`. Text keeps its contrast: secondary text uses
  * `muted-foreground`, never opacity.
  */
-import { Fragment, useContext, useMemo, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useContext, useMemo, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   AlertCircle,
@@ -23,6 +23,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Flag,
   GitBranch,
   Globe,
   Image as ImageIcon,
@@ -67,8 +68,7 @@ import type {
   ReportPlatformBugResult,
   SendNotificationResult,
   NameSessionResult,
-  UserTodosResult,
-  MarkUnreadResult,
+  FlagChatResult,
   ConfirmWorkspaceRemediationResult,
   RecheckWorkspaceResult,
   McpLookupResult,
@@ -92,17 +92,15 @@ import { requestQuestions } from "./pending-requests";
 import { describeMessageWorkerMove, withoutWorkerNames } from "../../../shared/message-origin";
 import { isMcpToolOutput } from "../../../shared/mcp-apps";
 import { remediationHeadLabel, workspaceIncidentKindProse } from "../../../shared/workspace-remediation";
-import { InlineMarkdown } from "@/components/ui/inline-markdown";
 import { Streamdown } from "@/components/ui/streamdown";
 import { WorkerFileLinkContext, WorkerFileOriginContext } from "@/components/ui/worker-file-link-context";
 import { artifactFileUrl } from "@/lib/worker-file";
 import { ChatLinksContext } from "@/components/ui/chat-links-context";
 import { storedImageUrl, useImageSources, useSessionMediaBase } from "./stored-images";
-import { getToolInputFilePath, todosNamed, userTodosDetails } from "./tool-call-display";
+import { getToolInputFilePath } from "./tool-call-display";
 import { ChatExpansionScope, useChatExpansion } from "./chat-expansion-state";
 import { CappedPreview } from "./capped-preview";
 import { TypedText } from "./user-message-content";
-import { TodoDetails } from "@/app/todos/TodoDetails";
 import { InvalidTool, isToolRecord, toolEntries, toolItemKey, ToolRenderBoundary } from "./invalid-tool";
 import { McpToolResultView } from "./mcp-apps/tool-result";
 import { WorkspaceResultView } from "./workspace-result";
@@ -340,10 +338,8 @@ export function ToolResultView({
       return <SendNotificationResultView result={toolResult.result} toolInput={toolInput} />;
     case "name_session":
       return isNameSessionResult(toolResult.result) ? <NameSessionResultView result={toolResult.result} /> : <InvalidTool kind="result" value={toolResult} />;
-    case "user_todos":
-      return isUserTodosResult(toolResult.result) ? <UserTodosResultView result={toolResult.result} toolInput={toolInput} /> : <InvalidTool kind="result" value={toolResult} />;
-    case "mark_unread":
-      return <PartNote icon={<Check />}>{toolResult.result.status === "not_recorded" ? NOT_THE_SUBAGENTS : "The chat is unread for you once the turn ends"}</PartNote>;
+    case "flag_chat":
+      return toolResult.result.status in FLAG_CHAT_WORDS ? <PartNote icon={<Flag />}>{FLAG_CHAT_WORDS[toolResult.result.status]}</PartNote> : <InvalidTool kind="result" value={toolResult} />;
     case "confirm_workspace_remediation":
       return <ConfirmWorkspaceRemediationResultView result={toolResult.result} />;
     case "recheck_workspace":
@@ -1658,75 +1654,13 @@ function NameSessionResultView({ result }: { result: NameSessionResult }) {
   );
 }
 
-const NOT_THE_SUBAGENTS = "Nothing was recorded: a sub-agent's chat belongs to its parent's";
-
-function isUserTodosResult(result: UserTodosResult | MarkUnreadResult): result is UserTodosResult {
-  return result.type === "user_todos" && (result.status === "not_recorded" || (Array.isArray(result.open) && result.open.every((todo) => isToolRecord(todo) && typeof todo.text === "string")));
-}
-
-/** What a call of user_todos did besides adding, by the field of its result that names it. */
-const TODO_CHANGES = [["notAdded", "Not added, since it was deleted before"], ["changed", "Changed"], ["deleted", "Deleted"], ["done", "Ticked off"], ["restored", "Put back"], ["awaited", "Not ticked off, since another agent goes on after it"]] as const;
-const TODO_LIST = "mt-1 list-disc space-y-0.5 pl-4";
-/** user_todos: what the agent did with the user's to-do list, and what was on it then: from its chat or, once the user asked it to go
- * through all of it, from each. What the call added has its details here too, which nothing else shows once it is off the list. */
-function UserTodosResultView({ result, toolInput }: { result: UserTodosResult; toolInput?: unknown }) {
-  if (result.status === "not_recorded") return <PartNote icon={<Check />}>{NOT_THE_SUBAGENTS}</PartNote>;
-  const details = userTodosDetails(toolInput), all = result.allChats === true;
-  const changes = TODO_CHANGES.flatMap(([field, what]) => {
-    const todos = todosNamed(result[field]);
-    return todos.length ? [{ what, todos }] : [];
-  });
-  const chats = new Map<string, { name: string | null; todos: ReturnType<typeof todosNamed> }>();
-  for (const todo of todosNamed(result.open)) {
-    const chat = all && isToolRecord(todo.chat) ? todo.chat : null, key = String(chat?.id ?? "");
-    const group = chats.get(key) ?? { name: chat && (typeof chat.name === "string" ? chat.name : "New Chat"), todos: [] };
-    group.todos.push(todo);
-    chats.set(key, group);
-  }
-  return (
-    <div className="space-y-2">
-      {changes.map(({ what, todos }) => (
-        <PartNote key={what} icon={<ListChecks />}>
-          {what}:
-          <ul className={TODO_LIST}>
-            {todos.map((todo, index) => (
-              <li key={index}>
-                <InlineMarkdown text={todo.text} />
-                {typeof todo.was === "string" ? (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    (before: <InlineMarkdown text={todo.was} />)
-                  </span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </PartNote>
-      ))}
-      {!result.open.length ? (
-        <PartNote icon={<Check />}>{all ? "Nothing left on your list" : "Nothing left on your list from this chat"}</PartNote>
-      ) : (
-        <PartNote icon={<ListChecks />}>
-          {all ? "On your list then:" : "On your list from this chat then:"}
-          {[...chats].map(([id, { name, todos }]) => (
-            <Fragment key={id}>
-              {name === null ? null : <p className="mt-1.5 text-muted-foreground">{name}</p>}
-              <ul className={TODO_LIST}>
-                {todos.map((todo, index) => (
-                  <li key={index}>
-                    <InlineMarkdown text={todo.text} />
-                    {typeof todo.untilMerged === "string" ? <span className="text-muted-foreground"> until {todo.untilMerged} is merged or closed</span> : null}
-                    {details.has(todo.text) ? <TodoDetails text={details.get(todo.text)!} /> : null}
-                  </li>
-                ))}
-              </ul>
-            </Fragment>
-          ))}
-        </PartNote>
-      )}
-    </div>
-  );
-}
+/** flag_chat: what became of the chat's flag. */
+const FLAG_CHAT_WORDS: Record<FlagChatResult["status"], string> = {
+  flagged: "Flagged the chat for you",
+  unflagged: "Took the flag off the chat",
+  kept: "You flagged the chat yourself, so the flag stays",
+  not_recorded: "Nothing was flagged: a sub-agent's chat belongs to its parent's",
+};
 
 // ShowPlanResultView: the plan the agent now shows the user, above the composer.
 function ShowPlanResultView({ result }: { result: ShowPlanResult }) {

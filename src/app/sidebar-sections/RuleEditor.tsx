@@ -8,7 +8,7 @@
  * can't be taken away: a section without a rule would hold every chat.
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CalendarPlus, CircleCheck, CircleDot, CircleStop, Circle, Clock, FilePen, GitBranch, GitPullRequest, FolderGit2, Inbox, LoaderCircle, MessageCircleQuestion, Plus, TextSearch, Trash2, Watch, X, type LucideIcon } from "lucide-react";
+import { AlarmClock, ArrowLeft, CalendarPlus, CircleCheck, CircleDot, CircleStop, Clock, FilePen, Flag, GitBranch, GitPullRequest, FolderGit2, Inbox, LoaderCircle, MessageCircleQuestion, Plus, TextSearch, Trash2, Watch, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,8 @@ import { chipRule, chipsOfRule, chipText, chipWords, newChip, PERIOD_WORDS, REVI
 
 const FIELD: Record<RuleField, { label: string; icon: LucideIcon; words: readonly [string, string] }> = {
   "needs-you": { label: "Needs you", icon: Inbox, words: ["Needs you", "Doesn't"] },
+  flagged: { label: "Flagged", icon: Flag, words: ["Flagged", "Not flagged"] },
+  snoozed: { label: "Snoozed", icon: AlarmClock, words: ["Snoozed", "Not snoozed"] },
   status: { label: "Status", icon: CircleDot, words: ["is", "is not"] },
   review: { label: "Pull request", icon: GitPullRequest, words: ["is", "is not"] },
   project: { label: "Project", icon: FolderGit2, words: ["is", "is not"] },
@@ -34,7 +36,6 @@ const FIELD: Record<RuleField, { label: string; icon: LucideIcon; words: readonl
   name: { label: "Name", icon: TextSearch, words: ["contains", "doesn't contain"] },
   active: { label: "Last active", icon: Clock, words: ["in", "not in"] },
   created: { label: "Created", icon: CalendarPlus, words: ["in", "before"] },
-  unseen: { label: "Unseen", icon: Circle, words: ["Unseen", "Seen"] },
   draft: { label: "Draft", icon: FilePen, words: ["Has your draft", "No draft"] },
 };
 const FIELDS = Object.keys(FIELD) as RuleField[];
@@ -295,7 +296,7 @@ export function ConditionMenu({ trigger, title, onAdd }: { trigger: ReactNode; t
                 className={OPTION}
                 onClick={() => {
                   const made = newChip(field);
-                  // Needs you, Unseen and Draft are whole as they are.
+                  // Needs you, Flagged, Snoozed and Draft are whole as they are.
                   if (chipRule(made)) add(made);
                   else setChip(made);
                 }}

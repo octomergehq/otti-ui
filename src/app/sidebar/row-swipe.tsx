@@ -1,7 +1,7 @@
 /**
- * A list's row swiped to the left on a phone: it goes along with the finger and uncovers at its end what can be done with it, a
- * chat (chat-swipe.tsx) or a to-do (todo-swipe.tsx). Let go past half of its buttons, or after a flick, the row stays there until
- * one is tapped or something else is touched. Swiped on past `FAR_SHARE` of its width, its first button takes all the room and is
+ * A list's row swiped to the left on a phone: it goes along with the finger and uncovers at its end what can be done with its
+ * chat (chat-swipe.tsx). Let go past half of its buttons, or after a flick, the row stays there until one is tapped or something
+ * else is touched. Swiped on past `FAR_SHARE` of its width, its first button takes all the room and is
  * done as the finger lets go, where it is one that takes no tap (`far`).
  *
  * A finger that goes up or down scrolls the list, and one that rests on a chat takes it up (hold-drag.ts); to the right there is

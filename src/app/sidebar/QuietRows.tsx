@@ -106,7 +106,7 @@ export function QuietRow({
   );
 }
 
-/** In an open folder or project that has nothing left: where its chats are, in sections or in Done. */
+/** In an open folder or project that has nothing left: how many of its chats are in sections. */
 export function ElsewhereRow({ level, text }: { level: number; text: string }) {
   return (
     <div role="presentation" className={cn("flex min-w-0 items-center", ROW_HEIGHT.quiet)} style={roomStyle(6, 6)}>

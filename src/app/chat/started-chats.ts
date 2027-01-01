@@ -19,7 +19,7 @@ import { newChatQueueSnapshot, settleNewChat, settleSentNewChats } from "./new-c
 /** `askedAt`: when the answer was asked for. What this browser did since may be missing from it. */
 type StartedChats = { chats: StartedChat[]; more: boolean; askedAt: number };
 
-const KEY = ["getRecentChats", "seen", "list", "started"] as const;
+const KEY = ["getRecentChats", "list", "started"] as const;
 
 /** The chats dismissed on this page. An answer that was on its way meanwhile doesn't know of it. */
 const dismissedHere = new Set<string>();

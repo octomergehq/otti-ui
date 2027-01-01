@@ -22,6 +22,7 @@ import {
   CircleStop,
   Clock,
   FilePen,
+  Flag,
   FolderGit2,
   GitBranch,
   ListFilter,
@@ -49,7 +50,7 @@ type Counts = SessionTableResponse["counts"];
 
 export const FIELD: Record<SessionTableField, { label: string; icon: LucideIcon }> = {
   status: { label: "Status", icon: CircleDot },
-  unseen: { label: "Unseen", icon: Circle },
+  flagged: { label: "Flagged", icon: Flag },
   draft: { label: "Draft", icon: FilePen },
   archived: { label: "Archived", icon: Archive },
   project: { label: "Project", icon: FolderGit2 },
@@ -83,8 +84,8 @@ export function chipWords(chip: ChipCondition, context: Pick<FilterContext, "nam
   switch (chip.field) {
     case "status":
       return { lead: not ? "Status is not" : "Status is", values: listWords(chip.values.map((status) => STATUS[status].label), "or") };
-    case "unseen":
-      return { lead: "", values: not ? "Seen" : "Unseen" };
+    case "flagged":
+      return { lead: "", values: not ? "Not flagged" : "Flagged" };
     case "draft":
       return { lead: "", values: not ? "No draft of yours" : "Has your draft" };
     case "archived":
@@ -195,7 +196,7 @@ export function NotToggle({ not, onChange, words }: { not: boolean; onChange: (n
 
 const NOT_WORDS: Record<SessionTableField, readonly [string, string]> = {
   status: ["is", "is not"],
-  unseen: ["Unseen", "Seen"],
+  flagged: ["Flagged", "Not flagged"],
   draft: ["Has your draft", "No draft"],
   archived: ["Archived", "Live"],
   project: ["is", "is not"],
@@ -329,8 +330,8 @@ export function ChipEditor({ chip, onChange, onRemove, context, onBack }: { chip
             count={context.counts?.[status]}
           />
         ));
-      case "unseen":
-        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Unseen: your chats with a result or a question you haven't seen. A sub-agent is never unseen.</p>;
+      case "flagged":
+        return <p className="px-2 py-1.5 text-xs text-muted-foreground">Flagged: chats that wait for you to open them. A sub-agent is never flagged.</p>;
       case "draft":
         return <p className="px-2 py-1.5 text-xs text-muted-foreground">Chats where you saved a draft of your next message.</p>;
       case "archived":
@@ -457,10 +458,10 @@ function FilterChip({
 }
 
 /** The fields Filter offers, in this order. A project's page has no Project: it shows that project alone. */
-const ADDABLE: readonly SessionTableField[] = ["status", "unseen", "draft", "archived", "project", "branch", "active", "created"];
+const ADDABLE: readonly SessionTableField[] = ["status", "flagged", "draft", "archived", "project", "branch", "active", "created"];
 
 /**
- * Filter: the fields, then the chosen field's editor in the same popover. A field without values (Unseen, Draft)
+ * Filter: the fields, then the chosen field's editor in the same popover. A field without values (Flagged, Draft)
  * adds its chip at once; another adds its chip and shows its editor.
  */
 export function AddFilter({
@@ -544,7 +545,7 @@ export function AddFilter({
                 onClick={() => {
                   const created = emptyChip(field);
                   onAdd(created);
-                  if (field === "unseen" || field === "draft" || field === "archived") close(false);
+                  if (field === "flagged" || field === "draft" || field === "archived") close(false);
                   else setAdding(created.id);
                 }}
               >

@@ -1,13 +1,11 @@
 /**
- * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (To-dos while the user has something
- * to do in the chat, Plan while the chat shows a plan, Commands, Agents while it has sub-agents, Files, Usage, and Pinned
- * while a message is pinned), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a
+ * The strip's tabs, top to bottom: Questions while the agent asks, the conversation's (Plan while the chat shows a plan,
+ * Commands, Agents while it has sub-agents, Files, Usage, and Pinned while a message is pinned), a separator, the branch's (Git, Shell, Code, Settings; a workspace chat has none, a
  * teammate's shared session Git and Code), and the closable tabs while they are open (a file, a command), each with × when
  * pointed at. Each is an icon with its name as its tooltip, the open one marked; while the sidebar is folded none is. The
  * badges say what each tab's panel would show, so the strip reports while another tab is open or the sidebar is folded:
  *
  * - Questions: how many of the agent's questions have no answer yet, in violet (`QuestionsBadge`, open-questions.tsx).
- * - To-dos: how many things the user has to do in the chat, in violet; none while all of them are snoozed.
  * - Plan: the plan's progress as a ring (green once done) (`usePlanBadge`).
  * - Commands: how many commands run, in cyan; amber with ⚠ when a stop is unconfirmed; with none running, how many are on
  *   a worker that isn't reporting, in amber (`useCommandsBadge`).
@@ -17,7 +15,7 @@
  * - Git: what the header's Git button said (`gitButtonState`): ↑ the commits not pushed (↓ the remote's), else a dot
  *   for changes not committed or a state that may be out of date.
  *
- * Pointing at To-dos, Plan, Commands or Git shows a card that says what their badge means. A tablist: one tab stop (the open
+ * Pointing at Plan, Commands or Git shows a card that says what their badge means. A tablist: one tab stop (the open
  * tab), the arrow keys, Home and End move between the tabs, Enter or Space opens one, and Delete closes a closable one.
  * The chat renders it (`Chat`, through `ChatSidebarTabs`), since its badges need what only the chat knows.
  *
@@ -27,8 +25,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
-import { ArrowDown, ArrowUp, Bot, Check, Circle, FileImage, FileText, Files, Gauge, Inbox, ListChecks, MessageCircleQuestion, Pin, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
-import { InlineMarkdown } from "@/components/ui/inline-markdown";
+import { ArrowDown, ArrowUp, Bot, Check, FileImage, FileText, Files, Gauge, ListChecks, MessageCircleQuestion, Pin, SquareChevronRight, SquareTerminal, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { plural, type GitButtonState } from "@/app/branch/branch-git";
 import { BRANCH_VIEW_ICONS } from "@/app/branch/branch-views";
@@ -41,13 +38,13 @@ import { CHAT_SIDEBAR_PANEL_ID, chatSidebarTabId } from "./chat-sidebar";
 import { useCommandsBadge } from "./commands-tab";
 import { usePlanBadge } from "./plan-tab";
 import { agentsBadgeOf, useChatSubagents } from "./tabs/use-chat-subagents";
-import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type QuestionsBadge, type TodosBadge, type UsageBadge } from "./types";
+import { CHAT_SIDEBAR_TAB_NAMES, CONVERSATION_TABS, type AgentsBadge, type ChatSidebarTab, type ClosableTab, type CommandsBadge, type PlanBadge, type QuestionsBadge, type UsageBadge } from "./types";
 import { useUsageBadge } from "./usage-tab";
 
-const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { todos: Inbox, plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge, pinned: Pin };
+const CONVERSATION_ICONS: Record<(typeof CONVERSATION_TABS)[number], LucideIcon> = { plan: ListChecks, commands: SquareTerminal, agents: Bot, files: Files, usage: Gauge, pinned: Pin };
 /** The Command tab's: one command, of the list Commands draws. */
 const COMMAND_ICON = SquareChevronRight;
-/** How many running commands Commands' card names, and to-dos To-dos'; the rest they count. */
+/** How many running commands Commands' card names; the rest it counts. */
 const CARD_ROWS = 4;
 
 /** A tab's button: 34 px, as the app's sidebar rail's are, its icon muted until pointed at. */
@@ -107,8 +104,6 @@ function ProgressRing({ done, total }: { done: number; total: number }) {
   );
 }
 
-const snoozedWords = (count: number) => `${count} snoozed`;
-const todosWords = (badge: TodosBadge) => (badge ? `To-dos: ${[badge.due.length ? `${badge.due.length} to do` : null, badge.snoozed ? snoozedWords(badge.snoozed) : null].filter(Boolean).join(", ")}` : "To-dos");
 const planWords = (badge: PlanBadge) => (badge ? `Plan: ${badge.done} of ${badge.total} done` : "Plan");
 
 function commandsWords(badge: CommandsBadge): string {
@@ -379,7 +374,7 @@ function TabBar({ children }: { children: ReactNode }) {
 }
 
 /** The bar's order on a phone: what the chat's links open first. */
-const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "todos", "plan", "commands", "agents", "files", "usage", "pinned", "settings"];
+const BAR_ORDER: readonly ChatSidebarTab[] = ["file", "command", "git", "code", "shell", "plan", "commands", "agents", "files", "usage", "pinned", "settings"];
 
 /** The arrow keys, Home and End move between the tabs; the tab to open is chosen with Enter or Space. */
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -415,7 +410,6 @@ export function ChatSidebarStrip({
   planPath,
   agentRunning,
   questions = null,
-  todos = null,
 }: {
   sidebar: ChatSidebarControl;
   /** The bar of the chat's modal on a phone, instead of the strip at a wide window's edge. */
@@ -433,8 +427,6 @@ export function ChatSidebarStrip({
   agentRunning: boolean;
   /** The agent's open questions, which Questions counts. */
   questions?: QuestionsBadge;
-  /** What the user has to do in the chat, which To-dos counts. */
-  todos?: TodosBadge;
 }) {
   const plan = usePlanBadge({ sessionId, team, planPath, agentRunning });
   const commands = useCommandsBadge({ sessionId, team });
@@ -485,40 +477,6 @@ export function ChatSidebarStrip({
                 <MessageCircleQuestion className="size-4" aria-hidden="true" />
                 {questions ? <Badge tone="ask">{questions.remaining ? questions.remaining : <Check aria-hidden="true" />}</Badge> : null}
               </>
-            ),
-          },
-        ]
-      : []),
-    ...(sidebar.todos
-      ? [
-          {
-            tab: "todos" as const,
-            name: CHAT_SIDEBAR_TAB_NAMES.todos,
-            label: todosWords(todos),
-            face: (
-              <>
-                <CONVERSATION_ICONS.todos className="size-4" aria-hidden="true" />
-                {todos?.due.length ? <Badge tone="ask">{todos.due.length}</Badge> : null}
-              </>
-            ),
-            card: (
-              <TabCard icon={CONVERSATION_ICONS.todos} title={CHAT_SIDEBAR_TAB_NAMES.todos} meta={todos?.snoozed ? snoozedWords(todos.snoozed) : undefined} footer={footer("todos")}>
-                {todos?.due.length ? (
-                  <ul className="flex flex-col gap-1">
-                    {todos.due.slice(0, CARD_ROWS).map((text, index) => (
-                      <li key={index} className="flex min-w-0 items-center gap-1.5">
-                        <Circle className={cn("size-3 shrink-0", TONE.ask)} aria-hidden="true" />
-                        <span className="min-w-0 truncate text-foreground">
-                          <InlineMarkdown text={text} />
-                        </span>
-                      </li>
-                    ))}
-                    {todos.due.length > CARD_ROWS ? <li className="pl-[18px]">and {todos.due.length - CARD_ROWS} more</li> : null}
-                  </ul>
-                ) : (
-                  <p>Nothing to do now.</p>
-                )}
-              </TabCard>
             ),
           },
         ]

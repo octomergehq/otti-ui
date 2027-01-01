@@ -29,7 +29,7 @@ import { ChatSearchProvider, useChatSearchControl } from "@/app/chat/chat-search
 import type { SessionTarget } from "../../../shared/session-target";
 import type { WorkItem } from "../../../shared/work-items";
 import type { ChatMenuChat } from "./ChatActionsMenu";
-import { useChatAttention } from "./chat-attention";
+import { useChatSeen } from "./chat-seen";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
 import type { SessionFamilyRow } from "./session-family";
 import { useSidebarLayout } from "./use-sidebar-layout";
@@ -289,7 +289,7 @@ function PreviewDialog({
 }: PreviewDialogProps) {
   const phone = useSidebarLayout() === "phone";
   const name = getDisplayChatSessionName(chat);
-  const attention = useChatAttention();
+  const { setPreviewChat } = useChatSeen();
   const contentRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(true);
   const openedAtTime = useRef(0);
@@ -318,9 +318,8 @@ function PreviewDialog({
     }
   }, [location.pathname, onClose]);
 
-  // The chat on screen is the preview's (chat-attention.tsx): it is seen once
+  // The chat on screen is the preview's (chat-seen.tsx): it is seen once
   // it has shown for a moment, and the page's chat under the preview is not.
-  const setPreviewChat = attention.setPreviewChat;
   useEffect(() => {
     setPreviewChat({ sessionId: null });
     return () => setPreviewChat(null);

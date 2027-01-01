@@ -16,7 +16,7 @@ import { PRODUCT_NAME } from "@/app/product-name";
 /** What a chat's tab says before its name: its owner is needed (`needsYou`), or its agent is at work (`running`). */
 export type ChatTabState = "running" | "needsYou";
 
-/** The marks of `ChatTabState`. Not the sidebar's unseen dot, and not the "•" other apps show for unread. */
+/** The marks of `ChatTabState`. Not the dot of a flagged chat in the sidebar, and not the "•" other apps show for unread. */
 export const CHAT_TAB_MARKS: Readonly<Record<ChatTabState, string>> = { running: "(…)", needsYou: "(!)" };
 
 /** A title as the tab shows it: the name (on one line), then the product's; the product's alone without a name. */

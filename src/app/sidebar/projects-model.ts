@@ -21,9 +21,8 @@ export type TabProject = ListProject & {
   execution?: SessionExecutionWire;
   /** The sessions whose status marks it, each with its execution. */
   activeSessions?: ReadonlyArray<{ id: string; execution: SessionExecutionWire }>;
-  /** It holds a main chat the user hasn't seen, or one with something for them to do. */
-  unseen?: boolean;
-  todo?: boolean;
+  /** It holds a chat that is flagged for the user. */
+  flagged?: boolean;
 };
 
 /** Where a name looked for is in a project's name or its repository's: its start and end, for the line to set it apart. */
@@ -102,18 +101,15 @@ const ASKING: ReadonlySet<SessionIndicatorKind> = new Set(["question", "question
 
 /**
  * What a project's line shows in its last place of the user's own work (as a closed project's row in the
- * session list shows it): a question first, then work, then something unseen; an archive under way instead of all of
- * them. `unseen` says whether the unseen mark may show at all: the tab passes false while the user has nothing
- * unseen (the bell's count), which is fresher than the project's own flag after a chat is seen.
+ * session list shows it): a question first, then a flagged chat, then work; an archive under way instead of all of them.
  */
-export function projectMark(project: TabProject, unseen: boolean): "archiving" | "asking" | "todo" | "working" | "unseen" | null {
+export function projectMark(project: TabProject): "archiving" | "asking" | "flagged" | "working" | null {
   if (project.archive?.status === "pending") return "archiving";
   const sessions = project.activeSessions ?? (project.execution ? [{ id: project.id, execution: project.execution }] : []);
   const kinds = sessions.map((session) => groupIndicatorKind(sessionExecutionOf(session)));
   if (kinds.some((kind) => ASKING.has(kind))) return "asking";
-  if (project.todo) return "todo";
-  if (kinds.some((kind) => WORKING.has(kind))) return "working";
-  return unseen && project.unseen ? "unseen" : null;
+  if (project.flagged) return "flagged";
+  return kinds.some((kind) => WORKING.has(kind)) ? "working" : null;
 }
 
 /** A name looked for, as the tab compares it: trimmed, in lower case. */

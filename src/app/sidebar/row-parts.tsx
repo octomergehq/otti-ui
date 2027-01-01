@@ -12,7 +12,8 @@
  * the capitals beside it (`list-caps`, list.css).
  *
  * On a touch screen the row's menu button always shows, at the row's end, and every mark keeps its place one button further
- * in (`--row-menu`, set by the list).
+ * in (`--row-menu`, set by the list). A row with a second line under its name has both in the middle of its first
+ * (`--row-middle`, `NOTED_ROW`).
  */
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { ArrowUp, Bot, ChevronRight, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
@@ -23,6 +24,11 @@ import { QUIET_TEXT, TONE } from "./tones";
 
 /** The list's width of a column: an icon's cell and the space to its name. */
 export const COLUMN = 24;
+/** The element that scrolls the sidebar's chats. The scrollbar's thumb keeps one colour: one set on hover would restyle every row, as
+ * its custom property is inherited. */
+export const LIST_SURFACE =
+  "relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-[max(0.625rem,env(safe-area-inset-bottom))] max-md:overflow-x-hidden max-md:pb-20 [--row-menu:0px] touch:[--row-menu:30px] scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/20";
+
 /** An icon before a name. Its drawing leaves a part of its box free: at 16 px, with this line, its circle or its folder is
  * 14.5 px wide, which beside a project's 14 px tile, a filled square, looks the same size. */
 export const ROW_ICON = "size-4 stroke-[1.75]";
@@ -118,6 +124,11 @@ export const ROW_HEIGHT = {
   quiet: "h-7 touch:h-9",
   more: "h-6 touch:h-9",
 } as const;
+
+/** The height of a session's row that has more under its name (`RowNote`, SessionRow.tsx), whose first line stays as tall as a
+ * row: its first item is `FIRST_LINE`. */
+export const NOTED_ROW = "flex-wrap [--row-middle:14px] touch:[--row-middle:18px]";
+export const FIRST_LINE = cn("w-0 shrink-0", ROW_HEIGHT.session);
 
 /** A row's frame: one line, 12 px text (a group's name sets its own 12.5 px), 14 px on a phone, the list's hover, the keyboard's ring.
  * The size is the row's own, so a row looks the same in the list, on the branch page and on the team page. */
@@ -241,7 +252,7 @@ export function Mark({
   return (
     <span
       className={cn(
-        "absolute top-1/2 z-[1] flex h-4 -translate-y-1/2 items-center",
+        "absolute top-[var(--row-middle,50%)] z-[1] flex h-4 -translate-y-1/2 items-center",
         align === "center" ? "justify-center" : align === "end" ? "justify-end" : "justify-start",
         !interactive && "pointer-events-none",
         last && "mouse:group-hover/row:invisible mouse:group-focus-visible/row:invisible mouse:group-data-[menu=open]/row:invisible",
@@ -268,12 +279,12 @@ export function ownClick<E extends { currentTarget: Element; target: EventTarget
  * icon on the row's own background, darkening under the pointer and while its menu is open (the boxed white
  * buttons outweighed the row they sit on). */
 export const HOVER_BUTTON =
-  "absolute right-[2px] top-1/2 z-[2] flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[5px] text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-slate-300 dark:hover:bg-foreground/[0.12] dark:hover:text-foreground invisible mouse:group-hover/row:visible mouse:group-focus-visible/row:visible mouse:group-data-[menu=open]/row:visible data-[state=open]:visible touch:visible touch:size-7 [&_svg]:size-3.5";
+  "absolute right-[2px] top-[var(--row-middle,50%)] z-[2] flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[5px] text-slate-600 transition-colors hover:bg-foreground/[0.08] hover:text-foreground data-[state=open]:bg-foreground/[0.08] data-[state=open]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 dark:text-slate-300 dark:hover:bg-foreground/[0.12] dark:hover:text-foreground invisible mouse:group-hover/row:visible mouse:group-focus-visible/row:visible mouse:group-data-[menu=open]/row:visible data-[state=open]:visible touch:visible touch:size-7 [&_svg]:size-3.5";
 
-/** The unseen dot of a chat: a result the user hasn't seen, or a question they haven't opened. On its icon's top-left
- * corner, ringed in the list's background as the git mark's dot is, or in the icon's place where it has none. */
-export function UnseenMark({ onIcon }: { onIcon: boolean }) {
-  return <span aria-hidden="true" className={cn("size-1.5 rounded-full bg-cyan-600 dark:bg-cyan-400", onIcon && "absolute top-0 left-0 z-[1] ring-[1.5px] ring-background")} />;
+/** The dot of a flagged chat, which the user is to open. On its icon's top-left corner, ringed in the list's background as the
+ * git mark's dot is, or in the icon's place where it has none. */
+export function FlagMark({ onIcon }: { onIcon: boolean }) {
+  return <span aria-hidden="true" className={cn("inline-block size-1.5 shrink-0 rounded-full bg-cyan-600 dark:bg-cyan-400", onIcon && "absolute top-0 left-0 z-[1] ring-[1.5px] ring-background")} />;
 }
 
 /** The owner's initial on a teammate's session: before the git mark; the user's own rows have none. */
@@ -351,7 +362,7 @@ export function GitMarkView({ mark }: { mark: BranchGitMark }) {
  * violet question while one of them waits for the user's answer; else the cyan spinner while one of them runs, so a
  * session whose own agent finished doesn't look finished while its sub-agents work; else the cyan bot, while they wait
  * or are paused. That others run while one asks is in its label alone: a dot for it on the question looks like the dot
- * of an unread chat. Grey on a teammate's session. On a closed row only; a click opens the way to every one of them
+ * of a flagged chat. Grey on a teammate's session. On a closed row only; a click opens the way to every one of them
  * (`groupsToWork`).
  */
 export function SubagentsMarkButton({

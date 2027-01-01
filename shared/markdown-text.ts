@@ -11,7 +11,7 @@
  * - `parseMarkdown`: the syntax tree, for a renderer of its own (the question
  *   email's HTML part).
  * - `quickTree`: the same tree for a text that has one in a moment, such as a
- *   to-do's words on one line (src/components/ui/inline-markdown.tsx).
+ *   question on one line (src/components/ui/inline-markdown.tsx).
  */
 import { Lexer, type Token } from "marked";
 import { fromMarkdown } from "mdast-util-from-markdown";

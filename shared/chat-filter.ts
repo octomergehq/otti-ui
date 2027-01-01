@@ -1,7 +1,7 @@
 /**
  * The list's filter: which conversations the sidebar lists, by their main
- * chat's title, whether it is unseen, whether the user saved a draft
- * in it, what their agents do, the pull request of their branch, their
+ * chat's title, whether they need the user, whether the user saved a draft
+ * in them, what their agents do, the pull request of their branch, their
  * project, their branch's name, and when they were last active or created. A
  * small query language shared by the sidebar, whose head and View build it and
  * where it can be written, whose sections have rules in it
@@ -11,14 +11,12 @@
  *   bug, "fix the bug"   the main chat's title contains the text, ignoring
  *                        case
  *   needs-you            the user's own conversation that is theirs to act
- *                        on: it has a to-do for them that is due, an agent of
- *                        it asked them something, its recovery waits for them,
- *                        or it failed and they haven't opened it (also
+ *                        on: it is flagged, an agent of it asked them
+ *                        something, or its recovery waits for them (also
  *                        is:needs-you); never a teammate's
- *   done                 a conversation that stands in Done: it has nothing
- *                        left for the user (also is:done)
- *   unseen, seen         unseen or seen chats (also is:unseen, is:seen,
- *                        is:unread, is:read)
+ *   flagged              the first of these alone (also is:flagged)
+ *   snoozed              one that will need them once something that they
+ *                        snoozed is back (also is:snoozed)
  *   draft                a chat of the conversation, the main chat or a
  *                        subagent, has the user's saved draft (also
  *                        is:draft)
@@ -77,10 +75,7 @@ export type ChatPeriod = (typeof CHAT_PERIODS)[number];
 /** One word of a filter: what isn't `not`, `and` or `or`. */
 export type ChatFilterTerm =
   | { type: "text"; text: string }
-  | { type: "needs-you" }
-  | { type: "done" }
-  | { type: "unseen" }
-  | { type: "draft" }
+  | { type: "needs-you" | "flagged" | "snoozed" | "draft" }
   | { type: "status"; status: ChatStatus }
   | { type: "review"; state: ChatReviewState }
   /** Null: no project. */
@@ -110,18 +105,10 @@ const WORD = /^[^\s()&|"]+/;
 const FIELD = /^(pr|project|branch|active|created):/i;
 const OPERATORS = new Set(["and", "or", "not"]);
 const STATES = new Map<string, ChatFilter>([
-  ["needs-you", { type: "needs-you" }],
-  ["is:needs-you", { type: "needs-you" }],
-  ["done", { type: "done" }],
-  ["is:done", { type: "done" }],
-  ["unseen", { type: "unseen" }],
-  ["is:unseen", { type: "unseen" }],
-  ["is:unread", { type: "unseen" }],
-  ["seen", { type: "not", operand: { type: "unseen" } }],
-  ["is:seen", { type: "not", operand: { type: "unseen" } }],
-  ["is:read", { type: "not", operand: { type: "unseen" } }],
-  ["draft", { type: "draft" }],
-  ["is:draft", { type: "draft" }],
+  ...(["needs-you", "flagged", "snoozed", "draft"] as const).flatMap((type): Array<[string, ChatFilter]> => [
+    [type, { type }],
+    [`is:${type}`, { type }],
+  ]),
   ...CHAT_STATUSES.flatMap((status): Array<[string, ChatFilter]> => [
     [status, { type: "status", status }],
     [`is:${status}`, { type: "status", status }],
@@ -134,7 +121,7 @@ function wordToken(raw: string): Token {
   const state = STATES.get(word);
   if (state) return { kind: "term", filter: state };
   if (word.startsWith("is:"))
-    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:needs-you, is:done, is:unseen, is:seen, is:draft, is:asking, is:running, is:waiting, is:stopped or is:finished, or quote it to search for it`);
+    throw new FilterSyntaxError(`Unknown filter "${raw}": use is:needs-you, is:flagged, is:snoozed, is:draft, is:asking, is:running, is:waiting, is:stopped or is:finished, or quote it to search for it`);
   return { kind: "term", filter: { type: "text", text: raw } };
 }
 
@@ -321,7 +308,7 @@ export function formatChatFilter(filter: ChatFilter | null): string {
     const write = (own: number, text: string) => (own < outer ? `(${text})` : text);
     switch (node.type) {
       case "not":
-        return node.operand.type === "unseen" ? "seen" : write(PRECEDENCE.not, `not ${format(node.operand, PRECEDENCE.not)}`);
+        return write(PRECEDENCE.not, `not ${format(node.operand, PRECEDENCE.not)}`);
       case "and":
       case "or":
         return write(PRECEDENCE[node.type], node.operands.map((operand) => format(operand, PRECEDENCE[node.type])).join(node.type === "and" ? " " : " or "));
@@ -341,19 +328,9 @@ function termsOf(filter: ChatFilter | null): ChatFilterTerm[] {
 }
 const mentions = (filter: ChatFilter | null, ...types: ChatFilterTerm["type"][]) => termsOf(filter).some((term) => types.includes(term.type));
 
-/** Whether the filter depends on what the user has seen. */
-export function chatFilterUsesSeen(filter: ChatFilter | null): boolean {
-  return mentions(filter, "unseen", "needs-you", "done");
-}
-
-/** Whether the filter asks which chats are done. */
-export function chatFilterUsesDone(filter: ChatFilter | null): boolean {
-  return mentions(filter, "done");
-}
-
-/** Whether the filter asks where chats stand: which are done, or which need the user. */
-export function chatFilterUsesStanding(filter: ChatFilter | null): boolean {
-  return mentions(filter, "needs-you", "done");
+/** Whether the filter asks which chats need the user, or will. */
+export function chatFilterUsesNeeds(filter: ChatFilter | null): boolean {
+  return mentions(filter, "needs-you", "flagged", "snoozed");
 }
 
 /** Whether the filter depends on the user's drafts. */
@@ -378,7 +355,7 @@ export function chatFilterPeriods(filter: ChatFilter | null): Set<ChatPeriod> {
 
 /** The agent statuses the filter depends on. */
 export function chatFilterStatuses(filter: ChatFilter | null): Set<ChatStatus> {
-  return new Set(termsOf(filter).flatMap((term): ChatStatus[] => (term.type === "status" ? [term.status] : term.type === "needs-you" ? ["asking", "stopped"] : [])));
+  return new Set(termsOf(filter).flatMap((term): ChatStatus[] => (term.type === "status" ? [term.status] : term.type === "needs-you" || term.type === "snoozed" ? ["asking", "stopped"] : [])));
 }
 
 /** Whether the filter depends on what the agents do. */
@@ -407,10 +384,10 @@ export function anyOfChatFilters(filters: ReadonlyArray<ChatFilter | null | unde
  */
 export type ChatFilterFacts = {
   name: string | null;
-  /** The user's to act on (`needs-you`): never a teammate's. */
+  /** The user's to act on (`needs-you`), flagged, or snoozed: never a teammate's. */
   needsYou: boolean;
-  done: boolean;
-  unseen: boolean;
+  flagged: boolean;
+  snoozed: boolean;
   draft: boolean;
   statuses: ReadonlySet<ChatStatus>;
   /** The review of its branch, as its row shows it: null for none, as for a primary branch and a chat on no branch. */
@@ -438,10 +415,10 @@ export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFa
       return !!facts.name?.toLowerCase().includes(filter.text.toLowerCase());
     case "needs-you":
       return facts.needsYou;
-    case "done":
-      return facts.done;
-    case "unseen":
-      return facts.unseen;
+    case "flagged":
+      return facts.flagged;
+    case "snoozed":
+      return facts.snoozed;
     case "draft":
       return facts.draft;
     case "status":
@@ -468,7 +445,7 @@ export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFa
 /** The execution facts the statuses read (shared/session-execution.ts `SessionExecution`). */
 type StatusFacts = { status: string; waitKind?: string; pauseReason?: string; requests?: number; aside?: object };
 
-/** Whether one session's agent asks its owner something that they didn't put aside. */
+/** Whether one session's agent asks its owner something that they didn't snooze. */
 export const executionAsks = (execution: StatusFacts): boolean => (execution.requests ?? 0) > 0 || (execution.status === "waiting" && execution.waitKind === "interactive");
 
 /** Whether one session's agent waits for its owner: it asked them something, or its recovery is theirs to start. */
@@ -479,7 +456,7 @@ export function executionNeedsOwner(execution: StatusFacts): boolean {
 /**
  * The statuses one session's execution counts for, as the server's SQL
  * (`STATUS_SQL`) reads them from runtime facts:
- * asking while requests to the user are open, also those they put aside; running while it works,
+ * asking while requests to the user are open, also those they snoozed; running while it works,
  * starts, stops or recovers; waiting on a wait it ends by itself; stopped
  * after a Stop, a model failure or a recovery that waits for its owner;
  * finished when its last run completed and it asks nothing. `finished` counts for a

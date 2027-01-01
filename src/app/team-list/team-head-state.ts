@@ -1,7 +1,7 @@
 /**
  * The team page's head: Asking and Running, a member in Whose's place, More (Waiting,
  * Stopped, Done and a name) and the grouping (by repository, member, branch or status) with the order. Remembered on
- * the device for each team, as the sidebar's head is (`r5d:list-head`). There is no Unseen: what is unseen is each
+ * the device for each team, as the sidebar's head is (`r5d:list-head`). There is no Flagged: what is flagged is each
  * member's own; nor drafts, which are their owners' too. The filter it makes is the sidebar's
  * (`statusFilter`, head-state.ts), which the server reads.
  */

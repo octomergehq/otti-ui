@@ -6,7 +6,7 @@
  * The list's request (`getSessionList`) brings the sections themselves, so that the list can show some that aren't saved
  * yet. In its answer a section is a group like a project's, by the key `sectionGroupKey` gives it.
  */
-import { CHAT_FILTER_MAX_LENGTH, chatFilterUsesDone, formatChatFilter, parseChatFilter, type ChatFilter } from "./chat-filter";
+import { CHAT_FILTER_MAX_LENGTH, formatChatFilter, parseChatFilter, type ChatFilter } from "./chat-filter";
 
 export const SECTIONS_MAX = 12;
 export const SECTION_ID_MAX_LENGTH = 40;
@@ -19,11 +19,6 @@ export const REST_SECTION = "rest";
 /** What becomes of the chats no rule fits: they stay in their folders and projects (`project`), are one list (`time`), or
  * are left out (null). */
 export type SectionsRest = "project" | "time" | null;
-
-/** The group of the chats that are done in the sidebar's list, and what the open chat's place is called while it was opened
- * there: no section can have either as its ID or its group. */
-export const DONE_GROUP = "done";
-export const KEPT_DONE = "~done";
 
 export type SidebarSection = { id: string; rule: string };
 /** The sections in their order, which decides where a chat that fits several is. */

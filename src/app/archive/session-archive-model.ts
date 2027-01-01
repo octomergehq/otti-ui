@@ -60,13 +60,13 @@ export function archivedWhen(archive: Pick<SessionArchiveView, "archivedAt" | "a
 
 /**
  * Refreshes what an archive or unarchive changes: every list of sessions (the sidebar's list and the session table
- * share `getRecentChats`), the unseen chats, the projects' counts, the chats' pages (their notice and header), the
+ * share `getRecentChats`), Needs you, the projects' counts, the chats' pages (their notice and header), the
  * Archived page, the pins (archiving unpins), and the teams' pages, which list their own chats. The change feed refreshes
  * them too, a moment later.
  */
 export function refreshAfterSessionArchive() {
   return Promise.all(
-    [["getRecentChats"], ["getUnseenChats"], ["getProjects"], ["getProject"], ["getProjectChats"], ["getWorkspaceSessions"], ["getArchivedSessions"], ["getChatSession"], ["getSettings"], ["getTeamWork"], ["getTeamArchive"]].map(
+    [["getRecentChats"], ["getNeedsYou"], ["getProjects"], ["getProject"], ["getProjectChats"], ["getWorkspaceSessions"], ["getArchivedSessions"], ["getChatSession"], ["getSettings"], ["getTeamWork"], ["getTeamArchive"]].map(
       (queryKey) => queryClient.invalidateQueries({ queryKey }),
     ),
   );

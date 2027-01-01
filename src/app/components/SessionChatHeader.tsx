@@ -31,6 +31,7 @@ import type { WorkItem } from "../../../shared/work-items";
 import { ChatActionsMenu, type ChatMenuChat, type ChatMenuSubagent } from "./ChatActionsMenu";
 import { ArchivedChip } from "@/app/archive/session-archive";
 import { getMobileChatHeaderSessionName, type ChatHeaderSessionLink } from "./MobileChatHeader";
+import { useNeedsYouChats } from "@/app/needs-you/needs-you";
 import { useOwnChatRows } from "@/app/chat/own-chat-rows";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
 import { buildSessionFamilies, subagentActivity, subagentLocation, type SessionFamilyRow } from "./session-family";
@@ -145,6 +146,7 @@ function OwnChatHeader({
   const project = projects.find((candidate) => candidate.id === (target?.type === "project" ? target.projectId : projectId));
   const projectNames = useMemo(() => new Map(projects.map((candidate) => [candidate.id, candidate.slug])), [projects]);
   const name = getMobileChatHeaderSessionName(chat);
+  const { chats: needs } = useNeedsYouChats();
   // A chat that isn't there, in a project the user doesn't have (any more): its address leads nowhere, nor do the branch's views.
   const nowhere = !session && !!projectsQuery.data && !project;
   const navigation = nowhere ? null : resolveChatHeaderBranchNavigation({
@@ -266,6 +268,7 @@ function OwnChatHeader({
         placement={preview ? "dialog" : "page"}
         leading={leading}
         title={name}
+        flagged={needs.get(sessionId)?.flagged}
         titleMark={sessionArchive ? <ArchivedChip archive={sessionArchive} /> : undefined}
         context={
           navigation ? (

@@ -4,7 +4,7 @@
  *
  * `useProjectMenu` returns the items, for a `RowMenu` (a dropdown, or a phone's sheet) or a `DropdownMenuContent`, and
  * the dialogs, which the caller renders outside the menu, since a menu's content leaves when it closes (as the
- * branch's `useBranchMenu` does). A live project has Mark all as seen while one of its sessions is unseen, Pin
+ * branch's `useBranchMenu` does). A live project has Pin
  * or Unpin, Change icon… and Share…, then Archive project… and Delete project…; an archived one has Unarchive project… and Delete
  * project… (the archive dialogs). Inside the desktop app a live project also has its folder on this computer (`local`:
  * Reveal in Finder and Copy path), which each menu places itself. What can't be done now is disabled with its reason
@@ -15,7 +15,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "@richie-router/react";
-import { Archive, ArchiveRestore, CheckCheck, Loader2, Palette, Pin, PinOff, Share2, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Loader2, Palette, Pin, PinOff, Share2, Trash2 } from "lucide-react";
 import { api, isErrorResponse, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,6 @@ import { useArchiveDialogs } from "@/app/archive/archive-dialogs";
 import { isArchivedProject } from "@/app/archive/archive-model";
 import { ShareDialog } from "@/app/teams/share-dialog";
 import { useSidebarPins } from "@/app/components/sidebar-pins";
-import { useChatAttention } from "@/app/components/chat-attention";
 import { ProjectDeletionRemoteNotice } from "@/app/components/SshRemoteSetup";
 import { deletionRetryText, sendDeletion } from "@/app/components/projects-sidebar-deletion";
 import { MenuItem, MenuSeparator } from "@/app/sidebar/menu";
@@ -38,8 +37,7 @@ import { ProjectIconDialog } from "./ProjectIconDialog";
 export type ProjectMenuTarget = { id: string; slug: string; archive?: { status: "pending" | "archived" } | null; team?: { slug: string; role: "admin" | "member" } | null };
 
 export type ProjectMenu = {
-  /** Mark all as seen (while one of its sessions is unseen), Pin or Unpin, Change icon… and Share…: a live project's; null
-   * for an archived one. */
+  /** Pin or Unpin, Change icon… and Share…: a live project's; null for an archived one. */
   live: ReactNode;
   /** Archive project… and Delete project…, or an archived project's Unarchive project… and Delete project…. */
   archiveDelete: ReactNode;
@@ -66,7 +64,6 @@ export function useProjectMenu({
   shareHint?: ReactNode;
 }): ProjectMenu {
   const pins = useSidebarPins();
-  const attention = useChatAttention();
   const openArchiveDialog = useArchiveDialogs();
   const [dialog, setDialog] = useState<"icon" | "share" | "delete" | null>(null);
   const localShown = useLocalFoldersShown();
@@ -76,11 +73,6 @@ export function useProjectMenu({
   const managed = !project.team || project.team.role === "admin";
   const live = archived ? null : (
     <>
-      {attention.hasUnseenIn(project.id) ? (
-        <MenuItem icon={<CheckCheck />} onSelect={() => attention.markAllSeen(project.id)}>
-          Mark all as seen
-        </MenuItem>
-      ) : null}
       {pins ? (
         <MenuItem icon={pinned ? <PinOff /> : <Pin />} onSelect={() => pins.toggleProjectPin(project.id)}>
           {pinned ? "Unpin" : "Pin"}

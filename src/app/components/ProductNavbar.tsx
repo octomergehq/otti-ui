@@ -6,6 +6,7 @@ import { BackButton } from "@/app/components/MobileChatHeader";
 import { SessionChatHeader } from "@/app/components/SessionChatHeader";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
 import { signInReturn } from "@/app/sign-in-return";
+import { useChatJob } from "@/app/chat/chat-job";
 import { useNeedsYou } from "@/app/sidebar/NeedsYou";
 import logoPath from "../../../styles/logos/logo.svg";
 import { SharedSessionHeader } from "@/app/teams/shared-session-header";
@@ -67,7 +68,9 @@ export function ProductNavbar({
   onBack,
   showSignIn = true,
 }: ProductNavbarProps) {
-  const { others } = useNeedsYou({ openChatId: sessionId, enabled: isLoggedIn });
+  // A sub-agent's page is one of its chat's, which is what counts.
+  const job = useChatJob(sessionId ?? "", isLoggedIn);
+  const { others } = useNeedsYou({ openChatId: job?.rootSessionId ?? sessionId, enabled: isLoggedIn });
   const [isScrolled, setIsScrolled] = useState(false);
   const showChatHeader = showAppContextHeader && Boolean(sessionId);
   // Every page of a branch has the branch header: a chat's, or the branch's own on
@@ -82,7 +85,7 @@ export function ProductNavbar({
   // button; several (Google, Apple and GitHub on r5d.dev) open the /signin chooser.
   const providers = useSignInProviders(signInShown);
   const onlyChoice = onlySignInChoice(providers.data);
-  // The phone's way back counts what the user has to do in other chats.
+  // The phone's way back counts the other chats that need the user.
   const needsYou = isLoggedIn ? others : 0;
 
   useEffect(() => {
