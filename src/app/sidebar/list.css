@@ -51,20 +51,23 @@
   bottom: 0;
 }
 
-/* A chat swiped to the left on a phone (row-swipe.tsx) goes as far as the finger does, with its buttons at its end, outside its
-   box: nothing is cut there meanwhile, though it may be a row that is near or animates (below). */
-.session-list-rows > [data-list-row][data-row-key][data-swiped] {
-  contain: none;
-  content-visibility: visible;
+/* A row swiped to the left on a phone (row-swipe.tsx), a chat's or a to-do's of Needs you, goes as far as the finger does, with
+   its buttons at its end, outside its box: nothing of a chat's is cut there meanwhile, though it may be a row that is near or
+   animates (below). */
+[data-row-key][data-swiped] {
   translate: calc(-1 * var(--swiped, 0px));
 }
-.session-list-rows > [data-swiped]:not([data-swiping]) {
+[data-row-key][data-swiped]:not([data-swiping]) {
   transition: translate 200ms ease-out;
 }
 @media (prefers-reduced-motion) {
-  .session-list-rows > [data-swiped]:not([data-swiping]) {
+  [data-row-key][data-swiped]:not([data-swiping]) {
     transition: none;
   }
+}
+.session-list-rows > [data-list-row][data-row-key][data-swiped] {
+  contain: none;
+  content-visibility: visible;
 }
 
 /* A row near the list's own view is never skipped, wherever the list is: the phone's sidebar comes back with its rows

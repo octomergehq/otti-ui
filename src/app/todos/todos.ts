@@ -207,7 +207,7 @@ async function snooze(entry: TodoEntry, until: Date | null, undo = false) {
 }
 
 /** Ticks an entry off. `tell`: false to tell its agent nothing, also where it waits for it. */
-export const finishTodo = (entry: TodoEntry, tell = true) => void finish(entry, tell);
+export const finishTodo = (entry: TodoEntry, tell = true) => finish(entry, tell);
 /** Takes a to-do off the list that the user won't do. */
 export const deleteTodo = (entry: TodoEntry) => void remove(entry);
 /** Sends the agent of a to-do what the user writes to it, and says whether it got it. The same `requestId` again is the same
@@ -231,4 +231,4 @@ export async function replyToTodo(entry: TodoEntry, message: string, requestId: 
 /** Puts an entry away until then. */
 export const snoozeTodo = (entry: TodoEntry, until: Date) => void snooze(entry, until);
 /** Brings a snoozed entry back now. */
-export const bringTodoBack = (entry: TodoEntry) => void snooze(entry, null);
+export const bringTodoBack = (entry: TodoEntry) => snooze(entry, null);

@@ -62,6 +62,7 @@ import { folderGroupKey, folderOfGroup, type SidebarFolder } from "../../../shar
 import { chatFilterPeriods, chatFilterUsesDraft, chatFilterUsesReview, chatFilterUsesSeen, chatFilterUsesStatus, formatChatFilter, type ChatFilter } from "../../../shared/chat-filter";
 import { listedBranchRow, UNKNOWN_BRANCH_ROW, type BranchRowState } from "./branch-state";
 import { ChatsHead } from "./ChatsHead";
+import { ChatSwipe } from "./chat-swipe";
 import { upToField, useFindKey } from "./FindField";
 import { FolderRow } from "./FolderRow";
 import { filterCount, listFilter, NOTHING_NARROWS, writtenFilter, type HeadChange, type HeadState } from "./head-state";
@@ -90,7 +91,6 @@ import { BranchHeadingRow, ElsewhereRow, NewProjectRow, QuietRow, SearchMessages
 import { ListCaption, ROW_ICON } from "./row-parts";
 import { scrollIntoScroller } from "@/lib/scroll";
 import { rowAge, rowAgeWords, useMinuteClock } from "./row-age";
-import { RowSwipe } from "./row-swipe";
 import { ListRowsProvider, type BranchFacts, type RowsContext } from "./rows-context";
 import { SessionRowView, type RowProject } from "./SessionRow";
 import { SkeletonRows } from "./SkeletonRows";
@@ -1184,7 +1184,7 @@ export function SessionList({
           </ListRowsProvider>
         </div>
       </div>
-      {phone ? <RowSwipe list={surface} rows={rowByKey} families={ownFamilies} /> : null}
+      {phone ? <ChatSwipe list={surface} rows={rowByKey} families={ownFamilies} /> : null}
       {preview.element}
     </>
   );

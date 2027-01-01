@@ -9,6 +9,9 @@ import { SNOOZE_MAX_DAYS, type TodoEntry } from "../../../shared/user-todos";
 import { backWords, clockTime, localInput, snoozeTimes } from "./times";
 import { snoozeTodo } from "./todos";
 
+/** Opens the menu of the clock in an entry's row, as a tap on it does. */
+export const openSnooze = (row: HTMLElement) => row.querySelector<HTMLElement>("[data-snooze]")?.click();
+
 /** The clock of an entry, with its menu. `row`: what takes the focus back once the menu closes. */
 export function SnoozeButton({ entry, row, className }: { entry: TodoEntry; row: RefObject<HTMLElement | null>; className: string }) {
   const menu = useRowMenu(row);
@@ -18,6 +21,7 @@ export function SnoozeButton({ entry, row, className }: { entry: TodoEntry; row:
   const button = (
     <button
       type="button"
+      data-snooze=""
       aria-label={`Snooze “${markdownPlainText(entry.text)}”`}
       aria-haspopup="menu"
       title={entry.snoozedUntil ? `Snoozed ${backWords(entry.snoozedUntil, now)}` : "Snooze"}

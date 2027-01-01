@@ -17,6 +17,10 @@ export const ENTRY_BUTTON =
 const DOUBLE_CLICK_MS = 500;
 const DOUBLE_CLICK_PX = 12;
 let ticked = { at: -Infinity, x: 0, y: 0 };
+/** Remembers the click that ticked an entry off. One by a key has no place. */
+export const tickedAt = (event: MouseEvent) => {
+  if (event.detail > 0) ticked = { at: performance.now(), x: event.clientX, y: event.clientY };
+};
 /** Drops that second click, over a list of entries: its `onClickCapture`. */
 export function dropDoubleClick(event: MouseEvent) {
   // A click by a key (`detail` 0) is on what has the focus.
@@ -35,8 +39,8 @@ export function TodoCircle({ entry, className }: { entry: TodoEntry; className?:
     <button
       type="button"
       onClick={(event) => {
-        if (event.detail > 0) ticked = { at: performance.now(), x: event.clientX, y: event.clientY };
-        finishTodo(entry);
+        tickedAt(event);
+        void finishTodo(entry);
       }}
       // A key held down ticks one off, not all.
       onKeyDown={(event) => event.repeat && event.preventDefault()}
@@ -62,16 +66,16 @@ export function TodoMenuButton({ entry, row }: { entry: TodoEntry; row: RefObjec
   if (!menu.mounted) return button;
   return (
     <RowMenu open={menu.open} onOpenChange={menu.onOpenChange} label={label} contentClassName="w-60" trigger={button}>
-      <MenuItem icon={entry.continues ? <MessageCircleCheck /> : <CircleCheck />} onSelect={() => finishTodo(entry)}>
+      <MenuItem icon={entry.continues ? <MessageCircleCheck /> : <CircleCheck />} onSelect={() => void finishTodo(entry)}>
         {tickWords(entry)}
       </MenuItem>
       {entry.continues ? (
-        <MenuItem icon={<MessageCircleOff />} onSelect={() => finishTodo(entry, false)}>
+        <MenuItem icon={<MessageCircleOff />} onSelect={() => void finishTodo(entry, false)}>
           Mark as done without telling the agent
         </MenuItem>
       ) : null}
       {entry.snoozedUntil ? (
-        <MenuItem icon={<BellRing />} onSelect={() => bringTodoBack(entry)}>
+        <MenuItem icon={<BellRing />} onSelect={() => void bringTodoBack(entry)}>
           Bring back now
         </MenuItem>
       ) : null}

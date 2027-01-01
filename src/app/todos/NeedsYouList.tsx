@@ -1,9 +1,10 @@
 /**
  * Needs you: the user's to-do list, in the place of their chats while its button is on. It is a tree, as theirs is: a chat stands
  * in it once, and under it what they have to do in it, in its agent's words, also what an agent asks there. A to-do's circle
- * ticks it off, its arrow replies to its agent, its clock snoozes it, and the rest of it is its link to the chat. The chat with the
- * newest is first, unless an agent ordered them; the snoozed ones stand under them all, closed, the next to come back first. A chat's arrow folds its to-dos away, and then says how many
- * there are. The field over it finds a to-do by its words, its chat's name or its project's.
+ * ticks it off, its arrow replies to its agent, its clock snoozes it, and the rest of it is its link to the chat; on a phone a swipe
+ * uncovers what its circle and its clock do (todo-swipe.tsx). The chat with the newest is first, unless an agent ordered them; the
+ * snoozed ones stand under them all, closed, the next to come back first. A chat's arrow folds its to-dos away, and then says how
+ * many there are. The field over it finds a to-do by its words, its chat's name or its project's.
  */
 import { useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "@richie-router/react";
@@ -34,6 +35,7 @@ import { SnoozeButton } from "./SnoozeMenu";
 import { backShort, backWords } from "./times";
 import { dropDoubleClick, ENTRY_BUTTON, TodoCircle, TodoMenuButton } from "./TodoParts";
 import { useTodoReply } from "./TodoReply";
+import { TodoSwipe } from "./todo-swipe";
 import { byPlace, sessionDestination, useTodos } from "./todos";
 
 const NO_NAME = "New Chat";
@@ -140,7 +142,7 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
       ) : (
         <div className="flex shrink-0 px-2 pt-1.5 pb-0.5">{find}</div>
       )}
-      <div ref={list} id={listId} onClickCapture={dropDoubleClick} onKeyDown={onKeyDown} onFocus={onFocus} className={cn(LIST, "min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-3 max-md:pb-20")}>
+      <div ref={list} id={listId} onClickCapture={dropDoubleClick} onKeyDown={onKeyDown} onFocus={onFocus} className={cn(LIST, "min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-1 pb-3 max-md:overflow-x-hidden max-md:pb-20")}>
         {due.length ? (
           <ul aria-label="To do" className="space-y-2 touch:space-y-3">
             {due.map(chat)}
@@ -168,6 +170,7 @@ export function NeedsYouList({ phone, finds, activeSessionId, onClose }: { phone
           </div>
         ) : null}
       </div>
+      {phone ? <TodoSwipe list={list} entries={entries} /> : null}
     </section>
   );
 }
@@ -249,7 +252,7 @@ function Entry({ entry, now }: { entry: TodoEntry; now: Date }) {
   };
   return (
     <li data-row="todo">
-      <div className={cn(ROW, "items-start gap-1.5 py-[5px] pr-2.5 pl-[calc(var(--inset)+22px)] text-xs leading-[18px] has-[:focus-visible]:bg-muted has-[[data-state=open]]:bg-muted touch:gap-0 touch:py-2.5 touch:pr-0 touch:pl-[calc(var(--inset)+14px)] touch:text-sm touch:leading-5")}>
+      <div data-row-key={entry.id} className={cn(ROW, "items-start gap-1.5 py-[5px] pr-2.5 pl-[calc(var(--inset)+22px)] text-xs leading-[18px] has-[:focus-visible]:bg-muted has-[[data-state=open]]:bg-muted touch:gap-0 touch:py-2.5 touch:pr-0 touch:pl-[calc(var(--inset)+14px)] touch:text-sm touch:leading-5 max-md:touch-pan-y max-md:touch-pinch-zoom")}>
         <TodoCircle entry={entry} className="-my-px touch:-my-2 touch:-mr-0.5" />
         <div className="flex min-w-0 flex-1 gap-2 touch:flex-col touch:gap-0">
           <Link

@@ -1,31 +1,23 @@
 /**
- * A chat swiped to the left on a phone: its row goes along with the finger and uncovers at its end what D and E do on it
- * (SessionRow.tsx): Move to Done, or Bring back, and Archive. Let go past half of them, or after a flick, the row stays there
- * until one is tapped or something else is touched. Swiped on past `FAR_SHARE` of its width, Move to Done takes all the room
- * and is done as the finger lets go. Archiving always takes a tap: it makes a chat read-only.
+ * A list's row swiped to the left on a phone: it goes along with the finger and uncovers at its end what can be done with it, a
+ * chat (chat-swipe.tsx) or a to-do (todo-swipe.tsx). Let go past half of its buttons, or after a flick, the row stays there until
+ * one is tapped or something else is touched. Swiped on past `FAR_SHARE` of its width, its first button takes all the room and is
+ * done as the finger lets go, where it is one that takes no tap (`far`).
  *
- * A finger that goes up or down scrolls the list, and one that rests on a row takes it up (hold-drag.ts); to the right there is
- * nothing under a row. The browser leaves a finger that goes sideways on a row to the page (`touch-action`, list.css), and the
- * page keeps its moves (`preventDefault`). Chromium would let a quick swipe glide on otherwise, unseen, for a second or two, in
- * which the next tap only stops it: no click comes of it, on Archive or on Undo. Safari's own swipe between pages begins at the
+ * A finger that goes up or down scrolls the list, and one that rests on a chat takes it up (hold-drag.ts); to the right there is
+ * nothing under a row. The browser leaves a finger that goes sideways on a row to the page (its `touch-action`), and the page
+ * keeps its moves (`preventDefault`). Chromium would let a quick swipe glide on otherwise, unseen, for a second or two, in which
+ * the next tap only stops it: no click comes of it, on a button or on Undo. Safari's own swipe between pages begins at the
  * screen's edges, beside the rows.
  *
- * The list renders nothing for any of it: the row is moved by a style of its own (`--swiped`), and its buttons are rendered
- * into it from here.
+ * The list renders nothing for any of it: the row is moved by a style of its own (`--swiped`, list.css), and its buttons are
+ * rendered into it from here. Its rows are the elements with a `data-row-key`, and `group/row`.
  */
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { useSessionArchive } from "@/app/archive/session-archive";
-import type { SessionFamilies } from "@/app/components/session-family";
-import { doneNow } from "@/app/folders/folders";
-import { bringChatsBack, moveChatsToDone } from "@/app/todos/done-chats";
 import { cn } from "@/lib/utils";
 import { ASKED_BEFOREHAND, keepClick, STILL_PX } from "./hold-drag";
-import { sessionDisplayName, type OwnListSession } from "./list-data";
-import type { RowEntry } from "./list-model";
 import { useStableCallback } from "./list-stability";
-import { atWork } from "./subagent-tree";
-import { archivedForMe, toggleArchiveForMe } from "./TeammateSessionMenu";
 
 /** A finger goes sideways where it goes this many times as far across as up or down. */
 const ACROSS = 1.2;
@@ -41,8 +33,9 @@ const SLIDE_MS = 200;
 /** The list follows a change within this; a row that is still there then goes back. */
 const FOLLOWS_MS = 800;
 
-/** `width`: of its button, in px, for the words in Inter at 13 px. `far`: swiped on, it is done without a tap. */
-type SwipeAction = { label: string; width: number; far: boolean; run: () => Promise<unknown> };
+/** `width`: of its button, in px, for the words in Inter at 13 px. `far`: swiped on, it is done without a tap. `tap`: the one on its
+ * button. */
+export type SwipeAction = { label: string; icon?: ReactNode; width: number; far: boolean; run: (tap?: MouseEvent) => unknown };
 type Swiped = { row: HTMLElement; actions: readonly SwipeAction[]; /** One is being done. */ busy: boolean };
 const roomOf = (actions: readonly SwipeAction[]) => actions.reduce((sum, { width }) => sum + width, 0);
 
@@ -56,41 +49,31 @@ function makeRoom(row: HTMLElement | undefined) {
   for (const over of document.querySelectorAll<HTMLElement>("[data-over-list]")) over.toggleAttribute("data-aside", covers(over));
 }
 
-/** `list`: the element that scrolls. */
-export function RowSwipe({ list, rows, families }: { list: RefObject<HTMLElement | null>; rows: ReadonlyMap<string, RowEntry>; families: SessionFamilies<OwnListSession> }) {
-  const archive = useSessionArchive();
+/** `list`: the element that scrolls. `actionsOf`: what the row of a key uncovers, nothing where it isn't swiped. `rows`: what the list
+ * shows, another one whenever that changes. `label`: what a row's buttons are together. */
+export function RowSwipe({ list, rows, actionsOf: actionsFor, label }: { list: RefObject<HTMLElement | null>; rows: unknown; actionsOf: (key: string, row: HTMLElement) => SwipeAction[]; label: string }) {
   /** The rows with buttons: the one that is open, and those that go back over theirs. */
   const [swiped, setSwiped] = useState<readonly Swiped[]>([]);
   /** The row that is open, or goes along with the finger. */
   const open = useRef<Swiped | null>(null);
-
-  /** What a row uncovers. A sub-agent's has nothing: it goes where its chat goes. */
-  const actionsOf = useStableCallback((element: HTMLElement): SwipeAction[] => {
-    const row = rows.get(element.dataset.rowKey ?? "");
-    if (row?.kind !== "session" || row.nested || row.session.parentSessionId) return [];
-    const { session } = row, name = sessionDisplayName(session);
-    if (session.kind === "teammate") {
-      const away = archivedForMe(session);
-      return [{ label: away ? "Unarchive for me" : "Archive for me", width: away ? 132 : 116, far: false, run: async () => toggleArchiveForMe(session, name) }];
-    }
-    if (session.archive) return [{ label: "Unarchive", width: 92, far: false, run: () => archive.unarchive([session.id]) }];
-    const chat = [{ id: session.id, name, target: session.target }], done = session.done || doneNow(session.id);
-    // One at work stays in the list whatever is chosen, as a whole.
-    const works = [session, ...families.descendantsOf(session.id)].some(atWork);
-    return [
-      ...(done ? [{ label: "Bring back", width: 92, far: true, run: () => bringChatsBack(chat) }] : works ? [] : [{ label: "Move to Done", width: 104, far: true, run: () => moveChatsToDone(chat) }]),
-      { label: "Archive", width: 72, far: false, run: () => archive.archive([session.id]) },
-    ];
+  /** New chat makes room for a row of this list. Another list with swipes, such as the chats under Needs you, leaves it alone. */
+  const makesRoom = useRef(false);
+  const roomForOpen = useStableCallback(() => {
+    const row = open.current?.row;
+    if (row || makesRoom.current) makeRoom(row);
+    makesRoom.current = !!row;
   });
 
+  const actionsOf = useStableCallback((row: HTMLElement) => actionsFor(row.dataset.rowKey ?? "", row));
+
   /** Does one, from a button. */
-  const act = useRef<(on: Swiped, action: SwipeAction) => void>(() => {});
+  const act = useRef<(on: Swiped, action: SwipeAction, tap: MouseEvent) => void>(() => {});
   useEffect(() => {
     const element = list.current;
     if (!element) return;
     let release = () => {};
     const timers = new Set<number>(), moved = new Set<HTMLElement>();
-    /** The rows whose chat something is being done with: until that shows, they take no finger. */
+    /** The rows something is being done with: until that shows, they take no finger. */
     const acting = new Set<HTMLElement>();
     const after = (ms: number, then: () => void) => {
       const timer = window.setTimeout(() => {
@@ -119,23 +102,24 @@ export function RowSwipe({ list, rows, families }: { list: RefObject<HTMLElement
         setSwiped((others) => others.filter((other) => other.row !== row));
       });
     };
-    const run = async (on: Swiped, action: SwipeAction, slides = false) => {
+    const run = async (on: Swiped, action: SwipeAction, tap?: MouseEvent) => {
       if (open.current?.row === on.row) open.current = null;
       acting.add(on.row);
       setSwiped((others) => others.map((other) => (other.row === on.row ? { ...other, busy: true } : other)));
-      if (slides) await new Promise<void>((there) => after(SLIDE_MS, there));
+      // Without a tap it slides all the way first.
+      if (!tap) await new Promise<void>((there) => after(SLIDE_MS, there));
       try {
-        // On the chat as it is by now, renamed for example.
-        await (actionsOf(on.row).find(({ label }) => label === action.label) ?? action).run();
+        // On what it is about as that is by now, a renamed chat for example.
+        await (actionsOf(on.row).find(({ label }) => label === action.label) ?? action).run(tap);
       } finally {
-        // It leaves the list, or stays: a dialog asks first, or it is the open chat.
+        // The row leaves the list, or stays: a dialog asks first, for example.
         after(FOLLOWS_MS, () => {
           acting.delete(on.row);
           cover(on.row);
         });
       }
     };
-    act.current = (on, action) => void run(on, action);
+    act.current = (on, action, tap) => void run(on, action, tap);
 
     const start = (event: TouchEvent) => {
       release();
@@ -146,7 +130,7 @@ export function RowSwipe({ list, rows, families }: { list: RefObject<HTMLElement
       const inside = element.contains(on);
       // What is touched elsewhere closes the one that is open, and in the list does nothing else.
       if (before && !before.row.contains(on)) cover(before.row);
-      const row = inside ? on.closest<HTMLElement>("[data-list-row]") : null;
+      const row = inside ? on.closest<HTMLElement>("[data-row-key]") : null;
       if (!inside) return;
       const wasOpen = before !== null && before.row === row, onButton = on.closest("[data-swipe-buttons]") !== null;
       const actions = !row || acting.has(row) ? [] : wasOpen ? before.actions : actionsOf(row);
@@ -215,9 +199,8 @@ export function RowSwipe({ list, rows, families }: { list: RefObject<HTMLElement
         const was = lately(event.timeStamp);
         const speed = (was.x - moves.at(-1)!.x) / Math.max(1, Math.min(LATELY_MS, event.timeStamp - was.time));
         if (far) {
-          // It goes all the way first.
           put(on.row, on.row.offsetWidth);
-          return void run(on, on.actions[0]!, true);
+          return void run(on, on.actions[0]!);
         }
         if (speed > FLICK || (speed > -FLICK && at > room / 2)) return put(on.row, room);
         cover(on.row);
@@ -246,39 +229,40 @@ export function RowSwipe({ list, rows, families }: { list: RefObject<HTMLElement
       for (const row of moved) clear(row);
       open.current = null;
       setSwiped([]);
-      makeRoom(undefined);
+      roomForOpen();
       element.removeEventListener("touchmove", mayKeep);
       window.removeEventListener("touchstart", start, { capture: true });
       element.removeEventListener("scroll", scrolls);
     };
-  }, [list, actionsOf]);
+  }, [list, actionsOf, roomForOpen]);
 
   // The list changes meanwhile: a row that leaves it takes its buttons along, and one that moves may come under New chat.
   useEffect(() => {
     if (open.current && !open.current.row.isConnected) open.current = null;
-    makeRoom(open.current?.row);
+    roomForOpen();
     if (swiped.some(({ row }) => !row.isConnected)) setSwiped((others) => others.filter(({ row }) => row.isConnected));
-  }, [swiped, rows]);
-  return swiped.map((on) => createPortal(<SwipeButtons on={on} onAct={(action) => act.current(on, action)} />, on.row, on.row.dataset.rowKey));
+  }, [swiped, rows, roomForOpen]);
+  return swiped.map((on) => createPortal(<SwipeButtons on={on} label={label} onAct={(action, tap) => act.current(on, action, tap)} />, on.row, on.row.dataset.rowKey));
 }
 
 /** At the row's end, outside its box: they come in with it, as wide as the row has gone, the first one with what is left over. */
-function SwipeButtons({ on: { actions, busy }, onAct }: { on: Swiped; onAct: (action: SwipeAction) => void }) {
+function SwipeButtons({ on: { actions, busy }, label, onAct }: { on: Swiped; label: string; onAct: (action: SwipeAction, tap: MouseEvent) => void }) {
   return (
-    <div role="group" aria-label="Chat actions" data-swipe-buttons="" className="absolute inset-y-0 left-full flex overflow-hidden rounded-md text-[13px] font-medium text-white" style={{ width: `max(${roomOf(actions)}px, var(--swiped, 0px))` }}>
+    <div role="group" aria-label={label} data-swipe-buttons="" className="absolute inset-y-0 left-full flex overflow-hidden rounded-md text-[13px] font-medium text-white" style={{ width: `max(${roomOf(actions)}px, var(--swiped, 0px))` }}>
       {actions.map((action) => (
         <button
           key={action.label}
           type="button"
           tabIndex={-1}
           disabled={busy}
-          onClick={() => onAct(action)}
+          onClick={(event) => onAct(action, event)}
           style={{ width: action.width }}
           className={cn(
-            "flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap first:grow active:brightness-90",
+            "flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap first:grow active:brightness-90 [&_svg]:size-4",
             action.far ? "bg-emerald-700 group-data-[swiped=far]/row:justify-start group-data-[swiped=far]/row:pl-3.5" : "bg-slate-600 group-data-[swiped=far]/row:hidden",
           )}
         >
+          {action.icon}
           {action.label}
         </button>
       ))}
