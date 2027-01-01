@@ -76,8 +76,11 @@ export interface DesktopInfo {
 
 /** The app's own settings, kept by the main process. */
 export interface AppSettings {
-  /** Start the app (in the tray) when the person signs in to this computer. */
+  /** Whether the system opens the app (in the tray) when the person logs in to this computer. */
   openAtLogin: boolean;
+  /** Nobody chose that yet, here or in the system's own settings: the app opens at login while a client starts with it, and
+   * not otherwise. Absent from earlier apps, which open at login only where the person turned it on. */
+  openAtLoginUndecided?: boolean;
   /** Whether this platform and build can start the app at login. */
   openAtLoginSupported: boolean;
   /** Whether the app notifies of what a chat newly asks: `chatNotifications`' `questions`, while its `enabled` is on.

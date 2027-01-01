@@ -106,7 +106,7 @@ export function AppSection() {
       <Rows>
         <SwitchRow
           label="Open at login"
-          note={settings.openAtLoginSupported ? `Start the app in the ${tray} when you sign in to this computer.` : "Not available for this system or build."}
+          note={settings.openAtLoginSupported ? `Start the app in the ${tray} when you log in to this computer.` : "Not available for this system or build."}
           checked={settings.openAtLogin}
           disabled={!settings.openAtLoginSupported || saving !== null}
           onChange={(value) => void save("openAtLogin", value)}

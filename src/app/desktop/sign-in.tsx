@@ -32,7 +32,7 @@ import { signInToApp } from "./after-sign-in";
 import { desktop, desktopErrorText, type ServerAccount } from "./bridge";
 import { useHold } from "./hold";
 import { desktopSignInShowsChats, type ChatAccessRefusal } from "./session";
-import { setDesktopState, useDesktopAccount, useDesktopCapability, useDesktopSignIn, useLocalClient } from "./state";
+import { setDesktopState, useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopSignIn, useLocalClient } from "./state";
 import { WaitingForBrowser } from "./waiting-for-browser";
 import { FirstPlaceSelect } from "./client-place";
 import { WorkerFolderLine } from "./worker-folder";
@@ -121,6 +121,8 @@ function useAgentsWorkHere(hasRemote: boolean): { allowed: boolean | null; choos
 function AgentsWorkHereBox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   const worker = useLocalClient("worker");
+  const settings = useDesktopAppSettings();
+  const opensAtLogin = settings?.openAtLogin || settings?.openAtLoginUndecided;
   return (
     <div className="space-y-1">
       <div className="flex items-center">
@@ -130,7 +132,9 @@ function AgentsWorkHereBox({ checked, onChange }: { checked: boolean; onChange: 
         </Label>
         <InfoPopover label="What this does" className="[&_svg]:size-3.5">
           <p>Your agents run commands on this computer and can use its files, as you can. Your projects are kept here.</p>
-          <p className="mt-2">This starts a worker, now and whenever the app starts. On your first computer it also starts a browser for your agents.</p>
+          <p className="mt-2">
+            This starts a worker, now and whenever {opensAtLogin ? "you log in to this computer" : "the app starts"}. On your first computer it also starts a browser for your agents.
+          </p>
         </InfoPopover>
       </div>
       {checked ? (
