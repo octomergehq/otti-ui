@@ -13,6 +13,15 @@
   pointer-events: none;
 }
 
+/* iOS draws the caret itself, in the nearest layer around it. When the text moves within that layer, the caret follows a
+   frame late or not at all: in the composer's layer it stood beside the text whenever a banner came or went above. In a
+   layer of its own the text stays where it is. */
+@supports (-webkit-touch-callout: none) {
+  .chat-composer .prompt-editor-input:focus {
+    will-change: transform;
+  }
+}
+
 @media (max-width: 767px) {
   /* Preserve the draft and its layout space while editing the transcript. */
   .chat-page:has(.chat-transcript :is(input, textarea, [contenteditable="true"]):focus) .chat-composer {

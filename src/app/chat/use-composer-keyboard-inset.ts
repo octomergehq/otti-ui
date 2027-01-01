@@ -1,11 +1,15 @@
 import { useEffect, type RefObject } from "react";
+import { createPageLength } from "./page-length";
 
 /** A keyboard or its shortcut bar covers at least this much; less is rounding or browser chrome. */
 const MIN_KEYBOARD_HEIGHT = 40;
 
+/** Safari on iOS, and the web views of its apps: there client coordinates follow the visual viewport. */
+const IOS = typeof CSS !== "undefined" && CSS.supports("-webkit-touch-callout", "none");
+
 /**
  * Keep the docked composer above a phone's software keyboard while the reader
- * scrolls.
+ * scrolls, and the page in its place while they write.
  *
  * The keyboard shrinks only the visual viewport. The layout viewport, whose
  * bottom the sticky composer sticks to, keeps its height and reaches behind
@@ -23,6 +27,9 @@ const MIN_KEYBOARD_HEIGHT = 40;
  * scrolling: switching the composer between fixed and absolute positioning
  * competes with that scrolling, which moves the focused editor and misplaces
  * its caret.
+ *
+ * Safari on iOS also moves the page while the keyboard is up, whenever the page
+ * gets shorter. So it keeps its length then (page-length.ts).
  */
 export function useComposerKeyboardInset(composerRef: RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -35,19 +42,28 @@ export function useComposerKeyboardInset(composerRef: RefObject<HTMLElement | nu
     layoutViewport.setAttribute("aria-hidden", "true");
     layoutViewport.style.cssText = "position: fixed; top: 0; bottom: 0; left: 0; width: 0; visibility: hidden; pointer-events: none;";
     document.body.append(layoutViewport);
+    const pageLength = IOS ? createPageLength(() => update()) : null;
 
-    let inset = 0;
-    const keyboardInset = () => {
+    /** The layout viewport's height while a keyboard covers a part of it, else 0. */
+    const coveredHeight = () => {
       // Pinch zoom shrinks the visual viewport too, and other fields' keyboards leave the composer be.
       if (!composer.contains(document.activeElement) || Math.abs(viewport.scale - 1) > 0.01) return 0;
-      const layout = layoutViewport.getBoundingClientRect();
-      if (layout.height - viewport.height < MIN_KEYBOARD_HEIGHT) return 0;
-      // In document coordinates: client coordinates follow the visual viewport
-      // in Safari and the layout viewport in Chromium.
-      return Math.max(0, Math.round(layout.bottom + window.scrollY - viewport.pageTop - viewport.height));
+      const { height } = layoutViewport.getBoundingClientRect();
+      return height - viewport.height < MIN_KEYBOARD_HEIGHT ? 0 : height;
     };
+    let inset = 0;
     const update = () => {
-      const next = keyboardInset();
+      const height = coveredHeight();
+      let next = 0;
+      if (height) {
+        pageLength?.keep(viewport.height, height);
+        // How far down the layout viewport the visual one starts. Safari moves client coordinates with the page a frame
+        // before `offsetTop` follows; in Chromium they don't move with the visual viewport.
+        const offset = Math.max(0, IOS ? -layoutViewport.getBoundingClientRect().top : viewport.offsetTop);
+        next = Math.max(0, Math.round(height - offset - viewport.height));
+      } else {
+        pageLength?.release();
+      }
       if (next === inset) return;
       inset = next;
       // An inline, non-inherited property: nothing but the composer's position changes.
@@ -63,18 +79,28 @@ export function useComposerKeyboardInset(composerRef: RefObject<HTMLElement | nu
       });
     };
 
+    // Told of the page's new height before the frame that shows it is painted.
+    const observer = new ResizeObserver(update);
+
     update();
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", update);
     document.addEventListener("focusin", scheduleUpdate);
     document.addEventListener("focusout", scheduleUpdate);
+    if (IOS) {
+      observer.observe(document.body);
+      window.addEventListener("scroll", update, { passive: true });
+    }
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      observer.disconnect();
       viewport.removeEventListener("resize", update);
       viewport.removeEventListener("scroll", update);
       document.removeEventListener("focusin", scheduleUpdate);
       document.removeEventListener("focusout", scheduleUpdate);
+      window.removeEventListener("scroll", update);
       layoutViewport.remove();
+      pageLength?.remove();
       composer.style.bottom = "";
     };
   }, [composerRef]);

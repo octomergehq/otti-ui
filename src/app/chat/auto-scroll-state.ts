@@ -1,3 +1,5 @@
+import { keptRoom } from "./page-length";
+
 /** Read at scroll time, not when scheduling: focus can change before the frame. */
 export function isTextEntryFocused() {
   const focused = document.activeElement;
@@ -33,9 +35,15 @@ const RETURN_DISTANCE = 64;
 
 /** Use the same window viewport as the history virtualizer, not Safari's root
  * clientHeight (which can differ while browser chrome is collapsed). Keyboard /
- * pinch-zoom visualViewport dimensions are not the document scroll range. */
+ * pinch-zoom visualViewport dimensions are not the document scroll range.
+ * The room kept below the chat above a phone's keyboard is left out: Safari's
+ * own viewport then reaches down to the page's end. */
 export function getDocumentScrollPosition(): ScrollPosition {
-  return { top: window.scrollY, height: document.documentElement.scrollHeight, viewport: window.innerHeight };
+  const top = window.scrollY;
+  const viewport = window.innerHeight;
+  const room = keptRoom();
+  const height = document.documentElement.scrollHeight - room;
+  return { top, height, viewport: room ? Math.min(viewport, height - top) : viewport };
 }
 
 export function maxScrollTop(position: ScrollPosition) {
