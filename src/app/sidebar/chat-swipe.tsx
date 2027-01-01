@@ -1,11 +1,11 @@
 /**
- * A chat swiped to the left on a phone (row-swipe.tsx): its row uncovers what there is to do with it. One that is flagged has Unflag,
- * which a longer swipe does as the finger lets go, and Snooze, and one that asks something Snooze; a snoozed one has Bring back. Any
- * other has Archive, which always takes a tap: it makes a chat read-only.
+ * A chat swiped to the left on a phone (row-swipe.tsx): its row uncovers what there is to do with it. One that is flagged has Done,
+ * which takes the flag off and which a longer swipe does as the finger lets go, and Snooze, and one that asks something Snooze; a
+ * snoozed one has Bring back. Any other has Archive, which always takes a tap: it makes a chat read-only.
  */
 import { useState, type RefObject } from "react";
 import { useSessionArchive } from "@/app/archive/session-archive";
-import { bringBack, snoozeChats, unflagChats, useNeedsYouChats, type NamedChat } from "@/app/needs-you/needs-you";
+import { bringBack, snoozeChats, unflagChats, useNeedsYouChats, type MarkedChat } from "@/app/needs-you/needs-you";
 import { SnoozeMenu } from "@/app/needs-you/SnoozeMenu";
 import { sessionDisplayName, type ListSession } from "./list-data";
 import { RowSwipe, type SwipeAction } from "./row-swipe";
@@ -17,21 +17,20 @@ export function ChatSwipe({ list, rows, chatOf }: { list: RefObject<HTMLElement 
   const archive = useSessionArchive();
   const { chats: needs } = useNeedsYouChats();
   // The one whose times to snooze until show, and the one before while they slide away.
-  const [snoozing, setSnoozing] = useState<{ chat: NamedChat; open: boolean } | null>(null);
+  const [snoozing, setSnoozing] = useState<{ chat: MarkedChat; open: boolean } | null>(null);
   const actionsOf = (key: string): SwipeAction[] => {
     const session = chatOf(key);
     if (!session) return [];
-    const name = sessionDisplayName(session);
     if (session.kind === "teammate") {
       const away = archivedForMe(session);
-      return [{ label: away ? "Unarchive for me" : "Archive for me", width: away ? 132 : 116, far: false, run: () => toggleArchiveForMe(session, name) }];
+      return [{ label: away ? "Unarchive for me" : "Archive for me", width: away ? 132 : 116, far: false, run: () => toggleArchiveForMe(session, sessionDisplayName(session)) }];
     }
     if (session.archive) return [{ label: "Unarchive", width: 92, far: false, run: () => archive.unarchive([session.id]) }];
-    const chat: NamedChat = { id: session.id, name, target: session.target }, need = needs.get(session.id);
+    const chat: MarkedChat = { id: session.id }, need = needs.get(session.id);
     if (!need) return [{ label: "Archive", width: 80, far: false, run: () => archive.archive([session.id]) }];
     if (need.snoozedUntil) return [{ label: "Bring back", width: 92, far: true, run: () => bringBack([chat]) }];
     return [
-      ...(need.flagged ? [{ label: "Unflag", width: 74, far: true, run: () => unflagChats([chat]) }] : []),
+      ...(need.flagged ? [{ label: "Done", width: 74, far: true, run: () => unflagChats([chat]) }] : []),
       { label: "Snooze", width: 80, far: false, run: () => setSnoozing({ chat, open: true }) },
     ];
   };

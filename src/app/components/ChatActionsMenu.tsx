@@ -320,7 +320,7 @@ export function ChatActionsMenu({
   const deleteWords = isMain ? "Delete chat" : "Delete sub-agent";
   // The chat that repairs a team's worker has no project, and no list has it: nothing to file, to mark or to archive.
   const listed = isMain && !(team && !projectTarget);
-  const marked = [{ id: chat.id, name: displayName, target: chat.target }];
+  const marked = [{ id: chat.id }];
   const forkDisabled = isWorkspaceRemediationMode(chat.fixedMode) || (chat.target.type === "workspace" && chat.target.rootProfile === "canonical_sync");
   // A workspace chat is shared by session alone, with no code or Git.
   const shareTarget = { kind: "session" as const, sessionId: chat.id, projectId: projectTarget?.projectId ?? null, branchName: projectTarget?.branchName ?? null, name: chat.name };

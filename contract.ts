@@ -9572,13 +9572,12 @@ export const contract = defineContract({
     responses: { [Status.OK]: z.object({ success: z.boolean() }) },
     errorResponses: { [Status.NotFound]: z.object({ error: z.string() }) },
   },
-  // Flag chats, take their flags off, or put back flags that were just taken off (`undo`). Nothing is sent to an agent, and no
-  // chat moves. The answer names the chats it did it to.
+  // Flag chats, or take their flags off. Nothing is sent to an agent, and no chat moves. The answer names the chats it did it to.
   flagChats: {
     type: "standard",
     method: "POST",
     path: "/chats/flag",
-    body: z.object({ sessionIds: chatIds, to: z.enum(["flagged", "unflagged", "undo"]) }),
+    body: z.object({ sessionIds: chatIds, to: z.enum(["flagged", "unflagged"]) }),
     responses: { [Status.OK]: z.object({ sessionIds: z.array(z.string()) }) },
     errorResponses: { [Status.Forbidden]: z.object({ error: z.string(), code: z.string().optional() }) },
   },

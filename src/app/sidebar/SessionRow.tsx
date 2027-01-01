@@ -386,7 +386,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
     void (archived ? sessionArchive.unarchive([session.id]) : sessionArchive.archive([session.id]));
   };
   const toggleFlag = () => {
-    if (!actions.flagChosen(session.id)) void (flagged ? unflagChats : flagChats)([{ id: session.id, name, target: session.target }]);
+    if (!actions.flagChosen(session.id)) void (flagged ? unflagChats : flagChats)([{ id: session.id }]);
   };
   // While this tab uploads the files of its first message, how far that is stands in the place of its age, and of one that is
   // snoozed when it is back.

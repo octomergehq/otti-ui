@@ -7,6 +7,9 @@ import { MenuCaption, MenuItem, MenuSub, RowMenu } from "@/app/sidebar/menu";
 import { SNOOZE_MAX_DAYS } from "../../../shared/chat-flags";
 import { clockTime, localInput, snoozeTimes } from "./times";
 
+/** One of them: in a menu on a touch screen it has a finger's height, as in a sheet. */
+const TIME = "touch:min-h-10";
+
 /** The times, in a menu. */
 function SnoozeTimes({ onChoose }: { onChoose: (until: Date) => void }) {
   const [picking, setPicking] = useState(false);
@@ -23,7 +26,7 @@ function SnoozeTimes({ onChoose }: { onChoose: (until: Date) => void }) {
   return (
     <>
       {snoozeTimes(now).map(({ label, at }) => (
-        <MenuItem key={label} onSelect={() => onChoose(at)}>
+        <MenuItem key={label} onSelect={() => onChoose(at)} className={TIME}>
           <span className="flex items-baseline gap-3">
             <span className="min-w-0 flex-1">{label}</span>
             <span className="text-xs text-muted-foreground tabular-nums">{clockTime(at)}</span>
@@ -46,7 +49,7 @@ function SnoozeTimes({ onChoose }: { onChoose: (until: Date) => void }) {
           </Button>
         </form>
       ) : (
-        <MenuItem stay onSelect={() => setPicking(true)}>
+        <MenuItem stay onSelect={() => setPicking(true)} className={TIME}>
           Pick a date…
         </MenuItem>
       )}
@@ -68,10 +71,10 @@ export function SnoozeSub({ onSnooze, onDone }: { onSnooze: (until: Date) => voi
   );
 }
 
-/** A menu of their own, on `trigger`. */
-export function SnoozeMenu({ open, onOpenChange, trigger, onSnooze, side, align }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactNode; onSnooze: (until: Date) => void; side?: "top"; align?: "start" | "end" }) {
+/** A menu of their own, on `trigger`. `sheet`: as `RowMenu` has it. */
+export function SnoozeMenu({ open, onOpenChange, trigger, onSnooze, side, sheet }: { open: boolean; onOpenChange: (open: boolean) => void; trigger: ReactNode; onSnooze: (until: Date) => void; side?: "top"; sheet?: false }) {
   return (
-    <RowMenu open={open} onOpenChange={onOpenChange} label="Snooze until" side={side} align={align} focusBack="keyboard" contentClassName="w-56" trigger={trigger}>
+    <RowMenu open={open} onOpenChange={onOpenChange} label="Snooze until" side={side} sheet={sheet} focusBack="keyboard" contentClassName="w-56" trigger={trigger}>
       <MenuCaption>Snooze until</MenuCaption>
       <SnoozeTimes
         onChoose={(until) => {
