@@ -986,7 +986,7 @@ export function QueuedMessages(props: QueuedMessagesProps) {
             const model = recordedSelectionLabel(providers, entry.value.context);
             // A message naming an agent of Your agents the conversation can't run on is refused when it is delivered:
             // why, and what can run it (shared/cli-binding.ts).
-            const agent = contextAgent(providers, contextSelectionOf(entry.value.context));
+            const agent = contextAgent(providers, state.cliBinding, contextSelectionOf(entry.value.context));
             const refusal = agent ? cliBindingRefusal(state.cliBinding, agent) : null;
             const editable = !!editing && !quietDismissal;
             return (

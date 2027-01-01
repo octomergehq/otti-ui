@@ -6,6 +6,7 @@ import { availableRunOptions, modelEffortFor, modelLabel, recordedModelLabel } f
 import { contextSelectionOf, sameConnection, shownSelectionOf, type ContextSelection, type ModelConnectionRef, type ModelSelection } from "../../../shared/model-selection";
 import { agentOfModel } from "../../../shared/agent-hosts";
 import { modelMakerOf, type ModelMaker } from "../../../shared/model-maker";
+import { agentCatalogModel } from "../../../shared/your-agents-models";
 import { listText, OTTI_CONNECT, runsOttiConnect } from "../settings/agents/agent-names";
 
 /**
@@ -69,6 +70,22 @@ export function providerOf(providers: ModelProviders, connection: ModelConnectio
   return connection ? providers.providers.find((provider) => sameConnection(provider.connection, connection)) : undefined;
 }
 
+/** Whether a connection is Your agents, also while none of its models is on offer and no provider lists it. */
+export function isYourAgents(providers: ModelProviders | null | undefined, connection: ModelConnectionRef | undefined): boolean {
+  return !!providers && (sameConnection(providers.yourAgents?.connection, connection) || providerOf(providers, connection)?.agentHosts !== undefined);
+}
+
+/** Whether a model of a provider isn't on offer because its agent is signed out on every computer that has it: a chat that
+ * is the agent's keeps it in its menu (cli-availability.ts). */
+export function isSignedOut(providers: ModelProviders, provider: ModelProviderOption, modelId: string): boolean {
+  const agent = provider.agentHosts ? agentOfModel(modelId) : null;
+  return !!agent && !!providers.yourAgents?.signedOut.includes(agent);
+}
+
+/** A connection's name in these providers; undefined for one they don't name. */
+const connectionNameOf = (providers: ModelProviders | null | undefined, connection: ModelConnectionRef | undefined): string | undefined =>
+  !providers ? undefined : (providerOf(providers, connection)?.name ?? (isYourAgents(providers, connection) ? providers.yourAgents?.name : undefined));
+
 export function offeredModel(provider: ModelProviderOption | undefined, modelId: string | undefined): OfferedModel | undefined {
   return provider && modelId ? provider.models.find((model) => model.modelId === modelId) : undefined;
 }
@@ -112,9 +129,10 @@ export type RecordedModel = { name: string; efforts: readonly ModelEffort[]; mak
  * How a transcript names a recorded model, in the order of what the
  * reader knows: the model as the reader's own providers offer it (an owner's
  * chat), else as its owner's catalog names it (`shared`: a teammate's read of
- * a shared session, or the owner's through its team), else its ID alone, with
- * who makes it as far as its ID, its connection's kind and its connection's
- * name (`connectionName`, as a subagent's start records it) say. `ran` is the
+ * a shared session, or the owner's through its team), else an agent's model
+ * of Your agents by what its ID says, else its ID alone, with who makes it as
+ * far as its ID, its connection's kind and its connection's name
+ * (`connectionName`, as a subagent's start records it) say. `ran` is the
  * model that answered, by its maker's ID, where the record has it (`ranModel`).
  */
 export function recordedModel(
@@ -125,11 +143,12 @@ export function recordedModel(
   const offered = offeredRecordedModel(providers, recorded.model, recorded.connection);
   if (offered) return { name: recordedModelLabel(offered.model, [recorded.ran]), efforts: offered.model.efforts, maker: offeredModelMaker(offered.provider, offered.model) };
   if (shared?.modelId === recorded.model) return { name: recordedModelLabel(shared, [recorded.ran]), efforts: shared.efforts, maker: shared.maker };
-  const provider = providers ? providerOf(providers, recorded.connection) : undefined;
+  // An agent's model that no computer offers now has its name all the same.
+  const own = isYourAgents(providers, recorded.connection) ? agentCatalogModel(recorded.model) : null;
   return {
-    name: recordedModelLabel({ modelId: recorded.model }, [recorded.ran]),
-    efforts: [],
-    maker: modelMakerOf({ modelId: recorded.model, connectionName: recorded.connectionName ?? provider?.name, connectionKind: recorded.connection?.provider }),
+    name: recordedModelLabel(own ?? { modelId: recorded.model }, [recorded.ran]),
+    efforts: own?.efforts ?? [],
+    maker: modelMakerOf({ displayName: own?.displayName, modelId: recorded.model, connectionName: recorded.connectionName ?? connectionNameOf(providers, recorded.connection), connectionKind: recorded.connection?.provider }),
   };
 }
 
@@ -180,7 +199,8 @@ function sameAgentSelection(providers: ModelProviders, wanted: ContextSelection)
  * when the project and branch offer them, at the wanted effort when the model
  * accepts it (else at the model's default effort), with the wanted speed and
  * Daybreak where it offers them. For an agent's model that is no longer
- * offered, another one of that agent. A connection named without a model (an older
+ * offered, another one of that agent (an agent without any on offer stays among
+ * its chat's providers, cli-availability.ts). A connection named without a model (an older
  * context) runs that connection's default model. Otherwise the scope's default
  * model at its default effort, or with the options named alone. A model
  * without efforts has none. Null without providers.
@@ -249,10 +269,9 @@ export function namedSelection(value: unknown): ContextSelection | undefined {
  */
 export function recordedSelectionLabel(providers: ModelProviders | null | undefined, recorded: unknown, shared?: SharedSessionModel | null): { provider: string | null; model: string; maker: ModelMaker | null } {
   const selection = shownSelectionOf(recorded);
-  const provider = providers ? providerOf(providers, selection.connection) : undefined;
   const providerName = selection.connection
     // In a team's own chat it may be another member's, whose name nobody else reads.
-    ? (provider?.name ?? (providers && !providers.teamChat ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
+    ? (connectionNameOf(providers, selection.connection) ?? (providers && !providers.teamChat ? `Provider ${selection.connection.connectionId}` : PROVIDER_KIND_LABELS[selection.connection.provider]))
     : selection.model ? null : "Default provider";
   if (!selection.model) return { provider: providerName, model: modelWithEffort("Default model", selection.effort, selection), maker: null };
   const named = recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}) });
@@ -279,9 +298,8 @@ export function recordedModelChip(
 ): ({ name: string; efforts: readonly ModelEffort[]; title: string; maker: ModelMaker | null } & ModelRunOptions) | null {
   const options = settledRunOptions(selection);
   if (!selection.model && !Object.keys(options).length) return null;
-  const provider = providers ? providerOf(providers, selection.connection) : undefined;
   // A model without its connection is a published chat's, whose reader isn't told where it runs.
-  const providerName = provider?.name ?? (selection.connection ? PROVIDER_KIND_LABELS[selection.connection.provider] : selection.model ? null : "Default provider");
+  const providerName = connectionNameOf(providers, selection.connection) ?? (selection.connection ? PROVIDER_KIND_LABELS[selection.connection.provider] : selection.model ? null : "Default provider");
   const title = [...(providerName ? [providerName] : []), selection.model ?? "default model", ...(selection.effort ? [`effort ${selection.effort}`] : []), ...runOptionLabels(options)].join(" · ");
   const model = selection.model ? recordedModel(providers, shared, { model: selection.model, ...(selection.connection ? { connection: selection.connection } : {}), ...(ran ? { ran } : {}) }) : undefined;
   return {

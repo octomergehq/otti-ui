@@ -10,7 +10,9 @@ import {
   safetyRefusalAction,
   safetyRefusalSummary,
 } from "../../../shared/model-provider-unavailable";
+import { withoutWorkerNames } from "../../../shared/message-origin";
 import { AgentNote } from "../settings/agents/agent-parts";
+import { useNamesWorkers } from "./chat-access";
 import { useChatExpansion } from "./chat-expansion-state";
 
 /** A provider's plain text with its web addresses as links: an explanation of a refusal often names a page about it. */
@@ -33,6 +35,7 @@ function TextWithLinks({ text }: { text: string }) {
 
 /** Immutable failure history; the session's Resume button continues it, and after a safety refusal a message does too. */
 export function ModelFailureCard({ notice }: { notice: ModelProviderFailureNotice }) {
+  const namesWorkers = useNamesWorkers();
   const title = modelProviderFailureTitle(notice);
   // The provider answered: what it said of its refusal, then what the user can do.
   const refusal = isSafetyRefusalNotice(notice) ? (notice.safetyRefusal ?? {}) : null;
@@ -44,8 +47,9 @@ export function ModelFailureCard({ notice }: { notice: ModelProviderFailureNotic
         <div className="rounded-md bg-destructive/10 p-2 text-destructive"><Icon className="h-4 w-4" /></div>
         <div className="min-w-0 flex-1 space-y-1.5">
           <p className="font-medium text-foreground">{title}</p>
-          {/* Why an agent of Your agents couldn't take the turn is the server's own text: a command in it stands in backticks. */}
-          {isAgentRefusalNotice(notice) ? <AgentNote text={notice.error} /> : paragraphs.map((paragraph) => (
+          {/* Why an agent of Your agents couldn't take the turn is the server's own text: a command in it stands in backticks,
+              and a teammate's read names no computer in it. */}
+          {isAgentRefusalNotice(notice) ? <AgentNote text={namesWorkers ? notice.error : withoutWorkerNames(notice.error)} /> : paragraphs.map((paragraph) => (
             <p key={paragraph} className="whitespace-pre-wrap break-words text-xs text-muted-foreground"><TextWithLinks text={paragraph} /></p>
           ))}
           {notice.modelId && <p className="break-words font-mono text-xs text-muted-foreground">Model: {notice.modelId}</p>}

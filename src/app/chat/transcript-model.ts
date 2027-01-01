@@ -11,6 +11,8 @@
  *   part (folding one row saves nothing), is its item's row.
  * - While the agent works, the work after the last item block is the live
  *   segment: a "Working" header and its last three parts, with "Show N earlier".
+ *   While the chat is paused the header says so; a pause without tool calls
+ *   before it has none, and its notice shows alone.
  * - A divider closes each turn (a user message, or the user's answers to a
  *   question, starts one), and the part of the path the chat continues from
  *   where a later part shows below it, faded (Continue from here): that one
@@ -449,12 +451,14 @@ export function buildTranscriptRows(input: {
   headDepth: number;
   /** The agent works: trailing tool work is the live segment. */
   running: boolean;
+  /** The chat is paused in the middle of that, and goes on by itself. */
+  paused: boolean;
   /** The model is writing text: the recorded work above it is no longer live. */
   streamingText: boolean;
   streamingCalls: number;
   isOpen: (key: string) => boolean;
 }): TranscriptLayout {
-  const { items, outline, active, headDepth, running, streamingText, streamingCalls, isOpen } = input;
+  const { items, outline, active, headDepth, running, paused, streamingText, streamingCalls, isOpen } = input;
   const blocks = outline.blocks;
   const rows: TranscriptRow[] = [];
   const rowOfItem = new Map<string, number>();
@@ -512,7 +516,8 @@ export function buildTranscriptRows(input: {
   };
 
   const trailing = trailingWork(outline);
-  const live = running && !streamingText && trailing.length > 0;
+  const trailingCalls = trailing.reduce((sum, block) => sum + Object.values(block.calls).reduce((total, count) => total + count, 0), 0);
+  const live = running && !streamingText && trailing.length > 0 && (!paused || trailingCalls > 0);
   const end = live ? blocks.length - trailing.length : blocks.length;
   const lastGap = blocks.findLast((block): block is ChatOutlineGap => block.type === "gap");
   const gapScale = lastGap ? Math.min(1, MAX_GAPS_HEIGHT / rowsHeight(NO_OUTLINE_ROWS, lastGap.end)) : 1;
@@ -589,9 +594,8 @@ export function buildTranscriptRows(input: {
     const first = trailing[0]!;
     const openKey = liveOpenKey(trailing)!;
     const open = isOpen(openKey);
-    const calls = trailing.reduce((sum, block) => sum + Object.values(block.calls).reduce((total, count) => total + count, 0), 0);
-    const parts = trailing.reduce((sum, block) => sum + Object.values(block.calls).reduce((total, count) => total + count, 0) + (block.notices ?? 0), 0);
-    rows.push({ type: "live", key: "live", openKey, calls: calls + streamingCalls, start: first.start, open });
+    const parts = trailing.reduce((sum, block) => sum + (block.notices ?? 0), trailingCalls);
+    rows.push({ type: "live", key: "live", openKey, calls: trailingCalls + streamingCalls, start: first.start, open });
     if (open) for (const block of trailing) rows.push(...blockRows(block, true, true));
     else {
       const tail = liveTail(trailing, 3);

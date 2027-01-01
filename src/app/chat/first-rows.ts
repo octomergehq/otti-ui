@@ -26,6 +26,7 @@ export async function loadFirstRows(client: ChatSessionClient): Promise<void> {
     active: path.active,
     headDepth: path.active - 1,
     running: false,
+    paused: false,
     streamingText: false,
     streamingCalls: 0,
     isOpen: () => false,

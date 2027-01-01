@@ -18,8 +18,23 @@ export function getAgentModelStatusLabel(status: AgentModelStatus, nowMs = Date.
  */
 export type AgentModelRequestStatus = AgentModelStatus & { message: string };
 
-export function isModelRequestStatus(status: AgentStatus): status is AgentModelRequestStatus {
+function isModelRequestStatus(status: AgentStatus): status is AgentModelRequestStatus {
   return status.status === "thinking" && !!status.message;
+}
+
+/**
+ * The chat is paused and goes on by itself: its worker, or the computer its agent runs on, is away, or an update,
+ * maintenance or a repair holds it. Nothing works meanwhile, so nothing spins.
+ */
+export function isPausedStatus(status: AgentStatus): boolean {
+  return status.status === "synchronizing" && status.phase !== "workspace_sync";
+}
+
+/** What the live segment's header says beside its calls: the model request that the agent waits for, or that the chat is paused. */
+export type LiveHeaderStatus = AgentModelRequestStatus | "paused" | null;
+
+export function liveHeaderStatus(status: AgentStatus): LiveHeaderStatus {
+  return isModelRequestStatus(status) ? status : isPausedStatus(status) ? "paused" : null;
 }
 
 export function isAgentStartupStatus(status: AgentStatus): status is AgentStartupStatus {
@@ -52,7 +67,7 @@ export function formatAgentStartupDuration(durationMs: number): string {
 export function getAgentStartupStatusDisplay(status: AgentStartupStatus, nowMs = Date.now()): { label: string; detail?: string } {
   if (status.status === "synchronizing") {
     const elapsed = formatAgentStartupDuration(nowMs - Date.parse(status.phaseStartedAt));
-    // The worker went offline before the phase began: the time since it was last seen.
+    // How long the chat is paused, or what pauses it (an update, maintenance, a repair) lasts.
     if (status.phase === "worker_switch" || status.phase === "maintenance" || status.phase === "worker_offline" || status.phase === "workspace_remediation") return { label: `${status.message} · ${elapsed}` };
     return { label: `Preparing exact workspace state · ${elapsed}` };
   }

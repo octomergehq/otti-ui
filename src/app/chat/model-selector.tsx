@@ -51,6 +51,7 @@ import { AGENT_LABELS } from "../../../shared/agent-hosts";
 import { effortSummary, modelLabel } from "../../../shared/model-catalog";
 import { sameConnection, type ModelSelection } from "../../../shared/model-selection";
 import {
+  isSignedOut,
   modelSelectionText,
   offeredModel,
   offeredModelMaker,
@@ -83,9 +84,10 @@ function arrowIndex(event: KeyboardEvent, current: number, count: number): numbe
   }
 }
 
-/** "Claude Opus 4.6, efforts Low, Medium, High, Max", as the option is announced; a model that offers Daybreak says so. */
-function optionLabel(model: OfferedModel, scopeDefault: boolean): string {
+/** "Claude Opus 4.6, efforts Low, Medium, High, Max", as the option is announced; a model that offers Daybreak says so, and an agent's that is signed out says that alone. */
+function optionLabel(model: OfferedModel, scopeDefault: boolean, signedOut: boolean): string {
   const name = modelLabel(model);
+  if (signedOut) return `${name}, signed out`;
   const efforts = model.efforts.length ? `efforts ${model.efforts.map((effort) => MODEL_EFFORT_LABELS[effort]).join(", ")}` : "no effort setting";
   return `${name}, ${efforts}${model.daybreak ? ", offers Daybreak" : ""}${scopeDefault ? ", the default model" : ""}`;
 }
@@ -393,13 +395,14 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
               {groupOptions.map((option) => {
                 const selected = isSelected(option);
                 const scopeDefault = isScopeDefault(option);
+                const signedOut = isSignedOut(providers, group, option.model.modelId);
                 return (
                   <div
                     key={option.key}
                     id={optionId(option)}
                     role="option"
                     aria-selected={selected}
-                    aria-label={optionLabel(option.model, scopeDefault)}
+                    aria-label={optionLabel(option.model, scopeDefault, signedOut)}
                     tabIndex={selected ? 0 : -1}
                     title={option.model.description ? `${option.model.modelId}: ${option.model.description}` : option.model.modelId}
                     onClick={() => chooseModel(options.indexOf(option))}
@@ -422,7 +425,7 @@ export function ModelPicker({ providers, selection, onSelect, onDone, footerNote
                           <Sunrise className="size-3.5" />
                         </span>
                       ) : null}
-                      <span className="shrink-0 text-[11px] text-muted-foreground">{effortSummary(option.model.efforts)}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{signedOut ? "Signed out" : effortSummary(option.model.efforts)}</span>
                       <Check aria-hidden className={cn("h-3.5 w-3.5 shrink-0 text-primary", !selected && "invisible")} />
                     </span>
                   </div>

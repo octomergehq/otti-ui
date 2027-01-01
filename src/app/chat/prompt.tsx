@@ -82,7 +82,7 @@ import { usePromptWorkers } from "./use-prompt-workers";
 import type { SkillSource } from "./skill-data";
 import { getWorkerBranchAheadCount, notTakingWorkWorkerNotice, repairedWorkerNotice, resolvePromptWorkerSelection, staleWorkerNotice, updateRequiredWorkerNotice, workerSelectable, type PromptWorker } from "./worker-selection";
 import { chatIsSettled, chatMoveLock, chatWorkerAway, workerMoveNote, type ComposerChoice } from "./prompt-target";
-import { cliModelNote, scopeProvidersToBinding } from "./cli-availability";
+import { boundSelection, cliModelNote, scopeProvidersToBinding } from "./cli-availability";
 import { cliBindingAgent } from "../../../shared/cli-binding";
 import { QueuedMessages } from "./queued-messages";
 import { api, queryClient } from "@/api/client";
@@ -563,27 +563,28 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   // agent of Your agents only while its own session holds the conversation. The menus offer those, and say why the
   // others aren't there. New Chat (no conversation yet) offers everything.
   const allModelProviders = providersQuery.data.payload;
-  const modelProviders = scopeProvidersToBinding(allModelProviders, state.cliBinding);
   const modelNote = cliModelNote(allModelProviders, state.cliBinding);
-  const hasConfiguredProvider = modelProviders.providers.length > 0;
 
   // The model and effort of the next message: a pending send's,
   // the draft's, the chat's last message's (a message that names no model ran
-  // on the default one), a launch's preselection, else what a new chat starts
+  // on the default one, or on the chat's own agent), a launch's preselection, else what a new chat starts
   // with (the account's last choice when offered, else the scope's default
   // model at its default effort). One the conversation may not run on (the
   // last message's CLI agent, in a fork) shows as the default it may.
   const headContext = headNode?.context;
-  const headSelection = headContext ? contextSelectionOf(headContext) : undefined;
+  const headSelection = headContext ? boundSelection(allModelProviders, state.cliBinding, contextSelectionOf(headContext)) : undefined;
   const [wantedSelection, setWantedSelection] = useState<WantedModelSelection>(
     () =>
       namedSelection(openingSend) ??
       namedSelection(openingDraft) ??
       headSelection ??
       newConversation?.launch?.initialSelection ??
-      modelProviders.initial ??
+      scopeProvidersToBinding(allModelProviders, state.cliBinding).initial ??
       {},
   );
+  // With the chat's own agent, and the one chosen for this message, also while it is signed out.
+  const modelProviders = scopeProvidersToBinding(allModelProviders, state.cliBinding, [headSelection, wantedSelection]);
+  const hasConfiguredProvider = modelProviders.providers.length > 0;
   // A session opened before its first message exists (New Chat's queue,
   // launches included, creates the session before it sends the message) takes
   // that message's selection when it arrives, unless one was already chosen here.

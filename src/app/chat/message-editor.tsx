@@ -53,7 +53,7 @@ import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
 import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
 import { SessionContextMeter } from "./context-panel";
 import { selectedModelContextWindow } from "./context-window";
-import { cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
+import { boundSelection, cliModelNote, keepsDefaultModel, scopeProvidersToBinding } from "./cli-availability";
 import { resolveModelSelection, type WantedModelSelection } from "./model-selection";
 import { usePromptWorkers } from "./use-prompt-workers";
 import { useShownWhole } from "./use-shown-whole";
@@ -224,9 +224,10 @@ export function MessageEditor({
   });
   // Every model the account offers here, and those the message may run on, with why the others aren't there.
   const allProviders = !team && providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
-  const providers = allProviders ? scopeProvidersToBinding(allProviders, cliBinding) : null;
+  const shown = allProviders ? boundSelection(allProviders, cliBinding, wanted) : wanted;
+  const providers = allProviders ? scopeProvidersToBinding(allProviders, cliBinding, [contextSelectionOf(initialContext), shown]) : null;
   const modelNote = allProviders ? cliModelNote(allProviders, cliBinding) : null;
-  const selection = providers ? resolveModelSelection(providers, wanted) : null;
+  const selection = providers ? resolveModelSelection(providers, shown) : null;
   // A message that names no model runs on the scope's default: one the message may not run on, it names the shown one.
   const namesModel = modelChosen || (!!allProviders && !!providers && !keepsDefaultModel(allProviders, providers));
   // The account has models, and the message may run on none of them: it can be saved, never sent.

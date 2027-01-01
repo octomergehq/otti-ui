@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDashed,
+  CirclePause,
   Copy,
   CornerUpLeft,
   EllipsisVertical,
@@ -61,7 +62,7 @@ import { finishedTransferFiles, isTransferToolName } from "./transfer-display";
 import { TransferFileAction, TransferFilesView, useTransferCallOf } from "./saved-file-preview";
 import { PartDisclosure } from "./tool-code-box";
 import type { StreamingToolCall } from "./use-chat";
-import type { AgentModelRequestStatus } from "./agent-start-status";
+import type { LiveHeaderStatus } from "./agent-start-status";
 import type { TranscriptItems, TranscriptPartRow, TranscriptRow } from "./transcript-model";
 import { hasStepText, itemRanModel, itemWorkerLabel, stepThinking, workRowContent } from "./transcript-model";
 import { clockRange, clockTime, elapsedLabel, plainLine } from "./transcript-words";
@@ -143,12 +144,12 @@ export type TranscriptContextValue = {
 export const TranscriptContext = createContext<TranscriptContextValue | null>(null);
 
 /**
- * The model request the live segment's header names: set while the
+ * What the live segment's header names: the model request, while the
  * agent works through tool calls and waits for its model, until the model
- * streams something the transcript shows. Its own context, so a change
- * renders the header only, not every row.
+ * streams something the transcript shows; or that the chat is paused. Its
+ * own context, so a change renders the header only, not every row.
  */
-export const LiveModelStatusContext = createContext<AgentModelRequestStatus | null>(null);
+export const LiveModelStatusContext = createContext<LiveHeaderStatus>(null);
 
 /**
  * The providers this project and branch offer, by which a turn's divider
@@ -587,16 +588,23 @@ export function SegmentLine({ block, open, onToggle, detached }: { block: ChatOu
  * The live segment's header: "Working · 6 tool calls · 1m 28s". While the
  * agent waits for its model, the header says so and for how long:
  * "Working · 6 tool calls · 1m 28s · Waiting for model response · 11s".
+ * A paused chat's says "Paused", and the line below the transcript until when.
  */
 export function LiveHeader({ calls, start, open, onToggle }: { calls: number; start: string; open: boolean; onToggle: () => void }) {
   const now = useTicker(1000);
-  const model = useContext(LiveModelStatusContext);
+  const status = useContext(LiveModelStatusContext);
+  const model = status === "paused" ? null : status;
+  const paused = status === "paused";
   const elapsed = elapsedLabel(start, now);
   const waited = model?.startedAt ? elapsedLabel(model.startedAt, now) : null;
   return (
     <button type="button" aria-expanded={open} onClick={onToggle} className={cn(LINE, LINE_HOVER, "w-fit max-w-[calc(100%+6px)] cursor-pointer text-left")}>
-      <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-slate-600 motion-reduce:animate-none dark:text-slate-300" />
-      <span className="font-medium text-slate-700 dark:text-slate-200">Working</span>
+      {paused ? (
+        <CirclePause aria-hidden className="size-3.5 shrink-0 text-slate-600 dark:text-slate-300" />
+      ) : (
+        <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-slate-600 motion-reduce:animate-none dark:text-slate-300" />
+      )}
+      <span className="font-medium text-slate-700 dark:text-slate-200">{paused ? "Paused" : "Working"}</span>
       <Separator />
       <span className="tabular-nums text-muted-foreground">
         {toolCallCountLabel(calls)}

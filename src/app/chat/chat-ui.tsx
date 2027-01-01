@@ -75,7 +75,8 @@ import {
   getAgentModelStatusLabel,
   getAgentStartupStatusDisplay,
   isAgentStartupStatus,
-  isModelRequestStatus,
+  isPausedStatus,
+  liveHeaderStatus,
   type AgentCompactionStatus as AgentCompactionStatusValue,
   type AgentModelStatus as AgentModelStatusValue,
   type AgentStartupStatus as AgentStartupStatusValue,
@@ -461,6 +462,7 @@ function WindowedChat({
   // The rows, for the disclosures that are open. They depend on whether the agent writes, not on what: the text it
   // writes shows below them, and they keep still while it comes in.
   const writes = !!streamingText;
+  const paused = isPausedStatus(status);
   const disclosureVersion = useTranscriptDisclosureVersion();
   const layout = useMemo(
     () =>
@@ -470,13 +472,14 @@ function WindowedChat({
         active,
         headDepth: headOnPath ? headDepth : -1,
         running: agentRunning,
+        paused,
         streamingText: writes,
         streamingCalls: visibleStreamingToolCalls.length,
         isOpen: (key) => isTranscriptOpen(`${scope}:${key}`),
       }),
     // The disclosure version re-reads the open state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, resolvedOutline, active, headDepth, headOnPath, agentRunning, writes, visibleStreamingToolCalls.length, scope, disclosureVersion],
+    [items, resolvedOutline, active, headDepth, headOnPath, agentRunning, paused, writes, visibleStreamingToolCalls.length, scope, disclosureVersion],
   );
   const rows = layout.rows;
 
@@ -977,7 +980,7 @@ function WindowedChat({
   // header while the agent works through tool calls, else on its own line
   // below the transcript.
   const streamed = !!streaming?.thinking || !!streamingText || visibleStreamingToolCalls.length > 0;
-  const liveModelStatus = layout.live && !streamed && isModelRequestStatus(status) ? status : null;
+  const liveModelStatus = layout.live && !streamed ? liveHeaderStatus(status) : null;
   // The agent works on the head's branch: a view of another one shows nothing of it.
   const showsHead = !pathPinned || active >= items.length;
 
@@ -1113,11 +1116,11 @@ function WindowedChat({
 }
 
 /**
- * What the agent does now, below the transcript. Running work spins; nothing
- * pulses. A model request shows as "Waiting for model response · 14 s"
- * unless `quiet`: the transcript shows the work in progress already, in what
- * the model streams or in the live segment, whose header names the model
- * request.
+ * What the agent does now, below the transcript. Running work spins, a paused
+ * chat shows the pause icon; nothing pulses. A model request shows as
+ * "Waiting for model response · 14 s" unless `quiet`: the transcript shows
+ * the work in progress already, in what the model streams or in the live
+ * segment, whose header names the model request.
  */
 export function AgentStatusLine({ status, isConnecting, agentRunning, quiet }: { status: AgentStatus; isConnecting: boolean; agentRunning: boolean; quiet: boolean }) {
   if (isConnecting) return <LiveStatus text="Connecting" />;
@@ -1155,11 +1158,11 @@ export function AgentStatusLine({ status, isConnecting, agentRunning, quiet }: {
   }
 }
 
-function LiveStatus({ text, detail }: { text: string; detail?: ReactNode }) {
+function LiveStatus({ text, detail, paused }: { text: string; detail?: ReactNode; paused?: boolean }) {
   return (
     <div role="status" className="pt-2">
       <div className="flex h-7 items-center gap-2 text-[13px] text-muted-foreground">
-        <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />
+        {paused ? <CirclePause aria-hidden className="size-3.5 shrink-0" /> : <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin motion-reduce:animate-none" />}
         <span className="min-w-0 truncate">{text}</span>
       </div>
       {detail ? <div className="pl-[22px] text-xs text-muted-foreground">{detail}</div> : null}
@@ -1199,6 +1202,7 @@ function AgentStartupStatus({ status }: { status: AgentStartupStatusValue }) {
   return (
     <LiveStatus
       text={display.label}
+      paused={isPausedStatus(status)}
       detail={
         display.detail && plans ? (
           <>

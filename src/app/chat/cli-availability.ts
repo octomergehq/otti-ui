@@ -9,14 +9,16 @@
  * an earlier message (whose edit is a thread of its own, `editCliBinding`), and
  * cascade resume's Switch all, which offers what every session it switches
  * allows. A menu that leaves an agent out says why (`cliModelNote`). A new chat
- * has no binding yet: its menus offer everything.
+ * has no binding yet: its menus offer everything. A chat's own agent stays in
+ * its menus while no computer offers it (`withNamedAgents`).
  */
 import { AGENT_KINDS, AGENT_LABELS, agentOfModel, type AgentKind } from "../../../shared/agent-hosts";
 import { cliBindingAllows, cliBindingNote, type CliBinding } from "../../../shared/cli-binding";
 import { blockDepth, type ChatOutline, type ChatOutlineItemKind } from "../../../shared/chat-outline";
 import { sameConnection, type ContextSelection } from "../../../shared/model-selection";
+import { agentCatalogModel, modelToGoOnWith } from "../../../shared/your-agents-models";
 import { listText } from "../settings/agents/agent-names";
-import { offeredModel, providerOf, type ModelProviderOption, type ModelProviders } from "./model-selection";
+import { isYourAgents, offeredModel, providerOf, type ModelProviderOption, type ModelProviders } from "./model-selection";
 import type { TranscriptItems } from "./transcript-model";
 
 /** Whether a provider is the connection Your agents, whose models are the CLI agents of the account's computers. */
@@ -24,21 +26,37 @@ function isYourAgentsProvider(provider: ModelProviderOption): boolean {
   return provider.agentHosts !== undefined;
 }
 
-/** The agent a selection runs on: a model of Your agents, by its ID; null for an API model or a selection these providers don't name. */
+/** The agent a selection runs on: a model of Your agents, by its ID, on offer or not; null for an API model or a selection these providers don't name. */
 function selectionAgent(providers: ModelProviders, selection: ContextSelection | null | undefined): AgentKind | null {
-  if (!selection?.model) return null;
-  const provider = providerOf(providers, selection.connection);
-  return provider && isYourAgentsProvider(provider) ? agentOfModel(selection.model) : null;
+  return selection?.model && isYourAgents(providers, selection.connection) ? agentOfModel(selection.model) : null;
+}
+
+/**
+ * What a recorded message's context runs it on: the selection as it is when it names a connection or the conversation
+ * is no agent's; else a model of the agent the conversation is bound to, which it goes on with whatever the scope's default
+ * is now, as the server does (`modelToGoOnWith`).
+ */
+export function boundSelection(providers: ModelProviders, binding: CliBinding | null | undefined, selection: ContextSelection): ContextSelection {
+  const own = providers.yourAgents;
+  if (selection.connection || !own || binding?.state !== "bound") return selection;
+  const usual = providers.defaultSelection;
+  const model = modelToGoOnWith(binding.agent, {
+    scopeDefault: usual && sameConnection(usual.connection, own.connection) ? usual.model : null,
+    ran: binding.model,
+    offered: (providerOf(providers, own.connection)?.models ?? []).map((offered) => offered.modelId),
+  });
+  return { ...selection, connection: own.connection, model };
 }
 
 /**
  * The agent a recorded message's context runs it on: the model it names, else its connection's default model, else
- * the scope's default (what a message that names no model runs on); null for an API model, or one these providers
- * don't offer.
+ * the conversation's own agent or the scope's default (what a message that names no model runs on); null for an API
+ * model, or one these providers don't offer.
  */
-export function contextAgent(providers: ModelProviders | null | undefined, context: ContextSelection): AgentKind | null {
+export function contextAgent(providers: ModelProviders | null | undefined, binding: CliBinding | null | undefined, context: ContextSelection): AgentKind | null {
   if (!providers) return null;
   if (context.model) return selectionAgent(providers, context);
+  if (!context.connection && binding?.state === "bound") return binding.agent;
   if (context.connection) {
     const provider = providerOf(providers, context.connection);
     return provider && isYourAgentsProvider(provider) ? agentOfModel(provider.defaultModel) : null;
@@ -130,15 +148,55 @@ function scopeProviders(providers: ModelProviders, allows: (agent: AgentKind) =>
   return result;
 }
 
+/** Extended providers, by the providers they were made of and the models they keep, so each keeps its identity. */
+const extendedCache = new WeakMap<ModelProviders, Map<string, ModelProviders>>();
+
+/**
+ * `providers` with the models of Your agents that `selections` name, also while no computer offers their agent: it is
+ * signed out, or its computer is gone. The conversation is that agent's, and the next message on an API model in its place
+ * would end the agent's session for good, without anybody having chosen it. So the agent goes on being shown and sent to,
+ * and says what it needs. Only an agent the binding allows, and none that still has a model on offer: the conversation
+ * goes on with that one (`resolveModelSelection`). The same object when nothing is added, and for the same providers and models.
+ */
+export function withNamedAgents(providers: ModelProviders, binding: CliBinding | null | undefined, selections: readonly (ContextSelection | null | undefined)[]): ModelProviders {
+  const own = providers.yourAgents;
+  if (!own) return providers;
+  const offered = offeredAgents(providers);
+  const named = new Map(
+    selections.flatMap((selection) => {
+      const agent = selectionAgent(providers, selection);
+      const model = agent && !offered.has(agent) && cliBindingAllows(binding, agent) ? agentCatalogModel(selection!.model!) : null;
+      return model ? [[model.modelId, model]] : [];
+    }),
+  );
+  if (!named.size) return providers;
+  const key = [...named.keys()].join(",");
+  let byModels = extendedCache.get(providers);
+  const known = byModels?.get(key);
+  if (known) return known;
+  const listed = providerOf(providers, own.connection);
+  const models = [...named.values(), ...(listed?.models ?? [])];
+  const extended: ModelProviderOption = listed ? { ...listed, models } : { connection: own.connection, name: own.name, isDefault: false, defaultModel: models[0]!.modelId, models, agentHosts: [] };
+  const result = { ...providers, providers: listed ? providers.providers.map((provider) => (provider === listed ? extended : provider)) : [extended, ...providers.providers] };
+  if (!byModels) {
+    byModels = new Map();
+    extendedCache.set(providers, byModels);
+  }
+  byModels.set(key, result);
+  return result;
+}
+
 /**
  * The providers a conversation with this binding may run its next turn on:
  * its agent's models when it is bound, none of Your agents' when no agent's
  * session matches it, every model while it is fresh, and every model without a
- * binding (a new chat). API models stay. The same object for the same
- * providers and the same agents allowed.
+ * binding (a new chat). API models stay, and so does the agent of the
+ * selections it or its message has (`named`), whoever offers it now
+ * (`withNamedAgents`). The same object for the same providers and the same
+ * agents allowed.
  */
-export function scopeProvidersToBinding(providers: ModelProviders, binding: CliBinding | null | undefined): ModelProviders {
-  return scopeProviders(providers, (agent) => cliBindingAllows(binding, agent));
+export function scopeProvidersToBinding(providers: ModelProviders, binding: CliBinding | null | undefined, named: readonly (ContextSelection | null | undefined)[] = []): ModelProviders {
+  return withNamedAgents(scopeProviders(providers, (agent) => cliBindingAllows(binding, agent)), binding, named);
 }
 
 /** The providers every one of these bindings allows: what a choice that applies to all their conversations may offer (cascade resume's Switch all). */

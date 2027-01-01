@@ -19,8 +19,8 @@ import { chatSessionExecution, executionIndicatorKind, sessionExecutionOf, type 
 import { useOwnChatRows } from "./own-chat-rows";
 
 /** An agent at work, as the Agents tab counts "working": it runs, starts, recovers or stops, waits (a timer, its
- * sub-agents, the model provider), or is paused and goes on by itself (an update, maintenance, its worker offline, a
- * workspace remediation). Not what waits for its owner: a recovery (`paused`), a remediation no agent works on
+ * sub-agents, the model provider), or is paused and goes on by itself (an update, maintenance, its worker offline or its
+ * agent's computer away, a workspace remediation). Not what waits for its owner: a recovery (`paused`), a remediation no agent works on
  * (`heldForUser`) or a question. */
 const AT_WORK: ReadonlySet<SessionIndicatorKind> = new Set<SessionIndicatorKind>([
   "running",
@@ -34,6 +34,7 @@ const AT_WORK: ReadonlySet<SessionIndicatorKind> = new Set<SessionIndicatorKind>
   "held",
   "updating",
   "offline",
+  "computerAway",
   "maintenance",
 ]);
 

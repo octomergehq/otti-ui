@@ -320,6 +320,8 @@ const namesWorker = (origin: MessageOrigin | undefined, naming: WorkerNaming): b
  * so the words the template writes after it decide where it ends, and a
  * sentence's period is never part of it. */
 const BARE_LABEL = "[A-Za-z0-9][A-Za-z0-9_.-]{0,62}?";
+/** One such label or several, as a sentence lists them: "laptop", "laptop or server", "laptop, server and tower". */
+const BARE_LABELS = `${BARE_LABEL}(?:(?:, ${BARE_LABEL})* (?:and|or) ${BARE_LABEL})?`;
 /** Where an attribution's label ends: a separator, the header's bracket, a sentence's end. */
 const ATTRIBUTION_END = "(?=[\\s;:,\\])]|\\.(?:\\s|$)|$)";
 /** `WORKER_LABEL_PATTERN`'s rule (credential-scopes.ts), here since this module stays dependency-free. */
@@ -363,6 +365,13 @@ function workerPositions(known: readonly string[]): RegExp {
       // A sender as `describeMessageSender` names it, as in a detached child's notice: "… via worker laptop", "the worker laptop shell, source session unverified".
       `(?<via>) via worker ${BARE_LABEL}${ATTRIBUTION_END}`,
       `\\b(?<workerShell>(?:the )?)worker ${BARE_LABEL} shell(?=,)`,
+      // The computer that the owner's own agent runs on, where the chat waits for it: "Paused until laptop or server reconnects",
+      // "Paused: laptop went away while Codex was working", "Paused: Octomerge Connect on laptop stopped while …"; and where it
+      // needs something there: "Codex's session for this chat is on laptop, which …", "Codex isn't signed in on laptop",
+      // "In a terminal on laptop, run `…`",
+      `(?<agentOn>^Paused until |^Paused: (?:[A-Z][A-Za-z ]* on )?|'s session for this chat is on |\\bisn't (?:signed in|installed) on |\\bIn (?:a terminal|PowerShell) on )(?<computers>${BARE_LABELS})(?= (?:reconnects|went away while|stopped while|now, where)\\b|, (?:which|where|run|and neither|and none)\\b|\\.(?:\\s|$))`,
+      // and those it could run on: "None of your agent hosts with Codex is connected and signed in (laptop, server)."
+      `(?<agentHosts>\\bis connected and signed in) \\([A-Za-z0-9_., -]+\\)`,
       ...(labels
         ? [
             // A worker the records name, quoted without the word where a refused switch's notice does (`workerSwitchHoldDetail`,
@@ -386,7 +395,8 @@ const positionsByLabels = new Map<string, RegExp>();
  * templates put a worker (`workerPositions`), it reads "a worker" ("Paused:
  * worker 'laptop' is offline" becomes "Paused: a worker is offline", and
  * "Shell run … on laptop exited" becomes "Shell run … on a worker exited"),
- * and an attribution leaves the worker out. Everything else stays as it is,
+ * and an attribution leaves the worker out. The computer that the owner's own
+ * agent runs on reads "a computer". Everything else stays as it is,
  * also a word spelled like a label: a worker called "main" leaves the branch
  * main alone, one called "home" the path /home/…, one called "a" every "a".
  * One pass, so what one position writes is never read by another. `labels`
@@ -414,6 +424,8 @@ export function withoutWorkerNames(text: string, labels: readonly (string | null
     if (at.compactingAgent !== undefined) return at.compactingAgent;
     if (at.via !== undefined) return "";
     if (at.workerShell !== undefined) return "a worker's shell";
+    if (at.agentOn !== undefined) return `${at.agentOn}${at.computers?.includes(" and ") ? "several computers" : "a computer"}`;
+    if (at.agentHosts !== undefined) return at.agentHosts;
     if (at.after !== undefined) return `${at.after}a worker`;
     if (at.opening !== undefined) return `${at.opening}A worker`;
     return match;

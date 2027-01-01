@@ -16,7 +16,9 @@ import { AGENT_LABELS, agentOfModel, type AgentKind } from "./agent-hosts";
  *   models) continues it, on `host`, the computer its session lives on. API
  *   models may take over, for good: the session then no longer matches.
  *   `hostId` is that computer's ID, which stays when somebody renames it; a
- *   chat is given `host` as the computer is called now.
+ *   chat is given `host` as the computer is called now. `model` is the ID of
+ *   the model it last ran on, which messages that name none go on with
+ *   (`modelToGoOnWith`, your-agents-models.ts).
  * - `none`: no agent's session matches the thread; API models only.
  *
  * The server computes it from the transcript:
@@ -31,7 +33,7 @@ const agentKindSchema = z.enum(["claude-code", "codex", "antigravity"]);
 
 export const cliBindingSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("fresh") }),
-  z.object({ state: z.literal("bound"), agent: agentKindSchema, host: z.string().max(200).optional(), hostId: z.string().max(200).optional() }),
+  z.object({ state: z.literal("bound"), agent: agentKindSchema, host: z.string().max(200).optional(), hostId: z.string().max(200).optional(), model: z.string().max(200).optional() }),
   z.object({
     state: z.literal("none"),
     reason: z.enum(CLI_UNAVAILABLE_REASONS),
@@ -42,6 +44,9 @@ export const cliBindingSchema = z.discriminatedUnion("state", [
   }),
 ]);
 export type CliBinding = z.infer<typeof cliBindingSchema>;
+/** The agent a conversation is bound to, with the model it last ran on: what messages that name none go on with. */
+export type BoundAgent = Pick<Extract<CliBinding, { state: "bound" }>, "agent" | "model">;
+export const boundAgentOf = (binding: CliBinding | null | undefined): BoundAgent | undefined => (binding?.state === "bound" ? { agent: binding.agent, ...(binding.model ? { model: binding.model } : {}) } : undefined);
 
 /** Whether `agent` may run the next turn. Without a binding (a new chat, before its first message) every agent may. */
 export function cliBindingAllows(binding: CliBinding | null | undefined, agent: AgentKind): boolean {

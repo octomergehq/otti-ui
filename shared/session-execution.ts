@@ -48,10 +48,13 @@ export type ExecutionWaitKind = (typeof EXECUTION_WAIT_KINDS)[number];
  * maintenance: a maintenance pause covers the session;
  * worker_offline: the session's worker is offline, or connected but takes no
  * work (its keeper doesn't renew its authority), and its next run waits for it
- * to be back. Its status message names which.
+ * to be back. Its status message names which;
+ * agent_host_away: the computer that its agent of Your agents runs on isn't
+ * connected, and its next run waits for that one to be back
+ * (agent-host-away.ts).
  * With status `running`, `worker_update` and `maintenance` mean the agent is
  * pausing: it stops at its next step boundary and continues automatically. */
-export const EXECUTION_PAUSE_REASONS = ["recovery", "remediation", "worker_update", "maintenance", "worker_offline"] as const;
+export const EXECUTION_PAUSE_REASONS = ["recovery", "remediation", "worker_update", "maintenance", "worker_offline", "agent_host_away"] as const;
 export type ExecutionPauseReason = (typeof EXECUTION_PAUSE_REASONS)[number];
 
 export type SessionExecution = {
@@ -100,7 +103,7 @@ export function normalizeSessionExecution(value: SessionExecutionWire | null | u
     value.busy ??
     (["running", "recovering", "stopping", "queued"].includes(status) ||
       (status === "waiting" && waitKind !== "interactive") ||
-      (status === "paused" && (pauseReason === "recovery" || pauseReason === "worker_update" || pauseReason === "maintenance" || pauseReason === "worker_offline")));
+      (status === "paused" && (pauseReason === "recovery" || pauseReason === "worker_update" || pauseReason === "maintenance" || pauseReason === "worker_offline" || pauseReason === "agent_host_away")));
   const requests = requestCount(value.requests);
   const needsUser = pauseReason === "remediation" && value.needsUser === true;
   return {
@@ -142,6 +145,7 @@ export type SessionIndicatorKind =
   | "heldForUser"
   | "updating"
   | "offline"
+  | "computerAway"
   | "maintenance"
   | "maintenancePausing"
   | "stopping"
@@ -182,6 +186,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   heldForUser: { kind: "heldForUser", icon: "pause", tone: "attention", animated: false, label: "Paused: its worker's repair needs you", description: "The repair of the chat's worker waits for you. The task continues automatically once it is done." },
   updating: { kind: "updating", icon: "pause", tone: "muted", animated: false, label: "Paused for worker update", description: "The worker is switching to a new release. The task continues automatically once it is back; running processes keep running." },
   offline: { kind: "offline", icon: "pause", tone: "muted", animated: false, label: "Waiting for its worker", description: "The chat's worker is offline, or connected but taking no work. The task continues automatically once the worker is back." },
+  computerAway: { kind: "computerAway", icon: "pause", tone: "muted", animated: false, label: "Waiting for its computer", description: "The computer that the agent runs on isn't connected. The task continues automatically once it is back." },
   maintenance: { kind: "maintenance", icon: "pause", tone: "muted", animated: false, label: "Paused for maintenance", description: "Maintenance is in progress. The task continues automatically when it ends; running processes keep running." },
   maintenancePausing: { kind: "maintenancePausing", icon: "spinner", tone: "muted", animated: true, label: "Pausing for maintenance", description: "Maintenance is starting. The agent pauses after its current step and continues automatically when it ends; running processes keep running." },
   stopping: { kind: "stopping", icon: "spinner", tone: "muted", animated: true, label: "Stopping", description: "Stop accepted; waiting for the agent to settle." },
@@ -319,7 +324,7 @@ export function executionIndicatorKind(execution: Pick<SessionExecution, "status
       return "recovering";
     case "paused":
       return execution.pauseReason === "remediation" ? (execution.needsUser ? "heldForUser" : "held") : execution.pauseReason === "worker_update" ? "updating" : execution.pauseReason === "maintenance" ? "maintenance"
-        : execution.pauseReason === "worker_offline" ? "offline" : "paused";
+        : execution.pauseReason === "worker_offline" ? "offline" : execution.pauseReason === "agent_host_away" ? "computerAway" : "paused";
     case "stopping":
       return "stopping";
     case "waiting":
@@ -386,6 +391,8 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
       return "paused";
     case "offline":
       return "waiting for its worker";
+    case "computerAway":
+      return "waiting for its computer";
     case "stopping":
       return "stopping";
     case "waiting":
@@ -433,6 +440,7 @@ export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
   "provider",
   "updating",
   "offline",
+  "computerAway",
   "maintenance",
   "held",
   "draft",
@@ -495,7 +503,7 @@ export function sessionDeletionBlockedReason(executions: Iterable<SessionExecuti
   if (kind === "updating" || kind === "pausing") return `Wait for the worker update to finish, or stop the agent, before deleting ${subject}`;
   if (kind === "offline") return `Wait for the agent's worker to be back, or stop the agent, before deleting ${subject}`;
   if (kind === "maintenance" || kind === "maintenancePausing") return `Wait for the maintenance to end, or stop the agent, before deleting ${subject}`;
-  if (kind === "waiting" || kind === "provider") return `Stop the waiting agent before deleting ${subject}`;
+  if (kind === "waiting" || kind === "provider" || kind === "computerAway") return `Stop the waiting agent before deleting ${subject}`;
   return `Stop the running agent before deleting ${subject}`;
 }
 

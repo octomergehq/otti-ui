@@ -12,6 +12,7 @@ import { api, client, queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/api/api-error";
 import { ModelChipLabel, ModelSelector } from "@/app/chat/model-selector";
+import { withNamedAgents } from "@/app/chat/cli-availability";
 import { modelProvidersQueryKey, recordedModelChip, resolveModelSelection, withoutDaybreak, type ModelProviders } from "@/app/chat/model-selection";
 import { WorkerSelector } from "@/app/chat/worker-selector";
 import { promptWorkers } from "@/app/chat/worker-selection";
@@ -157,11 +158,11 @@ export function PromptAccessSection({
     enabled: open,
   });
   const offered = providersQuery.data?.status === 200 ? providersQuery.data.payload : null;
-  const providers = useMemo(() => offered && withoutDaybreak(offered), [offered]);
   const workersQuery = api.getUserWorkers.useQuery({ queryKey: ["getUserWorkers"], queryData: {}, enabled: open, refetchInterval: open ? 5_000 : false });
   const workers = workersQuery.data?.status === 200 ? promptWorkers(workersQuery.data.payload, workersQuery) : [];
   const [grantee, setGrantee] = useState("");
   const [wanted, setWanted] = useState<ContextSelection | null>(null);
+  const providers = useMemo(() => offered && withNamedAgents(withoutDaybreak(offered), null, [wanted]), [offered, wanted]);
   const [workerLabel, setWorkerLabel] = useState<string | null>(null);
   const [duration, setDuration] = useState<PromptAccessDuration>(DEFAULT_PROMPT_ACCESS_DURATION);
   const [busy, setBusy] = useState<string | null>(null);

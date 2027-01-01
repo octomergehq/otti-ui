@@ -173,8 +173,9 @@ export type AgentStatus =
       status: "synchronizing";
       /** `worker_switch`: the agent asked to continue on another worker and its workspace handoff is in progress.
        * `maintenance`: a maintenance pause holds the session; it continues by itself.
-       * `worker_offline`: the session's worker is offline, or connected but taking no work; it continues by itself
-       * once the worker is back, and `message` says which.
+       * `worker_offline`: held for a computer that is away: the session's worker is offline, or connected but taking
+       * no work, or the computer its agent of Your agents runs on isn't connected. It continues by itself once that is
+       * back, and `message` says which.
        * `workspace_remediation`: the session's worker's workspace is under remediation; it continues by itself. */
       phase: "workspace_sync" | "worker_switch" | "maintenance" | "worker_offline" | "workspace_remediation";
       message: string;

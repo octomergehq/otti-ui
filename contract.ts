@@ -2760,7 +2760,8 @@ const agentStatusSchema = z.union([
   z.object({ status: z.literal("idle") }),
   z.object({
     status: z.literal("synchronizing"),
-    // `worker_offline`: held for the session's worker, offline or connected but taking no work; `message` says which.
+    // `worker_offline`: held for the session's worker, offline or connected but taking no work, or for the computer its
+    // agent of Your agents runs on; `message` says which. (A page from before a phase was added refuses the answer.)
     phase: z.enum(["workspace_sync", "worker_switch", "maintenance", "worker_offline", "workspace_remediation"]),
     message: z.string(),
     acceptedAt: z.string(),
@@ -3556,6 +3557,8 @@ const sessionObservationFields = {
           "worker_not_taking_work",
           // The session stopped without a usable worker; selecting one continues it.
           "worker_required",
+          // The computer that the session's agent of Your agents runs on isn't connected; it continues once that is back.
+          "agent_host_away",
           // As many agents run as its account, or the server, runs at once; it starts by itself when one finishes.
           "agents_at_once",
           "receipt_reconciliation",
@@ -12811,6 +12814,11 @@ export const contract = defineContract({
             agentHosts: z.array(z.object({ label: z.string(), connector: z.string() })).optional(),
           }),
         ),
+        // The connection Your agents, also while it offers no model: a chat
+        // stays with its agent then (shared/your-agents-models.ts).
+        // `signedOut`: the agents that aren't on offer because they are
+        // signed out on every computer that has them.
+        yourAgents: z.object({ connection: modelConnectionSchema, name: z.string(), signedOut: z.array(z.enum(AGENT_KINDS as [AgentKind, ...AgentKind[]])) }).optional(),
         // For the project of a team's own workers, where each message runs on its writer's models: these are the
         // user's own, without those of Your agents, which run only in their own chats (`leavesOutAgents`: they have some).
         teamChat: z.object({ leavesOutAgents: z.boolean() }).optional(),

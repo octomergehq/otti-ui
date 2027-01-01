@@ -68,6 +68,7 @@ export function liveStateOf(kind: SessionIndicatorKind): LiveState {
     case "waiting":
     case "provider":
     case "offline":
+    case "computerAway":
     case "held":
     case "heldForUser":
     case "updating":

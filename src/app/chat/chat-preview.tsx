@@ -54,7 +54,7 @@ import {
   type TranscriptContextValue,
   type TranscriptResult,
 } from "./chat-transcript";
-import { isAgentStartupStatus, isModelRequestStatus, isRecoveringStatus } from "./agent-start-status";
+import { isAgentStartupStatus, isPausedStatus, isRecoveringStatus, liveHeaderStatus } from "./agent-start-status";
 import { isToolRecord, toolEntries } from "./invalid-tool";
 import { TransferCallsContext, transferCallsOf } from "./saved-file-preview";
 import { PendingRequestsContext, queuedReplies, requestQuestions, type PendingRequests } from "./pending-requests";
@@ -247,6 +247,7 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
   const branchName = target.type === "project" ? target.branchName : undefined;
   // As the chat page counts it: starting, waiting, continuing after an interruption and running are all work in progress.
   const agentRunning = state.agentRunning || isAgentStartupStatus(state.status) || state.status.status === "waiting" || isRecoveringStatus(state.status);
+  const paused = isPausedStatus(state.status);
 
   const items = useMemo(() => transcriptItems(conversation, new Map(messageGroupsOf(conversation).map((group) => [group.nodeId, group]))), [conversation]);
   const active = windowView.path.active;
@@ -309,18 +310,19 @@ function PreviewTranscript({ sessionId, session, onReady, onOpenChat }: { sessio
         active,
         headDepth: headOnPath ? headDepth : -1,
         running: agentRunning,
+        paused,
         streamingText: !!streamingText,
         streamingCalls: streamingToolCalls.length,
         isOpen: (key) => isTranscriptOpen(`${scope}:${key}`),
       }),
     // Changes in the external disclosure store rebuild the rows.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, outline, active, headDepth, headOnPath, agentRunning, streamingText, streamingToolCalls.length, scope, disclosureVersion],
+    [items, outline, active, headDepth, headOnPath, agentRunning, paused, streamingText, streamingToolCalls.length, scope, disclosureVersion],
   );
   const rows = layout.rows;
   // The model request's status where nothing the model streams shows its progress yet, as in the chat.
   const streamed = !!streaming?.thinking || !!streamingText || streamingToolCalls.length > 0;
-  const liveModelStatus = layout.live && !streamed && isModelRequestStatus(state.status) ? state.status : null;
+  const liveModelStatus = layout.live && !streamed ? liveHeaderStatus(state.status) : null;
   const [turns, setTurns] = useState(PREVIEW_TURNS);
   const [rowLimit, setRowLimit] = useState(PREVIEW_ROW_PAGE);
   const searchRow = searchSelection ? layout.rowOfItem.get(searchSelection.id) ?? rows.findIndex((row) =>
