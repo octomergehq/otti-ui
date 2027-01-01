@@ -29,6 +29,8 @@ const LATELY_MS = 100;
 const FAR_SHARE = 0.6;
 /** Past its buttons a row that has no such thing follows the finger by this much. */
 const BEYOND = 0.2;
+/** Between a row and its buttons, in px. */
+const GAP = 4;
 /** How long a row slides (list.css). */
 const SLIDE_MS = 200;
 /** The list follows a change within this; a row that is still there then goes back. */
@@ -38,7 +40,8 @@ const FOLLOWS_MS = 800;
  * button. */
 export type SwipeAction = { label: string; icon?: ReactNode; width: number; far: boolean; run: (tap?: MouseEvent) => unknown };
 type Swiped = { row: HTMLElement; actions: readonly SwipeAction[]; /** One is being done. */ busy: boolean };
-const roomOf = (actions: readonly SwipeAction[]) => actions.reduce((sum, { width }) => sum + width, 0);
+/** How far a row goes to show its buttons. */
+const roomOf = (actions: readonly SwipeAction[]) => actions.reduce((sum, { width }) => sum + width, GAP);
 
 /** What lies over the list's end, New chat, makes room while it would cover the buttons of this row. */
 function makeRoom(row: HTMLElement | undefined) {
@@ -246,10 +249,10 @@ export function RowSwipe({ list, rows, actionsOf: actionsFor, label }: { list: R
   return swiped.map((on) => createPortal(<SwipeButtons on={on} label={label} onAct={(action, tap) => act.current(on, action, tap)} />, on.row, on.row.dataset.rowKey));
 }
 
-/** At the row's end, outside its box: they come in with it, as wide as the row has gone, the first one with what is left over. */
+/** `GAP` past the row's end, outside its box: they come in with it, as wide as the row has gone, the first one with what is left over. */
 function SwipeButtons({ on: { actions, busy }, label, onAct }: { on: Swiped; label: string; onAct: (action: SwipeAction, tap: MouseEvent) => void }) {
   return (
-    <div role="group" aria-label={label} data-swipe-buttons="" className="absolute inset-y-0 left-full flex overflow-hidden rounded-md text-[13px] font-medium text-white" style={{ width: `max(${roomOf(actions)}px, var(--swiped, 0px))` }}>
+    <div role="group" aria-label={label} data-swipe-buttons="" className="absolute inset-y-0 left-full flex overflow-hidden rounded-md text-[13px] font-medium text-white" style={{ marginLeft: GAP, width: `calc(max(${roomOf(actions)}px, var(--swiped, 0px)) - ${GAP}px)` }}>
       {actions.map((action) => (
         <button
           key={action.label}
