@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useRouter } from "@richie-router/react";
 import { Info } from "lucide-react";
 import { api } from "@/api/client";
@@ -116,18 +116,69 @@ export function PersonAvatar({ person, className }: { person: Pick<TeamPerson, "
   );
 }
 
+/** How long a mouse rests on an info button before the explanation shows, and how long it may be on its way into it. */
+const HOVER_SHOWS_MS = 150;
+const HOVER_HIDES_MS = 250;
+
+/** An info button's explanation: shown while a mouse rests on the button or on the words, or kept open by a click, a tap
+ * or Enter until the next one, Escape or a click elsewhere. A mouse alone never takes the focus from where it is. */
+function useExplanation() {
+  const [open, setOpen] = useState(false);
+  const shown = useRef({ open: false, kept: false });
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const change = (next: boolean) => {
+    shown.current.open = next;
+    setOpen(next);
+  };
+  const hover = (next: boolean) => (event: PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(
+      () => {
+        if (shown.current.open && shown.current.kept) return;
+        if (next) shown.current.kept = false;
+        change(next);
+      },
+      next ? HOVER_SHOWS_MS : HOVER_HIDES_MS,
+    );
+  };
+  const focus = (event: Event) => {
+    if (!shown.current.kept) event.preventDefault();
+  };
+  return {
+    popover: {
+      open,
+      onOpenChange: (next: boolean) => {
+        if (next) shown.current.kept = true;
+        change(next);
+      },
+    },
+    hover: { onPointerEnter: hover(true), onPointerLeave: hover(false) },
+    /** The click on a button whose explanation the mouse opened keeps it. */
+    keep: (event: MouseEvent) => {
+      if (!shown.current.open || shown.current.kept) return;
+      event.preventDefault();
+      shown.current.kept = true;
+    },
+    autoFocus: { onOpenAutoFocus: focus, onCloseAutoFocus: focus },
+  };
+}
+
 /**
- * A small info button beside a heading whose explanation would crowd the page, such as the Share dialog's: a click, a
- * tap or Enter shows it in a popover. `label` names the button.
+ * A small info button beside a heading whose explanation would crowd the page, such as the Share dialog's: a mouse that
+ * rests on it, a click, a tap or Enter shows it in a popover. `label` names the button.
  */
 export function InfoPopover({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  const { popover, hover, keep, autoFocus } = useExplanation();
   return (
-    <Popover>
+    <Popover {...popover}>
       <PopoverTrigger asChild>
         <button
           type="button"
           aria-label={label}
-          title={label}
+          onClick={keep}
+          {...hover}
           className={cn(
             "inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors",
             "hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-foreground",
@@ -137,7 +188,7 @@ export function InfoPopover({ label, children, className }: { label: string; chi
           <Info aria-hidden className="size-4" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={16} className="w-80 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed text-muted-foreground">
+      <PopoverContent align="start" collisionPadding={16} className="w-80 max-w-[calc(100vw-2rem)] p-3 text-xs leading-relaxed text-muted-foreground" {...hover} {...autoFocus}>
         {children}
       </PopoverContent>
     </Popover>

@@ -33,9 +33,9 @@ export const isWorkerClient = (kind: LocalClientKind): kind is "worker" | "remot
 
 /** The clients that run on this computer, in words: "worker, remote, browser and Octomerge Connect", or on Windows, where
  * Octomerge Connect doesn't run, "worker, remote and browser". */
-export function clientsInWords(conjunction: "and" | "or" = "and"): string {
+export function clientsInWords(): string {
   const names = [...(workerIsRemote() ? ["remote"] : ["worker", ...(runsRemote() ? ["remote"] : [])]), "browser", ...(desktopState().info?.platform === "win32" ? [] : [NAMES.connect])];
-  return `${names.slice(0, -1).join(", ")} ${conjunction} ${names.at(-1)!}`;
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
 }
 
 /** What a client of this computer is called, as the server's lists call it. */
@@ -99,8 +99,8 @@ export function clientCanStart(status: LocalClientStatus | null | undefined): bo
   return status.state === "stopped" || status.state === "failed" || status.state === "not-installed" || chromeMissing(status);
 }
 
-/** Why a start didn't go through (a failure, or no permission), to show beside what was clicked; null when the person
- * cancelled the app's dialog. Apps up to 0.1.13 say something then too, since only their tray asks again. */
+/** Why a start didn't go through, to show beside what was clicked; null when the person cancelled the dialog of an app
+ * until 0.1.18. Apps up to 0.1.13 say something then too, since only their tray asks again. */
 export function clientStartProblem(status: LocalClientStatus | null | undefined): string | null {
   if (!status || clientRuns(status) || clientBusy(status) || clientUnavailable(status)) return null;
   return chromeMissing(status) ? "Google Chrome isn't installed on this computer. Install it, then start the browser again." : status.lastError;
@@ -142,7 +142,8 @@ export function thisComputerLabels(status: LocalClientStatus | null | undefined)
   return [...new Set(own ? [own, ...labels] : labels)];
 }
 
-function applyStatus(status: LocalClientStatus) {
+/** Takes the status that the app answered a call with. */
+export function applyStatus(status: LocalClientStatus): void {
   setDesktopState({ clients: [...desktopState().clients.filter((client) => client.kind !== status.kind), status] });
 }
 
@@ -164,8 +165,9 @@ export function refreshAppSettings(): void {
     .catch(() => undefined);
 }
 
-/** Starts the client. The app asks the person in its own dialog the first time a server starts one here; what
- * follows arrives as events. Resolves with the status the app answered. */
+/** Starts the client, which the app installs first where it isn't yet. Call it from the person's click: that is what lets
+ * a client in that never ran here (an app until 0.1.18 asks in a dialog of its own then). What follows arrives as
+ * events. Resolves with the status the app answered. */
 export async function startClient(kind: LocalClientKind): Promise<LocalClientStatus | null> {
   if (!desktop) return null;
   try {
@@ -195,7 +197,7 @@ export async function stopClient(kind: LocalClientKind): Promise<void> {
   }
 }
 
-/** Sets whether it starts with the app, which asks in its own dialog first for a client that isn't allowed here yet. */
+/** Sets whether it starts with the app. Call it from the person's click, as `startClient`. */
 export async function setClientAutoStart(kind: LocalClientKind, autoStart: boolean): Promise<void> {
   if (!desktop) return;
   try {

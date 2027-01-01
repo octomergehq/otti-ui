@@ -37,15 +37,16 @@ export function Tasks({ label, tasks }: { label: string; tasks: Array<{ state: T
   );
 }
 
-/** What it takes to start a client here: the app's question, the download, and `last`, which is `done` once it says so. */
-export function StartTasks({ label, phase, takes, last, done = null }: { label: string; phase: HerePhase; takes: string; last: string; done?: ReactNode }) {
+/** What it takes to start a client here: the question of an app that asks first (`asks`), the download, and `last`, which is
+ * `done` once it says so. */
+export function StartTasks({ label, asks, phase, takes, last, done = null }: { label: string; asks: boolean; phase: HerePhase; takes: string; last: string; done?: ReactNode }) {
   const asking = phase === "asking";
   const installing = phase === "installing";
   return (
     <Tasks
       label={label}
       tasks={[
-        asking ? { state: "now", text: "Choose Allow in the question on your screen" } : { state: "done", text: "Allowed" },
+        ...(asking ? [{ state: "now" as const, text: "Choose Allow in the question on your screen" }] : asks ? [{ state: "done" as const, text: "Allowed" }] : []),
         asking
           ? { state: "next", text: "Download and install" }
           : installing

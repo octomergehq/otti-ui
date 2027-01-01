@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/app/onboarding/onboarding-ui";
 import { useLogOut } from "@/app/log-out";
 import { SettingsSection, TOUCH_BUTTON } from "@/app/settings/settings-ui";
+import { signInToApp } from "../after-sign-in";
 import { desktop, desktopErrorText } from "../bridge";
 import { clientName } from "../clients";
 import { chooseServer } from "../sign-in";
@@ -35,7 +36,7 @@ export function AccountSection() {
     if (!desktop) return;
     setAsking(true);
     try {
-      setDesktopState({ signIn: await desktop.signIn() });
+      setDesktopState({ signIn: await signInToApp(desktop, null) });
     } catch (error) {
       setDesktopState({ signIn: { state: "failed", reason: "error", message: desktopErrorText(error) } });
     } finally {

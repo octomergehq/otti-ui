@@ -40,6 +40,7 @@ import {
 } from "../clients";
 import { StopQuestion, useOwnStop, useOwnStopNote } from "../menus/this-computers-worker";
 import { desktopState, setDesktopState, useDesktopCapability, useDesktopClients, useDesktopState } from "../state";
+import { useChooseWorkerFolder } from "../worker-folder";
 import { Row, Rows, SwitchRow } from "./parts";
 
 const KINDS: LocalClientKind[] = ["worker", "remote", "browser", "connect"];
@@ -210,6 +211,7 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
                 checked={status.autoStart}
                 onChange={(value) => void setClientAutoStart(kind, value)}
               />
+              {status.folder ? <FolderRow folder={status.folder.path} inUse={busy || outside || clientRuns(status)} /> : null}
               <Row
                 label="Log"
                 note="Its latest output."
@@ -225,6 +227,24 @@ function ClientCard({ kind, status, onLog }: { kind: LocalClientKind; status: Lo
         </>
       ) : null}
     </section>
+  );
+}
+
+/** Where the worker keeps the projects, in an app that lets the person choose: another folder only while it is stopped. */
+function FolderRow({ folder, inUse }: { folder: string; inUse: boolean }) {
+  const { choosing, choose } = useChooseWorkerFolder();
+  return (
+    <Row
+      label="Folder for your projects"
+      title={inUse ? "Stop the worker to change it" : undefined}
+      note={<span className="select-text break-all font-mono text-xs">{folder}</span>}
+      control={
+        <Button type="button" variant="outline" size="sm" className={TOUCH_BUTTON} disabled={choosing || inUse} onClick={() => void choose()}>
+          {choosing ? <Loader2 aria-hidden className="animate-spin" /> : null}
+          Change…
+        </Button>
+      }
+    />
   );
 }
 

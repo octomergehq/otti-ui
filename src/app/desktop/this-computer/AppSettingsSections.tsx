@@ -1,7 +1,6 @@
 /**
- * The app's own settings: the servers allowed to install and run clients on this computer (each asked once, in the
- * app's own dialog), opening at login and the badge. The app keeps them; the page shows and changes them through the
- * bridge.
+ * The app's own settings: the servers that install and run clients on this computer (starting one lets its server in),
+ * opening at login and the badge. The app keeps them; the page shows and changes them through the bridge.
  */
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -9,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { EmptyState, SettingsSection, TOUCH_BUTTON, useConfirm } from "@/app/settings/settings-ui";
 import { desktop, desktopErrorText, type AppSettings } from "../bridge";
-import { clientsInWords } from "../clients";
 import { setDesktopState, useDesktopAppSettings, useDesktopCapability, useDesktopInfo } from "../state";
 import { hostOf, Row, Rows, SwitchRow } from "./parts";
 
@@ -26,7 +24,7 @@ export function ConsentSection() {
     const host = hostOf(server);
     const confirmed = await confirm({
       title: `Revoke ${host}'s permission?`,
-      description: <p>Its clients on this computer stop, and the app asks again before {host} installs or starts one here.</p>,
+      description: <p>Its clients on this computer stop, and start again only when you start them here.</p>,
       confirmLabel: "Revoke",
       destructive: true,
     });
@@ -42,14 +40,10 @@ export function ConsentSection() {
   };
 
   return (
-    <SettingsSection
-      id="servers"
-      title="Servers allowed to run clients here"
-      description="The app asks before a server installs or starts a client on this computer. Each server's web app shows its own permission here."
-    >
+    <SettingsSection id="servers" title="Servers allowed to run clients here">
       {dialog}
       {settings.clientConsent.length === 0 ? (
-        <EmptyState>None yet. Starting a {clientsInWords("or")} here asks first.</EmptyState>
+        <EmptyState>None yet.</EmptyState>
       ) : (
         <Rows>
           {settings.clientConsent.map((entry) => (
@@ -68,7 +62,7 @@ export function ConsentSection() {
                   size="sm"
                   className={TOUCH_BUTTON}
                   disabled={busy !== null}
-                  title="Stops its clients here and asks again before it installs or starts one"
+                  title="Stops its clients here, until you start them again"
                   onClick={() => void revoke(entry.server)}
                 >
                   {busy === entry.server ? <Loader2 aria-hidden className="animate-spin" /> : null}

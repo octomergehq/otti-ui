@@ -12,6 +12,7 @@ import { useSetupHere } from "@/app/onboarding/desktop/setup-here";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { inDesktop } from "./bridge";
 import { useDesktopInfo } from "./state";
+import { folderToChoose, WorkerFolderLine } from "./worker-folder";
 
 /** The button in a notice over the composer. */
 export const COMPOSER_ACTION = "h-6 px-2 text-xs";
@@ -22,7 +23,7 @@ export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
   if (inDesktop && !info) return null;
   if (!here?.keepsProjects) return elsewhere;
 
-  const { phase, problem, run, start } = here.worker;
+  const { phase, status, problem, run, start } = here.worker;
   if (phase === "reading") return null;
   if (!here.fullAccess)
     return (
@@ -46,9 +47,9 @@ export function NoComputerNotice({ elsewhere }: { elsewhere: ReactNode }) {
     );
   if (phase === "asking") return <ChatBanner type="info" role="status" message="Choose Allow in the question on your screen." />;
   if (phase === "installing" || phase === "starting" || phase === "running") return <ChatBanner type="info" role="status" message="Connecting this computer, which takes a minute or two." />;
-  const failed = phase === "failed";
+  const failed = phase === "failed", text = failed ? `This computer didn't connect.${problem ? ` ${problem}` : ""}` : "Your agents need a computer to work on.";
   return (
-    <ComposerNotice text={failed ? `This computer didn't connect.${problem ? ` ${problem}` : ""}` : "Your agents need a computer to work on."}>
+    <ComposerNotice text={folderToChoose(status) ? <>{text} <WorkerFolderLine small status={status} className="mt-0.5" /></> : text}>
       <Button type="button" size="sm" className={COMPOSER_ACTION} disabled={phase === "stopping"} onClick={start}>
         {failed ? "Try again" : "Use this computer"}
       </Button>

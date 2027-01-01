@@ -29,10 +29,11 @@ export function Rows({ children, className }: { children: ReactNode; className?:
   return <div className={cn("min-w-0 divide-y rounded-lg border bg-card px-4", className)}>{children}</div>;
 }
 
-/** One row of a card: what it is and a note on the left, its control on the right (under it where the card is narrow). */
-export function Row({ label, note, control, id }: { label: ReactNode; note?: ReactNode; control?: ReactNode; id?: string }) {
+/** One row of a card: what it is and a note on the left, its control on the right (under it where the card is narrow);
+ * `title`: a tooltip, which also shows over a disabled control. */
+export function Row({ label, title, note, control, id }: { label: ReactNode; title?: string; note?: ReactNode; control?: ReactNode; id?: string }) {
   return (
-    <div id={id} className="flex min-w-0 scroll-mt-20 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+    <div id={id} title={title} className="flex min-w-0 scroll-mt-20 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <div className="min-w-0 flex-1 basis-60 space-y-0.5">
         <p className="text-sm font-medium">{label}</p>
         {note ? <div className="break-words text-sm text-muted-foreground">{note}</div> : null}

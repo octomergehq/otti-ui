@@ -20,12 +20,13 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { api } from "@/api/client";
-import type { OwnRow } from "@/app/chat/worker-row";
+import { MachineKindMark, WorkerOrRemoteInfo, type OwnRow } from "@/app/chat/worker-row";
 import { runningAgentsOn } from "@/app/chat/worker-capacity-text";
 import { promptWorkers, type PromptWorker } from "@/app/chat/worker-selection";
 import type { LocalClientKind, LocalClientStatus } from "../bridge";
 import { clientBusy, clientOutside, clientRuns, clientStartProblem, clientStateLabel, clientStoppedNote, clientUnavailable, startClient, workerIsRemote } from "../clients";
 import { useDesktopAccount, useDesktopCapability, useDesktopInfo, useDesktopState, useLocalClient } from "../state";
+import { folderToChoose, WorkerFolderLine } from "../worker-folder";
 import { useMenuRefresh } from "./this-computer";
 
 /** How long the server may take a worker for connected that stopped here: its lease, and a poll of the list. */
@@ -236,14 +237,15 @@ function Control({ own, onStop, focusStop, onNavigate }: { own: OwnWorker; onSto
   );
 }
 
-/** Says that this computer's own is a remote. */
-function RemoteMark() {
+/** Says what this computer's own is: a remote always, and a worker where the remote is shown too (`both`), which then also
+ * explains the two. */
+function kindMark(remote: boolean, both: boolean): ReactNode {
+  if (!remote) return both ? <MachineKindMark>Worker</MachineKindMark> : null;
+  if (!both) return <MachineKindMark title="Agents can run commands on it. It keeps no projects, so a chat can't run on it.">Remote</MachineKindMark>;
   return (
-    <span
-      title="Agents can run commands on it. It holds no workspace, so a chat can't run on it."
-      className="inline-flex shrink-0 items-center rounded-full bg-muted-foreground/15 px-1.5 py-px text-[10.5px] font-medium leading-[14px] text-muted-foreground"
-    >
-      Remote
+    <span className="inline-flex items-center gap-0.5">
+      <MachineKindMark>Remote</MachineKindMark>
+      <WorkerOrRemoteInfo />
     </span>
   );
 }
@@ -251,18 +253,27 @@ function RemoteMark() {
 /** What the row says after the label of a worker that runs outside the app. */
 export const outsideNote = (own: OwnWorker): ReactNode => (clientOutside(own.status) ? <span title={own.status.lastError ?? undefined}>Started outside the app</span> : undefined);
 
-/** What the row adds to a machine's (`WorkerRow`'s `own`): what the app says, Start or Stop, and Stop's question. */
-export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop<OwnKind>>, agents: number | null, onNavigate: () => void): OwnRow {
+/** Lines up with the row's label. */
+const UNDER_ROW = "mb-2 ml-7 mr-2.5";
+
+/** What the row adds to a machine's (`WorkerRow`'s `own`): what the app says, Start or Stop, and Stop's question. `both`:
+ * the menu shows this computer's worker and its remote, and nothing picks the remote's row. */
+export function ownRowOf(own: OwnWorker, row: ReturnType<typeof ownWorkerRow>, stopping: ReturnType<typeof useOwnStop<OwnKind>>, agents: number | null, both: boolean, onNavigate: () => void): OwnRow {
   const note = row.says ? null : stopNote(row.worker, own.remote ? null : agents);
   const asking = stopping.asked === own.kind && note !== null;
+  const folder = !own.needsFullAccess && folderToChoose(own.status);
   // None for one the app neither starts nor stops (another process runs it, or it can't run here), so that the row lays
   // out its check and actions as any other row does.
   const controlled = !clientOutside(own.status) && !clientUnavailable(own.status);
   return {
     says: row.says,
-    mark: own.remote ? <RemoteMark /> : null,
+    mark: kindMark(own.remote, both),
     control: asking || !controlled ? null : <Control own={own} onStop={() => stopping.stop(own.kind, note)} focusStop={stopping.returnFocus === own.kind} onNavigate={onNavigate} />,
-    ask: asking ? <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={() => stopping.agree(own.kind)} onCancel={() => stopping.cancel(own.kind)} className="mb-2 ml-7 mr-2.5" /> : null,
+    under: asking ? (
+      <StopQuestion note={note} noun={own.remote ? "remote" : "worker"} onStop={() => stopping.agree(own.kind)} onCancel={() => stopping.cancel(own.kind)} className={UNDER_ROW} />
+    ) : folder ? (
+      <WorkerFolderLine small status={own.status} className={UNDER_ROW} />
+    ) : null,
   };
 }
 

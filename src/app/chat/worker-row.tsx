@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { branchViewHref } from "@/app/branch/branch-views";
 import { ComputerScreenMark } from "@/app/computers/computer-screen-link";
 import { KeptAwakeMark } from "@/app/components/KeepAwakeField";
-import { AppLink } from "@/app/teams/team-ui";
+import { AppLink, InfoPopover } from "@/app/teams/team-ui";
 import { remoteAccessLevelOf } from "@/app/components/machine-settings/remote-access";
 import { notTakingWorkExplanation, refusedSummary, refusedText, SCREEN_MARK_TEXT, workerSelectable, workerStatusText, type PromptWorker } from "./worker-selection";
 import { workerStatNotes, workerStats, workerStatsText, type SlotKind, type WorkerStat } from "./worker-capacity-text";
@@ -101,6 +101,29 @@ export function RemoteAccessBadge({ access, className }: { access: string | null
       <Icon aria-hidden className="size-2.5" />
       {level.badge}
     </span>
+  );
+}
+
+/** Says what a machine is, after its name: "Worker" or "Remote". */
+export function MachineKindMark({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <span title={title} className="inline-flex shrink-0 items-center rounded-full bg-muted-foreground/15 px-1.5 py-px text-[10.5px] font-medium leading-[14px] text-muted-foreground">
+      {children}
+    </span>
+  );
+}
+
+/** What a worker is and what a remote is, behind an info button beside the word. A menu that shows remotes has it once. */
+export function WorkerOrRemoteInfo({ className }: { className?: string }) {
+  return (
+    <InfoPopover label="Worker or remote?" className={cn("-my-1 size-5 [&_svg]:size-3.5", className)}>
+      <p>
+        <b className="font-medium text-foreground">Worker:</b> your chats run on it, and it keeps your projects.
+      </p>
+      <p className="mt-1.5">
+        <b className="font-medium text-foreground">Remote:</b> agents in those chats can also run commands on it. It keeps no projects, so a chat can't run on it.
+      </p>
+    </InfoPopover>
   );
 }
 
@@ -252,15 +275,16 @@ export function MachineSettingsButton({ label, onClick }: { label: string; onCli
  * (this-computers-worker.tsx). `says`: what it says of that worker while it
  * doesn't simply run, in place of what the server knows of it (`busy`: it
  * starts or stops now; `error`: it didn't start; `title`: the whole of it).
- * `mark`: that it is a remote, in place of a remote's access level. `control`:
- * its Start or Stop, which always shows at the row's end. `ask`: what Stop
- * asks first, under the row.
+ * `mark`: whether it is a worker or a remote, in place of a remote's access
+ * level. `control`: its Start or Stop, which always shows at the row's end.
+ * `under`: what stands under the row: what Stop asks first, or where the
+ * projects go before the first start.
  */
 export interface OwnRow {
   says: { text: string; tone: "muted" | "error"; busy: boolean; title?: string } | null;
   mark: ReactNode;
   control: ReactNode;
-  ask: ReactNode;
+  under: ReactNode;
 }
 
 /**
@@ -369,23 +393,23 @@ export function WorkerRow({
     </>
   );
   const main = "flex min-w-0 flex-1 items-start gap-2.5 rounded-md px-2.5 pb-2 pt-[7px] text-left";
-  const withQuestion = (row: ReactElement) =>
-    own?.ask ? (
+  const withUnder = (row: ReactElement) =>
+    own?.under ? (
       <div className={cn("rounded-md", checked && "bg-muted")}>
         {row}
-        {own.ask}
+        {own.under}
       </div>
     ) : (
       row
     );
   if (!onSelect)
-    return withQuestion(
+    return withUnder(
       <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md", checked && "bg-muted")}>
         <div className={main}>{body}</div>
         {trailing}
       </div>,
     );
-  return withQuestion(
+  return withUnder(
     <div className={cn("group/row relative flex w-full min-w-0 items-start rounded-md transition-colors", checked ? "bg-muted" : selectable && "hover:bg-muted/50")}>
       <button
         type="button"

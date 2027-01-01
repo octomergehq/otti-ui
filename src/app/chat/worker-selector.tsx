@@ -20,7 +20,8 @@
  * agents reach them by naming them but a chat can't run on one, and the
  * section starts folded into one line, which the menu remembers per device;
  * on the Shell page (`remotes`), which opens shells on them, they are picked
- * like workers and the section starts open. Every row has a cog that opens
+ * like workers and the section starts open. An info button beside the first
+ * "Remote" of the menu says what a worker is and what a remote is. Every row has a cog that opens
  * the machine's settings (machine-settings-dialog.tsx), and in a branch's chat
  * (`shellBranch`) a row that can run a shell links to the branch's Shell page
  * on it, remotes included. Below them, "Add
@@ -43,7 +44,7 @@ import { MachineMenuEmpty, MachineMenuFooter, TeamWorkersMenuLink, type MachineM
 import type { PromptWorker } from "./worker-selection";
 import { promptWorkers, refusedText, workerMoveRefusal, workerSelectable, workerStatusText } from "./worker-selection";
 import { agentCapacitySummary, freeSlots, freeSlotsText, runningAgentsOn, type AgentCapacitySummary, type CapacitySegment, type SlotKind } from "./worker-capacity-text";
-import { compareWorkerRows, MachineScreenLink, MachineSettingsButton, MachineShellLink, WorkerRow, workerRowState, type OwnRow, type ShellBranch, type WorkerRowState } from "./worker-row";
+import { compareWorkerRows, MachineScreenLink, MachineSettingsButton, MachineShellLink, WorkerOrRemoteInfo, WorkerRow, workerRowState, type OwnRow, type ShellBranch, type WorkerRowState } from "./worker-row";
 import { AddWorkerDialog } from "@/app/components/AddWorker";
 import { MachineSettingsDialog } from "./machine-settings-dialog";
 import { usePopoverRoom } from "./popover-room";
@@ -121,20 +122,22 @@ const SUMMARY_DOT: Record<WorkerRowState, string> = {
   offline: "bg-muted-foreground/45",
 };
 
-/** The folded remotes: one line with a dot per remote and how many are connected. */
-function RemotesFolded({ remotes, onOpen }: { remotes: PromptWorker[]; onOpen: () => void }) {
+/** Covers its line, which opens or folds the remotes wherever it is clicked but on the info button, which stands above it. */
+const REMOTES_TOGGLE = "absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50";
+
+/** The folded remotes: one line with a dot per remote and how many are connected. `info`: it says what a remote is. */
+function RemotesFolded({ remotes, info, onOpen }: { remotes: PromptWorker[]; info: boolean; onOpen: () => void }) {
   const connected = remotes.filter((remote) => remote.live).length;
   const offline = remotes.length - connected;
   const summary = [connected ? `${connected} connected` : null, offline ? `${offline} offline` : null].filter(Boolean).join(" · ");
   return (
-    <button
-      type="button"
-      aria-expanded={false}
-      onClick={onOpen}
-      className="flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
-    >
+    <div className="relative flex w-full min-w-0 items-center gap-2 rounded-md px-2.5 py-2 transition-colors hover:bg-muted/50">
+      <button type="button" aria-expanded={false} aria-label={`Remotes: ${summary}`} onClick={onOpen} className={REMOTES_TOGGLE} />
       <Server aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="text-[12.5px] font-medium">Remotes</span>
+      <span className="flex items-center gap-0.5 text-[12.5px] font-medium">
+        Remotes
+        {info ? <WorkerOrRemoteInfo className="relative" /> : null}
+      </span>
       <span aria-hidden className="flex shrink-0 items-center gap-[3px]">
         {remotes.slice(0, 6).map((remote) => (
           <span key={remote.id} className={cn("size-1.5 rounded-full", SUMMARY_DOT[workerRowState(remote)])} />
@@ -142,35 +145,23 @@ function RemotesFolded({ remotes, onOpen }: { remotes: PromptWorker[]; onOpen: (
       </span>
       <span className="min-w-0 truncate text-[11px] text-muted-foreground">{summary}</span>
       <ChevronRight aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
-    </button>
+    </div>
   );
 }
 
-/** The open remotes' heading: what they are for here, and the fold (none while it must stay open). */
-function RemotesHeading({ hint, onFold }: { hint: string; onFold: (() => void) | null }) {
-  const content = (
-    <>
-      <Server aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-      <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Remotes</span>
-      <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">· {hint}</span>
-      {onFold ? <ChevronDown aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" /> : null}
-    </>
-  );
-  const className = "flex w-full min-w-0 items-center gap-1 rounded-md px-2.5 pb-1 pt-2 text-left";
+/** The open remotes' heading: what a remote is (`info`), what else there is to know of them here, and the fold (none while
+ * it must stay open). */
+function RemotesHeading({ info, hint, onFold }: { info: boolean; hint?: string; onFold: (() => void) | null }) {
   return (
-    <h3 className="min-w-0">
-      {onFold ? (
-        <button
-          type="button"
-          aria-expanded
-          onClick={onFold}
-          className={cn(className, "outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50")}
-        >
-          {content}
-        </button>
-      ) : (
-        <span className={className}>{content}</span>
-      )}
+    <h3 className={cn("relative flex w-full min-w-0 items-center gap-1 rounded-md px-2.5 pb-1 pt-2", onFold && "transition-colors hover:bg-muted/50")}>
+      {onFold ? <button type="button" aria-expanded aria-label="Remotes" onClick={onFold} className={REMOTES_TOGGLE} /> : null}
+      <Server aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+      <span aria-hidden={!!onFold} className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+        Remotes
+      </span>
+      {info ? <WorkerOrRemoteInfo className="relative" /> : null}
+      {hint ? <span className="min-w-0 truncate text-[10.5px] text-muted-foreground">· {hint}</span> : null}
+      {onFold ? <ChevronDown aria-hidden className="ml-auto size-3.5 shrink-0 text-muted-foreground" /> : null}
     </h3>
   );
 }
@@ -342,6 +333,9 @@ export function useWorkerMenu(
   // On the Shell page a selected remote keeps its section open.
   const remotesForcedOpen = remotes && !!selectedWorker?.remote;
   const remotesShown = remotesForcedOpen || remotesOpen;
+  // This computer has both, one above the other: each row says which it is, and the remote's explains them. On the Shell
+  // page the whole row picks the remote, so its section below does.
+  const ownKinds = !remotes && ownRows.some((one) => one.own.remote) && ownRows.length > 1;
   const openAdd = () => {
     close();
     setAdding(true);
@@ -427,7 +421,7 @@ export function useWorkerMenu(
         {ownRows.length ? (
           <ThisComputerSection last={nothingBelow && !loading && !noWorkersNote}>
             {ownRows.map(({ own: one, ...machine }) =>
-              row(readOnly, ownRowOf(one, machine, ownStop, agentCapacity ? runningAgentsOn(agentCapacity, one.label) : null, close), outsideNote(one), machine.listed)(machine.worker),
+              row(readOnly, ownRowOf(one, machine, ownStop, agentCapacity ? runningAgentsOn(agentCapacity, one.label) : null, ownKinds, close), outsideNote(one), machine.listed)(machine.worker),
             )}
           </ThisComputerSection>
         ) : null}
@@ -473,11 +467,11 @@ export function useWorkerMenu(
                 <section aria-label="Remotes" className="mt-1 flex min-w-0 flex-col gap-px border-t pt-1">
                   {remotesShown ? (
                     <>
-                      <RemotesHeading hint={remotes ? "no checkout of this branch" : "agents can run commands here"} onFold={remotesForcedOpen ? null : () => setRemotesOpen(false)} />
+                      <RemotesHeading info={!ownKinds} hint={remotes ? "no checkout of this branch" : undefined} onFold={remotesForcedOpen ? null : () => setRemotesOpen(false)} />
                       {remoteRows.map(row(readOnly))}
                     </>
                   ) : (
-                    <RemotesFolded remotes={remoteRows} onOpen={() => setRemotesOpen(true)} />
+                    <RemotesFolded remotes={remoteRows} info={!ownKinds} onOpen={() => setRemotesOpen(true)} />
                   )}
                 </section>
               ) : null}
@@ -509,6 +503,15 @@ export function useWorkerMenu(
 /** The dot after the chosen worker's name, for a state its chip calls out (`SelectedWorkerChip.dot`). */
 export function WorkerChipDot({ dot }: { dot: SelectedWorkerChip["dot"] }) {
   return dot ? <span aria-label={dot.label} className={cn("h-1.5 w-1.5 shrink-0 rounded-full", dot.className)} /> : null;
+}
+
+/** Where the keyboard's focus goes as the menu opens: to the chosen worker, else to the first one to pick, else to the
+ * menu itself. Never to this computer's Start or Stop, which come first inside the desktop app: a second Enter, or one held
+ * a little too long, would start a program here, or stop it. */
+export function focusWorker(event: Event) {
+  const menu = event.currentTarget as HTMLElement;
+  event.preventDefault();
+  (menu.querySelector<HTMLElement>('button[aria-pressed="true"]:enabled') ?? menu.querySelector<HTMLElement>("button[aria-pressed]:enabled") ?? menu).focus({ preventScroll: true });
 }
 
 /**
@@ -566,6 +569,7 @@ export function WorkerMenuPopover({
         side={side}
         collisionPadding={room.collisionPadding}
         aria-label="Select worker"
+        onOpenAutoFocus={focusWorker}
         // Inside the desktop app this computer's row holds a button beside its stats.
         className={cn("flex max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-1rem)] flex-col overflow-y-auto p-1", inDesktop ? "w-80" : "w-75")}
       >

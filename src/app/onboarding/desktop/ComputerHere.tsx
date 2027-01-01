@@ -11,6 +11,7 @@ import { WORKER_MINIMUM_GIT, WORKER_MINIMUM_GIT_TEXT } from "@ricsam/r5d-api/wor
 import { queryClient } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import type { DesktopPlatform } from "@/app/desktop/bridge";
+import { WorkerFolderLine } from "@/app/desktop/worker-folder";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { CopyCommand } from "@/app/settings/settings-ui";
 import { machineReadNow, observedLiveness } from "../../../../shared/external-freshness";
@@ -64,10 +65,10 @@ function useListedOnceRunning(phase: string, queryKey: string) {
 }
 
 export function ComputerHere({ here, facts }: { here: SetupHere; facts: OnboardingFacts }) {
-  const { phase, problem, start, restart } = here.worker;
+  const { phase, status, problem, start, restart } = here.worker;
   const computer = computerState(here, facts);
   const followed = useFollowed(phase);
-  const tasks = { label: "Connecting this computer", phase, takes: "a minute or two", last: "Connect" };
+  const tasks = { label: "Connecting this computer", asks: here.asks, phase, takes: "a minute or two", last: "Connect" };
   useListedOnceRunning(phase, "getUserWorkers");
 
   if (computer.git === "missing") return <GitMissing platform={here.platform} again={phase === "running" ? restart : start} />;
@@ -110,13 +111,17 @@ export function ComputerHere({ here, facts }: { here: SetupHere; facts: Onboardi
     return (
       <Trouble title="This computer didn't connect" actions={<TryAgain onClick={start} />}>
         <p className="select-text break-words">{problem}</p>
+        <WorkerFolderLine status={status} className="mt-1" />
       </Trouble>
     );
   return (
-    <Button type="button" size="lg" disabled={phase !== "off"} className={STEP_BUTTON} onClick={start}>
-      <Monitor aria-hidden />
-      Use this computer
-    </Button>
+    <div className="space-y-2">
+      <Button type="button" size="lg" disabled={phase !== "off"} className={STEP_BUTTON} onClick={start}>
+        <Monitor aria-hidden />
+        Use this computer
+      </Button>
+      <WorkerFolderLine status={status} />
+    </div>
   );
 }
 

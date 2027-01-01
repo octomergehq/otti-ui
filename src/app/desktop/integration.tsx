@@ -9,7 +9,7 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { toast } from "@/components/ui/toast";
 import { frontendRelease } from "@/platform-lib/frontend-release";
 import { AGENT_NOTIFICATION_LINK_PARAM } from "../../../shared/agent-notifications";
-import { followAgentsApproval } from "./approved-agents";
+import { followSignIn } from "./after-sign-in";
 import { desktop, REQUIRED_BRIDGE_VERSION, type DesktopEvent, type SignInState } from "./bridge";
 import { onBackFromBrowser } from "./browser-only";
 import { desktopSession } from "./session";
@@ -75,8 +75,8 @@ export function DesktopIntegration() {
   // What the person did in the browser may have changed what the page shows, such as a connection made there.
   useEffect(() => onBackFromBrowser(() => void queryClient.invalidateQueries()), []);
 
-  // This computer's coding agents, when the person approved them with the app.
-  useEffect(() => followAgentsApproval(signIn), [signIn]);
+  // What starts by itself once the person signed in.
+  useEffect(() => followSignIn(signIn), [signIn]);
 
   useEffect(
     () =>

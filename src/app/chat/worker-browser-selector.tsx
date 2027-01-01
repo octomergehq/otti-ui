@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { BrowserChipIcon, BrowserMenuPopover, useBrowserMenu, type BrowserMenuOptions } from "./browser-selector";
 import { usePopoverRoom } from "./popover-room";
-import { WORKER_LOCKED_TITLE, WorkerChipDot, WorkerMenuPopover, useWorkerMenu, type WorkerMenuLock, type WorkerMenuOptions } from "./worker-selector";
+import { focusWorker, WORKER_LOCKED_TITLE, WorkerChipDot, WorkerMenuPopover, useWorkerMenu, type WorkerMenuLock, type WorkerMenuOptions } from "./worker-selector";
 
 /** Which menu is open: the worker's or the browser's (two chips), or the one for both (one chip). */
 type OpenMenu = "worker" | "browser" | "both" | null;
@@ -119,6 +119,7 @@ export function WorkerBrowserSelector({
           side="top"
           collisionPadding={room.collisionPadding}
           aria-label="Worker and browser"
+          onOpenAutoFocus={focusWorker}
           className="flex max-h-[var(--radix-popover-content-available-height)] w-[324px] max-w-[calc(100vw-1rem)] flex-col overflow-y-auto overscroll-contain p-1"
         >
           <MenuSection label="Worker" icon={Monitor} hint={workerDisabled ? "can't change right now" : null}>

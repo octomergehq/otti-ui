@@ -27,7 +27,7 @@ export function BrowserHere({ here, skip }: { here: SetupHere; skip: ReactNode }
     before.current = phase;
   }, [phase]);
 
-  const tasks = { label: "Connecting Google Chrome", phase, takes: "a minute", last: whenNeeded ? "Connect Google Chrome" : "Open Google Chrome" };
+  const tasks = { label: "Connecting Google Chrome", asks: here.asks, phase, takes: "a minute", last: whenNeeded ? "Connect Google Chrome" : "Open Google Chrome" };
   if (phase === "running" && followed)
     return (
       <StartTasks

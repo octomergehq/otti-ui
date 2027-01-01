@@ -8,9 +8,9 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { desktop, desktopErrorText, type DesktopPlatform, type LocalClientKind, type LocalClientStatus } from "@/app/desktop/bridge";
-import { useAgentsComing } from "@/app/desktop/approved-agents";
-import { refreshAppSettings, workerIsRemote } from "@/app/desktop/clients";
-import { desktopState, setDesktopState, useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
+import { useComing } from "@/app/desktop/after-sign-in";
+import { applyStatus, refreshAppSettings, workerIsRemote } from "@/app/desktop/clients";
+import { useDesktopAccount, useDesktopAppSettings, useDesktopCapability, useDesktopInfo, useLocalClient } from "@/app/desktop/state";
 import { connectProgress, latestRun, startBegan } from "./client-log";
 
 /** Where a client is, as a step shows it. */
@@ -18,7 +18,7 @@ export type HerePhase =
   /** The app hasn't said yet. */
   | "reading"
   | "off"
-  /** The app asks the person in its own dialog. */
+  /** An app until 0.1.18 asks the person in its own dialog whether to install it. */
   | "asking"
   | "installing"
   | "starting"
@@ -36,7 +36,7 @@ export type ClientHere = {
   problem: string | null;
   /** Whether this window started it. */
   startedHere: boolean;
-  /** Whether it starts by itself within moments: the person authorized it with the app. */
+  /** Whether it starts by itself within moments, as the person agreed to when they signed in. */
   coming: boolean;
   start: () => void;
   /** Stops it first, for what it only looks at when it starts. */
@@ -51,6 +51,8 @@ export type SetupHere = {
   name: string;
   /** Whether the app's sign-in has Full access, which a worker here takes, and reading which agents are signed in. */
   fullAccess: boolean;
+  /** Whether the app asks before it installs a client, as until 0.1.18. */
+  asks: boolean;
   worker: ClientHere;
   browser: ClientHere;
   connect: ClientHere;
@@ -82,8 +84,8 @@ function keepStartedHere(kinds: LocalClientKind[]) {
   }
 }
 
-/** `allowed`: the server may install it here, so the app isn't asking about it. Two that were allowed with one question
- * are installed one after the other, and the second one says nothing until its turn comes. */
+/** `allowed`: nobody has to be asked about it (any more). Two that start together are installed one after the other, and
+ * the second one says nothing until its turn comes. */
 function phaseOf(status: LocalClientStatus | null, log: string | null, problem: string | null, allowed: boolean): HerePhase {
   switch (status?.state) {
     case undefined:
@@ -108,12 +110,14 @@ function phaseOf(status: LocalClientStatus | null, log: string | null, problem: 
 function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   const status = useLocalClient(kind);
   const server = useDesktopAccount()?.baseUrl;
-  const allowed = useDesktopAppSettings()?.clientConsent.some((entry) => entry.server === server && entry.packages.some((name) => name.includes(PACKAGE_WORD[kind]))) ?? false;
+  const asks = useAsks();
+  const consent = useDesktopAppSettings()?.clientConsent.some((entry) => entry.server === server && entry.packages.some((name) => name.includes(PACKAGE_WORD[kind]))) ?? false;
+  const allowed = consent || !asks;
   const [log, setLog] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [started, setStarted] = useState(false);
-  const agentsComing = useAgentsComing();
+  const comes = useComing(kind);
   const state = status?.state;
   const busy = pending || state === "installing" || state === "starting";
   const latest = useMemo(() => latestRun(log ?? ""), [log]);
@@ -146,7 +150,7 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   useEffect(() => {
     if (!desktop || autoStart !== false || (state !== "running" && (state !== "starting" || kind === "browser")) || !startedHere().includes(kind)) return;
     keepStartedHere(startedHere().filter((started) => started !== kind));
-    void desktop.setClientAutoStart(kind, true).then(apply).catch(() => undefined);
+    void desktop.setClientAutoStart(kind, true).then(applyStatus).catch(() => undefined);
   }, [kind, state, autoStart]);
 
   const run = async (restart: boolean) => {
@@ -156,8 +160,8 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
     setRefusal(null);
     keepStartedHere([...new Set([...startedHere(), kind])]);
     try {
-      if (restart) apply(await desktop.stopClient(kind));
-      apply(await desktop.startClient(kind));
+      if (restart) applyStatus(await desktop.stopClient(kind));
+      applyStatus(await desktop.startClient(kind));
     } catch (error) {
       setRefusal(desktopErrorText(error));
     } finally {
@@ -169,14 +173,13 @@ function useClientHere(kind: LocalClientKind, capable: boolean): ClientHere {
   const problem = refusal ?? (busy || state === "running" || state === "external" ? null : (status?.lastError ?? null));
   // Until the app answered the click, it is about to ask, or stops the client first.
   const answering = pending && state !== "installing" && state !== "starting" && state !== "stopping";
-  const coming = kind === "connect" && agentsComing && !answering && !problem && (state === "not-installed" || state === "stopped");
+  const coming = comes && !answering && !problem && (state === "not-installed" || state === "stopped");
   const phase = answering || coming ? (allowed ? "installing" : "asking") : phaseOf(status, log, problem, allowed);
   return { phase, status, run: latest, problem, startedHere: started, coming, start: () => void run(false), restart: () => void run(true) };
 }
 
-function apply(status: LocalClientStatus) {
-  setDesktopState({ clients: [...desktopState().clients.filter((client) => client.kind !== status.kind), status] });
-}
+/** Whether the app asks before it installs a client, as until 0.1.18. */
+const useAsks = (): boolean => !useDesktopCapability("start-at-sign-in");
 
 export function useSetupHere(): SetupHere | null {
   const info = useDesktopInfo();
@@ -185,6 +188,7 @@ export function useSetupHere(): SetupHere | null {
   const worker = useClientHere("worker", capable);
   const browser = useClientHere("browser", capable);
   const connect = useClientHere("connect", capable);
+  const asks = useAsks();
   if (!info || !capable) return null;
-  return { platform: info.platform, keepsProjects: !workerIsRemote(), name: info.hostname.replace(/\.local\.?$/i, ""), fullAccess: account?.canRunWorker !== false, worker, browser, connect };
+  return { platform: info.platform, keepsProjects: !workerIsRemote(), name: info.hostname.replace(/\.local\.?$/i, ""), fullAccess: account?.canRunWorker !== false, asks, worker, browser, connect };
 }
