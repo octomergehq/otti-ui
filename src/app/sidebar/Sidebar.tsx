@@ -30,7 +30,7 @@ import { NeedsYouList } from "@/app/needs-you/NeedsYouList";
 import { leaveSidebar } from "@/app/navigation/app-history";
 import { usePageCovered } from "@/app/navigation/use-app-history";
 import { isAppSidebar, phone as phoneApp, tellApp } from "@/app/phone/bridge";
-import { CLOSING_EDGE_PX } from "@/app/phone/kept-swipes";
+import { keepChatSwipes } from "@/app/phone/kept-swipes";
 import { useHeadState } from "./head-state";
 import { ProjectsTab } from "./ProjectsTab";
 import { SessionList } from "./SessionList";
@@ -196,32 +196,15 @@ function SidebarTabPanel({ tab, active, children }: { tab: SidebarTab; active: b
   );
 }
 
-/** In the iPhone app's own sidebar a swipe to the left closes it. Not on the rows of the Chats tab, where it uncovers what can be
- * done with one (row-swipe.tsx), unless it starts at the screen's edge, nor under a dialog or a sheet: the app is told where
- * (`keepSwipes`). `list`: what the tab shows while the sidebar does. */
+/** In the iPhone app's own sidebar a swipe to the left closes it, but for one on a chat in the Chats tab, and any under a dialog or a
+ * sheet: the app is told where (phone/kept-swipes.ts). `list`: what the tab shows while the sidebar does. */
 function useKeepsSwipes(sidebar: RefObject<HTMLElement | null>, list: "chats" | "needs-you" | null) {
   const covered = usePageCovered();
   useEffect(() => {
     if (!isAppSidebar) return;
     const rows = list && !covered ? sidebar.current?.querySelector<HTMLElement>(`#${sidebarPanelId("list")} .overflow-y-auto:not([inert] *)`) : null;
     if (!rows) return tellApp(phoneApp?.keepSwipes?.(covered ? "all" : []));
-    /** Down to the last of a short list's rows. */
-    const sizes = new ResizeObserver(() => {
-      const { x, y, width, height } = rows.getBoundingClientRect();
-      const end = Math.max(0, ...[...rows.children].map((child) => child.getBoundingClientRect().bottom)) + rows.scrollTop - y;
-      tellApp(phoneApp?.keepSwipes?.([{ x, y, width: width - CLOSING_EDGE_PX, height: Math.min(height, end) }]));
-    });
-    const observe = () => {
-      sizes.disconnect();
-      for (const element of [rows, ...rows.children]) sizes.observe(element);
-    };
-    observe();
-    const changes = new MutationObserver(observe);
-    changes.observe(rows, { childList: true });
-    return () => {
-      changes.disconnect();
-      sizes.disconnect();
-    };
+    return keepChatSwipes(rows);
   }, [sidebar, list, covered]);
 }
 
