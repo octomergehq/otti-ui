@@ -59,7 +59,7 @@ You get 90 days' notice, and Richard publishes the server's source code so that 
 
 ## Which computers does it run on?
 
-macOS and Linux, and Windows through WSL, the Linux that Windows 10 and 11 include. You follow your chats in any browser, also on your phone, or in the desktop app.
+macOS, Linux, and Windows 10 or later. You follow your chats in any browser, also on your phone, or in the desktop app.
 
 ## Who makes it?
 

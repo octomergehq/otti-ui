@@ -21,6 +21,7 @@ An on-demand sandbox saves compute cost while idle, with one trade-off compared 
 
 ## What you need
 
+- A terminal on a Mac or Linux. On Windows, use [WSL](https://docs.octomerge.dev/get-started/windows-worker#install-wsl-and-ubuntu).
 - A [boat.dev](https://boat.dev) account with a plan or its free trial of 7 days. The plan for $20 a month includes $20 of running time: about 555 hours of the default size, with 4 vCPU and 8 GB RAM. The trial allows 2 sandboxes running at once, 25 hours of compute and an auto-stop time of at most 2 hours.
 - The [`boat` CLI](https://docs.boat.dev/cli-reference) installed and signed in on your computer.
 

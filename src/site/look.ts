@@ -120,11 +120,12 @@ const wrapped = (line: string) =>
     .map((word) => (word.length > 32 ? escapeHtml(word) : `<span class="nobr">${escapeHtml(word)}</span>`))
     .join(" ");
 
-/** Commands to run in a terminal, with their Copy button. */
-function command(title: string, lines: readonly string[]): string {
-  return `<div class="cmd" role="group" aria-label="${escapeHtml(title)}" data-command>
+/** Commands to run in a terminal, with their Copy button. Those `forWindows` stand right before the ones for everybody else,
+ * and styles.css shows the visitor's. */
+function command(title: string, lines: readonly string[], forWindows = false): string {
+  return `<div class="cmd${forWindows ? " cmd--windows" : ""}" role="group" aria-label="${escapeHtml(title)}" data-command>
           <div class="cmd__head"><span>${escapeHtml(title)}</span><button type="button" class="copybtn" data-copy="${escapeHtml(lines.join("\n"))}">${icon("i-copy", "i i-copy")}${icon("i-check", "i i-check")}<span class="copybtn__copy">Copy</span><span class="copybtn__copied">Copied</span></button></div>
-          <pre class="cmd__body"><code>${lines.map((line) => `<span class="t-cmd"><span class="t-p">$</span> ${wrapped(line)}</span>`).join("\n")}</code></pre>
+          <pre class="cmd__body"><code>${lines.map((line) => `<span class="t-cmd"><span class="t-p">${forWindows ? "&gt;" : "$"}</span> ${wrapped(line)}</span>`).join("\n")}</code></pre>
         </div>`;
 }
 
@@ -193,14 +194,11 @@ function appDownload(page: string, place: string, second: boolean): string {
     `<a class="cta${second ? " cta--second" : ""}" href="${escapeHtml(href)}"${from}><span class="cta__marks cta__marks--one" aria-hidden="true">${mark}</span><span class="cta__text"><span class="cta__label">${escapeHtml(label)}</span><span class="sr-only">: </span><span class="cta__sub">${escapeHtml(detail)}</span></span>${icon("i-download", "i cta__arrow")}</a>`;
   const more = (links: readonly { href: string; label: string }[]) => `<span class="start__more">${links.map(({ href, label }) => `<a href="${escapeHtml(href)}"${from}>${escapeHtml(label)}</a>`).join("")}</span>`;
   const all = second ? [{ href: "/download", label: "All downloads" }] : [];
-  // Said before the click: a visitor on Windows would expect agents to work there once the app is installed.
-  const needs = `<a href="/download#windows">WSL or a server</a>`;
-  const windows = `<span class="start__more start__note"><span>${second ? `The app shows your chats. Agents need ${needs}.` : `On Windows the app shows your chats. Agents need ${needs} to work on your projects.`}</span></span>`;
   const way = (computer: string, content: string) => `<div class="start start--${computer}">${content}</div>`;
   return [
     // The download page has every file under its button already.
     second ? way("any", button("/download", MARK, "Download Octomerge", "For Mac, Windows and Linux")) : "",
-    ...BUILDS.map(({ system, chip, label, detail, file, other }) => way(chip ? `${system}-${chip}` : system, `${button(appFile(file), icon(FILES[system].icon, FILES[system].icon.startsWith("b-") ? "b" : "i"), label, detail)}${other ? more([other, ...all]) : windows}`)),
+    ...BUILDS.map(({ system, chip, label, detail, file, other }) => way(chip ? `${system}-${chip}` : system, `${button(appFile(file), icon(FILES[system].icon, FILES[system].icon.startsWith("b-") ? "b" : "i"), label, detail)}${other ? more([other, ...all]) : ""}`)),
   ].filter(Boolean).join("\n              ");
 }
 
@@ -343,6 +341,8 @@ export function facts(items: readonly Words[], icons: readonly string[]): string
 export function agents(block: Block, id: string, { commands, pictures }: PagesContext): string {
   const button = links(block.parts).replace('<p class="on"><a ', '<a class="btn agents__start" ').replace("</p>", "");
   if (!button) throw new Error("the introduction has no link of its own to Connect your agents");
+  // PowerShell refuses npm's script for `npx` until somebody allows scripts there, and runs `npx.cmd`.
+  const onWindows = commands.connect.replace(/^npx(?=\s)/, "npx.cmd");
   return section(
     id,
     "ground",
@@ -352,6 +352,7 @@ export function agents(block: Block, id: string, { commands, pictures }: PagesCo
             ${words(block.parts).join("").trim()}
             <div class="agents__cta">
               ${button}
+              ${command("Or run it now", [onWindows], true)}
               ${command("Or run it now", [commands.connect])}
             </div>
           </div>

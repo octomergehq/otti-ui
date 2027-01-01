@@ -21,6 +21,7 @@ An on-demand Beam VM saves compute cost while idle (especially for larger CPU or
 
 ## What you need
 
+- A terminal on a Mac or Linux. On Windows, use [WSL](https://docs.octomerge.dev/get-started/windows-worker#install-wsl-and-ubuntu).
 - A [beam.cloud](https://platform.beam.cloud) account with credits or a plan. The plan for $20 a month includes $20 of use: about 70 hours of a VM with 4 vCPU and 8 GiB RAM, or about 225 hours with `--cpu-tier shared`.
 - The [Beam CLI](https://www.beam.cloud) installed and signed in on your computer (`beam whoami` succeeds).
 

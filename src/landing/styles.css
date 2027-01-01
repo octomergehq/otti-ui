@@ -281,17 +281,6 @@ pre {
   font-size: 13px;
   line-height: 1.45;
 }
-.start__note a {
-  white-space: nowrap;
-}
-/* First on its page, the button of Windows has its sentence under it. */
-.start--windows {
-  flex-wrap: wrap;
-  max-width: 28.5rem;
-}
-.start__note {
-  flex: 1 0 100%;
-}
 /* The way in (look.ts, `wayIn`): Get started, and beside it the app's download with what belongs to it under its button. */
 .ways {
   display: flex;
@@ -312,9 +301,6 @@ pre {
   gap: 2px 14px;
   width: 0;
   min-width: 100%;
-}
-.ways .start__note {
-  flex: none;
 }
 .close .ways {
   justify-content: center;
@@ -783,9 +769,12 @@ pre {
   display: none;
 }
 
-/* Commands to run in a terminal, with their Copy button. */
+/* Commands to run in a terminal, with their Copy button. The prompt before a command isn't part of it, also for who selects
+   the line by hand: PowerShell would take a copied `>` for "write to a file". */
 .t-p {
   color: #67e8f9;
+  -webkit-user-select: none;
+  user-select: none;
 }
 /* A command line (the npx commands, with Octomerge's registry) wraps under its command, not under its prompt, where
    its card is narrow: the line is a box of its own with a hanging indent as wide as "$ ". It breaks between words and
@@ -805,6 +794,11 @@ pre {
   background: #0a0f1c;
   border: 1px solid rgb(255 255 255 / 0.08);
   overflow: hidden;
+}
+/* On Windows its own command shows instead of the one for everybody else (look.ts, `command`). */
+html:not([data-os="windows"]) .cmd--windows,
+html[data-os="windows"] .cmd--windows + .cmd {
+  display: none;
 }
 .cmd__head {
   display: flex;

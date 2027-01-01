@@ -12,6 +12,7 @@ A [worker](https://docs.octomerge.dev/get-started/add-worker) is a computer that
 
 ## What you need
 
+- A terminal on a Mac or Linux. On Windows, use [WSL](https://docs.octomerge.dev/get-started/windows-worker#install-wsl-and-ubuntu).
 - A [Hetzner Cloud](https://www.hetzner.com/cloud) account and a project API token (Read & Write). Hetzner's docs say [where to create one](https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/).
 - The [`hcloud`](https://github.com/hetznercloud/cli) CLI installed and configured: `hcloud context create octomerge` asks for the token (or export `HCLOUD_TOKEN`).
 - An SSH key pair on your computer (`~/.ssh/id_ed25519` / `~/.ssh/id_ed25519.pub`).

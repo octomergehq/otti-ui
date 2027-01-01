@@ -9,8 +9,7 @@ export const appFile = (name: string) => `${APP_FILES_PATH}${name}`;
 export type System = "mac" | "windows" | "linux";
 
 /** One computer the pages tell apart: its system, and its chip where the system's files differ by it. `file` is what most
- * people there want, and the link beside it leads to what the others do. Windows has one file, and its limit stands beside
- * the button (look.ts, `appDownload`). */
+ * people there want, and the link beside it leads to what the others do. Windows has one file. */
 export type Build = { system: System; chip: "arm" | "x86" | null; label: string; detail: string; file: string; other: { href: string; label: string } | null };
 export const BUILDS: readonly Build[] = [
   { system: "mac", chip: "arm", label: "Download for Mac", detail: "Apple silicon", file: "mac-arm64.dmg", other: { href: appFile("mac-x64.dmg"), label: "For a Mac with Intel" } },

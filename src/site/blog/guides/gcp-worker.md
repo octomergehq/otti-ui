@@ -12,6 +12,7 @@ A [worker](https://docs.octomerge.dev/get-started/add-worker) is a computer that
 
 ## What you need
 
+- A terminal on a Mac or Linux. On Windows, use [WSL](https://docs.octomerge.dev/get-started/windows-worker#install-wsl-and-ubuntu).
 - A Google Cloud project with billing enabled and the Compute Engine API turned on (`gcloud services enable compute.googleapis.com`).
 - The [`gcloud`](https://cloud.google.com/sdk/docs/install) CLI installed and signed in (`gcloud auth login` and `gcloud config set project <PROJECT_ID>`).
 - Optional: [`otti`](https://docs.octomerge.dev/cli/otti) installed and signed in on your computer, to check, sync and remove the worker from your terminal. **Settings → Workers** does all three too.

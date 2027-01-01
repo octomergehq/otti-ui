@@ -76,6 +76,8 @@ Stop the foreground test with **Ctrl+C**, then set the worker up as a background
 
 ## Option B: Connect an existing Linux SSH server or home server
 
+On Windows, run these steps in [WSL](https://docs.octomerge.dev/get-started/windows-worker#install-wsl-and-ubuntu).
+
 ### 1. Check prerequisites and install the CLIs over SSH
 
 Check what the remote host already has:

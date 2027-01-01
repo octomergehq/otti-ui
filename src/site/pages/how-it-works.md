@@ -12,7 +12,7 @@ Your agents can work on the computer you use every day. Connect another one when
 
 ### Connect a computer
 
-On a Mac or Linux, the desktop app does it with one click. On a server, run two commands, or paste [one line](/download#server) into Claude Code or Codex. You don't open a port.
+The desktop app does it with one click. On a server, run two commands, or paste [one line](/download#server) into Claude Code or Codex. You don't open a port.
 
 {get started}
 
