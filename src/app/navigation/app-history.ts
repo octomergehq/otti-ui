@@ -138,12 +138,25 @@ function settle() {
 
 /** Goes `steps` entries back for a button of the app. */
 export function stepBack(steps = 1) {
+  takeStep(-steps);
+}
+
+/** Goes one entry forward again, for a button of the desktop app. */
+export function stepForward() {
+  takeStep(1);
+}
+
+/** Whether an entry of this page's own lies above, where Forward leads. Only the Navigation API says so, which the desktop
+ * app's Chromium has; where there is none, nothing does. */
+export const canStepForward = () => inBrowser && (window as { navigation?: { readonly canGoForward: boolean } }).navigation?.canGoForward === true;
+
+function takeStep(entries: number) {
   if (stepping !== null) return;
   stepping = window.setTimeout(() => {
     stepping = null;
     bringsSidebar = false;
   }, STEP_TIMEOUT_MS);
-  window.history.go(-steps);
+  window.history.go(entries);
 }
 
 /** What the page under a dialog changed its address to meanwhile, which its own entry gets once the dialog's is gone. */

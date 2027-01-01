@@ -17,10 +17,14 @@
  *
  * On a large desktop a chat's header ends where the chat's sidebar starts (`besideSidebar`),
  * and has no views and no sub-agents (they are the sidebar's tabs) but New chat.
+ *
+ * Inside the desktop app the wide bar starts with room for Back and Forward (`BackForwardRoom`), however narrow it is.
  */
 import type { ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type { ChatHeaderSessionLink } from "@/app/components/MobileChatHeader";
+import { BackForwardRoom } from "@/app/desktop/back-forward";
+import { inDesktop } from "@/app/desktop/bridge";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { MenuItem, MenuSeparator } from "@/app/sidebar/menu";
 import { cn } from "@/lib/utils";
@@ -255,6 +259,7 @@ export function BranchHeader(props: BranchHeaderProps) {
           besideSidebar ? "right-[calc(var(--chat-sidebar-width)+var(--scrollbar-compensation))]" : "right-0 pr-[calc(1rem+var(--scrollbar-compensation))]",
         )}
       >
+        {inDesktop ? <BackForwardRoom /> : null}
         {compactWide ? (
           <>
             <div data-header-part="title" className="min-w-0 flex-1 overflow-x-clip">

@@ -11,11 +11,12 @@
  */
 import { useState, type ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { ArrowLeft, Bug, CircleHelp, ExternalLink, FolderGit2, Gift, Inbox, LifeBuoy, ListChecks, LogOut, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, SquarePen, Users, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Bug, CircleHelp, ExternalLink, FolderGit2, Gift, Inbox, LifeBuoy, ListChecks, LogOut, MoreHorizontal, Search, Settings, ShieldCheck, SquarePen, Users, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { COMMUNITY_PATH } from "@/app/community";
 import { DiscordMark } from "@/app/components/DiscordMark";
+import { SidebarIcon } from "@/app/components/SidebarIcon";
 import { AccountAvatar, accountName, SIDEBAR_PAGE_LINKS, useTeamInvitationCount, wrappedYear, type SidebarUser } from "@/app/components/SidebarTabs";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
@@ -42,7 +43,7 @@ function NavIcon({ icon: Icon }: { icon: LucideIcon }) {
 export function HideSidebarButton({ onHide }: { onHide: () => void }) {
   return (
     <button type="button" onClick={onHide} aria-label="Hide sidebar" title="Hide sidebar" className={ICON_BUTTON}>
-      <PanelLeftClose className="size-4" aria-hidden="true" />
+      <SidebarIcon className="size-5" />
     </button>
   );
 }
@@ -246,7 +247,7 @@ export function SidebarRail({ user, onShow }: { user: SidebarUser | null; onShow
     <div className="w-12 shrink-0">
       <nav aria-label="Sidebar" className="fixed inset-y-0 left-0 z-40 flex w-12 flex-col items-center gap-1.5 overflow-y-auto border-r border-border bg-background py-3">
         <button type="button" onClick={() => onShow()} aria-label="Show sidebar" title="Show sidebar" className={button}>
-          <PanelLeftOpen className="size-5" aria-hidden="true" />
+          <SidebarIcon className="size-5" />
         </button>
         {link({ to: APP_ROUTE_PATHS.newChat, label: "New chat", icon: SquarePen }, { active: pathname === APP_ROUTE_PATHS.newChat })}
         {link({ to: APP_ROUTE_PATHS.search, label: "Search", title: `Search (${searchShortcut().label})`, icon: Search }, { active: pathname === APP_ROUTE_PATHS.search })}

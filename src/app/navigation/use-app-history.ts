@@ -2,13 +2,20 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { appHasSidebar, appKeepsWholeEdge, inPhoneApp, isAppSidebar } from "@/app/phone/bridge";
-import { appSidebarCovers, entryMark, hasAppHistory, openLayer, pageCovered, sidebarShown, subscribeEntry, type EntryMark } from "./app-history";
+import { appSidebarCovers, canStepForward, entryMark, hasAppHistory, openLayer, pageCovered, sidebarShown, subscribeEntry, type EntryMark } from "./app-history";
 
 const FIRST_ENTRY: EntryMark = { step: 0 };
 
 /** The mark of the entry shown. */
 export function useEntryMark(): EntryMark {
   return useSyncExternalStore(subscribeEntry, entryMark, () => FIRST_ENTRY);
+}
+
+/** Whether there is a page of the app to go back to, and one to go forward to again: for the desktop app's buttons. */
+export function useSteps(): { back: boolean; forward: boolean } {
+  const back = useEntryMark().step > 0;
+  const forward = useSyncExternalStore(subscribeEntry, canStepForward, () => false);
+  return { back, forward };
 }
 
 /** Whether the phone's sidebar is the screen, or on its way there. On a wide window the sidebar is a column, and this

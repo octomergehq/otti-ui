@@ -413,9 +413,10 @@ export function RootLayout() {
 
             {/* Main content area: the page beside the sidebar, whose width says whether a chat's side panel has room. */}
             <ChatPanelRoom inert={sidebarScreen} className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
-              {/* Room for the header, which is fixed over the page: over every page on phones, over a chat's, a branch's and a
-                  project's on wide screens. It comes before the banners, which the header would cover otherwise. */}
-              <div className={cn("h-12 shrink-0", !(isChatLayout || isBranchRoute || isProjectRoute) && "md:hidden")} aria-hidden="true" />
+              {/* Room for the header, which is fixed over the page: over every page on phones and in the desktop app, over a
+                  chat's, a branch's and a project's on wide screens. It comes before the banners, which the header would cover
+                  otherwise. */}
+              <div className={cn("h-12 shrink-0", !(inDesktop || isChatLayout || isBranchRoute || isProjectRoute) && "md:hidden")} aria-hidden="true" />
               {/* A chat's page scrolls: there the maintenance notice sticks under the header. */}
               <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
               {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}

@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { BackButton } from "@/app/components/MobileChatHeader";
+import { BackForward, BackForwardRoom } from "@/app/desktop/back-forward";
 import { SessionChatHeader } from "@/app/components/SessionChatHeader";
 import { onlySignInChoice, signInLabel, SignInMark, useSignIn, useSignInProviders } from "@/app/sign-in";
 import { signInReturn } from "@/app/sign-in-return";
@@ -78,6 +79,7 @@ export function ProductNavbar({
   const showBranchHeader = showAppContextHeader && !sessionId && Boolean(projectId && branchName);
   // A project's own pages, Sessions, Branches and Settings, have the project's header.
   const showProjectHeader = showAppContextHeader && !sessionId && !branchName && Boolean(projectId);
+  const hasPageHeader = showChatHeader || showBranchHeader || showProjectHeader || Boolean(sharedSession || publicSessionId);
   // Signing in comes back to the page on screen, a published chat's for example.
   const { signIn, pending: signInPending } = useSignIn(signInReturn());
   const signInShown = !isLoading && !isLoggedIn && showSignIn;
@@ -115,6 +117,9 @@ export function ProductNavbar({
     // mention-list-placement.ts). Inside the desktop app its bars are the window's
     // title bar on macOS (src/app/desktop/titlebar.css).
     <header data-page-cover="top" data-desktop-titlebar={inDesktop ? "navbar" : undefined} className="fixed top-0 z-40 left-0 right-0 h-12 flex items-center pointer-events-none">
+      {/* Over the bar of the page shown, and before it for the Tab key. */}
+      {inDesktop && isLoggedIn ? <BackForward /> : null}
+
       {/* Opaque, with no blur: what blurs is a layer of its own, which Safari on iOS leaves blank for a moment when a
           chat's page jumps, with the bar over it (BranchHeader). */}
       <div className="absolute inset-0 border-b border-border/60 bg-background shadow-xs md:hidden" aria-hidden="true" />
@@ -185,6 +190,19 @@ export function ProductNavbar({
       {/* A PROJECT'S OWN PAGES: Sessions, Branches and Settings */}
       {isLoggedIn && showProjectHeader && projectId ? (
         <ProjectPageHeader key={projectId} projectId={projectId} leading={<BackButton onBack={onBack} needsYou={needsYou} />} />
+      ) : null}
+
+      {/* THE DESKTOP APP'S BAR on a page without one of these: for Back and Forward and, on a Mac, to move the window by.
+          A page that scrolls the window, such as Settings, goes under it. */}
+      {inDesktop && isLoggedIn && !hasPageHeader ? (
+        <div
+          className={cn(
+            "pointer-events-auto absolute right-0 top-0 hidden h-12 items-center border-b bg-background px-4 md:left-[var(--app-sidebar-width)] md:flex",
+            isScrolled ? "border-border/60" : "border-transparent",
+          )}
+        >
+          <BackForwardRoom />
+        </div>
       ) : null}
 
       {/* MOBILE PROJECT HEADER - shown on a project's pages while signed out */}
