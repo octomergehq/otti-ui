@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PRODUCT_NAME } from "@/app/product-name";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/platform-lib/server-clock";
 import { parseTeamInvitee, TEAM_INVITATION_EMAIL_LIMITS, teamInvitationWait } from "../../../shared/teams";
 import { emailDeliveryState, type EmailDelivery } from "./email-delivery";
 import { PersonAvatar, relativeTime, type TeamPerson } from "./team-ui";
@@ -84,8 +85,8 @@ function useInviteePreview(team: string, people: string, value: string): Preview
   return state;
 }
 
-/** The time of this render, rendered again every half minute while `active`: Resend's wait ends while the page is
- * open. */
+/** The server's time at this render, rendered again every half minute while `active`: Resend's wait ends while the page
+ * is open. */
 function useNow(active: boolean) {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -93,7 +94,7 @@ function useNow(active: boolean) {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
     return () => window.clearInterval(timer);
   }, [active]);
-  return Date.now();
+  return serverNow();
 }
 
 /** A round mark the size of an avatar, for an invitee who isn't an account. */

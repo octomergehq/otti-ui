@@ -11,6 +11,7 @@ import { CalendarClock, ChevronDown, Timer, Trash2, TriangleAlert } from "lucide
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/platform-lib/server-clock";
 import { StatusBadge } from "@/app/settings/settings-ui";
 import { lifetimeFields, parseDuration, type EnvLifetimeState } from "@ricsam/r5d-api/env-lifetime";
 
@@ -43,7 +44,7 @@ export function sameLifetimeChoice(left: LifetimeChoice, right: LifetimeChoice):
 }
 
 /** What keeps a choice from being saved now: a date that is missing, or a deletion date that passed. */
-export function lifetimeChoiceProblem(choice: LifetimeChoice, now = Date.now()): string | null {
+export function lifetimeChoiceProblem(choice: LifetimeChoice, now = serverNow()): string | null {
   if (choice.kind !== "expires" && choice.kind !== "delete") return null;
   const at = Date.parse(choice.at);
   if (Number.isNaN(at)) return "Choose a date and time.";
@@ -83,27 +84,27 @@ function whenText(time: number, now: number): string {
   return `on ${fullDate(time)}`;
 }
 
-/** The time now, renewed every half minute while `active`, so a near time counts down. */
+/** The server's time now, renewed every half minute while `active`, so a near time counts down. */
 function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow());
   useEffect(() => {
     if (!active) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    setNow(serverNow());
+    const timer = window.setInterval(() => setNow(serverNow()), 30_000);
     return () => window.clearInterval(timer);
   }, [active]);
   return now;
 }
 
 /** Whether an entry's lifetime ended: its `deleteAfter` came, so it is deleted (the server leaves it out from then). */
-export const lifetimeEnded = (state: { deleteAfter?: string | null }, now = Date.now()) => Boolean(state.deleteAfter && Date.parse(state.deleteAfter) <= now);
+export const lifetimeEnded = (state: { deleteAfter?: string | null }, now = serverNow()) => Boolean(state.deleteAfter && Date.parse(state.deleteAfter) <= now);
 
 /**
  * Calls `onPassed` when the earliest of `deadlines` still ahead passes, so a page that is open drops an entry whose
  * lifetime ended without a reload; the page then renders the next one.
  */
 export function useLifetimeDeadline(deadlines: Array<string | null | undefined>, onPassed: () => void) {
-  const now = Date.now();
+  const now = serverNow();
   const next = deadlines
     .map((deadline) => (deadline ? Date.parse(deadline) : NaN))
     .filter((time) => Number.isFinite(time) && time > now)
@@ -112,13 +113,13 @@ export function useLifetimeDeadline(deadlines: Array<string | null | undefined>,
   callback.current = onPassed;
   useEffect(() => {
     if (next === undefined) return;
-    const timer = window.setTimeout(() => callback.current(), Math.min(next - Date.now() + 500, 2_147_483_647));
+    const timer = window.setTimeout(() => callback.current(), Math.min(next - serverNow() + 500, 2_147_483_647));
     return () => window.clearTimeout(timer);
   }, [next]);
 }
 
 /** What a chip says of an entry's lifetime: its tone, icon, text and the exact time for its title; null without one. */
-export function lifetimeChipFacts(state: LifetimeKeys, now = Date.now()) {
+export function lifetimeChipFacts(state: LifetimeKeys, now = serverNow()) {
   const expiresAt = state.expiresAt ? Date.parse(state.expiresAt) : NaN;
   const deleteAfter = state.deleteAfter ? Date.parse(state.deleteAfter) : NaN;
   const ttl = state.ttl ? parseDuration(state.ttl) : null;
@@ -176,7 +177,7 @@ const isoOfLocalInput = (value: string) => {
 };
 
 /** A new date for a choice that needs one, on the hour: a day ahead to delete, thirty days to expire. */
-function defaultDate(kind: "expires" | "delete", now = Date.now()): string {
+function defaultDate(kind: "expires" | "delete", now = serverNow()): string {
   const date = new Date(now + (kind === "delete" ? 1 : 30) * 86_400_000);
   date.setMinutes(0, 0, 0);
   date.setHours(date.getHours() + 1);
@@ -184,7 +185,7 @@ function defaultDate(kind: "expires" | "delete", now = Date.now()): string {
 }
 
 /** The choice a kind picked in the select starts as, keeping a date already chosen. */
-export function choiceOfKind(kind: LifetimeChoice["kind"], current: LifetimeChoice, now = Date.now()): LifetimeChoice {
+export function choiceOfKind(kind: LifetimeChoice["kind"], current: LifetimeChoice, now = serverNow()): LifetimeChoice {
   if (kind === current.kind) return current;
   if (kind === "none") return NO_LIFETIME;
   if (kind === "ttl") return { kind, seconds: 600 };
@@ -291,7 +292,7 @@ export function replyLifetimeText(lifetime: { ttl: string } | { deleteAfter: str
 }
 
 /** The short label of a choice on the chat form's chip: "10 min", "Until 2:04 PM" (today or within a day), "Until Dec 1", "Expires Jan 31". */
-export function lifetimeChoiceLabel(choice: LifetimeChoice, now = Date.now()): string | null {
+export function lifetimeChoiceLabel(choice: LifetimeChoice, now = serverNow()): string | null {
   if (choice.kind === "none") return null;
   if (choice.kind === "ttl") return durationText(choice.seconds, true);
   const at = Date.parse(choice.at);

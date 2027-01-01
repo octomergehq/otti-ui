@@ -7,6 +7,7 @@ import { confirmedFetch } from "@/app/confirmation/questions";
 import { desktop } from "@/app/desktop/bridge";
 import { readDesktopSession } from "@/app/desktop/session";
 import { phone } from "@/app/phone/bridge";
+import { noteServerTime } from "./server-clock";
 
 type Account = { id: string; name: string; email: string; image: string | null; handle: string };
 /** This browser's session: its account, how it signed in, the account's
@@ -43,6 +44,7 @@ export const authClient = {
       queryFn: async (): Promise<Session | null> => {
         if (desktop) return await readDesktopSession();
         const response = await fetch("/api/auth/session", { credentials: "same-origin" });
+        noteServerTime(response);
         if (response.status === 401) return null;
         const body = await readJsonResponse<{ error?: string; user: Account; subject: string } & Partial<SessionSignInView>>(response, "Could not read your session");
         if (!response.ok) throw new Error(body.error ?? "Could not read your session");

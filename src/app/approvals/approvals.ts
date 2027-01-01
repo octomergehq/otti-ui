@@ -6,6 +6,7 @@
 import { api, client, queryClient } from "@/api/client";
 import type { PasskeyQuestions } from "@/app/confirmation/passkey-answer";
 import { keepProof } from "@/app/confirmation/proof";
+import { serverNow } from "@/platform-lib/server-clock";
 import type { ApprovalSummary, ApprovalView } from "../../../shared/approvals";
 import type { ConfirmationAnswer, PasskeyReset } from "../../../shared/confirmation";
 
@@ -16,7 +17,7 @@ const viewKey = (id: string) => ["getApproval", id] as const;
 export function useWaiting(enabled = true): { approvals: readonly ApprovalSummary[]; passkeyReset: PasskeyReset | null } {
   const query = api.listApprovals.useQuery({ queryKey: [...WAITING_KEY], queryData: {}, enabled, retry: false });
   if (!enabled || query.data?.status !== 200) return { approvals: [], passkeyReset: null };
-  const { approvals, passkeyReset } = query.data.payload, now = Date.now();
+  const { approvals, passkeyReset } = query.data.payload, now = serverNow();
   return { approvals: approvals.filter((approval) => Date.parse(approval.expiresAt) > now), passkeyReset };
 }
 

@@ -26,6 +26,7 @@ import { DATA_TABLE_QUIET_TEXT_CLASS, DataTable, type DataTableColumn } from "@/
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/platform-lib/server-clock";
 import type { RemoteBranchFilter } from "../../../shared/remote-branches";
 import { reviewFromRecord, capitalized } from "./branch-review";
 import { branchPageHref, SteadyWidth, VIEW_BUTTON, VIEW_MARKED } from "./branch-views";
@@ -321,7 +322,7 @@ function ReadStatus({ payload, remoteName, onRefresh }: { payload: RemoteBranchL
           Couldn't read {remoteName} {relativeTime(payload.error.at)}: {sentence(payload.error.message)}
           {payload.readAt ? ` This is the list read ${relativeTime(payload.readAt)}.` : ""}
         </span>
-        {payload.error.retryAt && Date.parse(payload.error.retryAt) > Date.now() ? (
+        {payload.error.retryAt && Date.parse(payload.error.retryAt) > serverNow() ? (
           <span className="shrink-0 text-muted-foreground">Retry after {new Date(payload.error.retryAt).toLocaleTimeString()}</span>
         ) : (
           <Button variant="outline" size="xs" onClick={onRefresh}>

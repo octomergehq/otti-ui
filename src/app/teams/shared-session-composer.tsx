@@ -18,6 +18,7 @@ import { FilePen, Loader2, MessageSquarePlus, Monitor, Send } from "lucide-react
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/platform-lib/server-clock";
 import { Composer, COMPOSER_ICON_ACTION_CLASS, COMPOSER_ICON_ACTION_SQUARE_CLASS, NAME_CHIP_CLASS } from "@/app/chat/composer";
 import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "@/app/chat/drafts-banner";
 import type { TeammateEditing } from "@/app/chat/message-editor";
@@ -117,7 +118,7 @@ export function SharedSessionComposer({
   // When its time is up the page asks again, and the driver bar comes back (what is typed stays in the tab).
   useEffect(() => {
     if (!grant.expiresAt) return;
-    const left = new Date(grant.expiresAt).getTime() - Date.now();
+    const left = new Date(grant.expiresAt).getTime() - serverNow();
     const timer = setTimeout(() => void refreshPromptAccess(), Math.max(0, left) + 1_000);
     return () => clearTimeout(timer);
   }, [grant.expiresAt]);

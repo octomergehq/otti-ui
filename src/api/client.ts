@@ -1,6 +1,7 @@
 import { createClient, isErrorResponse } from "@richie-rpc/client";
 import { QueryClient } from "@tanstack/react-query";
 import { authClient } from "@/platform-lib/auth-client";
+import { noteServerTime } from "@/platform-lib/server-clock";
 import { branchWorkspaceHeaders, workspaceSessionHeaders } from "@/platform-lib/workspace-request-context";
 import { contract } from "../../contract";
 import { MACHINE_READ_AGING_MS } from "../../shared/external-freshness";
@@ -76,6 +77,7 @@ const createRpcClient = (baseUrl: string) => createClient(withRefusals(contract)
     ...proofHeaders(),
   }),
   onResponse: async (response) => {
+    noteServerTime(response);
     // A published conversation's page and a shared Wrapped's are anyone's,
     // signed in or not: a read there that needs a sign-in (a session chip's, say) just fails, and never signs the visitor
     // out or leaves the page.

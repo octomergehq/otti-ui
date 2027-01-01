@@ -30,6 +30,7 @@ import { desktop } from "@/app/desktop/bridge";
 import { PHONE_CONFIRM_BRIDGE_VERSION, phone, phoneErrorText } from "@/app/phone/bridge";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
 import { authClient } from "@/platform-lib/auth-client";
+import { serverNow } from "@/platform-lib/server-clock";
 import { CONFIRM_ERROR_PARAM, CONFIRM_PATH, isConfirmError, type ConfirmError, type SignInChoice } from "../../shared/signup";
 import {
   askForRecentSignIn,
@@ -51,14 +52,14 @@ export function useRecentSignIn(): { recent: boolean; choices: SignInChoice[]; r
   const [, setTick] = useState(0);
   useEffect(() => {
     if (until === null) return;
-    const left = until - Date.now();
+    const left = until - serverNow();
     if (left <= 0) return;
     const timer = window.setTimeout(() => setTick((tick) => tick + 1), Math.min(left + 100, 2_147_483_647));
     return () => window.clearTimeout(timer);
   }, [until]);
   if (desktop) return { recent: true, choices: [], ready: true };
   const asked = session.data?.confirmation?.methods[0] === "sign_in";
-  return { recent: !session.isPending && (!asked || (until !== null && until > Date.now())), choices: view?.choices ?? [], ready: !session.isPending };
+  return { recent: !session.isPending && (!asked || (until !== null && until > serverNow())), choices: view?.choices ?? [], ready: !session.isPending };
 }
 
 /** Asks first when this browser's sign-in isn't recent: `guard(request)` is true when the action may go on now. */

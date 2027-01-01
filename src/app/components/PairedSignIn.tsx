@@ -35,6 +35,7 @@ import { DeviceApprovalPanel, DeviceSignInDecisionMessage, type DeviceSignInDeci
 import { TOUCH_BUTTON } from "@/app/settings/settings-ui";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/platform-lib/server-clock";
 import { PRODUCT_NAME } from "@/app/product-name";
 
 /** Which command a pairing is for: `remote` with `secrets` is `--remote --secrets`. */
@@ -55,7 +56,7 @@ function readStoredPairing(kind: PairingKind): StoredPairing | null {
     if (!parsed || typeof parsed !== "object") return null;
     const { pairingId, token, expiresAt } = parsed as Record<string, unknown>;
     if (typeof pairingId !== "string" || typeof token !== "string" || typeof expiresAt !== "string") return null;
-    return Date.parse(expiresAt) > Date.now() ? { pairingId, token, expiresAt } : null;
+    return Date.parse(expiresAt) > serverNow() ? { pairingId, token, expiresAt } : null;
   } catch {
     return null;
   }
