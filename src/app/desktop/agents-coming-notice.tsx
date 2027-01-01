@@ -23,8 +23,8 @@ export function AgentsComingNotice() {
     if (usable) void refreshAgentHosts();
   }, [usable]);
 
-  // On Windows the app doesn't start them: the person does, in PowerShell.
-  if (!here || !agents || here.platform === "win32") return null;
+  // An app that doesn't run them here leaves that to the person, as on Windows until 0.1.18.
+  if (!here?.connects || !agents) return null;
   const { phase, problem, start } = here.connect;
   const { code } = agents;
   if (code)
