@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isAppSidebar } from "@/app/phone/bridge";
 
 /** Phones get the full-screen sidebar; everything wider the column or the rail. */
 export type SidebarLayout = "phone" | "desktop";
@@ -19,8 +20,9 @@ function subscribe(onChange: () => void) {
   return () => list.removeEventListener("change", onChange);
 }
 
-/** The current layout, for an event's handler; what renders with it uses `useSidebarLayout`. */
-export const sidebarLayout = (): SidebarLayout => (query().matches ? "phone" : "desktop");
+/** The current layout, for an event's handler; what renders with it uses `useSidebarLayout`. The iPhone app's own sidebar is a
+ * phone's, also while the phone is held sideways and the page shows a column instead. */
+export const sidebarLayout = (): SidebarLayout => (isAppSidebar || query().matches ? "phone" : "desktop");
 
 /** Which sidebar the app renders: one copy, for the current layout. */
 export function useSidebarLayout(): SidebarLayout {

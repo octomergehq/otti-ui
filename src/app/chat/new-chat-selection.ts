@@ -1,6 +1,8 @@
 import { useCallback } from "react";
 import { useNavigate } from "@richie-router/react";
 import { client, queryClient } from "@/api/client";
+import { isAppSidebar } from "@/app/phone/bridge";
+import { said, tellPage } from "@/app/phone/sidebar-view";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import type { SidebarFolder } from "../../../shared/sidebar-folders";
 
@@ -15,16 +17,19 @@ export const NEW_CHAT_SELECTION_KEY = "r5d:new-chat-selection";
 export type NewChatSelection = { workspace?: false; projectId: string; branchName: string } | { workspace: true };
 const emptySelection: NewChatSelection = { projectId: "", branchName: "" };
 
+function selectionOf(value: unknown): NewChatSelection | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (record.workspace === true) return { workspace: true };
+  return {
+    projectId: typeof record.projectId === "string" ? record.projectId : "",
+    branchName: typeof record.branchName === "string" ? record.branchName : "",
+  };
+}
+
 function parseSelection(raw: string | null): NewChatSelection | null {
   try {
-    const value: unknown = JSON.parse(raw ?? "null");
-    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-    const record = value as Record<string, unknown>;
-    if (record.workspace === true) return { workspace: true };
-    return {
-      projectId: typeof record.projectId === "string" ? record.projectId : "",
-      branchName: typeof record.branchName === "string" ? record.branchName : "",
-    };
+    return selectionOf(JSON.parse(raw ?? "null"));
   } catch {
     return null;
   }
@@ -89,9 +94,11 @@ const NEW_CHAT_CHOSEN_KEY = "r5d:new-chat-chosen";
  * New chat on a branch, the workspace chats' `+`): it is saved for New Chat to open with, and New Chat, if it is
  * already open, takes it at once, since a navigation to the page it is on doesn't open it again. Either way the choice
  * wins over the new branch the composer's draft remembers (`newChatSelectionChosen`). `folderId`: the folder of the
- * sidebar the chat starts in; without it, in none, whatever was chosen before.
+ * sidebar the chat starts in; without it, in none, whatever was chosen before. In the iPhone app's own sidebar, a view apart
+ * from the page, it is the page's to keep.
  */
 export function chooseNewChatSelection(selection: NewChatSelection, folderId: string | null = null) {
+  if (isAppSidebar) return tellPage({ newChat: { selection, folderId } });
   saveNewChatSelection(selection);
   saveNewChatFolder(folderId);
   try {
@@ -100,6 +107,13 @@ export function chooseNewChatSelection(selection: NewChatSelection, folderId: st
     /* Storage can be disabled: New Chat opens with the draft's new branch, if it has one. */
   }
   window.dispatchEvent(new CustomEvent<NewChatSelection>(NEW_CHAT_SELECTION_EVENT, { detail: selection }));
+}
+
+/** The page takes what was chosen in that sidebar. */
+export function takeNewChatSelection(chosen: unknown) {
+  const selection = selectionOf(said(chosen, "selection"));
+  const folderId = said(chosen, "folderId");
+  if (selection) chooseNewChatSelection(selection, typeof folderId === "string" ? folderId : null);
 }
 
 /** New chat in a folder of the sidebar: where New Chat would open, in the folder's project where it is in one. */

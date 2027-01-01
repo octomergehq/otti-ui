@@ -55,6 +55,12 @@
   }
 }
 
+/* The sidebar in the iPhone app, a view of its own over the page (phone/sidebar-view.ts): the blurred page shows through. */
+html.otti-sidebar,
+html.otti-sidebar body {
+  background: transparent;
+}
+
 /* iOS zooms the page into a field whose text is smaller than this, which moves
    what stands beside it off the screen: the code editor's hidden input, and a
    dialog's fields, whose title and buttons nothing would bring back. */

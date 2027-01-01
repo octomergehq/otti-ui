@@ -6,9 +6,12 @@
  * rests on a chat's row, or the keyboard does, and at once when the row is pressed, so that opening it shows it at
  * once, and for what its header and sidebar say of its conversation (`getChatSessionJob`) and its branch
  * (`getProjectBranch`), so that these don't come in after it. The answers go where the page reads them (the same keys
- * and requests), and one still fresh isn't asked again.
+ * and requests), and one still fresh isn't asked again. The iPhone app's own sidebar is a view apart from the page: there
+ * the page loads it.
  */
 import { client, queryClient } from "@/api/client";
+import { isAppSidebar } from "@/app/phone/bridge";
+import { said, tellPage } from "@/app/phone/sidebar-view";
 import { projectBranchQueryKey } from "@/app/sidebar/branch-state";
 import { chatJobQueryOptions } from "./chat-job";
 import { chatSessionQueryOptions } from "./chat-session-registry";
@@ -29,6 +32,10 @@ const neededKeys = (sessionId: string, place: ChatPlace) => [chatSessionQueryOpt
  * opens (it asks again). */
 export function prefetchChat(sessionId: string, place: ChatPlace): Promise<unknown> {
   cancelChatPrefetch();
+  if (isAppSidebar) {
+    tellPage({ load: { sessionId, ...place } });
+    return Promise.resolve();
+  }
   const [sessionKey, modelsKey] = neededKeys(sessionId, place);
   const { queryData } = chatSessionQueryOptions(sessionId);
   const session = queryClient.prefetchQuery({ queryKey: sessionKey, queryFn: () => client.getChatSession(queryData), retry: false });
@@ -47,6 +54,13 @@ export function prefetchChat(sessionId: string, place: ChatPlace): Promise<unkno
       retry: false,
     });
   return Promise.all([session, models]);
+}
+
+/** The page loads the chat that this sidebar names. */
+export function prefetchNamedChat(chat: unknown) {
+  const [sessionId, projectId, branchName] = [said(chat, "sessionId"), said(chat, "projectId"), said(chat, "branchName")];
+  if (typeof sessionId !== "string") return;
+  void prefetchChat(sessionId, { projectId: typeof projectId === "string" ? projectId : null, branchName: typeof branchName === "string" ? branchName : null });
 }
 
 /** Until the chat's page has something to show: null when it has it already, also from longer ago. */

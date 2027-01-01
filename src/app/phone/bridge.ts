@@ -40,7 +40,26 @@ export type PhoneEvent =
   /** A swipe from the screen's left edge that the page keeps (`keepEdge`), where it starts beside the page: where the
    * finger is, in pixels from the page's own left edge (below 0 while it is still beside the page), and when, in
    * milliseconds. `end`: it let go there. `cancel`: it is no swipe after all. */
-  | { type: "edge"; phase: "move" | "end" | "cancel"; x: number; time: number };
+  | { type: "edge"; phase: "move" | "end" | "cancel"; x: number; time: number }
+  /** To the page: its sidebar opens this path of the server (`openPage`). */
+  | { type: "open"; path: string; state?: unknown; replace?: boolean }
+  /** To both views: the sidebar covers the page, or has gone. */
+  | { type: "sidebar"; shown: boolean }
+  /** To the page: a finger came down where a swipe would open the sidebar, at this place, in pixels. The page may keep it
+   * (`keepSwipes`). */
+  | { type: "touch"; x: number; y: number }
+  /** To the sidebar: a swipe from its left edge, one step back in it. */
+  | { type: "back" }
+  /** What the other view told this one (`tell`). */
+  | { type: "message"; message: unknown };
+
+/** Whether the app's sidebar opens from the page shown. `swipe`: with a swipe to the right, wherever it starts on the page,
+ * and by `showSidebar`. `button`: by `showSidebar` alone; the swipe from the edge is the web view's, one step back.
+ * `beside`: not here, as on a phone held sideways, where the page shows a column instead. `none`: nobody is signed in. */
+export type PhoneSidebarState = "swipe" | "button" | "beside" | "none";
+
+/** A part of the page, in its own pixels. */
+export type PhoneArea = { x: number; y: number; width: number; height: number };
 
 /** How the app signs in: at a sign-in provider in the system's sign-in sheet, which closes by itself signed in (the
  * provider and method the sign-in pages offer; neither: the installation's own choice), or with a code that the person
@@ -73,8 +92,27 @@ export interface OttiPhoneBridge {
   /** As `keepEdge`, and the app keeps the web view's own swipe away also where it starts in the page, which follows it by its
    * touches. With `keepEdge` alone the page has to do that itself. Since bridge version 4. */
   keepWholeEdge?(keep: boolean): Promise<void>;
-  /** Subscribes to events; returns the unsubscribe function. */
-  on(listener: (event: PhoneEvent) => void): () => void;
+  /** Which of the app's two web views this document is in, since bridge version 5. The app shows the web app twice: the
+   * page, and over it, see-through, the sidebar alone, which the app itself moves and for which it blurs the page. An app
+   * before it has one web view, with the page and the sidebar in it. */
+  readonly view?: "page" | "sidebar";
+  /** The page: whether the sidebar opens from it, and how. The app makes the sidebar's view when there is a sidebar first. */
+  setSidebar?(state: PhoneSidebarState): Promise<void>;
+  /** Opens the sidebar over the page, and closes it. */
+  showSidebar?(): Promise<void>;
+  hideSidebar?(): Promise<void>;
+  /** The sidebar: shows a path of this server in the page, which gets it as an `open` event. `replace`: in the place of the
+   * page shown. The sidebar closes, unless `stay`. */
+  openPage?(path: string, options?: { state?: unknown; replace?: boolean; stay?: boolean }): Promise<void>;
+  /** Where a finger's sideways moves are this view's own. In the sidebar, which a swipe to the left closes anywhere else, it
+   * holds until it says something else; on the page, from which a swipe to the right opens the sidebar, for the finger it was
+   * told of (`touch`), also when its swipe has just begun. */
+  keepSwipes?(areas: readonly PhoneArea[] | "all"): Promise<void>;
+  /** Tells the other view something, which the app passes on without reading it. */
+  tell?(message: unknown): Promise<void>;
+  /** Subscribes to events; returns the unsubscribe function. Since bridge version 5 the app waits for what a listener returns:
+   * with its sidebar for the page that `open` and `navigate` ask for. */
+  on(listener: (event: PhoneEvent) => void | Promise<void>): () => void;
 }
 
 declare global {
@@ -92,6 +130,16 @@ export const inPhoneApp = phone !== null;
 
 /** Whether the app keeps the web view's own swipe away from the page's (`keepWholeEdge`). */
 export const appKeepsWholeEdge = phone?.keepWholeEdge !== undefined;
+
+/** This document is the page, and its sidebar on a phone is the app's: a view of its own over it (`view`). */
+export const appHasSidebar = phone?.view === "page";
+/** This document is that sidebar, and nothing else (sidebar-view.ts). */
+export const isAppSidebar = phone?.view === "sidebar";
+
+/** Calls the app where nothing waits for the answer: one that fails (the view is going away) changes nothing here. */
+export function tellApp(call: Promise<unknown> | undefined): void {
+  call?.catch(() => {});
+}
 
 /** A bridge call's failure in words. */
 export function phoneErrorText(error: unknown): string {

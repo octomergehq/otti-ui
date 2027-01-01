@@ -46,18 +46,23 @@ import { useOnboardingEnabled } from "@/app/onboarding/onboarding-state";
 import { userDocsUrl } from "@/app/user-docs";
 import { inDesktop } from "@/app/desktop/bridge";
 import { openInBrowser } from "@/app/desktop/browser-only";
+import { leaveSidebar } from "@/app/navigation/app-history";
+import { isAppSidebar } from "@/app/phone/bridge";
 import { NeedsYouBadge, useNeedsYou } from "@/app/sidebar/NeedsYou";
 import { toastsAbove } from "@/components/ui/toast";
 import { useSidebarPage } from "@/app/sidebar/sidebar-page";
 import { DiscordMark } from "./DiscordMark";
+import { SidebarIcon } from "./SidebarIcon";
 
-export type SidebarTab = "list" | "projects" | "teams" | "settings" | "more";
+const SIDEBAR_TABS = ["list", "projects", "teams", "settings", "more"] as const;
+export type SidebarTab = (typeof SIDEBAR_TABS)[number];
+export const isSidebarTab = (tab: string | null): tab is SidebarTab => SIDEBAR_TABS.some((known) => known === tab);
 export const SIDEBAR_TAB_STORAGE_KEY = "r5d:sidebar-view";
 
 function readSidebarTab(): SidebarTab {
   try {
     const stored = localStorage.getItem(SIDEBAR_TAB_STORAGE_KEY);
-    return stored === "projects" || stored === "teams" || stored === "settings" || stored === "more" ? stored : "list";
+    return isSidebarTab(stored) ? stored : "list";
   } catch {
     return "list";
   }
@@ -216,11 +221,22 @@ const UNDER_FIND =
   "transition-opacity duration-150 group-has-[[data-find=open]]/head:invisible group-has-[[data-find=open]]/head:opacity-0 group-has-[[data-find=open]]/head:transition-[opacity,visibility]";
 
 /** The title bar of a tab of the phone's sidebar: the tab's name, what the tab has beside it, and last the field that finds
- * something in its list, folded into its icon (`FindField`'s `folds`), which opens over all of it. In the desktop app on a
+ * something in its list, folded into its icon (`FindField`'s `folds`), which opens over all of it. In the iPhone app's own sidebar
+ * the button that opened it stands before them, where it stands on the page, and closes it. In the desktop app on a
  * Mac a window this narrow is moved by the bar, and its content starts after the window's buttons (titlebar.css). */
 export function PhoneSidebarHead({ tab, find, children }: { tab: SidebarTab; find?: ReactNode; children?: ReactNode }) {
   return (
-    <div data-phone-sidebar-head="" className="flex h-12 shrink-0 pr-2 pl-4">
+    <div data-phone-sidebar-head="" className={cn("flex h-12 shrink-0 pr-2", isAppSidebar ? "items-stretch gap-1 pl-1.5" : "pl-4")}>
+      {isAppSidebar ? (
+        <button
+          type="button"
+          aria-label="Close the sidebar"
+          onClick={leaveSidebar}
+          className="flex size-9 shrink-0 cursor-pointer items-center justify-center self-center rounded-full transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <SidebarIcon className="size-6" />
+        </button>
+      ) : null}
       <div className="group/head @container/head relative flex min-w-0 flex-1 items-center gap-0.5">
         <h1 className={cn("min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight", UNDER_FIND)}>{TABS.find((item) => item.id === tab)?.label}</h1>
         {children ? <div className={cn("flex shrink-0 items-center gap-0.5", UNDER_FIND)}>{children}</div> : null}
@@ -236,7 +252,7 @@ export function PhoneSidebarTabs({ tab, shown, onTabChange }: { tab: SidebarTab;
   const needsYou = useNeedsYou().count ?? 0;
   const invitations = useTeamInvitationCount();
   return (
-    <div ref={shown ? toastsAbove : undefined} role="tablist" aria-label="Sidebar" className="flex shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
+    <div ref={shown ? toastsAbove : undefined} role="tablist" aria-label="Sidebar" className="flex shrink-0 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] in-[.otti-sidebar]:border-transparent in-[.otti-sidebar]:bg-transparent">
       {TABS.map(({ id, label, icon: Icon }) => {
         const selected = tab === id;
         return (

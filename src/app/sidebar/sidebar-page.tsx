@@ -3,11 +3,13 @@
  *
  * Beside the page, on a wide window, that is the page shown. On a phone the sidebar is a screen of its own, and the page
  * shown under it is no page at all (navigation/app-history.ts): there it stays the one the person came from, as they left it.
+ * In the iPhone app's own sidebar it is the page under it, whose address the router has there (phone/sidebar-view.ts).
  */
 import { createContext, useContext, useRef, type ReactNode } from "react";
 import { useLocation, useMatches } from "@richie-router/react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useSidebarScreen } from "@/app/navigation/use-app-history";
+import { isAppSidebar } from "@/app/phone/bridge";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 
 export type SidebarPage = {
@@ -30,7 +32,7 @@ function useRoutePage(): SidebarPage {
 export function SidebarPageProvider({ children }: { children: ReactNode }) {
   const route = useRoutePage();
   const phone = useSidebarLayout() === "phone";
-  const left = useSidebarScreen() && phone && route.pathname === APP_ROUTE_PATHS.home;
+  const left = useSidebarScreen() && phone && !isAppSidebar && route.pathname === APP_ROUTE_PATHS.home;
   const last = useRef(route);
   if (!left) last.current = route;
   const page = left ? { ...last.current, left } : route;

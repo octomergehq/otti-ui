@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { startsAtClosingEdge } from "@/app/phone/kept-swipes";
 import { cn } from "@/lib/utils";
 import { ASKED_BEFOREHAND, keepClick, STILL_PX } from "./hold-drag";
 import { useStableCallback } from "./list-stability";
@@ -133,7 +134,7 @@ export function RowSwipe({ list, rows, actionsOf: actionsFor, label }: { list: R
       const row = inside ? on.closest<HTMLElement>("[data-row-key]") : null;
       if (!inside) return;
       const wasOpen = before !== null && before.row === row, onButton = on.closest("[data-swipe-buttons]") !== null;
-      const actions = !row || acting.has(row) ? [] : wasOpen ? before.actions : actionsOf(row);
+      const actions = !row || acting.has(row) ? [] : wasOpen ? before.actions : startsAtClosingEdge(finger.clientX) ? [] : actionsOf(row);
       const down = { x: finger.clientX, y: finger.clientY };
       const from = wasOpen ? roomOf(before.actions) : 0;
       /** What it uncovers, once it goes sideways. */

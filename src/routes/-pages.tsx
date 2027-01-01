@@ -13,11 +13,11 @@ import { ProductNavbar } from "@/app/components/ProductNavbar";
 import { ProjectCreationProvider, ProjectCreationStatus } from "@/app/project-creation";
 import { Sidebar } from "@/app/sidebar/Sidebar";
 import { SidebarControlsProvider, type SidebarControls } from "@/app/sidebar/sidebar-context";
-import { useSidebarTab } from "@/app/components/SidebarTabs";
+import { isSidebarTab, useSidebarTab, type SidebarTab } from "@/app/components/SidebarTabs";
 import { useSidebarShown, useSidebarWidth } from "@/app/components/use-sidebar-width";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { entryMark, goBack, showSidebar } from "@/app/navigation/app-history";
-import { useSidebarScreen } from "@/app/navigation/use-app-history";
+import { useAppSidebarCovers, useSidebarScreen } from "@/app/navigation/use-app-history";
 import { usePageLinks } from "@/app/navigation/use-page-links";
 import { letEdgeGestureThrough } from "@/app/navigation/edge-gesture";
 import { fitDialogsToKeyboard } from "@/app/navigation/dialog-keyboard";
@@ -68,13 +68,15 @@ import { TeamInBrowser } from "@/app/desktop/browser-only-pages";
 import { DesktopIntegration } from "@/app/desktop/integration";
 import { chatAccessRefusal } from "@/app/desktop/session";
 import { DesktopSignIn } from "@/app/desktop/sign-in";
-import { inPhoneApp } from "@/app/phone/bridge";
+import { appHasSidebar, inPhoneApp, isAppSidebar } from "@/app/phone/bridge";
 import { PhoneIntegration } from "@/app/phone/integration";
+import { tellSidebar } from "@/app/phone/sidebar-view";
 import { AiPermission } from "@/app/phone/ai-permission";
 import { RecentSignInDialog } from "@/app/recent-sign-in";
 import { PhoneSignIn } from "@/app/phone/sign-in";
 import { AccountDeletedPage } from "@/app/signup/AccountDeletedPage";
 import { useSearchShortcut } from "@/app/search/search-shortcut";
+import { useUserEvents } from "@/platform-hooks/use-user-events";
 
 /** Whether the server's edition has legal pages, which the server's build compiles in. A
  * build without the constant shows no footer rather than links to pages that may answer 404. Read where it's used
@@ -98,6 +100,12 @@ function useActiveRoute<T extends Record<string, string | undefined>>() {
   return { params: (match?.params ?? {}) as T, pathname: match?.pathname ?? location.pathname };
 }
 
+/** The user's change feed on a page that hasn't the sidebar, which follows it otherwise. */
+function FollowUserEvents() {
+  useUserEvents();
+  return null;
+}
+
 // ============================================================================
 // Route Components
 // ============================================================================
@@ -115,7 +123,17 @@ export function RootLayout() {
   // (navigation/app-history.ts): what is opened from it is a page over it. On wide windows it is a column.
   const phone = useSidebarLayout() === "phone";
   const sidebarScreen = useSidebarScreen() && phone;
-  const [sidebarTab, setSidebarTab] = useSidebarTab();
+  // In the iPhone app the phone's sidebar is a view of its own over this one (phone/sidebar-view.ts).
+  const sidebarElsewhere = appHasSidebar && phone;
+  const appSidebarCovers = useAppSidebarCovers();
+  const [sidebarTab, chooseSidebarTab] = useSidebarTab();
+  const setSidebarTab = useCallback(
+    (tab: SidebarTab) => {
+      chooseSidebarTab(tab);
+      if (appHasSidebar) tellSidebar({ tab });
+    },
+    [chooseSidebarTab],
+  );
   const [sidebarShown, toggleSidebar] = useSidebarShown();
   const sidebarExpanded = phone ? sidebarScreen : sidebarShown;
   const sidebarControls = useMemo<SidebarControls>(() => {
@@ -192,7 +210,8 @@ export function RootLayout() {
     }
     const previous = wasSettingsRouteRef.current;
     wasSettingsRouteRef.current = isSettingsRoute;
-    if (phone && isSettingsRoute && previous !== true && entryMark().step === 0) {
+    const { step, fromSidebar } = entryMark();
+    if (phone && isSettingsRoute && previous !== true && step === 0 && !fromSidebar && !isAppSidebar) {
       setSidebarTab("settings");
     }
   }, [isLoggedIn, isSettingsRoute, phone, setSidebarTab]);
@@ -200,7 +219,7 @@ export function RootLayout() {
   // New Chat's queued first messages continue wherever the app is open:
   // after a reload, and ones a closed tab left behind.
   useEffect(() => {
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || isAppSidebar) return;
     resumeNewChatQueue();
     const timer = window.setInterval(resumeNewChatQueue, 15_000);
     return () => window.clearInterval(timer);
@@ -237,6 +256,9 @@ export function RootLayout() {
   usePageLinks();
   useEffect(letEdgeGestureThrough, []);
   useEffect(fitDialogsToKeyboard, []);
+
+  // The app's sidebar shows nothing until it has its lists, and nothing of a person who is signed out.
+  if (isAppSidebar && !isLoggedIn) return <PhoneIntegration />;
 
   if (session.isPending || (session.data && currentUserQuery.isLoading) || signInFirst) {
     return (
@@ -289,7 +311,7 @@ export function RootLayout() {
   );
 
   // The page that authorizes the desktop app is one question on its own.
-  if (isRoutePathActive(pathname, APP_ROUTE_PATHS.desktopAuthorization, params))
+  if (!isAppSidebar && isRoutePathActive(pathname, APP_ROUTE_PATHS.desktopAuthorization, params))
     return (
       <>
         <Outlet />
@@ -303,177 +325,186 @@ export function RootLayout() {
   // computer's screen. So does a
   // chat's file in a tab of its own, and Wrapped's story, the owner's and
   // a shared one.
-  if (isBrowserTakeoverPath(pathname) || pathname.startsWith(COMPUTER_SCREEN_PATH) || isWorkerFilePagePath(pathname) || isWrappedPagePath(pathname))
+  if (!isAppSidebar && (isBrowserTakeoverPath(pathname) || pathname.startsWith(COMPUTER_SCREEN_PATH) || isWorkerFilePagePath(pathname) || isWrappedPagePath(pathname)))
     return (
       <>
         {inDesktop ? <DesktopIntegration /> : null}
-        {inPhoneApp ? <PhoneIntegration /> : null}
+        {inPhoneApp ? <PhoneIntegration signedIn={isLoggedIn} /> : null}
         <Outlet />
         <Toaster />
       </>
     );
 
+  // The sidebar of a signed-in user stays mounted, hidden too.
+  const sidebar =
+    isLoggedIn && !sidebarElsewhere ? (
+      <Sidebar
+        isExpanded={sidebarExpanded}
+        layout={phone ? "phone" : "desktop"}
+        tab={sidebarTab}
+        onTabChange={setSidebarTab}
+        width={sidebarWidth.width}
+        maxWidth={sidebarWidth.maxWidth}
+        onWidthChange={sidebarWidth.setWidth}
+        onToggleExpanded={toggleSidebar}
+        onOpenUsage={handleOpenUsage}
+      />
+    ) : null;
+
   return (
     <WebMCPAccountContext.Provider value={isLoggedIn ? currentUser!.id : null}>
-    {isLoggedIn && <PageTools key={currentUser!.id} />}
+    {isLoggedIn && !isAppSidebar && <PageTools key={currentUser!.id} />}
     <WorkspaceRemediationProvider enabled={isLoggedIn}>
       <ProjectCreationProvider key={currentUser?.id ?? "signed-out"}>
       <ChatSearchProvider scopeKey={pathname}>
       {/* A chat's side panel, kept in its address (`?view=`), and the room the page beside the sidebar has for it; on a
           large desktop an owner's chat and a teammate's shared session have its sidebar instead. */}
       {/* A published chat's page is a teammate's shared session's, read through its public routes. */}
-      <ChatSidePanelProvider enabled={isChatLayout} sidebar={isBranchChatRoute ? (projectTeam ? "team" : "branch") : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute ? "shared" : isPublicChatRoute ? "published" : null}>
+      <ChatSidePanelProvider enabled={isChatLayout && !isAppSidebar} sidebar={isAppSidebar ? null : isBranchChatRoute ? (projectTeam ? "team" : "branch") : isWorkspaceChatRoute ? "workspace" : isSharedChatRoute ? "shared" : isPublicChatRoute ? "published" : null}>
       <SidebarPinsProvider enabled={isLoggedIn}>
       {/* Who reads what of the user's: the sidebar's rows and chips and the branch pages read one query. */}
       <OwnSharesProvider enabled={isLoggedIn}>
       {/* The archive dialogs, opened from the sidebar, the branch pages and the Archived view. */}
       <ArchiveDialogsProvider>
-      {/* The user's open chat is seen while it is on screen, not while the phone's sidebar covers it. */}
+      {/* The user's open chat is seen while it is on screen, not while the phone's sidebar covers it. Where that is a view of its
+          own, the page says so, not the sidebar. */}
       <ChatSeenProvider
         enabled={isLoggedIn}
         openChatId={isChatRoute ? sessionId : undefined}
-        chatOnScreen={pageVisible && !sidebarScreen}
+        chatOnScreen={pageVisible && !sidebarScreen && !appSidebarCovers && !isAppSidebar}
       >
       {/* A click on a session chip in a prompt editor previews that session over the page. */}
       <SessionMentionPreviewProvider activeSessionId={isChatRoute ? sessionId : undefined}>
       <SidebarControlsProvider value={sidebarControls}>
-        <div
-          className={cn("bg-background text-foreground flex items-stretch", isChatLayout ? "min-h-[100dvh]" : "h-[100dvh]")}
-          style={
-            {
-              "--app-sidebar-width": isLoggedIn && !phone ? (sidebarExpanded ? `${sidebarWidth.width}px` : "3rem") : "0rem",
-            } as React.CSSProperties
-          }
-        >
-          {/* Top Navigation - lifted to root level for proper fixed positioning. Out of reach, as the page is, while the
-              phone's sidebar covers it. */}
-          <div inert={sidebarScreen} className="contents">
-            <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
-              <ProductNavbar
-                isLoggedIn={isLoggedIn}
-                isLoading={session.isPending}
-                projectId={inBrowserOnly ? undefined : projectId}
-                branchName={params.branchName}
-                sessionId={isChatRoute && !inBrowserOnly ? sessionId : undefined}
-                sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
-                publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
-                showAppContextHeader={(Boolean(projectId) && !inBrowserOnly) || isWorkspaceChatRoute}
-                onBack={goBack}
-                // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
-                // page (/signin, and / signed out) is where the button leads, so it has none either. Choosing a handle
-                // comes right after a sign-in, and offers the way to an account the person already has itself.
-                showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.welcome && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
-              />
-            </ProjectAccount>
-          </div>
+        {isAppSidebar ? (
+          sidebar
+        ) : (
+          <div
+            className={cn("bg-background text-foreground flex items-stretch", isChatLayout ? "min-h-[100dvh]" : "h-[100dvh]")}
+            style={
+              {
+                "--app-sidebar-width": isLoggedIn && !phone ? (sidebarExpanded ? `${sidebarWidth.width}px` : "3rem") : "0rem",
+              } as React.CSSProperties
+            }
+          >
+            {/* Top Navigation - lifted to root level for proper fixed positioning. Out of reach, as the page is, while the
+                phone's sidebar covers it. */}
+            <div inert={sidebarScreen} className="contents">
+              <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
+                <ProductNavbar
+                  isLoggedIn={isLoggedIn}
+                  isLoading={session.isPending}
+                  projectId={inBrowserOnly ? undefined : projectId}
+                  branchName={params.branchName}
+                  sessionId={isChatRoute && !inBrowserOnly ? sessionId : undefined}
+                  sharedSession={isSharedChatRoute && params.team && sessionId ? { team: params.team, sessionId } : undefined}
+                  publicSessionId={isPublicChatRoute && sessionId ? sessionId : undefined}
+                  showAppContextHeader={(Boolean(projectId) && !inBrowserOnly) || isWorkspaceChatRoute}
+                  onBack={goBack}
+                  // The waitlist offers signing in itself where it leads somewhere: not while the person waits. The sign-in
+                  // page (/signin, and / signed out) is where the button leads, so it has none either. Choosing a handle
+                  // comes right after a sign-in, and offers the way to an account the person already has itself.
+                  showSignIn={pathname !== APP_ROUTE_PATHS.waitlist && pathname !== APP_ROUTE_PATHS.welcome && pathname !== APP_ROUTE_PATHS.signIn && pathname !== APP_ROUTE_PATHS.home}
+                />
+              </ProjectAccount>
+            </div>
 
-          {/* Sidebar for logged-in users - persistent */}
-          {isLoggedIn && (
-            <Sidebar
-              isExpanded={sidebarExpanded}
-              layout={phone ? "phone" : "desktop"}
-              tab={sidebarTab}
-              onTabChange={setSidebarTab}
-              width={sidebarWidth.width}
-              maxWidth={sidebarWidth.maxWidth}
-              onWidthChange={sidebarWidth.setWidth}
-              onToggleExpanded={toggleSidebar}
-              onOpenUsage={handleOpenUsage}
-            />
-          )}
+            {sidebar}
 
-          {/* Main content area: the page beside the sidebar, whose width says whether a chat's side panel has room. */}
-          <ChatPanelRoom inert={sidebarScreen} className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
-            {/* Room for the header, which is fixed over the page: over every page on phones, over a chat's, a branch's and a
-                project's on wide screens. It comes before the banners, which the header would cover otherwise. */}
-            <div className={cn("h-12 shrink-0", !(isChatLayout || isBranchRoute || isProjectRoute) && "md:hidden")} aria-hidden="true" />
-            {/* A chat's page scrolls: there the maintenance notice sticks under the header. */}
-            <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
-            {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}
-            <WorkspaceRemediationBanner openChatId={isChatRoute ? sessionId : undefined} mobileHeaderOffsetReserved />
-            {/* What only the account's owner settles: a request of an agent, an API key or a program, and lost passkeys. On a
-                chat it sticks under the header, as the maintenance notice does. */}
-            <OwnerNotices enabled={isLoggedIn} sticky={isChatLayout} />
-            {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
-            <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
-            {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
-              <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-                <Outlet />
-              </main>
-            ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.projects || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
-              /* A chat scrolls the window, for phones. The other pages fill the window and scroll inside it, so the document
-                 must never be taller than the window: iOS scrolls the window to show a field above its keyboard, and once the
-                 keyboard closes it leaves a taller document where it is, the page cut off at the top. What is positioned in a
-                 page outside of a positioned scroller, such as the words only screen readers get, would make the document
-                 taller. So this frame is `relative`, and clips it. */
-              <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "relative flex min-h-0 flex-1 flex-col overflow-clip"}>
-                <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
-                  {inBrowserOnly ? <TeamInBrowser name={inBrowserOnly.name} /> : <Outlet />}
-                </ProjectAccount>
-              </div>
-            ) : (
-              <>
-                {/* Hero Fold - first viewport */}
-                <div
-                  className={`bg-background text-foreground relative z-1 flex flex-col ${
-                    isLoggedIn ? "h-full min-h-0 flex-1" : "min-h-[calc(100dvh-3rem)] shrink-0 md:min-h-[100dvh]"
-                  }`}
-                >
-                  <div className={`flex-1 relative flex flex-col ${isLoggedIn || hasActiveConversation ? "" : "pb-16"}`}>
-                    <div
-                      className={`container mx-auto px-4 sm:px-8 py-6 sm:py-8 relative z-1 flex flex-col ${hasActiveConversation ? "flex-1 max-w-full p-0!" : "max-w-6xl"}`}
-                    >
-                      {/* Route content */}
-                      <Outlet />
+            {/* Main content area: the page beside the sidebar, whose width says whether a chat's side panel has room. */}
+            <ChatPanelRoom inert={sidebarScreen} className={cn("flex min-w-0 flex-1 flex-col", isChatLayout ? "min-h-[100dvh]" : "min-h-0")}>
+              {/* Room for the header, which is fixed over the page: over every page on phones, over a chat's, a branch's and a
+                  project's on wide screens. It comes before the banners, which the header would cover otherwise. */}
+              <div className={cn("h-12 shrink-0", !(isChatLayout || isBranchRoute || isProjectRoute) && "md:hidden")} aria-hidden="true" />
+              {/* A chat's page scrolls: there the maintenance notice sticks under the header. */}
+              <MaintenanceBanner enabled={isLoggedIn} page={pathname} sticky={isChatLayout} mobileHeaderOffsetReserved />
+              {/* Not over the remediation task's own chat, whose one action would open the page on screen. */}
+              <WorkspaceRemediationBanner openChatId={isChatRoute ? sessionId : undefined} mobileHeaderOffsetReserved />
+              {/* What only the account's owner settles: a request of an agent, an API key or a program, and lost passkeys. On a
+                  chat it sticks under the header, as the maintenance notice does. */}
+              <OwnerNotices enabled={isLoggedIn} sticky={isChatLayout} />
+              {/* Billing: a failed payment, a plan ending, a seat held; only where billing is on. */}
+              <BillingBanners enabled={isLoggedIn} mobileHeaderOffsetReserved />
+              {isLoggedIn && (pathname === APP_ROUTE_PATHS.newProject || pathname === APP_ROUTE_PATHS.onboarding) ? (
+                <main className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                  <Outlet />
+                </main>
+              ) : isBranchRoute || isWorkspaceChatRoute || isTeamRoute || isPublicChatRoute || isProjectRoute || pathname === APP_ROUTE_PATHS.newChat || pathname === APP_ROUTE_PATHS.schedules || pathname === APP_ROUTE_PATHS.queues || pathname === APP_ROUTE_PATHS.archived || pathname === APP_ROUTE_PATHS.sessions || pathname === APP_ROUTE_PATHS.projects || pathname === APP_ROUTE_PATHS.search || pathname === APP_ROUTE_PATHS.branches || pathname === APP_ROUTE_PATHS.usage ? (
+                /* A chat scrolls the window, for phones. The other pages fill the window and scroll inside it, so the document
+                   must never be taller than the window: iOS scrolls the window to show a field above its keyboard, and once the
+                   keyboard closes it leaves a taller document where it is, the page cut off at the top. What is positioned in a
+                   page outside of a positioned scroller, such as the words only screen readers get, would make the document
+                   taller. So this frame is `relative`, and clips it. */
+                <div className={isChatLayout ? "flex h-full flex-1 flex-col" : "relative flex min-h-0 flex-1 flex-col overflow-clip"}>
+                  <ProjectAccount projectId={projectId} chatId={isWorkspaceChatRoute ? sessionId : undefined} enabled={isLoggedIn}>
+                    {inBrowserOnly ? <TeamInBrowser name={inBrowserOnly.name} /> : <Outlet />}
+                  </ProjectAccount>
+                </div>
+              ) : (
+                <>
+                  {/* Hero Fold - first viewport */}
+                  <div
+                    className={`bg-background text-foreground relative z-1 flex flex-col ${
+                      isLoggedIn ? "h-full min-h-0 flex-1" : "min-h-[calc(100dvh-3rem)] shrink-0 md:min-h-[100dvh]"
+                    }`}
+                  >
+                    <div className={`flex-1 relative flex flex-col ${isLoggedIn || hasActiveConversation ? "" : "pb-16"}`}>
+                      <div
+                        className={`container mx-auto px-4 sm:px-8 py-6 sm:py-8 relative z-1 flex flex-col ${hasActiveConversation ? "flex-1 max-w-full p-0!" : "max-w-6xl"}`}
+                      >
+                        {/* Route content */}
+                        <Outlet />
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Below the fold - hidden when logged in or has active conversation, and in an edition without
-                    legal pages, whose /terms, /privacy and /cookies answer 404 */}
-                {(typeof __R5D_LEGAL_PAGES__ === "boolean" ? __R5D_LEGAL_PAGES__ : false) && !isLoggedIn && !hasActiveConversation && (
-                  <div className="relative z-10 bg-background pt-24">
-                    <div className="container mx-auto max-w-6xl px-4 sm:px-8">
-                      {/* Footer */}
-                      <footer className="border-t border-border pt-12 pb-8">
-                        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-                          <div className="flex items-center gap-3">
-                            <Logo className="h-6 w-auto" />
-                            <p className="text-sm text-muted-foreground">
-                              &copy; 2026 {PRODUCT_NAME}
-                              {typeof __R5D_BUILT_IN__ === "string" ? ` · Built in ${__R5D_BUILT_IN__}` : null}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-6">
-                            <div className="flex gap-4 text-sm text-muted-foreground">
-                              <a href="/terms" className="hover:text-foreground transition-colors">
-                                Terms
-                              </a>
-                              <a href="/privacy" className="hover:text-foreground transition-colors">
-                                Privacy
-                              </a>
-                              <a href="/cookies" className="hover:text-foreground transition-colors">
-                                Cookies
-                              </a>
+                  {/* Below the fold - hidden when logged in or has active conversation, and in an edition without
+                      legal pages, whose /terms, /privacy and /cookies answer 404 */}
+                  {(typeof __R5D_LEGAL_PAGES__ === "boolean" ? __R5D_LEGAL_PAGES__ : false) && !isLoggedIn && !hasActiveConversation && (
+                    <div className="relative z-10 bg-background pt-24">
+                      <div className="container mx-auto max-w-6xl px-4 sm:px-8">
+                        {/* Footer */}
+                        <footer className="border-t border-border pt-12 pb-8">
+                          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                              <Logo className="h-6 w-auto" />
+                              <p className="text-sm text-muted-foreground">
+                                &copy; 2026 {PRODUCT_NAME}
+                                {typeof __R5D_BUILT_IN__ === "string" ? ` · Built in ${__R5D_BUILT_IN__}` : null}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-6">
+                              <div className="flex gap-4 text-sm text-muted-foreground">
+                                <a href="/terms" className="hover:text-foreground transition-colors">
+                                  Terms
+                                </a>
+                                <a href="/privacy" className="hover:text-foreground transition-colors">
+                                  Privacy
+                                </a>
+                                <a href="/cookies" className="hover:text-foreground transition-colors">
+                                  Cookies
+                                </a>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </footer>
+                        </footer>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </>
-            )}
-          </ChatPanelRoom>
-        </div>
+                  )}
+                </>
+              )}
+            </ChatPanelRoom>
+          </div>
+        )}
         {isLoggedIn && pathname !== APP_ROUTE_PATHS.newProject && pathname !== APP_ROUTE_PATHS.onboarding && <ProjectCreationStatus />}
         {/* A team project's New chat (its `+`), which outlasts its row: the row leaves the list once the project is added. */}
         {isLoggedIn && <TeamProjectDialogHost />}
         {/* The dialogs of the sidebar's folders, which any menu opens. */}
         {isLoggedIn && <FolderDialogHost />}
         {inDesktop ? <DesktopIntegration /> : null}
-        {inPhoneApp ? <PhoneIntegration sidebar={isLoggedIn} /> : null}
-        {inPhoneApp && isLoggedIn ? <AiPermission key={currentUser!.id} userId={currentUser!.id} /> : null}
+        {isLoggedIn && sidebarElsewhere ? <FollowUserEvents /> : null}
+        {inPhoneApp ? <PhoneIntegration signedIn={isLoggedIn} sidebar={isLoggedIn} onSidebarTab={(tab) => isSidebarTab(tab) && setSidebarTab(tab)} /> : null}
+        {inPhoneApp && isLoggedIn && !isAppSidebar ? <AiPermission key={currentUser!.id} userId={currentUser!.id} /> : null}
         {questions}
         <Toaster />
       </SidebarControlsProvider>

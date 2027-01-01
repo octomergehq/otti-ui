@@ -1,8 +1,8 @@
 /** React's side of the app's history (app-history.ts): its marks, and what Back closes on a phone. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
-import { appKeepsWholeEdge, inPhoneApp } from "@/app/phone/bridge";
-import { entryMark, hasAppHistory, openLayer, sidebarShown, subscribeEntry, type EntryMark } from "./app-history";
+import { appHasSidebar, appKeepsWholeEdge, inPhoneApp, isAppSidebar } from "@/app/phone/bridge";
+import { appSidebarCovers, entryMark, hasAppHistory, openLayer, pageCovered, sidebarShown, subscribeEntry, type EntryMark } from "./app-history";
 
 const FIRST_ENTRY: EntryMark = { step: 0 };
 
@@ -17,6 +17,16 @@ export function useSidebarScreen(): boolean {
   return useSyncExternalStore(subscribeEntry, sidebarShown, () => false);
 }
 
+/** Whether the iPhone app's own sidebar covers the page (phone/sidebar-view.ts). */
+export function useAppSidebarCovers(): boolean {
+  return useSyncExternalStore(subscribeEntry, appSidebarCovers, () => false);
+}
+
+/** In that sidebar: whether a dialog or a sheet is open over it. */
+export function usePageCovered(): boolean {
+  return useSyncExternalStore(subscribeEntry, pageCovered, () => false);
+}
+
 /**
  * Whether the page itself pulls the phone's sidebar in, with the finger that swipes from the screen's left edge
  * (sidebar/sidebar-edge.tsx): where the sidebar is what Back leads to, and the browser's own gesture stays out of it. From
@@ -25,12 +35,12 @@ export function useSidebarScreen(): boolean {
  * Both would follow the finger, the page's sidebar over a page that slides away: Safari's gesture also starts where the page
  * keeps the finger's moves. So in a browser the page pulls only while nothing at all lies beneath it, on the first page. The
  * iPhone app keeps the web view's gesture away, on the first page and on those opened from the sidebar; an older app does
- * that only for the first page.
+ * that only for the first page. A newer one has a sidebar of its own, and the page pulls nothing.
  */
 export function usePullsSidebar(): boolean {
   const phone = useSidebarLayout() === "phone";
   const { step, alone, fromSidebar } = useEntryMark();
-  if (!phone) return false;
+  if (!phone || appHasSidebar || isAppSidebar) return false;
   return step === 0 ? alone === true || inPhoneApp : fromSidebar === true && appKeepsWholeEdge;
 }
 

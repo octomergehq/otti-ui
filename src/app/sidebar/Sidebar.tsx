@@ -8,12 +8,13 @@
  * - **A phone** (`PhoneSidebar`) has it as a screen of its own, one step back from the first page
  *   (navigation/app-history.ts): what is opened from it is a page over it, whose way back leads there, and a swipe from
  *   the left edge pulls it in (sidebar-edge.tsx). Its tabs are along its bottom, in words: Chats (the same list),
- *   Projects, Teams, Settings and More, with New chat over them.
+ *   Projects, Teams, Settings and More, with New chat over them. In the iPhone app it is a view of its own, see-through,
+ *   which the app moves over the blurred page (phone/sidebar-view.ts).
  *
  * Hidden, it stays mounted (on a phone inert, under the page), so its tab, scroll position and pages survive leaving it
  * and coming back, and it still marks the page the person came from (sidebar-page.tsx).
  */
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useNavigate } from "@richie-router/react";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,9 @@ import type { SidebarLayout } from "@/app/components/use-sidebar-layout";
 import { useMacTitlebar } from "@/app/desktop/titlebar";
 import { NeedsYouList } from "@/app/needs-you/NeedsYouList";
 import { leaveSidebar } from "@/app/navigation/app-history";
+import { usePageCovered } from "@/app/navigation/use-app-history";
+import { isAppSidebar, phone as phoneApp, tellApp } from "@/app/phone/bridge";
+import { CLOSING_EDGE_PX } from "@/app/phone/kept-swipes";
 import { useHeadState } from "./head-state";
 import { ProjectsTab } from "./ProjectsTab";
 import { SessionList } from "./SessionList";
@@ -192,6 +196,35 @@ function SidebarTabPanel({ tab, active, children }: { tab: SidebarTab; active: b
   );
 }
 
+/** In the iPhone app's own sidebar a swipe to the left closes it. Not on the rows of the Chats tab, where it uncovers what can be
+ * done with one (row-swipe.tsx), unless it starts at the screen's edge, nor under a dialog or a sheet: the app is told where
+ * (`keepSwipes`). `list`: what the tab shows while the sidebar does. */
+function useKeepsSwipes(sidebar: RefObject<HTMLElement | null>, list: "chats" | "needs-you" | null) {
+  const covered = usePageCovered();
+  useEffect(() => {
+    if (!isAppSidebar) return;
+    const rows = list && !covered ? sidebar.current?.querySelector<HTMLElement>(`#${sidebarPanelId("list")} .overflow-y-auto:not([inert] *)`) : null;
+    if (!rows) return tellApp(phoneApp?.keepSwipes?.(covered ? "all" : []));
+    /** Down to the last of a short list's rows. */
+    const sizes = new ResizeObserver(() => {
+      const { x, y, width, height } = rows.getBoundingClientRect();
+      const end = Math.max(0, ...[...rows.children].map((child) => child.getBoundingClientRect().bottom)) + rows.scrollTop - y;
+      tellApp(phoneApp?.keepSwipes?.([{ x, y, width: width - CLOSING_EDGE_PX, height: Math.min(height, end) }]));
+    });
+    const observe = () => {
+      sizes.disconnect();
+      for (const element of [rows, ...rows.children]) sizes.observe(element);
+    };
+    observe();
+    const changes = new MutationObserver(observe);
+    changes.observe(rows, { childList: true });
+    return () => {
+      changes.disconnect();
+      sizes.disconnect();
+    };
+  }, [sidebar, list, covered]);
+}
+
 function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: boolean; tab: SidebarTab; onTabChange: (tab: SidebarTab) => void; user: SidebarUser | null; onOpenUsage?: () => void }) {
   const navigate = useNavigate();
   const [head, setHead] = useHeadState();
@@ -242,9 +275,45 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
     const timer = window.setTimeout(() => setStands(true), STANDS_MS);
     return () => window.clearTimeout(timer);
   }, [left]);
-  const still = !(left && stands);
+  // (The iPhone app's own sidebar never moves over the page itself.)
+  const still = !isAppSidebar && !(left && stands);
   // In a window of the desktop app this narrow on macOS, each tab's title bar starts after the window's buttons (titlebar.css).
   const macTitlebar = useMacTitlebar();
+
+  const content = (
+    <>
+      <div className="relative min-h-0 flex-1">
+        <SidebarTabPanel tab="list" active={tab === "list"}>
+          <Chats {...active} phone head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="projects" active={tab === "projects"}>
+          <ProjectsTab active={tab === "projects" && shown} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="teams" active={tab === "teams"}>
+          <TeamsTab active={tab === "teams" && shown} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="settings" active={tab === "settings"}>
+          <SettingsTab active={tab === "settings" && shown} />
+        </SidebarTabPanel>
+        <SidebarTabPanel tab="more" active={tab === "more"}>
+          <PhoneSidebarHead tab="more" />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-20">
+            <SidebarMoreTab user={user} onOpenUsage={openUsage} />
+          </div>
+        </SidebarTabPanel>
+        <PhoneNewChat shown={shown} onNewChat={() => void navigate({ to: APP_ROUTE_PATHS.newChat })} />
+      </div>
+      <PhoneSidebarTabs tab={tab} shown={shown} onTabChange={openTab} />
+    </>
+  );
+  useKeepsSwipes(element, !shown || tab !== "list" ? null : head.needsYou ? "needs-you" : "chats");
+  // (As wide as the app's view of it, which keeps clear of the notch of a phone held sideways.)
+  if (isAppSidebar)
+    return (
+      <div ref={element} role="region" aria-label="Sidebar" tabIndex={-1} inert={!shown} className="fixed inset-0 z-50 flex flex-col pt-[env(safe-area-inset-top)] outline-none">
+        {content}
+      </div>
+    );
 
   return (
     <>
@@ -266,28 +335,7 @@ function PhoneSidebar({ shown, tab, onTabChange, user, onOpenUsage }: { shown: b
         )}
       >
         <div data-desktop-sidebar={macTitlebar ? "inline" : undefined} className="flex h-full w-full min-w-0 flex-shrink-0 flex-col bg-background">
-          <div className="relative min-h-0 flex-1">
-            <SidebarTabPanel tab="list" active={tab === "list"}>
-              <Chats {...active} phone head={head} onHeadChange={setHead} finds={tab === "list" && shown} />
-            </SidebarTabPanel>
-            <SidebarTabPanel tab="projects" active={tab === "projects"}>
-              <ProjectsTab active={tab === "projects" && shown} />
-            </SidebarTabPanel>
-            <SidebarTabPanel tab="teams" active={tab === "teams"}>
-              <TeamsTab active={tab === "teams" && shown} />
-            </SidebarTabPanel>
-            <SidebarTabPanel tab="settings" active={tab === "settings"}>
-              <SettingsTab active={tab === "settings" && shown} />
-            </SidebarTabPanel>
-            <SidebarTabPanel tab="more" active={tab === "more"}>
-              <PhoneSidebarHead tab="more" />
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-20">
-                <SidebarMoreTab user={user} onOpenUsage={openUsage} />
-              </div>
-            </SidebarTabPanel>
-            <PhoneNewChat shown={shown} onNewChat={() => void navigate({ to: APP_ROUTE_PATHS.newChat })} />
-          </div>
-          <PhoneSidebarTabs tab={tab} shown={shown} onTabChange={openTab} />
+          {content}
         </div>
       </div>
       <SidebarEdge sidebar={element} shown={shown} />

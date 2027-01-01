@@ -87,6 +87,21 @@
   overflow: hidden;
 }
 
+/* In the iPhone app's own sidebar the keyboard lies over the tabs and the end of what a tab shows, which scrolls as much further
+   while it is there (phone/sidebar-keyboard.ts). The tabs' height and the screen's edge under them are no part of it. */
+.otti-sidebar [role="tabpanel"] .overflow-y-auto {
+  transition: padding-bottom 250ms ease-out;
+}
+.otti-sidebar[data-keyboard] [role="tabpanel"] .overflow-y-auto {
+  padding-bottom: max(5rem, calc(var(--keyboard) - 3.5rem - env(safe-area-inset-bottom) + 0.75rem));
+  transition: none;
+}
+@media (prefers-reduced-motion) {
+  .otti-sidebar [role="tabpanel"] .overflow-y-auto {
+    transition: none;
+  }
+}
+
 /* On a phone the arrow of a chat at the first level takes taps from the screen's edge to the name (docs, "Rows"), and a
    tap on the name still opens the chat. The row reaches the list's edge with a transparent border as wide as the
    list's padding (a tap there is the row's own: its arrow's, else its chat's, SessionRow.tsx), which its

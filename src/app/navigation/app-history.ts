@@ -13,7 +13,8 @@
  *   of the one right beneath, where Back leads. `alone`: on a first page that has nothing at all beneath it, where the
  *   browser's gesture has nowhere to go (sidebar-edge.tsx).
  * - `sidebar`: its screen is the phone's sidebar (`showSidebar`), which is always the first entry, at the app's home
- *   address. `fromSidebar`: it was opened from there, so Back leads there.
+ *   address. `fromSidebar`: it was opened from there, so Back leads there. `pageFromSidebar`: it belongs to what covers a page
+ *   from which Back leads there, a dialog or the chat's modal. That page's button looks the same under it.
  * - `panel`: how many steps the chat's modal took on a phone (chat-side-panel.tsx). `under`: the step it lies over, where
  *   its Close goes back to, past all of them.
  * - `layer`: how many of the entries at the top, this one included, belong to a dialog or a sheet over the page or to a
@@ -22,8 +23,14 @@
  *
  * What lies over a page has an entry only while it is open: closed by its own button, its entry goes (`dropEntries`),
  * and a page opened from it takes its entry, so that Back never stops at a dialog that is gone.
+ *
+ * In the iPhone app with a sidebar of its own (phone/sidebar-view.ts) the sidebar has no entry. A page opened from it is a
+ * first page, from which Back leads to the sidebar, which the app shows over it (`openFirstPage`, `showSidebar`). In the
+ * sidebar's own view nothing has an entry: a dialog there closes with its buttons, or with the swipe the app tells of.
  */
 import type { RouterHistory } from "@richie-router/react";
+import { appHasSidebar, isAppSidebar, phone, tellApp } from "@/app/phone/bridge";
+import { APP_ROUTE_PATHS } from "@/app/route-paths";
 
 export type EntryMark = {
   readonly step: number;
@@ -33,6 +40,7 @@ export type EntryMark = {
   /** The page the sidebar took the entry of, to give it back (`leaveSidebar`). */
   readonly over?: string;
   readonly fromSidebar?: boolean;
+  readonly pageFromSidebar?: boolean;
   readonly panel?: number;
   readonly under?: number;
   readonly layer?: number;
@@ -62,6 +70,10 @@ function pageState(state: unknown): Record<string, unknown> {
   const { [MARK_KEY]: _mark, ...rest } = state as Record<string, unknown>;
   return rest;
 }
+
+/** Whether Back leads to the phone's sidebar from the page itself, whatever covers it. */
+export const pageLeadsToSidebar = ({ step, fromSidebar, pageFromSidebar }: EntryMark): boolean => step === 0 || fromSidebar === true || pageFromSidebar === true;
+const overPage = (mark: EntryMark) => (pageLeadsToSidebar(mark) ? { pageFromSidebar: true } : {});
 
 const addressOf = ({ pathname, search, hash }: { pathname: string; search: string; hash: string }) => `${pathname}${search}${hash}`;
 const here = () => addressOf(window.location);
@@ -253,6 +265,19 @@ export const appHistory: RouterHistory = {
   },
 };
 
+/** A page opened from the app's own sidebar: a first page again, whatever lies beneath it. The page shown already stays as it
+ * is. */
+export function openFirstPage(href: string, state: unknown) {
+  whenSettled(() => {
+    if (addressOf(new URL(href, window.location.href)) === here()) return;
+    layers.length = 0;
+    moved = null;
+    write("push", href, state, { step: 0, fromSidebar: true });
+    announce();
+    tellRouter();
+  });
+}
+
 /** Changes the address of the page shown, in place, with what it keeps in the entry's state. The router follows once
  * it is told (`replaceAddress`, replace-address.ts). */
 export function rewriteAddress(href: string) {
@@ -268,7 +293,7 @@ export function pushPanelAddress(href: string) {
   whenSettled(() => {
     const { fromSidebar: _fromSidebar, layer: _layer, ...mark } = current;
     const { step, panel = 0, under = step } = current;
-    write("push", href, null, { ...mark, step: step + 1, from: here(), panel: panel + 1, under });
+    write("push", href, null, { ...mark, ...overPage(current), step: step + 1, from: here(), panel: panel + 1, under });
     announce();
     tellRouter();
   });
@@ -297,8 +322,8 @@ export type Layer = {
 const layers: { readonly layer: Layer; step: number | null }[] = [];
 let reconcileTimer = 0;
 
-/** Whether the app's router follows this history: dialogs elsewhere (another app of the bundle) leave it alone. */
-export const hasAppHistory = () => followers.size > 0;
+/** Whether what opens over the page is this history's to close: dialogs elsewhere (another app of the bundle) leave it alone. */
+export const hasAppHistory = () => followers.size > 0 || isAppSidebar;
 
 /** How many of the entries at the top belong to a layer that is gone. */
 function goneEntries(): number {
@@ -320,8 +345,9 @@ function reconcile() {
         open.step = current.step - gone;
         continue;
       }
-      const { fromSidebar: _fromSidebar, ...mark } = current;
-      write("push", here(), window.history.state, { ...mark, step: current.step + 1, layer: (current.layer ?? 0) + 1 });
+      const { fromSidebar: _fromSidebar, pageFromSidebar: _pageFromSidebar, ...mark } = current;
+      // Over a form in the page Back closes that first, and the page's button says so.
+      write("push", here(), window.history.state, { ...mark, ...(open.layer.covers ? overPage(current) : {}), step: current.step + 1, layer: (current.layer ?? 0) + 1 });
       open.step = current.step;
       announce();
     }
@@ -338,14 +364,22 @@ function reconcileSoon() {
 export function openLayer(layer: Layer): () => void {
   const open: (typeof layers)[number] = { layer, step: null };
   layers.push(open);
-  reconcile();
+  if (isAppSidebar) announce();
+  else reconcile();
   return () => {
     const index = layers.indexOf(open);
     if (index < 0) return;
     layers.splice(index, 1);
-    reconcileSoon();
+    if (isAppSidebar) announce();
+    else reconcileSoon();
   };
 }
+
+/** Closes what lies on top, for one step back where nothing has an entry. */
+export const closeTopLayer = () => layers.at(-1)?.layer.close();
+
+/** Whether a dialog or a sheet covers the page. */
+export const pageCovered = () => layers.some(({ layer }) => layer.covers);
 
 /** Closes the dialogs and the sheets over the page, for a link followed in one of them: the page it leads to can be the one
  * under them (a link to a message of the chat shown), which they would go on covering. A form in the page stays open. */
@@ -389,7 +423,21 @@ export const SIDEBAR_SLIDE_MS = 200;
 let sidebarComing = false;
 let sidebarTimer = 0;
 
-export const sidebarShown = () => sidebarComing || current.sidebar === true;
+/** The app's own sidebar covers the page. */
+let appSidebarShown = false;
+
+/** Whether the sidebar is the screen of this document: never the page's, where the app has a sidebar of its own. */
+export const sidebarShown = () => (isAppSidebar ? appSidebarShown : sidebarComing || current.sidebar === true);
+
+/** Whether the app's own sidebar covers the page. */
+export const appSidebarCovers = () => appSidebarShown;
+
+/** The app opened its sidebar, or closed it. */
+export function setAppSidebarShown(shown: boolean) {
+  if (shown === appSidebarShown) return;
+  appSidebarShown = shown;
+  announce();
+}
 
 /** The first entry becomes the sidebar's, at the app's home address. `gone`: the page there is none to give it back to. */
 function takeForSidebar(gone = false) {
@@ -402,6 +450,13 @@ function takeForSidebar(gone = false) {
  * first page. `slid`: a finger pulled it all the way already. `gone`: the page shown is none to come back to.
  */
 export function showSidebar({ slid = false, gone = false }: { slid?: boolean; gone?: boolean } = {}) {
+  // The app's own sidebar opens over the page. New chat takes the place of one that is none to come back to.
+  if (appHasSidebar || isAppSidebar) {
+    if (gone && appHasSidebar) openFirstPage(APP_ROUTE_PATHS.newChat, null);
+    else if (gone) tellApp(phone?.openPage?.(APP_ROUTE_PATHS.newChat, { stay: true }));
+    tellApp(phone?.showSidebar?.());
+    return;
+  }
   whenSettled(() => {
     if (sidebarShown()) return;
     window.clearTimeout(sidebarTimer);
@@ -443,6 +498,7 @@ export function goBack({ gone = false }: { gone?: boolean } = {}) {
 
 /** The page shown is gone (its chat was deleted): one step back from it, past what lies over it. */
 export function leavePage() {
+  if (isAppSidebar) return showSidebar({ gone: true });
   whenSettled(() => {
     const dialogs = current.layer ?? 0;
     layers.length = 0;
@@ -453,6 +509,7 @@ export function leavePage() {
 
 /** From the sidebar back to where the person was (Escape): the page it took the place of, else the one they came from. */
 export function leaveSidebar() {
+  if (isAppSidebar) return tellApp(phone?.hideSidebar?.());
   if (!current.sidebar) return;
   if (current.over) {
     appHistory.replace(current.over, null);

@@ -5,10 +5,11 @@
  * desktop chat bars.
  */
 import { ChevronLeft } from "lucide-react";
-import { goBack } from "@/app/navigation/app-history";
+import { goBack, pageLeadsToSidebar } from "@/app/navigation/app-history";
 import { useEntryMark } from "@/app/navigation/use-app-history";
 import { countChats } from "@/app/chat-counts";
 import { shownCount } from "@/app/sidebar/NeedsYou";
+import { SidebarIcon } from "./SidebarIcon";
 import { useSidebarLayout } from "./use-sidebar-layout";
 import { cn } from "@/lib/utils";
 import { getDisplayChatSessionName, type ChatSessionDisplayInput } from "../../../shared/chat-session-display";
@@ -51,23 +52,25 @@ export const TOP_BAR_ICON_BUTTON =
 
 /**
  * The way back, at the start of every page's top bar on a phone: one step back, to the page before, and from the first
- * page to the sidebar (navigation/app-history.ts). It counts the other chats that need the user.
+ * page to the sidebar (navigation/app-history.ts), which has an icon of its own. It counts the other chats that need the user.
  */
 export function BackButton({ onBack, needsYou = 0, className }: { onBack?: () => void; /** How many other chats need the user. */ needsYou?: number; className?: string }) {
-  const { step, fromSidebar } = useEntryMark();
-  const name = step === 0 || fromSidebar ? "Back to the sidebar" : "Back";
+  const toSidebar = pageLeadsToSidebar(useEntryMark());
+  const name = toSidebar ? "Open the sidebar" : "Back";
   return (
     <button
       type="button"
       onClick={() => onBack?.()}
       className={cn(
-        "-ml-1.5 flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-full pr-1 text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        "-ml-1.5 flex h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-foreground transition-colors hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        // At the same place in every top bar, as in the iPhone app's sidebar over it (`PhoneSidebarHead`).
+        toSidebar ? "justify-self-start gap-1.5 px-1.5" : "pr-1",
         needsYou ? "pr-2.5" : null,
         className,
       )}
       aria-label={needsYou ? `${name}, ${countChats(needsYou)} ${needsYou === 1 ? "needs" : "need"} you` : name}
     >
-      <ChevronLeft className="size-6" aria-hidden="true" />
+      {toSidebar ? <SidebarIcon className="size-6" /> : <ChevronLeft className="size-6" aria-hidden="true" />}
       {needsYou ? (
         <span aria-hidden="true" className="text-sm font-semibold tabular-nums">
           {shownCount(needsYou)}
