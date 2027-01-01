@@ -156,7 +156,7 @@ export function LaunchDialog({ link, onCancel }: { link: StoredLaunchLink; onCan
           <DialogTitle>{entry ? "Starting the chat" : "Check before starting"}</DialogTitle>
           <DialogDescription>
             {entry ? (
-              `${PRODUCT_NAME} creates the branch first, then the chat on it, then sends the first message; the chat opens once it is sent. You can close this: it carries on, and New Chat shows it.`
+              "The chat opens once its message is sent. You can close this: it carries on, and New Chat shows it."
             ) : (
               <>
                 A link filled in this launch. Check and change anything below: the message is exactly what the agent receives. Nothing starts, and no branch

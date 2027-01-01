@@ -25,6 +25,11 @@ import type { UserRequestSummary } from "./user-requests";
  * works, unless the agent asked something. Group rows show a draft last,
  * only when nothing else marks them (`groupExecution`).
  *
+ * `arriving` marks a chat that New Chat created and still brings its first
+ * message to (shared/session-draft.ts): the message is being sent, which takes
+ * as long as its files need, or that stopped. Whoever is told of its drafts is
+ * told.
+ *
  * Statuses are written for whoever reads them: a teammate reading a
  * shared session reads "Waiting for Priya" where its owner reads "Waiting
  * for your answer" (`IndicatorOptions.ownerName`), and lists that mark
@@ -32,6 +37,7 @@ import type { UserRequestSummary } from "./user-requests";
  * and lists leave out. `sessionStatusWords` says the status in words.
  */
 import type { SessionResumeState } from "./chat-session";
+import { DRAFT_ARRIVING_STATES, type DraftArrivingState } from "./session-draft";
 
 export const EXECUTION_STATUSES = ["running", "recovering", "paused", "stopping", "queued", "waiting", "stopped", "completed", "idle"] as const;
 export type ExecutionStatus = (typeof EXECUTION_STATUSES)[number];
@@ -73,11 +79,13 @@ export type SessionExecution = {
   /** The session holds one of its owner's drafts (saved by the owner or by an
    * agent), whatever its status. Only the owner's catalog lists set it; absent otherwise. */
   draft?: boolean;
+  /** How far the chat's first message is that New Chat brings. Set where `draft` is, and in its place. */
+  arriving?: DraftArrivingState;
 };
 
 /** Wire shape (contract `sessionExecutionSchema`): strings, so that a client
  * never rejects a response carrying a status added by a newer server. */
-export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; needsUser?: boolean; busy?: boolean; requests?: number; draft?: boolean };
+export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; needsUser?: boolean; busy?: boolean; requests?: number; draft?: boolean; arriving?: string };
 
 /** A wire count of open requests: a positive integer, or nothing. */
 function requestCount(value: unknown): number | undefined {
@@ -114,6 +122,7 @@ export function normalizeSessionExecution(value: SessionExecutionWire | null | u
     busy,
     ...(requests ? { requests } : {}),
     ...(value.draft === true ? { draft: true } : {}),
+    ...((DRAFT_ARRIVING_STATES as readonly unknown[]).includes(value.arriving) ? { arriving: value.arriving as DraftArrivingState } : {}),
   };
 }
 
@@ -155,12 +164,14 @@ export type SessionIndicatorKind =
   | "questionRunning"
   | "draft"
   | "draftRunning"
+  | "sending"
+  | "unsent"
   | "todo"
   | "snoozed"
   | "stopped"
   | "finished"
   | "idle";
-export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "todo" | "snoozed" | "stop" | "done" | "none";
+export type SessionIndicatorIcon = "spinner" | "recovering" | "pause" | "wait" | "question" | "draft" | "sending" | "unsent" | "todo" | "snoozed" | "stop" | "done" | "none";
 /** active: work in progress; attention: needs the user or is blocked; input: waiting for the user's answer, or something for them to do; draft: the user's saved draft; done: a finished task; muted: informational. */
 export type SessionIndicatorTone = "active" | "attention" | "input" | "draft" | "done" | "muted" | "none";
 export type SessionStatusIndicator = {
@@ -212,6 +223,8 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     label: "Draft saved, agent working",
     description: "A draft waits here, and the agent is working. Open the chat to read and send it.",
   },
+  sending: { kind: "sending", icon: "sending", tone: "active", animated: true, label: "Sending the first message", description: "The first message is being sent from the browser it was written in." },
+  unsent: { kind: "unsent", icon: "unsent", tone: "attention", animated: false, label: "Not sent", description: "The first message isn't sent. The browser it was written in goes on with it, or open the chat to send it from here." },
   todo: { kind: "todo", icon: "todo", tone: "input", animated: false, label: "To do", description: "The agent left you something to do. Open the chat to see it." },
   snoozed: { kind: "snoozed", icon: "snoozed", tone: "muted", animated: false, label: "Snoozed", description: "What you have to do here is snoozed." },
   stopped: { kind: "stopped", icon: "stop", tone: "muted", animated: false, label: "Stopped", description: "The agent stopped before finishing. Open the chat to resume." },
@@ -219,7 +232,7 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
   idle: { kind: "idle", icon: "none", tone: "none", animated: false, label: "Idle", description: "No agent work is in progress." },
 };
 
-type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser"> & Partial<Pick<SessionExecution, "requests" | "draft">>;
+type IndicatorFacts = Pick<SessionExecution, "status" | "waitKind" | "pauseReason" | "needsUser"> & Partial<Pick<SessionExecution, "requests" | "draft" | "arriving">>;
 
 /**
  * Who reads a status, and how a finished task shows.
@@ -300,12 +313,15 @@ const RESTING_KINDS: ReadonlySet<SessionIndicatorKind> = new Set(["idle", "stopp
 /** The indicator of a session: open requests to the user show the
  * question icon whatever the agent does; otherwise the owner's draft
  * shows the draft icon whatever the agent does, unless someone else reads it
- * (`ownerName`, but for a `member`); otherwise its execution decides, and what
- * the reader has to do once it is at rest (`todo`, `snoozed`). */
+ * (`ownerName`, but for a `member`), and a first message on its way shows how
+ * far it is unless somebody set the agent to work already; otherwise its
+ * execution decides, and what the reader has to do once it is at rest (`todo`,
+ * `snoozed`). */
 export function sessionIndicatorKind(execution: IndicatorFacts, options: IndicatorOptions = {}): SessionIndicatorKind {
   const kind = executionIndicatorKind(execution, options);
   if (kind === "question") return kind;
   if (execution.requests) return WORKING_KINDS.has(kind) ? "questionRunning" : "question";
+  if (execution.arriving && readsDrafts(options) && !WORKING_KINDS.has(kind)) return execution.arriving === "sending" ? "sending" : "unsent";
   if (execution.draft && readsDrafts(options)) return WORKING_KINDS.has(kind) ? "draftRunning" : "draft";
   if (RESTING_KINDS.has(kind)) return options.todo !== undefined ? "todo" : options.snoozed !== undefined ? "snoozed" : kind;
   return kind;
@@ -406,6 +422,10 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
     }
     case "draft":
       return "draft saved";
+    case "sending":
+      return "sending the first message";
+    case "unsent":
+      return "not sent";
     case "todo":
       return "something to do";
     case "snoozed":
@@ -422,9 +442,9 @@ export function sessionStatusWords(kind: SessionIndicatorKind, options: { ownerN
 /** Most significant first. Branch and project rows show the first kind present
  * among their sessions; stopped and idle sessions never mark a group. A
  * session that waits for the user's answer comes first, also while its agent
- * goes on working. The owner's draft comes last: it marks a
- * group only when nothing else does, so a group shows its sessions' work and
- * questions before their drafts (`groupExecution`). */
+ * goes on working. The owner's draft comes last, after a first message that
+ * isn't sent yet: they mark a group only when nothing else does, so a group
+ * shows its sessions' work and questions before them (`groupExecution`). */
 export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
   "question",
   "questionRunning",
@@ -436,6 +456,7 @@ export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
   "maintenancePausing",
   "stopping",
   "starting",
+  "sending",
   "waiting",
   "provider",
   "updating",
@@ -443,18 +464,19 @@ export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
   "computerAway",
   "maintenance",
   "held",
+  "unsent",
   "draft",
 ];
 
 /**
- * A session's facts as a group row ranks and shows them: with its draft
- * only when nothing else about it marks the group. A session whose
+ * A session's facts as a group row ranks and shows them: with its draft, or its
+ * first message on its way, only when nothing else about it marks the group. A session whose
  * agent works, waits or asks counts as that, never as a draft with the
  * working badge; an idle or stopped one with a draft counts as a draft.
  */
 export function groupExecution<T extends IndicatorFacts>(execution: T): T {
-  if (!execution.draft) return execution;
-  const agent = { ...execution, draft: undefined };
+  if (!execution.draft && !execution.arriving) return execution;
+  const agent = { ...execution, draft: undefined, arriving: undefined };
   return GROUP_INDICATOR_PRIORITY.includes(sessionIndicatorKind(agent)) ? agent : execution;
 }
 

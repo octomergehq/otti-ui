@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { Link } from "@richie-router/react";
-import { Check, FilePen, FolderOpen, MessageSquareDashed, X, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, CircleArrowUp, FilePen, FolderOpen, MessageSquareDashed, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { Icon } from "@/app/sidebar/project-icons";
@@ -25,6 +25,11 @@ const KINDS: Record<StartedChat["kind"], { icon: LucideIcon; label: string; unti
   draft: { icon: FilePen, label: "Draft", untitled: "Not sent yet" },
   empty: { icon: MessageSquareDashed, label: "Not started", untitled: "Empty chat" },
 };
+/** A first message that New Chat still brings, from another browser: how far it is. */
+const ARRIVING: Record<NonNullable<StartedChat["arriving"]>, { icon: LucideIcon; label: string; untitled: string }> = {
+  sending: { icon: CircleArrowUp, label: "Sending", untitled: "New Chat" },
+  stopped: { icon: CircleAlert, label: "Not sent", untitled: "New Chat" },
+};
 
 /** The longest title a tooltip repeats. */
 const TOOLTIP_MAX = 300;
@@ -41,7 +46,7 @@ function ChatLink({ chat, className, title, children }: { chat: StartedChatView;
 
 /** `icon`: its project's. */
 export function StartedChatRow({ chat, icon, now, onDismiss }: { chat: StartedChatView; icon?: Icon; now: Date; onDismiss?: () => void }) {
-  const { icon: Mark, label, untitled } = KINDS[chat.kind];
+  const { icon: Mark, label, untitled } = chat.arriving ? ARRIVING[chat.arriving] : KINDS[chat.kind];
   const title = withReferenceNames(chat.title, chat.id).trim();
   // Deleted in this tab: at once, before the list is read again.
   if (useChatGone(chat.id)) return null;
@@ -52,7 +57,13 @@ export function StartedChatRow({ chat, icon, now, onDismiss }: { chat: StartedCh
         title={title}
         className={cn("group/chat flex min-w-0 flex-1 items-center gap-2 rounded-xl py-2.5 pl-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50", !onDismiss && "pr-3")}
       >
-        <Mark className={cn("size-4 shrink-0", chat.kind === "sent" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground")} aria-hidden="true" />
+        <Mark
+          className={cn(
+            "size-4 shrink-0",
+            chat.arriving === "sending" ? "text-cyan-600 motion-safe:animate-pulse dark:text-cyan-400" : chat.arriving ? "text-amber-700 dark:text-amber-400" : chat.kind === "sent" ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground",
+          )}
+          aria-hidden="true"
+        />
         {/* The mark alone says that a message was sent; a draft and an empty chat say so. */}
         <span className={chat.kind === "draft" ? "shrink-0 text-muted-foreground" : "sr-only"}>{label}</span>
         {/* On a phone, where a line holds a few words, two lines of it. */}

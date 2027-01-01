@@ -40,10 +40,13 @@ export type RowSubagents = { active: number; running: number; asking: boolean };
 
 const ASKING_KINDS = new Set(["question", "questionRunning"]);
 
+/** What marks a group though no agent works: something of the user's waits in the session. */
+const UNSENT_KINDS = new Set(["draft", "unsent", "sending"]);
+
 /** A sub-agent at work: working, starting, recovering, waiting, paused or asking; not a draft, finished or idle one. */
 export function atWork(row: ExecutionRow): boolean {
   const execution = sessionExecutionOf(row);
-  return marksGroup(execution) && groupIndicatorKind(execution) !== "draft";
+  return marksGroup(execution) && !UNSENT_KINDS.has(groupIndicatorKind(execution));
 }
 
 /** A session that waits for its owner's answer. */

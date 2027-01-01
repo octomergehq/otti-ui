@@ -97,6 +97,7 @@ import { useChatSearchControl } from "@/app/chat/chat-search-state";
 import { ChatMuteMenuItem } from "./ChatMuteMenuItem";
 import { useSidebarPins } from "./sidebar-pins";
 import type { SessionExecutionRow } from "./SessionExecutionIndicator";
+import { sessionExecutionOf, type SessionExecutionWire } from "../../../shared/session-execution";
 import type { SubagentLocation } from "./session-family";
 import { SubagentsMenuSub } from "./subagent-list";
 import { sessionFamilyHref } from "@/app/sessions/table-link";
@@ -134,6 +135,8 @@ export type ChatMenuChat = {
   teamChat?: { deletable: boolean } | null;
   /** It is done, where the caller knows it: the menu offers Bring back. The sidebar's list is asked too. */
   done?: boolean;
+  /** What its list says of it: a chat whose first message is on its way is neither deleted nor archived. */
+  execution?: SessionExecutionWire | null;
 };
 
 /** The phone's top bar menu; MobileChatHeader builds it. */
@@ -314,6 +317,8 @@ export function ChatActionsMenu({
   const pinTargets = projectTarget ? [{ sessionId: chat.id, projectId: projectTarget.projectId }] : [];
   const allPinned = pinTargets.length > 0 && pinTargets.every((item) => pins?.isSessionPinned(item.sessionId));
   const isMain = !chat.parentSessionId;
+  // New Chat still uploads to it; whoever does not want it any more cancels that in the chat.
+  const arrivingReason = sessionExecutionOf(chat).arriving === "sending" ? "Its first message is still being sent" : undefined;
   // A sub-agent is deleted alone: the chat that started it stays.
   const deleteWords = isMain ? "Delete chat" : "Delete sub-agent";
   // The chat that repairs a team's worker has no project, and no list has it: nothing to file, to mark or to archive.
@@ -544,7 +549,7 @@ export function ChatActionsMenu({
             Unarchive chat
           </MenuItem>
         ) : (
-          <MenuItem icon={<Archive />} shortcut="E" onSelect={() => void sessionArchive.archive([chat.id])}>
+          <MenuItem icon={<Archive />} shortcut="E" reason={arrivingReason} onSelect={() => void sessionArchive.archive([chat.id])}>
             Archive chat
           </MenuItem>
         )
@@ -644,7 +649,7 @@ export function ChatActionsMenu({
           <MenuSeparator />
           <MenuItem
             icon={<Trash2 />}
-            reason={repairs ? remediationChatDeletionRefusal(repairs.originWorkerLabel) : undefined}
+            reason={repairs ? remediationChatDeletionRefusal(repairs.originWorkerLabel) : arrivingReason}
             destructive
             onSelect={() => {
               setError(null);

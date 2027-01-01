@@ -50,6 +50,18 @@ function addressEnd(address: string): number {
   return end;
 }
 
+/** The files of the chat's own folder that a message names, by their names. */
+export function namedFiles(message: string): string[] {
+  return [...message.matchAll(/\[\$OTTI_ROOT\/artifacts\/[^\]\s/]+\/([^\]\s/]+)\]/g)].map((match) => match[1]!);
+}
+
+/** What stands for the reference of `length` characters at `at` in a text: `name`, apart from the words it touches. The
+ * composer's chip needs no space beside it, a name does. */
+export function apartFromWords(text: string, at: number, length: number, name: string): string {
+  const space = (index: number) => (/[\p{L}\p{N}[]/u.test(text[index] ?? "") ? " " : "");
+  return `${space(at - 1)}${name}${space(at + length)}`;
+}
+
 /** A file's name, or nothing for a picture, a recording, a video and a folder. */
 function fileWord(path: string): string {
   const name = path.replace(/[?#].*$/, "").split("/").at(-1)!;
@@ -65,13 +77,20 @@ function unwrapped(text: string): string {
   }
 }
 
+/** The line of a message that stands for it in a list, as written: its first that says more than which files it has, else
+ * its first with something on it. */
+export function titleLine(message: string): string {
+  const lines = message.split("\n").map((line) => line.trim()).filter(Boolean);
+  return lines.find((line) => line.replace(FILE_REFERENCE, "").trim()) ?? lines[0] ?? "";
+}
+
 /** The message's words on one line; empty for a message that holds nothing else than addresses. */
 export function messageWords(message: string): string {
   const text = message
     .slice(0, READ_LENGTH)
     .replace(/[\s\p{Cc}]+/gu, " ")
     .replace(MARKDOWN_LINK, (_link, picture: string, label: string) => (picture || !label.trim() ? GONE : label))
-    .replace(FILE_REFERENCE, (_reference, path: string) => fileWord(path))
+    .replace(FILE_REFERENCE, (reference: string, path: string, at: number, text: string) => apartFromWords(text, at, reference.length, fileWord(path)))
     .replace(FILE_PATH, (path) => {
       const end = addressEnd(path);
       return `${fileWord(path.slice(0, end))}${path.slice(end)}`;

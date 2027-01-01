@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { RuntimeId } from "./runtime/protocol";
-import { messageAttachmentsSchema, type MessageAttachment } from "./message-attachments";
+import { FILENAME_MAX_LENGTH, MESSAGE_FILES_MAX, messageAttachmentsSchema, type MessageAttachment } from "./message-attachments";
+import { titleLine } from "./message-words";
 import { modelConnectionSchema, modelIdSchema, type ContextSelection } from "./model-selection";
 import { modelRunOptionFields } from "@ricsam/r5d-api/model-options";
 import { sentByName, type MessageSentBy } from "./message-origin";
@@ -46,9 +47,36 @@ export type SessionDraft = {
   /** The teammate with the owner's prompt access who took it out of the chat's queue, where it waited as a message: the
    * chat says so until the owner saves, sends or discards it, which a teammate can't discard. Null for any other. */
   takenOutBy: MessageSentBy | null;
+  /** How far it is, of a chat's first message that New Chat still brings from the browser it was written in. Null for any
+   * other. */
+  arriving: DraftArrivingState | null;
+  /** The names of the files that only that browser has. It goes on uploading them when somebody else has saved the draft
+   * meanwhile. Empty for any other draft. */
+  missingFiles: string[];
   createdAt: string;
   updatedAt: string;
 };
+
+/**
+ * How far a chat's first message is. New Chat creates a chat with its message as a draft of the chat's own ID, then
+ * uploads the message's files from the browser they are in, and sends the draft. So the chat holds its message from the
+ * start, whatever becomes of that browser.
+ *
+ * - `sending`: the browser is at it. It says so again and again (`ARRIVING_MARK_MS`).
+ * - `stopped`: it isn't. It was closed or went offline, it waits for the chat's worker, or the message was refused. It
+ *   goes on once it can; until then anyone who has the draft can change it, send it or discard it. From their first save
+ *   on it is a draft like any other, which that browser no longer sends, but still brings the missing files of.
+ */
+export const DRAFT_ARRIVING_STATES = ["sending", "stopped"] as const;
+export type DraftArrivingState = (typeof DRAFT_ARRIVING_STATES)[number];
+
+/** For how long a browser's word that it is bringing a chat's first message holds, and how often it says so. */
+export const ARRIVING_MARK_MS = 60_000;
+export const ARRIVING_RENEW_MS = 20_000;
+/** How long it holds once the page goes away: a reload's next page, or another tab, takes it up again within that. */
+export const ARRIVING_LEAVING_MS = 20_000;
+/** The `code` of what is refused while a chat's first message is being sent: deleting the chat, or archiving it. */
+export const FIRST_MESSAGE_ARRIVING = "first_message_arriving";
 
 /** The agent session that wrote a draft with otti, as its credential names it (never what the caller says). */
 export type SessionDraftAuthor = { kind: "agent"; sessionId: string; sessionName?: string; workerLabel?: string };
@@ -87,6 +115,8 @@ export const sessionDraftSchema = z.object({
   editedByOwner: z.boolean(),
   savedBy: z.object({ userId: z.string(), name: z.string(), handle: z.string() }).nullable().default(null),
   takenOutBy: z.object({ userId: z.string(), name: z.string(), handle: z.string() }).nullable().default(null),
+  arriving: z.enum(DRAFT_ARRIVING_STATES).nullable().default(null),
+  missingFiles: z.array(z.string()).default([]),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -108,9 +138,9 @@ export function sessionDraftChange(draft: Pick<SessionDraft, "author" | "editedB
   return `${who} changed ${writer.kind === "agent" ? "it" : "this draft"} since you opened it.`;
 }
 
-/** A draft's first line, for a chip or a list: at most `max` characters. */
-export function sessionDraftTitle(draft: Pick<SessionDraft, "message">, max = 80): string {
-  const line = draft.message.split("\n").map((part) => part.trim()).find(Boolean) ?? "";
+/** A draft's line for a chip (`titleLine`) as a person reads it (`read`): at most `max` characters. */
+export function sessionDraftTitle(draft: Pick<SessionDraft, "message">, read: (line: string) => string, max = 80): string {
+  const line = read(titleLine(draft.message));
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
@@ -122,15 +152,60 @@ const draftContentFields = {
   workerLabel: messageWorkerLabelSchema.nullable(),
 };
 
-/** `PUT /api/sessions/:id/draft`: create a draft (`expectedRevision` null) or replace the revision named of the draft `id`. */
+/** `PUT /api/sessions/:id/draft`: create a draft (`expectedRevision` null) or replace the revision named of the draft `id`.
+ * `arriving`: New Chat saves its first message with the files it has uploaded, and sends it next. `filesShown`: the names of
+ * the files that the editor has shown, of a draft whose files were still to come as it opened: one that it hasn't shown stays
+ * in the draft, though the save doesn't hold it. */
 export const saveSessionDraftSchema = z
-  .object({ id: RuntimeId, expectedRevision: z.number().int().min(1).nullable(), ...draftContentFields })
+  .object({
+    id: RuntimeId,
+    expectedRevision: z.number().int().min(1).nullable(),
+    ...draftContentFields,
+    arriving: z.literal(true).optional(),
+    filesShown: z.array(z.string()).optional(),
+  })
   .strict()
   .refine((draft) => !!draft.message.trim() || draft.attachments.length > 0, { message: "A draft needs text or an attachment", path: ["message"] });
 export type SaveSessionDraft = z.infer<typeof saveSessionDraftSchema>;
 
+/** What New Chat creates a chat with (`first`): the message it sends there, or a draft. The chat has it from the start, as
+ * a draft of the chat's own ID. `files`: the names of its files, which are uploaded to the chat next. */
+export const firstMessageSchema = z
+  .object({
+    kind: z.enum(["message", "draft"]),
+    message: draftContentFields.message,
+    context: draftContentFields.context,
+    files: z.array(z.string().min(1).max(FILENAME_MAX_LENGTH)).max(MESSAGE_FILES_MAX),
+  })
+  .strict()
+  .refine((first) => !!first.message.trim() || first.files.length > 0, { message: "A message needs text or a file", path: ["message"] });
+export type FirstMessage = z.infer<typeof firstMessageSchema>;
+
+/** What a chat's first message is once it is no longer New Chat's to bring: `sent`, from anywhere; `taken`, a draft that
+ * somebody saved as theirs, with the files it still lacks and the worker they go to (null: its chat has none); or `gone`,
+ * discarded, or deleted with its chat. */
+export type FirstMessageEnd = { state: "sent" } | { state: "taken"; missingFiles: string[]; workerLabel: string | null } | { state: "gone" };
+/** What became of `first` as the chat was created: `sent`, a message without files, which the chat's worker could take; or
+ * `saved`, as the chat's draft at `revision`, for New Chat to go on with. A request repeated later may find any other end. */
+export const firstMessageOutcomeSchema = z.discriminatedUnion("state", [
+  z.object({ state: z.literal("saved"), revision: z.number().int().min(1) }),
+  z.object({ state: z.literal("sent") }),
+  z.object({ state: z.literal("taken"), missingFiles: z.array(z.string()), workerLabel: z.string().nullable() }),
+  z.object({ state: z.literal("gone") }),
+]);
+export type FirstMessageOutcome = z.infer<typeof firstMessageOutcomeSchema>;
+
+/** `POST /api/sessions/:id/draft/arriving`: the browser that brings a chat's first message says that it is at it
+ * (`sending`), that its page goes away, perhaps to come back (`leaving`), or that it stopped. */
+export const draftArrivingSchema = z.object({ state: z.enum(["sending", "leaving", "stopped"]) }).strict();
+export type MarkDraftArriving = z.infer<typeof draftArrivingSchema>;
+/** Its answer: the message is still that browser's to bring (`arriving`), or how it ended. Nothing else says that it did: a
+ * browser that hears no such answer keeps the message with its files. */
+export type DraftArrivingAnswer = { state: "arriving" } | FirstMessageEnd;
+
 /** `DELETE /api/sessions/:id/draft`: discard exactly the revision the client shows. */
 export const discardSessionDraftSchema = z.object({ id: RuntimeId, revision: z.number().int().min(1) }).strict();
+export type DiscardSessionDraft = z.infer<typeof discardSessionDraftSchema>;
 
 /** `POST /api/sessions/:id/draft/send`: send exactly the revision the client shows. */
 export const sendSessionDraftSchema = z

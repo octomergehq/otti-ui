@@ -46,6 +46,11 @@ export function isChatGone(sessionId: string): boolean {
   return gone.has(sessionId);
 }
 
+/** Whether this tab deleted the chat itself. */
+export function isChatDeletedHere(sessionId: string): boolean {
+  return gone.get(sessionId) === null;
+}
+
 /** Whether this tab knows the chat is gone, as a component reads it: it renders again when the chat goes or is back. */
 export function useChatGone(sessionId: string): boolean {
   return useSyncExternalStore(

@@ -7,6 +7,7 @@
  * References from before `$OTTI_ROOT` (`[$R5D_ROOT/artifacts/…]`) are none:
  * they stay text, a clean cut (the rename kept no fallback for the old name).
  */
+import { apartFromWords } from "../../../shared/message-words";
 import { withSkillNames } from "../../../shared/skill-references";
 
 /** The artifacts folders as the agent writes them: a conversation's is `<this>/<conversation id>`. */
@@ -30,7 +31,7 @@ export function artifactReferencePattern(sessionId?: string | null): RegExp {
 
 /** The prompt as a person reads it: each reference as its file's name, or its skill's as `/name` (draft chips, queued messages, copied text). */
 export function withReferenceNames(value: string, sessionId?: string | null): string {
-  return withSkillNames(value.replace(artifactReferencePattern(sessionId), (_reference, filename: string) => filename));
+  return withSkillNames(value.replace(artifactReferencePattern(sessionId), (reference: string, filename: string, at: number) => apartFromWords(value, at, reference.length, filename)));
 }
 
 export type PromptSegment = { kind: "text"; text: string } | { kind: "reference"; text: string; filename: string };

@@ -2,9 +2,10 @@
  * Under New Chat's composer: the chats the user started, on whichever device, newest first. The newest
  * STARTED_CHATS_SHOWN, without those the user dismissed; Show all lists every one, dismissed ones too.
  *
- * The messages of this browser's queue that aren't sent yet are on top of them: only this browser has those. A message
- * that is sent is shown from the queue until the server's list is read again, and from that list then, also when that says
- * that the chat was dismissed or deleted on another device meanwhile.
+ * The messages of this browser's queue that aren't sent yet are on top of them, with all that this browser knows of them;
+ * on another device their chats are rows that say how far they are. A message that is sent is shown from the queue until
+ * the server's list is read again, and from that list then, also when that says that the chat was dismissed or deleted on
+ * another device meanwhile.
  *
  * Dismissing a chat brings no older one into its place, so a click on × after the other clears the short list.
  */

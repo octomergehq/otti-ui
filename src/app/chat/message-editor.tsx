@@ -41,13 +41,13 @@ import { api } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { useBackCloses } from "@/app/navigation/use-app-history";
 import type { CliBinding } from "../../../shared/cli-binding";
-import type { MessageAttachment } from "../../../shared/message-attachments";
+import { MESSAGE_FILES_MAX, type MessageAttachment } from "../../../shared/message-attachments";
 import { contextSelectionOf, type ModelSelection } from "../../../shared/model-selection";
 import type { SessionTarget } from "../../../shared/session-target";
 import { deleteArtifactFile } from "@/lib/worker-file";
 import { sendFailure, useArtifactUpload, type SendFailure } from "./use-artifact-upload";
 import { attachmentReferenceText } from "./composer-handle";
-import { removeArtifactReferences } from "./artifact-reference";
+import { referencedArtifacts, removeArtifactReferences } from "./artifact-reference";
 import { useNamesWorkers } from "./chat-access";
 import { ChatBlockedContext, useBlockedFailureEnds } from "./chat-blocked";
 import { Composer, NAME_CHIP_CLASS, type AvailableArtifact } from "./composer";
@@ -60,7 +60,7 @@ import { useShownWhole } from "./use-shown-whole";
 import { resolvePromptWorkerSelection } from "./worker-selection";
 import { chatWorkerAway, PromptTargetContext, workerMoveNote } from "./prompt-target";
 import type { ArtifactReferenceActions, PromptEditorHandle } from "./prompt-editor";
-import type { PendingFile } from "./pending-files";
+import { namesOfMissing, type PendingFile } from "./pending-files";
 import type { SkillSource } from "./skill-data";
 import { useArtifactPreview } from "./worker-file-viewer";
 import { QueuedEditCountdown, queuedEditActivityHandlers, type QueuedEditHold } from "./queued-edit-hold";
@@ -94,6 +94,14 @@ export interface MessageEditorProps {
   mode: MessageEditorMode;
   initialMessage: string;
   initialAttachments: readonly MessageAttachment[];
+  /** Files on this device that belong to the message and aren't uploaded yet; the text names them already. */
+  initialFiles?: readonly File[];
+  /** Uploaded files that the message got since the editor opened, as from another browser: it takes each in once. */
+  arrivedAttachments?: readonly MessageAttachment[];
+  /** The names of the files that the message still lacks: a new file takes one only if it can be that file. */
+  missingFiles?: readonly string[];
+  /** It is the chat's first message. */
+  firstMessage?: boolean;
   /** The recorded context (or a draft's selection) the model selector starts from. */
   initialContext: unknown;
   /** The worker the message names; null: the conversation's. */
@@ -123,6 +131,8 @@ export interface MessageEditorProps {
   onChanged?: (changed: boolean) => void;
   /** Told the text as it is written. */
   onText?: (text: string) => void;
+  /** Told the names of the message's files, uploaded or not. */
+  onFiles?: (filenames: readonly string[]) => void;
   /** Draft and queued message. Resolves true when saved (the caller closes the editor). */
   onSave?: (result: MessageEditorResult) => Promise<boolean>;
   /** How Save names itself where it does something else than save the message. */
@@ -148,9 +158,10 @@ export interface MessageEditorProps {
   className?: string;
 }
 
-const MAX_ATTACHMENTS = 32;
 const lineEnds = (text: string) => text.replace(/\r\n?/g, "\n");
 const NO_ARTIFACTS: readonly AvailableArtifact[] = [];
+const NO_ATTACHMENTS: readonly MessageAttachment[] = [];
+const NO_NAMES: readonly string[] = [];
 const EDITOR_LABELS: Record<MessageEditorMode, { box: string; text: string }> = {
   draft: { box: "Draft editor", text: "Edit draft" },
   message: { box: "Message editor", text: "Edit message text" },
@@ -163,6 +174,10 @@ export function MessageEditor({
   mode,
   initialMessage,
   initialAttachments,
+  initialFiles,
+  arrivedAttachments = NO_ATTACHMENTS,
+  missingFiles = NO_NAMES,
+  firstMessage = false,
   initialContext,
   initialWorkerLabel,
   sessionWorkerLabel,
@@ -175,6 +190,7 @@ export function MessageEditor({
   onCancel,
   onChanged,
   onText,
+  onFiles,
   onSave,
   saveLabel,
   saveTitle,
@@ -213,8 +229,24 @@ export function MessageEditor({
   const previewArtifact = useArtifactPreview();
   const namesWorkers = useNamesWorkers();
 
-  const upload = useArtifactUpload({ team });
+  const upload = useArtifactUpload({ team, firstMessage });
   const { pendingFiles, addFiles, removeFile, clearFiles, uploadFiles } = upload;
+
+  const tookInitialFiles = useRef(false);
+  useEffect(() => {
+    if (!initialFiles?.length || tookInitialFiles.current) return;
+    tookInitialFiles.current = true;
+    void addFiles([...initialFiles]);
+  }, [addFiles, initialFiles]);
+  // One that is removed here stays out, and one of its name that is here already stands in its place. What is being saved or
+  // sent holds the files it had.
+  const tookArrived = useRef(new Set<string>());
+  useEffect(() => {
+    const came = busy ? [] : arrivedAttachments.filter((file) => !tookArrived.current.has(file.filename));
+    if (!came.length) return;
+    for (const file of came) tookArrived.current.add(file.filename);
+    setKept((current) => [...current, ...came.filter((file) => ![...current, ...pendingFiles].some((other) => other.filename === file.filename))]);
+  }, [arrivedAttachments, busy, pendingFiles]);
 
   const providersQuery = api.getModelProviders.useQuery({
     queryKey: ["getModelProviders", projectId ?? null, branchName ?? null],
@@ -255,9 +287,12 @@ export function MessageEditor({
   const changed =
     lineEnds(text) !== opened.text || pendingFiles.length > 0 || kept.length !== opened.files.length || kept.some((attachment) => !opened.files.includes(attachment.filename));
   useEffect(() => onChanged?.(changed), [changed, onChanged]);
+  const latestText = useRef(text);
   useEffect(() => {
+    latestText.current = text;
     onText?.(text);
   }, [onText, text]);
+  useEffect(() => onFiles?.([...kept, ...pendingFiles].map((file) => file.filename)), [kept, onFiles, pendingFiles]);
   // Save does something else now: why the last one failed no longer matters.
   useEffect(() => setFailure(null), [saveLabel]);
 
@@ -279,11 +314,13 @@ export function MessageEditor({
   const attach = useCallback(
     async (files: File[]) => {
       if (!files.length || disabled) return;
-      const added = await addFiles(files, usedNames);
+      // One that the text names already takes that place: the message had it, and lost it.
+      const named = referencedArtifacts(latestText.current, sessionId);
+      const added = (await addFiles(files, [...usedNames, ...namesOfMissing(missingFiles, files)])).filter((file) => !named.includes(file.filename));
       if (added.length && !editorRef.current?.insertTextAtCursor(attachmentReferenceText(added)))
         setText((current) => `${current}${current && !/\s$/.test(current) ? "\n" : ""}${attachmentReferenceText(added)}`);
     },
-    [addFiles, disabled, usedNames],
+    [addFiles, disabled, missingFiles, sessionId, usedNames],
   );
 
   const removePending = (file: PendingFile) => {
@@ -345,8 +382,8 @@ export function MessageEditor({
       setError("Write a message or attach a file.");
       return;
     }
-    if (kept.length + pendingFiles.length > MAX_ATTACHMENTS) {
-      setError(`A message carries up to ${MAX_ATTACHMENTS} files.`);
+    if (kept.length + pendingFiles.length > MESSAGE_FILES_MAX) {
+      setError(`A message carries up to ${MESSAGE_FILES_MAX} files.`);
       return;
     }
     setBusy(kind);

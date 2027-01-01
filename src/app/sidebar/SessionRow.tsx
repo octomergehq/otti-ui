@@ -13,7 +13,8 @@
  * it is in the tooltip of its name; one where that is snoozed has a clock, and ends with the day it is back. One that is done and
  * still open keeps its place, dimmed, as an archived one does, with "Done" where its git mark would be.
  * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
- * don't give it.
+ * don't give it. A new chat whose first message still has files to upload ends with how far that is, in the tab that
+ * uploads them.
  *
  * The rows are a tree (subagent-tree.ts): a session with sub-agents has an arrow (`RowArrow`), which opens one level
  * (Alt-click: every level under it), and its sub-agents hang on the session table's tree lines from its icon
@@ -32,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { useSessionArchive } from "@/app/archive/session-archive";
 import { cancelChatPrefetch, prefetchChat, prefetchChatOnRest } from "@/app/chat/chat-prefetch";
+import { useFirstMessageUploaded } from "@/app/chat/use-first-message";
 import { ChatActionsMenu, InlineChatRename, type ChatMenuSubagent } from "@/app/components/ChatActionsMenu";
 import { useChatAttention } from "@/app/components/chat-attention";
 import { subagentLocation } from "@/app/components/session-family";
@@ -350,7 +352,9 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
   };
   // What stands where the git mark would be, in a word: that it is archived or done, or when what there is to do comes back.
   const word = archived ? "Archived" : doneHere ? "Done" : indicator.kind === "snoozed" ? backShort(todos!.snoozed[0]!.snoozedUntil!) : null;
-  const shownAge = indicator.kind === "snoozed" ? undefined : age;
+  // While this tab uploads the files of its first message, how far that is stands in the place of its age.
+  const uploaded = useFirstMessageUploaded(session.id);
+  const shownAge = indicator.kind === "snoozed" ? undefined : age && uploaded ? uploaded : age;
   const marks = places({ age: shownAge, project: !!project, initial: !nested && !!other, git: word ? wordWidth(word) : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
   const destination =
     session.target.type === "project"
@@ -371,7 +375,7 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       aria-level={ariaLevel ?? level + 1}
       aria-selected={chosen > 0 || active}
       aria-expanded={tree.children > 0 ? tree.open : undefined}
-      aria-label={[name, other ? `works for ${other.name}` : null, archived ? "archived" : session.done ? "done" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark, other ? `${other.name}'s answer` : undefined) : null, project ? `in ${project.label}` : null, ageWords].filter(Boolean).join(", ")}
+      aria-label={[name, other ? `works for ${other.name}` : null, archived ? "archived" : session.done ? "done" : indicator.label, unseen ? "unseen" : null, git ? git.label : null, mark ? subagentsWords(mark, other ? `${other.name}'s answer` : undefined) : null, project ? `in ${project.label}` : null, uploaded ? `${uploaded} uploaded` : ageWords].filter(Boolean).join(", ")}
       aria-keyshortcuts={archivable ? (archived ? "E" : "E D") : undefined}
       tabIndex={tabStop ? 0 : -1}
       data-list-row=""

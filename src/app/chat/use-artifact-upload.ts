@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { apiErrorMessage } from "@/api/api-error";
 import { useReloadHold } from "@/platform-hooks/use-frontend-release";
-import type { MessageAttachment } from "../../../shared/message-attachments";
+import { MESSAGE_FILES_MAX, type MessageAttachment } from "../../../shared/message-attachments";
 import { isBlockedRefusal } from "../../../shared/chat-session-client";
 import { renameArtifactReferences } from "./artifact-reference";
 
@@ -116,8 +116,10 @@ export const ListedArtifactsFolderContext = createContext<ListedArtifactsFolder 
  * instead of uploading a second copy; on another worker it starts again. Used
  * by the composers and by New Chat's first-message queue; `team`: a
  * teammate's, with the owner's prompt access. `kept`: the names of files the
- * message has already. `folder`: the folder as the page knows it. Aborting
- * `signal` rejects with `UploadCancelledError`.
+ * message has already. `folder`: the folder as the page knows it.
+ * `firstMessage`: the files are the chat's first message's; another message's
+ * never take their names. Aborting `signal` rejects with
+ * `UploadCancelledError`.
  */
 export async function uploadArtifactFiles(
   sessionId: string,
@@ -130,11 +132,13 @@ export async function uploadArtifactFiles(
     workerLabel?: string | null;
     kept?: readonly string[];
     folder?: ListedArtifactsFolder | null;
+    firstMessage?: boolean;
   } = {},
 ): Promise<UploadedFiles> {
   if (files.length === 0) return { attachments: [], inText: (text) => text };
-  if (files.length > 32) throw new Error("Provide between 1 and 32 files");
-  const { signal, transfers = new Map<string, string>(), onProgress, team = null, workerLabel = null, kept = [], folder = null } = options;
+  if (files.length > MESSAGE_FILES_MAX) throw new Error(`A message carries up to ${MESSAGE_FILES_MAX} files.`);
+  const { signal, transfers = new Map<string, string>(), onProgress, team = null, workerLabel = null, kept = [], folder = null, firstMessage = false } = options;
+  const whose = firstMessage ? { firstMessage: true } : {};
   const route: UploadRoute = { team, workerLabel };
   const listed = folder && (workerLabel === null || workerLabel === folder.workerLabel) ? folder.filenames : null;
   const totalBytes = files.reduce((total, file) => total + file.file.size, 0);
@@ -154,7 +158,7 @@ export async function uploadArtifactFiles(
         sessionId,
         {
           op: "begin", transferId, filename: pending.filename, size: pending.file.size, fileCount: files.length,
-          ...(otherFiles.length ? { otherFiles } : {}), ...(listed && !listed.includes(pending.filename) ? { nameFree: true } : {}),
+          ...(otherFiles.length ? { otherFiles } : {}), ...(listed && !listed.includes(pending.filename) ? { nameFree: true } : {}), ...whose,
         },
         signal,
         route,
@@ -165,7 +169,10 @@ export async function uploadArtifactFiles(
       const startedAt = performance.now();
       onProgress?.({ uploadedBytes: completedBytes + offset, totalBytes, filename: pending.filename, draftId: pending.draftId, fileBytes: offset, fileTotal: pending.file.size, bytesPerSecond: null, etaSeconds: null });
       while (offset < pending.file.size) {
-        const bytes = new Uint8Array(await pending.file.slice(offset, offset + CHUNK_BYTES).arrayBuffer());
+        const end = Math.min(offset + CHUNK_BYTES, pending.file.size);
+        const bytes = new Uint8Array(await pending.file.slice(offset, end).arrayBuffer());
+        // A file that the browser lost meanwhile may read as empty instead of failing.
+        if (bytes.length !== end - offset) throw new DOMException("The file could not be read.", "NotReadableError");
         const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), byte => byte.toString(16).padStart(2, "0")).join("");
         const next = await chunkRequest(sessionId, { op: "write", transferId, offset, base64: encodeChunk(bytes), sha256 }, signal, route);
         if (next.nextOffset !== offset + bytes.length) throw new Error("Invalid upload offset receipt");
@@ -174,7 +181,7 @@ export async function uploadArtifactFiles(
         const bytesPerSecond = elapsed > 0 ? (offset - initialOffset) / elapsed : null;
         onProgress?.({ uploadedBytes: completedBytes + offset, totalBytes, filename: pending.filename, draftId: pending.draftId, fileBytes: offset, fileTotal: pending.file.size, bytesPerSecond, etaSeconds: bytesPerSecond ? (pending.file.size - offset) / bytesPerSecond : null });
       }
-      const result = await chunkRequest(sessionId, { op: "finish", transferId }, signal, route);
+      const result = await chunkRequest(sessionId, { op: "finish", transferId, ...whose }, signal, route);
       const saved = result.uploaded?.[0];
       if (!saved) throw new Error("Missing upload completion receipt");
       // Uploads belong to their accepting worker, wherever the chat runs later.
@@ -204,8 +211,10 @@ export async function uploadArtifactFiles(
  * an existing chat and the conversation New Chat creates; its failures
  * are reported by the send that started it. `team`: a teammate's composer,
  * which uploads through the team with the owner's prompt access.
+ * `firstMessage`: the message is the chat's first one, as a draft that New
+ * Chat left there.
  */
-export function useArtifactUpload(options?: { draftScope?: DraftScope; initialStoredFiles?: StoredDraftFileMeta[]; team?: string | null }) {
+export function useArtifactUpload(options?: { draftScope?: DraftScope; initialStoredFiles?: StoredDraftFileMeta[]; team?: string | null; firstMessage?: boolean }) {
   const {
     pendingFiles,
     fileInputRef,
@@ -228,6 +237,7 @@ export function useArtifactUpload(options?: { draftScope?: DraftScope; initialSt
   const folder = useContext(ListedArtifactsFolderContext);
   const cancelUpload = useCallback(() => activeUpload.current?.abort(), []);
   const team = options?.team ?? null;
+  const firstMessage = options?.firstMessage === true;
 
   /** Upload the pending files to a conversation, on the worker their message goes to (null: its own); repeating it with
    * the same files is safe. `kept`: the names of the files the message has already. */
@@ -239,14 +249,14 @@ export function useArtifactUpload(options?: { draftScope?: DraftScope; initialSt
       activeUpload.current = controller;
       setIsUploading(true);
       try {
-        return await uploadArtifactFiles(sessionId, pendingFiles, { signal: controller.signal, transfers: transfers.current, onProgress: setUploadProgress, team, workerLabel, kept, folder });
+        return await uploadArtifactFiles(sessionId, pendingFiles, { signal: controller.signal, transfers: transfers.current, onProgress: setUploadProgress, team, workerLabel, kept, folder, firstMessage });
       } finally {
         activeUpload.current = null;
         setIsUploading(false);
         setUploadProgress(null);
       }
     },
-    [folder, pendingFiles, team],
+    [firstMessage, folder, pendingFiles, team],
   );
 
   const getTextFiles = useCallback((): Array<{ filename: string; content: string }> => {

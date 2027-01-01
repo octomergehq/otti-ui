@@ -247,6 +247,7 @@ function OwnChatHeader({
     parentName: parent ? getMobileChatHeaderSessionName(parent) : undefined,
     archive: session?.archive ?? null,
     teamChat: chat && "teamChat" in chat ? chat.teamChat : undefined,
+    execution: chat && "execution" in chat ? chat.execution : undefined,
   } : null;
   // An archived conversation: the Archived chip beside its name.
   const sessionArchive = session?.archive ?? null;

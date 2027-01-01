@@ -19,6 +19,7 @@
  * new-chat-queue.ts).
  */
 import { useSyncExternalStore } from "react";
+import { titleLine } from "../../../shared/message-words";
 import { withReferenceNames } from "./artifact-reference";
 import {
   chatDraftStorageKey,
@@ -119,7 +120,7 @@ function summarize(id: string, draft: StoredChatDraft): NewChatDraftSummary | nu
   const savedAt = draft.savedAt ?? revisionTime(draft.revision);
   return {
     id,
-    title: text.split("\n").find((line) => line.trim())?.trim() ?? "",
+    title: withReferenceNames(titleLine(draft.message)),
     excerpt: text.trim().slice(0, 400),
     files: draft.pendingFiles.length,
     createdAt: draft.createdAt ?? savedAt,

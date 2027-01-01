@@ -1,4 +1,4 @@
-import { suffixedFilename } from "../../../shared/message-attachments";
+import { shortenedFilename, suffixedFilename } from "../../../shared/message-attachments";
 
 export type PendingFileType = "image" | "text" | "binary";
 
@@ -36,7 +36,7 @@ export function getPendingFileType(mimeType: string): PendingFileType {
 }
 
 export function sanitizePendingFilename(name: string): string {
-  return name.replace(/[^a-z0-9.-]/gi, "-").toLowerCase();
+  return shortenedFilename(name.replace(/[^a-z0-9.-]/gi, "-").toLowerCase());
 }
 
 /**
@@ -47,6 +47,15 @@ export function deduplicateFilename(name: string, existingNames: Set<string>): s
   let free = name;
   for (let counter = 2; existingNames.has(free); counter++) free = suffixedFilename(name, counter);
   return free;
+}
+
+/** Every picture that is pasted is called so, and every photo that some phones hand over: it doesn't say which one it is. */
+const NO_NAME = /^image(?:-\d+)?\.[a-z0-9]+$/;
+/** The names, of the files that a message still lacks (`missing`), that none of `files` takes: a new file is the missing one
+ * if it has its name, unless that says nothing. */
+export function namesOfMissing(missing: readonly string[], files: readonly File[]): string[] {
+  const given = new Set(files.map((file) => sanitizePendingFilename(file.name)));
+  return missing.filter((name) => !given.has(name) || NO_NAME.test(name));
 }
 
 /** What a file on this device is called: as on the device, or as the text calls it when another file has that name already. */

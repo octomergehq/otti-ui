@@ -14,7 +14,7 @@ import { client, queryClient } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { toast } from "@/components/ui/toast";
 import type { StartedChat } from "../../../contract";
-import { settleSentNewChats } from "./new-chat-queue";
+import { newChatQueueSnapshot, settleNewChat, settleSentNewChats } from "./new-chat-queue";
 
 /** `askedAt`: when the answer was asked for. What this browser did since may be missing from it. */
 type StartedChats = { chats: StartedChat[]; more: boolean; askedAt: number };
@@ -37,6 +37,9 @@ export function useStartedChats(limit: number, enabled = true) {
       const { payload } = await client.getStartedChats({ query: { limit }, abortSignal: signal });
       const answer = withDismissed({ ...payload, askedAt });
       settleSentNewChats(new Map(answer.chats.filter((chat) => !chat.dismissed).map((chat) => [chat.id, chat.title])), askedAt);
+      // One that failed here was sent or changed on another device since.
+      const failed = new Set(newChatQueueSnapshot().entries.filter((entry) => entry.status === "failed").map((entry) => entry.id));
+      for (const chat of answer.chats) if (!chat.arriving && failed.has(chat.id)) void settleNewChat(chat.id);
       return answer;
     },
     placeholderData: keepPreviousData,

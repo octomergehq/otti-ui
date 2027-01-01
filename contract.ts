@@ -43,7 +43,7 @@ import {
   passkeyResetSchema,
   passkeySchema,
 } from "./shared/confirmation";
-import { messageWorkerLabelSchema, sessionDraftSchema } from "./shared/session-draft";
+import { DRAFT_ARRIVING_STATES, firstMessageOutcomeSchema, firstMessageSchema, messageWorkerLabelSchema, sessionDraftSchema } from "./shared/session-draft";
 import { queuedMessageMoveSchema } from "./shared/queued-message-hold";
 import { cliBindingSchema } from "./shared/cli-binding";
 import { sessionTransferSchema } from "./shared/session-transfer";
@@ -2536,6 +2536,8 @@ const sessionExecutionSchema = z.object({
   busy: z.boolean().optional(),
   requests: z.number().int().nonnegative().optional(),
   draft: z.boolean().optional(),
+  // How far the chat's first message is that New Chat brings (shared/session-draft.ts, `DraftArriving`).
+  arriving: z.string().optional(),
 });
 // A project's archive.
 const projectArchiveStateSchema = z.object({
@@ -4366,14 +4368,13 @@ const sessionTableSchema = z.object({
   teams: z.array(readingTeamSchema.extend({ role: teamRoleSchema })),
 });
 export type SessionTableResponse = z.infer<typeof sessionTableSchema>;
-/** What New Chat brings to a chat it creates next: its first message, or a draft. It can wait for a worker and for files
- * first. Until it is there, New Chat's list leaves the chat out on the user's other devices. */
-const chatStartSchema = z.enum(["message", "draft"]);
 /** A chat the user started, as New Chat's list shows it. */
 const startedChatSchema = z.object({
   id: z.string(),
   /** Its first message was sent; or it holds only a draft; or nothing yet. */
   kind: z.enum(["sent", "draft", "empty"]),
+  /** Of a draft that is the message the chat was created for: whether the browser it was written in is still bringing it. */
+  arriving: z.enum(DRAFT_ARRIVING_STATES).optional(),
   /** The first line of its first message, or of its draft, as written: a file's reference in it is one still. Of a
    * message without text, the names of its files; without either, the chat's name. Empty for a chat with none of them. */
   title: z.string(),
@@ -9817,7 +9818,8 @@ export const contract = defineContract({
       browserId: z.string().min(1).max(200).optional(),
       // The folder of the user's sidebar the chat starts in. One gone meanwhile is left out.
       folderId: z.string().max(100).optional(),
-      startsWith: chatStartSchema.optional(),
+      // The message the chat is created for: its draft from the start, sent at once when it has no files to upload.
+      first: firstMessageSchema.optional(),
     }),
     responses: {
       [Status.Created]: z.object({
@@ -9827,6 +9829,8 @@ export const contract = defineContract({
         execution: sessionExecutionSchema.optional(),
         createdAt: z.string(),
         updatedAt: z.string(),
+        // What became of `first`.
+        first: firstMessageOutcomeSchema.optional(),
       }),
     },
     errorResponses: {
@@ -9849,7 +9853,8 @@ export const contract = defineContract({
       branchName: z.string(), // Git branch for this session (default: "main")
       // The folder of the user's sidebar the chat starts in. One gone meanwhile, or in another project, is left out.
       folderId: z.string().max(100).optional(),
-      startsWith: chatStartSchema.optional(),
+      // The message the chat is created for: its draft from the start, sent at once when it has no files to upload.
+      first: firstMessageSchema.optional(),
       // A session started from a launch link: the tracker items it works on, by what
       // identifies them (a snapshot stays in the dialog), and a read-only share with one of the caller's teams,
       // added with the session. A session with work items and no name is named after them.
@@ -9867,6 +9872,8 @@ export const contract = defineContract({
         execution: sessionExecutionSchema.optional(),
         createdAt: z.string(),
         updatedAt: z.string(),
+        // What became of `first`.
+        first: firstMessageOutcomeSchema.optional(),
         // The launch's share wasn't added: its team shares as many sessions as it can without the Team plan. The line
         // that tells the user.
         notShared: z.string().optional(),
@@ -9908,6 +9915,9 @@ export const contract = defineContract({
     method: "DELETE",
     path: "/sessions/:sessionId",
     params: z.object({ sessionId: z.string() }),
+    // New Chat takes back a message on its way (`unsent`), and the chat it was for with it: only while the chat holds
+    // nothing else. Without it a chat stays as long as its first message is on its way.
+    query: z.object({ unsent: z.literal("true").optional() }),
     responses: {
       [Status.OK]: z.object({ success: z.boolean() }),
     },

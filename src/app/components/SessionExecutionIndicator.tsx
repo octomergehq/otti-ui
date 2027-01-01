@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Circle, CircleCheck, CircleStop, Clock, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
+import { Circle, CircleAlert, CircleArrowUp, CircleCheck, CircleStop, Clock, FilePen, Loader2, MessageCircleQuestion, PauseCircle, RefreshCw, Watch, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   groupStatusIndicator,
@@ -25,6 +25,9 @@ const ICONS: Record<Exclude<SessionIndicatorIcon, "none">, LucideIcon> = {
   question: MessageCircleQuestion,
   // The icon of drafts wherever the app shows them: Save draft, the draft's Edit.
   draft: FilePen,
+  // A new chat's first message: it is being sent, or that stopped.
+  sending: CircleArrowUp,
+  unsent: CircleAlert,
   // What the user has to do in the chat, and when that is snoozed.
   todo: Circle,
   snoozed: Clock,
@@ -102,7 +105,7 @@ export function SessionStatusIcon({
   const tone = grey ? GREY : (palette === "list" ? LIST_TONES : TONES)[indicator.tone];
   return (
     <span title={indicator.description} data-session-indicator={indicator.kind} className={cn("relative flex flex-shrink-0", tone)}>
-      <Icon className={cn(className ?? "h-3 w-3", indicator.animated && "animate-spin")} aria-label={indicator.label} />
+      <Icon className={cn(className ?? "h-3 w-3", indicator.animated && (indicator.icon === "sending" ? "motion-safe:animate-pulse" : "animate-spin"))} aria-label={indicator.label} />
       {indicator.badge === "working" ? <WorkingBadge palette={palette} grey={grey} /> : null}
     </span>
   );

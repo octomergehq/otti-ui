@@ -147,7 +147,7 @@ import type { ChatResumeTarget } from "../../../shared/session-resume";
 import type { QueuedMessageUpdate, SaveSessionDraft, SessionDraft } from "../../../shared/session-draft";
 import type { QueuedMessageHold } from "../../../shared/queued-message-hold";
 import { historyUnavailableBanner } from "../../../shared/history-archive";
-import type { NewChatSubmission } from "./new-chat-queue";
+import type { NewChatQueueEntry, NewChatSubmission } from "./new-chat-queue";
 import { removeArtifactReferences } from "./artifact-reference";
 import { deleteArtifactFile } from "@/lib/worker-file";
 import { useArtifactPreview } from "./worker-file-viewer";
@@ -157,6 +157,9 @@ import { PRODUCT_NAME } from "@/app/product-name";
 import { Link } from "@richie-router/react";
 import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { DRAFT_NOT_OPENED, DraftsBanner, OpenDraft, type DraftActions } from "./drafts-banner";
+import { holdNewChatEntry, newChatEntryFiles, releaseNewChatEntry } from "./new-chat-queue";
+import { FirstMessageOnItsWay } from "./new-chat-queue-view";
+import { useFirstMessageHere } from "./use-first-message";
 import { AppLink, useViewerId } from "@/app/teams/team-ui";
 import { teamWorkersPath } from "../../../shared/teams";
 import { AgentsComingNotice } from "@/app/desktop/agents-coming-notice";
@@ -1477,6 +1480,8 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const composerBusy = isConnecting || isUploading || isHydratingDraftFiles || isSending || setChatSessionWorkerMutation.isPending;
   // Longer than a message may be, sent or saved: the line above the box says so (composer.tsx), and the text stays here.
   const tooLong = useMemo(() => excessMessageLength(messageInput), [messageInput]);
+  // While the chat's first message is being sent, which takes as long as its files need, another one would get ahead of it.
+  const firstMessageArriving = !newConversation && (state.drafts ?? []).some((draft) => draft.arriving === "sending");
   const canSend =
     !composerBusy &&
     tooLong === null &&
@@ -1490,6 +1495,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
     hasUsableWorker &&
     !fullStorage &&
     !state.pendingWorker &&
+    !firstMessageArriving &&
     (Boolean(state.workerLabel) || !workerSelectorDisabled) &&
     Boolean(messageInput.trim() || hasPendingFiles);
   // A draft: one of the open conversation's, or the one New Chat's queue
@@ -1514,17 +1520,34 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
   const drafts = newConversation || !draftActions ? [] : (state.drafts ?? []);
   const [draftInBox, setDraftInBox] = useState<SessionDraft | null>(null);
   const draftInBoxNow = draftInBox ? (drafts.find((draft) => draft.id === draftInBox.id) ?? null) : null;
-  const handleOpenDraft = async (draft: SessionDraft) => {
-    if (draftInBox) return;
+  // Its first message while New Chat brings it from this browser: more than a chip says of it, over the chips.
+  const broughtHere = useFirstMessageHere(newConversation ? undefined : sessionId);
+  const broughtDraft = broughtHere && drafts.find((draft) => draft.id === broughtHere.id);
+  // While it is open in the box: the files that go with it from here.
+  const [broughtFiles, setBroughtFiles] = useState<readonly File[]>([]);
+  /** Whether it opened. */
+  const handleOpenDraft = async (draft: SessionDraft): Promise<boolean> => {
+    if (draftInBox) return false;
     if (messageInput.trim() || hasPendingFiles) {
       if (!canSaveDraft) {
         setComposerError(DRAFT_NOT_OPENED);
-        return;
+        return false;
       }
-      if (!(await handleSaveDraft())) return;
+      if (!(await handleSaveDraft())) return false;
     }
     setComposerError(null);
     setDraftInBox(draft);
+    return true;
+  };
+  const editFirstMessage = async (entry: NewChatQueueEntry, draft: SessionDraft) => {
+    holdNewChatEntry(entry.id);
+    const has = (file: File) => draft.attachments.some((attachment) => attachment.filename === file.name);
+    // What the draft has already is uploaded; but what is on a worker that is away stays there, and this browser has it for
+    // another one too. Of a draft that somebody saved, only the files that it is to have.
+    const away = entry.step === "worker";
+    const files = (await newChatEntryFiles(entry.id)).filter((file) => (entry.lacking ? draft.missingFiles.includes(file.name) || (away && has(file)) : away || !has(file)));
+    setBroughtFiles(files);
+    if (!(await handleOpenDraft(draft))) releaseNewChatEntry(entry.id, false);
   };
   // The server queues a message whenever a generation runs or the turn is unfinished; offer the delivery
   // choice exactly then. An idle turn with only queued messages starts a new send directly instead, and so does one
@@ -1921,10 +1944,18 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
           />
           {/* The chat's drafts, saved by you or by an agent with otti, and in a team's own chat by any member: chips that
               open in the box's place. */}
+          {broughtHere && draftInBox?.id !== broughtHere.id ? (
+            <FirstMessageOnItsWay
+              entry={broughtHere}
+              over={state.drafts !== undefined && !broughtDraft?.arriving}
+              onEdit={broughtDraft && draftActions && !draftInBox ? () => void editFirstMessage(broughtHere, broughtDraft) : undefined}
+            />
+          ) : null}
           {sessionId && draftActions ? (
             <DraftsBanner
               member={team ? viewerId : undefined}
-              drafts={drafts}
+              // The card stands for the message, but not for the draft that somebody made of it.
+              drafts={broughtHere && !broughtHere.lacking && draftInBox?.id !== broughtHere.id ? drafts.filter((draft) => draft.id !== broughtHere.id) : drafts}
               openId={draftInBox?.id ?? null}
               disabled={composerBusy}
               onOpen={(draft) => void handleOpenDraft(draft)}
@@ -1951,7 +1982,11 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                 cliBinding={state.cliBinding}
                 actions={draftActions}
                 member={team ? viewerId : undefined}
-                onClose={() => setDraftInBox(null)}
+                files={broughtHere?.id === draftInBox.id ? broughtFiles : undefined}
+                onClose={(changed) => {
+                  setDraftInBox(null);
+                  releaseNewChatEntry(draftInBox.id, changed);
+                }}
               />
               {state.status?.status === "stopping" || agentRunning || agentBlocked ? (
                 <div className="flex items-center justify-end gap-2 px-1 text-xs text-muted-foreground">
@@ -2096,7 +2131,7 @@ const PromptComposer = forwardRef<ChatComposerHandle, PromptProps>(function Prom
                           disabled={!canSend}
                           size="sm"
                           className={cn("h-7 px-3 rounded-md cursor-pointer", sendSplitClass)}
-                          title={deliverySelectable ? `${deliveryInfo.label}: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
+                          title={firstMessageArriving ? "The first message is still being sent" : deliverySelectable ? `${deliveryInfo.label}: ${deliveryInfo.description}` : newConversation?.launch ? `${newConversation.launch.sendLabel} (Ctrl/⌘+Enter)` : undefined}
                         >
                           {(isUploading || isSending) && !savingDraft ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                           {/* A launch's label folds away in a narrow composer, such as a phone's: the button is then Send's icon, still named by its aria-label. */}

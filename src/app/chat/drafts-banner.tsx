@@ -11,11 +11,15 @@
  * sent it, as if they had written it. A message that a teammate took out of the queue is one of them too, and a line over
  * the chips says who did, until the owner saves, sends or discards it.
  *
+ * A chat's first message that New Chat still brings (`arriving`, shared/session-draft.ts) is a chip too, on every device
+ * but the one it comes from, which shows more of it (new-chat-queue-view.tsx, `FirstMessageOnItsWay`). While it is being
+ * sent it stays closed; once that stopped it opens like any other, and says which of its files are missing.
+ *
  * Everyone the chat is shared with sees its drafts (`reader`). Without prompt access they only read them: a chip shows
  * the whole draft in a dialog.
  */
-import { useEffect, useState } from "react";
-import { Bot, FilePen, Loader2, Paperclip, UserPen, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Bot, CircleAlert, CircleArrowUp, FilePen, Loader2, Paperclip, UserPen, X } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/api/api-error";
+import { namesInWords } from "@/app/sidebar/list-data";
 import { deleteArtifactFile } from "@/lib/worker-file";
 import { shortRelativeTime } from "@/app/teams/team-ui";
 import { isDraftChanged } from "../../../shared/chat-session-client";
@@ -54,8 +59,9 @@ import { formatConversationTimestamp } from "./utils";
 /** Why a draft doesn't open while the box holds a message that can't be saved as one, such as a text that is too long. */
 export const DRAFT_NOT_OPENED = "Your message can't be saved as a draft right now, so the draft didn't open: send your message, or open the draft once it can be saved.";
 
-/** A draft's content as a save replaces it. */
-export type DraftContent = { message: string; attachments: MessageAttachment[]; context: ContextSelection; workerLabel: string | null };
+/** A draft's content as a save replaces it. `filesShown`: the names of the files that the editor has shown, where others may
+ * have come since it opened. */
+export type DraftContent = { message: string; attachments: MessageAttachment[]; context: ContextSelection; workerLabel: string | null; filesShown?: string[] };
 
 export interface DraftActions {
   /** Save new content for the draft, replacing the revision given; resolves with the draft as saved. */
@@ -101,8 +107,17 @@ function useMinuteClock(): number {
   return now;
 }
 
-const titleOf = (draft: SessionDraft) =>
-  sessionDraftTitle(draft) || (draft.attachments.length === 1 ? "1 file" : `${draft.attachments.length} files`);
+/** A draft's files, those included that are still to be uploaded. */
+const fileCount = (draft: SessionDraft) => draft.attachments.length + draft.missingFiles.length;
+const filesWords = (count: number) => (count === 1 ? "1 file" : `${count} files`);
+
+/** What a chip says of a first message in the place of its age. */
+const ARRIVING_WORDS = { sending: "Sending", stopped: "Not sent" } as const;
+const NO_FILES: readonly File[] = [];
+const ARRIVING_TITLE = {
+  sending: "It is being sent from the browser it was written in.",
+  stopped: "It isn't sent. The browser it was written in goes on with it.",
+} as const;
 
 /** The drafts that waited in the queue until a teammate with prompt access took them out, by who did. */
 function movedFromQueue(drafts: readonly SessionDraft[]): Array<{ by: MessageSentBy; moved: SessionDraft[] }> {
@@ -157,7 +172,9 @@ export function DraftsBanner({
   }, [current]);
   if (!drafts.length && !reading) return null;
   // The chips read as a person reads the text: its references as the names of their files and skills.
-  const asRead = (draft: SessionDraft): SessionDraft => ({ ...draft, message: withReferenceNames(draft.message, sessionId) });
+  const read = (text: string) => withReferenceNames(text, sessionId);
+  const lineOf = (draft: SessionDraft) => sessionDraftTitle(draft, read);
+  const titleOf = (draft: SessionDraft) => lineOf(draft) || filesWords(fileCount(draft));
 
   const discard = async (draft: SessionDraft) => {
     if (!actions) return;
@@ -183,7 +200,7 @@ export function DraftsBanner({
       {movedFromQueue(drafts).map(({ by, moved }) => (
         <p key={by.userId} className="px-1 py-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
           <span className="font-medium text-foreground">{reader?.viewerId === by.userId ? "You" : sentByName(by)}</span> moved{" "}
-          {moved.length === 1 ? `“${titleOf(asRead(moved[0]!))}”` : `${moved.length} messages`} from the queue to the drafts.
+          {moved.length === 1 ? `“${titleOf(moved[0]!)}”` : `${moved.length} messages`} from the queue to the drafts.
         </p>
       ))}
       <div className="flex min-w-0 items-center">
@@ -192,12 +209,15 @@ export function DraftsBanner({
             const open = draft.id === openId;
             // What somebody else took out of the queue only the chat's owner discards, or whoever wrote it in a team's own
             // chat: they are to see it.
-            const discards = !!actions && !(reader && draft.takenOutBy && !(member && draft.savedBy?.userId === member));
+            const discards = !!actions && draft.arriving !== "sending" && !(reader && draft.takenOutBy && !(member && draft.savedBy?.userId === member));
             const name = draftName(draft, reader);
-            const read = asRead(draft);
-            const title = titleOf(read);
-            const excerpt = read.message.trim().slice(0, 400);
-            const Icon = name?.kind === "agent" ? Bot : name?.kind === "teammate" ? UserPen : FilePen;
+            const line = lineOf(draft);
+            const title = titleOf(draft);
+            const excerpt = read(draft.message).trim().slice(0, 400);
+            const { arriving } = draft;
+            const sending = arriving === "sending";
+            const files = fileCount(draft);
+            const Icon = arriving ? (sending ? CircleArrowUp : CircleAlert) : name?.kind === "agent" ? Bot : name?.kind === "teammate" ? UserPen : FilePen;
             return (
               <span
                 key={draft.id}
@@ -215,29 +235,46 @@ export function DraftsBanner({
               >
                 <button
                   type="button"
-                  disabled={disabled || (!!openId && !open)}
+                  disabled={disabled || (!!openId && !open) || (sending && !!onOpen)}
                   aria-pressed={onOpen ? open : undefined}
                   aria-haspopup={onOpen ? undefined : "dialog"}
                   onClick={() => (onOpen ? onOpen(draft) : setReading(draft))}
-                  className={cn("inline-flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-full pl-2.5 disabled:cursor-not-allowed disabled:opacity-60", discards ? "pr-1" : "rounded-r-full pr-2.5")}
+                  className={cn(
+                    "inline-flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-full pl-2.5",
+                    // Nothing is off about a message on its way: it only can't be opened yet.
+                    sending ? "disabled:cursor-default" : "disabled:cursor-not-allowed disabled:opacity-60",
+                    discards ? "pr-1" : "rounded-r-full pr-2.5",
+                  )}
                   aria-label={`${open ? "Draft open in the composer" : onOpen ? "Open draft" : "Show draft"}: ${title}${name ? `, by ${name.kind === "you" ? "you" : name.name}` : ""}`}
                   title={
                     openId && !open
                       ? "Save or cancel the open draft before you open another."
-                      : `${excerpt || title}\n\n${draftSaved(draft, reader)}.${open ? " It is open in the composer." : onOpen ? " Open it in the composer to read, edit or send it." : ""}`
+                      : `${excerpt || title}\n\n${arriving ? ARRIVING_TITLE[arriving] : `${draftSaved(draft, reader)}.`}${open ? " It is open in the composer." : onOpen && !sending ? " Open it in the composer to read, edit or send it." : ""}`
                   }
                 >
-                  <Icon className={cn("size-3.5 shrink-0", name?.kind === "agent" && "text-violet-600 dark:text-violet-400", name?.kind === "teammate" && "text-sky-600 dark:text-sky-400")} aria-hidden="true" />
-                  <span className={cn("min-w-0 max-w-[14rem] truncate", !sessionDraftTitle(read) && "italic")}>{title}</span>
+                  <Icon
+                    className={cn(
+                      "size-3.5 shrink-0",
+                      arriving
+                        ? sending
+                          ? "text-cyan-600 motion-safe:animate-pulse dark:text-cyan-400"
+                          : "text-amber-700 dark:text-amber-400"
+                        : name?.kind === "agent"
+                          ? "text-violet-600 dark:text-violet-400"
+                          : name?.kind === "teammate" && "text-sky-600 dark:text-sky-400",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className={cn("min-w-0 max-w-[14rem] truncate", !line && "italic")}>{title}</span>
                   {/* A person's name stays whole on a phone, where the first line gives way: an agent's is longer. */}
                   {name ? <span className={cn("min-w-0 max-w-[8rem] truncate text-muted-foreground", name.kind !== "agent" && "shrink-0")}>{name.name}</span> : null}
-                  {draft.attachments.length && sessionDraftTitle(read) ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground" aria-label={draft.attachments.length === 1 ? "1 file" : `${draft.attachments.length} files`}>
+                  {files && line ? (
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-muted-foreground" aria-label={filesWords(files)}>
                       <Paperclip className="size-3" aria-hidden="true" />
-                      {draft.attachments.length}
+                      {files}
                     </span>
                   ) : null}
-                  <span className="shrink-0 text-muted-foreground/70">{shortRelativeTime(draft.updatedAt, now)}</span>
+                  <span className={cn("shrink-0", arriving ? "text-muted-foreground" : "text-muted-foreground/70")}>{arriving ? ARRIVING_WORDS[arriving] : shortRelativeTime(draft.updatedAt, now)}</span>
                 </button>
                 {discards ? (
                   <button
@@ -269,7 +306,7 @@ export function DraftsBanner({
           <AlertDialogHeader>
             <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
             <AlertDialogDescription className="[overflow-wrap:anywhere]">
-              {discarding ? `“${titleOf(asRead(discarding))}”` : "The draft"} is removed {reader ? "for everyone who sees this chat" : "on every device"}
+              {discarding ? `“${titleOf(discarding)}”` : "The draft"} is removed {reader ? "for everyone who sees this chat" : "on every device"}
               {discardingName && discardingName.kind !== "you" ? `, and ${discardingName.name} no longer finds it` : ""}. No agent reads it.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -356,6 +393,7 @@ export function OpenDraft({
   actions,
   teammate,
   member,
+  files = NO_FILES,
   onClose,
 }: {
   /** The draft as it was opened. */
@@ -375,7 +413,11 @@ export function OpenDraft({
   teammate?: { editing: TeammateEditing; viewerId: string | null; ownerName: string; delivery: MessageDelivery };
   /** In a team's own chat, the member who edits it, on a model of theirs. */
   member?: string | null;
-  onClose: () => void;
+  /** The files of a first message that this browser brings: they are uploaded with it, in the place of what the draft has
+   * by their names. */
+  files?: readonly File[];
+  /** `changed`: it was saved or sent; else it is left as it was. */
+  onClose: (changed: boolean) => void;
 }) {
   // The revision this editor started from or saved last: a save names it.
   const [base, setBase] = useState(draft);
@@ -389,8 +431,11 @@ export function OpenDraft({
     attachments: edit.attachments,
     ...(teammate ? { context: base.context, workerLabel: base.workerLabel } : { context: messageModelFields(edit.selection), workerLabel: edit.workerLabel }),
   });
+  // The files that the box has shown: one that has just come from the browser of a first message isn't among them.
+  const shown = useRef(new Set(draft.attachments.map((file) => file.filename)));
   const save = async (edit: MessageEditorResult): Promise<SessionDraft | null> => {
-    const saved = await actions.save(base, contentOf(edit));
+    for (const file of edit.attachments) shown.current.add(file.filename);
+    const saved = await actions.save(base, { ...contentOf(edit), ...(draft.missingFiles.length ? { filesShown: [...shown.current] } : {}) });
     if (saved) setBase(saved);
     return saved;
   };
@@ -413,16 +458,47 @@ export function OpenDraft({
       ? `${sessionDraftChange(current, teammate ? { userId: teammate.viewerId ?? "", ownerName: teammate.ownerName } : member === undefined ? null : { userId: member ?? "", ownerName: "Somebody" })} Saving won't overwrite it: copy your text, then cancel to see its latest version.`
       : "This draft was sent or discarded since you opened it. Copy your text before you cancel.";
 
+  // A first message whose upload stopped names files that only the browser it was written in has. Attached again, one isn't
+  // missing any more.
+  const brought = (name: string) => files.some((file) => file.name === name);
+  const [attached, setAttached] = useState<readonly string[]>([]);
+  const filesNow = useCallback((names: readonly string[]) => {
+    for (const name of names) shown.current.add(name);
+    setAttached(names);
+  }, []);
+  // Neither is one whose place in the text was taken out: it isn't wanted any more.
+  const [placed] = useState(() => referencedArtifacts(draft.message, sessionId));
+  const [named, setNamed] = useState(placed);
+  const nameNow = useCallback(
+    (text: string) =>
+      setNamed((before) => {
+        const now = referencedArtifacts(text, sessionId);
+        return now.join("/") === before.join("/") ? before : now;
+      }),
+    [sessionId],
+  );
+  // As the chat has it now: a file can come from that browser while the draft is open here, without a new revision. The box
+  // takes it in.
+  const now = current?.revision === base.revision ? current : base;
+  const wanted = useCallback((name: string) => named.includes(name) || !placed.includes(name), [named, placed]);
+  const arrived = useMemo(() => now.attachments.filter((file) => draft.missingFiles.includes(file.filename) && wanted(file.filename)), [draft.missingFiles, now, wanted]);
+  const missing = (current ?? base).missingFiles.filter((name) => !attached.includes(name) && !brought(name) && wanted(name));
+
   return (
     <section aria-label="Open draft" className="space-y-2" data-open-draft-id={draft.id}>
       {conflict ? <ChatBanner type={refusal ? "error" : "warning"} role={refusal ? "alert" : "status"} message={conflict} /> : null}
+      {!conflict && missing.length ? <ChatBanner type="warning" role="status" className="[overflow-wrap:anywhere]" message={`${namesInWords(missing)} ${missing.length === 1 ? "wasn't uploaded. Attach it" : "weren't uploaded. Attach them"} again, or send the message without ${missing.length === 1 ? "it" : "them"}.`} /> : null}
       <MessageEditor
         key={draft.id}
         sessionId={sessionId}
         target={target}
         mode="draft"
         initialMessage={draft.message}
-        initialAttachments={draft.attachments}
+        initialAttachments={draft.attachments.filter((attachment) => !brought(attachment.filename))}
+        initialFiles={files}
+        arrivedAttachments={arrived}
+        missingFiles={(current ?? base).missingFiles}
+        firstMessage={draft.id === sessionId}
         initialContext={draft.context}
         initialWorkerLabel={draft.workerLabel}
         sessionWorkerLabel={sessionWorkerLabel}
@@ -432,22 +508,24 @@ export function OpenDraft({
         artifacts={artifacts}
         cliBinding={cliBinding}
         teammate={teammate?.editing}
-        onCancel={onClose}
+        onCancel={() => onClose(false)}
+        onFiles={filesNow}
+        onText={nameNow}
         onSave={async (edit) => {
           if (!(await applied(save(edit)))) return false;
-          onClose();
+          onClose(true);
           return true;
         }}
         onSend={async (edit) => {
           // What wasn't changed is sent as it is, so an agent's draft sent unchanged stays a draft it wrote until then.
           let sending: SessionDraft | null = base;
-          if (!sameDraftContent(base, contentOf(edit))) {
+          if (!sameDraftContent(now, contentOf(edit))) {
             const saving = save(edit);
             if (!(await applied(saving))) return false;
             sending = await saving;
           }
           if (!sending || !(await applied(actions.send({ id: sending.id, revision: sending.revision }, delivery)))) return false;
-          onClose();
+          onClose(true);
           return true;
         }}
         sendLabel={deliveryInfo ? deliveryInfo.label : "Send"}
