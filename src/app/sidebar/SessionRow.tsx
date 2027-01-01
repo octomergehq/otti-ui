@@ -10,8 +10,9 @@
  * (`project`), under a branch heading nothing (`branch`), and without a project row above it the git mark and its
  * project's tile (`flat`). A sub-agent adds a git mark only where it works on another branch than its parent (`gitNew`).
  * A chat with something for the user to do has a circle for its icon once its agent is at rest (`ownStatusIndicator`), and what
- * it is in the tooltip of its name; one where that is snoozed has a clock, and ends with the day it is back. One that is done and
- * still open keeps its place, dimmed, as an archived one does, with "Done" where its git mark would be.
+ * it is in the tooltip of its name; one where that is snoozed, as a sub-agent whose question is, has a clock, and ends with the
+ * day it is back. One that is done and still open keeps its place, dimmed, as an archived one does, with "Done" where its git
+ * mark would be.
  * In the sidebar's list a row ends with when it was last active (`age`); the pages that list sessions in these rows
  * don't give it. A new chat whose first message still has files to upload ends with how far that is, in the tab that
  * uploads them.
@@ -40,7 +41,7 @@ import { subagentLocation } from "@/app/components/session-family";
 import { doneNow } from "@/app/folders/folders";
 import { bringChatsBack, moveChatsToDone } from "@/app/todos/done-chats";
 import { backShort } from "@/app/todos/times";
-import { useChatTodos } from "@/app/todos/todos";
+import { useRowTodos } from "@/app/todos/todos";
 import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { Chevron, Highlighted, TreeLines } from "@/app/sessions/table-row-parts";
 import { teamStatusPresentation, useViewerId } from "@/app/teams/team-ui";
@@ -120,6 +121,8 @@ export type SessionRowState = {
 const RENAME_INSET = 13;
 
 const CALM_KINDS = new Set<SessionIndicatorKind>(["idle", "stopped", "finished", "snoozed"]);
+/** Whose icon is of what waits for the user, and doesn't say that the agent works meanwhile: the name's tooltip does. */
+const WORKS_ON_KINDS = new Set<SessionIndicatorKind>(["questionRunning", "draftRunning"]);
 const NO_WORDS: readonly string[] = [];
 
 /**
@@ -328,14 +331,16 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
   const archived = !!session.archive;
   // A team's own chat that works for another member: what it asks is theirs to answer, and the row carries their initial.
   const other = worksForOther(session);
-  const todos = useChatTodos(isMain ? session.id : undefined);
+  const todos = useRowTodos(session);
   const indicator = ownStatusIndicator(session, todos?.status);
+  // Everything there is to do here is snoozed: what is back first.
+  const snoozed = indicator.kind === "snoozed" ? todos?.next : undefined;
   const calm = !unseen && CALM_KINDS.has(indicator.kind);
   // Done while it is open: it goes to the others that are once another chat opens.
   const doneHere = !archived && !!session.done && !session.inDone;
   // A main session's git mark, but under its branch's heading; a sub-agent's only where it works on another branch than
   // its parent.
-  const git = archived || doneHere || indicator.kind === "snoozed" ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
+  const git = archived || doneHere || snoozed ? null : (nested ? gitNew : context !== "branch") ? branchGitMark(branch, { working: (facts?.busy ?? 0) > 0 }) : null;
   // The mark of a closed group: what it hides of the sub-agents at work below it.
   const mark = !tree.open && work ? work : undefined;
   // E archives the user's own top-level sessions (a sub-agent archives with its main session), and unarchives an
@@ -351,10 +356,10 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
     change([{ id: session.id, name, target: session.target }]);
   };
   // What stands where the git mark would be, in a word: that it is archived or done, or when what there is to do comes back.
-  const word = archived ? "Archived" : doneHere ? "Done" : indicator.kind === "snoozed" ? backShort(todos!.snoozed[0]!.snoozedUntil!) : null;
+  const word = archived ? "Archived" : doneHere ? "Done" : snoozed ? backShort(snoozed.snoozedUntil) : null;
   // While this tab uploads the files of its first message, how far that is stands in the place of its age.
   const uploaded = useFirstMessageUploaded(session.id);
-  const shownAge = indicator.kind === "snoozed" ? undefined : age && uploaded ? uploaded : age;
+  const shownAge = snoozed ? undefined : age && uploaded ? uploaded : age;
   const marks = places({ age: shownAge, project: !!project, initial: !nested && !!other, git: word ? wordWidth(word) : git ? gitMarkWidth(git) : null, subagents: mark ? subagentsMarkWidth(mark.active) : null });
   const destination =
     session.target.type === "project"
@@ -396,7 +401,8 @@ function OwnSessionRow({ session, marked = NO_WORDS, level, ariaLevel, apart, co
       onBlur={() => cancelChatPrefetch(session.id)}
       onPointerEnter={(event) => {
         if (!mouseEnteredRow(event)) return;
-        showWholeName(event.currentTarget, link.current, name, indicator.kind === "todo" || indicator.kind === "snoozed" ? [indicator.description, ...todos!.snoozed.slice(0, 1).map((todo) => (indicator.kind === "snoozed" ? markdownPlainText(todo.text) : null))].filter(Boolean).join("\n") : undefined);
+        const more = snoozed ? [indicator.description, markdownPlainText(snoozed.text)].filter(Boolean).join("\n") : indicator.kind === "todo" || WORKS_ON_KINDS.has(indicator.kind) ? indicator.label : undefined;
+        showWholeName(event.currentTarget, link.current, name, more);
         if (!onScreen) prefetchChatOnRest(session.id, { projectId, branchName });
       }}
       onPointerLeave={() => cancelChatPrefetch(session.id)}

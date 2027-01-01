@@ -466,19 +466,20 @@ export function chatFilterMatches(filter: ChatFilter | null, facts: ChatFilterFa
 }
 
 /** The execution facts the statuses read (shared/session-execution.ts `SessionExecution`). */
-type StatusFacts = { status: string; waitKind?: string; pauseReason?: string; requests?: number };
+type StatusFacts = { status: string; waitKind?: string; pauseReason?: string; requests?: number; aside?: object };
 
-const asks = (execution: StatusFacts) => (execution.requests ?? 0) > 0 || (execution.status === "waiting" && execution.waitKind === "interactive");
+/** Whether one session's agent asks its owner something that they didn't put aside. */
+export const executionAsks = (execution: StatusFacts): boolean => (execution.requests ?? 0) > 0 || (execution.status === "waiting" && execution.waitKind === "interactive");
 
 /** Whether one session's agent waits for its owner: it asked them something, or its recovery is theirs to start. */
 export function executionNeedsOwner(execution: StatusFacts): boolean {
-  return asks(execution) || (execution.status === "paused" && execution.pauseReason === "recovery");
+  return executionAsks(execution) || (execution.status === "paused" && execution.pauseReason === "recovery");
 }
 
 /**
  * The statuses one session's execution counts for, as the server's SQL
  * (`STATUS_SQL`) reads them from runtime facts:
- * asking while requests to the user are open; running while it works,
+ * asking while requests to the user are open, also those they put aside; running while it works,
  * starts, stops or recovers; waiting on a wait it ends by itself; stopped
  * after a Stop, a model failure or a recovery that waits for its owner;
  * finished when its last run completed and it asks nothing. `finished` counts for a
@@ -486,7 +487,7 @@ export function executionNeedsOwner(execution: StatusFacts): boolean {
  */
 export function executionChatStatuses(execution: StatusFacts, { root }: { root: boolean }): Set<ChatStatus> {
   const statuses = new Set<ChatStatus>();
-  const asking = asks(execution);
+  const asking = executionAsks(execution) || !!execution.aside;
   if (asking) statuses.add("asking");
   if (execution.status === "running" || execution.status === "queued" || execution.status === "recovering" || execution.status === "stopping") statuses.add("running");
   if (execution.status === "waiting" && execution.waitKind !== "interactive") statuses.add("waiting");

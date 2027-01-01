@@ -17,7 +17,6 @@
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { ArrowUp, Bot, ChevronRight, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, LoaderCircle, MessageCircleQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { WorkingBadge } from "@/app/components/SessionExecutionIndicator";
 import type { BranchReview } from "../../../shared/branch-state";
 import type { BranchGitMark } from "./branch-state";
 import { QUIET_TEXT, TONE } from "./tones";
@@ -349,10 +348,11 @@ export function GitMarkView({ mark }: { mark: BranchGitMark }) {
 
 /**
  * Sub-agents at work: their count at any depth, and what the row hides of them, as a closed project shows it: the
- * violet question while one of them waits for the user's answer, with the pulsing dot in the running
- * colour while one of them runs; else the cyan spinner while one of them runs, so a session whose own agent finished
- * doesn't look finished while its sub-agents work; else the cyan bot, while they wait or are paused. Grey on a
- * teammate's session. On a closed row only; a click opens the way to every one of them (`groupsToWork`).
+ * violet question while one of them waits for the user's answer; else the cyan spinner while one of them runs, so a
+ * session whose own agent finished doesn't look finished while its sub-agents work; else the cyan bot, while they wait
+ * or are paused. That others run while one asks is in its label alone: a dot for it on the question looks like the dot
+ * of an unread chat. Grey on a teammate's session. On a closed row only; a click opens the way to every one of them
+ * (`groupsToWork`).
  */
 export function SubagentsMarkButton({
   active,
@@ -392,10 +392,7 @@ export function SubagentsMarkButton({
         tone,
       )}
     >
-      <span className="relative flex shrink-0">
-        <Icon className={cn("size-3 shrink-0", grey ? TONE.dim : undefined, spinning && "animate-spin")} aria-hidden="true" />
-        {asking && running > 0 ? <WorkingBadge palette="list" grey={grey} /> : null}
-      </span>
+      <Icon className={cn("size-3 shrink-0", grey ? TONE.dim : undefined, spinning && "animate-spin")} aria-hidden="true" />
       <span className="list-caps">{active}</span>
     </button>
   );

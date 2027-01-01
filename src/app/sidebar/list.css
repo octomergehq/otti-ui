@@ -68,7 +68,7 @@
 }
 
 /* A row near the list's own view is never skipped, wherever the list is: the phone's sidebar comes back with its rows
-   there (near-rows.ts). Nor is a row that animates (a spinner, the working dot). Both keep the containment a row has on
+   there (near-rows.ts). Nor is a row that animates (a spinner, an icon that pulses). Both keep the containment a row has on
    screen. Safari stops the animations of a row it skips (the phone's sidebar closed, the row scrolled away) and doesn't
    start them again when the row shows: a spinner then turns only when something else redraws the page, a few times a
    second. Only the running rows are kept, a few among hundreds. */

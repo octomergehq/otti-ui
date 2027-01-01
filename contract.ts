@@ -2523,7 +2523,9 @@ const workspaceMutationConflictSchema = z.union([
 // enums, so a bundle never rejects a status added by a newer server; older
 // servers omit the field and clients fall back to agentRunning/agentWaiting.
 // `requests` counts the requests to the user open in the session, whatever its
-// status: the sidebar shows the question icon for them. `draft` marks a
+// status: the sidebar shows the question icon for them. `aside`: the user put
+// all of them aside in Needs you, until then or for good (null): the rest says
+// what a session that asks nothing does. Only their own lists set it. `draft` marks a
 // session that holds one of its owner's drafts (saved by the owner or by an
 // agent), whatever its status: the sidebar shows the draft icon. Only the
 // owner's catalog lists (chats, projects) set it, never team views.
@@ -2535,6 +2537,7 @@ const sessionExecutionSchema = z.object({
   needsUser: z.boolean().optional(),
   busy: z.boolean().optional(),
   requests: z.number().int().nonnegative().optional(),
+  aside: z.object({ until: z.string().nullable().optional() }).optional(),
   draft: z.boolean().optional(),
   // How far the chat's first message is that New Chat brings (shared/session-draft.ts, `DraftArriving`).
   arriving: z.string().optional(),
@@ -3988,8 +3991,8 @@ const sessionListGroupSchema = z.object({
   /** The conversations the group has that Whose and the filter let in. */
   total: z.number().int().nonnegative(),
   /** What the group holds of the user's own work, whatever the filters: a
-   * question to the user, work in progress, a chat they haven't seen. A
-   * closed project shows the first of them. */
+   * question to the user that they didn't put aside, work in progress, a chat
+   * they haven't seen. A closed project shows the first of them. */
   asking: z.boolean(),
   running: z.boolean(),
   unseen: z.boolean(),
@@ -4271,7 +4274,7 @@ const sessionArchiveErrorResponses = {
  */
 /** A session's sub-agents (any depth) in the table's tree: how many, how many
  * at work (running, waiting or asking), how many running, and whether one asks
- * for the user's answer. */
+ * for the user's answer. A question that the user put aside in Needs you is none. */
 const sessionTableFamilySchema = z.object({
   total: z.number().int().nonnegative(),
   atWork: z.number().int().nonnegative(),

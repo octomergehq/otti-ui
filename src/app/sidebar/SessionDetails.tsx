@@ -75,6 +75,9 @@ function DetailsItem({ icon, children, href, external, stay, onSelect }: { icon:
 }
 
 const WORKING = new Set(["running", "starting", "recovering", "stopping", "pausing", "maintenancePausing", "questionRunning", "draftRunning"]);
+/** What a status's words leave out, its label says: the to-do, until when it is snoozed, and that an agent works on while it asks
+ * or while a draft waits. */
+const SAID_BY_LABEL = new Set(["todo", "snoozed", "questionRunning", "draftRunning"]);
 
 /** How long a status has lasted: "12 min" while it works, "2 h ago" otherwise. */
 function since(kind: string, at: string): string {
@@ -286,7 +289,7 @@ function SessionDetails({ id, session, subagentsListed, unshared }: { id: string
       <div id={`${id}-head`}>
         <div className="px-2 pt-1.5 pb-1 text-[12.5px] font-semibold leading-[17px] text-foreground [overflow-wrap:anywhere] touch:text-sm">{sessionDisplayName(session)}</div>
         <Line icon={<SessionStatusIcon indicator={indicator} palette="list" grey={!own} fallback={<span className={cn("size-1.5 rounded-full bg-current", TONE.dim)} />} />}>
-          <span className="text-foreground">{indicator.kind === "todo" || indicator.kind === "snoozed" ? indicator.label : capitalized(words)}</span> {at ? <span className="ml-1 text-muted-foreground">{since(indicator.kind, at)}</span> : null}
+          <span className="text-foreground">{SAID_BY_LABEL.has(indicator.kind) ? indicator.label : capitalized(words)}</span> {at ? <span className="ml-1 text-muted-foreground">{since(indicator.kind, at)}</span> : null}
         </Line>
         {/* The team archives that cover it: a teammate's on its conversation's main row (a sub-agent goes with it). */}
         {session.kind === "own" ? (

@@ -20,7 +20,7 @@ export const TODO_ENTRY_KINDS = ["todo", "question", "credentials", "mcp_elicita
 export type TodoEntryKind = (typeof TODO_ENTRY_KINDS)[number];
 
 export type TodoEntry = {
-  /** The to-do's ID, or for a chat's own entry `chatEntryId` of its main session. */
+  /** The to-do's ID, or for a chat's own entry `chatEntryId`. */
   id: string;
   kind: TodoEntryKind;
   /** What the user has to do. */
@@ -58,11 +58,11 @@ const saysOf = (text: string) => text.replace(/[.!\s]+$/, "").toLocaleLowerCase(
 /** Whether two to-dos say the same, in other case or with a full stop. */
 export const sameTodo = (left: string, right: string) => saysOf(left) === saysOf(right);
 
-const CHAT_ENTRY = "chat_";
-/** The ID of the entry a chat has by itself, by its main session. */
-export const chatEntryId = (sessionId: string) => `${CHAT_ENTRY}${sessionId}`;
-/** The main session a chat's own entry is of; null for a to-do. */
-export const chatOfEntry = (id: string): string | null => (id.startsWith(CHAT_ENTRY) ? id.slice(CHAT_ENTRY.length) : null);
+/** The ID of an entry that a chat has by itself: its main session, and a key of the one thing it asks (hex digits), so that a link
+ * can hold it as it is. What a person does to the entry they see is done to that alone, whatever else the chat asks by then. */
+export const chatEntryId = (chatId: string, asked: string) => `chat_${chatId}_${asked}`;
+/** The chat a chat's own entry is of, by its main session; null for a to-do. */
+export const chatOfEntry = (id: string): string | null => /^chat_(.+)_[0-9a-f]+$/.exec(id)?.[1] ?? null;
 
 /** The furthest a to-do is snoozed, in days from now. */
 export const SNOOZE_MAX_DAYS = 365;

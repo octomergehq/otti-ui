@@ -16,13 +16,15 @@ import type { UserRequestSummary } from "./user-requests";
  * `requests` counts the requests to the user that are open in the session,
  * whatever its status: an agent that asked and goes on working,
  * waits, ended its turn or was stopped. A session with open requests shows
- * the question icon, with a badge while its agent also works.
+ * the question icon, also while its agent works: its label says so. In the
+ * lists of the person it asks, one whose requests they all put aside
+ * (`aside`) looks like a session that asks nothing.
  *
  * `draft` marks a session that holds one of its owner's drafts (saved by the
  * owner or by an agent with otti), whatever its status. Only the owner's catalog
  * lists carry it, never team views. Like open requests, it is a state of the
- * chat the sidebar shows: the draft icon, with the same badge while the agent
- * works, unless the agent asked something. Group rows show a draft last,
+ * chat the sidebar shows: the draft icon, also while the agent works, unless
+ * the agent asked something. Group rows show a draft last,
  * only when nothing else marks them (`groupExecution`).
  *
  * `arriving` marks a chat that New Chat created and still brings its first
@@ -76,6 +78,11 @@ export type SessionExecution = {
   /** Requests to the user open in the session (questions, environment values,
    * an MCP server's request), whatever its status. Absent when none. */
   requests?: number;
+  /** The reader put everything it asks aside in Needs you: they snoozed it
+   * `until` then, or took it off their list for good (null). Its status and
+   * `requests` are those of a session that asks nothing, though its chat still
+   * does. Only the lists of the person it asks set it; absent otherwise. */
+  aside?: { until: string | null };
   /** The session holds one of its owner's drafts (saved by the owner or by an
    * agent), whatever its status. Only the owner's catalog lists set it; absent otherwise. */
   draft?: boolean;
@@ -85,7 +92,7 @@ export type SessionExecution = {
 
 /** Wire shape (contract `sessionExecutionSchema`): strings, so that a client
  * never rejects a response carrying a status added by a newer server. */
-export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; needsUser?: boolean; busy?: boolean; requests?: number; draft?: boolean; arriving?: string };
+export type SessionExecutionWire = { status: string; waitKind?: string; pauseReason?: string; needsUser?: boolean; busy?: boolean; requests?: number; aside?: { until?: string | null }; draft?: boolean; arriving?: string };
 
 /** A wire count of open requests: a positive integer, or nothing. */
 function requestCount(value: unknown): number | undefined {
@@ -121,6 +128,7 @@ export function normalizeSessionExecution(value: SessionExecutionWire | null | u
     ...(needsUser ? { needsUser } : {}),
     busy,
     ...(requests ? { requests } : {}),
+    ...(value.aside ? { aside: { until: value.aside.until ?? null } } : {}),
     ...(value.draft === true ? { draft: true } : {}),
     ...((DRAFT_ARRIVING_STATES as readonly unknown[]).includes(value.arriving) ? { arriving: value.arriving as DraftArrivingState } : {}),
   };
@@ -183,8 +191,6 @@ export type SessionStatusIndicator = {
   label: string;
   /** Tooltip. */
   description: string;
-  /** A mark on the icon: `working`, the agent that asked goes on working. */
-  badge?: "working";
 };
 
 const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
@@ -209,7 +215,6 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     icon: "question",
     tone: "input",
     animated: false,
-    badge: "working",
     label: "Waiting for your answer, agent working",
     description: "The agent asked for your input and goes on with work that doesn't need it. Open the chat to answer.",
   },
@@ -219,7 +224,6 @@ const indicators: Record<SessionIndicatorKind, SessionStatusIndicator> = {
     icon: "draft",
     tone: "draft",
     animated: false,
-    badge: "working",
     label: "Draft saved, agent working",
     description: "A draft waits here, and the agent is working. Open the chat to read and send it.",
   },
@@ -366,8 +370,8 @@ export function sessionStatusIndicator(execution: IndicatorFacts, options: Indic
   const asking = kind === "question" || kind === "questionRunning";
   if (!asking && kind !== "draft" && kind !== "draftRunning") return indicator;
   // The tooltip of an asking session or of a draft also says what its agent
-  // is doing, unless that is the plain wait for the answer or the work the
-  // badge shows; an asking session's also that its owner saved a draft.
+  // is doing, unless that is the plain wait for the answer or the work its
+  // label names; an asking session's also that its owner saved a draft.
   const underlying = executionIndicatorKind(execution, options);
   const status = underlying === "question" || underlying === "idle" || underlying === "finished" || underlying === "running" ? "" : ` Status: ${indicators[underlying].label}.`;
   const draft = asking && execution.draft && readsDrafts(options) ? " A draft waits here too." : "";
@@ -471,8 +475,8 @@ export const GROUP_INDICATOR_PRIORITY: readonly SessionIndicatorKind[] = [
 /**
  * A session's facts as a group row ranks and shows them: with its draft, or its
  * first message on its way, only when nothing else about it marks the group. A session whose
- * agent works, waits or asks counts as that, never as a draft with the
- * working badge; an idle or stopped one with a draft counts as a draft.
+ * agent works, waits or asks counts as that, never as a draft; an idle or
+ * stopped one with a draft counts as a draft.
  */
 export function groupExecution<T extends IndicatorFacts>(execution: T): T {
   if (!execution.draft && !execution.arriving) return execution;

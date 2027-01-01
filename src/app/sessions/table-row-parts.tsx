@@ -17,11 +17,11 @@ import { APP_ROUTE_PATHS } from "@/app/route-paths";
 import { branchPageHref } from "@/app/branch/branch-views";
 import { getChatSessionAppearance } from "@/app/chat/session-appearance";
 import { ChatActionsMenu } from "@/app/components/ChatActionsMenu";
-import { SessionStatusIcon, WorkingBadge } from "@/app/components/SessionExecutionIndicator";
+import { SessionStatusIcon } from "@/app/components/SessionExecutionIndicator";
 import { BranchName } from "@/app/sidebar/BranchName";
 import { branchGitMark, listedBranchRow, teammateGitMark, UNKNOWN_BRANCH_ROW, type BranchGitMark, type BranchRowState } from "@/app/sidebar/branch-state";
 import { ownStatusIndicator, sessionDisplayName, sessionPlace, worksForOther, type ListSession, type OwnListSession, type TeammateListSession } from "@/app/sidebar/list-data";
-import { useChatTodos } from "@/app/todos/todos";
+import { useRowTodos } from "@/app/todos/todos";
 import { MenuButton, useRowMenu } from "@/app/sidebar/menu";
 import { branchProcessKey, useProcessCounts } from "@/app/sidebar/processes";
 import type { Icon } from "@/app/sidebar/project-icons";
@@ -39,8 +39,8 @@ import type { TableFamily, TableParent, TableRow } from "./table-tree";
  * team's own naming the member it works for. */
 export function useRowStatus(session: ListSession) {
   const viewerId = useViewerId();
-  // What the user has to do in it: a main chat's alone.
-  const todos = useChatTodos(session.kind === "own" ? session.id : undefined);
+  // What the user has to do in it.
+  const todos = useRowTodos(session.kind === "own" ? session : undefined);
   if (session.kind === "teammate") {
     const presentation = teamStatusPresentation(session, viewerId);
     return { indicator: presentation.indicator, words: presentation.words };
@@ -175,11 +175,10 @@ export function familyWords(family: TableFamily, answer = "your answer"): string
 }
 
 /**
- * A row's sub-agents at any depth: their count, the violet question while one asks (with the pulsing dot while one
- * runs too), the cyan spinner while one runs, the cyan bot while one waits, else the grey bot (the sidebar's mark,
- * row-parts.tsx). It opens and closes the row's group, as its chevron does (`onToggle`; null where the row's group
- * holds nothing to show, none of them matching the search, or where the chevron's target does it, on a phone). `quiet`
- * greys it on a context row and a teammate's.
+ * A row's sub-agents at any depth: their count, the violet question while one asks, the cyan spinner while one runs, the
+ * cyan bot while one waits, else the grey bot (the sidebar's mark, row-parts.tsx). It opens and closes the row's group, as
+ * its chevron does (`onToggle`; null where the row's group holds nothing to show, none of them matching the search, or
+ * where the chevron's target does it, on a phone). `quiet` greys it on a context row and a teammate's.
  */
 export function SubagentsCount({
   family,
@@ -205,10 +204,7 @@ export function SubagentsCount({
   const tone = quiet ? QUIET_TEXT : family.asking ? TONE.ask : family.atWork ? TONE.liveText : QUIET_TEXT;
   const content = (
     <>
-      <span className="relative flex shrink-0">
-        <Icon className={cn("size-3 shrink-0", (quiet || (!family.asking && !family.atWork)) && TONE.dim, spinning && "animate-spin")} aria-hidden="true" />
-        {family.asking && family.running > 0 ? <WorkingBadge palette="list" grey={quiet} /> : null}
-      </span>
+      <Icon className={cn("size-3 shrink-0", (quiet || (!family.asking && !family.atWork)) && TONE.dim, spinning && "animate-spin")} aria-hidden="true" />
       <span className="list-caps">{family.total}</span>
     </>
   );

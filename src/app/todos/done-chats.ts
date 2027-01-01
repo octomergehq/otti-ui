@@ -5,7 +5,7 @@
  * its to-dos are ticked off with it. That stops nothing: one at work stays, and the toast says so. It shows at once in the list
  * at hand, with an Undo.
  */
-import { client, queryClient } from "@/api/client";
+import { client } from "@/api/client";
 import { apiErrorMessage } from "@/api/api-error";
 import { countChats } from "@/app/chat-counts";
 import { getChatSessionHref } from "@/app/chat/session-navigation";
@@ -14,13 +14,10 @@ import { moveToDoneInLists } from "@/app/folders/folders";
 import { markedChatNow } from "@/app/sidebar/sidebar-page";
 import { toast } from "@/components/ui/toast";
 import type { SessionTarget } from "../../../shared/session-target";
-import { hideTodosOf } from "./todos";
+import { hideTodosOf, refreshChats as refresh } from "./todos";
 
 /** A chat to move, by its main session; `target`: where it works, for a toast about it alone to open it. */
 export type MovingChat = { id: string; name: string; target?: SessionTarget };
-
-/** Everything that says which chats are done or need the user. The change feed refreshes it too, a moment later. */
-const refresh = () => Promise.all([["getRecentChats"], ["getUnseenChats"], ["getTodos"], ["getProjects"], ["getProject"], ["getProjectChats"]].map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 
 /** At most this many sessions a request names. */
 const PART = 1000;

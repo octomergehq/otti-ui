@@ -13,9 +13,10 @@ import { APP_ROUTE_PATHS, resolveRoutePath } from "@/app/route-paths";
 import { sidebarLayout } from "@/app/components/use-sidebar-layout";
 import { markedChatNow } from "@/app/sidebar/sidebar-page";
 import { toast } from "@/components/ui/toast";
+import { serverNow } from "@/platform-lib/server-clock";
 import { markdownPlainText } from "../../../shared/markdown-text";
 import { placeOf, todoOfMessage, type TodoEntry } from "../../../shared/user-todos";
-import type { IndicatorOptions } from "../../../shared/session-execution";
+import { sessionExecutionOf, type IndicatorOptions, type SessionExecutionWire } from "../../../shared/session-execution";
 import { selectTodo } from "./details";
 import { markUnseen } from "./seen";
 import { backWords } from "./times";
@@ -33,38 +34,64 @@ export function useTodos(enabled = true): { entries: readonly TodoEntry[]; count
   return { entries: payload?.entries ?? NONE, count: payload?.count ?? null };
 }
 
-/** The to-dos of one chat, and how its rows say them. */
-export type ChatTodos = { due: TodoEntry[]; snoozed: TodoEntry[]; status: Pick<IndicatorOptions, "todo" | "snoozed"> };
-const byChat = new WeakMap<readonly TodoEntry[], ReadonlyMap<string, ChatTodos>>();
-function todosByChat(entries: readonly TodoEntry[]): ReadonlyMap<string, ChatTodos> {
+/** The to-dos of one chat. */
+export type ChatTodos = { due: TodoEntry[]; snoozed: TodoEntry[] };
+/** With what its agents ask by themselves: whether something of it is due, and what is snoozed. */
+type ChatEntries = ChatTodos & { asks: { due: boolean; snoozed: TodoEntry[] } };
+const byChat = new WeakMap<readonly TodoEntry[], ReadonlyMap<string, ChatEntries>>();
+function entriesByChat(entries: readonly TodoEntry[]): ReadonlyMap<string, ChatEntries> {
   const known = byChat.get(entries);
   if (known) return known;
-  const chats = new Map<string, ChatTodos>();
+  const chats = new Map<string, ChatEntries>();
   for (const entry of entries) {
-    // What a chat asks by itself is its agent's status already.
-    if (entry.kind !== "todo") continue;
-    const chat = chats.get(entry.chatId) ?? { due: [], snoozed: [], status: {} };
-    (entry.snoozedUntil ? chat.snoozed : chat.due).push(entry);
+    const chat = chats.get(entry.chatId) ?? { due: [], snoozed: [], asks: { due: false, snoozed: [] } };
+    if (entry.snoozedUntil) (entry.kind === "todo" ? chat : chat.asks).snoozed.push(entry);
+    else if (entry.kind === "todo") chat.due.push(entry);
+    else chat.asks.due = true;
     chats.set(entry.chatId, chat);
   }
-  for (const chat of chats.values()) {
-    chat.due.sort(byPlace);
-    const [first, ...more] = chat.due;
-    const words = first && markdownPlainText(first.text);
-    chat.status = words !== undefined ? { todo: more.length ? `${words} (and ${more.length} more)` : words } : { snoozed: backWords(chat.snoozed[0]!.snoozedUntil!) };
-  }
+  for (const chat of chats.values()) chat.due.sort(byPlace);
   byChat.set(entries, chats);
   return chats;
 }
 /** Those of a chat, by its main session; undefined for one without any. */
 export function useChatTodos(chatId: string | undefined, enabled = true): ChatTodos | undefined {
   const { entries } = useTodos(enabled);
-  return chatId === undefined ? undefined : todosByChat(entries).get(chatId);
+  const chat = chatId === undefined ? undefined : entriesByChat(entries).get(chatId);
+  return chat && (chat.due.length || chat.snoozed.length) ? chat : undefined;
+}
+
+/** What comes back from a snooze, and when. */
+type Snoozed = { snoozedUntil: string; text: string };
+/** What the row of a session says of what there is to do in it, once its agent is at rest: what is due or, while all of it is
+ * snoozed, what is back first (`next`). */
+export type RowTodos = { status: Pick<IndicatorOptions, "todo" | "snoozed">; next?: Snoozed };
+/** A main chat's to-dos and what it asks, by any of its agents; of a sub-agent what it asks itself, which its row has. */
+export function useRowTodos(session: { id: string; execution?: SessionExecutionWire | null; asks?: { text: string } } | undefined): RowTodos | undefined {
+  const { entries } = useTodos();
+  if (!session) return undefined;
+  const chat = entriesByChat(entries).get(session.id);
+  const [first, ...more] = chat?.due ?? [];
+  if (first) {
+    const words = markdownPlainText(first.text);
+    return { status: { todo: more.length ? `${words} (and ${more.length} more)` : words } };
+  }
+  // What the chat asks now is said by its agents' status, and nothing is only snoozed then.
+  if (chat?.asks.due) return undefined;
+  const until = sessionExecutionOf(session).aside?.until;
+  const snoozed = [...(chat?.snoozed ?? []), ...(chat?.asks.snoozed ?? []), until ? { snoozedUntil: until, text: session.asks?.text ?? "" } : undefined].filter((one): one is Snoozed => !!one?.snoozedUntil);
+  if (!snoozed.length) return undefined;
+  const next = snoozed.reduce((left, right) => (right.snoozedUntil < left.snoozedUntil ? right : left));
+  return { status: { snoozed: backWords(next.snoozedUntil) }, next };
 }
 
 /* ------------------------------------------------------------ what the user does to them */
 
-const refresh = () => queryClient.invalidateQueries({ queryKey: TODOS_KEY });
+const readAgain = (keys: ReadonlyArray<readonly string[]>) => Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey })));
+/** Everything that says which chats need the user or are done. The change feed refreshes it too, a moment later. */
+export const refreshChats = () => readAgain([["getRecentChats"], ["getUnseenChats"], TODOS_KEY, ["getProjects"], ["getProject"], ["getProjectChats"]]);
+/** After a change to an entry. The lists of chats have a to-do from here, and what a chat asks by itself in their own answers. */
+const refresh = (entry: TodoEntry) => (entry.kind === "todo" ? readAgain([TODOS_KEY]) : refreshChats());
 /** Shows the entries changed until they are read again. */
 async function patch(change: (entries: TodoEntry[]) => TodoEntry[]) {
   await queryClient.cancelQueries({ queryKey: TODOS_KEY });
@@ -93,7 +120,7 @@ const chatOf = (entry: TodoEntry) => {
 };
 const refused = (what: string, entry: TodoEntry, why?: string) => toast(what, { tone: "error", description: why, topic: topicOf(entry), chat: chatOf(entry) });
 const failed = (what: string, entry: TodoEntry, cause: unknown) => {
-  void refresh();
+  void refresh(entry);
   refused(what, entry, apiErrorMessage(cause, "Please try again."));
 };
 
@@ -122,7 +149,7 @@ async function finish(entry: TodoEntry, tell: boolean) {
   try {
     await patch((entries) => entries.filter((other) => other.id !== entry.id));
     const [outcome] = (await client.finishTodos({ body: { ids: [entry.id], ...(tell ? {} : { tell }) } })).payload.results;
-    void refresh();
+    void refresh(entry);
     if (outcome?.status === "refused") {
       toast("The agent could not be told", { tone: "error", description: outcome.error, topic: topicOf(entry), chat: chatOf(entry), actions: [{ label: "Mark as done", onClick: () => void finish(entry, false) }] });
       return;
@@ -140,7 +167,7 @@ async function remove(entry: TodoEntry) {
   try {
     await patch((entries) => entries.filter((other) => other.id !== entry.id));
     const [outcome] = (await client.deleteTodos({ body: { ids: [entry.id] } })).payload.results;
-    void refresh();
+    void refresh(entry);
     if (outcome?.status === "gone") return sayGone(entry);
     toast("Deleted", { preview: entry.text, description: entry.continues ? "The agent isn't told and doesn't go on." : undefined, actions: [{ label: "Undo", onClick: () => void reopen(entry) }], topic: topicOf(entry), chat: chatOf(entry) });
   } catch (cause) {
@@ -149,10 +176,12 @@ async function remove(entry: TodoEntry) {
 }
 
 async function reopen(entry: TodoEntry) {
+  // A to-do is still snoozed as it was. What a chat asks by itself is snoozed again.
+  if (entry.kind !== "todo" && entry.snoozedUntil && Date.parse(entry.snoozedUntil) > serverNow()) return snooze(entry, new Date(entry.snoozedUntil), true);
   try {
     const [outcome] = (await client.reopenTodos({ body: { ids: [entry.id] } })).payload.results;
     if (outcome?.status === "refused") refused("Could not be undone", entry, outcome.error);
-    await refresh();
+    await refresh(entry);
   } catch (cause) {
     failed("Could not be undone", entry, cause);
   }
@@ -168,12 +197,12 @@ async function snooze(entry: TodoEntry, until: Date | null, undo = false) {
       return [...all.filter((other) => !other.snoozedUntil), ...all.filter((other) => other.snoozedUntil).sort((left, right) => left.snoozedUntil!.localeCompare(right.snoozedUntil!))];
     });
     const [outcome] = (await client.snoozeTodos({ body: { ids: [entry.id], until: back ?? null } })).payload.results;
-    void refresh();
+    void refresh(entry);
     if (outcome?.status === "gone") return sayGone(entry);
     if (back) markUnseen(entry.id);
     if (!undo) toast(back ? `Snoozed ${backWords(back)}` : "Back on your list", { preview: entry.text, actions: [{ label: "Undo", onClick: () => void snooze(changed, before ? new Date(before) : null, true) }], topic: topicOf(entry), chat: chatOf(entry) });
   } catch (cause) {
-    failed(back ? "Could not snooze it" : "Could not bring it back", entry, cause);
+    failed(undo ? "Could not be undone" : back ? "Could not snooze it" : "Could not bring it back", entry, cause);
   }
 }
 
@@ -186,7 +215,7 @@ export const deleteTodo = (entry: TodoEntry) => void remove(entry);
 export async function replyToTodo(entry: TodoEntry, message: string, requestId: string): Promise<boolean> {
   try {
     const { result } = (await client.replyToTodo({ body: { id: entry.id, message, requestId } })).payload;
-    void refresh();
+    void refresh(entry);
     if (result.status !== "sent") {
       refused("Could not be sent", entry, result.error ?? "The to-do is no longer on your list.");
       return false;
