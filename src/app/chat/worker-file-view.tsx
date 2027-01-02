@@ -23,7 +23,6 @@ import { teamFilePagePath } from "../../../shared/teams";
 import { WORKER_FILE_PREVIEW_BYTES, type WorkerFileLines, type WorkerFileLink, type WorkerFileOrigin } from "../../../shared/worker-file-reference";
 import { workerImageType, workerMediaType } from "../../../shared/worker-file-types";
 import { formatTransferBytes } from "./transfer-display";
-import { ImageZoomToggle } from "./image-viewer-stage";
 import { ChatModalBack, ChatModalClose } from "./chat-sidebar/chat-sidebar-head";
 import { CopyFileLinkButton, FileShareButton, sharedFileRefOf } from "./file-share";
 import { previewableName, workerFilePreview, type WorkerFilePreview } from "./worker-file-preview";
@@ -357,8 +356,6 @@ function WorkerFileBody({
   onLocate,
   onRetry,
   viewMode,
-  imageZoomed = false,
-  onToggleImageZoom,
   className,
 }: {
   entry: WorkerFileEntry;
@@ -367,8 +364,6 @@ function WorkerFileBody({
   onLocate?: (location: { lines?: WorkerFileLines; anchor?: string }) => void;
   onRetry: () => void;
   viewMode: "preview" | "source";
-  imageZoomed?: boolean;
-  onToggleImageZoom?: () => void;
   className: string;
 }) {
   const { selection, view, attempt } = entry;
@@ -395,29 +390,7 @@ function WorkerFileBody({
       );
       break;
     case "image":
-      body = mediaUrl ? (
-        <div
-          className={cn(
-            "h-full w-full bg-muted/35 dark:bg-zinc-950/60",
-            imageZoomed ? "overflow-auto p-4" : "flex items-center justify-center overflow-hidden p-3 sm:p-5",
-          )}
-        >
-          <ImagePreview
-            key={`${mediaUrl}:${attempt}`}
-            src={mediaUrl}
-            alt={path}
-            size={copy.size}
-            onRetry={onRetry}
-            onImageClick={onToggleImageZoom}
-            className={imageZoomed ? "min-h-full min-w-full items-start justify-start" : "h-full w-full"}
-            imageClassName={
-              imageZoomed
-                ? "m-auto block max-w-none shrink-0 cursor-zoom-out rounded-md shadow-sm ring-1 ring-border/50"
-                : "block max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-sm ring-1 ring-border/50"
-            }
-          />
-        </div>
-      ) : null;
+      body = mediaUrl ? <ImagePreview key={`${mediaUrl}:${attempt}`} src={mediaUrl} alt={path} size={copy.size} memory={view} onRetry={onRetry} className="h-full" /> : null;
       break;
     case "audio":
     case "video":
@@ -436,20 +409,12 @@ function WorkerFileBody({
       body = <TextFilePreview path={path} modelPath={modelPath} content={preview.text} language={preview.language} mode={viewMode} view={view} lines={lines} />;
       break;
     case "svg":
-      body = (
-        <TextFilePreview
-          path={path}
-          modelPath={modelPath}
-          content={preview.text}
-          language="xml"
-          mode={viewMode}
-          view={view}
-          lines={lines}
-          rendered={
-            <ImagePreview src={preview.imageUrl} alt={path} size={copy.size} onRetry={onRetry} className="h-full" imageClassName="max-h-full max-w-full" />
-          }
-        />
-      );
+      body =
+        viewMode === "preview" ? (
+          <ImagePreview key={`${preview.imageUrl}:${attempt}`} src={preview.imageUrl} alt={path} size={copy.size} memory={view} onRetry={onRetry} className="h-full" />
+        ) : (
+          <TextFilePreview path={path} modelPath={modelPath} content={preview.text} language="xml" mode={viewMode} view={view} lines={lines} />
+        );
       break;
     case "markdown":
       // Links and images in the document resolve against this file on the same source worker. A file on this
@@ -649,9 +614,6 @@ export function WorkerFileFrame({
   const recorded = request?.kind === "recorded";
   const editor = preview !== null && usesEditor(preview, selection);
   const isImage = preview ? preview.kind === "image" : !error && !!workerImageType(selection.path);
-  const [imageZoomState, setImageZoomState] = useState<{ entryId: string; zoomed: boolean }>({ entryId: entry.id, zoomed: false });
-  const imageZoomed = imageZoomState.entryId === entry.id && imageZoomState.zoomed;
-  const toggleImageZoom = () => setImageZoomState((current) => ({ entryId: entry.id, zoomed: current.entryId === entry.id ? !current.zoomed : true }));
   const [viewModeState, setViewModeState] = useState<{ view: FileViewMemory; mode: "preview" | "source" }>(() => ({
     view: entry.view,
     mode: entry.view.mode,
@@ -663,7 +625,6 @@ export function WorkerFileFrame({
   };
   const hasPreviewToggle = !error && (preview?.kind === "markdown" || preview?.kind === "svg");
   const markdownTooLarge = useMemo(() => (preview?.kind === "markdown" ? isMarkdownTooLargeForPreview(preview.text) : false), [preview]);
-  const hasImageZoom = !error && preview?.kind === "image" && copy !== null && copy.size > 0;
   // On desktop, a dialog gives editor and image views a stable tall frame, chosen from the name while
   // loading so it does not jump; other previews fit their content. Panels and pages are always full height.
   const tall = preview ? editor || preview.kind === "image" : !error && (getLanguageForFile(selection.path) !== "plaintext" || isImage || !!selection.lines);
@@ -712,7 +673,7 @@ export function WorkerFileFrame({
         </a>
       </Button>
     ) : null;
-  const hasFileActions = hasPreviewToggle || hasImageZoom || download !== null;
+  const hasFileActions = hasPreviewToggle || download !== null;
   // Text larger than a preview reads shows its start.
   const truncated =
     copy && !whole && (preview?.kind === "markdown" || preview?.kind === "code" || preview?.kind === "text")
@@ -872,7 +833,6 @@ export function WorkerFileFrame({
             buttonClassName={dialog ? "max-sm:h-8 sm:@max-[520px]/file-header:px-1.5" : "@max-[520px]/file-header:px-1.5"}
           />
         ) : null}
-        {hasImageZoom ? <ImageZoomToggle zoomed={imageZoomed} onToggle={toggleImageZoom} /> : null}
         {download}
         {hasFileActions ? <span className="h-5 w-px shrink-0 bg-border @min-[480px]/file-header:mx-0.5" aria-hidden="true" /> : null}
         <div className="flex shrink-0 items-center gap-0.5">
@@ -1023,8 +983,6 @@ export function WorkerFileFrame({
           onLocate={onLocate}
           onRetry={onReload}
           viewMode={viewMode}
-          imageZoomed={imageZoomed}
-          onToggleImageZoom={copy.size > 0 ? toggleImageZoom : undefined}
           className={bodyClass}
         />
       ) : (

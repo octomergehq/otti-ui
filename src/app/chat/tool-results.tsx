@@ -41,7 +41,7 @@ import { replierOf, useChatAccess, useNamesWorkers, useRecordedWorkers, useSessi
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage, ImageZoomToggle } from "./image-viewer-stage";
+import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage } from "./image-viewer-stage";
 import type {
   ToolResultNode,
   EditResult,
@@ -1090,7 +1090,6 @@ function ReadImageResultView({
   const imageUrl = image.src;
   const canPreview = !!imageUrl;
   // The stored copy is fitted within the model's limits: a larger original stays on the worker.
-  const [zoomed, setZoomed] = useState(false);
   const [shown, setShown] = useState<{ src: string; width: number; height: number } | null>(null);
   const shownSize = shown && shown.src === imageUrl ? shown : null;
   const downscaled = !!storedUrl && imageUrl === storedUrl && !!shownSize && (shownSize.width < result.width || shownSize.height < result.height);
@@ -1139,13 +1138,7 @@ function ReadImageResultView({
         </div>
         {typeof result.note === "string" && result.note ? <PartNote>{result.note}</PartNote> : null}
       </div>
-      <Dialog
-        open={isDialogOpen}
-        onOpenChange={(open) => {
-          setIsDialogOpen(open);
-          if (!open) setZoomed(false);
-        }}
-      >
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
         <DialogContent showCloseButton={false} className={IMAGE_VIEWER_DIALOG_CLASS}>
           <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
             <Eye className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -1154,7 +1147,6 @@ function ReadImageResultView({
             </DialogTitle>
             <DialogDescription className="sr-only">Preview of {result.file}</DialogDescription>
             <div className="flex shrink-0 items-center gap-0.5">
-              {imageUrl ? <ImageZoomToggle zoomed={zoomed} onToggle={() => setZoomed((value) => !value)} /> : null}
               {downscaled && workerUrl ? (
                 <Button asChild variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground">
                   <a href={workerUrl} target="_blank" rel="noopener noreferrer" title="Open original image in new tab">
@@ -1177,14 +1169,7 @@ function ReadImageResultView({
             </div>
           </div>
           {imageUrl ? (
-            <ImageViewerStage
-              src={imageUrl}
-              alt={fileName}
-              zoomed={zoomed}
-              onToggleZoom={() => setZoomed((value) => !value)}
-              onLoad={onLoad}
-              onError={() => image.failed(imageUrl)}
-            />
+            <ImageViewerStage src={imageUrl} alt={fileName} onLoad={onLoad} onError={() => image.failed(imageUrl)} />
           ) : (
             <div className="flex min-h-0 flex-1 items-center justify-center bg-muted/35 p-6 text-sm text-muted-foreground dark:bg-zinc-950/60">
               {unavailable}

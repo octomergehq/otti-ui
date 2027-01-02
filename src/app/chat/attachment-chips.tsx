@@ -19,12 +19,11 @@ import type { MessageAttachment } from "../../../shared/message-attachments";
 import { useNamesWorkers } from "./chat-access";
 import { pendingFileLabel, type PendingFile } from "./pending-files";
 import { workerImageType } from "../../../shared/worker-file-types";
-import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage, ImageZoomToggle, type ImageDimensions } from "./image-viewer-stage";
+import { IMAGE_VIEWER_DIALOG_CLASS, ImageViewerStage, type ImageDimensions } from "./image-viewer-stage";
 import { formatTransferBytes } from "./transfer-display";
 import { previewableName } from "./worker-file-preview";
 
 function LocalImagePreviewBody({ file }: { file: PendingFile & { previewUrl: string } }) {
-  const [zoomed, setZoomed] = useState(false);
   const [dimensions, setDimensions] = useState<ImageDimensions | null>(null);
   const format = file.mimeType.startsWith("image/") ? file.mimeType.slice("image/".length).toUpperCase() : null;
 
@@ -37,7 +36,6 @@ function LocalImagePreviewBody({ file }: { file: PendingFile & { previewUrl: str
         </DialogTitle>
         <DialogDescription className="sr-only">On this device; it is uploaded when you save or send the message.</DialogDescription>
         <div className="flex shrink-0 items-center gap-0.5">
-          <ImageZoomToggle zoomed={zoomed} onToggle={() => setZoomed((value) => !value)} />
           {/* Only this page has the picture until it is uploaded, so the browser that the desktop app would open can't show it. */}
           {inDesktop ? null : (
             <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
@@ -53,13 +51,7 @@ function LocalImagePreviewBody({ file }: { file: PendingFile & { previewUrl: str
           </DialogClose>
         </div>
       </div>
-      <ImageViewerStage
-        src={file.previewUrl}
-        alt={file.filename}
-        zoomed={zoomed}
-        onToggleZoom={() => setZoomed((value) => !value)}
-        onDimensions={setDimensions}
-      />
+      <ImageViewerStage src={file.previewUrl} alt={file.filename} onDimensions={setDimensions} />
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border bg-background px-4 py-2 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
           {dimensions ? (

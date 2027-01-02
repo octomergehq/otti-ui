@@ -769,8 +769,7 @@ export function BranchCodeViewer({ projectId, branchName, teamRead, fileSource, 
             alt={shownPath.split("/").at(-1) ?? shownPath}
             size={directoryEntry(directoryStates, shownPath)?.size ?? null}
             onRetry={() => setRefreshNonce((value) => value + 1)}
-            className="flex-1 overflow-auto bg-muted/10 p-4"
-            imageClassName="max-h-full max-w-full rounded-md border border-border bg-background object-contain"
+            className="flex-1"
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground">

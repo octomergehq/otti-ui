@@ -1,26 +1,24 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertCircle, FileImage, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-
-type ImagePreviewStatus = "loading" | "ready" | "error";
+import { ImageViewerStage } from "@/app/chat/image-viewer-stage";
+import type { ImageMemory } from "@/app/chat/image-zoom";
 
 interface ImagePreviewProps {
   src: string;
   alt: string;
   size: number | null;
+  /** Keeps where the reader is in the image, for when it is shown again. */
+  memory?: ImageMemory;
   className?: string;
-  imageClassName?: string;
   onRetry?: () => void;
-  onImageClick?: () => void;
 }
 
-export function ImagePreview({ src, alt, size, className, imageClassName, onRetry, onImageClick }: ImagePreviewProps) {
-  const [status, setStatus] = useState<ImagePreviewStatus>("loading");
-
-  useEffect(() => {
-    setStatus("loading");
-  }, [src]);
+/** An image file on a stage of its own, which zooms it, or why it doesn't show. */
+export function ImagePreview({ src, alt, size, memory, className, onRetry }: ImagePreviewProps) {
+  const [settled, setSettled] = useState<{ src: string; status: "ready" | "error" } | null>(null);
+  const status = settled?.src === src ? settled.status : "loading";
 
   if (size === 0) {
     return (
@@ -52,21 +50,13 @@ export function ImagePreview({ src, alt, size, className, imageClassName, onRetr
   }
 
   return (
-    <div className={cn("relative flex items-center justify-center", className)}>
+    <ImageViewerStage src={src} alt={alt} memory={memory} className={className} onLoad={() => setSettled({ src, status: "ready" })} onError={() => setSettled({ src, status: "error" })}>
       {status === "loading" && (
         <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading image...
         </div>
       )}
-      <img
-        src={src}
-        alt={alt}
-        onClick={onImageClick}
-        className={cn(imageClassName, status === "loading" && "invisible")}
-        onLoad={() => setStatus("ready")}
-        onError={() => setStatus("error")}
-      />
-    </div>
+    </ImageViewerStage>
   );
 }

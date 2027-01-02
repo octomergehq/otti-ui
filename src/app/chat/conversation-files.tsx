@@ -79,7 +79,7 @@ import { PUBLIC_SESSIONS_BASE_PATH, publicSessionPath } from "../../../shared/pu
 import { FileShareButton, useFileSharedWith } from "./file-share";
 import { savedFileIcon } from "./saved-file-preview";
 import { savedFileName } from "./transfer-display";
-import { ImageZoomToggle } from "./image-viewer-stage";
+import { ImageViewerStage } from "./image-viewer-stage";
 import { RECORDED_AS_OF_KIND } from "./worker-file-view";
 import { useArtifactPreview, useRecordedFilePreview, WorkerFileViewer } from "./worker-file-viewer";
 
@@ -638,20 +638,17 @@ function PreviewMessage({ title, detail, action }: { title: string; detail?: str
 
 /**
  * One image, as the browser loads it: a thumbnail lazily, the enlarged image
- * at once. Stored copies come from the browser's HTTP cache after their first
+ * at once, on a stage that zooms it. Stored copies come from the browser's HTTP cache after their first
  * view; a worker file (an image the server never stored) downloads each time.
  * `retry` changing loads a failed image again (Refresh).
  */
-function StoredImagePreview({ image, enlarged = false, retry, zoom }: { image: SessionImage; enlarged?: boolean; retry: number; zoom?: ImageZoom }) {
+function StoredImagePreview({ image, enlarged = false, retry }: { image: SessionImage; enlarged?: boolean; retry: number }) {
   // A team reader and an image the server did not keep: only its owner's worker has it.
   if (!image.url) return <PreviewMessage title="Preview not shared" detail={enlarged ? "This image was not stored with the chat, so only its owner can open it from their worker." : null} />;
-  return <LoadedPreview key={image.url} image={image} url={image.url} enlarged={enlarged} retry={retry} zoom={zoom} />;
+  return <LoadedPreview key={image.url} image={image} url={image.url} enlarged={enlarged} retry={retry} />;
 }
 
-/** The enlarged image's Fit ↔ 100%: its actual size scrolls, a click on it toggles. */
-type ImageZoom = { zoomed: boolean; onToggle: () => void };
-
-function LoadedPreview({ image, url, enlarged, retry, zoom }: { image: SessionImage; url: string; enlarged: boolean; retry: number; zoom?: ImageZoom }) {
+function LoadedPreview({ image, url, enlarged, retry }: { image: SessionImage; url: string; enlarged: boolean; retry: number }) {
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [attempt, setAttempt] = useState(0);
   const [retried, setRetried] = useState(retry);
@@ -672,62 +669,36 @@ function LoadedPreview({ image, url, enlarged, retry, zoom }: { image: SessionIm
       />
     );
   }
-  return (
-    <div className="relative h-full w-full">
-      {state === "loading" ? (
-        enlarged ? (
+  if (enlarged) {
+    return (
+      <ImageViewerStage key={attempt} src={url} alt={filename(image)} className="h-full bg-transparent dark:bg-transparent" onLoad={() => setState("ready")} onError={() => setState("failed")}>
+        {state === "loading" ? (
           // Shown only after a moment, so a cached image never flashes it.
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground animate-in fade-in fill-mode-both delay-150 duration-300">
             <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
             <span role="status">Loading image…</span>
           </div>
-        ) : (
-          <div className="absolute inset-0 animate-in fade-in fill-mode-both delay-150 duration-300" aria-hidden>
-            <div className="h-full w-full animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
-          </div>
-        )
-      ) : null}
-      {zoom ? (
-        // As the image viewers show it: fitted without upscaling, or at its actual size with scrolling both ways.
-        <div className={cn("h-full w-full", zoom.zoomed ? "overflow-auto" : "flex items-center justify-center overflow-hidden")}>
-          {zoom.zoomed ? (
-            <div className="flex min-h-full min-w-full">
-              <img
-                key={attempt}
-                src={url}
-                alt={filename(image)}
-                decoding="async"
-                onClick={zoom.onToggle}
-                className={cn("m-auto block max-w-none shrink-0 cursor-zoom-out rounded-md shadow-sm ring-1 ring-border/50", state !== "ready" && "opacity-0")}
-                onLoad={() => setState("ready")}
-                onError={() => setState("failed")}
-              />
-            </div>
-          ) : (
-            <img
-              key={attempt}
-              src={url}
-              alt={filename(image)}
-              decoding="async"
-              onClick={state === "ready" ? zoom.onToggle : undefined}
-              className={cn("block max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-sm ring-1 ring-border/50", state !== "ready" && "opacity-0")}
-              onLoad={() => setState("ready")}
-              onError={() => setState("failed")}
-            />
-          )}
+        ) : null}
+      </ImageViewerStage>
+    );
+  }
+  return (
+    <div className="relative h-full w-full">
+      {state === "loading" ? (
+        <div className="absolute inset-0 animate-in fade-in fill-mode-both delay-150 duration-300" aria-hidden>
+          <div className="h-full w-full animate-pulse rounded bg-muted/70 motion-reduce:animate-none" />
         </div>
-      ) : (
-        <img
-          key={attempt}
-          src={url}
-          alt={filename(image)}
-          loading={enlarged ? "eager" : "lazy"}
-          decoding="async"
-          className={cn("h-full w-full object-contain", state !== "ready" && "opacity-0")}
-          onLoad={() => setState("ready")}
-          onError={() => setState("failed")}
-        />
-      )}
+      ) : null}
+      <img
+        key={attempt}
+        src={url}
+        alt={filename(image)}
+        loading="lazy"
+        decoding="async"
+        className={cn("h-full w-full object-contain", state !== "ready" && "opacity-0")}
+        onLoad={() => setState("ready")}
+        onError={() => setState("failed")}
+      />
     </div>
   );
 }
@@ -763,24 +734,17 @@ function EntryDetails({ entry }: { entry: GalleryEntry }) {
 }
 
 /**
- * Which viewed image is enlarged (none while the list `shown` isn't), at its actual size or fitted, and the focus
- * between it and its tile: opening one moves the focus to All images, All images back to the tile it was opened from.
+ * Which viewed image is enlarged (none while the list `shown` isn't), and the focus between it and its tile: opening one
+ * moves the focus to All images, All images back to the tile it was opened from.
  */
 function useImageBrowser(images: ViewedImagesState, shown: boolean) {
   const [selected, setSelected] = useState<string | null>(null);
-  // The enlarged image at its actual size (100%) or fitted, as the image viewers show it; each image opens fitted.
-  const [zoomed, setZoomed] = useState(false);
   const index = shown ? images.entries.findIndex((entry) => entry.key === selected) : -1;
   const thumbnails = useRef(new Map<string, HTMLButtonElement>());
   const backButton = useRef<HTMLButtonElement>(null);
-  const move = (key: string) => {
-    setSelected(key);
-    setZoomed(false);
-  };
   const back = () => {
     const key = selected;
     setSelected(null);
-    setZoomed(false);
     requestAnimationFrame(() => {
       if (key) thumbnails.current.get(key)?.focus();
     });
@@ -790,22 +754,20 @@ function useImageBrowser(images: ViewedImagesState, shown: boolean) {
   return {
     index,
     current: index >= 0 ? images.entries[index]! : null,
-    zoomed,
-    toggleZoom: () => setZoomed((value) => !value),
     back,
     select: (entry: GalleryEntry) => {
-      move(entry.key);
+      setSelected(entry.key);
       requestAnimationFrame(() => backButton.current?.focus());
     },
-    move,
-    /** The arrow keys browse to the enlarged image's neighbours; not with a modifier, nor after a control used them
-     * (the dialog's tabs move between the tabs with them). */
+    move: setSelected,
+    /** The arrow keys browse to the enlarged image's neighbours; not with a modifier, nor after something else used them
+     * (the dialog's tabs move between the tabs with them, an image that is zoomed in moves). */
     onArrowKeys: (event: KeyboardEvent<HTMLElement>) => {
       if (index < 0 || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const next = event.key === "ArrowLeft" ? index - 1 : event.key === "ArrowRight" ? index + 1 : -1;
       if (next >= 0 && next < images.entries.length) {
         event.preventDefault();
-        move(images.entries[next]!.key);
+        setSelected(images.entries[next]!.key);
       }
     },
     thumbnails: thumbnails.current,
@@ -821,7 +783,7 @@ type ImageBrowser = ReturnType<typeof useImageBrowser>;
  */
 function ViewedImages({ images, browser, readOnly, layout, first = false }: { images: ViewedImagesState; browser: ImageBrowser; readOnly: boolean; layout: Layout; first?: boolean }) {
   const { query, entries, retry } = images;
-  const { current, index, zoomed, thumbnails, backButton } = browser;
+  const { current, index, thumbnails, backButton } = browser;
   const panel = layout === "panel";
   const headingId = useId();
   // Browsing on from the enlarged image finds its neighbours loaded.
@@ -833,24 +795,22 @@ function ViewedImages({ images, browser, readOnly, layout, first = false }: { im
         <div className="flex shrink-0 items-center justify-between gap-2 px-3 py-2">
           <Button ref={backButton} variant="ghost" size="sm" onClick={browser.back}><ArrowLeft />All images</Button>
           <div className="flex items-center gap-2">
-            {/* Fit ↔ 100% and the image on a tab of its own, as the image viewers offer them. */}
+            {/* The image on a tab of its own, as the image viewers offer it. */}
             {current.image.url ? (
-              <>
-                <ImageZoomToggle zoomed={zoomed} onToggle={browser.toggleZoom} />
-                <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
-                  <a href={current.image.url} target="_blank" rel="noopener noreferrer" aria-label="Open image in new tab" title="Open in new tab">
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
-                  </a>
-                </Button>
-              </>
+              <Button asChild variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-foreground">
+                <a href={current.image.url} target="_blank" rel="noopener noreferrer" aria-label="Open image in new tab" title="Open in new tab">
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+              </Button>
             ) : null}
             <span className={cn("text-xs tabular-nums text-muted-foreground", panel && "whitespace-nowrap")} aria-live="polite">{index + 1} / {entries.length}{query.hasNextPage ? "+" : ""}</span>
             <Button variant="ghost" size="icon-sm" aria-label="Previous image" disabled={index === 0} onClick={() => browser.move(entries[index - 1]!.key)}><ChevronLeft /></Button>
             <Button variant="ghost" size="icon-sm" aria-label="Next image" disabled={index === entries.length - 1} onClick={() => browser.move(entries[index + 1]!.key)}><ChevronRight /></Button>
           </div>
         </div>
-        <div className={cn("min-h-0 flex-1 bg-muted/35 dark:bg-zinc-950/60", zoomed ? "p-4" : "p-3 sm:p-5")}>
-          <StoredImagePreview key={current.key} image={current.image} enlarged retry={retry} zoom={{ zoomed, onToggle: browser.toggleZoom }} />
+        {/* Each image opens as a whole. */}
+        <div className="min-h-0 flex-1 bg-muted/35 dark:bg-zinc-950/60">
+          <StoredImagePreview key={current.key} image={current.image} enlarged retry={retry} />
         </div>
         <EntryDetails entry={current} />
       </>

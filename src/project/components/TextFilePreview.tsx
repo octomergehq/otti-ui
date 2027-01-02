@@ -3,6 +3,7 @@ import { Code2, Eye } from "lucide-react";
 import type * as Monaco from "monaco-editor";
 import { cloneElement, Component, isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from "react";
 import { defaultRehypePlugins, defaultUrlTransform, type StreamdownProps } from "streamdown";
+import type { ImageMemory } from "@/app/chat/image-zoom";
 import { useSidebarLayout } from "@/app/components/use-sidebar-layout";
 import { MarkdownInDocumentAnchorContext, Streamdown } from "@/components/ui/streamdown";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
@@ -55,11 +56,12 @@ function LoadingSource({ content }: { content: string }) {
 export type MarkdownRenderOptions = Pick<StreamdownProps, "rehypePlugins" | "urlTransform" | "components">;
 
 /**
- * Where the reader is in a file preview: Preview or Source, and how far
- * each is scrolled. Its owner keeps it, such as a history entry of the chat's
- * file viewer, so coming back to the file returns there.
+ * Where the reader is in a file preview: Preview or Source, how far each is
+ * scrolled, and the place in an image that is zoomed in (`image`). Its owner
+ * keeps it, such as a history entry of the chat's file viewer, so coming back to
+ * the file returns there.
  */
-export type FileViewMemory = {
+export type FileViewMemory = ImageMemory & {
   mode: "preview" | "source";
   scroll: { preview: number; source: number };
   /** Whether an initial link target (`anchor` or `lines`) has already scrolled Preview or Source. */
@@ -230,16 +232,12 @@ export function FileViewModeSwitch({
   );
 }
 
-/**
- * Read-only preview of a text file: highlighted source, with a rendered view for
- * Markdown (or a caller-supplied rendering such as an image) and plain fallbacks.
- */
+/** Read-only preview of a text file: highlighted source, with a rendered view for Markdown, and plain fallbacks. */
 export function TextFilePreview({
   path,
   modelPath = path,
   content,
   language,
-  rendered,
   markdown,
   markdownContent = content,
   mode: controlledMode,
@@ -253,8 +251,6 @@ export function TextFilePreview({
   modelPath?: string;
   content: string;
   language: string;
-  /** A rendered alternative to the source, such as an image. Markdown renders by default. */
-  rendered?: ReactNode;
   /** Overrides for rendered Markdown; unspecified options keep the repository-safe defaults. */
   markdown?: MarkdownRenderOptions;
   /** Optional rendered body, keeping the full original file in Source. */
@@ -293,11 +289,10 @@ export function TextFilePreview({
     [previewScroll],
   );
   const isMarkdown = language === "markdown";
-  const hasPreview = isMarkdown || rendered !== undefined;
   const lineCount = content.split("\n").length;
   // Avoid blocking the main thread on huge Markdown ASTs; Monaco virtualizes source.
   const markdownTooLarge = isMarkdown && isMarkdownTooLargeForPreview(content);
-  const showingPreview = hasPreview && mode === "preview" && !markdownTooLarge;
+  const showingPreview = isMarkdown && mode === "preview" && !markdownTooLarge;
 
   const localPreviewApplied = useRef(false);
   const localSourceApplied = useRef(false);
@@ -320,7 +315,7 @@ export function TextFilePreview({
   );
 
   useMarkdownLocationScroll({
-    container: showingPreview && rendered === undefined ? previewEl : null,
+    container: showingPreview ? previewEl : null,
     anchor: activeAnchor,
     lines: activeLines,
     revealNonce,
@@ -456,7 +451,7 @@ export function TextFilePreview({
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
-      {controlledMode === undefined && hasPreview && (
+      {controlledMode === undefined && isMarkdown && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <FileViewModeSwitch mode={mode} isMarkdown={isMarkdown} previewDisabled={markdownTooLarge} onChange={setMode} />
         </div>
@@ -471,12 +466,6 @@ export function TextFilePreview({
           <p role="status" className="p-6 text-center text-sm text-muted-foreground">
             This file is empty.
           </p>
-        ) : showingPreview && rendered !== undefined ? (
-          <PreviewBoundary key="rendered" fallback={<PlainSource content={content} message="Preview failed. Showing plain source." />}>
-            <div ref={previewScroll} className="h-full overflow-auto p-4 sm:p-6" aria-label="Rendered preview">
-              {rendered}
-            </div>
-          </PreviewBoundary>
         ) : showingPreview ? (
           <PreviewBoundary
             key="markdown"
