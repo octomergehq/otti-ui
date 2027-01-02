@@ -175,6 +175,8 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
       else if (event.type === "pointerup" || event.type === "pointercancel") pointerDown = false;
       else if (event instanceof WheelEvent ? event.deltaY < 0 : event instanceof KeyboardEvent && isUpwardKey(event)) upwardInputAt = performance.now();
     };
+    /** Whether the reader is so far from the end that collapsing the composer doesn't bring them there. */
+    const canCollapse = (distance: number) => distance > LIVE_END_TOLERANCE + (composerCollapseRef.current?.() ?? 0);
     const markAway = () => {
       if (follow || collapsed) return;
       const distance = distanceFromBottom(position());
@@ -183,7 +185,7 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
         away = true;
         setDetached(true);
       }
-      if (distance > LIVE_END_TOLERANCE + (composerCollapseRef.current?.() ?? 0)) {
+      if (canCollapse(distance)) {
         collapsed = true;
         setComposerCollapsed(true);
       }
@@ -332,10 +334,16 @@ export function useChatAutoScroll(sessionId: string, { composerCollapse, opensAt
         if (following && !follow) resume();
         else if (!following && follow && !layoutCorrection(next)) pause("scrolling");
         schedule();
-      } else if (!follow && dragged && resolveAutoScrollState({ current: follow, previous, next })) {
+      } else if (!follow && dragged) {
         // Above a phone's keyboard Safari moves the page as well. There only a
         // finger brings the reader back to the end, or its momentum.
-        resume();
+        if (resolveAutoScrollState({ current: follow, previous, next })) resume();
+        // The composer is unfolded while they write in it. So close to the end
+        // it stays so as the keyboard goes: folding would bring them there.
+        else if (collapsed && !canCollapse(distanceFromBottom(next))) {
+          collapsed = false;
+          setComposerCollapsed(false);
+        }
       }
       stayWithField();
       lookedAt(next);
