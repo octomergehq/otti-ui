@@ -305,6 +305,11 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
 
   const title = ownTitle || (shownId === tabId ? "Browser tab" : UNTITLED_WINDOW);
   const ended = closed ? { phase: "ended" as const, code: "ended", message: "The takeover ended. You can close this tab and go back to the chat." } : status.phase === "ended" ? status : null;
+  // The keyboard button goes once the takeover has ended, so a phone's open keyboard goes too.
+  const over = !!ended;
+  useEffect(() => {
+    if (over) stage.fieldRef.current?.blur();
+  }, [over]);
   const dialog = tab?.dialog ?? null;
   // A JavaScript dialog goes first: the page cannot cancel its passkey request while one is open.
   const passkey = dialog ? null : (tab?.passkey ?? null);
@@ -320,7 +325,7 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
       style={{ height: viewport.height, transform: `translateY(${viewport.top}px)` }}
     >
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 px-2">
-        <DoneButton label="Done: end the takeover" onClick={done} />
+        {ended ? null : <DoneButton label="Done: end the takeover" onClick={done} />}
         <div className="ml-1 min-w-0 flex-1 leading-tight">
           <p className="truncate text-sm font-medium" title={title}>
             {title}
@@ -330,76 +335,80 @@ function TakeoverViewer({ tabId }: { tabId: string }) {
             <span className="truncate">{host || info?.browser.label || "Remote takeover"}</span>
           </p>
         </div>
-        {windows && !ended ? (
-          <WindowsMenu
-            tabId={tabId}
-            windows={windows}
-            onShow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "show" })}
-            onCloseWindow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "close" })}
-            onCloseAutoFocus={typeOnAfterMenu}
-          />
-        ) : null}
-        <ToolbarButton label={typing ? "Hide the keyboard" : "Type: show the keyboard"} active={typing} onClick={toggleKeyboard}>
-          <Keyboard aria-hidden />
-        </ToolbarButton>
-        <ToolbarButton label="Paste this device's clipboard into the page" onClick={() => void pasteClipboard()} className="max-[380px]:hidden">
-          <ClipboardPaste aria-hidden />
-        </ToolbarButton>
-        <ToolbarButton
-          label={fit ? "Fit is on: the tab is laid out at this screen's size. Turn off to see it at its own size" : "Fit: lay the tab out at this screen's size while you take it over"}
-          active={fit}
-          onClick={() => setFit((value) => !value)}
-        >
-          {fit ? <Smartphone aria-hidden /> : <Monitor aria-hidden />}
-        </ToolbarButton>
-        <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)} className="max-[420px]:hidden">
-          {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
-        </ToolbarButton>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="text-neutral-200 hover:bg-white/10 hover:text-white" aria-label="More">
-              <Ellipsis aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={typeOnAfterMenu}>
-            <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "back" })}>
-              <ArrowLeft aria-hidden /> Back
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "forward" })}>
-              <ArrowRight aria-hidden /> Forward
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "reload" })}>
-              <RotateCw aria-hidden /> Reload
-            </DropdownMenuItem>
-            {zoom ? (
-              <DropdownMenuItem onSelect={() => setZoom(null)}>
-                <ZoomOut aria-hidden /> Reset zoom
-              </DropdownMenuItem>
+        {ended ? null : (
+          <>
+            {windows ? (
+              <WindowsMenu
+                tabId={tabId}
+                windows={windows}
+                onShow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "show" })}
+                onCloseWindow={(window) => connectionRef.current?.send({ type: "window", tabId: window, action: "close" })}
+                onCloseAutoFocus={typeOnAfterMenu}
+              />
             ) : null}
-            {touchScreen ? (
-              <DropdownMenuItem role="menuitemcheckbox" aria-checked={pointerMode} onSelect={togglePointerMode}>
-                <MousePointer2 aria-hidden />
-                <span className="flex flex-col">
-                  Pointer mode
-                  <span className="text-xs text-muted-foreground">One finger moves the pointer</span>
-                </span>
-                {pointerMode ? <Check aria-hidden className="ml-auto" /> : null}
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setPaused((value) => !value)} className="min-[421px]:hidden">
-              {paused ? <Play aria-hidden /> : <Pause aria-hidden />} {paused ? "Resume the picture" : "Pause the picture"}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void pasteClipboard()} className="min-[381px]:hidden">
-              <ClipboardPaste aria-hidden /> Paste clipboard
-            </DropdownMenuItem>
-            {frontHost ? (
-              <DropdownMenuItem onSelect={() => void bringToFront()}>
-                <AppWindowMac aria-hidden /> Bring to front on your {computer}
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <ToolbarButton label={typing ? "Hide the keyboard" : "Type: show the keyboard"} active={typing} onClick={toggleKeyboard}>
+              <Keyboard aria-hidden />
+            </ToolbarButton>
+            <ToolbarButton label="Paste this device's clipboard into the page" onClick={() => void pasteClipboard()} className="max-[380px]:hidden">
+              <ClipboardPaste aria-hidden />
+            </ToolbarButton>
+            <ToolbarButton
+              label={fit ? "Fit is on: the tab is laid out at this screen's size. Turn off to see it at its own size" : "Fit: lay the tab out at this screen's size while you take it over"}
+              active={fit}
+              onClick={() => setFit((value) => !value)}
+            >
+              {fit ? <Smartphone aria-hidden /> : <Monitor aria-hidden />}
+            </ToolbarButton>
+            <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)} className="max-[420px]:hidden">
+              {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
+            </ToolbarButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon-sm" className="text-neutral-200 hover:bg-white/10 hover:text-white" aria-label="More">
+                  <Ellipsis aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" onCloseAutoFocus={typeOnAfterMenu}>
+                <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "back" })}>
+                  <ArrowLeft aria-hidden /> Back
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "forward" })}>
+                  <ArrowRight aria-hidden /> Forward
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => send({ kind: "navigate", action: "reload" })}>
+                  <RotateCw aria-hidden /> Reload
+                </DropdownMenuItem>
+                {zoom ? (
+                  <DropdownMenuItem onSelect={() => setZoom(null)}>
+                    <ZoomOut aria-hidden /> Reset zoom
+                  </DropdownMenuItem>
+                ) : null}
+                {touchScreen ? (
+                  <DropdownMenuItem role="menuitemcheckbox" aria-checked={pointerMode} onSelect={togglePointerMode}>
+                    <MousePointer2 aria-hidden />
+                    <span className="flex flex-col">
+                      Pointer mode
+                      <span className="text-xs text-muted-foreground">One finger moves the pointer</span>
+                    </span>
+                    {pointerMode ? <Check aria-hidden className="ml-auto" /> : null}
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setPaused((value) => !value)} className="min-[421px]:hidden">
+                  {paused ? <Play aria-hidden /> : <Pause aria-hidden />} {paused ? "Resume the picture" : "Pause the picture"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void pasteClipboard()} className="min-[381px]:hidden">
+                  <ClipboardPaste aria-hidden /> Paste clipboard
+                </DropdownMenuItem>
+                {frontHost ? (
+                  <DropdownMenuItem onSelect={() => void bringToFront()}>
+                    <AppWindowMac aria-hidden /> Bring to front on your {computer}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
       </header>
       <div ref={stage.stageRef} className="relative min-h-0 flex-1 touch-none overflow-hidden select-none" style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}>
         <canvas

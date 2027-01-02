@@ -397,7 +397,7 @@ function ScreenViewer({ address }: { address: string }) {
   return (
     <div className="fixed inset-x-0 top-0 flex flex-col overflow-hidden overscroll-none bg-neutral-950 text-neutral-100" style={{ height: viewport.height, transform: `translateY(${viewport.top}px)` }}>
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-white/10 px-2">
-        {has ? (
+        {has && !ended ? (
           <DoneButton label="Done: give the screen back to agents" onClick={done} />
         ) : waysOut.leads() ? (
           <ToolbarButton label="Back" onClick={() => waysOut.leave(waysOut.back)}>
@@ -414,94 +414,98 @@ function ScreenViewer({ address }: { address: string }) {
             {ended || away ? <span className="truncate">No picture</span> : <WhoHasIt control={control} use={use} />}
           </p>
         </div>
-        {mine ? (
+        {ended ? null : (
           <>
-            {offersPassword ? (
-              <Button type="button" size="sm" variant="ghost" className="text-amber-200 hover:bg-white/10 hover:text-amber-100 max-sm:hidden" onPointerDown={(event) => event.preventDefault()} onClick={typePassword}>
-                <KeyRound aria-hidden /> Type the VM’s password
-              </Button>
-            ) : null}
-            {touchScreen ? (
-              <ToolbarButton label={typing ? "Hide the keyboard" : "Type: show the keyboard"} active={typing} onClick={toggleKeyboard}>
-                <Keyboard aria-hidden />
-              </ToolbarButton>
-            ) : null}
-            <ToolbarButton label="Paste this device’s clipboard" onClick={() => void pasteClipboard()} className="max-[380px]:hidden">
-              <ClipboardPaste aria-hidden />
-            </ToolbarButton>
-          </>
-        ) : has ? null : (
-          <Button type="button" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500" onClick={takeOver} disabled={!live}>
-            <MousePointerClick aria-hidden className="max-[420px]:hidden" /> Take over
-          </Button>
-        )}
-        <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)} className="max-[420px]:hidden">
-          {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
-        </ToolbarButton>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-sm" className="text-neutral-200 hover:bg-white/10 hover:text-white" aria-label="More">
-              <Ellipsis aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            // Typing goes on after the menu; a phone's keyboard stays closed.
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              if (mine) resumeTyping();
-            }}
-          >
             {mine ? (
               <>
-                {state.password ? (
-                  <DropdownMenuItem onSelect={typePassword} disabled={!state.passwordField}>
-                    <KeyRound aria-hidden />
-                    <span className="flex flex-col">
-                      Type the VM’s password
-                      {state.passwordField ? null : <span className="text-xs text-muted-foreground">Once a password field has the focus</span>}
-                    </span>
-                  </DropdownMenuItem>
+                {offersPassword ? (
+                  <Button type="button" size="sm" variant="ghost" className="text-amber-200 hover:bg-white/10 hover:text-amber-100 max-sm:hidden" onPointerDown={(event) => event.preventDefault()} onClick={typePassword}>
+                    <KeyRound aria-hidden /> Type the VM’s password
+                  </Button>
                 ) : null}
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <Command aria-hidden /> Press keys
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {KEYS.map(({ label, keys, key, code, modifiers }) => (
-                      <DropdownMenuItem key={keys} onSelect={() => press(key, code, modifiers)}>
-                        {label} <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuItem onSelect={() => void pasteClipboard()} className="min-[381px]:hidden">
-                  <ClipboardPaste aria-hidden /> Paste clipboard
-                </DropdownMenuItem>
                 {touchScreen ? (
-                  <DropdownMenuItem role="menuitemcheckbox" aria-checked={pointerMode} onSelect={togglePointerMode}>
-                    <MousePointer2 aria-hidden />
-                    <span className="flex flex-col">
-                      Pointer mode
-                      <span className="text-xs text-muted-foreground">One finger moves the pointer</span>
-                    </span>
-                    {pointerMode ? <Check aria-hidden className="ml-auto" /> : null}
+                  <ToolbarButton label={typing ? "Hide the keyboard" : "Type: show the keyboard"} active={typing} onClick={toggleKeyboard}>
+                    <Keyboard aria-hidden />
+                  </ToolbarButton>
+                ) : null}
+                <ToolbarButton label="Paste this device’s clipboard" onClick={() => void pasteClipboard()} className="max-[380px]:hidden">
+                  <ClipboardPaste aria-hidden />
+                </ToolbarButton>
+              </>
+            ) : has ? null : (
+              <Button type="button" size="sm" className="bg-emerald-600 text-white hover:bg-emerald-500" onClick={takeOver} disabled={!live}>
+                <MousePointerClick aria-hidden className="max-[420px]:hidden" /> Take over
+              </Button>
+            )}
+            <ToolbarButton label={paused ? "Resume the live picture" : "Pause the live picture"} onClick={() => setPaused((value) => !value)} className="max-[420px]:hidden">
+              {paused ? <Play aria-hidden /> : <Pause aria-hidden />}
+            </ToolbarButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon-sm" className="text-neutral-200 hover:bg-white/10 hover:text-white" aria-label="More">
+                  <Ellipsis aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                // Typing goes on after the menu; a phone's keyboard stays closed.
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  if (mine) resumeTyping();
+                }}
+              >
+                {mine ? (
+                  <>
+                    {state.password ? (
+                      <DropdownMenuItem onSelect={typePassword} disabled={!state.passwordField}>
+                        <KeyRound aria-hidden />
+                        <span className="flex flex-col">
+                          Type the VM’s password
+                          {state.passwordField ? null : <span className="text-xs text-muted-foreground">Once a password field has the focus</span>}
+                        </span>
+                      </DropdownMenuItem>
+                    ) : null}
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Command aria-hidden /> Press keys
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        {KEYS.map(({ label, keys, key, code, modifiers }) => (
+                          <DropdownMenuItem key={keys} onSelect={() => press(key, code, modifiers)}>
+                            {label} <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                    <DropdownMenuItem onSelect={() => void pasteClipboard()} className="min-[381px]:hidden">
+                      <ClipboardPaste aria-hidden /> Paste clipboard
+                    </DropdownMenuItem>
+                    {touchScreen ? (
+                      <DropdownMenuItem role="menuitemcheckbox" aria-checked={pointerMode} onSelect={togglePointerMode}>
+                        <MousePointer2 aria-hidden />
+                        <span className="flex flex-col">
+                          Pointer mode
+                          <span className="text-xs text-muted-foreground">One finger moves the pointer</span>
+                        </span>
+                        {pointerMode ? <Check aria-hidden className="ml-auto" /> : null}
+                      </DropdownMenuItem>
+                    ) : null}
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                {zoom ? (
+                  <DropdownMenuItem onSelect={() => setZoom(null)}>
+                    <ZoomOut aria-hidden /> Reset zoom
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuSeparator />
-              </>
-            ) : null}
-            {zoom ? (
-              <DropdownMenuItem onSelect={() => setZoom(null)}>
-                <ZoomOut aria-hidden /> Reset zoom
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuItem onSelect={() => setPaused((value) => !value)} className="min-[421px]:hidden">
-              {paused ? <Play aria-hidden /> : <Pause aria-hidden />} {paused ? "Resume the picture" : "Pause the picture"}
-            </DropdownMenuItem>
-            <FullScreenItem />
-          </DropdownMenuContent>
-        </DropdownMenu>
+                <DropdownMenuItem onSelect={() => setPaused((value) => !value)} className="min-[421px]:hidden">
+                  {paused ? <Play aria-hidden /> : <Pause aria-hidden />} {paused ? "Resume the picture" : "Pause the picture"}
+                </DropdownMenuItem>
+                <FullScreenItem />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        )}
       </header>
       <div ref={stage.stageRef} className="relative min-h-0 flex-1 touch-none overflow-hidden select-none" style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}>
         <canvas
