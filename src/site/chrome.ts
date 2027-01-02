@@ -94,7 +94,7 @@ const ACCOUNTS = [
   { mark: "b-github", name: "GitHub", href: "https://github.com/octomergehq" },
   { mark: "b-x", name: "X", href: "https://x.com/octomergehq" },
   { mark: "b-linkedin", name: "LinkedIn", href: "https://www.linkedin.com/company/octomerge" },
-  { mark: "b-youtube", name: "YouTube", href: "https://www.youtube.com/@octomergehq" },
+  { mark: "b-youtube", name: "YouTube", href: "https://www.youtube.com/@octomerge" },
   { mark: "b-tiktok", name: "TikTok", href: "https://www.tiktok.com/@octomerge" },
 ] as const;
 
