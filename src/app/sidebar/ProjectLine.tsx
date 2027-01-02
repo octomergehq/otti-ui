@@ -253,7 +253,7 @@ function ProjectLineMenu({
   const branchesQuery = api.getProjectBranches.useQuery({ queryKey: ["getProjectBranches", project.id], queryData: { params: { projectId: project.id } }, enabled: open });
   const branches = branchesQuery.data?.status === 200 ? branchesQuery.data.payload.branches.filter((branch) => branch.lifecycle === "live") : undefined;
   const latest = branches ? [...branches].sort((left, right) => Date.parse(branchActivity(right)) - Date.parse(branchActivity(left))).slice(0, LATEST_BRANCHES) : [];
-  // Only on <remote>: the remote's newest branches not merged that r5d has none of, read while the menu is open (once
+  // Remote branches: the remote's newest ones not merged that r5d has none of, read while the menu is open (once
   // the project's remote is connected: useRemoteBranchRead). Each adds its branch and opens a chat on it, with toasts,
   // as the menu closes when one is chosen.
   const flow = useRemoteBranchAdd();
@@ -324,7 +324,7 @@ function ProjectLineMenu({
             )}
             {remote?.remote && (remote.branches.length || remote.reading || remote.error) ? (
               <>
-                <MenuCaption>Only on {remote.remote.name}</MenuCaption>
+                <MenuCaption>Remote branches</MenuCaption>
                 {remote.branches.length ? (
                   remote.branches.map((branch) => {
                     const state = flow.stateOf(project.id, branch.name);

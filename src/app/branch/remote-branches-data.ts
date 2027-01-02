@@ -3,7 +3,7 @@
  * while the project's remote is connected, and on Refresh (what the read finds comes through the change feed's
  * `remoteBranches` family: nothing polls), what a pasted link names, and adding a remote branch to r5d under its own
  * name (a fork's pull request under the name r5d proposes), with New Chat opening on it where a new chat is asked for.
- * The Only on <remote> view (Add to <the product's name>) and All projects' New chat on ▸ share the add
+ * The Remote branches view (Add to <the product's name>) and All projects' New chat on ▸ share the add
  * (`addRemoteBranch`), so a row says "Adding to <the product's name>…" whichever of them started it. Its texts name the
  * product by `PRODUCT_NAME`.
  */
@@ -38,7 +38,7 @@ export function useRemoteBranches(projectId: string | undefined, options: { filt
   });
 }
 
-/** The count the Branches page's switch shows beside Only on <remote>: the branches not merged, none while there are
+/** The count the Branches page's switch shows beside Remote branches: the branches not merged, none while there are
  * none, with the remote's name as its provider says it ("GitHub", a host); null without a remote. */
 export function useRemoteBranchSummary(projectId: string | undefined, enabled = true) {
   const list = useRemoteBranches(projectId, { filter: "not_merged", limit: 1, enabled });
@@ -65,7 +65,7 @@ function useRemoteConnected(projectId: string | undefined, enabled: boolean): bo
 /**
  * Asks for a read of the project's remote branches while a list is shown (`enabled`) and the project's remote is
  * connected: when it opens, or when the remote connects while it is open (the server skips it if one succeeded in the
- * last three minutes) and, with `repeat` (the Only on <remote> view only: a read costs the provider's API), every
+ * last three minutes) and, with `repeat` (the Remote branches view only: a read costs the provider's API), every
  * three minutes while it stays open. Nothing is asked for a project without a remote, or while its remote is being
  * set up or is invalid: the server would refuse it, and the list says what there is itself. `refresh` asks anew
  * whatever the remote's state (Refresh: the server skips it if one ran in the last ten seconds, longer after
@@ -238,7 +238,7 @@ export async function addRemoteBranch(navigate: Navigate, target: RemoteBranchAd
   }
   setState(key, null);
   if (options.session) openNewChat(navigate, { projectId: target.projectId, branchName: target.branchName });
-  else toast(`Added ${target.branchName} to ${PRODUCT_NAME}`, { description: `It is under In ${PRODUCT_NAME}, ready for a chat.` });
+  else toast(`Added ${target.branchName} to ${PRODUCT_NAME}`, { description: "It is under Local branches, ready for a chat." });
 }
 
 /** Forgets a failed add (its row stops showing the reason). */

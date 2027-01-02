@@ -350,14 +350,14 @@ function initialPlan(payload: LaunchPayload, items: readonly LaunchWorkItem[], b
     if (remoteHas(request.name) === true)
       return { plan: { type: "new", name: named(remoteLaunchBranchName(request.name, branches)), sourceType: "remote", worktree: defaultBranch, remote: request.name } as Plan, notices };
     const name = named(launchBranchName(request.name, branches));
-    if (request.name !== unread) notices.push(`${request.name} is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so a new branch starts from ${defaultBranch}.`);
+    if (request.name !== unread) notices.push(`${request.name} is neither a local nor a remote branch of this project, so a new branch starts from ${defaultBranch}.`);
     return { plan: { type: "new", name, sourceType: "worktree", worktree: defaultBranch, remote: "" } as Plan, notices };
   }
   const name = request?.mode === "new" && request.name ? named(launchBranchName(request.name, branches)) : suggested();
   const from = request?.mode === "new" ? request.from : undefined;
   if (from && !branches.includes(from)) {
     if (remoteHas(from) === true) return { plan: { type: "new", name, sourceType: "remote", worktree: defaultBranch, remote: from } as Plan, notices };
-    if (from !== unread) notices.push(`The link asks to start from ${from}, which is neither an ${PRODUCT_NAME} branch of this project nor a branch of its remote, so the new branch starts from ${defaultBranch}.`);
+    if (from !== unread) notices.push(`The link asks to start from ${from}, which is neither a local nor a remote branch of this project, so the new branch starts from ${defaultBranch}.`);
   }
   return { plan: { type: "new", name, sourceType: "worktree", worktree: from && branches.includes(from) ? from : defaultBranch, remote: "" } as Plan, notices };
 }
@@ -421,7 +421,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
   const initialMessage = useMemo(() => launchFirstMessage(payload), [payload]);
   const [draftMessage, setDraftMessage] = useState(initialMessage);
   const [editedPlan, setPlan] = useState<Plan | null>(null);
-  // Why no branch of the repository can be the source, under the source switch: once Repository branch was tapped
+  // Why no branch of the repository can be the source, under the source switch: once Remote branch was tapped
   // (`branch` null), or once the dialog took a repository branch away as the source (`branch`, below).
   const [remoteNote, setRemoteNote] = useState<{ branch: string | null } | null>(null);
   const suggestFromPrompt = !items.length && payload.branch?.mode !== "use" && !payload.branch?.name;
@@ -531,10 +531,10 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
             : nameConflict ? `${branchNameConflictReason(plan.name, nameConflict)}. Choose another name.`
               : storageRefusal ? storageRefusal
                 : plan.sourceType === "remote" ? (isBranchName(plan.remote, { unassigned: false }) ? null : "Name the remote branch to start from.")
-                  : branches.includes(plan.worktree) ? null : `Choose the ${PRODUCT_NAME} branch to start from.`;
+                  : branches.includes(plan.worktree) ? null : "Choose the local branch to start from.";
   // A launch started keeps its project, branch, worker and share.
   const locked = sending || Boolean(entry);
-  // While no branch of the repository can be the source, Repository branch says why (its title, and a tap's line under
+  // While no branch of the repository can be the source, Remote branch says why (its title, and a tap's line under
   // the switch); nothing to say once the launch started, when the switch shows what the queue entry was given.
   const remoteStatus = repositorySource.state === "unavailable" && !locked ? repositorySource.status : null;
   // A repository branch chosen while the remote was connected, which stopped being connected meanwhile: the source is
@@ -630,7 +630,7 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                               plan.sourceType === type ? "bg-primary text-primary-foreground" : unavailable ? "cursor-default text-muted-foreground" : "text-muted-foreground hover:text-foreground",
                               unavailable && "opacity-40",
                             )}>
-                            {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
+                            {type === "worktree" ? "Local branch" : "Remote branch"}
                           </button>
                         );
                       })}
@@ -643,11 +643,11 @@ function LaunchForm({ link, project, defaultBranch: connectionDefault, repositor
                   ) : null}
                   {plan.sourceType === "worktree" ? (
                     <Select value={plan.worktree} onValueChange={(worktree) => setPlan({ ...plan, worktree })}>
-                      <SelectTrigger aria-label={`${PRODUCT_NAME} branch to start from`} className="w-full"><SelectValue placeholder="Choose a branch" /></SelectTrigger>
+                      <SelectTrigger aria-label="Local branch to start from" className="w-full"><SelectValue placeholder="Choose a branch" /></SelectTrigger>
                       <SelectContent>{branches.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
                     </Select>
                   ) : (
-                    <Input aria-label="Repository branch to start from" value={plan.remote} onChange={(event) => setPlan({ ...plan, remote: event.target.value })} placeholder="feature/from-a-pull-request" className="font-mono text-sm" />
+                    <Input aria-label="Remote branch to start from" value={plan.remote} onChange={(event) => setPlan({ ...plan, remote: event.target.value })} placeholder="feature/from-a-pull-request" className="font-mono text-sm" />
                   )}
                   <p className="text-xs text-muted-foreground">
                     {plan.sourceType === "worktree"

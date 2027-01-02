@@ -1,14 +1,14 @@
 /**
- * Only on <remote>: the branches of the project's remote that r5d has no branch of, live or archived, as the server
+ * Remote branches: the branches of the project's remote that r5d has no branch of, live or archived, as the server
  * last read them. By default those not merged (commits the primary branch lacks, and no merged or closed review); With
  * a pull request and All widen it. The field finds a branch by name, and a pasted link to a branch or a review finds
  * its branch through the remote's provider. A row: the branch's name, who made its last commit and when, that commit's
  * message, its review; Add (on hover, always on touch) adds it to r5d under its own name, without a session; its menu
  * adds it too, starts a branch of another name from it, opens its review and its page on the host, copies its name.
  * Nothing here starts a session on a branch r5d doesn't have (no Continue in a new session); a branch added shows under
- * In <the product's name>, ready for one. The project's Branches page shows it as the second half of its switch (In
- * <the product's name> | Only on <remote>): `leading` is the toolbar's start, where that switch stands. The texts name
- * the product by `PRODUCT_NAME`.
+ * Local branches, ready for one. The project's Branches page shows it as the second half of its switch (Local branches |
+ * Remote branches): `leading` is the toolbar's start, where that switch stands. The texts name the product by
+ * `PRODUCT_NAME`.
  */
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "@richie-router/react";
@@ -222,7 +222,7 @@ export function RemoteBranchesView({ projectId, leading, className }: { projectI
   );
 
   return (
-    <section aria-label={`Branches only on ${remoteName}`} className={cn("space-y-3", className)}>
+    <section aria-label="Remote branches" className={cn("space-y-3", className)}>
       {link ? <LinkResult projectId={projectId} query={resolved} remoteName={remoteName} flow={flow} /> : null}
       {payload?.progress ? <ReadProgress progress={payload.progress} over={payload.total > payload.kept} remoteName={remoteName} /> : null}
 
@@ -230,7 +230,7 @@ export function RemoteBranchesView({ projectId, leading, className }: { projectI
         rows={remote ? rows : []}
         getRowKey={(branch) => branch.name}
         columns={columns}
-        ariaLabel={`Branches only on ${remoteName}`}
+        ariaLabel="Remote branches"
         maxHeight="tall"
         itemNoun={["branch", "branches"]}
         searchable
@@ -561,7 +561,7 @@ function EmptyList({ payload, filter, query, remoteName, noun, onShowAll, onLook
       </span>
     );
   }
-  if (filter === "all") return <>Every branch on {remoteName} is in {PRODUCT_NAME}.</>;
+  if (filter === "all") return <>Every branch on {remoteName} is local.</>;
   if (filter === "review") return <>No branch only on {remoteName} has a {noun}.</>;
   return (
     <span className="flex flex-col items-center gap-2">
@@ -571,7 +571,7 @@ function EmptyList({ payload, filter, query, remoteName, noun, onShowAll, onLook
           ? payload.progress
             ? `The ${payload.kept} branches the list holds so far are merged or closed.`
             : `The newest ${payload.kept} branches only on ${remoteName} are merged or closed.`
-          : `Every branch on ${remoteName} is in ${PRODUCT_NAME}, merged or closed.`}
+          : `Every branch on ${remoteName} is local, merged or closed.`}
       </span>
       {payload.counts.all ? (
         <Button variant="outline" size="xs" onClick={onShowAll}>
@@ -752,20 +752,19 @@ function LinkCard({ projectId, result, remoteName, flow }: { projectId: string; 
 export type BranchesView = "r5d" | "remote";
 
 /**
- * The Branches page's two halves, as the project header's segmented control looks: In <the
- * product's name> (`PRODUCT_NAME`), with how many branches it has, and Only on <remote>, with how many there aren't
- * merged (no number while none is, or while the list hasn't been read).
+ * The Branches page's two halves, as the project header's segmented control looks: Local branches, with how many there
+ * are, and Remote branches (those only on the remote), with how many there aren't merged (no number while none is, or
+ * while the list hasn't been read).
  */
-export function BranchesViewSwitch({ view, inR5d, remoteName, notMerged, onChange }: {
+export function BranchesViewSwitch({ view, inR5d, notMerged, onChange }: {
   view: BranchesView;
   inR5d: number | undefined;
-  remoteName: string;
   notMerged: number | null | undefined;
   onChange: (view: BranchesView) => void;
 }) {
   const items: Array<{ id: BranchesView; label: string; count: number | undefined }> = [
-    { id: "r5d", label: `In ${PRODUCT_NAME}`, count: inR5d },
-    { id: "remote", label: `Only on ${remoteName}`, count: notMerged || undefined },
+    { id: "r5d", label: "Local branches", count: inR5d },
+    { id: "remote", label: "Remote branches", count: notMerged || undefined },
   ];
   return (
     <div role="group" aria-label="Which branches" className="flex h-8 shrink-0 items-stretch overflow-hidden rounded-lg border border-border">

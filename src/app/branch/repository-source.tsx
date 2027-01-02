@@ -55,7 +55,7 @@ function repositorySourceReason(status: RemoteStatus): { why: string; next: stri
 /** The reason in words alone: the unavailable option's title. */
 export function repositorySourceTitle(status: RemoteStatus): string {
   const { why, next } = repositorySourceReason(status);
-  return `A repository branch can’t be the source: ${why}. ${next} its Repository settings.`;
+  return `A remote branch can’t be the source: ${why}. ${next} its Repository settings.`;
 }
 
 const settingsLinkClass = "font-medium text-foreground underline underline-offset-2";
@@ -63,7 +63,7 @@ const settingsLinkClass = "font-medium text-foreground underline underline-offse
 /**
  * The reason as a line under the source switch, with a link to the project's Repository settings. `branch`: the
  * repository branch the dialog was asked to start from, which it can't take (the source is then a worktree); else the
- * line answers a tap on the unavailable Repository branch.
+ * line answers a tap on the unavailable Remote branch.
  *
  * The link opens the settings in place of the dialog, which `onNavigate` closes, or, with `newTab`, in a new tab, for a
  * dialog that following it would otherwise take away with what was filled in (a launch link's): that dialog stays as it
@@ -80,7 +80,7 @@ export function RepositorySourceNote({ id, projectId, status, branch, onNavigate
   const { why, next } = repositorySourceReason(status);
   return (
     <p id={id} role="status" className="text-xs text-muted-foreground">
-      {branch ? <span className="break-all font-mono text-foreground">{branch}</span> : "A repository branch"} can’t be the source: {why}. {next}{" "}
+      {branch ? <span className="break-all font-mono text-foreground">{branch}</span> : "A remote branch"} can’t be the source: {why}. {next}{" "}
       {newTab ? (
         <a
           href={resolveRoutePath(APP_ROUTE_PATHS.projectSettingsSection, { projectId, section: "repository" }) ?? undefined}

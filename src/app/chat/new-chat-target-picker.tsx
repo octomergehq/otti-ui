@@ -37,8 +37,7 @@ export function NewChatTargetPicker({
   onOpenChange?: (open: boolean) => void;
   /** The new branch the menu offers: one named after the draft's opening words. */
   suggestedBranchName?: string;
-  /** The heading of the picker's own choices: “Recent activity” unless given (“In <the product's name>” beside the
-   * remote's). */
+  /** The heading of the picker's own choices: “Recent activity” unless given (“Local branches” beside the remote's). */
   heading?: string;
   groups?: TargetChoiceGroup[];
   onQueryChange?: (query: string) => void;

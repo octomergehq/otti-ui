@@ -355,7 +355,6 @@ function ProjectBranches({ projectId }: { projectId: string }) {
     <BranchesViewSwitch
       view={remoteView}
       inR5d={rows.filter((row) => row.live).length}
-      remoteName={remoteSummary?.remoteName ?? (remote.provider === "github" ? "GitHub" : (remote.host ?? "the remote"))}
       notMerged={remoteSummary?.notMerged}
       onChange={(view) => void navigate({ to: APP_ROUTE_PATHS.projectBranches, params: { projectId }, ...(view === "remote" ? { hash: "remote" } : {}), replace: true })}
     />

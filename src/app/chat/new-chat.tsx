@@ -261,7 +261,7 @@ export function NewChatPage() {
       ? { type: "project", projectId, branchName: composerBranch }
       : null;
 
-  // Only on <remote>: the remote's newest branches not merged after the project's own, and
+  // Remote branches: the remote's newest ones not merged after the project's own, and
   // with a query every one whose name has it; a pasted link names its branch. Read while the branch menu is open.
   const hasRemote = !!project?.repositoryConnectionSummary.connected && project.repositoryConnectionSummary.status === "active";
   const remoteQuery = useDeferredValue(branchQuery.trim());
@@ -292,7 +292,7 @@ export function NewChatPage() {
             // A fork's pull request r5d has a branch of already (added before) picks that branch, as any other.
             description: target.fork && !target.inR5d
               ? `${target.fork.repository}:${target.fork.branch} · starts ${target.name} here: pushes go there, not to the pull request`
-              : [review ? target.name : null, review?.author, review?.state ? capitalized(review.state) : null, target.inR5d === "live" ? `in ${PRODUCT_NAME}` : null].filter(Boolean).join(" · ") || undefined,
+              : [review ? target.name : null, review?.author, review?.state ? capitalized(review.state) : null, target.inR5d === "live" ? "local" : null].filter(Boolean).join(" · ") || undefined,
             reason: target.inR5d === "archived" ? `Your ${target.name} is archived: unarchive it on the project's Branches page.` : null,
           }]
         : [];
@@ -313,9 +313,9 @@ export function NewChatPage() {
     const status = remoteList.isError ? apiErrorMessage(remoteList.error, `${remoteName} couldn't be read.`)
       : !remotePayload || (remotePayload.reading && !choices.length) ? <LoadingLine>Reading from {remoteName}…</LoadingLine>
       : remotePayload.error && !choices.length ? `Couldn't read ${remoteName}: ${remotePayload.error.message}`
-      : !choices.length && !remoteQuery ? `Every branch on ${remoteName} is in ${PRODUCT_NAME}, merged or closed. Type to find one by name.`
+      : !choices.length && !remoteQuery ? `Every branch on ${remoteName} is local, merged or closed. Type to find one by name.`
       : undefined;
-    return [{ heading: `Only on ${remoteName}`, choices, status }];
+    return [{ heading: "Remote branches", choices, status }];
   }, [remoteOpen, remoteLink, linkResult, remoteLinkQuery.isPending, remoteLinkQuery.isError, remoteLinkQuery.error, remotePayload, remoteList.isError, remoteList.error, remoteName, remoteQuery, ownNames]);
 
   /** A branch only on the remote, or what a pasted link names, picked for the next chat: one of the project's own is
@@ -595,7 +595,7 @@ export function NewChatPage() {
                   setBranchMenuOpen(open);
                   if (!open) setBranchQuery("");
                 }}
-                heading={hasRemote ? `In ${PRODUCT_NAME}` : undefined}
+                heading={hasRemote ? "Local branches" : undefined}
                 groups={remoteGroups}
                 onQueryChange={setBranchQuery}
                 searchPlaceholder={hasRemote ? "Search branches, or paste a link…" : undefined}
@@ -673,7 +673,7 @@ export function NewChatPage() {
                 ? `${chosenNewBranch.branchName} is started from pull request #${chosenNewBranch.source.pullRequest} when you send: pushes go to ${chosenNewBranch.branchName} in this project's repository, not to the pull request.`
                 : continuesRemote(chosenNewBranch)
                   ? `${chosenNewBranch.branchName} is added to ${PRODUCT_NAME} from ${remoteName} when you send: pushes go to the same branch there.`
-                  : `${chosenNewBranch.branchName} is created from ${chosenNewBranch.source.branchName}${chosenNewBranch.source.type === "remote" ? " on the repository" : ""} when you send.`}
+                  : `${chosenNewBranch.branchName} is created from ${chosenNewBranch.source.type === "remote" ? "the remote branch " : ""}${chosenNewBranch.source.branchName} when you send.`}
             </p>
           )}
           {chosenLaunch && (chosenLaunch.workItems.length > 0 || chosenLaunch.share) ? (

@@ -1,6 +1,6 @@
 /**
  * Before r5d starts a branch from a fork's pull request: its branch is the fork author's code, and its AGENTS.md and
- * skills guide agents on it with the user's credentials. So Add as <name> (a pasted link in Only on <remote>) and New
+ * skills guide agents on it with the user's credentials. So Add as <name> (a pasted link in Remote branches) and New
  * chat's picker ask first, naming the fork's author; a branch of the project's own repository is added in one click.
  */
 import {

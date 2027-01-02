@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { openNewChat, refreshNewChatBranches } from "@/app/chat/new-chat-selection";
 import { projectDisplayName } from "@/app/sidebar/project-names";
@@ -17,11 +17,9 @@ import { isProjectWorktreeWorkingTreeMode, type ProjectWorktreeWorkingTreeMode }
 // A typed name follows the server's rule; names r5d suggests keep their own style (../branch-name).
 import { BRANCH_NAME_MAX_BYTES, branchNameConflict, branchNameConflictReason, branchNameProblem, unassignedCodePointsProblem } from "@ricsam/r5d-api/branch-names";
 import { storageNameRefusal, unassignedCodePointsNote, useBranchNameStorage } from "@/app/branch-name-storage";
-import { RemoteBranchSourcePicker, remoteSourcePushLine } from "@/app/branch/RemoteBranchSourcePicker";
-import { useRemoteBranchSummary } from "@/app/branch/remote-branches-data";
+import { RemoteBranchSourcePicker } from "@/app/branch/RemoteBranchSourcePicker";
 import { useCreationStep } from "@/app/branch/creation-progress";
 import { repositorySourceOf, RepositorySourceNote, repositorySourceTitle } from "@/app/branch/repository-source";
-import { PRODUCT_NAME } from "@/app/product-name";
 import { ProjectHistoryNotice } from "./ProjectHistoryNotice";
 import { repositoryViewQueryKey } from "./SshRemoteSetup";
 
@@ -43,11 +41,6 @@ function storeWorkingTree(value: ProjectWorktreeWorkingTreeMode) {
     // Storage unavailable: the choice just isn't remembered.
   }
 }
-
-const WORKING_TREE_OPTIONS: Array<{ mode: ProjectWorktreeWorkingTreeMode; label: string; describe: (source: string) => string }> = [
-  { mode: "carry", label: "Bring uncommitted changes", describe: (source) => `Copies ${source}’s committed files and the uncommitted changes ${PRODUCT_NAME} has published.` },
-  { mode: "clean", label: "Clean from last commit", describe: (source) => `Checks out only the commit ${PRODUCT_NAME} has published for ${source}. Its uncommitted changes stay on ${source}.` },
-];
 
 export type NewBranchChoice = {
   branchName: string;
@@ -109,7 +102,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const [sourceType, setSourceType] = useState<"worktree" | "remote">(() => (initialRemoteBranch ? "remote" : "worktree"));
   const [remoteBranchName, setRemoteBranchName] = useState(initialRemoteBranch ?? "");
   // Why a branch of the repository can't be the source, shown under the switch: after a tap on the unavailable
-  // Repository branch (`branch` null), or naming the repository branch the dialog was asked to start from.
+  // Remote branch (`branch` null), or naming the remote branch the dialog was asked to start from.
   const [remoteNote, setRemoteNote] = useState<{ branch: string | null } | null>(null);
   const [workingTree, setWorkingTree] = useState<ProjectWorktreeWorkingTreeMode>(readStoredWorkingTree);
   const [creationError, setCreationError] = useState<string | null>(null);
@@ -130,8 +123,6 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
   const sourceShown: "worktree" | "remote" | "pending" = sourceType === "worktree" ? "worktree"
     : busy || repositorySource.state === "available" ? "remote"
     : repositorySource.state === "pending" ? "pending" : "worktree";
-  // The remote's name for the line under a repository branch source (where pushes go).
-  const remoteSummary = useRemoteBranchSummary(projectId, open && sourceShown === "remote");
   const busyRef = useRef(false);
   const wasOpen = useRef(false);
   const callbacks = useRef({ onBranchCreated, onOpenChange, onBusyChange, navigate });
@@ -297,7 +288,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
           // The creation goes on (it outlasted the request's wait): the dialog shows its step, and asking
           // again waits for it. Any other lost answer says so.
           const goesOn = operationGoesOn(error);
-          setCreationProgress(goesOn ? null : `No answer yet (${lostAnswerReason(error)}). Asking again with the same request, which continues the same creation.`);
+          setCreationProgress(goesOn ? null : `No answer yet (${lostAnswerReason(error)}). Asking again…`);
           await pause(goesOn ? 1_000 : repeatDelay(attempt));
           continue;
         }
@@ -322,6 +313,16 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
       return;
     }
   };
+  // What is wrong with the typed name, if anything.
+  const nameMessage = archivedName
+    ? `Branch ${trimmedName} is archived: unarchive it, delete it, or choose another name.`
+    : duplicateName
+      ? "A branch with this name already exists or is being created."
+      : branchName && nameProblem
+        ? `The name ${nameProblem}.`
+        : conflictReason
+          ? `${conflictReason}. Choose another name.`
+          : storageRefusal ?? (unassignedNote ? unassignedCodePointsNote(unassignedNote) : null);
   // What runs, in words: the branch being created.
   const busyWords = `Creating ${creating ?? trimmedName}…`;
   // What the creation does now, while it runs.
@@ -338,51 +339,30 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
         </div>
       )}
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent aria-describedby={undefined} className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="break-words">{choosing ? "New branch" : projectName ? `New branch in ${projectName}` : "New branch"}</DialogTitle>
-          <DialogDescription>
-            {historyView ? "There is no branch to start one from yet."
-              : sourceShown !== "worktree" ? `Start from a branch of the project’s repository, fetched ${choosing ? "when the branch is created" : "now"}. The new branch starts clean.`
-              : workingTree === "carry" ? "Start from the source branch’s synchronized files, including published uncommitted changes."
-                : "Start from the source branch’s last commit, without its uncommitted changes."}
-            {choosing && !historyView ? " The branch is created when you send your message." : null}
-          </DialogDescription>
         </DialogHeader>
         {/* Without history there is nothing to start a branch from: the notice says where the repository stands. Else
             Enter does the main action: "Create and start a chat", or in New Chat "Use this branch". */}
         {historyView ? (
-          <div className="mt-4 space-y-4">
+          <div className="space-y-4">
             <ProjectHistoryNotice project={{ id: projectId, slug: projectName ?? "This project" }} view={historyView} purpose="branch" onNavigate={() => handleOpenChange(false)} />
             <div className="flex justify-end">
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>Close</Button>
             </div>
           </div>
         ) : (
-        <form className="space-y-4 mt-4 min-w-0" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); void handleCreate(true); }}>
+        <form className="space-y-4 min-w-0" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); void handleCreate(true); }}>
           <fieldset disabled={busy} className="space-y-4 min-w-0 disabled:opacity-70">
             <div className="space-y-2">
               <label htmlFor={`${id}-name`} className="text-sm font-medium">Branch name</label>
-              <Input id={`${id}-name`} autoFocus value={branchName} onChange={(event) => { setBranchName(event.target.value); setCreationError(null); }} placeholder="ft/esm-support" maxLength={BRANCH_NAME_MAX_BYTES} aria-describedby={`${id}-name-help`} aria-invalid={Boolean(branchName && (!validName || duplicateName || conflictReason || storageRefusal))} />
-              <p id={`${id}-name-help`} className={cn("text-xs", branchName && (!validName || duplicateName || conflictReason || storageRefusal || unassignedNote) ? "text-destructive" : "text-muted-foreground")}>
-                {archivedName
-                  ? `Branch ${trimmedName} is archived: unarchive it, delete it, or choose another name.`
-                  : duplicateName
-                    ? "A branch with this name already exists or is being created."
-                    : branchName && nameProblem
-                      ? `The name ${nameProblem}.`
-                      : conflictReason
-                        ? `${conflictReason}. Choose another name.`
-                        : storageRefusal
-                          ? storageRefusal
-                          : unassignedNote
-                            ? unassignedCodePointsNote(unassignedNote)
-                            : `A name GitHub accepts for a branch, with a few exceptions, such as release/2.4.0 or feat#12, up to ${BRANCH_NAME_MAX_BYTES} bytes.`}
-              </p>
+              <Input id={`${id}-name`} autoFocus value={branchName} onChange={(event) => { setBranchName(event.target.value); setCreationError(null); }} placeholder="ft/esm-support" maxLength={BRANCH_NAME_MAX_BYTES} aria-describedby={nameMessage ? `${id}-name-message` : undefined} aria-invalid={Boolean(branchName && (!validName || duplicateName || conflictReason || storageRefusal))} />
+              {nameMessage && <p id={`${id}-name-message`} className="text-xs text-destructive">{nameMessage}</p>}
             </div>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor={`${id}-source`} className="text-sm font-medium">{sourceShown === "worktree" ? "Source worktree" : "Branch on the repository"}</label>
+                <label htmlFor={`${id}-source`} className="text-sm font-medium">Start from</label>
                 <div className="inline-flex rounded-md border bg-background p-0.5" role="group" aria-label="Branch source">
                   {(["worktree", "remote"] as const).map((type) => {
                     // While a branch of the repository can't be the source (or before that is known), its option stays
@@ -410,7 +390,7 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
                           pressed ? "bg-primary text-primary-foreground" : unavailable ? "cursor-default text-muted-foreground opacity-50" : "text-muted-foreground hover:text-foreground",
                         )}
                       >
-                        {type === "worktree" ? `${PRODUCT_NAME} branch` : "Repository branch"}
+                        {type === "worktree" ? "Local branch" : "Remote branch"}
                       </button>
                     );
                   })}
@@ -419,38 +399,29 @@ export function NewBranchDialog({ projectId, open, onOpenChange, initialSourceBr
               {noteShown && repositorySource.state === "unavailable" ? (
                 <RepositorySourceNote id={`${id}-remote-note`} projectId={projectId} status={repositorySource.status} branch={noteBranch ?? null} onNavigate={() => handleOpenChange(false)} />
               ) : null}
-              {sourceShown === "remote" ? <>
+              {sourceShown === "remote" ? (
                 <RemoteBranchSourcePicker projectId={projectId} id={`${id}-source`} value={remoteBranchName} onChange={(name) => { setRemoteBranchName(name); setCreationError(null); }} disabled={busy} />
-                <p className="text-xs text-muted-foreground">{remoteSourcePushLine(trimmedName, remoteBranchName, remoteSummary?.remoteName ?? "the repository")}</p>
-              </> : sourceShown === "pending" ? (
+              ) : sourceShown === "pending" ? (
                 <div role="status" className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Checking the project’s remote…</div>
               ) : managedBranchesQuery.isLoading ? (
-                <div role="status" className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading worktrees…</div>
+                <div role="status" className="flex h-9 items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading branches…</div>
               ) : (
                 <Select value={worktreeBranchName} onValueChange={(value) => { setWorktreeBranchName(value); setCreationError(null); }} disabled={busy || managedBranchesQuery.isError}>
-                  <SelectTrigger id={`${id}-source`} className="w-full min-w-0"><SelectValue placeholder="Select a source worktree" /></SelectTrigger>
+                  <SelectTrigger id={`${id}-source`} className="w-full min-w-0"><SelectValue placeholder="Choose a branch" /></SelectTrigger>
                   <SelectContent>{managedBranches.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent>
                 </Select>
               )}
               {sourceShown === "worktree" && <>
-                <RadioGroup aria-label="Working tree" value={workingTree} disabled={busy} onValueChange={(value) => { if (isProjectWorktreeWorkingTreeMode(value)) { setWorkingTree(value); storeWorkingTree(value); setCreationError(null); } }} className="grid-cols-1 sm:grid-cols-2 gap-2">
-                  {WORKING_TREE_OPTIONS.map((option) => (
-                    <label key={option.mode} htmlFor={`${id}-${option.mode}`} className={cn("flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors hover:bg-muted/60", workingTree === option.mode && "border-primary bg-muted/40")}>
-                      <RadioGroupItem id={`${id}-${option.mode}`} value={option.mode} />{option.label}
-                    </label>
-                  ))}
-                </RadioGroup>
-                <p className="text-xs text-muted-foreground">{WORKING_TREE_OPTIONS.find((option) => option.mode === workingTree)?.describe(selectedSource.branchName || "the source branch")}</p>
-                {managedBranchesQuery.isError && <p role="alert" className="text-xs text-destructive">{apiErrorMessage(managedBranchesQuery.error, "Failed to load worktrees")}</p>}
-                {!managedBranchesQuery.isLoading && !managedBranchesQuery.isError && managedBranches.length === 0 && <p className="text-xs text-destructive">No worktrees are available.</p>}
+                <label htmlFor={`${id}-carry`} className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sm">
+                  <Checkbox id={`${id}-carry`} checked={workingTree === "carry"} onCheckedChange={(checked) => { const value = checked === true ? "carry" : "clean"; setWorkingTree(value); storeWorkingTree(value); setCreationError(null); }} />
+                  Bring uncommitted changes
+                </label>
+                {managedBranchesQuery.isError && <p role="alert" className="text-xs text-destructive">{apiErrorMessage(managedBranchesQuery.error, "Failed to load branches")}</p>}
+                {!managedBranchesQuery.isLoading && !managedBranchesQuery.isError && managedBranches.length === 0 && <p className="text-xs text-destructive">No local branches.</p>}
               </>}
             </div>
           </fieldset>
-          {busy && (
-            <p role="status" className="text-sm text-muted-foreground">
-              {busyWords} {startsSession ? "You can close this dialog: New Chat opens on the branch when it is ready." : "You can close this dialog while it continues."}
-            </p>
-          )}
+          {busy && <p role="status" className="text-sm text-muted-foreground">{busyWords}</p>}
           {stepWords && <p role="status" className="text-xs text-muted-foreground">{stepWords}</p>}
           {busy && creationProgress && <p role="status" className="text-xs text-muted-foreground">{creationProgress}</p>}
           {creationError && <p role="alert" className="text-sm text-destructive">{creationError}</p>}
